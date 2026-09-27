@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::ModuleSpec;
+use crate::module::{MOST_VOICES, ModuleSpec, Voicing};
 use crate::modules::Output;
 
 /// Names a module for the life of the document. Never reused.
@@ -56,6 +56,9 @@ pub enum EditError {
     /// Taking the delay off this connection would leave a cycle with no delay in it.
     WouldCloseCycle,
     OutputCannotBeRemoved,
+    OutputIsGlobal,
+    /// A patch has at least one voice and at most [`MOST_VOICES`].
+    NoSuchNumberOfVoices,
 }
 
 impl fmt::Display for EditError {
@@ -67,6 +70,8 @@ impl fmt::Display for EditError {
             Self::AlreadyConnected => "the two ports are already connected",
             Self::WouldCloseCycle => "a cycle needs a delayed connection in it",
             Self::OutputCannotBeRemoved => "the output cannot be removed",
+            Self::OutputIsGlobal => "the output is always global",
+            Self::NoSuchNumberOfVoices => "a patch has from 1 to 64 voices",
         })
     }
 }
@@ -79,13 +84,24 @@ impl std::error::Error for EditError {}
 /// connections taken out, the patch has no cycle. An input with several connections hears their
 /// sum, added in the order the connections were made; the order is part of the patch because
 /// floating-point addition gives different bits in a different order.
+///
+/// Every module is either per voice or global ([`Voicing`]). It starts as its kind usually is,
+/// and the patch may say otherwise.
 #[derive(Clone, Debug)]
 pub struct Document {
-    modules: BTreeMap<ModuleId, Arc<dyn ModuleSpec>>,
+    modules: BTreeMap<ModuleId, Placed>,
     connections: BTreeMap<ConnectionId, Connection>,
     output: ModuleId,
+    voices: usize,
     next_module: u32,
     next_connection: u32,
+}
+
+/// A module as the patch has it.
+#[derive(Clone, Debug)]
+struct Placed {
+    spec: Arc<dyn ModuleSpec>,
+    voicing: Voicing,
 }
 
 impl Default for Document {
@@ -95,12 +111,16 @@ impl Default for Document {
 }
 
 impl Document {
+    /// How many voices a new patch has.
+    pub const USUAL_VOICES: usize = 16;
+
     /// An empty patch: the output, and nothing connected to it.
     pub fn new() -> Self {
         let mut document = Self {
             modules: BTreeMap::new(),
             connections: BTreeMap::new(),
             output: ModuleId(0),
+            voices: Self::USUAL_VOICES,
             next_module: 0,
             next_connection: 0,
         };
@@ -114,13 +134,41 @@ impl Document {
         self.output
     }
 
+    /// The most notes the patch can sound at once.
+    pub fn voices(&self) -> usize {
+        self.voices
+    }
+
+    pub fn set_voices(&mut self, voices: usize) -> Result<(), EditError> {
+        if !(1..=MOST_VOICES).contains(&voices) {
+            return Err(EditError::NoSuchNumberOfVoices);
+        }
+        self.voices = voices;
+        Ok(())
+    }
+
     pub fn module(&self, id: ModuleId) -> Option<&dyn ModuleSpec> {
-        self.modules.get(&id).map(|spec| &**spec)
+        self.modules.get(&id).map(|placed| &*placed.spec)
+    }
+
+    pub fn voicing(&self, id: ModuleId) -> Option<Voicing> {
+        self.modules.get(&id).map(|placed| placed.voicing)
+    }
+
+    pub fn set_voicing(&mut self, id: ModuleId, voicing: Voicing) -> Result<(), EditError> {
+        if id == self.output && voicing != Voicing::Global {
+            return Err(EditError::OutputIsGlobal);
+        }
+        self.modules
+            .get_mut(&id)
+            .ok_or(EditError::NoSuchModule)?
+            .voicing = voicing;
+        Ok(())
     }
 
     /// Every module, in the order they were added.
     pub fn modules(&self) -> impl Iterator<Item = (ModuleId, &dyn ModuleSpec)> {
-        self.modules.iter().map(|(&id, spec)| (id, &**spec))
+        self.modules.iter().map(|(&id, placed)| (id, &*placed.spec))
     }
 
     pub fn connection(&self, id: ConnectionId) -> Option<Connection> {
@@ -137,7 +185,9 @@ impl Document {
     pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {
         let id = ModuleId(self.next_module);
         self.next_module += 1;
-        self.modules.insert(id, Arc::new(spec));
+        let voicing = spec.voicing();
+        let spec = Arc::new(spec);
+        self.modules.insert(id, Placed { spec, voicing });
         id
     }
 
@@ -163,7 +213,7 @@ impl Document {
             .modules
             .get(&to.module)
             .ok_or(EditError::NoSuchModule)?;
-        if from.port >= source.outputs() || to.port >= destination.inputs() {
+        if from.port >= source.spec.outputs() || to.port >= destination.spec.inputs() {
             return Err(EditError::NoSuchPort);
         }
         if self

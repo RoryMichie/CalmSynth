@@ -1,28 +1,175 @@
 //! Running what is handed over, on the audio side.
 
-use crate::module::CHUNK;
-use crate::plan::Handover;
+use calmsynth_dsp::pitch::frequency_of_key;
+
+use crate::module::{CHUNK, MOST_VOICES, Note};
+use crate::plan::{Handover, Playing};
+
+/// What a player did.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Played {
+    /// A key went down. Keys are numbered as MIDI numbers them, and velocity runs from 0 to 1.
+    Pressed { key: u8, velocity: f32 },
+    /// A key came up.
+    Released { key: u8 },
+}
+
+/// Something a player did, and when.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Event {
+    /// The sample of the block it falls on, which must be one the block has.
+    pub at: usize,
+    pub played: Played,
+}
 
 /// Runs the plan it was last handed, on the state handed on with it. Nothing here allocates or
 /// frees.
 ///
 /// Time is cut into chunks of [`CHUNK`] samples counted from the start of the stream, whatever
-/// the sizes of the host's blocks, and a span never crosses from one chunk into the next.
-#[derive(Default)]
+/// the sizes of the host's blocks, and a span never crosses from one chunk into the next, nor
+/// past an event.
+///
+/// At any one sample, things happen in this order: if the sample begins a chunk, voices that
+/// have finished are let go; then what was played at that sample takes effect; then the sample
+/// is made. A voice has finished when its key is released and none of its modules holds it.
+/// Looking only where a chunk begins costs a finished voice at most one chunk more, and keeps
+/// the moment a voice ends from depending on the sizes of the host's blocks.
 pub struct Engine {
     running: Option<Box<Handover>>,
     /// How far into the present chunk the stream is.
     into_chunk: usize,
+    voices: VoiceBoard,
+}
+
+/// Which voices are sounding, and what each is playing.
+struct VoiceBoard {
+    /// How many voices there are to give out.
+    voices: usize,
+    /// The numbers of the voices that are sounding, rising, in the first `count` places.
+    sounding: [usize; MOST_VOICES],
+    count: usize,
+    notes: [Note; MOST_VOICES],
+    keys: [u8; MOST_VOICES],
+    /// For each voice, how many keys had been pressed before the one it plays.
+    began: [u64; MOST_VOICES],
+    pressed: u64,
+    /// The note a global module hears.
+    global: [Note; 1],
+}
+
+impl VoiceBoard {
+    fn new() -> Self {
+        Self {
+            voices: 0,
+            sounding: [0; MOST_VOICES],
+            count: 0,
+            notes: [Note::NONE; MOST_VOICES],
+            keys: [0; MOST_VOICES],
+            began: [0; MOST_VOICES],
+            pressed: 0,
+            global: [Note::NONE],
+        }
+    }
+
+    fn sounding(&self) -> &[usize] {
+        &self.sounding[..self.count]
+    }
+
+    fn is_sounding(&self, voice: usize) -> bool {
+        self.sounding().contains(&voice)
+    }
+
+    fn playing(&self) -> Playing<'_> {
+        Playing {
+            sounding: self.sounding(),
+            notes: &self.notes,
+            global: &self.global,
+        }
+    }
+
+    /// Silences every voice at once and starts over with so many.
+    fn start_over(&mut self, voices: usize) {
+        self.voices = voices;
+        self.count = 0;
+        self.global[0].gate = false;
+    }
+
+    /// Gives a voice to a key, and says which voice and whether no key was held beforehand. The
+    /// voice is the lowest that is not sounding; if all are, the one that has sounded longest.
+    fn press(&mut self, key: u8, velocity: f32) -> (usize, bool) {
+        let first = !self.global[0].gate;
+        let voice = match (0..self.voices).find(|&voice| !self.is_sounding(voice)) {
+            Some(free) => {
+                let place = self.sounding().partition_point(|&voice| voice < free);
+                self.sounding.copy_within(place..self.count, place + 1);
+                self.sounding[place] = free;
+                self.count += 1;
+                free
+            }
+            None => *self
+                .sounding()
+                .iter()
+                .min_by_key(|&&voice| self.began[voice])
+                .expect("a patch has at least one voice"),
+        };
+        let note = Note {
+            frequency: frequency_of_key(key),
+            velocity,
+            gate: true,
+        };
+        self.notes[voice] = note;
+        self.keys[voice] = key;
+        self.began[voice] = self.pressed;
+        self.pressed += 1;
+        self.global[0] = note;
+        (voice, first)
+    }
+
+    fn release(&mut self, key: u8) {
+        for place in 0..self.count {
+            let voice = self.sounding[place];
+            if self.keys[voice] == key {
+                self.notes[voice].gate = false;
+            }
+        }
+        self.global[0].gate = self.sounding().iter().any(|&voice| self.notes[voice].gate);
+    }
+
+    /// Lets go of every sounding voice that `finished` says has finished.
+    fn let_go(&mut self, finished: impl Fn(usize, &Note) -> bool) {
+        let mut kept = 0;
+        for place in 0..self.count {
+            let voice = self.sounding[place];
+            if !finished(voice, &self.notes[voice]) {
+                self.sounding[kept] = voice;
+                kept += 1;
+            }
+        }
+        self.count = kept;
+    }
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Engine {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            running: None,
+            into_chunk: 0,
+            voices: VoiceBoard::new(),
+        }
     }
 
     /// Takes up a handover in place of the one before, moving into it the state it carries over,
     /// and gives the one before back to be dropped on the editing side. What that one still holds
     /// is the state of what the edit removed.
+    ///
+    /// Notes that are sounding go on sounding, unless the patch has a different number of voices
+    /// from before, in which case they are all cut off.
     pub fn install(&mut self, mut handover: Box<Handover>) -> Option<Box<Handover>> {
         if let Some(before) = self.running.as_mut() {
             let places = handover
@@ -42,6 +189,9 @@ impl Engine {
                 }
             }
         }
+        if handover.plan().voices() != self.voices.voices {
+            self.voices.start_over(handover.plan().voices());
+        }
         self.running.replace(handover)
     }
 
@@ -52,19 +202,52 @@ impl Engine {
             .map_or(0, |running| running.plan().latency())
     }
 
-    /// Fills one block of the host's, of any length.
-    pub fn process(&mut self, block: &mut [f32]) {
+    /// How many voices are sounding.
+    pub fn sounding(&self) -> usize {
+        self.voices.count
+    }
+
+    /// Fills one block of the host's, of any length. `events` is what was played during it, in
+    /// order of time.
+    pub fn process(&mut self, events: &[Event], block: &mut [f32]) {
         let Some(running) = self.running.as_mut() else {
             block.fill(0.0);
             return;
         };
+        let mut events = events.iter().peekable();
         let mut done = 0;
         while done < block.len() {
-            let span = (CHUNK - self.into_chunk).min(block.len() - done);
-            running.run(span);
+            if self.into_chunk == 0 {
+                self.voices
+                    .let_go(|voice, note| !note.gate && !running.holds(voice));
+            }
+            while let Some(event) = events.next_if(|event| event.at <= done) {
+                play(&mut self.voices, running, event.played);
+            }
+            let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
+            let span = (CHUNK - self.into_chunk)
+                .min(block.len() - done)
+                .min(to_event);
+            running.run(span, &self.voices.playing());
             block[done..done + span].copy_from_slice(running.heard(span));
             done += span;
             self.into_chunk = (self.into_chunk + span) % CHUNK;
         }
+        // Anything left was timed past the end of the block, which is the caller's mistake. It
+        // is played late and not lost.
+        for event in events {
+            debug_assert!(block.is_empty(), "an event falls on a sample of its block");
+            play(&mut self.voices, running, event.played);
+        }
+    }
+}
+
+fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played) {
+    match played {
+        Played::Pressed { key, velocity } => {
+            let (voice, first) = voices.press(key, velocity);
+            running.note_on(voice, first);
+        }
+        Played::Released { key } => voices.release(key),
     }
 }

@@ -1,6 +1,6 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
-use calmsynth_engine::modules::{Gain, Sine};
+use calmsynth_engine::modules::{Envelope, Gain, Multiply, Retrigger, Sine};
 use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
 use calmsynth_testing::{TestOnlyDelay, patches};
@@ -34,22 +34,33 @@ fn the_counting_allocator_counts() {
 
 #[test]
 fn a_module_takes_the_memory_it_declares() {
-    let specs: [&dyn ModuleSpec; 5] = [
-        &Sine { frequency: 440.0 },
+    let envelope = Envelope {
+        attack: 0.01,
+        decay: 0.1,
+        sustain: 0.5,
+        release: 0.1,
+        retrigger: Retrigger::EveryNote,
+    };
+    let empty = Document::new();
+    let specs: [&dyn ModuleSpec; 9] = [
+        &Sine::hertz(440.0),
+        &Sine::ratio(1.0),
         &Gain { amount: 0.5 },
+        &Multiply,
+        &envelope,
         &TestOnlyDelay { samples: 0 },
         &TestOnlyDelay { samples: 33 },
         &TestOnlyDelay { samples: 5000 },
+        empty.module(empty.output()).unwrap(),
     ];
     for spec in specs {
-        let (_module, counted) = measure(|| spec.build(&CONFIG));
-        assert_eq!(counted.bytes, spec.memory(&CONFIG), "{spec:?}");
-        assert_eq!(counted.frees, 0, "{spec:?}");
+        for voices in [1, 5, 64] {
+            let (_module, counted) = measure(|| spec.build(&CONFIG, voices));
+            let declared = spec.memory(&CONFIG, voices);
+            assert_eq!(counted.bytes, declared, "{spec:?} with {voices} voices");
+            assert_eq!(counted.frees, 0, "{spec:?} with {voices} voices");
+        }
     }
-    let output = Document::new();
-    let spec = output.module(output.output()).unwrap();
-    let (_module, counted) = measure(|| spec.build(&CONFIG));
-    assert_eq!(counted.bytes, spec.memory(&CONFIG));
 }
 
 proptest! {
@@ -57,6 +68,8 @@ proptest! {
     fn running_and_installing_never_allocate_or_free(
         before in patches::patch(),
         edits in patches::edits(),
+        played in patches::playing(300),
+        played_after in patches::playing(300),
     ) {
         let mut planner = Planner::new(CONFIG);
         let mut engine = Engine::new();
@@ -65,7 +78,7 @@ proptest! {
         let plan = planner.plan(&before);
         let (retired, counted) = measure(|| {
             let retired = engine.install(plan);
-            engine.process(&mut block);
+            engine.process(&played, &mut block);
             retired
         });
         prop_assert_eq!(counted, Counted::NOTHING);
@@ -78,7 +91,7 @@ proptest! {
         let plan = planner.plan(&after);
         let (retired, counted) = measure(|| {
             let retired = engine.install(plan);
-            engine.process(&mut block);
+            engine.process(&played_after, &mut block);
             retired
         });
         prop_assert_eq!(counted, Counted::NOTHING);

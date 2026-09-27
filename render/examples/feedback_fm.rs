@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     const SAMPLE_RATE: u32 = 48_000;
 
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine { frequency: 110.0 });
+    let oscillator = patch.add(Sine::hertz(110.0));
     let feedback = patch.add(Gain { amount: 0.18 });
     let level = patch.add(Gain { amount: 0.5 });
     patch.connect(oscillator.port(0), feedback.port(0))?;
@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = EngineConfig {
         sample_rate: f64::from(SAMPLE_RATE),
     };
-    let rendered = render(&patch, config, &[3 * SAMPLE_RATE as usize]);
+    let rendered = render(&patch, config, &[3 * SAMPLE_RATE as usize], &[]);
     wav::write_mono(Path::new("feedback_fm.wav"), SAMPLE_RATE, &rendered.samples)?;
     println!("Wrote feedback_fm.wav.");
     Ok(())

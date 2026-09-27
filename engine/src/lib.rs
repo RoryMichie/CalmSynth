@@ -17,6 +17,9 @@ pub mod modules;
 mod plan;
 
 pub use document::{Connected, Connection, ConnectionId, Document, EditError, End, ModuleId};
-pub use engine::Engine;
-pub use module::{Buffer, CHUNK, EngineConfig, Inputs, Module, ModuleSpec, Outputs};
+pub use engine::{Engine, Event, Played};
+pub use module::{
+    Buffer, CHUNK, Each, EngineConfig, Inputs, MOST_VOICES, Module, ModuleSpec, Note, Outputs,
+    Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
+};
 pub use plan::{Handover, Plan, Planner};

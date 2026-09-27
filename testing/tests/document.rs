@@ -56,7 +56,7 @@ fn a_connection_that_closes_a_cycle_is_made_delayed() {
 #[test]
 fn a_module_connected_to_itself_is_a_cycle() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine { frequency: 440.0 });
+    let oscillator = patch.add(Sine::hertz(440.0));
     assert!(
         patch
             .connect(oscillator.port(0), oscillator.port(0))
@@ -100,7 +100,7 @@ fn a_delayed_connection_stays_delayed_when_its_cycle_is_broken_elsewhere() {
 #[test]
 fn the_same_two_ports_are_connected_once() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine { frequency: 440.0 });
+    let oscillator = patch.add(Sine::hertz(440.0));
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     assert_eq!(
@@ -112,7 +112,7 @@ fn the_same_two_ports_are_connected_once() {
 #[test]
 fn removing_a_module_removes_its_connections() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine { frequency: 440.0 });
+    let oscillator = patch.add(Sine::hertz(440.0));
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     patch.remove(oscillator).unwrap();

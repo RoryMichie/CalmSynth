@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use calmsynth_engine::modules::{Gain, Sine};
 use calmsynth_engine::{
-    Document, Engine, EngineConfig, Inputs, Module, ModuleSpec, Outputs, Planner,
+    Document, Engine, EngineConfig, Inputs, Module, ModuleSpec, Outputs, Planner, Voices, Voicing,
 };
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -48,15 +48,19 @@ impl ModuleSpec for Probe {
         1
     }
 
+    fn voicing(&self) -> Voicing {
+        Voicing::Global
+    }
+
     fn latency(&self, _: &EngineConfig) -> usize {
         0
     }
 
-    fn memory(&self, _: &EngineConfig) -> usize {
+    fn memory(&self, _: &EngineConfig, _: usize) -> usize {
         size_of::<ProbeModule>()
     }
 
-    fn build(&self, _: &EngineConfig) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, _: usize) -> Box<dyn Module> {
         self.built.fetch_add(1, Ordering::Relaxed);
         Box::new(ProbeModule {
             dropped: self.dropped.clone(),
@@ -65,8 +69,10 @@ impl ModuleSpec for Probe {
 }
 
 impl Module for ProbeModule {
-    fn process(&mut self, _: Inputs<'_>, mut outputs: Outputs<'_>) {
-        outputs.port(0).fill(0.0);
+    fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
+        for &voice in voices.sounding() {
+            outputs.port(0, voice).fill(0.0);
+        }
     }
 }
 
@@ -78,7 +84,7 @@ impl Drop for ProbeModule {
 
 fn feedback_patch() -> Document {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine { frequency: 220.0 });
+    let oscillator = patch.add(Sine::hertz(220.0));
     let feedback = patch.add(Gain { amount: 0.2 });
     let output = patch.output();
     patch.connect(oscillator.port(0), feedback.port(0)).unwrap();
@@ -90,24 +96,24 @@ fn feedback_patch() -> Document {
 #[test]
 fn an_edit_elsewhere_in_the_patch_is_not_heard() {
     let mut patch = feedback_patch();
-    let unedited = render(&patch, CONFIG, &[2000]).samples;
+    let unedited = render(&patch, CONFIG, &[2000], &[]).samples;
 
     let mut planner = Planner::new(CONFIG);
     let mut engine = Engine::new();
     let mut edited = vec![0.0; 2000];
     engine.install(planner.plan(&patch));
-    engine.process(&mut edited[..777]);
+    engine.process(&[], &mut edited[..777]);
 
     // Two new modules, connected to each other and to nothing that is heard.
-    let modulator = patch.add(Sine { frequency: 5.0 });
+    let modulator = patch.add(Sine::hertz(5.0));
     let depth = patch.add(Gain { amount: 0.5 });
     patch.connect(modulator.port(0), depth.port(0)).unwrap();
     engine.install(planner.plan(&patch));
-    engine.process(&mut edited[777..1400]);
+    engine.process(&[], &mut edited[777..1400]);
 
     patch.remove(modulator).unwrap();
     engine.install(planner.plan(&patch));
-    engine.process(&mut edited[1400..]);
+    engine.process(&[], &mut edited[1400..]);
 
     assert_same_bits(&unedited, &edited);
 }
@@ -135,7 +141,7 @@ fn an_edit_builds_only_what_it_added() {
     assert_eq!(probe.built(), 51);
     assert_eq!(probe.dropped(), 0);
 
-    engine.process(&mut [0.0; 100]);
+    engine.process(&[], &mut [0.0; 100]);
 }
 
 #[test]

@@ -44,6 +44,12 @@ impl DelayRing {
         self.delay as usize
     }
 
+    /// Starts the stream afresh: what is read next is silence, as it was when the ring was made.
+    pub fn restart(&mut self) {
+        self.written = 0;
+        self.read = 0;
+    }
+
     /// Puts the next samples of the stream in.
     pub fn write(&mut self, samples: &[f32]) {
         for &sample in samples {

@@ -1,22 +1,27 @@
-//! FOR TESTS ONLY. Random patches, as random runs of edits.
+//! FOR TESTS ONLY. Random patches, as random runs of edits, and random playing.
 
-use calmsynth_engine::modules::{Gain, Sine};
-use calmsynth_engine::{ConnectionId, Document, ModuleId};
+use calmsynth_engine::modules::{Envelope, Gain, Multiply, Retrigger, Sine};
+use calmsynth_engine::{ConnectionId, Document, Event, ModuleId, Played, Voicing};
 use proptest::prelude::*;
 
 use crate::TestOnlyDelay;
 
-/// One edit to a patch. Modules and connections are picked by position among those the patch
-/// has at the time, wrapping round, so that every edit means something on every patch.
+/// One edit to a patch. Modules, ports, and connections are picked by position among those the
+/// patch has at the time, wrapping round, so that every edit means something on every patch.
 #[derive(Clone, Debug)]
 pub enum Edit {
-    AddSine { frequency: f64 },
+    AddFixedSine { frequency: f64 },
+    AddPlayedSine { ratio: f64, free: bool },
     AddGain { amount: f32 },
+    AddMultiply,
+    AddEnvelope { envelope: Envelope },
     AddDelay { samples: usize },
     Remove { module: usize },
-    Connect { from: usize, to: usize },
+    Connect { from: usize, to: usize, port: usize },
     Disconnect { connection: usize },
     SetDelayed { connection: usize, delayed: bool },
+    SetVoicing { module: usize, per_voice: bool },
+    SetVoices { voices: usize },
 }
 
 impl Edit {
@@ -30,11 +35,23 @@ impl Edit {
             (!connections.is_empty()).then(|| connections[position % connections.len()])
         };
         match *self {
-            Self::AddSine { frequency } => {
-                document.add(Sine { frequency });
+            Self::AddFixedSine { frequency } => {
+                document.add(Sine::hertz(frequency));
+            }
+            Self::AddPlayedSine { ratio, free } => {
+                document.add(Sine {
+                    free,
+                    ..Sine::ratio(ratio)
+                });
             }
             Self::AddGain { amount } => {
                 document.add(Gain { amount });
+            }
+            Self::AddMultiply => {
+                document.add(Multiply);
+            }
+            Self::AddEnvelope { envelope } => {
+                document.add(envelope);
             }
             Self::AddDelay { samples } => {
                 document.add(TestOnlyDelay { samples });
@@ -42,8 +59,10 @@ impl Edit {
             Self::Remove { module: position } => {
                 let _ = document.remove(module(position));
             }
-            Self::Connect { from, to } => {
-                let _ = document.connect(module(from).port(0), module(to).port(0));
+            Self::Connect { from, to, port } => {
+                let to = module(to);
+                let ports = document.module(to).map_or(0, |spec| spec.inputs());
+                let _ = document.connect(module(from).port(0), to.port(port % ports.max(1)));
             }
             Self::Disconnect {
                 connection: position,
@@ -60,21 +79,64 @@ impl Edit {
                     let _ = document.set_delayed(connection, delayed);
                 }
             }
+            Self::SetVoicing {
+                module: position,
+                per_voice,
+            } => {
+                let voicing = if per_voice {
+                    Voicing::PerVoice
+                } else {
+                    Voicing::Global
+                };
+                let _ = document.set_voicing(module(position), voicing);
+            }
+            Self::SetVoices { voices } => {
+                let _ = document.set_voices(voices);
+            }
         }
     }
+}
+
+fn envelope() -> impl Strategy<Value = Envelope> {
+    (
+        0.0..0.003,
+        0.0..0.003,
+        0.0f32..1.0,
+        0.0..0.003,
+        any::<bool>(),
+    )
+        .prop_map(|(attack, decay, sustain, release, every)| Envelope {
+            attack,
+            decay,
+            sustain,
+            release,
+            retrigger: if every {
+                Retrigger::EveryNote
+            } else {
+                Retrigger::FirstNote
+            },
+        })
 }
 
 /// Any edit. Adding and connecting are the likeliest, so that patches grow.
 pub fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
-        3 => (20.0..4000.0).prop_map(|frequency| Edit::AddSine { frequency }),
+        2 => (20.0..4000.0).prop_map(|frequency| Edit::AddFixedSine { frequency }),
+        3 => (0.5..4.0, any::<bool>())
+            .prop_map(|(ratio, free)| Edit::AddPlayedSine { ratio, free }),
         2 => (-0.9f32..0.9).prop_map(|amount| Edit::AddGain { amount }),
+        2 => Just(Edit::AddMultiply),
+        3 => envelope().prop_map(|envelope| Edit::AddEnvelope { envelope }),
         2 => (0usize..80).prop_map(|samples| Edit::AddDelay { samples }),
         1 => any::<usize>().prop_map(|module| Edit::Remove { module }),
-        8 => any::<(usize, usize)>().prop_map(|(from, to)| Edit::Connect { from, to }),
+        12 => any::<(usize, usize, usize)>()
+            .prop_map(|(from, to, port)| Edit::Connect { from, to, port }),
         1 => any::<usize>().prop_map(|connection| Edit::Disconnect { connection }),
         2 => any::<(usize, bool)>()
             .prop_map(|(connection, delayed)| Edit::SetDelayed { connection, delayed }),
+        4 => any::<(usize, bool)>()
+            .prop_map(|(module, per_voice)| Edit::SetVoicing { module, per_voice }),
+        1 => (1usize..6).prop_map(|voices| Edit::SetVoices { voices }),
     ]
 }
 
@@ -98,5 +160,25 @@ pub fn patch() -> impl Strategy<Value = Document> {
             }
         }
         document
+    })
+}
+
+/// Any playing over so many samples, in order of time: a few keys, pressed and released with no
+/// regard to whether they were held, so that keys are pressed twice, released unpressed, and
+/// pressed in greater number than a patch has voices.
+pub fn playing(samples: usize) -> impl Strategy<Value = Vec<Event>> {
+    let played = prop_oneof![
+        3 => (0u8..6, 0.1f32..1.0).prop_map(|(key, velocity)| Played::Pressed {
+            key: 57 + 2 * key,
+            velocity,
+        }),
+        2 => (0u8..6).prop_map(|key| Played::Released { key: 57 + 2 * key }),
+    ];
+    prop::collection::vec((0..samples, played), 0..24).prop_map(|mut events| {
+        events.sort_by_key(|&(at, _)| at);
+        events
+            .into_iter()
+            .map(|(at, played)| Event { at, played })
+            .collect()
     })
 }

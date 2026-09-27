@@ -9,4 +9,6 @@
 #![forbid(unsafe_code)]
 
 pub mod delay;
+pub mod envelope;
+pub mod pitch;
 pub mod sine;
