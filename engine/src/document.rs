@@ -1,0 +1,230 @@
+//! The patch document: modules, and the connections between them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::Arc;
+
+use crate::module::ModuleSpec;
+use crate::modules::Output;
+
+/// Names a module for the life of the document. Never reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ModuleId(u32);
+
+impl ModuleId {
+    /// One of this module's ports: an output where a connection starts, an input where it ends.
+    pub fn port(self, port: usize) -> End {
+        End { module: self, port }
+    }
+}
+
+/// Names a connection for the life of the document. Never reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ConnectionId(u32);
+
+/// One end of a connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct End {
+    pub module: ModuleId,
+    pub port: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Connection {
+    /// An output port.
+    pub from: End,
+    /// An input port.
+    pub to: End,
+    /// Whether the connection carries one sample of latency.
+    pub delayed: bool,
+}
+
+/// What [`Document::connect`] made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Connected {
+    pub id: ConnectionId,
+    /// True where the connection would have closed a cycle and so was made delayed.
+    pub delayed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditError {
+    NoSuchModule,
+    NoSuchPort,
+    NoSuchConnection,
+    AlreadyConnected,
+    /// Taking the delay off this connection would leave a cycle with no delay in it.
+    WouldCloseCycle,
+    OutputCannotBeRemoved,
+}
+
+impl fmt::Display for EditError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoSuchModule => "there is no such module",
+            Self::NoSuchPort => "the module has no such port",
+            Self::NoSuchConnection => "there is no such connection",
+            Self::AlreadyConnected => "the two ports are already connected",
+            Self::WouldCloseCycle => "a cycle needs a delayed connection in it",
+            Self::OutputCannotBeRemoved => "the output cannot be removed",
+        })
+    }
+}
+
+impl std::error::Error for EditError {}
+
+/// A patch.
+///
+/// The patch is a free graph, and one rule is kept through every edit: with its delayed
+/// connections taken out, the patch has no cycle. An input with several connections hears their
+/// sum, added in the order the connections were made; the order is part of the patch because
+/// floating-point addition gives different bits in a different order.
+#[derive(Clone, Debug)]
+pub struct Document {
+    modules: BTreeMap<ModuleId, Arc<dyn ModuleSpec>>,
+    connections: BTreeMap<ConnectionId, Connection>,
+    output: ModuleId,
+    next_module: u32,
+    next_connection: u32,
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Document {
+    /// An empty patch: the output, and nothing connected to it.
+    pub fn new() -> Self {
+        let mut document = Self {
+            modules: BTreeMap::new(),
+            connections: BTreeMap::new(),
+            output: ModuleId(0),
+            next_module: 0,
+            next_connection: 0,
+        };
+        document.output = document.add(Output {
+            _made_by_the_document: (),
+        });
+        document
+    }
+
+    pub fn output(&self) -> ModuleId {
+        self.output
+    }
+
+    pub fn module(&self, id: ModuleId) -> Option<&dyn ModuleSpec> {
+        self.modules.get(&id).map(|spec| &**spec)
+    }
+
+    /// Every module, in the order they were added.
+    pub fn modules(&self) -> impl Iterator<Item = (ModuleId, &dyn ModuleSpec)> {
+        self.modules.iter().map(|(&id, spec)| (id, &**spec))
+    }
+
+    pub fn connection(&self, id: ConnectionId) -> Option<Connection> {
+        self.connections.get(&id).copied()
+    }
+
+    /// Every connection, in the order they were made.
+    pub fn connections(&self) -> impl Iterator<Item = (ConnectionId, Connection)> {
+        self.connections
+            .iter()
+            .map(|(&id, &connection)| (id, connection))
+    }
+
+    pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {
+        let id = ModuleId(self.next_module);
+        self.next_module += 1;
+        self.modules.insert(id, Arc::new(spec));
+        id
+    }
+
+    /// Removes a module and every connection to or from it.
+    pub fn remove(&mut self, id: ModuleId) -> Result<(), EditError> {
+        if id == self.output {
+            return Err(EditError::OutputCannotBeRemoved);
+        }
+        self.modules.remove(&id).ok_or(EditError::NoSuchModule)?;
+        self.connections
+            .retain(|_, connection| connection.from.module != id && connection.to.module != id);
+        Ok(())
+    }
+
+    /// Connects an output port to an input port. A connection that would close a cycle is made
+    /// delayed.
+    pub fn connect(&mut self, from: End, to: End) -> Result<Connected, EditError> {
+        let source = self
+            .modules
+            .get(&from.module)
+            .ok_or(EditError::NoSuchModule)?;
+        let destination = self
+            .modules
+            .get(&to.module)
+            .ok_or(EditError::NoSuchModule)?;
+        if from.port >= source.outputs() || to.port >= destination.inputs() {
+            return Err(EditError::NoSuchPort);
+        }
+        if self
+            .connections
+            .values()
+            .any(|connection| connection.from == from && connection.to == to)
+        {
+            return Err(EditError::AlreadyConnected);
+        }
+        let delayed = self.reaches(to.module, from.module);
+        let id = ConnectionId(self.next_connection);
+        self.next_connection += 1;
+        self.connections
+            .insert(id, Connection { from, to, delayed });
+        Ok(Connected { id, delayed })
+    }
+
+    pub fn disconnect(&mut self, id: ConnectionId) -> Result<(), EditError> {
+        self.connections
+            .remove(&id)
+            .map(drop)
+            .ok_or(EditError::NoSuchConnection)
+    }
+
+    /// Puts one sample of latency on a connection, or takes it off. Taking it off is refused
+    /// where that would leave a cycle with no delay in it.
+    pub fn set_delayed(&mut self, id: ConnectionId, delayed: bool) -> Result<(), EditError> {
+        let connection = *self
+            .connections
+            .get(&id)
+            .ok_or(EditError::NoSuchConnection)?;
+        if connection.delayed
+            && !delayed
+            && self.reaches(connection.to.module, connection.from.module)
+        {
+            return Err(EditError::WouldCloseCycle);
+        }
+        self.connections
+            .get_mut(&id)
+            .expect("the connection was found above")
+            .delayed = delayed;
+        Ok(())
+    }
+
+    /// Whether `to` is `from`, or can be reached from it along connections that are not delayed.
+    fn reaches(&self, from: ModuleId, to: ModuleId) -> bool {
+        let mut seen = BTreeSet::from([from]);
+        let mut pending = vec![from];
+        while let Some(module) = pending.pop() {
+            if module == to {
+                return true;
+            }
+            for connection in self.connections.values() {
+                if connection.from.module == module
+                    && !connection.delayed
+                    && seen.insert(connection.to.module)
+                {
+                    pending.push(connection.to.module);
+                }
+            }
+        }
+        false
+    }
+}

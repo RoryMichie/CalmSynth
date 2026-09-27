@@ -1,0 +1,12 @@
+//! DSP primitives for CalmSynth.
+//!
+//! Nothing in this crate allocates, and nothing in it knows about modules, patches, hosts, or
+//! plugins. Where a primitive needs storage, the caller hands it in.
+//!
+//! Transcendental functions come from `libm` and not from the platform's C library, so that the
+//! same patch gives the same samples on every machine.
+
+#![forbid(unsafe_code)]
+
+pub mod delay;
+pub mod sine;

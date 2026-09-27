@@ -1,0 +1,12 @@
+[package]
+name = "calmsynth-render"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+calmsynth-engine.workspace = true
+
+[[bench]]
+name = "block_time"
+harness = false

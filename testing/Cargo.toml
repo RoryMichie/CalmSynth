@@ -1,0 +1,12 @@
+[package]
+name = "calmsynth-testing"
+description = "For tests only. Nothing here is part of the synthesizer."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+calmsynth-dsp.workspace = true
+calmsynth-engine.workspace = true
+calmsynth-render.workspace = true
+proptest.workspace = true

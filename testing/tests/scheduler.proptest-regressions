@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9d142742f7bc221049b6c0d8af064db4db14e1e3c9cde87f367d6a3c2634fb78 # shrinks to patch = Document { modules: {ModuleId(0): Output { _made_by_the_document: () }, ModuleId(1): Sine { frequency: 20.0 }, ModuleId(2): Sine { frequency: 20.0 }, ModuleId(3): Sine { frequency: 20.0 }, ModuleId(4): Sine { frequency: 20.0 }, ModuleId(5): Sine { frequency: 183.44310590761393 }}, connections: {ConnectionId(0): Connection { from: End { module: ModuleId(1), port: 0 }, to: End { module: ModuleId(0), port: 0 }, delayed: false }, ConnectionId(1): Connection { from: End { module: ModuleId(4), port: 0 }, to: End { module: ModuleId(0), port: 0 }, delayed: false }, ConnectionId(2): Connection { from: End { module: ModuleId(5), port: 0 }, to: End { module: ModuleId(0), port: 0 }, delayed: false }}, output: ModuleId(0), next_module: 6, next_connection: 3 }
