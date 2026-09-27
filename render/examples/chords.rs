@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use calmsynth_engine::modules::{Envelope, Gain, Multiply, Retrigger, Sine};
-use calmsynth_engine::{Document, EngineConfig, Event, Played};
+use calmsynth_engine::{Document, EngineConfig, Event, Played, Voicing};
 use calmsynth_render::{render, wav};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -20,11 +20,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let oscillator = patch.add(Sine::ratio(1.0));
     let octave = patch.add(Sine::ratio(2.0));
     let quieter = patch.add(Gain { amount: 0.4 });
+    // A gain is global unless the patch says otherwise, and a global module between two per-voice
+    // ones hears every voice and is heard by every voice: each note's envelope would let through
+    // the octaves of all the notes sounding, those of the chord before among them.
+    patch.set_voicing(quieter, Voicing::PerVoice)?;
     let envelope = patch.add(Envelope {
         attack: 0.02,
         decay: 0.4,
         sustain: 0.5,
-        release: 0.6,
+        release: 0.25,
         retrigger: Retrigger::EveryNote,
     });
     let shaped = patch.add(Multiply);
