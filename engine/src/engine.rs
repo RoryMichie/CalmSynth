@@ -1,15 +1,16 @@
-//! Running plans, on the audio side.
+//! Running what is handed over, on the audio side.
 
 use crate::module::CHUNK;
-use crate::plan::Plan;
+use crate::plan::Handover;
 
-/// Runs the plan it was last given. Nothing here allocates or frees.
+/// Runs the plan it was last handed, on the state handed on with it. Nothing here allocates or
+/// frees.
 ///
 /// Time is cut into chunks of [`CHUNK`] samples counted from the start of the stream, whatever
 /// the sizes of the host's blocks, and a span never crosses from one chunk into the next.
 #[derive(Default)]
 pub struct Engine {
-    plan: Option<Box<Plan>>,
+    running: Option<Box<Handover>>,
     /// How far into the present chunk the stream is.
     into_chunk: usize,
 }
@@ -19,41 +20,49 @@ impl Engine {
         Self::default()
     }
 
-    /// Replaces the plan, moving into the new one the state it carries over from the old, and
-    /// hands the old one back to be dropped on the editing side. What the old plan still holds is
-    /// the state of what the edit removed.
-    pub fn install(&mut self, mut plan: Box<Plan>) -> Option<Box<Plan>> {
-        if let Some(old) = self.plan.as_mut() {
-            for slot in &mut plan.slots {
-                if let Some(from) = slot.carried_from {
-                    slot.module = old.slots[from].module.take();
+    /// Takes up a handover in place of the one before, moving into it the state it carries over,
+    /// and gives the one before back to be dropped on the editing side. What that one still holds
+    /// is the state of what the edit removed.
+    pub fn install(&mut self, mut handover: Box<Handover>) -> Option<Box<Handover>> {
+        if let Some(before) = self.running.as_mut() {
+            let places = handover
+                .state
+                .modules
+                .iter_mut()
+                .zip(&handover.carried.modules);
+            for (place, &from) in places {
+                if let Some(from) = from {
+                    *place = before.state.modules[from].take();
                 }
             }
-            for ring in &mut plan.rings {
-                if let Some(from) = ring.carried_from {
-                    ring.ring = old.rings[from].ring.take();
+            let places = handover.state.rings.iter_mut().zip(&handover.carried.rings);
+            for (place, &from) in places {
+                if let Some(from) = from {
+                    *place = before.state.rings[from].take();
                 }
             }
         }
-        self.plan.replace(plan)
+        self.running.replace(handover)
     }
 
     /// How many samples late the output is.
     pub fn latency(&self) -> usize {
-        self.plan.as_ref().map_or(0, |plan| plan.latency())
+        self.running
+            .as_ref()
+            .map_or(0, |running| running.plan().latency())
     }
 
     /// Fills one block of the host's, of any length.
     pub fn process(&mut self, block: &mut [f32]) {
-        let Some(plan) = self.plan.as_mut() else {
+        let Some(running) = self.running.as_mut() else {
             block.fill(0.0);
             return;
         };
         let mut done = 0;
         while done < block.len() {
             let span = (CHUNK - self.into_chunk).min(block.len() - done);
-            plan.run(span);
-            block[done..done + span].copy_from_slice(plan.heard(span));
+            running.run(span);
+            block[done..done + span].copy_from_slice(running.heard(span));
             done += span;
             self.into_chunk = (self.into_chunk + span) % CHUNK;
         }

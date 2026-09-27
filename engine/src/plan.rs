@@ -1,14 +1,20 @@
-//! The plan: a patch arranged for running.
+//! The plan: a patch arranged for running, and what is handed over with it.
 //!
-//! A plan is the schedule - the order the modules run in, which buffers they read and write, and
-//! what delay sits on each connection - together with places to keep the state the schedule
-//! refers to. State is of two kinds, the modules themselves and the delay rings on connections.
-//! Both are boxed, so neither ever moves, and both pass from each plan to the next for as long as
-//! the patch still contains what they belong to. An edit therefore builds state only for what it
-//! added.
+//! A plan is the schedule and nothing else: the order the modules run in, which buffers they read
+//! and write, and what delay sits on each connection. It holds no state, and it does not change
+//! once it is built.
 //!
-//! The buffers, by contrast, are scratch: nothing is read from one that was not written earlier
-//! in the same span. Each plan has its own.
+//! State is kept apart from it, place for place with the plan's slots and rings. It is of two
+//! kinds, the modules themselves and the delay rings on connections. It is built once, when what
+//! it belongs to is added to the patch, from whatever the module's spec suggests it start as, and
+//! from then on it passes from each handover to the next for as long as the patch still contains
+//! what it belongs to. An edit therefore builds state only for what it added.
+//!
+//! Buffers are scratch: nothing is read from one that was not written earlier in the same span.
+//!
+//! A [`Handover`] is what the editing side gives the audio side after an edit: the plan, scratch
+//! for it, the state of what the edit added, and where the state of everything else is to be
+//! found in the handover before.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -19,12 +25,7 @@ use crate::document::{ConnectionId, Document, ModuleId};
 use crate::module::{Buffer, CHUNK, EngineConfig, Inputs, Module, Outputs};
 
 /// A module's place in the run order.
-pub(crate) struct Slot {
-    /// Filled when the plan is built if the module is new, and when the plan is installed if the
-    /// module is carried over.
-    pub(crate) module: Option<Box<dyn Module>>,
-    /// Where the module sits in the plan before this one.
-    pub(crate) carried_from: Option<usize>,
+struct Slot {
     inputs: Range<usize>,
     outputs: Range<usize>,
     feeds: Range<usize>,
@@ -51,22 +52,14 @@ struct Feed {
     ring: usize,
 }
 
-pub(crate) struct RingSlot {
-    /// Filled as a slot's module is.
-    pub(crate) ring: Option<DelayRing>,
-    pub(crate) carried_from: Option<usize>,
-}
-
+/// The schedule. It holds no state.
 pub struct Plan {
-    pub(crate) slots: Vec<Slot>,
+    slots: Vec<Slot>,
     groups: Vec<Group>,
     /// For each input buffer, its connections among `sources`, in the order they were made.
     arriving: Vec<Range<usize>>,
     sources: Vec<Source>,
     feeds: Vec<Feed>,
-    pub(crate) rings: Vec<RingSlot>,
-    inputs: Vec<Buffer>,
-    outputs: Vec<Buffer>,
     /// The input buffer of the output module.
     heard: usize,
     latency: usize,
@@ -80,22 +73,57 @@ impl Plan {
         self.latency
     }
 
-    /// How many bytes the patch's state and this plan's buffers take, as declared by the
+    /// How many bytes the patch's state and the scratch for this plan take, as declared by the
     /// modules.
     pub fn memory(&self) -> usize {
         self.memory
     }
+}
+
+/// The state a plan runs on: a module for each of the plan's slots, and a ring for each of its
+/// connections that has a delay.
+///
+/// A place is filled when the handover is built if what it belongs to is new to the patch, and
+/// when the handover is installed if it is carried over.
+pub(crate) struct State {
+    pub(crate) modules: Vec<Option<Box<dyn Module>>>,
+    pub(crate) rings: Vec<Option<DelayRing>>,
+}
+
+/// For each place in a state, where what belongs there is to be found in the state before.
+pub(crate) struct Carried {
+    pub(crate) modules: Vec<Option<usize>>,
+    pub(crate) rings: Vec<Option<usize>>,
+}
+
+struct Scratch {
+    inputs: Vec<Buffer>,
+    outputs: Vec<Buffer>,
+}
+
+/// What the editing side gives the audio side after an edit.
+pub struct Handover {
+    plan: Plan,
+    scratch: Scratch,
+    pub(crate) state: State,
+    pub(crate) carried: Carried,
+}
+
+impl Handover {
+    pub fn plan(&self) -> &Plan {
+        &self.plan
+    }
 
     /// The samples most lately given to the output.
     pub(crate) fn heard(&self, span: usize) -> &[f32] {
-        &self.inputs[self.heard][..span]
+        &self.scratch.inputs[self.plan.heard][..span]
     }
 
     /// Advances every module by one span of between 1 and [`CHUNK`] samples.
     pub(crate) fn run(&mut self, span: usize) {
-        for group in 0..self.groups.len() {
-            let slots = self.groups[group].slots.clone();
-            if self.groups[group].one_sample_at_a_time {
+        for group in 0..self.plan.groups.len() {
+            let slots = self.plan.groups[group].slots.clone();
+            if self.plan.groups[group].one_sample_at_a_time {
                 for sample in 0..span {
                     for slot in slots.clone() {
                         self.step(slot, sample, sample + 1);
@@ -111,50 +139,55 @@ impl Plan {
 
     /// Advances one module over the samples `from..to` of the span.
     fn step(&mut self, slot: usize, from: usize, to: usize) {
-        let slot = &mut self.slots[slot];
-        for port in slot.inputs.clone() {
-            let sum = &mut self.inputs[port][from..to];
+        let Self {
+            plan,
+            scratch,
+            state,
+            ..
+        } = self;
+        let place = &plan.slots[slot];
+        for port in place.inputs.clone() {
+            let sum = &mut scratch.inputs[port][from..to];
             sum.fill(0.0);
-            for source in &self.sources[self.arriving[port].clone()] {
+            for source in &plan.sources[plan.arriving[port].clone()] {
                 match source.ring {
                     None => {
-                        let arriving = &self.outputs[source.buffer][from..to];
+                        let arriving = &scratch.outputs[source.buffer][from..to];
                         for (sum, &sample) in sum.iter_mut().zip(arriving) {
                             *sum += sample;
                         }
                     }
-                    Some(ring) => ring_of(&mut self.rings, ring).read_add(sum),
+                    Some(ring) => ring_of(&mut state.rings, ring).read_add(sum),
                 }
             }
         }
-        slot.module
+        state.modules[slot]
             .as_mut()
-            .expect("a plan is run only once it is installed")
+            .expect("a handover is run only once it is installed")
             .process(
-                Inputs::new(&self.inputs[slot.inputs.clone()], from, to),
-                Outputs::new(&mut self.outputs[slot.outputs.clone()], from, to),
+                Inputs::new(&scratch.inputs[place.inputs.clone()], from, to),
+                Outputs::new(&mut scratch.outputs[place.outputs.clone()], from, to),
             );
-        for feed in &self.feeds[slot.feeds.clone()] {
-            ring_of(&mut self.rings, feed.ring).write(&self.outputs[feed.buffer][from..to]);
+        for feed in &plan.feeds[place.feeds.clone()] {
+            ring_of(&mut state.rings, feed.ring).write(&scratch.outputs[feed.buffer][from..to]);
         }
     }
 }
 
-fn ring_of(rings: &mut [RingSlot], ring: usize) -> &mut DelayRing {
+fn ring_of(rings: &mut [Option<DelayRing>], ring: usize) -> &mut DelayRing {
     rings[ring]
-        .ring
         .as_mut()
-        .expect("a plan is run only once it is installed")
+        .expect("a handover is run only once it is installed")
 }
 
 /// Builds plans from a document, on the editing side.
 ///
-/// A planner belongs to one [`Engine`](crate::Engine). Each plan says what it carries over from
-/// the plan before it, so every plan a planner builds must be installed, and in the order they
-/// were built.
+/// A planner belongs to one [`Engine`](crate::Engine). Each handover says where its state is to
+/// be found in the handover before it, so every handover a planner builds must be installed, and
+/// in the order they were built.
 pub struct Planner {
     config: EngineConfig,
-    /// Where each module sits in the last plan built.
+    /// Where each module sits in the last plan built, and so in the state for it.
     slots: HashMap<ModuleId, usize>,
     /// Where each delayed connection's ring sits in the last plan built, and its delay.
     rings: HashMap<ConnectionId, (usize, usize)>,
@@ -173,7 +206,7 @@ impl Planner {
         self.config
     }
 
-    pub fn plan(&mut self, document: &Document) -> Box<Plan> {
+    pub fn plan(&mut self, document: &Document) -> Box<Handover> {
         let ids: Vec<ModuleId> = document.modules().map(|(id, _)| id).collect();
         let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
         let index_of: HashMap<ModuleId, usize> = ids
@@ -228,15 +261,25 @@ impl Planner {
         let mut memory = 0;
         let mut slot_of = vec![0; ids.len()];
         let mut slots = Vec::with_capacity(ids.len());
+        let mut state = State {
+            modules: Vec::with_capacity(ids.len()),
+            rings: Vec::new(),
+        };
+        let mut carried = Carried {
+            modules: Vec::with_capacity(ids.len()),
+            rings: Vec::new(),
+        };
         let mut input_count = 0;
         let mut output_count = 0;
         for (slot, &module) in order.iter().enumerate() {
             let spec = specs[module];
             let carried_from = self.slots.get(&ids[module]).copied();
             slot_of[module] = slot;
+            state
+                .modules
+                .push(carried_from.is_none().then(|| spec.build(&self.config)));
+            carried.modules.push(carried_from);
             slots.push(Slot {
-                module: carried_from.is_none().then(|| spec.build(&self.config)),
-                carried_from,
                 inputs: input_count..input_count + spec.inputs(),
                 outputs: output_count..output_count + spec.outputs(),
                 feeds: 0..0,
@@ -248,7 +291,6 @@ impl Planner {
 
         // Connections. One arriving early is padded to arrive with the latest; a delayed one
         // carries its one sample and no padding.
-        let mut rings = Vec::new();
         let mut ring_places = HashMap::new();
         let mut arriving_at: Vec<Vec<Source>> = (0..input_count).map(|_| Vec::new()).collect();
         let mut fed_by: Vec<Vec<Feed>> = slots.iter().map(|_| Vec::new()).collect();
@@ -269,18 +311,16 @@ impl Planner {
                     .and_then(|&(ring, carried)| (carried == delay).then_some(ring));
                 let storage = DelayRing::storage_len(delay, CHUNK);
                 memory += storage * size_of::<f32>();
-                rings.push(RingSlot {
-                    ring: carried_from
+                let ring = state.rings.len();
+                state.rings.push(
+                    carried_from
                         .is_none()
                         .then(|| DelayRing::new(vec![0.0; storage].into_boxed_slice(), delay)),
-                    carried_from,
-                });
-                ring_places.insert(id, (rings.len() - 1, delay));
-                fed_by[slot_of[from]].push(Feed {
-                    buffer,
-                    ring: rings.len() - 1,
-                });
-                rings.len() - 1
+                );
+                carried.rings.push(carried_from);
+                ring_places.insert(id, (ring, delay));
+                fed_by[slot_of[from]].push(Feed { buffer, ring });
+                ring
             });
             arriving_at[port].push(Source { buffer, ring });
         }
@@ -306,18 +346,23 @@ impl Planner {
         self.rings = ring_places;
 
         let output = index_of[&document.output()];
-        Box::new(Plan {
-            heard: slots[slot_of[output]].inputs.start,
-            latency: arrival[output],
-            slots,
-            groups,
-            arriving,
-            sources,
-            feeds,
-            rings,
-            inputs: vec![[0.0; CHUNK]; input_count],
-            outputs: vec![[0.0; CHUNK]; output_count],
-            memory,
+        Box::new(Handover {
+            plan: Plan {
+                heard: slots[slot_of[output]].inputs.start,
+                latency: arrival[output],
+                slots,
+                groups,
+                arriving,
+                sources,
+                feeds,
+                memory,
+            },
+            scratch: Scratch {
+                inputs: vec![[0.0; CHUNK]; input_count],
+                outputs: vec![[0.0; CHUNK]; output_count],
+            },
+            state,
+            carried,
         })
     }
 }
