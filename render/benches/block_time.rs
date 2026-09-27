@@ -8,8 +8,8 @@
 //! each voice's first oscillator also modulating itself, which puts it on a cycle and so runs it
 //! and its gain one sample at a time.
 //!
-//! The engine runs at 48 kHz times the oversampling factor. The filter that brings the output
-//! back down is not built yet and is not in these figures.
+//! The engine runs at the rate a host's oversampling would give it, 48 kHz times the factor.
+//! Bringing the output back down is the host's work and is not in these figures.
 //!
 //! What matters for a plugin is the worst block, not the usual one, so the worst is reported
 //! beside the median. On a desktop the worst is mostly the operating system taking the thread
