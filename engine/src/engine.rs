@@ -207,16 +207,19 @@ impl Engine {
         self.voices.count
     }
 
-    /// Fills one block of the host's, of any length. `events` is what was played during it, in
-    /// order of time.
-    pub fn process(&mut self, events: &[Event], block: &mut [f32]) {
+    /// Fills one block of the host's, of any length, left and right. `events` is what was played
+    /// during it, in order of time.
+    pub fn process(&mut self, events: &[Event], left: &mut [f32], right: &mut [f32]) {
+        assert_eq!(left.len(), right.len(), "the two channels are of a length");
         let Some(running) = self.running.as_mut() else {
-            block.fill(0.0);
+            left.fill(0.0);
+            right.fill(0.0);
             return;
         };
+        let block = left.len();
         let mut events = events.iter().peekable();
         let mut done = 0;
-        while done < block.len() {
+        while done < block {
             if self.into_chunk == 0 {
                 self.voices
                     .let_go(|voice, note| !note.gate && !running.holds(voice));
@@ -225,18 +228,18 @@ impl Engine {
                 play(&mut self.voices, running, event.played);
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
-            let span = (CHUNK - self.into_chunk)
-                .min(block.len() - done)
-                .min(to_event);
+            let span = (CHUNK - self.into_chunk).min(block - done).min(to_event);
             running.run(span, &self.voices.playing());
-            block[done..done + span].copy_from_slice(running.heard(span));
+            let heard = running.heard(span);
+            left[done..done + span].copy_from_slice(heard[0]);
+            right[done..done + span].copy_from_slice(heard[1]);
             done += span;
             self.into_chunk = (self.into_chunk + span) % CHUNK;
         }
         // Anything left was timed past the end of the block, which is the caller's mistake. It
         // is played late and not lost.
         for event in events {
-            debug_assert!(block.is_empty(), "an event falls on a sample of its block");
+            debug_assert!(block == 0, "an event falls on a sample of its block");
             play(&mut self.voices, running, event.played);
         }
     }

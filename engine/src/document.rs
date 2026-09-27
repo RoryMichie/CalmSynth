@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{MOST_VOICES, ModuleSpec, Voicing};
+use crate::module::{Combines, MOST_VOICES, ModuleSpec, Voicing};
 use crate::modules::Output;
 
 /// Names a module for the life of the document. Never reused.
@@ -29,7 +29,7 @@ pub struct End {
     pub port: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Connection {
     /// An output port.
     pub from: End,
@@ -37,6 +37,10 @@ pub struct Connection {
     pub to: End,
     /// Whether the connection carries one sample of latency.
     pub delayed: bool,
+    /// How much of the signal arrives. It starts at 1, which is all of it.
+    pub amount: f32,
+    /// What the connection does to the input. It starts as the input usually has it.
+    pub combines: Combines,
 }
 
 /// What [`Document::connect`] made.
@@ -56,7 +60,8 @@ pub enum EditError {
     /// Taking the delay off this connection would leave a cycle with no delay in it.
     WouldCloseCycle,
     OutputCannotBeRemoved,
-    OutputIsGlobal,
+    /// The module is per voice or global by its nature, and the patch cannot say otherwise.
+    VoicingIsFixed,
     /// A patch has at least one voice and at most [`MOST_VOICES`].
     NoSuchNumberOfVoices,
 }
@@ -70,7 +75,7 @@ impl fmt::Display for EditError {
             Self::AlreadyConnected => "the two ports are already connected",
             Self::WouldCloseCycle => "a cycle needs a delayed connection in it",
             Self::OutputCannotBeRemoved => "the output cannot be removed",
-            Self::OutputIsGlobal => "the output is always global",
+            Self::VoicingIsFixed => "the module cannot be made per voice or global",
             Self::NoSuchNumberOfVoices => "a patch has from 1 to 64 voices",
         })
     }
@@ -81,12 +86,14 @@ impl std::error::Error for EditError {}
 /// A patch.
 ///
 /// The patch is a free graph, and one rule is kept through every edit: with its delayed
-/// connections taken out, the patch has no cycle. An input with several connections hears their
-/// sum, added in the order the connections were made; the order is part of the patch because
-/// floating-point addition gives different bits in a different order.
+/// connections taken out, the patch has no cycle.
 ///
-/// Every module is either per voice or global ([`Voicing`]). It starts as its kind usually is,
-/// and the patch may say otherwise.
+/// What an input hears of its connections is set out at [`Combines`]. The order the connections
+/// were made in is part of the patch, because floating-point arithmetic gives different bits in
+/// a different order.
+///
+/// Every module has a [`Voicing`]. It starts as its kind usually is, and the patch may say
+/// otherwise.
 #[derive(Clone, Debug)]
 pub struct Document {
     modules: BTreeMap<ModuleId, Placed>,
@@ -151,19 +158,53 @@ impl Document {
         self.modules.get(&id).map(|placed| &*placed.spec)
     }
 
+    /// What the patch says the module is.
     pub fn voicing(&self, id: ModuleId) -> Option<Voicing> {
         self.modules.get(&id).map(|placed| placed.voicing)
     }
 
     pub fn set_voicing(&mut self, id: ModuleId, voicing: Voicing) -> Result<(), EditError> {
-        if id == self.output && voicing != Voicing::Global {
-            return Err(EditError::OutputIsGlobal);
+        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
+        if placed.spec.voicing_is_fixed() {
+            return Err(EditError::VoicingIsFixed);
         }
-        self.modules
-            .get_mut(&id)
-            .ok_or(EditError::NoSuchModule)?
-            .voicing = voicing;
+        placed.voicing = voicing;
         Ok(())
+    }
+
+    /// The modules that are per voice, once those that follow have been settled.
+    ///
+    /// A module that follows is per voice if any connection to it, delayed or not, brings a
+    /// signal for every voice; and a module brings one if it is per voice and is not where the
+    /// voices are summed. Settling starts with every follower global and makes per voice, over
+    /// and over, each that hears one, until none is left to change; so followers that feed only
+    /// one another in a ring are global.
+    pub fn per_voice(&self) -> BTreeSet<ModuleId> {
+        let mut per_voice: BTreeSet<ModuleId> = self
+            .modules
+            .iter()
+            .filter(|(_, placed)| placed.voicing == Voicing::PerVoice)
+            .map(|(&id, _)| id)
+            .collect();
+        loop {
+            let joining: Vec<ModuleId> = self
+                .connections
+                .values()
+                .filter(|connection| {
+                    let from = &self.modules[&connection.from.module];
+                    let to = &self.modules[&connection.to.module];
+                    to.voicing == Voicing::Follow
+                        && !per_voice.contains(&connection.to.module)
+                        && per_voice.contains(&connection.from.module)
+                        && !from.spec.sums_voices()
+                })
+                .map(|connection| connection.to.module)
+                .collect();
+            if joining.is_empty() {
+                return per_voice;
+            }
+            per_voice.extend(joining);
+        }
     }
 
     /// Every module, in the order they were added.
@@ -213,7 +254,9 @@ impl Document {
             .modules
             .get(&to.module)
             .ok_or(EditError::NoSuchModule)?;
-        if from.port >= source.spec.outputs() || to.port >= destination.spec.inputs() {
+        let inputs = destination.spec.inputs();
+        let input = inputs.get(to.port).ok_or(EditError::NoSuchPort)?;
+        if from.port >= source.spec.outputs().len() {
             return Err(EditError::NoSuchPort);
         }
         if self
@@ -226,8 +269,17 @@ impl Document {
         let delayed = self.reaches(to.module, from.module);
         let id = ConnectionId(self.next_connection);
         self.next_connection += 1;
-        self.connections
-            .insert(id, Connection { from, to, delayed });
+        let combines = input.usually;
+        self.connections.insert(
+            id,
+            Connection {
+                from,
+                to,
+                delayed,
+                amount: 1.0,
+                combines,
+            },
+        );
         Ok(Connected { id, delayed })
     }
 
@@ -251,11 +303,24 @@ impl Document {
         {
             return Err(EditError::WouldCloseCycle);
         }
+        self.connection_mut(id)?.delayed = delayed;
+        Ok(())
+    }
+
+    pub fn set_amount(&mut self, id: ConnectionId, amount: f32) -> Result<(), EditError> {
+        self.connection_mut(id)?.amount = amount;
+        Ok(())
+    }
+
+    pub fn set_combines(&mut self, id: ConnectionId, combines: Combines) -> Result<(), EditError> {
+        self.connection_mut(id)?.combines = combines;
+        Ok(())
+    }
+
+    fn connection_mut(&mut self, id: ConnectionId) -> Result<&mut Connection, EditError> {
         self.connections
             .get_mut(&id)
-            .expect("the connection was found above")
-            .delayed = delayed;
-        Ok(())
+            .ok_or(EditError::NoSuchConnection)
     }
 
     /// Whether `to` is `from`, or can be reached from it along connections that are not delayed.

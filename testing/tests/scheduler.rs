@@ -1,7 +1,7 @@
 //! The engine gives the same samples however the stream is cut into blocks, and the same samples
 //! as the reference.
 
-use calmsynth_engine::modules::{Gain, Sine};
+use calmsynth_engine::modules::{Pan, Sine};
 use calmsynth_engine::{Document, EngineConfig};
 use calmsynth_render::render;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -26,45 +26,49 @@ fn blocks(samples: usize, sizes: &[usize]) -> Vec<usize> {
     blocks
 }
 
-/// An oscillator modulating its own phase through a gain, with a second oscillator modulating
-/// the first from outside the cycle, and a delay on the way out.
+/// An oscillator modulating its own phase, with a second oscillator modulating the first from
+/// outside the cycle, a delay on one of two ways out, and the other way panned.
 fn feedback_patch() -> Document {
     let mut patch = Document::new();
     let modulator = patch.add(Sine::hertz(3.0));
-    let depth = patch.add(Gain { amount: 0.05 });
     let oscillator = patch.add(Sine::hertz(220.0));
-    let feedback = patch.add(Gain { amount: 0.2 });
     let late = patch.add(TestOnlyDelay { samples: 45 });
+    let aside = patch.add(Pan { pan: -0.5 });
     let output = patch.output();
-    patch.connect(modulator.port(0), depth.port(0)).unwrap();
-    patch.connect(depth.port(0), oscillator.port(0)).unwrap();
-    patch.connect(oscillator.port(0), feedback.port(0)).unwrap();
-    assert!(
-        patch
-            .connect(feedback.port(0), oscillator.port(0))
-            .unwrap()
-            .delayed
-    );
+    let phase = oscillator.port(Sine::PHASE);
+    let wobble = patch.connect(modulator.port(0), phase).unwrap();
+    let feedback = patch.connect(oscillator.port(0), phase).unwrap();
+    assert!(feedback.delayed);
+    patch.set_amount(wobble.id, 0.05).unwrap();
+    patch.set_amount(feedback.id, 0.2).unwrap();
     patch.connect(oscillator.port(0), late.port(0)).unwrap();
     patch.connect(late.port(0), output.port(0)).unwrap();
-    patch.connect(oscillator.port(0), output.port(0)).unwrap();
+    patch.connect(oscillator.port(0), aside.port(0)).unwrap();
+    patch.connect(aside.port(0), output.port(0)).unwrap();
     patch
 }
 
+fn reference(patch: &Document, samples: usize, played: &[calmsynth_engine::Event]) -> Vec<f32> {
+    render_one_sample_at_a_time(patch, CONFIG, samples, played).concat()
+}
+
 #[test]
-fn the_feedback_patch_makes_a_sound() {
+fn the_feedback_patch_makes_a_sound_and_more_of_it_on_the_left() {
     let rendered = render(&feedback_patch(), CONFIG, &[4800], &[]);
-    let loudest = rendered
-        .samples
-        .iter()
-        .fold(0.0f32, |loudest, sample| loudest.max(sample.abs()));
-    assert!(loudest > 1.0, "the loudest sample is {loudest}");
+    let loudest = |samples: &[f32]| {
+        samples
+            .iter()
+            .fold(0.0f32, |most, sample| most.max(sample.abs()))
+    };
+    assert!(loudest(&rendered.left) > 1.5);
+    assert!(loudest(&rendered.right) > 1.0);
+    assert!(loudest(&rendered.right) < loudest(&rendered.left));
 }
 
 #[test]
 fn the_feedback_patch_is_the_same_in_blocks_of_any_size() {
     let patch = feedback_patch();
-    let whole = render(&patch, CONFIG, &[4800], &[]).samples;
+    let whole = render(&patch, CONFIG, &[4800], &[]).both();
     for sizes in [
         &[1][..],
         &[32],
@@ -74,7 +78,7 @@ fn the_feedback_patch_is_the_same_in_blocks_of_any_size() {
         &[480],
         &[7, 1, 100, 32, 3],
     ] {
-        let cut = render(&patch, CONFIG, &blocks(4800, sizes), &[]).samples;
+        let cut = render(&patch, CONFIG, &blocks(4800, sizes), &[]).both();
         assert_same_bits(&whole, &cut);
     }
 }
@@ -82,11 +86,8 @@ fn the_feedback_patch_is_the_same_in_blocks_of_any_size() {
 #[test]
 fn the_feedback_patch_matches_the_reference() {
     let patch = feedback_patch();
-    let engine = render(&patch, CONFIG, &blocks(4800, &[64]), &[]).samples;
-    assert_same_bits(
-        &engine,
-        &render_one_sample_at_a_time(&patch, CONFIG, 4800, &[]),
-    );
+    let engine = render(&patch, CONFIG, &blocks(4800, &[64]), &[]).both();
+    assert_same_bits(&engine, &reference(&patch, 4800, &[]));
 }
 
 proptest! {
@@ -96,8 +97,8 @@ proptest! {
         played in patches::playing(400),
         sizes in prop::collection::vec(1usize..100, 1..6),
     ) {
-        let whole = render(&patch, CONFIG, &[400], &played).samples;
-        let cut = render(&patch, CONFIG, &blocks(400, &sizes), &played).samples;
+        let whole = render(&patch, CONFIG, &[400], &played).both();
+        let cut = render(&patch, CONFIG, &blocks(400, &sizes), &played).both();
         assert_same_bits(&whole, &cut);
     }
 
@@ -106,8 +107,7 @@ proptest! {
         patch in patches::patch(),
         played in patches::playing(400),
     ) {
-        let engine = render(&patch, CONFIG, &blocks(400, &[64]), &played).samples;
-        let reference = render_one_sample_at_a_time(&patch, CONFIG, 400, &played);
-        assert_same_bits(&engine, &reference);
+        let engine = render(&patch, CONFIG, &blocks(400, &[64]), &played).both();
+        assert_same_bits(&engine, &reference(&patch, 400, &played));
     }
 }

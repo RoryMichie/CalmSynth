@@ -2,18 +2,25 @@
 
 use calmsynth_dsp::delay::DelayRing;
 use calmsynth_engine::{
-    CHUNK, Each, EngineConfig, Module, ModuleSpec, Note, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    CHUNK, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 
-/// FOR TESTS ONLY. Passes its input through `samples` samples late and declares that many
-/// samples of latency, so that a patch containing it shows whether the engine compensates.
+/// FOR TESTS ONLY. Passes sound through `samples` samples late and declares that many samples
+/// of latency, so that a patch containing it shows whether the engine compensates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TestOnlyDelay {
     pub samples: usize,
 }
 
 struct TestOnlyDelayVoice {
-    ring: DelayRing,
+    rings: [DelayRing; 2],
+}
+
+impl TestOnlyDelay {
+    fn storage(&self) -> usize {
+        DelayRing::storage_len(self.samples, CHUNK)
+    }
 }
 
 impl ModuleSpec for TestOnlyDelay {
@@ -21,16 +28,16 @@ impl ModuleSpec for TestOnlyDelay {
         "test-only delay"
     }
 
-    fn inputs(&self) -> usize {
-        1
+    fn inputs(&self) -> Vec<Input> {
+        vec![Input::audio("audio")]
     }
 
-    fn outputs(&self) -> usize {
-        1
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
     }
 
     fn voicing(&self) -> Voicing {
-        Voicing::Global
+        Voicing::Follow
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -38,29 +45,29 @@ impl ModuleSpec for TestOnlyDelay {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        let storage = DelayRing::storage_len(self.samples, CHUNK) * size_of::<f32>();
-        Each::<TestOnlyDelayVoice>::memory(voices) + voices * storage
+        Each::<TestOnlyDelayVoice>::memory(voices) + voices * 2 * self.storage() * size_of::<f32>()
     }
 
     fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
-        Each::build(voices, || {
-            let storage = vec![0.0; DelayRing::storage_len(self.samples, CHUNK)];
-            TestOnlyDelayVoice {
-                ring: DelayRing::new(storage.into_boxed_slice(), self.samples),
-            }
+        Each::build(voices, || TestOnlyDelayVoice {
+            rings: [(); 2].map(|()| {
+                DelayRing::new(vec![0.0; self.storage()].into_boxed_slice(), self.samples)
+            }),
         })
     }
 }
 
 impl Voice for TestOnlyDelayVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        self.ring.write(inputs.port(0));
-        let output = outputs.port(0);
-        output.fill(0.0);
-        self.ring.read_add(output);
+        let channels = inputs.audio(0).into_iter().zip(outputs.audio(0));
+        for (ring, (heard, made)) in self.rings.iter_mut().zip(channels) {
+            ring.write(heard);
+            made.fill(0.0);
+            ring.read_add(made);
+        }
     }
 
     fn note_on(&mut self, _: bool) {
-        self.ring.restart();
+        self.rings.iter_mut().for_each(DelayRing::restart);
     }
 }

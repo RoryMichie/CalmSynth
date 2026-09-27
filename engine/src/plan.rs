@@ -1,8 +1,8 @@
 //! The plan: a patch arranged for running, and what is handed over with it.
 //!
 //! A plan is the schedule and nothing else: the order the modules run in, which buffers they read
-//! and write, and what delay sits on each connection. It holds no state, and it does not change
-//! once it is built.
+//! and write, and what every connection does. It holds no state, and it does not change once it
+//! is built.
 //!
 //! State is kept apart from it, place for place with the plan's slots and rings. It is of two
 //! kinds, the modules themselves and the delay rings on connections. It is built once, when what
@@ -16,8 +16,23 @@
 //! for it, the state of what the edit added, and where the state of everything else is to be
 //! found in the handover before.
 //!
-//! A module has as many voices as the patch if it is per voice, and one if it is global. Each of
-//! its ports has a buffer for every voice it has.
+//! A module has as many voices as the patch if it is per voice, and one if it is global. Each
+//! channel of each of its ports has a buffer for every voice it has.
+//!
+//! # What a connection brings
+//!
+//! The signal at one channel of the input a connection arrives at is made in three steps, in
+//! this order, and the order is part of what a patch means:
+//!
+//! 1. Channels. For each voice of the module the connection starts from: the same channel of
+//!    its output where both ends have as many; its one channel where it has one; and half the
+//!    sum of its two where the input has one.
+//! 2. Voices. Where the connection starts from a signal for every voice and arrives at a module
+//!    with one, the sounding voices are added in the order of their numbers, starting from
+//!    nothing. Where it goes the other way, every voice hears the same.
+//! 3. Delay, where the connection has one.
+//!
+//! The input then takes it up as [`Combines`](crate::Combines) sets out.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -25,20 +40,35 @@ use std::ops::Range;
 use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, ModuleId};
-use crate::module::{Buffer, CHUNK, EngineConfig, Inputs, Module, Note, Outputs, Voices, Voicing};
+use crate::module::{
+    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, Module, Note, Outputs, Voices,
+};
 
 /// A module's place in the run order.
 struct Slot {
     per_voice: bool,
     /// How many voices the module has.
     voices: usize,
-    /// The first of its input ports among `arriving`, and how many there are.
-    first_port: usize,
-    ports: usize,
-    /// Its buffers: for each port in turn, one for each voice.
+    /// Its input ports among `ports`.
+    ports: Range<usize>,
+    /// The places of the first buffer of each of its ports, among `firsts`.
+    input_firsts: Range<usize>,
+    output_firsts: Range<usize>,
+    /// Its buffers.
     inputs: Range<usize>,
     outputs: Range<usize>,
     feeds: Range<usize>,
+}
+
+/// An input port.
+struct Port {
+    /// The first of its buffers, among all the input buffers.
+    first: usize,
+    channels: usize,
+    rest: f32,
+    /// Its connections among `sources`: those that add, in the order they were made, and then
+    /// those that multiply likewise.
+    sources: Range<usize>,
 }
 
 /// A run of slots that are scheduled together.
@@ -54,40 +84,71 @@ struct Group {
 enum Across {
     /// Both ends have the same voices: each voice hears its own.
     Level,
-    /// From a global module to a per-voice one: every voice hears the same.
+    /// From one signal to a per-voice module: every voice hears the same.
     Spread,
-    /// From a per-voice module to a global one: the sum of the voices that are sounding.
+    /// From a signal for every voice to a global module: the sum of the voices.
     Summed,
+    /// From where the voices are summed to a per-voice module: the sum, heard by every voice.
+    SummedAndSpread,
+}
+
+impl Across {
+    /// Whether the connection carries a signal for every voice along its length, and so has a
+    /// ring for each where it has any.
+    fn is_voiced(self, from: &Slot) -> bool {
+        self == Self::Level && from.per_voice
+    }
+}
+
+/// The output port a connection starts from.
+#[derive(Clone, Copy)]
+struct Tap {
+    /// The first of the port's buffers, among all the output buffers.
+    first: usize,
+    channels: usize,
+    /// How many voices the module has.
+    voices: usize,
 }
 
 /// A connection, seen from the input port it arrives at.
 struct Source {
-    /// The output buffer the connection starts from, or the first voice's where there are
-    /// several. It is read directly where the connection has no delay.
-    buffer: usize,
-    /// The connection's ring, or the first voice's where it has one for each.
+    tap: Tap,
+    /// The first of the connection's rings, where it has a delay: for each channel of the input
+    /// in turn, one, or one for each voice.
     ring: Option<usize>,
     across: Across,
+    combines: Combines,
+    amount: f32,
+    /// One less the amount: how much of the input a multiplying connection leaves alone.
+    rest: f32,
 }
 
 /// A connection with a delay on it, seen from the module it starts from.
 struct Feed {
-    buffer: usize,
+    tap: Tap,
+    /// How many channels the input it arrives at has.
+    channels: usize,
     ring: usize,
     across: Across,
+}
+
+/// The rings of a connection that has one for every voice.
+struct VoicedRings {
+    first: usize,
+    channels: usize,
+    voices: usize,
 }
 
 /// The schedule. It holds no state.
 pub struct Plan {
     slots: Vec<Slot>,
     groups: Vec<Group>,
-    /// For each input port, its connections among `sources`, in the order they were made.
-    arriving: Vec<Range<usize>>,
+    ports: Vec<Port>,
     sources: Vec<Source>,
     feeds: Vec<Feed>,
-    /// The first ring of every connection that has a ring for each voice.
-    voiced_rings: Vec<usize>,
-    /// The input buffer of the output module.
+    firsts: Vec<usize>,
+    voiced_rings: Vec<VoicedRings>,
+    /// The first input buffer of the output module: its left channel, and its right is next.
     heard: usize,
     voices: usize,
     latency: usize,
@@ -113,8 +174,8 @@ impl Plan {
     }
 }
 
-/// The state a plan runs on: a module for each of the plan's slots, and a ring for each of its
-/// connections that has a delay, or one for each voice of it.
+/// The state a plan runs on: a module for each of the plan's slots, and the rings of each of
+/// its connections that has a delay.
 ///
 /// A place is filled when the handover is built if what it belongs to is new to the patch, and
 /// when the handover is installed if it is carried over.
@@ -132,8 +193,10 @@ pub(crate) struct Carried {
 struct Scratch {
     inputs: Vec<Buffer>,
     outputs: Vec<Buffer>,
-    /// For the sum of the voices, and for what a ring gives to be spread among them.
-    gathered: Buffer,
+    /// What a connection brings, while it is being made.
+    brought: Buffer,
+    /// One voice of it, while the voices are being added.
+    one: Buffer,
 }
 
 /// What is being played, as the engine tells it to a handover.
@@ -159,9 +222,9 @@ impl Handover {
         &self.plan
     }
 
-    /// The samples most lately given to the output.
-    pub(crate) fn heard(&self, span: usize) -> &[f32] {
-        &self.scratch.inputs[self.plan.heard][..span]
+    /// The samples most lately given to the output, left and right.
+    pub(crate) fn heard(&self, span: usize) -> [&[f32]; 2] {
+        [0, 1].map(|channel| &self.scratch.inputs[self.plan.heard + channel][..span])
     }
 
     /// A key has been pressed, and the voice is to play it.
@@ -172,8 +235,11 @@ impl Handover {
                 .expect("a handover is run only once it is installed")
                 .note_on(if place.per_voice { voice } else { 0 }, first);
         }
-        for &ring in &self.plan.voiced_rings {
-            ring_of(&mut self.state.rings, ring + voice).restart();
+        for rings in &self.plan.voiced_rings {
+            for channel in 0..rings.channels {
+                let ring = rings.first + channel * rings.voices + voice;
+                ring_of(&mut self.state.rings, ring).restart();
+            }
         }
     }
 
@@ -218,9 +284,10 @@ impl Handover {
         let Scratch {
             inputs,
             outputs,
-            gathered,
+            brought,
+            one,
         } = scratch;
-        let gathered = &mut gathered[from..to];
+        let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
         let place = &plan.slots[slot];
         let (sounding, notes): (&[usize], &[Note]) = if place.per_voice {
             (playing.sounding, playing.notes)
@@ -228,53 +295,58 @@ impl Handover {
             (&[0], playing.global)
         };
 
-        for port in 0..place.ports {
-            let first = place.inputs.start + port * place.voices;
-            for &voice in sounding {
-                inputs[first + voice][from..to].fill(0.0);
-            }
-            for source in &plan.sources[plan.arriving[place.first_port + port].clone()] {
-                match (source.across, source.ring) {
-                    (Across::Level, None) => {
+        for port in &plan.ports[place.ports.clone()] {
+            for channel in 0..port.channels {
+                let first = port.first + channel * place.voices;
+                for &voice in sounding {
+                    inputs[first + voice][from..to].fill(port.rest);
+                }
+                for source in &plan.sources[port.sources.clone()] {
+                    let ring = source
+                        .ring
+                        .map(|ring| ring + channel * rings_to_a_channel(source.across, place));
+                    if source.across == Across::Level {
                         for &voice in sounding {
-                            add(
-                                &mut inputs[first + voice][from..to],
-                                &outputs[source.buffer + voice][from..to],
-                            );
+                            match ring {
+                                Some(ring) => {
+                                    brought.fill(0.0);
+                                    ring_of(&mut state.rings, ring + voice).read_add(brought);
+                                }
+                                None => source.tap.voice(
+                                    brought,
+                                    outputs,
+                                    (channel, port.channels),
+                                    voice,
+                                    from,
+                                ),
+                            }
+                            source.take_up(&mut inputs[first + voice][from..to], brought);
                         }
+                        continue;
                     }
-                    (Across::Level, Some(ring)) => {
-                        for &voice in sounding {
-                            ring_of(&mut state.rings, ring + voice)
-                                .read_add(&mut inputs[first + voice][from..to]);
+                    // The ring is read whether or not there is a voice to hear it, or it would
+                    // fall out of step with the module that writes to it.
+                    match (ring, source.across) {
+                        (Some(ring), _) => {
+                            brought.fill(0.0);
+                            ring_of(&mut state.rings, ring).read_add(brought);
                         }
-                    }
-                    (Across::Spread, None) => {
-                        for &voice in sounding {
-                            add(
-                                &mut inputs[first + voice][from..to],
-                                &outputs[source.buffer][from..to],
-                            );
+                        (None, Across::Spread) => {
+                            source
+                                .tap
+                                .voice(brought, outputs, (channel, port.channels), 0, from);
                         }
+                        (None, _) => source.tap.sum(
+                            brought,
+                            one,
+                            outputs,
+                            (channel, port.channels),
+                            playing.sounding,
+                            from,
+                        ),
                     }
-                    (Across::Spread, Some(ring)) => {
-                        // The ring is read whether or not there is a voice to hear it, or it
-                        // would fall out of step with the module that writes to it.
-                        gathered.fill(0.0);
-                        ring_of(&mut state.rings, ring).read_add(gathered);
-                        for &voice in sounding {
-                            add(&mut inputs[first + voice][from..to], gathered);
-                        }
-                    }
-                    (Across::Summed, None) => {
-                        gathered.fill(0.0);
-                        for &voice in playing.sounding {
-                            add(gathered, &outputs[source.buffer + voice][from..to]);
-                        }
-                        add(&mut inputs[first][from..to], gathered);
-                    }
-                    (Across::Summed, Some(ring)) => {
-                        ring_of(&mut state.rings, ring).read_add(&mut inputs[first][from..to]);
+                    for &voice in sounding {
+                        source.take_up(&mut inputs[first + voice][from..to], brought);
                     }
                 }
             }
@@ -285,36 +357,111 @@ impl Handover {
             .expect("a handover is run only once it is installed")
             .process(
                 &Voices::new(sounding, notes),
-                Inputs::new(&inputs[place.inputs.clone()], place.voices, from, to),
-                Outputs::new(&mut outputs[place.outputs.clone()], place.voices, from, to),
+                Inputs::new(
+                    &inputs[place.inputs.clone()],
+                    Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
+                    from,
+                    to,
+                ),
+                Outputs::new(
+                    &mut outputs[place.outputs.clone()],
+                    Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
+                    from,
+                    to,
+                ),
             );
 
         for feed in &plan.feeds[place.feeds.clone()] {
-            match feed.across {
-                Across::Level => {
+            for channel in 0..feed.channels {
+                let channels = (channel, feed.channels);
+                if feed.across == Across::Level {
                     for &voice in sounding {
-                        ring_of(&mut state.rings, feed.ring + voice)
-                            .write(&outputs[feed.buffer + voice][from..to]);
+                        feed.tap.voice(brought, outputs, channels, voice, from);
+                        let ring = feed.ring + channel * place.voices + voice;
+                        ring_of(&mut state.rings, ring).write(brought);
                     }
+                    continue;
                 }
-                Across::Spread => {
-                    ring_of(&mut state.rings, feed.ring).write(&outputs[feed.buffer][from..to]);
+                match feed.across {
+                    Across::Spread => feed.tap.voice(brought, outputs, channels, 0, from),
+                    _ => feed
+                        .tap
+                        .sum(brought, one, outputs, channels, sounding, from),
                 }
-                Across::Summed => {
-                    gathered.fill(0.0);
-                    for &voice in sounding {
-                        add(gathered, &outputs[feed.buffer + voice][from..to]);
-                    }
-                    ring_of(&mut state.rings, feed.ring).write(gathered);
-                }
+                ring_of(&mut state.rings, feed.ring + channel).write(brought);
             }
         }
     }
 }
 
-fn add(sum: &mut [f32], arriving: &[f32]) {
-    for (sum, &sample) in sum.iter_mut().zip(arriving) {
-        *sum += sample;
+/// How many rings a connection has for each channel of the input it arrives at.
+fn rings_to_a_channel(across: Across, to: &Slot) -> usize {
+    match across {
+        Across::Level => to.voices,
+        _ => 1,
+    }
+}
+
+impl Tap {
+    /// What one voice of the port brings to one channel of an input, the first of the three
+    /// steps. `channels` is the channel of the input and how many it has.
+    fn voice(
+        &self,
+        brought: &mut [f32],
+        outputs: &[Buffer],
+        channels: (usize, usize),
+        voice: usize,
+        from: usize,
+    ) {
+        let to = from + brought.len();
+        let of = |channel: usize| &outputs[self.first + channel * self.voices + voice][from..to];
+        match (self.channels, channels) {
+            (1, _) => brought.copy_from_slice(of(0)),
+            (_, (channel, 2)) => brought.copy_from_slice(of(channel)),
+            _ => {
+                let both = of(0).iter().zip(of(1));
+                for (brought, (&left, &right)) in brought.iter_mut().zip(both) {
+                    *brought = (left + right) * 0.5;
+                }
+            }
+        }
+    }
+
+    /// What the sounding voices of the port bring together, the second of the three steps.
+    fn sum(
+        &self,
+        brought: &mut [f32],
+        one: &mut [f32],
+        outputs: &[Buffer],
+        channels: (usize, usize),
+        sounding: &[usize],
+        from: usize,
+    ) {
+        brought.fill(0.0);
+        for &voice in sounding {
+            self.voice(one, outputs, channels, voice, from);
+            for (brought, &one) in brought.iter_mut().zip(one.iter()) {
+                *brought += one;
+            }
+        }
+    }
+}
+
+impl Source {
+    /// Takes what the connection brought up into the input.
+    fn take_up(&self, heard: &mut [f32], brought: &[f32]) {
+        match self.combines {
+            Combines::Adds => {
+                for (heard, &brought) in heard.iter_mut().zip(brought) {
+                    *heard += self.amount * brought;
+                }
+            }
+            Combines::Multiplies => {
+                for (heard, &brought) in heard.iter_mut().zip(brought) {
+                    *heard *= self.rest + self.amount * brought;
+                }
+            }
+        }
     }
 }
 
@@ -331,12 +478,13 @@ struct SlotBefore {
     voices: usize,
 }
 
-/// Where a connection's rings are in the last plan built, and what shape they have.
-#[derive(Clone, Copy)]
+/// Where a connection's rings are in the last plan built, and what they hold.
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct RingsBefore {
     first: usize,
     count: usize,
     delay: usize,
+    across: Across,
 }
 
 /// Builds plans from a document, on the editing side.
@@ -366,10 +514,8 @@ impl Planner {
     pub fn plan(&mut self, document: &Document) -> Box<Handover> {
         let ids: Vec<ModuleId> = document.modules().map(|(id, _)| id).collect();
         let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
-        let per_voice: Vec<bool> = ids
-            .iter()
-            .map(|&id| document.voicing(id) == Some(Voicing::PerVoice))
-            .collect();
+        let settled = document.per_voice();
+        let per_voice: Vec<bool> = ids.iter().map(|id| settled.contains(id)).collect();
         let index_of: HashMap<ModuleId, usize> = ids
             .iter()
             .enumerate()
@@ -423,6 +569,9 @@ impl Planner {
         let mut slot_of = vec![0; ids.len()];
         let mut slots = Vec::with_capacity(ids.len());
         let mut slots_now = HashMap::new();
+        let mut ports = Vec::new();
+        let mut taps: Vec<Vec<Tap>> = Vec::with_capacity(ids.len());
+        let mut firsts = Vec::new();
         let mut state = State {
             modules: Vec::with_capacity(ids.len()),
             rings: Vec::new(),
@@ -431,7 +580,6 @@ impl Planner {
             modules: Vec::with_capacity(ids.len()),
             rings: Vec::new(),
         };
-        let mut port_count = 0;
         let mut input_count = 0;
         let mut output_count = 0;
         for (slot, &module) in order.iter().enumerate() {
@@ -454,18 +602,58 @@ impl Planner {
                     .then(|| spec.build(&self.config, voices)),
             );
             carried.modules.push(carried_from);
+
+            let (inputs, outputs) = (spec.inputs(), spec.outputs());
+            let input_firsts =
+                Layout::firsts(inputs.iter().map(|input| input.signal.channels()), voices);
+            let output_firsts = Layout::firsts(
+                outputs.iter().map(|output| output.signal.channels()),
+                voices,
+            );
+            let inputs_end = input_count
+                + inputs
+                    .iter()
+                    .map(|input| input.signal.channels() * voices)
+                    .sum::<usize>();
+            let outputs_end = output_count
+                + outputs
+                    .iter()
+                    .map(|output| output.signal.channels() * voices)
+                    .sum::<usize>();
+            taps.push(
+                outputs
+                    .iter()
+                    .zip(&output_firsts)
+                    .map(|(output, &first)| Tap {
+                        first: output_count + first,
+                        channels: output.signal.channels(),
+                        voices,
+                    })
+                    .collect(),
+            );
             slots.push(Slot {
                 per_voice: per_voice[module],
                 voices,
-                first_port: port_count,
-                ports: spec.inputs(),
-                inputs: input_count..input_count + spec.inputs() * voices,
-                outputs: output_count..output_count + spec.outputs() * voices,
+                ports: ports.len()..ports.len() + inputs.len(),
+                input_firsts: firsts.len()..firsts.len() + inputs.len(),
+                output_firsts: firsts.len() + inputs.len()
+                    ..firsts.len() + inputs.len() + outputs.len(),
+                inputs: input_count..inputs_end,
+                outputs: output_count..outputs_end,
                 feeds: 0..0,
             });
-            port_count += spec.inputs();
-            input_count += spec.inputs() * voices;
-            output_count += spec.outputs() * voices;
+            for (input, &first) in inputs.iter().zip(&input_firsts) {
+                ports.push(Port {
+                    first: input_count + first,
+                    channels: input.signal.channels(),
+                    rest: input.rest,
+                    sources: 0..0,
+                });
+            }
+            firsts.extend(input_firsts);
+            firsts.extend(output_firsts);
+            input_count = inputs_end;
+            output_count = outputs_end;
             memory += spec.memory(&self.config, voices);
         }
 
@@ -473,18 +661,23 @@ impl Planner {
         // carries its one sample and no padding.
         let mut rings_now = HashMap::new();
         let mut voiced_rings = Vec::new();
-        let mut arriving_at: Vec<Vec<Source>> = (0..port_count).map(|_| Vec::new()).collect();
+        let mut arriving_at: Vec<Vec<Source>> = ports.iter().map(|_| Vec::new()).collect();
         let mut fed_by: Vec<Vec<Feed>> = slots.iter().map(|_| Vec::new()).collect();
         for (id, connection) in document.connections() {
             let from = index_of[&connection.from.module];
             let to = index_of[&connection.to.module];
-            let source = &slots[slot_of[from]];
-            let buffer = source.outputs.start + connection.from.port * source.voices;
-            let port = slots[slot_of[to]].first_port + connection.to.port;
-            let across = match (per_voice[from], per_voice[to]) {
-                (false, true) => Across::Spread,
+            let (source, destination) = (&slots[slot_of[from]], &slots[slot_of[to]]);
+            let tap = taps[slot_of[from]][connection.from.port];
+            let port = destination.ports.start + connection.to.port;
+            let channels = ports[port].channels;
+            let summed = source.per_voice && specs[from].sums_voices();
+            let across = match (source.per_voice && !summed, destination.per_voice) {
+                (true, true) => Across::Level,
                 (true, false) => Across::Summed,
-                _ => Across::Level,
+                (false, true) if summed => Across::SummedAndSpread,
+                (false, true) => Across::Spread,
+                (false, false) if summed => Across::Summed,
+                (false, false) => Across::Level,
             };
             let delay = if connection.delayed {
                 1
@@ -492,86 +685,96 @@ impl Planner {
                 arrival[to] - departure[from]
             };
             let ring = (delay > 0).then(|| {
-                let count = match across {
-                    Across::Level => source.voices,
-                    Across::Spread | Across::Summed => 1,
+                let voices = if across.is_voiced(source) {
+                    source.voices
+                } else {
+                    1
                 };
-                let before = self
-                    .rings
-                    .get(&id)
-                    .filter(|before| before.delay == delay && before.count == count);
+                let now = RingsBefore {
+                    first: state.rings.len(),
+                    count: channels * voices,
+                    delay,
+                    across,
+                };
+                let before = self.rings.get(&id).filter(|before| {
+                    (before.count, before.delay) == (now.count, now.delay)
+                        && before.across == now.across
+                });
                 let storage = DelayRing::storage_len(delay, CHUNK);
-                let first = state.rings.len();
-                for voice in 0..count {
+                for ring in 0..now.count {
                     state.rings.push(
                         before
                             .is_none()
                             .then(|| DelayRing::new(vec![0.0; storage].into_boxed_slice(), delay)),
                     );
-                    carried
-                        .rings
-                        .push(before.map(|before| before.first + voice));
+                    carried.rings.push(before.map(|before| before.first + ring));
                 }
-                memory += count * storage * size_of::<f32>();
-                if across == Across::Level && per_voice[from] {
-                    voiced_rings.push(first);
+                memory += now.count * storage * size_of::<f32>();
+                if across.is_voiced(source) {
+                    voiced_rings.push(VoicedRings {
+                        first: now.first,
+                        channels,
+                        voices,
+                    });
                 }
-                rings_now.insert(
-                    id,
-                    RingsBefore {
-                        first,
-                        count,
-                        delay,
-                    },
-                );
+                rings_now.insert(id, now);
                 fed_by[slot_of[from]].push(Feed {
-                    buffer,
-                    ring: first,
+                    tap,
+                    channels,
+                    ring: now.first,
                     across,
                 });
-                first
+                now.first
             });
             arriving_at[port].push(Source {
-                buffer,
+                tap,
                 ring,
                 across,
+                combines: connection.combines,
+                amount: connection.amount,
+                rest: 1.0 - connection.amount,
             });
         }
 
-        let mut arriving = Vec::with_capacity(port_count);
         let mut sources = Vec::new();
-        for port in arriving_at {
-            arriving.push(sources.len()..sources.len() + port.len());
-            sources.extend(port);
+        for (port, arriving) in ports.iter_mut().zip(arriving_at) {
+            let (adding, multiplying): (Vec<_>, Vec<_>) = arriving
+                .into_iter()
+                .partition(|source| source.combines == Combines::Adds);
+            port.sources = sources.len()..sources.len() + adding.len() + multiplying.len();
+            sources.extend(adding);
+            sources.extend(multiplying);
         }
         let mut feeds = Vec::new();
         for (slot, fed) in slots.iter_mut().zip(fed_by) {
             slot.feeds = feeds.len()..feeds.len() + fed.len();
             feeds.extend(fed);
         }
-        memory += (input_count + output_count + 1) * size_of::<Buffer>();
+        memory += (input_count + output_count + 2) * size_of::<Buffer>();
 
         self.slots = slots_now;
         self.rings = rings_now;
 
-        let output = index_of[&document.output()];
+        let output = &slots[slot_of[index_of[&document.output()]]];
         Box::new(Handover {
             plan: Plan {
-                heard: slots[slot_of[output]].inputs.start,
+                heard: output.inputs.start,
                 voices: document.voices(),
-                latency: arrival[output],
+                latency: arrival[index_of[&document.output()]],
                 slots,
                 groups,
-                arriving,
+                ports,
                 sources,
                 feeds,
+                firsts,
                 voiced_rings,
                 memory,
             },
             scratch: Scratch {
                 inputs: vec![[0.0; CHUNK]; input_count],
                 outputs: vec![[0.0; CHUNK]; output_count],
-                gathered: [0.0; CHUNK],
+                brought: [0.0; CHUNK],
+                one: [0.0; CHUNK],
             },
             state,
             carried,

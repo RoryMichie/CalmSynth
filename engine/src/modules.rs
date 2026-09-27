@@ -3,7 +3,8 @@
 use calmsynth_dsp::{envelope, sine};
 
 use crate::module::{
-    Each, EngineConfig, Module, ModuleSpec, Note, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output as OutputPort, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 
 /// How an oscillator comes by its frequency.
@@ -15,7 +16,7 @@ pub enum Tuning {
     Ratio(f64),
 }
 
-/// A sine oscillator. Its one input is phase modulation, in cycles.
+/// A sine oscillator. Its parameter is its phase, in cycles, which rests at nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sine {
     pub tuning: Tuning,
@@ -25,6 +26,9 @@ pub struct Sine {
 }
 
 impl Sine {
+    /// The parameter.
+    pub const PHASE: usize = 0;
+
     /// An oscillator at a fixed frequency, which notes do not disturb: a modulator.
     pub fn hertz(frequency: f64) -> Self {
         Self {
@@ -54,12 +58,12 @@ impl ModuleSpec for Sine {
         "sine"
     }
 
-    fn inputs(&self) -> usize {
-        1
+    fn inputs(&self) -> Vec<Input> {
+        vec![Input::parameter("phase", 0.0, Combines::Adds)]
     }
 
-    fn outputs(&self) -> usize {
-        1
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::audio("audio")]
     }
 
     fn voicing(&self) -> Voicing {
@@ -96,10 +100,12 @@ impl Voice for SineVoice {
             Tuning::Hertz(increment) => increment,
             Tuning::Ratio(ratio) => note.frequency * ratio,
         };
-        let modulation = inputs.port(0);
-        for (sample, &modulation) in outputs.port(0).iter_mut().zip(modulation) {
-            *sample = self.oscillator.next(increment, f64::from(modulation));
+        let phase = inputs.control(Sine::PHASE);
+        let [left, right] = outputs.audio(0);
+        for (sample, &phase) in left.iter_mut().zip(phase) {
+            *sample = self.oscillator.next(increment, f64::from(phase));
         }
+        right.copy_from_slice(left);
     }
 
     fn note_on(&mut self, _: bool) {
@@ -109,31 +115,45 @@ impl Voice for SineVoice {
     }
 }
 
-/// Multiplies its input by a fixed amount.
+/// Multiplies sound by its parameter, the gain. What is connected to the gain multiplies it
+/// unless the patch says otherwise, so that an envelope connected there shapes the sound.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gain {
-    pub amount: f32,
+    /// What the gain rests at: 1 leaves the sound as it is, and 0 is silence.
+    pub gain: f32,
 }
 
-struct GainVoice {
-    amount: f32,
+impl Gain {
+    /// The sound.
+    pub const AUDIO: usize = 0;
+    /// The parameter.
+    pub const GAIN: usize = 1;
+
+    fn ports(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::parameter("gain", self.gain, Combines::Multiplies),
+        ]
+    }
 }
+
+struct GainVoice;
 
 impl ModuleSpec for Gain {
     fn name(&self) -> &'static str {
         "gain"
     }
 
-    fn inputs(&self) -> usize {
-        1
+    fn inputs(&self) -> Vec<Input> {
+        self.ports()
     }
 
-    fn outputs(&self) -> usize {
-        1
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::audio("audio")]
     }
 
     fn voicing(&self) -> Voicing {
-        Voicing::Global
+        Voicing::Follow
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -145,42 +165,60 @@ impl ModuleSpec for Gain {
     }
 
     fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
-        Each::build(voices, || GainVoice {
-            amount: self.amount,
-        })
+        Each::build(voices, || GainVoice)
     }
 }
 
 impl Voice for GainVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let input = inputs.port(0);
-        for (sample, &input) in outputs.port(0).iter_mut().zip(input) {
-            *sample = input * self.amount;
+        let gain = inputs.control(Gain::GAIN);
+        let heard = inputs.audio(Gain::AUDIO);
+        for (made, heard) in outputs.audio(0).into_iter().zip(heard) {
+            for ((sample, &heard), &gain) in made.iter_mut().zip(heard).zip(gain) {
+                *sample = heard * gain;
+            }
         }
     }
 }
 
-/// Multiplies its two inputs together, as when an envelope shapes an oscillator.
+/// Where the voices are summed: a gain for every voice, whose output is all the sounding voices
+/// added together. It is the end of the voice, and what comes after it is global.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Multiply;
+pub struct SummedVoices {
+    /// What the gain of each voice rests at.
+    pub gain: f32,
+}
 
-struct MultiplyVoice;
+impl SummedVoices {
+    /// The sound.
+    pub const AUDIO: usize = Gain::AUDIO;
+    /// The parameter.
+    pub const GAIN: usize = Gain::GAIN;
+}
 
-impl ModuleSpec for Multiply {
+impl ModuleSpec for SummedVoices {
     fn name(&self) -> &'static str {
-        "multiply"
+        "summed voices"
     }
 
-    fn inputs(&self) -> usize {
-        2
+    fn inputs(&self) -> Vec<Input> {
+        Gain { gain: self.gain }.ports()
     }
 
-    fn outputs(&self) -> usize {
-        1
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::audio("audio")]
     }
 
     fn voicing(&self) -> Voicing {
         Voicing::PerVoice
+    }
+
+    fn voicing_is_fixed(&self) -> bool {
+        true
+    }
+
+    fn sums_voices(&self) -> bool {
+        true
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -188,19 +226,73 @@ impl ModuleSpec for Multiply {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<MultiplyVoice>::memory(voices)
+        Each::<GainVoice>::memory(voices)
     }
 
     fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
-        Each::build(voices, || MultiplyVoice)
+        Each::build(voices, || GainVoice)
     }
 }
 
-impl Voice for MultiplyVoice {
+/// Moves sound to the left or the right by turning the other side down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pan {
+    /// What the parameter rests at: -1 is the left alone, 0 both as they are, 1 the right alone.
+    pub pan: f32,
+}
+
+impl Pan {
+    /// The sound.
+    pub const AUDIO: usize = 0;
+    /// The parameter.
+    pub const PAN: usize = 1;
+}
+
+struct PanVoice;
+
+impl ModuleSpec for Pan {
+    fn name(&self) -> &'static str {
+        "pan"
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::parameter("pan", self.pan, Combines::Adds),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        Each::<PanVoice>::memory(voices)
+    }
+
+    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+        Each::build(voices, || PanVoice)
+    }
+}
+
+impl Voice for PanVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (left, right) = (inputs.port(0), inputs.port(1));
-        for ((sample, &left), &right) in outputs.port(0).iter_mut().zip(left).zip(right) {
-            *sample = left * right;
+        let pan = inputs.control(Pan::PAN);
+        let [heard_left, heard_right] = inputs.audio(Pan::AUDIO);
+        let [left, right] = outputs.audio(0);
+        for (sample, (&heard, &pan)) in left.iter_mut().zip(heard_left.iter().zip(pan)) {
+            *sample = heard * (1.0 - pan.clamp(0.0, 1.0));
+        }
+        for (sample, (&heard, &pan)) in right.iter_mut().zip(heard_right.iter().zip(pan)) {
+            *sample = heard * (1.0 + pan.clamp(-1.0, 0.0));
         }
     }
 }
@@ -216,7 +308,7 @@ pub enum Retrigger {
 }
 
 /// An envelope of attack, decay, sustain, and release. It has no inputs; it follows the gate of
-/// its voice. Its output runs from 0 to 1.
+/// its voice. Its output runs from 0 to 1, and may be connected to any parameter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Envelope {
     /// Seconds to rise from nothing to full, in a straight line.
@@ -244,12 +336,12 @@ impl ModuleSpec for Envelope {
         "envelope"
     }
 
-    fn inputs(&self) -> usize {
-        0
+    fn inputs(&self) -> Vec<Input> {
+        Vec::new()
     }
 
-    fn outputs(&self) -> usize {
-        1
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::control("level")]
     }
 
     fn voicing(&self) -> Voicing {
@@ -292,7 +384,7 @@ impl Voice for EnvelopeVoice {
         }
         self.gate_was = note.gate;
         self.again = false;
-        for sample in outputs.port(0) {
+        for sample in outputs.control(0) {
             *sample = self.envelope.next(&self.shape);
         }
     }
@@ -313,6 +405,11 @@ pub struct Output {
     pub(crate) _made_by_the_document: (),
 }
 
+impl Output {
+    /// The sound.
+    pub const AUDIO: usize = 0;
+}
+
 struct OutputVoice;
 
 impl ModuleSpec for Output {
@@ -320,16 +417,20 @@ impl ModuleSpec for Output {
         "output"
     }
 
-    fn inputs(&self) -> usize {
-        1
+    fn inputs(&self) -> Vec<Input> {
+        vec![Input::audio("audio")]
     }
 
-    fn outputs(&self) -> usize {
-        0
+    fn outputs(&self) -> Vec<OutputPort> {
+        Vec::new()
     }
 
     fn voicing(&self) -> Voicing {
         Voicing::Global
+    }
+
+    fn voicing_is_fixed(&self) -> bool {
+        true
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {

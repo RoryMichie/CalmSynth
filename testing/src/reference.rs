@@ -5,6 +5,9 @@
 //! code with the engine's planner, scheduler, or voices, which is the point: the engine is right
 //! when it gives the same samples as this does, bit for bit, on any patch and whatever is played.
 //!
+//! It does share the document's settling of which modules are per voice, which has tests of its
+//! own.
+//!
 //! This is not a scheduler for the synthesizer. It allocates as it goes, it is many times slower
 //! than the engine, and it cannot follow an edit. Do not use it outside a test.
 
@@ -12,8 +15,8 @@ use std::collections::VecDeque;
 
 use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::{
-    Buffer, CHUNK, Document, EngineConfig, Event, Inputs, Module, Note, Outputs, Played, Voices,
-    Voicing,
+    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, Module, Note, Outputs,
+    Played, Voices,
 };
 
 struct Wire {
@@ -21,40 +24,91 @@ struct Wire {
     to: (usize, usize),
     delayed: bool,
     delay: usize,
-    /// The samples on their way along the wire, where it has a delay: a queue for each voice
-    /// where both ends are per voice, and one queue otherwise.
+    amount: f32,
+    combines: Combines,
+    /// Whether the wire carries a signal for every voice from end to end.
+    voiced: bool,
+    /// The samples on their way along the wire, where it has a delay: for each channel of the
+    /// input in turn, a queue, or a queue for each voice where the wire is voiced.
     on_the_way: Vec<VecDeque<f32>>,
 }
 
-/// FOR TESTS ONLY. Renders a patch one sample at a time. See the module's documentation.
+/// A module as the reference sees it.
+struct Placed {
+    per_voice: bool,
+    /// Whether it is where the voices are summed.
+    sums: bool,
+    voices: usize,
+    /// For each port, how many channels it has.
+    inputs: Vec<usize>,
+    outputs: Vec<usize>,
+    rests: Vec<f32>,
+    input_firsts: Vec<usize>,
+    output_firsts: Vec<usize>,
+}
+
+impl Placed {
+    /// Whether the module gives a signal for every voice.
+    fn gives_voices(&self) -> bool {
+        self.per_voice && !self.sums
+    }
+}
+
+/// FOR TESTS ONLY. Renders a patch one sample at a time, and gives the left channel and the
+/// right. See the module's documentation.
 pub fn render_one_sample_at_a_time(
     document: &Document,
     config: EngineConfig,
     samples: usize,
     played: &[Event],
-) -> Vec<f32> {
+) -> [Vec<f32>; 2] {
     let ids: Vec<_> = document.modules().map(|(id, _)| id).collect();
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
-    let per_voice: Vec<bool> = ids
+    let settled = document.per_voice();
+    let placed: Vec<Placed> = ids
         .iter()
-        .map(|&id| document.voicing(id) == Some(Voicing::PerVoice))
+        .zip(&specs)
+        .map(|(id, spec)| {
+            let per_voice = settled.contains(id);
+            let voices = if per_voice { document.voices() } else { 1 };
+            let inputs: Vec<usize> = spec
+                .inputs()
+                .iter()
+                .map(|input| input.signal.channels())
+                .collect();
+            let outputs: Vec<usize> = spec
+                .outputs()
+                .iter()
+                .map(|output| output.signal.channels())
+                .collect();
+            Placed {
+                per_voice,
+                sums: spec.sums_voices(),
+                voices,
+                rests: spec.inputs().iter().map(|input| input.rest).collect(),
+                input_firsts: Layout::firsts(inputs.iter().copied(), voices),
+                output_firsts: Layout::firsts(outputs.iter().copied(), voices),
+                inputs,
+                outputs,
+            }
+        })
         .collect();
-    let voices_of = |module: usize| {
-        if per_voice[module] {
-            document.voices()
-        } else {
-            1
-        }
-    };
     let index_of = |id| ids.iter().position(|&other| other == id).expect("a module");
     let mut wires: Vec<Wire> = document
         .connections()
-        .map(|(_, connection)| Wire {
-            from: (index_of(connection.from.module), connection.from.port),
-            to: (index_of(connection.to.module), connection.to.port),
-            delayed: connection.delayed,
-            delay: 0,
-            on_the_way: Vec::new(),
+        .map(|(_, connection)| {
+            let from = index_of(connection.from.module);
+            let to = index_of(connection.to.module);
+            Wire {
+                from: (from, connection.from.port),
+                to: (to, connection.to.port),
+                delayed: connection.delayed,
+                delay: 0,
+                amount: connection.amount,
+                combines: connection.combines,
+                voiced: placed[from].gives_voices() && placed[to].per_voice,
+                on_the_way: Vec::new(),
+            }
         })
         .collect();
 
@@ -94,23 +148,26 @@ pub fn render_one_sample_at_a_time(
             arrival[wire.to.0] - arrival[wire.from.0] - specs[wire.from.0].latency(&config)
         };
         if wire.delay > 0 {
-            let queues = if per_voice[wire.from.0] && per_voice[wire.to.0] {
-                document.voices()
-            } else {
-                1
-            };
-            wire.on_the_way = vec![VecDeque::from(vec![0.0; wire.delay]); queues];
+            let channels = placed[wire.to.0].inputs[wire.to.1];
+            let voices = if wire.voiced { document.voices() } else { 1 };
+            wire.on_the_way = vec![VecDeque::from(vec![0.0; wire.delay]); channels * voices];
         }
     }
 
-    let mut modules: Vec<Box<dyn Module>> = (0..ids.len())
-        .map(|module| specs[module].build(&config, voices_of(module)))
+    let mut modules: Vec<Box<dyn Module>> = specs
+        .iter()
+        .zip(&placed)
+        .map(|(spec, placed)| spec.build(&config, placed.voices))
         .collect();
-    let mut inputs: Vec<Vec<Buffer>> = (0..ids.len())
-        .map(|module| vec![[0.0; CHUNK]; specs[module].inputs() * voices_of(module)])
+    let buffers =
+        |ports: &[usize], voices: usize| vec![[0.0; CHUNK]; ports.iter().sum::<usize>() * voices];
+    let mut inputs: Vec<Vec<Buffer>> = placed
+        .iter()
+        .map(|placed| buffers(&placed.inputs, placed.voices))
         .collect();
-    let mut outputs: Vec<Vec<Buffer>> = (0..ids.len())
-        .map(|module| vec![[0.0; CHUNK]; specs[module].outputs() * voices_of(module)])
+    let mut outputs: Vec<Vec<Buffer>> = placed
+        .iter()
+        .map(|placed| buffers(&placed.outputs, placed.voices))
         .collect();
     let output = index_of(document.output());
 
@@ -122,13 +179,13 @@ pub fn render_one_sample_at_a_time(
     let mut pressed = 0;
     let mut global = [Note::NONE];
 
-    let mut rendered = Vec::with_capacity(samples);
+    let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
         if time % CHUNK == 0 {
             sounding.retain(|&voice| {
                 notes[voice].gate
                     || (0..ids.len())
-                        .any(|module| per_voice[module] && modules[module].holds(voice))
+                        .any(|module| placed[module].per_voice && modules[module].holds(voice))
             });
         }
         for event in played.iter().filter(|event| event.at == time) {
@@ -157,12 +214,14 @@ pub fn render_one_sample_at_a_time(
                     pressed += 1;
                     global[0] = notes[voice];
                     for module in 0..ids.len() {
-                        modules[module].note_on(if per_voice[module] { voice } else { 0 }, first);
+                        let voice = if placed[module].per_voice { voice } else { 0 };
+                        modules[module].note_on(voice, first);
                     }
                     // What was on its way to the voice belonged to the note before.
-                    for wire in &mut wires {
-                        if wire.delay > 0 && per_voice[wire.from.0] && per_voice[wire.to.0] {
-                            wire.on_the_way[voice] = VecDeque::from(vec![0.0; wire.delay]);
+                    for wire in wires.iter_mut().filter(|wire| wire.voiced) {
+                        let voices = document.voices();
+                        for queue in wire.on_the_way.iter_mut().skip(voice).step_by(voices) {
+                            *queue = VecDeque::from(vec![0.0; wire.delay]);
                         }
                     }
                 }
@@ -178,89 +237,142 @@ pub fn render_one_sample_at_a_time(
         }
 
         for &module in &order {
-            let advancing: &[usize] = if per_voice[module] { &sounding } else { &[0] };
-            let voices = voices_of(module);
-            for port in 0..specs[module].inputs() {
-                for &voice in advancing {
-                    inputs[module][port * voices + voice][0] = 0.0;
-                }
-                for wire in wires.iter_mut().filter(|wire| wire.to == (module, port)) {
-                    let (from, from_port) = wire.from;
-                    let first = from_port * voices_of(from);
-                    match (per_voice[from], per_voice[module]) {
-                        // From a per-voice module to a global one: the sum of the voices.
-                        (true, false) => {
-                            let arriving = if wire.delay > 0 {
-                                wire.on_the_way[0].pop_front().expect("a sample on the way")
-                            } else {
-                                sum_of(&sounding, &outputs[from][first..])
+            let here = &placed[module];
+            let advancing: &[usize] = if here.per_voice { &sounding } else { &[0] };
+            for (port, &channels) in here.inputs.iter().enumerate() {
+                for channel in 0..channels {
+                    let first = here.input_firsts[port] + channel * here.voices;
+                    for &voice in advancing {
+                        inputs[module][first + voice][0] = here.rests[port];
+                    }
+                    // Those that add, in the order they were made, and then those that multiply.
+                    for combines in [Combines::Adds, Combines::Multiplies] {
+                        let arriving = wires
+                            .iter_mut()
+                            .filter(|wire| wire.to == (module, port) && wire.combines == combines);
+                        for wire in arriving {
+                            let from = &placed[wire.from.0];
+                            let made = &outputs[wire.from.0];
+                            let of = (channel, channels);
+                            let mut take_up = |voice: usize, brought: f32| {
+                                let heard = &mut inputs[module][first + voice][0];
+                                match combines {
+                                    Combines::Adds => *heard += wire.amount * brought,
+                                    Combines::Multiplies => {
+                                        *heard *= (1.0 - wire.amount) + wire.amount * brought;
+                                    }
+                                }
                             };
-                            inputs[module][port][0] += arriving;
-                        }
-                        // From a global module to a per-voice one: the same to every voice.
-                        (false, true) => {
-                            let arriving = if wire.delay > 0 {
-                                wire.on_the_way[0].pop_front().expect("a sample on the way")
-                            } else {
-                                outputs[from][first][0]
-                            };
-                            for &voice in advancing {
-                                inputs[module][port * voices + voice][0] += arriving;
+                            if wire.voiced {
+                                for &voice in advancing {
+                                    let brought = if wire.delay > 0 {
+                                        wire.on_the_way[channel * here.voices + voice]
+                                            .pop_front()
+                                            .expect("a sample on the way")
+                                    } else {
+                                        one_voice(from, made, wire.from.1, of, voice)
+                                    };
+                                    take_up(voice, brought);
+                                }
+                                continue;
                             }
-                        }
-                        _ => {
+                            // One signal, made once whether or not there is a voice to hear it,
+                            // and heard alike by every voice there is.
+                            let brought = if wire.delay > 0 {
+                                wire.on_the_way[channel]
+                                    .pop_front()
+                                    .expect("a sample on the way")
+                            } else if from.per_voice {
+                                all_voices(from, made, wire.from.1, of, &sounding)
+                            } else {
+                                one_voice(from, made, wire.from.1, of, 0)
+                            };
                             for &voice in advancing {
-                                let arriving = if wire.delay > 0 {
-                                    wire.on_the_way[voice]
-                                        .pop_front()
-                                        .expect("a sample on the way")
-                                } else {
-                                    outputs[from][first + voice][0]
-                                };
-                                inputs[module][port * voices + voice][0] += arriving;
+                                take_up(voice, brought);
                             }
                         }
                     }
                 }
             }
 
-            let heard: &[Note] = if per_voice[module] { &notes } else { &global };
+            let heard: &[Note] = if here.per_voice { &notes } else { &global };
             for &voice in advancing {
                 modules[module].process(
                     &Voices::new(&[voice], heard),
-                    Inputs::new(&inputs[module], voices, 0, 1),
-                    Outputs::new(&mut outputs[module], voices, 0, 1),
+                    Inputs::new(
+                        &inputs[module],
+                        Layout::new(&here.input_firsts, here.voices),
+                        0,
+                        1,
+                    ),
+                    Outputs::new(
+                        &mut outputs[module],
+                        Layout::new(&here.output_firsts, here.voices),
+                        0,
+                        1,
+                    ),
                 );
             }
 
+            let made = &outputs[module];
             for wire in wires.iter_mut().filter(|wire| wire.from.0 == module) {
                 if wire.delay == 0 {
                     continue;
                 }
-                let first = wire.from.1 * voices;
-                match (per_voice[module], per_voice[wire.to.0]) {
-                    (true, false) => {
-                        wire.on_the_way[0].push_back(sum_of(&sounding, &outputs[module][first..]));
-                    }
-                    (false, true) => wire.on_the_way[0].push_back(outputs[module][first][0]),
-                    _ => {
+                let channels = placed[wire.to.0].inputs[wire.to.1];
+                for channel in 0..channels {
+                    let of = (channel, channels);
+                    if wire.voiced {
                         for &voice in advancing {
-                            wire.on_the_way[voice].push_back(outputs[module][first + voice][0]);
+                            let sample = one_voice(here, made, wire.from.1, of, voice);
+                            wire.on_the_way[channel * here.voices + voice].push_back(sample);
                         }
+                    } else if here.per_voice {
+                        let sample = all_voices(here, made, wire.from.1, of, &sounding);
+                        wire.on_the_way[channel].push_back(sample);
+                    } else {
+                        let sample = one_voice(here, made, wire.from.1, of, 0);
+                        wire.on_the_way[channel].push_back(sample);
                     }
                 }
             }
         }
-        rendered.push(inputs[output][0][0]);
+        for (channel, rendered) in rendered.iter_mut().enumerate() {
+            rendered.push(inputs[output][channel][0]);
+        }
     }
     rendered
 }
 
-/// The sum of the first sample of each sounding voice, added in the order of their numbers.
-fn sum_of(sounding: &[usize], voices: &[Buffer]) -> f32 {
+/// What one voice of an output port brings to one channel of an input. `channels` is the
+/// channel of the input and how many it has.
+fn one_voice(
+    from: &Placed,
+    made: &[Buffer],
+    port: usize,
+    channels: (usize, usize),
+    voice: usize,
+) -> f32 {
+    let of = |channel: usize| made[from.output_firsts[port] + channel * from.voices + voice][0];
+    match (from.outputs[port], channels) {
+        (1, _) => of(0),
+        (_, (channel, 2)) => of(channel),
+        _ => (of(0) + of(1)) * 0.5,
+    }
+}
+
+/// What the sounding voices of an output port bring together, added in the order of their
+/// numbers.
+fn all_voices(
+    from: &Placed,
+    made: &[Buffer],
+    port: usize,
+    channels: (usize, usize),
+    sounding: &[usize],
+) -> f32 {
     let mut sum = 0.0;
     for &voice in sounding {
-        sum += voices[voice][0];
+        sum += one_voice(from, made, port, channels, voice);
     }
     sum
 }

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use calmsynth_engine::modules::{Gain, Sine};
+use calmsynth_engine::modules::Sine;
 use calmsynth_engine::{Document, EngineConfig};
 use calmsynth_render::{render, wav};
 
@@ -14,19 +14,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut patch = Document::new();
     let oscillator = patch.add(Sine::hertz(110.0));
-    let feedback = patch.add(Gain { amount: 0.18 });
-    let level = patch.add(Gain { amount: 0.5 });
-    patch.connect(oscillator.port(0), feedback.port(0))?;
-    let closing = patch.connect(feedback.port(0), oscillator.port(0))?;
-    patch.connect(oscillator.port(0), level.port(0))?;
-    patch.connect(level.port(0), patch.output().port(0))?;
-    assert!(closing.delayed);
+    let output = patch.output();
+    let feedback = patch.connect(oscillator.port(0), oscillator.port(Sine::PHASE))?;
+    let heard = patch.connect(oscillator.port(0), output.port(0))?;
+    assert!(feedback.delayed);
+    patch.set_amount(feedback.id, 0.18)?;
+    patch.set_amount(heard.id, 0.5)?;
 
     let config = EngineConfig {
         sample_rate: f64::from(SAMPLE_RATE),
     };
     let rendered = render(&patch, config, &[3 * SAMPLE_RATE as usize], &[]);
-    wav::write_mono(Path::new("feedback_fm.wav"), SAMPLE_RATE, &rendered.samples)?;
+    let path = Path::new("feedback_fm.wav");
+    wav::write(path, SAMPLE_RATE, &rendered.left, &rendered.right)?;
     println!("Wrote feedback_fm.wav.");
     Ok(())
 }

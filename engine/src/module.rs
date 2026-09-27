@@ -8,7 +8,7 @@ pub const CHUNK: usize = 32;
 /// The most voices a patch can have.
 pub const MOST_VOICES: usize = 64;
 
-/// One port's samples, for one voice, for one chunk.
+/// One channel of one port, for one voice, for one chunk.
 pub type Buffer = [f32; CHUNK];
 
 /// What the engine is running at.
@@ -18,15 +18,114 @@ pub struct EngineConfig {
     pub sample_rate: f64,
 }
 
-/// Whether there is one of a module for every voice, or one for the whole patch.
+/// What a port carries. Both are streams of numbers at the same rate, and any output may be
+/// connected to any input; the one difference is the number of channels.
 ///
-/// Where the two kinds meet, a signal from a global module is heard alike by every voice of a
-/// per-voice one, and a signal from a per-voice module reaches a global one as the sum of the
-/// voices that are sounding, added in the order of their numbers.
+/// Where a connection joins the two kinds, a control signal is heard alike on both channels of
+/// an audio input, and an audio signal reaches a control input as the mean of its two channels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    /// Sound, in two channels, left and right.
+    Audio,
+    /// One channel: a parameter, or what a modulator gives out.
+    Control,
+}
+
+impl Signal {
+    pub const fn channels(self) -> usize {
+        match self {
+            Self::Audio => 2,
+            Self::Control => 1,
+        }
+    }
+}
+
+/// What a connection does to the input it arrives at.
+///
+/// An input hears its resting value, plus every connection that adds, times every connection
+/// that multiplies:
+///
+/// ```text
+/// heard = (rest + a1 * s1 + a2 * s2 + ...) * ((1 - b1) + b1 * t1) * ((1 - b2) + b2 * t2) * ...
+/// ```
+///
+/// where each `s` is the signal of a connection that adds and `a` its amount, and each `t` the
+/// signal of a connection that multiplies and `b` its amount. A multiplying connection with an
+/// amount of 1 multiplies by its signal, and with an amount of 0 does nothing. The adding is
+/// done in the order the connections were made, and then the multiplying likewise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Combines {
+    Adds,
+    Multiplies,
+}
+
+/// An input port.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Input {
+    pub name: &'static str,
+    pub signal: Signal,
+    /// What the input hears with nothing connected to it.
+    pub rest: f32,
+    /// What a new connection to the input does, until the patch says otherwise.
+    pub usually: Combines,
+}
+
+impl Input {
+    /// An input for sound. It rests at silence, and what is connected to it is mixed.
+    pub const fn audio(name: &'static str) -> Self {
+        Self {
+            name,
+            signal: Signal::Audio,
+            rest: 0.0,
+            usually: Combines::Adds,
+        }
+    }
+
+    /// A parameter: a setting of the module that may be connected to.
+    pub const fn parameter(name: &'static str, rest: f32, usually: Combines) -> Self {
+        Self {
+            name,
+            signal: Signal::Control,
+            rest,
+            usually,
+        }
+    }
+}
+
+/// An output port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Output {
+    pub name: &'static str,
+    pub signal: Signal,
+}
+
+impl Output {
+    pub const fn audio(name: &'static str) -> Self {
+        Self {
+            name,
+            signal: Signal::Audio,
+        }
+    }
+
+    pub const fn control(name: &'static str) -> Self {
+        Self {
+            name,
+            signal: Signal::Control,
+        }
+    }
+}
+
+/// Whether there is one of a module's state for every voice, or one for the whole patch.
+///
+/// A per-voice module is still one module, with one set of settings; every voice passes through
+/// it separately. A global module is one the voices reach already mixed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Voicing {
     PerVoice,
     Global,
+    /// Per voice if anything connected to the module's inputs gives it a signal for every
+    /// voice, and global if not.
+    Follow,
 }
 
 /// The note a voice is playing.
@@ -74,22 +173,50 @@ impl<'a> Voices<'a> {
     }
 }
 
-/// The input ports of a module for one span. Every port has a buffer for every voice the module
-/// has, and each is as long as the span.
+/// Where the buffers of a module's ports are: for each port in turn, for each of its channels
+/// in turn, one for each voice.
+#[derive(Clone, Copy)]
+pub struct Layout<'a> {
+    /// For each port, the place of its first buffer among the module's.
+    firsts: &'a [usize],
+    voices: usize,
+}
+
+impl<'a> Layout<'a> {
+    pub fn new(firsts: &'a [usize], voices: usize) -> Self {
+        Self { firsts, voices }
+    }
+
+    /// The places of the first buffer of each of so many ports, for [`Layout::new`].
+    pub fn firsts(channels: impl IntoIterator<Item = usize>, voices: usize) -> Vec<usize> {
+        let mut next = 0;
+        let firsts = channels.into_iter().map(|channels| {
+            let first = next;
+            next += channels * voices;
+            first
+        });
+        firsts.collect()
+    }
+
+    fn buffer(&self, port: usize, channel: usize, voice: usize) -> usize {
+        self.firsts[port] + channel * self.voices + voice
+    }
+}
+
+/// The input ports of a module for one span. Every buffer is as long as the span.
 pub struct Inputs<'a> {
     buffers: &'a [Buffer],
-    voices: usize,
+    layout: Layout<'a>,
     from: usize,
     to: usize,
 }
 
 impl<'a> Inputs<'a> {
-    /// The span `from..to` of `buffers`, which holds each port's voices side by side and the
-    /// ports one after another.
-    pub fn new(buffers: &'a [Buffer], voices: usize, from: usize, to: usize) -> Self {
+    /// The span `from..to` of `buffers`.
+    pub fn new(buffers: &'a [Buffer], layout: Layout<'a>, from: usize, to: usize) -> Self {
         Self {
             buffers,
-            voices,
+            layout,
             from,
             to,
         }
@@ -100,15 +227,23 @@ impl<'a> Inputs<'a> {
         self.to - self.from
     }
 
-    pub fn port(&self, port: usize, voice: usize) -> &'a [f32] {
-        &self.buffers[port * self.voices + voice][self.from..self.to]
+    /// What a control input hears.
+    pub fn control(&self, port: usize, voice: usize) -> &'a [f32] {
+        &self.buffers[self.layout.buffer(port, 0, voice)][self.from..self.to]
+    }
+
+    /// What an audio input hears, left and right.
+    pub fn audio(&self, port: usize, voice: usize) -> [&'a [f32]; 2] {
+        [0, 1].map(|channel| {
+            &self.buffers[self.layout.buffer(port, channel, voice)][self.from..self.to]
+        })
     }
 
     /// The ports of one voice.
     pub fn voice(&self, voice: usize) -> VoiceInputs<'a> {
         VoiceInputs {
             buffers: self.buffers,
-            voices: self.voices,
+            layout: self.layout,
             voice,
             from: self.from,
             to: self.to,
@@ -119,7 +254,7 @@ impl<'a> Inputs<'a> {
 /// The input ports of one voice of a module for one span.
 pub struct VoiceInputs<'a> {
     buffers: &'a [Buffer],
-    voices: usize,
+    layout: Layout<'a>,
     voice: usize,
     from: usize,
     to: usize,
@@ -131,26 +266,33 @@ impl<'a> VoiceInputs<'a> {
         self.to - self.from
     }
 
-    pub fn port(&self, port: usize) -> &'a [f32] {
-        &self.buffers[port * self.voices + self.voice][self.from..self.to]
+    /// What a control input hears.
+    pub fn control(&self, port: usize) -> &'a [f32] {
+        &self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
+    }
+
+    /// What an audio input hears, left and right.
+    pub fn audio(&self, port: usize) -> [&'a [f32]; 2] {
+        [0, 1].map(|channel| {
+            &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
+        })
     }
 }
 
 /// The output ports of a module for one span, laid out as its inputs are.
 pub struct Outputs<'a> {
     buffers: &'a mut [Buffer],
-    voices: usize,
+    layout: Layout<'a>,
     from: usize,
     to: usize,
 }
 
 impl<'a> Outputs<'a> {
-    /// The span `from..to` of `buffers`, which holds each port's voices side by side and the
-    /// ports one after another.
-    pub fn new(buffers: &'a mut [Buffer], voices: usize, from: usize, to: usize) -> Self {
+    /// The span `from..to` of `buffers`.
+    pub fn new(buffers: &'a mut [Buffer], layout: Layout<'a>, from: usize, to: usize) -> Self {
         Self {
             buffers,
-            voices,
+            layout,
             from,
             to,
         }
@@ -161,15 +303,26 @@ impl<'a> Outputs<'a> {
         self.to - self.from
     }
 
-    pub fn port(&mut self, port: usize, voice: usize) -> &mut [f32] {
-        &mut self.buffers[port * self.voices + voice][self.from..self.to]
+    /// Where a control output is written.
+    pub fn control(&mut self, port: usize, voice: usize) -> &mut [f32] {
+        &mut self.buffers[self.layout.buffer(port, 0, voice)][self.from..self.to]
+    }
+
+    /// Where an audio output is written, left and right.
+    pub fn audio(&mut self, port: usize, voice: usize) -> [&mut [f32]; 2] {
+        let places = [0, 1].map(|channel| self.layout.buffer(port, channel, voice));
+        let (from, to) = (self.from, self.to);
+        self.buffers
+            .get_disjoint_mut(places)
+            .expect("the two channels of a port are two buffers")
+            .map(|buffer| &mut buffer[from..to])
     }
 
     /// The ports of one voice.
     pub fn voice(&mut self, voice: usize) -> VoiceOutputs<'_> {
         VoiceOutputs {
             buffers: self.buffers,
-            voices: self.voices,
+            layout: self.layout,
             voice,
             from: self.from,
             to: self.to,
@@ -180,7 +333,7 @@ impl<'a> Outputs<'a> {
 /// The output ports of one voice of a module for one span.
 pub struct VoiceOutputs<'a> {
     buffers: &'a mut [Buffer],
-    voices: usize,
+    layout: Layout<'a>,
     voice: usize,
     from: usize,
     to: usize,
@@ -192,8 +345,19 @@ impl VoiceOutputs<'_> {
         self.to - self.from
     }
 
-    pub fn port(&mut self, port: usize) -> &mut [f32] {
-        &mut self.buffers[port * self.voices + self.voice][self.from..self.to]
+    /// Where a control output is written.
+    pub fn control(&mut self, port: usize) -> &mut [f32] {
+        &mut self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
+    }
+
+    /// Where an audio output is written, left and right.
+    pub fn audio(&mut self, port: usize) -> [&mut [f32]; 2] {
+        let places = [0, 1].map(|channel| self.layout.buffer(port, channel, self.voice));
+        let (from, to) = (self.from, self.to);
+        self.buffers
+            .get_disjoint_mut(places)
+            .expect("the two channels of a port are two buffers")
+            .map(|buffer| &mut buffer[from..to])
     }
 }
 
@@ -210,8 +374,8 @@ pub trait Module: Send {
     ///   and 32 spans of 1 give the same bits.
     /// * Nor on which voices are advanced together. All of them at once and each by itself give
     ///   the same bits.
-    /// * Every sample of every output port of every sounding voice is written. What the ports
-    ///   hold beforehand is leftover from an earlier span.
+    /// * Every sample of every channel of every output port of every sounding voice is written.
+    ///   What the ports hold beforehand is leftover from an earlier span.
     /// * Nothing is allocated, freed, locked, or waited for.
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, outputs: Outputs<'_>);
 
@@ -291,13 +455,23 @@ impl<V: Voice> Module for Each<V> {
 pub trait ModuleSpec: Debug + Send + Sync {
     fn name(&self) -> &'static str;
 
-    fn inputs(&self) -> usize;
+    fn inputs(&self) -> Vec<Input>;
 
-    fn outputs(&self) -> usize;
+    fn outputs(&self) -> Vec<Output>;
 
-    /// What a module of this kind is when it is added to a patch. The patch may say otherwise
-    /// afterwards.
+    /// What a module of this kind is when it is added to a patch.
     fn voicing(&self) -> Voicing;
+
+    /// Whether the patch may say otherwise. The output is global and that is that.
+    fn voicing_is_fixed(&self) -> bool {
+        false
+    }
+
+    /// Whether this is where the voices are summed: a module that is per voice within, and
+    /// whose outputs give the sum of its sounding voices, added in the order of their numbers.
+    fn sums_voices(&self) -> bool {
+        false
+    }
 
     /// How many samples late the module's output is, for the life of the module.
     fn latency(&self, config: &EngineConfig) -> usize;

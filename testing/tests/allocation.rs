@@ -1,6 +1,6 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
-use calmsynth_engine::modules::{Envelope, Gain, Multiply, Retrigger, Sine};
+use calmsynth_engine::modules::{Envelope, Gain, Pan, Retrigger, Sine, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
 use calmsynth_testing::{TestOnlyDelay, patches};
@@ -42,15 +42,17 @@ fn a_module_takes_the_memory_it_declares() {
         retrigger: Retrigger::EveryNote,
     };
     let empty = Document::new();
-    let specs: [&dyn ModuleSpec; 9] = [
+    let specs: [&dyn ModuleSpec; 11] = [
         &Sine::hertz(440.0),
         &Sine::ratio(1.0),
-        &Gain { amount: 0.5 },
-        &Multiply,
+        &Gain { gain: 0.5 },
+        &Pan { pan: 0.5 },
+        &SummedVoices { gain: 0.5 },
         &envelope,
         &TestOnlyDelay { samples: 0 },
         &TestOnlyDelay { samples: 33 },
         &TestOnlyDelay { samples: 5000 },
+        empty.module(empty.output()).unwrap(),
         empty.module(empty.output()).unwrap(),
     ];
     for spec in specs {
@@ -73,12 +75,12 @@ proptest! {
     ) {
         let mut planner = Planner::new(CONFIG);
         let mut engine = Engine::new();
-        let mut block = vec![0.0; 300];
+        let (mut left, mut right) = (vec![0.0; 300], vec![0.0; 300]);
 
         let plan = planner.plan(&before);
         let (retired, counted) = measure(|| {
             let retired = engine.install(plan);
-            engine.process(&played, &mut block);
+            engine.process(&played, &mut left, &mut right);
             retired
         });
         prop_assert_eq!(counted, Counted::NOTHING);
@@ -91,7 +93,7 @@ proptest! {
         let plan = planner.plan(&after);
         let (retired, counted) = measure(|| {
             let retired = engine.install(plan);
-            engine.process(&played_after, &mut block);
+            engine.process(&played_after, &mut left, &mut right);
             retired
         });
         prop_assert_eq!(counted, Counted::NOTHING);

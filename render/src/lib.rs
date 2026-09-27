@@ -8,9 +8,17 @@ pub mod wav;
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner};
 
 pub struct Rendered {
-    pub samples: Vec<f32>,
-    /// How many samples late `samples` is.
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+    /// How many samples late the sound is.
     pub latency: usize,
+}
+
+impl Rendered {
+    /// The two channels one after the other, for comparing one rendering with another.
+    pub fn both(&self) -> Vec<f32> {
+        [&self.left[..], &self.right[..]].concat()
+    }
 }
 
 /// Renders a patch as a host would ask for it, in blocks of the given sizes one after another.
@@ -24,7 +32,8 @@ pub fn render(
 ) -> Rendered {
     let mut engine = Engine::new();
     engine.install(Planner::new(config).plan(document));
-    let mut samples = vec![0.0; blocks.iter().sum()];
+    let samples = blocks.iter().sum();
+    let (mut left, mut right) = (vec![0.0; samples], vec![0.0; samples]);
     let mut played = played.iter().peekable();
     let mut in_block = Vec::new();
     let mut done = 0;
@@ -36,11 +45,13 @@ pub fn render(
                 played: event.played,
             });
         }
-        engine.process(&in_block, &mut samples[done..done + block]);
+        let span = done..done + block;
+        engine.process(&in_block, &mut left[span.clone()], &mut right[span]);
         done += block;
     }
     Rendered {
-        samples,
+        left,
+        right,
         latency: engine.latency(),
     }
 }

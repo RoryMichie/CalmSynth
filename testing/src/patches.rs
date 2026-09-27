@@ -1,7 +1,7 @@
 //! FOR TESTS ONLY. Random patches, as random runs of edits, and random playing.
 
-use calmsynth_engine::modules::{Envelope, Gain, Multiply, Retrigger, Sine};
-use calmsynth_engine::{ConnectionId, Document, Event, ModuleId, Played, Voicing};
+use calmsynth_engine::modules::{Envelope, Gain, Pan, Retrigger, Sine, SummedVoices};
+use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
 use proptest::prelude::*;
 
 use crate::TestOnlyDelay;
@@ -12,15 +12,18 @@ use crate::TestOnlyDelay;
 pub enum Edit {
     AddFixedSine { frequency: f64 },
     AddPlayedSine { ratio: f64, free: bool },
-    AddGain { amount: f32 },
-    AddMultiply,
+    AddGain { gain: f32 },
+    AddPan { pan: f32 },
+    AddSummedVoices { gain: f32 },
     AddEnvelope { envelope: Envelope },
     AddDelay { samples: usize },
     Remove { module: usize },
     Connect { from: usize, to: usize, port: usize },
     Disconnect { connection: usize },
     SetDelayed { connection: usize, delayed: bool },
-    SetVoicing { module: usize, per_voice: bool },
+    SetAmount { connection: usize, amount: f32 },
+    SetCombines { connection: usize, multiplies: bool },
+    SetVoicing { module: usize, voicing: Voicing },
     SetVoices { voices: usize },
 }
 
@@ -32,7 +35,9 @@ impl Edit {
         let connections: Vec<ConnectionId> = document.connections().map(|(id, _)| id).collect();
         let module = |position: usize| modules[position % modules.len()];
         let connection = |position: usize| {
-            (!connections.is_empty()).then(|| connections[position % connections.len()])
+            connections
+                .get(position % connections.len().max(1))
+                .copied()
         };
         match *self {
             Self::AddFixedSine { frequency } => {
@@ -44,11 +49,14 @@ impl Edit {
                     ..Sine::ratio(ratio)
                 });
             }
-            Self::AddGain { amount } => {
-                document.add(Gain { amount });
+            Self::AddGain { gain } => {
+                document.add(Gain { gain });
             }
-            Self::AddMultiply => {
-                document.add(Multiply);
+            Self::AddPan { pan } => {
+                document.add(Pan { pan });
+            }
+            Self::AddSummedVoices { gain } => {
+                document.add(SummedVoices { gain });
             }
             Self::AddEnvelope { envelope } => {
                 document.add(envelope);
@@ -61,7 +69,7 @@ impl Edit {
             }
             Self::Connect { from, to, port } => {
                 let to = module(to);
-                let ports = document.module(to).map_or(0, |spec| spec.inputs());
+                let ports = document.module(to).map_or(0, |spec| spec.inputs().len());
                 let _ = document.connect(module(from).port(0), to.port(port % ports.max(1)));
             }
             Self::Disconnect {
@@ -79,15 +87,31 @@ impl Edit {
                     let _ = document.set_delayed(connection, delayed);
                 }
             }
+            Self::SetAmount {
+                connection: position,
+                amount,
+            } => {
+                if let Some(connection) = connection(position) {
+                    let _ = document.set_amount(connection, amount);
+                }
+            }
+            Self::SetCombines {
+                connection: position,
+                multiplies,
+            } => {
+                let combines = if multiplies {
+                    Combines::Multiplies
+                } else {
+                    Combines::Adds
+                };
+                if let Some(connection) = connection(position) {
+                    let _ = document.set_combines(connection, combines);
+                }
+            }
             Self::SetVoicing {
                 module: position,
-                per_voice,
+                voicing,
             } => {
-                let voicing = if per_voice {
-                    Voicing::PerVoice
-                } else {
-                    Voicing::Global
-                };
                 let _ = document.set_voicing(module(position), voicing);
             }
             Self::SetVoices { voices } => {
@@ -118,24 +142,37 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         })
 }
 
+fn voicing() -> impl Strategy<Value = Voicing> {
+    prop_oneof![
+        Just(Voicing::PerVoice),
+        Just(Voicing::Global),
+        Just(Voicing::Follow),
+    ]
+}
+
 /// Any edit. Adding and connecting are the likeliest, so that patches grow.
 pub fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         2 => (20.0..4000.0).prop_map(|frequency| Edit::AddFixedSine { frequency }),
         3 => (0.5..4.0, any::<bool>())
             .prop_map(|(ratio, free)| Edit::AddPlayedSine { ratio, free }),
-        2 => (-0.9f32..0.9).prop_map(|amount| Edit::AddGain { amount }),
-        2 => Just(Edit::AddMultiply),
+        3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),
+        2 => (-1.5f32..1.5).prop_map(|pan| Edit::AddPan { pan }),
+        2 => (0.0f32..0.9).prop_map(|gain| Edit::AddSummedVoices { gain }),
         3 => envelope().prop_map(|envelope| Edit::AddEnvelope { envelope }),
         2 => (0usize..80).prop_map(|samples| Edit::AddDelay { samples }),
         1 => any::<usize>().prop_map(|module| Edit::Remove { module }),
-        12 => any::<(usize, usize, usize)>()
+        14 => any::<(usize, usize, usize)>()
             .prop_map(|(from, to, port)| Edit::Connect { from, to, port }),
         1 => any::<usize>().prop_map(|connection| Edit::Disconnect { connection }),
         2 => any::<(usize, bool)>()
             .prop_map(|(connection, delayed)| Edit::SetDelayed { connection, delayed }),
-        4 => any::<(usize, bool)>()
-            .prop_map(|(module, per_voice)| Edit::SetVoicing { module, per_voice }),
+        3 => (any::<usize>(), -1.0f32..1.0)
+            .prop_map(|(connection, amount)| Edit::SetAmount { connection, amount }),
+        3 => any::<(usize, bool)>()
+            .prop_map(|(connection, multiplies)| Edit::SetCombines { connection, multiplies }),
+        4 => (any::<usize>(), voicing())
+            .prop_map(|(module, voicing)| Edit::SetVoicing { module, voicing }),
         1 => (1usize..6).prop_map(|voices| Edit::SetVoices { voices }),
     ]
 }
@@ -146,17 +183,28 @@ pub fn edits() -> impl Strategy<Value = Vec<Edit>> {
 }
 
 /// Any patch: a run of edits made to an empty one, after which some of the modules are connected
-/// to the output, so that most patches can be heard.
+/// to the output, half of them by way of a pan, so that most patches can be heard and many sound
+/// different on the two sides.
 pub fn patch() -> impl Strategy<Value = Document> {
-    (edits(), prop::collection::vec(any::<bool>(), 8)).prop_map(|(edits, heard)| {
+    let heard = prop::collection::vec(prop::option::of(prop::option::of(-1.0f32..1.0)), 8);
+    (edits(), heard).prop_map(|(edits, heard)| {
         let mut document = Document::new();
         for edit in &edits {
             edit.apply(&mut document);
         }
+        let output = document.output();
         let modules: Vec<ModuleId> = document.modules().map(|(id, _)| id).collect();
         for (position, &module) in modules.iter().enumerate() {
-            if heard[position % heard.len()] {
-                let _ = document.connect(module.port(0), document.output().port(0));
+            match heard[position % heard.len()] {
+                None => {}
+                Some(None) => {
+                    let _ = document.connect(module.port(0), output.port(0));
+                }
+                Some(Some(pan)) => {
+                    let aside = document.add(Pan { pan });
+                    let _ = document.connect(module.port(0), aside.port(0));
+                    let _ = document.connect(aside.port(0), output.port(0));
+                }
             }
         }
         document

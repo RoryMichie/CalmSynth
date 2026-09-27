@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f760feea54cd751285bc81df1234de0f9f72117273dc0a41332d1380c2c433a7 # shrinks to before = Document { modules: {ModuleId(0): Placed { spec: Output { _made_by_the_document: () }, voicing: Global }, ModuleId(1): Placed { spec: TestOnlyDelay { samples: 1 }, voicing: Follow }}, connections: {}, output: ModuleId(0), voices: 16, next_module: 2, next_connection: 0 }, edits = [Remove { module: 6743454734595679068 }, Connect { from: 14831676745638560795, to: 12098031289314418273, port: 0 }], played = [], played_after = []

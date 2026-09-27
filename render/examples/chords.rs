@@ -1,13 +1,15 @@
-//! Renders eight seconds of four chords to chords.wav in the current directory: an oscillator
-//! and its octave for every voice, shaped by an envelope for every voice, with one slow
-//! oscillator for the whole patch bending the phase of them all.
+//! Renders nine seconds of four chords to chords.wav in the current directory.
+//!
+//! The voice is two sine oscillators an octave apart, the upper one turned down 12 dB, both
+//! into the gain that ends the voice, which an envelope modifies. One slow oscillator for the
+//! whole patch bends the phase of every voice's oscillators.
 //!
 //! cargo run --release -p calmsynth-render --example chords
 
 use std::path::Path;
 
-use calmsynth_engine::modules::{Envelope, Gain, Multiply, Retrigger, Sine};
-use calmsynth_engine::{Document, EngineConfig, Event, Played, Voicing};
+use calmsynth_engine::modules::{Envelope, Gain, Retrigger, Sine, SummedVoices};
+use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::{render, wav};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -16,14 +18,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut patch = Document::new();
     let output = patch.output();
     let wobble = patch.add(Sine::hertz(5.0));
-    let depth = patch.add(Gain { amount: 0.03 });
     let oscillator = patch.add(Sine::ratio(1.0));
     let octave = patch.add(Sine::ratio(2.0));
-    let quieter = patch.add(Gain { amount: 0.4 });
-    // A gain is global unless the patch says otherwise, and a global module between two per-voice
-    // ones hears every voice and is heard by every voice: each note's envelope would let through
-    // the octaves of all the notes sounding, those of the chord before among them.
-    patch.set_voicing(quieter, Voicing::PerVoice)?;
+    let quieter = patch.add(Gain { gain: 0.25 });
     let envelope = patch.add(Envelope {
         attack: 0.02,
         decay: 0.4,
@@ -31,17 +28,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         release: 0.25,
         retrigger: Retrigger::EveryNote,
     });
-    let shaped = patch.add(Multiply);
-    let level = patch.add(Gain { amount: 0.15 });
-    patch.connect(wobble.port(0), depth.port(0))?;
-    patch.connect(depth.port(0), oscillator.port(0))?;
-    patch.connect(depth.port(0), octave.port(0))?;
-    patch.connect(octave.port(0), quieter.port(0))?;
-    patch.connect(oscillator.port(0), shaped.port(0))?;
-    patch.connect(quieter.port(0), shaped.port(0))?;
-    patch.connect(envelope.port(0), shaped.port(1))?;
-    patch.connect(shaped.port(0), level.port(0))?;
-    patch.connect(level.port(0), output.port(0))?;
+    let end_of_voice = patch.add(SummedVoices { gain: 0.15 });
+    for bent in [oscillator, octave] {
+        let bend = patch.connect(wobble.port(0), bent.port(Sine::PHASE))?;
+        patch.set_amount(bend.id, 0.03)?;
+    }
+    patch.connect(octave.port(0), quieter.port(Gain::AUDIO))?;
+    patch.connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))?;
+    patch.connect(quieter.port(0), end_of_voice.port(SummedVoices::AUDIO))?;
+    patch.connect(envelope.port(0), end_of_voice.port(SummedVoices::GAIN))?;
+    patch.connect(end_of_voice.port(0), output.port(0))?;
 
     // A minor, F, C, and G, a chord every two seconds, each note a little after the one below.
     let chords: [[u8; 4]; 4] = [
@@ -71,11 +67,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         sample_rate: SAMPLE_RATE as f64,
     };
     let rendered = render(&patch, config, &[9 * SAMPLE_RATE], &played);
-    wav::write_mono(
-        Path::new("chords.wav"),
-        SAMPLE_RATE as u32,
-        &rendered.samples,
-    )?;
+    let path = Path::new("chords.wav");
+    wav::write(path, SAMPLE_RATE as u32, &rendered.left, &rendered.right)?;
     println!("Wrote chords.wav.");
     Ok(())
 }

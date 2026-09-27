@@ -3,11 +3,11 @@
 //! cargo bench -p calmsynth-render
 //!
 //! The patch is played with every one of its 32 voices sounding. A voice is three oscillators
-//! at once, twice, and three times the note's frequency, shaped together by one envelope, and
-//! four modulators, each a slow oscillator reaching an oscillator's phase through a gain. It is
-//! measured three ways: with the modulators per voice, with the modulators global, and with the
-//! modulators per voice and each voice's first oscillator also modulating itself, which puts it
-//! on a cycle and so runs it and its gain one sample at a time.
+//! at once, twice, and three times the note's frequency, into the gain that ends the voice,
+//! which an envelope modifies, and four modulators, each a slow oscillator connected to an
+//! oscillator's phase. It is measured three ways: with the modulators per voice, with the
+//! modulators global, and with the modulators per voice and each voice's first oscillator also
+//! modulating itself, which puts it on a cycle and so runs it one sample at a time.
 //!
 //! The engine runs at the rate a host's oversampling would give it, 48 kHz times the factor.
 //! Bringing the output back down is the host's work and is not in these figures.
@@ -19,7 +19,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use calmsynth_engine::modules::{Envelope, Gain, Multiply, Retrigger, Sine};
+use calmsynth_engine::modules::{Envelope, Retrigger, Sine, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
 
 const HOST_RATE: f64 = 48_000.0;
@@ -32,6 +32,7 @@ const BLOCKS: usize = 4000;
 fn patch(modulators: Voicing, with_cycle: bool) -> Document {
     let mut patch = Document::new();
     patch.set_voices(VOICES).unwrap();
+    let output = patch.output();
     let envelope = patch.add(Envelope {
         attack: 0.01,
         decay: 0.2,
@@ -39,39 +40,30 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
         release: 0.3,
         retrigger: Retrigger::EveryNote,
     });
-    let shaped = patch.add(Multiply);
-    let level = patch.add(Gain { amount: 0.01 });
-    patch.connect(envelope.port(0), shaped.port(1)).unwrap();
-    patch.connect(shaped.port(0), level.port(0)).unwrap();
-    patch
-        .connect(level.port(0), patch.output().port(0))
-        .unwrap();
+    let end_of_voice = patch.add(SummedVoices { gain: 0.01 });
+    let modified = end_of_voice.port(SummedVoices::GAIN);
+    patch.connect(envelope.port(0), modified).unwrap();
+    patch.connect(end_of_voice.port(0), output.port(0)).unwrap();
     let oscillators: Vec<_> = (1..=OSCILLATORS)
         .map(|ratio| {
             let oscillator = patch.add(Sine::ratio(ratio as f64));
-            patch.connect(oscillator.port(0), shaped.port(0)).unwrap();
+            let heard = end_of_voice.port(SummedVoices::AUDIO);
+            patch.connect(oscillator.port(0), heard).unwrap();
             oscillator
         })
         .collect();
     for modulator in 0..MODULATORS {
         let source = patch.add(Sine::hertz(0.5 + modulator as f64));
-        let depth = patch.add(Gain { amount: 0.02 });
         patch.set_voicing(source, modulators).unwrap();
-        patch.set_voicing(depth, modulators).unwrap();
-        patch.connect(source.port(0), depth.port(0)).unwrap();
-        let target = oscillators[modulator % OSCILLATORS];
-        patch.connect(depth.port(0), target.port(0)).unwrap();
+        let target = oscillators[modulator % OSCILLATORS].port(Sine::PHASE);
+        let bend = patch.connect(source.port(0), target).unwrap();
+        patch.set_amount(bend.id, 0.02).unwrap();
     }
     if with_cycle {
-        let feedback = patch.add(Gain { amount: 0.15 });
-        patch.set_voicing(feedback, Voicing::PerVoice).unwrap();
-        patch
-            .connect(oscillators[0].port(0), feedback.port(0))
-            .unwrap();
-        let closing = patch
-            .connect(feedback.port(0), oscillators[0].port(0))
-            .unwrap();
+        let own_phase = oscillators[0].port(Sine::PHASE);
+        let closing = patch.connect(oscillators[0].port(0), own_phase).unwrap();
         assert!(closing.delayed);
+        patch.set_amount(closing.id, 0.15).unwrap();
     }
     patch
 }
@@ -82,7 +74,8 @@ fn measure(name: &str, patch: &Document, factor: usize) {
     };
     let mut engine = Engine::new();
     engine.install(Planner::new(config).plan(patch));
-    let mut block = vec![0.0f32; HOST_BLOCK * factor];
+    let mut left = vec![0.0f32; HOST_BLOCK * factor];
+    let mut right = left.clone();
     let chord: Vec<Event> = (0..VOICES as u8)
         .map(|voice| Event {
             at: 0,
@@ -93,19 +86,19 @@ fn measure(name: &str, patch: &Document, factor: usize) {
         })
         .collect();
 
-    engine.process(&chord, &mut block);
+    engine.process(&chord, &mut left, &mut right);
     assert_eq!(engine.sounding(), VOICES);
     for _ in 0..BLOCKS / 4 {
-        engine.process(&[], black_box(&mut block));
+        engine.process(&[], black_box(&mut left), black_box(&mut right));
     }
     let mut times: Vec<Duration> = (0..BLOCKS)
         .map(|_| {
             let start = Instant::now();
-            engine.process(&[], black_box(&mut block));
+            engine.process(&[], black_box(&mut left), black_box(&mut right));
             start.elapsed()
         })
         .collect();
-    black_box(&block);
+    black_box((&left, &right));
     times.sort_unstable();
 
     let real = Duration::from_secs_f64(HOST_BLOCK as f64 / HOST_RATE);
