@@ -1,12 +1,12 @@
 # CalmSynth
 
-A screen-reader-first modular synthesizer in the manner of Phase Plant. The synthesizer is a Rust audio plugin; its interface is a separate C# program, the controller, written with SRUI. The repository is named Warhammer, the first working title. The cross-project guidelines, philosophy, and language notes live in the CalmComputers knowledge base at C:\CalmComputersCentral; read guidelines/philosophy.md, guidelines/screen-reader.md, and languages/rust.md there before designing anything here.
+A screen-reader-first modular synthesizer in the manner of Phase Plant. The synthesizer is a Rust audio plugin; its interface is a separate C# program, the controller, written with SRUI. The cross-project guidelines, philosophy, and language notes live in the CalmComputers knowledge base at C:\CalmComputersCentral; read guidelines/philosophy.md, guidelines/screen-reader.md, and languages/rust.md there before designing anything here.
 
 Nothing is built yet. This file records what is decided, what is proposed, and what is open.
 
 ## 1. Decided
 
-* **The name is CalmSynth.** Warhammer is a Games Workshop trademark and is not used in anything released.
+* **The name is CalmSynth,** for the program, the repository, and the crates.
 * **The DSP core is separate from the plugin framework.** The core knows nothing about hosts, plugin formats, or the controller.
 * **The interface is out of process.** The plugin talks over IPC to a plugin controller written in C# with SRUI. The controller has a tab bar with one tab per connected plugin instance. A plugin identifies itself when it connects, so that the controller can later hold bespoke interfaces for other synthesizers; CalmSynth is the only one for now. The reason is keyboard focus: every host has focus quirks inside plugin windows, they differ by host, version, and machine, and they cannot be conclusively blamed on the host or the plugin. A window of our own has none of them.
 * **Host automation reaches macros only.** The host sees a fixed bank of macros and a few globals. Module parameters are internal to the patch.
@@ -30,8 +30,7 @@ Put forward in planning and not yet accepted or rejected.
 
 * **Plugin framework.** NIH-plug (github.com/robbert-vdh/nih-plug) is in maintenance mode as of September 2026 and names nice-plug (codeberg.org/RustAudio/nice-plug) as its successor. nice-plug is active and on crates.io, and describes itself as experimental. Both read the parameter list once at load. nice-plug reports the host's track name to the plugin; NIH-plug does not.
 * **IPC transport and wire format.**
-* **Whether the repository is renamed.**
 
 ## 4. Git
 
-Commit for each logical unit of work and push after each turn. Remote: github.com/RoryMichie/Warhammer (private).
+Commit for each logical unit of work and push after each turn. Remote: github.com/RoryMichie/CalmSynth (private).
