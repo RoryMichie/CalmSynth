@@ -2,8 +2,9 @@
 //!
 //! The table has 64 frames, from a sine through a saw to a square: the saw's harmonics fade in
 //! over the first half, and the even ones fade out over the second. The voice is one wavetable
-//! oscillator into the gain that ends the voice, which an envelope modifies; one slow sine for
-//! the whole patch sweeps every voice's frame from end to end and back every four seconds.
+//! oscillator of seven copies, the outermost 15 cents out, each starting its note at a random
+//! phase, into the gain that ends the voice, which an envelope modifies; one slow sine for the
+//! whole patch sweeps every voice's frame from end to end and back every four seconds.
 //!
 //! cargo run --release -p calmsynth-render --example wavetable
 
@@ -41,7 +42,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut patch = Document::new();
     let output = patch.output();
     let sweep = patch.add(Oscillator::hertz(0.25));
-    let oscillator = patch.add(WavetableOscillator::ratio(table, 1.0));
+    let oscillator = patch.add(WavetableOscillator {
+        detune: 0.15,
+        random_phase: 1.0,
+        ..WavetableOscillator::ratio(table, 1.0).copies(7)
+    });
     let envelope = patch.add(Envelope {
         attack: 0.02,
         decay: 0.4,
