@@ -1,5 +1,6 @@
 //! FOR TESTS ONLY. Random patches, as random runs of edits, and random playing.
 
+use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{
     Envelope, Gain, Oscillator, Pan, Retrigger, Shape, SummedVoices, WavetableOscillator,
 };
@@ -122,6 +123,8 @@ impl Edit {
                     blend: unison.blend,
                     spread: unison.spread,
                     random_phase: unison.random_phase,
+                    warp: unison.warp,
+                    warp_amount: unison.warp_amount,
                     ..WavetableOscillator::ratio(crate::test_table(), ratio).copies(unison.copies)
                 });
             }
@@ -222,9 +225,11 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         })
 }
 
-/// A wavetable oscillator's unison, as its rests have it.
+/// A wavetable oscillator's unison and warp, as its rests have them.
 #[derive(Clone, Copy, Debug)]
 pub struct Unison {
+    pub warp: PhaseWarp,
+    pub warp_amount: f32,
     pub copies: usize,
     pub detune: f32,
     pub blend: f32,
@@ -240,14 +245,32 @@ fn unison() -> impl Strategy<Value = Unison> {
         -0.2f32..1.2,
         -0.2f32..1.2,
         prop_oneof![Just(0.0f32), 0.0f32..1.0],
+        warp(),
+        -0.2f32..1.2,
     )
-        .prop_map(|(copies, detune, blend, spread, random_phase)| Unison {
-            copies,
-            detune,
-            blend,
-            spread,
-            random_phase,
-        })
+        .prop_map(
+            |(copies, detune, blend, spread, random_phase, warp, warp_amount)| Unison {
+                warp,
+                warp_amount,
+                copies,
+                detune,
+                blend,
+                spread,
+                random_phase,
+            },
+        )
+}
+
+fn warp() -> impl Strategy<Value = PhaseWarp> {
+    prop_oneof![
+        3 => Just(PhaseWarp::None),
+        1 => Just(PhaseWarp::Sync),
+        1 => Just(PhaseWarp::Formant),
+        1 => Just(PhaseWarp::Quantize),
+        1 => Just(PhaseWarp::Bend),
+        1 => Just(PhaseWarp::Squeeze),
+        1 => Just(PhaseWarp::PulseWidth),
+    ]
 }
 
 fn shape() -> impl Strategy<Value = Shape> {

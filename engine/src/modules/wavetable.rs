@@ -5,6 +5,7 @@ use std::sync::Arc;
 use calmsynth_dsp::fft::{Complex, RealInverse};
 use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase, step_of};
 use calmsynth_dsp::pitch;
+use calmsynth_dsp::warp::{PhaseWarp, Warp};
 use calmsynth_dsp::wavetable::{BINS, FRAME, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
 
 use super::same;
@@ -58,6 +59,14 @@ use crate::module::{
 /// within half the random amount of a cycle either way; the voice's number seeds the draw, so it
 /// is the same whatever the host's blocks. All the copies play one wave, built for the sharpest
 /// of them, where Vital's is built for the middle and its sharpest copies may fold back a little.
+///
+/// # Warps
+///
+/// The phase of every copy may be warped before its wave is read, by one of Vital's phase
+/// distortions, which [`PhaseWarp`] describes: the warp is a setting, and its amount and its own
+/// phase offset are inputs. Sync and formant play the wave faster than the phase goes, so the
+/// wave is built with fewer harmonics for them. Vital's FM and RM warps are not here, as the
+/// patch has them already: a modulation into the phase is FM, and a multiplying connection RM.
 #[derive(Clone, Debug)]
 pub struct WavetableOscillator {
     pub table: Arc<Wavetable>,
@@ -85,6 +94,10 @@ pub struct WavetableOscillator {
     /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
+    /// Which phase warp.
+    pub warp: PhaseWarp,
+    /// Where the warp's amount rests, from 0 to 1.
+    pub warp_amount: f32,
 }
 
 /// The most copies a wavetable oscillator plays at once.
@@ -103,6 +116,10 @@ impl WavetableOscillator {
     pub const BLEND: usize = 4;
     /// How far the copies are spread between the channels.
     pub const SPREAD: usize = 5;
+    /// How far the phase is warped.
+    pub const WARP: usize = 6;
+    /// Where the warp sits in the cycle, in cycles.
+    pub const WARP_PHASE: usize = 7;
 
     /// How long a wave is played before the next is built, and how long the fade to it takes.
     const REBUILT_EVERY_SECONDS: f64 = 0.007;
@@ -144,6 +161,17 @@ impl WavetableOscillator {
             blend: 0.8,
             spread: 1.0,
             random_phase: 0.0,
+            warp: PhaseWarp::None,
+            warp_amount: 0.0,
+        }
+    }
+
+    /// The same oscillator with a phase warp, at the amount where it leaves the phase as it is.
+    pub fn warped(self, warp: PhaseWarp) -> Self {
+        Self {
+            warp,
+            warp_amount: warp.neutral(),
+            ..self
         }
     }
 
@@ -182,6 +210,9 @@ struct WaveVoice {
     spread_was: u32,
     /// Drawn from for the phases at a note's start.
     random: u64,
+    /// The warp at the amount it was last worked out for, and that amount.
+    warp: Warp,
+    warp_was: u32,
     /// The wave being faded to, or played, and the one before it.
     waves: [Wave; 2],
     /// Which of the two is being faded to.
@@ -200,6 +231,7 @@ struct Wavetables {
     /// Each pair's share of the way out, bent by the curve.
     outward: [f64; MOST_COPIES / 2],
     random_phase: f32,
+    warping: PhaseWarp,
     voices: Vec<WaveVoice>,
     inverse: RealInverse,
     spectrum: Box<[Complex]>,
@@ -223,6 +255,8 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("detune", self.detune, Combines::Adds),
             Input::parameter("blend", self.blend, Combines::Adds),
             Input::parameter("spread", self.spread, Combines::Adds),
+            Input::parameter("warp", self.warp_amount, Combines::Adds),
+            Input::parameter("warp phase", 0.0, Combines::Adds),
         ]
     }
 
@@ -279,6 +313,8 @@ impl ModuleSpec for WavetableOscillator {
             spreading: (1.0, 0.0),
             spread_was: STALE,
             random: seed(voice),
+            warp: Warp::new(self.warp, self.warp_amount),
+            warp_was: STALE,
             waves: [Wave::new(), Wave::new()],
             current: 0,
             built: None,
@@ -291,6 +327,7 @@ impl ModuleSpec for WavetableOscillator {
             pairs,
             outward,
             random_phase: self.random_phase,
+            warping: self.warp,
             voices: voices_made,
             inverse: RealInverse::new(FRAME_BITS),
             spectrum: vec![Complex::ZERO; BINS].into_boxed_slice(),
@@ -364,9 +401,21 @@ impl Wavetables {
 
     /// Brings a voice's ratios, steps, gains, and spreading up to date with the detune, pitch,
     /// blend, and spread it hears, working out again only what has changed.
-    fn keep_up(&mut self, voice: usize, detune: f32, hertz: [f32; 2], blend: f32, spread: f32) {
+    fn keep_up(
+        &mut self,
+        voice: usize,
+        detune: f32,
+        hertz: [f32; 2],
+        blend: f32,
+        spread: f32,
+        warp: f32,
+    ) {
         let (pairs, period) = (self.pairs, self.period);
         let playing = &mut self.voices[voice];
+        if warp.to_bits() != playing.warp_was {
+            playing.warp_was = warp.to_bits();
+            playing.warp = Warp::new(self.warping, warp);
+        }
         let mut steps_stale = false;
         if detune.to_bits() != playing.detune_was {
             playing.detune_was = detune.to_bits();
@@ -429,6 +478,8 @@ impl Module for Wavetables {
             let detune = inputs.mono(WavetableOscillator::DETUNE, voice);
             let blend = inputs.mono(WavetableOscillator::BLEND, voice);
             let spread = inputs.mono(WavetableOscillator::SPREAD, voice);
+            let warp = inputs.mono(WavetableOscillator::WARP, voice);
+            let warp_phase = inputs.mono(WavetableOscillator::WARP_PHASE, voice);
             let [left, right] = outputs.stereo(0, voice);
             // One copy whose two channels hear alike and are in step is made once and copied.
             let alike = self.copies == 1
@@ -438,13 +489,14 @@ impl Module for Wavetables {
             let lanes = if alike { 1 } else { 2 * self.pairs };
             for n in 0..left.len() {
                 let hertz = [pitch[0][n], pitch[1][n]];
-                self.keep_up(voice, detune[n], hertz, blend[n], spread[n]);
+                self.keep_up(voice, detune[n], hertz, blend[n], spread[n], warp[n]);
                 if self.voices[voice].until == 0 {
                     let first = self.voices[voice].built.is_none();
                     let playing = &self.voices[voice];
                     let fastest = (f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs()))
                         * self.period
-                        * playing.sharpest;
+                        * playing.sharpest
+                        * playing.warp.speed();
                     self.look_again(voice, frame[n], fastest);
                     // After a note's first wave, each voice looks again at a different point of
                     // the 7 ms, by its number, so that a chord struck at once does not build
@@ -467,10 +519,12 @@ impl Module for Wavetables {
                     &playing.waves[1 - playing.current],
                 );
                 let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
+                let warp_offset = offset_of(warp_phase[n]);
                 let (middle, rest) = playing.gains;
                 let mut sides = [0.0f32; 2];
                 for lane in 0..lanes {
                     let at = playing.phases[lane].wrapping_add(offsets[lane % 2]);
+                    let (at, loud) = playing.warp.apply(at, warp_offset);
                     let sample = now.read(at);
                     let sample = match fade {
                         Some(share) => {
@@ -478,7 +532,7 @@ impl Module for Wavetables {
                             was + (sample - was) * share
                         }
                         None => sample,
-                    };
+                    } * loud;
                     let gain = if lane < 2 { middle } else { rest };
                     sides[lane % 2] += gain * sample;
                     playing.phases[lane] = playing.phases[lane].wrapping_add(playing.steps[lane]);

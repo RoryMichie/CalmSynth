@@ -13,4 +13,5 @@ pub mod envelope;
 pub mod fft;
 pub mod oscillator;
 pub mod pitch;
+pub mod warp;
 pub mod wavetable;

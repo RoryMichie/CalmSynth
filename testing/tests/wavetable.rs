@@ -3,6 +3,7 @@
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
+use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::modules::{Oscillator, Shape, WavetableOscillator};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
@@ -348,4 +349,64 @@ fn the_sharpest_copy_folds_nothing_back() {
     assert!(at_sharp > 0.1, "the sharp copy is at {at_sharp}");
     let folded = level_at(&left, CONFIG.sample_rate - 4.0 * sharp);
     assert!(folded < 1e-4, "{folded} folded back");
+}
+
+#[test]
+fn sync_at_twice_plays_a_sine_an_octave_up() {
+    // At 0.625 sync reads twice as fast, at frac(2u - 0.5): a sine an octave up, turned over.
+    let (synced, _) = alone(
+        WavetableOscillator {
+            warp_amount: 0.625,
+            ..WavetableOscillator::hertz(one_sine(), 330.0).warped(PhaseWarp::Sync)
+        },
+        4800,
+    );
+    let (octave, _) = alone(Oscillator::hertz(660.0), 4800);
+    for (n, (a, b)) in synced.iter().zip(&octave).enumerate() {
+        assert!((a + b).abs() < 1e-4, "at {n}: {a} and {b}");
+    }
+}
+
+#[test]
+fn sync_builds_its_wave_for_the_speed_it_reads_at() {
+    // A saw at 5 kHz, synced to twice: read at 10 kHz, its wave must keep two harmonics. With
+    // four, the third and fourth would fold back to 18 and 8 kHz.
+    let (synced, _) = alone(
+        WavetableOscillator {
+            frame: 0.5,
+            warp_amount: 0.625,
+            ..WavetableOscillator::hertz(test_table(), 5000.0).warped(PhaseWarp::Sync)
+        },
+        48_000,
+    );
+    let at_octave = level_at(&synced, 10_000.0);
+    assert!(at_octave > 0.3, "the octave is at {at_octave}");
+    for folded in [18_000.0, 8_000.0] {
+        let level = level_at(&synced, folded);
+        assert!(level < 1e-4, "{level} at {folded} Hz");
+    }
+}
+
+#[test]
+fn pulse_width_is_silent_between_its_pulses() {
+    // At 0.75 the whole wave plays in the quarter of the cycle round its start: from an eighth
+    // before to an eighth after. 120 Hz at 48 kHz is 400 samples a cycle.
+    let (played, _) = alone(
+        WavetableOscillator {
+            warp_amount: 0.75,
+            ..WavetableOscillator::hertz(one_sine(), 120.0).warped(PhaseWarp::PulseWidth)
+        },
+        4000,
+    );
+    for (n, &sample) in played.iter().enumerate() {
+        let u = (n % 400) as f64 / 400.0;
+        if (0.13..0.87).contains(&u) {
+            assert_eq!(sample.abs(), 0.0, "at {n}, {u} of the cycle: {sample}");
+        }
+    }
+    let pulse = played
+        .iter()
+        .map(|sample| sample.abs())
+        .fold(0.0f32, f32::max);
+    assert!(pulse > 0.9, "the pulse reaches {pulse}");
 }
