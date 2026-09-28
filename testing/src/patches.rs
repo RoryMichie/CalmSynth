@@ -1,6 +1,8 @@
 //! FOR TESTS ONLY. Random patches, as random runs of edits, and random playing.
 
-use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Pan, Retrigger, Shape, SummedVoices};
+use calmsynth_engine::modules::{
+    Envelope, Gain, Oscillator, Pan, Retrigger, Shape, SummedVoices, WavetableOscillator,
+};
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
 use proptest::prelude::*;
 
@@ -19,6 +21,12 @@ pub enum Edit {
         tracking: f64,
         free: bool,
         shape: Shape,
+    },
+    AddWavetable {
+        ratio: f64,
+        tracking: f64,
+        free: bool,
+        frame: f32,
     },
     AddGain {
         gain: f32,
@@ -96,6 +104,19 @@ impl Edit {
                     tracking,
                     free,
                     ..Oscillator::ratio(ratio).shaped(shape)
+                });
+            }
+            Self::AddWavetable {
+                ratio,
+                tracking,
+                free,
+                frame,
+            } => {
+                document.add(WavetableOscillator {
+                    tracking,
+                    free,
+                    frame,
+                    ..WavetableOscillator::ratio(crate::test_table(), ratio)
                 });
             }
             Self::AddGain { gain } => {
@@ -228,6 +249,14 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 tracking,
                 free,
                 shape,
+            }
+        ),
+        2 => (0.5..4.0, tracking(), any::<bool>(), -0.2f32..1.2).prop_map(
+            |(ratio, tracking, free, frame)| Edit::AddWavetable {
+                ratio,
+                tracking,
+                free,
+                frame,
             }
         ),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),

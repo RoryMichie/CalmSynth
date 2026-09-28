@@ -1,0 +1,188 @@
+//! The wavetable oscillator: what it plays, what it leaves out, and how it moves between frames.
+
+use std::f64::consts::TAU;
+use std::sync::Arc;
+
+use calmsynth_dsp::wavetable::Wavetable;
+use calmsynth_engine::modules::{Oscillator, Shape, WavetableOscillator};
+use calmsynth_engine::{Document, EngineConfig, ModuleSpec};
+use calmsynth_render::render;
+use calmsynth_testing::test_table;
+
+const CONFIG: EngineConfig = EngineConfig {
+    sample_rate: 48_000.0,
+};
+
+/// What a module at the output gives, left and right, over so many samples, with nothing played.
+fn alone(spec: impl ModuleSpec + 'static, samples: usize) -> (Vec<f32>, Vec<f32>) {
+    let mut patch = Document::new();
+    let module = patch.add(spec);
+    let output = patch.output();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let rendered = render(&patch, CONFIG, &[samples], &[]);
+    (rendered.left, rendered.right)
+}
+
+#[test]
+fn a_table_of_one_sine_plays_as_the_sine_oscillator_does() {
+    let sine = Arc::new(Wavetable::from_harmonics(
+        1,
+        |_, h| if h == 1 { 1.0 } else { 0.0 },
+    ));
+    let (table, _) = alone(WavetableOscillator::hertz(sine, 330.0), 4800);
+    let (oscillator, _) = alone(Oscillator::hertz(330.0), 4800);
+    for (n, (a, b)) in table.iter().zip(&oscillator).enumerate() {
+        assert!((a - b).abs() < 1e-5, "at {n}: {a} and {b}");
+    }
+}
+
+/// The level of the component at `bin` of so many samples, a bin being one cycle in the whole.
+fn level(samples: &[f32], bin: usize) -> f64 {
+    let length = samples.len() as f64;
+    let (mut re, mut im) = (0.0, 0.0);
+    for (n, &sample) in samples.iter().enumerate() {
+        let angle = TAU * bin as f64 * n as f64 / length;
+        re += f64::from(sample) * libm::cos(angle);
+        im += f64::from(sample) * libm::sin(angle);
+    }
+    2.0 * libm::sqrt(re * re + im * im) / length
+}
+
+#[test]
+fn a_saw_near_half_the_sample_rate_folds_back_almost_nothing() {
+    // The test table's saw, at 5 kHz: its fourth harmonic is at 20 kHz, and its fifth would
+    // fold back to 23 kHz, its sixth to 18. 4800 samples hold exactly 500 cycles, so each
+    // harmonic falls in a bin of its own, a multiple of 500, and anything folded back falls
+    // between them.
+    let saw = WavetableOscillator {
+        frame: 0.5,
+        ..WavetableOscillator::hertz(test_table(), 5000.0)
+    };
+    let (played, _) = alone(saw, 4800 + 4800);
+    // The first 7 ms are its first wave, played at once; take a whole second stretch.
+    let played = &played[4800..];
+    let fundamental = level(played, 500);
+    assert!(fundamental > 0.5, "the fundamental is {fundamental}");
+    for bin in (50..2400).step_by(50).filter(|bin| bin % 500 != 0) {
+        let folded = level(played, bin);
+        assert!(folded < 1e-4, "{folded} at bin {bin}");
+    }
+    for harmonic in [5, 6, 7] {
+        let bin = (harmonic * 500usize).abs_diff(4800);
+        let folded = level(played, bin);
+        assert!(
+            folded < 1e-4,
+            "harmonic {harmonic}, folded to bin {bin}, at {folded}"
+        );
+    }
+}
+
+#[test]
+fn sweeping_the_frame_never_jumps_more_than_the_frames_themselves() {
+    let steepest = |samples: &[f32]| {
+        samples
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let frames = [0.0, 0.5, 1.0].map(|frame| {
+        let (played, _) = alone(
+            WavetableOscillator {
+                frame,
+                ..WavetableOscillator::hertz(test_table(), 110.0)
+            },
+            9600,
+        );
+        steepest(&played[1000..])
+    });
+    let bound = frames.iter().copied().fold(0.0, f32::max) * 1.05;
+
+    // The frame swept from end to end and back twice a second.
+    let mut patch = Document::new();
+    let table = patch.add(WavetableOscillator {
+        frame: 0.5,
+        ..WavetableOscillator::hertz(test_table(), 110.0)
+    });
+    let sweep = patch.add(Oscillator::hertz(2.0));
+    let output = patch.output();
+    patch.connect(table.port(0), output.port(0)).unwrap();
+    patch
+        .modulate(
+            sweep.port(0),
+            table.port(WavetableOscillator::FRAME),
+            -0.5,
+            0.5,
+        )
+        .unwrap();
+    let rendered = render(&patch, CONFIG, &[48_000], &[]);
+    let swept = steepest(&rendered.left);
+    assert!(swept <= bound, "{swept} beyond {bound}");
+    // And it did move: the sound is not the middle frame's all through.
+    let (middle, _) = alone(
+        WavetableOscillator {
+            frame: 0.5,
+            ..WavetableOscillator::hertz(test_table(), 110.0)
+        },
+        48_000,
+    );
+    let apart = rendered
+        .left
+        .iter()
+        .zip(&middle)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(apart > 0.1, "the sweep changed nothing: {apart}");
+}
+
+#[test]
+fn a_jump_in_the_frame_is_faded_over_from_the_next_wave() {
+    // A square LFO at 1 Hz holds the frame at 0, a sine, for its first half second and at 1, a
+    // square, for its second: from its highest to its lowest, the modulation runs from 0 to 1.
+    let every = 336; // 7 ms at 48 kHz.
+    let mut patch = Document::new();
+    let table = patch.add(WavetableOscillator::hertz(test_table(), 110.0));
+    let step = patch.add(Oscillator::hertz(1.0).shaped(Shape::Square));
+    let output = patch.output();
+    patch.connect(table.port(0), output.port(0)).unwrap();
+    patch
+        .modulate(
+            step.port(0),
+            table.port(WavetableOscillator::FRAME),
+            1.0,
+            0.0,
+        )
+        .unwrap();
+    let rendered = render(&patch, CONFIG, &[30_000], &[]).left;
+
+    let at_frame = |frame: f32| {
+        let (played, _) = alone(
+            WavetableOscillator {
+                frame,
+                ..WavetableOscillator::hertz(test_table(), 110.0)
+            },
+            30_000,
+        );
+        played
+    };
+    let (sine, square) = (at_frame(0.0), at_frame(1.0));
+    // The frame jumps at 24000; the wave is looked at again every 336 samples from the start.
+    let from = 24_000usize.div_ceil(every) * every;
+    // The LFO's first sample is on its own jump, halfway, so the first wave is built at a frame
+    // of a half, and faded from at the next; from the second on, the frame is exactly 0.
+    for n in 2 * every..30_000 {
+        let expected = if n < from {
+            sine[n]
+        } else if n < from + every {
+            let share = (n - from + 1) as f32 / every as f32;
+            sine[n] + (square[n] - sine[n]) * share
+        } else {
+            square[n]
+        };
+        assert_eq!(
+            rendered[n].to_bits(),
+            (0.0 + expected).to_bits(),
+            "at {n}: {} and {expected}",
+            rendered[n]
+        );
+    }
+}

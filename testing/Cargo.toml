@@ -9,4 +9,5 @@ publish.workspace = true
 calmsynth-dsp.workspace = true
 calmsynth-engine.workspace = true
 calmsynth-render.workspace = true
+libm.workspace = true
 proptest.workspace = true

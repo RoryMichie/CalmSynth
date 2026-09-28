@@ -25,6 +25,9 @@ pub struct Oscillator {
 }
 
 pub use calmsynth_dsp::oscillator::Shape;
+pub use wavetable::WavetableOscillator;
+
+mod wavetable;
 
 impl Oscillator {
     /// The pitch.

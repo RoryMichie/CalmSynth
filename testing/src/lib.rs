@@ -21,6 +21,40 @@ pub mod reference;
 
 pub use delay::TestOnlyDelay;
 
+use std::sync::{Arc, OnceLock};
+
+use calmsynth_dsp::wavetable::Wavetable;
+
+/// FOR TESTS ONLY. A wavetable of three frames, made once and shared: a sine, a saw, and a
+/// square, each to its 200th harmonic.
+pub fn test_table() -> Arc<Wavetable> {
+    static TABLE: OnceLock<Arc<Wavetable>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        Arc::new(Wavetable::from_harmonics(3, |frame, harmonic| {
+            let h = harmonic as f32;
+            match frame {
+                _ if harmonic > 200 => 0.0,
+                0 => {
+                    if harmonic == 1 {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                1 => 2.0 / (std::f32::consts::PI * h),
+                _ => {
+                    if harmonic % 2 == 1 {
+                        4.0 / (std::f32::consts::PI * h)
+                    } else {
+                        0.0
+                    }
+                }
+            }
+        }))
+    });
+    Arc::clone(table)
+}
+
 /// Fails unless the two are the same samples bit for bit, and says where they first differ.
 #[track_caller]
 pub fn assert_same_bits(left: &[f32], right: &[f32]) {

@@ -57,6 +57,7 @@ dependencies = [
  "calmsynth-dsp",
  "calmsynth-engine",
  "calmsynth-render",
+ "libm",
  "proptest",
 ]
 

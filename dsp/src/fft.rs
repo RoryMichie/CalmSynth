@@ -192,6 +192,12 @@ impl RealInverse {
         2 * self.half.len()
     }
 
+    /// How many bytes [`RealInverse::new`] allocates for so many bits.
+    pub const fn memory(bits: u32) -> usize {
+        let half = 1usize << (bits - 1);
+        (half / 2 + half) * size_of::<Complex>() + half * size_of::<u32>()
+    }
+
     pub fn is_empty(&self) -> bool {
         false
     }
