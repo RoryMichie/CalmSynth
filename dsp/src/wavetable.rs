@@ -45,6 +45,21 @@ impl Wavetable {
         }
     }
 
+    /// A wavetable of the given spectra, one to a frame, each [`BINS`] bins as an unscaled
+    /// forward transform of [`FRAME`] samples gives them. There must be at least one.
+    pub fn from_spectra(spectra: &[Vec<Complex>]) -> Self {
+        assert!(!spectra.is_empty(), "a wavetable has at least one frame");
+        let mut all = Vec::with_capacity(spectra.len() * BINS);
+        for spectrum in spectra {
+            assert_eq!(spectrum.len(), BINS, "a spectrum has {BINS} bins");
+            all.extend_from_slice(spectrum);
+        }
+        Self {
+            spectra: all.into_boxed_slice(),
+            frames: spectra.len(),
+        }
+    }
+
     /// A wavetable made of harmonics: frame f has, for each harmonic h from 1, the amplitude
     /// `amplitude(f, h)`, as a sine starting at its cycle's start.
     pub fn from_harmonics(frames: usize, amplitude: impl Fn(usize, usize) -> f32) -> Self {

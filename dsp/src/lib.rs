@@ -11,6 +11,7 @@
 pub mod delay;
 pub mod envelope;
 pub mod fft;
+pub mod files;
 pub mod oscillator;
 pub mod pitch;
 pub mod spectral;

@@ -7,6 +7,11 @@
 //! whole patch sweeps every voice's frame from end to end and back every four seconds.
 //!
 //! cargo run --release -p calmsynth-render --example wavetable
+//!
+//! Given the path of a wavetable, a WAV as Serum or Surge writes it or a Surge .wt, it plays that
+//! instead, and brings the whole to a peak of 0.8, as a table from a file may be of any loudness:
+//!
+//! cargo run --release -p calmsynth-render --example wavetable -- "C:\path\to\table.wav"
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,23 +26,34 @@ use calmsynth_render::{render, wav};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     const SAMPLE_RATE: usize = 48_000;
 
+    let from_file = std::env::args().nth(1);
     let frames = 64;
-    let table = Arc::new(Wavetable::from_harmonics(frames, |frame, harmonic| {
-        let along = frame as f32 / (frames - 1) as f32;
-        let h = harmonic as f32;
-        let saw = 2.0 / (std::f32::consts::PI * h);
-        if harmonic == 1 {
-            // The sine's fundamental meets the saw's.
-            1.0 + (saw - 1.0) * (2.0 * along).min(1.0)
-        } else if along <= 0.5 {
-            saw * 2.0 * along
-        } else if harmonic % 2 == 0 {
-            saw * (2.0 - 2.0 * along)
-        } else {
-            // The odd harmonics grow from a saw's to a square's, which are twice as loud.
-            saw * (1.0 + (2.0 * along - 1.0))
+    let built_in = || {
+        Wavetable::from_harmonics(frames, |frame, harmonic| {
+            let along = frame as f32 / (frames - 1) as f32;
+            let h = harmonic as f32;
+            let saw = 2.0 / (std::f32::consts::PI * h);
+            if harmonic == 1 {
+                // The sine's fundamental meets the saw's.
+                1.0 + (saw - 1.0) * (2.0 * along).min(1.0)
+            } else if along <= 0.5 {
+                saw * 2.0 * along
+            } else if harmonic % 2 == 0 {
+                saw * (2.0 - 2.0 * along)
+            } else {
+                // The odd harmonics grow from a saw's to a square's, which are twice as loud.
+                saw * (1.0 + (2.0 * along - 1.0))
+            }
+        })
+    };
+    let table = Arc::new(match &from_file {
+        Some(path) => {
+            let table = Wavetable::from_file_bytes(&std::fs::read(path)?, None)?;
+            println!("Read {} frames from {path}.", table.frames());
+            table
         }
-    }));
+        None => built_in(),
+    });
 
     let mut patch = Document::new();
     let output = patch.output();
@@ -92,7 +108,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = EngineConfig {
         sample_rate: SAMPLE_RATE as f64,
     };
-    let rendered = render(&patch, config, &[9 * SAMPLE_RATE], &played);
+    let mut rendered = render(&patch, config, &[9 * SAMPLE_RATE], &played);
+    if from_file.is_some() {
+        let peak = rendered
+            .left
+            .iter()
+            .chain(&rendered.right)
+            .fold(0.0f32, |most, sample| most.max(sample.abs()));
+        println!("The table's rendering peaked at {peak:.2}, brought to 0.8.");
+        let scale = 0.8 / peak.max(1e-6);
+        for sample in rendered.left.iter_mut().chain(rendered.right.iter_mut()) {
+            *sample *= scale;
+        }
+    }
     let loudest = rendered
         .left
         .iter()
