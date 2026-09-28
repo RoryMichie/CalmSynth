@@ -10,6 +10,9 @@ pub const CHUNK: usize = 32;
 /// The most voices a patch can have.
 pub const MOST_VOICES: usize = 64;
 
+/// How many macros there are: values the host sets, which a patch reads by macro modules.
+pub const MACROS: usize = 8;
+
 /// One channel of one port, for one voice, for one chunk.
 pub type Buffer = [f32; CHUNK];
 
@@ -217,17 +220,27 @@ impl Note {
     };
 }
 
-/// The voices a module is to advance, and what each is playing.
+/// The voices a module is to advance, and what each is playing; and the macros as they are.
 pub struct Voices<'a> {
     sounding: &'a [usize],
     notes: &'a [Note],
+    macros: &'a [f32; MACROS],
 }
 
 impl<'a> Voices<'a> {
     /// `sounding` is the numbers of the voices to advance, rising; `notes` has a note for every
-    /// voice the module has, sounding or not.
-    pub fn new(sounding: &'a [usize], notes: &'a [Note]) -> Self {
-        Self { sounding, notes }
+    /// voice the module has, sounding or not; `macros` is the macros' values.
+    pub fn new(sounding: &'a [usize], notes: &'a [Note], macros: &'a [f32; MACROS]) -> Self {
+        Self {
+            sounding,
+            notes,
+            macros,
+        }
+    }
+
+    /// What the host has most lately set a macro to, from 0 to 1.
+    pub fn macro_value(&self, index: usize) -> f32 {
+        self.macros[index]
     }
 
     /// The numbers of the voices to advance, rising.

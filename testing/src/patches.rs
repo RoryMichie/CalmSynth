@@ -3,7 +3,7 @@
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{
-    Envelope, Gain, Oscillator, Pan, Retrigger, Shape, SummedVoices, WavetableOscillator,
+    Envelope, Gain, Macro, Oscillator, Pan, Retrigger, Shape, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
 use proptest::prelude::*;
@@ -30,6 +30,9 @@ pub enum Edit {
         free: bool,
         frame: f32,
         unison: Unison,
+    },
+    AddMacro {
+        index: usize,
     },
     AddGain {
         gain: f32,
@@ -130,6 +133,9 @@ impl Edit {
                     spectral_amount: unison.spectral_amount,
                     ..WavetableOscillator::ratio(crate::test_table(), ratio).copies(unison.copies)
                 });
+            }
+            Self::AddMacro { index } => {
+                document.add(Macro { index });
             }
             Self::AddGain { gain } => {
                 document.add(Gain { gain });
@@ -340,6 +346,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 unison,
             }
         ),
+        1 => (0usize..3).prop_map(|index| Edit::AddMacro { index }),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),
         2 => (-1.5f32..1.5).prop_map(|pan| Edit::AddPan { pan }),
         2 => (0.0f32..0.9).prop_map(|gain| Edit::AddSummedVoices { gain }),
@@ -412,6 +419,7 @@ pub fn playing(samples: usize) -> impl Strategy<Value = Vec<Event>> {
             velocity,
         }),
         2 => (0u8..6).prop_map(|key| Played::Released { key: 57 + 2 * key }),
+        1 => (0usize..3, -0.2f32..1.2).prop_map(|(index, value)| Played::Macro { index, value }),
     ];
     prop::collection::vec((0..samples, played), 0..24).prop_map(|mut events| {
         events.sort_by_key(|&(at, _)| at);

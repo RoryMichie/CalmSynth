@@ -1,7 +1,8 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
 use calmsynth_engine::modules::{
-    Envelope, Gain, Modulation, Oscillator, Pan, Retrigger, SummedVoices, WavetableOscillator,
+    Envelope, Gain, Macro, Modulation, Oscillator, Pan, Retrigger, SummedVoices,
+    WavetableOscillator,
 };
 use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
@@ -52,7 +53,9 @@ fn a_module_takes_the_memory_it_declares() {
     };
     let wavetable = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0);
     let unison = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0).copies(7);
-    let specs: [&dyn ModuleSpec; 14] = [
+    let a_macro = Macro { index: 2 };
+    let specs: [&dyn ModuleSpec; 15] = [
+        &a_macro,
         &modulation,
         &wavetable,
         &unison,

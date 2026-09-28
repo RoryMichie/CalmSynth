@@ -3,8 +3,8 @@
 use calmsynth_dsp::{envelope, oscillator, pitch};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output as OutputPort, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Inputs, Module, ModuleSpec, Note, Output as OutputPort,
+    Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 
 /// An oscillator, for sound and for modulating alike. Its output swings from -1 to 1.
@@ -523,6 +523,80 @@ impl Voice for EnvelopeVoice {
 
     fn holds(&self) -> bool {
         !self.envelope.at_rest()
+    }
+}
+
+/// A macro: what the host has set one of the [`MACROS`](crate::MACROS) to, from 0 to 1, gliding
+/// to each new value over a few milliseconds so that turning it does not click. It has no
+/// inputs, and is global and cannot be told otherwise; connect it, by way of a modulation, to
+/// whatever the macro is to move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Macro {
+    /// Which macro, from 0.
+    pub index: usize,
+}
+
+impl Macro {
+    /// How long, in seconds, a macro takes to come most of the way, 1 - 1/e, to a new value.
+    const GLIDE_SECONDS: f64 = 0.005;
+}
+
+struct MacroState {
+    index: usize,
+    /// Where it is, or nothing before its first sample, which it takes at once.
+    value: Option<f32>,
+    /// How much of the way it goes each sample.
+    rate: f32,
+}
+
+impl ModuleSpec for Macro {
+    fn name(&self) -> &'static str {
+        "macro"
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        Vec::new()
+    }
+
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::mono("value", 0.0, 1.0)]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Global
+    }
+
+    fn voicing_is_fixed(&self) -> bool {
+        true
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, _: usize) -> usize {
+        size_of::<MacroState>()
+    }
+
+    fn build(&self, config: &EngineConfig, _: usize) -> Box<dyn Module> {
+        let rate = -libm::expm1(-1.0 / (Macro::GLIDE_SECONDS * config.sample_rate));
+        Box::new(MacroState {
+            index: self.index.min(crate::MACROS - 1),
+            value: None,
+            rate: rate as f32,
+        })
+    }
+}
+
+impl Module for MacroState {
+    fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
+        let target = voices.macro_value(self.index);
+        let mut value = self.value.unwrap_or(target);
+        for sample in outputs.mono(0, 0) {
+            value += (target - value) * self.rate;
+            *sample = value;
+        }
+        self.value = Some(value);
     }
 }
 

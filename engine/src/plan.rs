@@ -44,7 +44,8 @@ use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, ModuleId};
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, Map, Module, Note, Outputs, Voices,
+    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, Map, Module, Note, Outputs,
+    Voices,
 };
 
 /// A module's place in the run order.
@@ -210,6 +211,7 @@ pub(crate) struct Playing<'a> {
     pub(crate) notes: &'a [Note],
     /// The note of a global module's one voice.
     pub(crate) global: &'a [Note; 1],
+    pub(crate) macros: &'a [f32; MACROS],
 }
 
 /// What the editing side gives the audio side after an edit.
@@ -369,7 +371,7 @@ impl Handover {
             .as_mut()
             .expect("a handover is run only once it is installed")
             .process(
-                &Voices::new(sounding, notes),
+                &Voices::new(sounding, notes, playing.macros),
                 Inputs::new(
                     &inputs[place.inputs.clone()],
                     Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),

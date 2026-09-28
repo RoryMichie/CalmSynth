@@ -2,7 +2,7 @@
 
 use calmsynth_dsp::pitch::frequency_of_key;
 
-use crate::module::{CHUNK, MOST_VOICES, Note};
+use crate::module::{CHUNK, MACROS, MOST_VOICES, Note};
 use crate::plan::{Handover, Playing};
 
 /// What a player did.
@@ -12,6 +12,8 @@ pub enum Played {
     Pressed { key: u8, velocity: f32 },
     /// A key came up.
     Released { key: u8 },
+    /// The host set a macro, one of [`MACROS`], to a value from 0 to 1.
+    Macro { index: usize, value: f32 },
 }
 
 /// Something a player did, and when.
@@ -55,6 +57,8 @@ struct VoiceBoard {
     pressed: u64,
     /// The note a global module hears.
     global: [Note; 1],
+    /// What each macro was most lately set to.
+    macros: [f32; MACROS],
 }
 
 impl VoiceBoard {
@@ -68,6 +72,7 @@ impl VoiceBoard {
             began: [0; MOST_VOICES],
             pressed: 0,
             global: [Note::NONE],
+            macros: [0.0; MACROS],
         }
     }
 
@@ -84,6 +89,7 @@ impl VoiceBoard {
             sounding: self.sounding(),
             notes: &self.notes,
             global: &self.global,
+            macros: &self.macros,
         }
     }
 
@@ -252,5 +258,10 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played) {
             running.note_on(voice, first);
         }
         Played::Released { key } => voices.release(key),
+        Played::Macro { index, value } => {
+            if let Some(macro_value) = voices.macros.get_mut(index) {
+                *macro_value = value.clamp(0.0, 1.0);
+            }
+        }
     }
 }

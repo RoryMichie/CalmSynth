@@ -15,8 +15,8 @@ use std::collections::VecDeque;
 
 use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::{
-    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, Map, Module, Note,
-    Outputs, Played, Voices,
+    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, MACROS, Map, Module,
+    Note, Outputs, Played, Voices,
 };
 
 struct Wire {
@@ -178,6 +178,7 @@ pub fn render_one_sample_at_a_time(
     let mut began = vec![0usize; document.voices()];
     let mut pressed = 0;
     let mut global = [Note::NONE];
+    let mut macros = [0.0f32; MACROS];
 
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
@@ -230,6 +231,11 @@ pub fn render_one_sample_at_a_time(
                         if keys[voice] == key {
                             notes[voice].gate = false;
                         }
+                    }
+                }
+                Played::Macro { index, value } => {
+                    if index < MACROS {
+                        macros[index] = value.clamp(0.0, 1.0);
                     }
                 }
             }
@@ -303,7 +309,7 @@ pub fn render_one_sample_at_a_time(
 
             for &voice in advancing {
                 modules[module].process(
-                    &Voices::new(&[voice], heard),
+                    &Voices::new(&[voice], heard, &macros),
                     Inputs::new(
                         &inputs[module],
                         Layout::new(&here.input_firsts, here.voices),

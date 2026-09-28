@@ -2,8 +2,8 @@
 //! or multiplies, what a modulation makes of a modulator, what a pitch makes of semitones, and
 //! what becomes of the channels.
 
-use calmsynth_engine::modules::Modulation;
 use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Pan, Retrigger};
+use calmsynth_engine::modules::{Macro, Modulation};
 use calmsynth_engine::{Combines, Document, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -461,4 +461,29 @@ fn each_side_of_a_pan_follows_its_own_channel_of_the_parameter() {
     let sound = alone(oscillator);
     assert_same_bits(&rendered.left, &sound);
     assert!(rendered.right == vec![0.0; SAMPLES]);
+}
+
+#[test]
+fn a_macro_glides_to_what_the_host_sets_it_to() {
+    // Set to a half at the start, taken at once; then to 1 at 1000, reached most of the way,
+    // 1 - 1/e, in 5 ms, 240 samples, and not jumped to.
+    let mut patch = Document::new();
+    let knob = patch.add(Macro { index: 3 });
+    let output = patch.output();
+    patch.connect(knob.port(0), output.port(0)).unwrap();
+    let set = |at, value| Event {
+        at,
+        played: Played::Macro { index: 3, value },
+    };
+    let rendered = render(&patch, CONFIG, &[SAMPLES], &[set(0, 0.5), set(1000, 1.0)]);
+    let heard = rendered.left;
+    assert!((heard[500] - 0.5).abs() < 1e-6, "{}", heard[500]);
+    assert!(heard[1000] < 0.51, "it jumped: {}", heard[1000]);
+    let most = 1.0 - 0.5 / std::f32::consts::E;
+    assert!(
+        (heard[1239] - most).abs() < 0.01,
+        "{} and {most}",
+        heard[1239]
+    );
+    assert!(heard[1999] > 0.99);
 }

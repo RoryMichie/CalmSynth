@@ -21,7 +21,8 @@ pub use document::{
 };
 pub use engine::{Engine, Event, Played};
 pub use module::{
-    Buffer, CHUNK, Combines, Each, EngineConfig, Input, Inputs, Layout, MOST_VOICES, Map, Module,
-    ModuleSpec, Note, Output, Outputs, Signal, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
+    Buffer, CHUNK, Combines, Each, EngineConfig, Input, Inputs, Layout, MACROS, MOST_VOICES, Map,
+    Module, ModuleSpec, Note, Output, Outputs, Signal, Voice, VoiceInputs, VoiceOutputs, Voices,
+    Voicing,
 };
 pub use plan::{Handover, Plan, Planner};
