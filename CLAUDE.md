@@ -151,10 +151,10 @@ Block times. Blocks of 64 samples at 48 kHz; 32 voices sounding, each of three o
 
 | Factor | Modulators per voice | Modulators global | Per voice, with a cycle in every voice |
 | --- | --- | --- | --- |
-| 1 | 6.3 percent (15; 8) | 2.8 percent (7; 4) | 19 percent (26; 10) |
-| 2 | 12.5 percent (30; 15) | 5.5 percent (14; 8) | 37 percent (53; 20) |
-| 4 | 25 percent (61; 29) | 11 percent (27; 15) | 74 percent (105; 40) |
-| 8 | 50 percent (122; 59) | 22 percent (54; 34) | 155 percent (211; 81) |
+| 1 | 5.9 percent (15; 8) | 2.7 percent (7; 4) | 17 percent (26; 10) |
+| 2 | 11.8 percent (30; 15) | 5.4 percent (14; 8) | 35 percent (53; 20) |
+| 4 | 24 percent (61; 29) | 10.7 percent (27; 15) | 69 percent (105; 40) |
+| 8 | 48 percent (122; 59) | 21 percent (54; 34) | 141 percent (211; 81) |
 
 How it was brought down, measured at each step with a timing program kept out of the repository:
 
@@ -165,10 +165,15 @@ How it was brought down, measured at each step with a timing program kept out of
 * **Builds target x86-64-v2,** in .cargo/config.toml, so that rounding is an instruction and not a call. Windows 11 from 24H2 requires the same processors, and the samples are the same. Claude's call, Rory's to overrule.
 * **The phase wraps by a branch and not a select.** Each sample's phase waits on the one before, and the select put a comparison and a blend on that chain; with the rare wrap out of line, the chain is one addition. This was the largest single saving: a sine from 5.8 to 3.1 ns a sample, and 10.5 at the start.
 * **One sample goes the short way** through the oscillator, as a module on a cycle is asked for.
+* **An input that hears its rest and nothing else is filled once,** when the handover is built, and not every span; nothing else writes to it.
+* **A connection with no delay and no voices to sum is taken up straight** from the output it starts at into the input, with no buffer between; the same arithmetic in the same order.
 
-Two things tried made no difference and were taken out: remembering what a pitch at rest maps to for each voice, and, before the phase chain was cut, the short way for one sample.
+Tried, measured, and taken out, so that nobody tries them again blind:
 
-A cycle is still dear. With every voice's first oscillator on one, most of what is left is the machinery of calling a module a voice and a sample at a time: switching the modules off saved 70 of 123 microseconds in a smaller patch, and the oscillators' own arithmetic was half of that; writing the rings cost 15 and filling each port's rest 12. A modulation on the cycle makes it two modules, and costs about 4 percent of a block. Savings not yet made, largest first by estimate: merging a modulation into the input it feeds, which section 2 names; a tighter way through for modules run one sample at a time; and computing several voices at once, though modules are handed their voices together so that it can be. The worst blocks are mostly the operating system on a desktop thread, and will need measuring again inside a host on an audio thread.
+* **Remembering what a pitch at rest maps to** for each voice, so that the exponential is taken once a note and not once a span. Twice, before and after the phase chain was cut; neither time did it show.
+* **Oscillators side by side,** four voices or sides at once, the phases carried together and the shapes read after. It gave the same bits and was slower, 90 microseconds a block against 82: once the phase chain was one addition, carrying four together saved little, and gathering the four runs in and out cost more. The sine's own pass was already computed four samples at a time within one voice. Computing voices together will pay where the work for each sample is heavy and alike across voices, as unison copies reading one wavetable are, and is worth trying again there.
+
+A cycle is still dear. With every voice's first oscillator on one, most of what is left is the machinery of calling a module a voice and a sample at a time: switching the modules off saved 70 of 123 microseconds in a smaller patch, and the oscillators' own arithmetic was half of that; writing the rings cost 15 and filling each port's rest 12. A modulation on the cycle makes it two modules, and costs about 4 percent of a block. Savings not yet made, largest first by estimate: merging a modulation into the input it feeds, which section 2 names; and a tighter way through for modules run one sample at a time. Of what is left in the patch without a cycle, the oscillators' arithmetic is about half, at 2.6 ns a sample, and the rest is the plumbing of 47 channels of ports for each voice, twice a block. The worst blocks are mostly the operating system on a desktop thread, and will need measuring again inside a host on an audio thread.
 
 ## 5. Git
 

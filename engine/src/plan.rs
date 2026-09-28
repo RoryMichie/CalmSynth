@@ -10,7 +10,9 @@
 //! from then on it passes from each handover to the next for as long as the patch still contains
 //! what it belongs to. An edit therefore builds state only for what it added.
 //!
-//! Buffers are scratch: nothing is read from one that was not written earlier in the same span.
+//! Buffers are scratch: nothing is read from one that was not written earlier in the same span,
+//! but for the inputs that hear their rest and nothing else, which are written once, when the
+//! handover is built.
 //!
 //! A [`Handover`] is what the editing side gives the audio side after an edit: the plan, scratch
 //! for it, the state of what the edit added, and where the state of everything else is to be
@@ -297,6 +299,9 @@ impl Handover {
         };
 
         for port in &plan.ports[place.ports.clone()] {
+            if port.is_constant() {
+                continue;
+            }
             for channel in 0..port.channels {
                 let first = port.first + channel * place.voices;
                 for &voice in sounding {
@@ -313,17 +318,22 @@ impl Handover {
                         .map(|ring| ring + channel * rings_to_a_channel(source.across, place));
                     if source.across == Across::Level {
                         for &voice in sounding {
+                            let heard = &mut inputs[first + voice][from..to];
                             match ring {
-                                Some(ring) => ring_of(&mut state.rings, ring + voice).read(brought),
-                                None => source.tap.voice(
-                                    brought,
+                                Some(ring) => {
+                                    ring_of(&mut state.rings, ring + voice).read(brought);
+                                    source.take_up(heard, brought);
+                                }
+                                // Straight from where it was made into where it is heard.
+                                None => source.tap.take_up_voice(
+                                    source.combines,
+                                    heard,
                                     outputs,
                                     (channel, port.channels),
                                     voice,
                                     from,
                                 ),
                             }
-                            source.take_up(&mut inputs[first + voice][from..to], brought);
                         }
                         continue;
                     }
@@ -430,6 +440,40 @@ impl Tap {
         }
     }
 
+    /// Takes what one voice of the port brings to one channel of an input straight up into it,
+    /// as [`Tap::voice`] and then [`Source::take_up`] would, to the bit, but without the buffer
+    /// between.
+    fn take_up_voice(
+        &self,
+        combines: Combines,
+        heard: &mut [f32],
+        outputs: &[Buffer],
+        channels: (usize, usize),
+        voice: usize,
+        from: usize,
+    ) {
+        let to = from + heard.len();
+        let of = |channel: usize| &outputs[self.first + channel * self.voices + voice][from..to];
+        let take = |heard: &mut f32, brought: f32| match combines {
+            Combines::Adds => *heard += brought,
+            Combines::Multiplies => *heard *= brought,
+        };
+        match (self.channels, channels) {
+            (1, _) | (_, (_, 2)) => {
+                let channel = if self.channels == 1 { 0 } else { channels.0 };
+                for (heard, &brought) in heard.iter_mut().zip(of(channel)) {
+                    take(heard, brought);
+                }
+            }
+            _ => {
+                let both = of(0).iter().zip(of(1));
+                for (heard, (&left, &right)) in heard.iter_mut().zip(both) {
+                    take(heard, (left + right) * 0.5);
+                }
+            }
+        }
+    }
+
     /// What the sounding voices of the port bring together, the second of the three steps.
     fn sum(
         &self,
@@ -451,6 +495,13 @@ impl Tap {
 }
 
 impl Port {
+    /// Whether the input hears its rest and nothing else, whatever is played: nothing is
+    /// connected to it and it has no map. Its buffers are filled with its rest when the handover
+    /// is built, and never touched again.
+    fn is_constant(&self) -> bool {
+        self.sources.is_empty() && self.map == Map::Nothing
+    }
+
     /// Takes one channel of the input, for every sounding voice, through the input's map, once
     /// what adds has been added. Where nothing adds, the input is at rest for the whole span and
     /// the map is taken once for each voice.
@@ -788,6 +839,17 @@ impl Planner {
         self.slots = slots_now;
         self.rings = rings_now;
 
+        let mut inputs = vec![[0.0; CHUNK]; input_count];
+        for slot in &slots {
+            for port in ports[slot.ports.clone()]
+                .iter()
+                .filter(|port| port.is_constant())
+            {
+                let buffers = port.first..port.first + port.channels * slot.voices;
+                inputs[buffers].fill([port.rest; CHUNK]);
+            }
+        }
+
         let output = &slots[slot_of[index_of[&document.output()]]];
         Box::new(Handover {
             plan: Plan {
@@ -804,7 +866,7 @@ impl Planner {
                 memory,
             },
             scratch: Scratch {
-                inputs: vec![[0.0; CHUNK]; input_count],
+                inputs,
                 outputs: vec![[0.0; CHUNK]; output_count],
                 brought: [0.0; CHUNK],
                 one: [0.0; CHUNK],
