@@ -1,0 +1,13 @@
+[package]
+name = "calmsynth-plugin"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+calmsynth-dsp.workspace = true
+calmsynth-engine.workspace = true
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false }
