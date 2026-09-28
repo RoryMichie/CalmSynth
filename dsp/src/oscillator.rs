@@ -69,6 +69,12 @@ impl Oscillator {
         offsets: &[f32],
     ) {
         const RUN: usize = 32;
+        if let ([made], [hertz], [offset]) = (&mut *made, hertz, offsets) {
+            // One sample, as a module on a cycle is asked for: the passes would cost more than
+            // they save.
+            *made = self.advance(shape, f64::from(*hertz) * period, f64::from(*offset));
+            return;
+        }
         let runs = made
             .chunks_mut(RUN)
             .zip(hertz.chunks(RUN).zip(offsets.chunks(RUN)));

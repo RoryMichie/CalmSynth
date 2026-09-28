@@ -122,7 +122,7 @@ A Cargo workspace of four crates. There is no MIDI beyond keys pressed and relea
 * **A connection with a delay has a ring** for each channel of the input it arrives at, and for each voice as well where both its ends are per voice. The module it starts from writes to the ring after it runs, and the module it ends at reads from the ring before it runs. For a delayed connection on a cycle the read comes first, which a delay of one sample allows. Padding for latency is the same ring with a longer delay. A ring passes from plan to plan while its delay and what it carries are unchanged; when an edit changes a latency, the padding is new and the edit is heard for as long as it takes to fill. A voice's rings start afresh with its note.
 * **A module is described by a spec,** which names its inputs and outputs and says what each carries and where each input rests, how late the module is, how much memory building it allocates for a given number of voices, and what it usually is, per voice, global, or follow; and which builds it. The spec is fixed for the life of the module.
 * **Ports.** A port has one channel or two, and nothing else sets sound apart from a parameter. Pitch, phase, and pan have two, as Rory decided, and so has the modulation, so that a modulator in stereo reaches them in stereo. Every output says where its signal usually lies: sound from -1 to 1, an envelope from 0 to 1, a modulation from its minimum to its maximum.
-* **The oscillator** is a phase and one of four shapes, sine, triangle, saw, and square, the last three corrected near their jumps and corners (section 2). Its pitch is an input in semitones, from the note with a key tracking of 1 and from 440 Hz with 0, and each channel has its own phase and follows its own pitch. Where the two sides are alike to the bit, inputs and state, the right is the left copied, which gives the same bits for half the work; the modulation does the same.
+* **The oscillator** is a phase and one of four shapes, sine, triangle, saw, and square, the last three corrected near their jumps and corners (section 2); how it is made fast is under the block times in 4.4. Its pitch is an input in semitones, from the note with a key tracking of 1 and from 440 Hz with 0, and each channel has its own phase and follows its own pitch. Where the two sides are alike to the bit, inputs and state, the right is the left copied, which gives the same bits for half the work; the modulation does the same.
 * **A modulation is made by Document::modulate,** which adds the module, takes the modulator's lowest and highest from its output, and connects both sides, the second doing what the input usually has done.
 * **A module is handed all its sounding voices at once,** so that it may later compute several together. One with no use for that is written as a single voice and wrapped. A global module is a module with one voice. The voices a per-voice module is not asked to advance stand still.
 * **Order at any one sample:** if the sample begins a chunk, voices that have finished are let go; then what was played at that sample takes effect; then the sample is made.
@@ -147,16 +147,28 @@ Ninety tests, all passing on 28 September 2026. Thirty-two deliberate breakages 
 * **Running and installing never allocate or free,** on any patch, whatever is played, and after any run of edits.
 * **A module takes the memory it declares,** for 1, 5, and 64 voices.
 
-Block times. Blocks of 64 samples at 48 kHz; 32 voices sounding, each of three oscillators into the summed voices, an envelope, and four modulators, each by way of a modulation; every signal at audio rate, and sound in two channels; one thread; the machine the engine was first run on. The factor is the host's oversampling. Median time for a block, as a share of the block's real time, on 28 September 2026, with the figures of the 27th, before modulations and two-channel parameters, in brackets:
+Block times. Blocks of 64 samples at 48 kHz; 32 voices sounding, each of three oscillators into the summed voices, an envelope, and four modulators, each by way of a modulation; every signal at audio rate, and sound in two channels; one thread; the machine the engine was first run on. The factor is the host's oversampling. Median time for a block, as a share of the block's real time, at the end of 28 September 2026; in brackets, the same patch just after modulations and two-channel parameters were built that day, and then the figures of the 27th, before them:
 
 | Factor | Modulators per voice | Modulators global | Per voice, with a cycle in every voice |
 | --- | --- | --- | --- |
-| 1 | 15 percent (8) | 7 percent (4) | 26 percent (10) |
-| 2 | 30 percent (15) | 14 percent (8) | 53 percent (20) |
-| 4 | 61 percent (29) | 27 percent (15) | 105 percent (40) |
-| 8 | 122 percent (59) | 54 percent (34) | 211 percent (81) |
+| 1 | 6.3 percent (15; 8) | 2.8 percent (7; 4) | 19 percent (26; 10) |
+| 2 | 12.5 percent (30; 15) | 5.5 percent (14; 8) | 37 percent (53; 20) |
+| 4 | 25 percent (61; 29) | 11 percent (27; 15) | 74 percent (105; 40) |
+| 8 | 50 percent (122; 59) | 22 percent (54; 34) | 155 percent (211; 81) |
 
-The cost has doubled, and more than doubled with a cycle. Computing both sides of every oscillator and modulation made it three times what it was; copying the right from the left where they are alike brought it to this. What is left is plumbing: a modulation is a module of its own, with three inputs, two channels, and a buffer for every connection, where a modulator was a single connection; and on a cycle, which runs a sample at a time, what a module costs to call counts for most and the loop now has two modules in it. Merging a modulation into the input it feeds is the saving section 2 names for it. Making the four modulators global still halves the cost. The worst blocks were up to four times the median on the 27th and about twice on the 28th; on a desktop with an ordinary thread that is mostly the operating system, and it will need measuring again inside a host on an audio thread. The savings named on the 27th are still to be made: the sine is libm's general one, nothing is computed for several voices at once, and every connection is brought by way of a buffer of its own.
+How it was brought down, measured at each step with a timing program kept out of the repository:
+
+* **Where the time went.** The modulation modules cost about 1 percent of a block; the oscillators about 80.
+* **Two channels only where they differ.** An oscillator or a modulation whose two sides are alike to the bit, inputs and state, computes the left and copies it. From three times the cost to twice.
+* **The oscillator in three passes** over a run: where each sample is read, how far the phase moved, and the shape, so that only the first carries from sample to sample and the shapes can be computed side by side.
+* **A sine of its own:** the phase folded in double precision, then a Taylor series to the 11th power in single, below 2e-7 from libm's, the same on every machine.
+* **Builds target x86-64-v2,** in .cargo/config.toml, so that rounding is an instruction and not a call. Windows 11 from 24H2 requires the same processors, and the samples are the same. Claude's call, Rory's to overrule.
+* **The phase wraps by a branch and not a select.** Each sample's phase waits on the one before, and the select put a comparison and a blend on that chain; with the rare wrap out of line, the chain is one addition. This was the largest single saving: a sine from 5.8 to 3.1 ns a sample, and 10.5 at the start.
+* **One sample goes the short way** through the oscillator, as a module on a cycle is asked for.
+
+Two things tried made no difference and were taken out: remembering what a pitch at rest maps to for each voice, and, before the phase chain was cut, the short way for one sample.
+
+A cycle is still dear. With every voice's first oscillator on one, most of what is left is the machinery of calling a module a voice and a sample at a time: switching the modules off saved 70 of 123 microseconds in a smaller patch, and the oscillators' own arithmetic was half of that; writing the rings cost 15 and filling each port's rest 12. A modulation on the cycle makes it two modules, and costs about 4 percent of a block. Savings not yet made, largest first by estimate: merging a modulation into the input it feeds, which section 2 names; a tighter way through for modules run one sample at a time; and computing several voices at once, though modules are handed their voices together so that it can be. The worst blocks are mostly the operating system on a desktop thread, and will need measuring again inside a host on an audio thread.
 
 ## 5. Git
 
