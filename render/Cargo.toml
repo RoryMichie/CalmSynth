@@ -10,3 +10,6 @@ calmsynth-engine.workspace = true
 [[bench]]
 name = "block_time"
 harness = false
+
+[dev-dependencies]
+calmsynth-dsp.workspace = true

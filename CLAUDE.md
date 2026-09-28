@@ -115,6 +115,7 @@ A Cargo workspace of four crates. There is no MIDI beyond keys pressed and relea
 * `cargo test --workspace` runs every test.
 * `cargo bench -p calmsynth-render` prints the block times as plain lines.
 * `cargo run --release -p calmsynth-render --example chords` writes chords.wav, four chords on the voice Rory set out: two sine oscillators an octave apart, the upper one turned down 12 dB, both into the summed voices, whose gain an envelope modifies; and one slow oscillator for the whole patch bending the phase of them all.
+* `cargo run --release -p calmsynth-render --example wavetable` writes wavetable.wav, the four chords with a bass note under each, on one wavetable oscillator whose 64 frames run from a sine through a saw to a square, the frame swept from end to end and back every four seconds.
 * `cargo run --release -p calmsynth-render --example feedback_fm` writes feedback_fm.wav, three seconds of an oscillator modulating its own phase: the smallest patch with a cycle in it.
 
 ### 4.3 How it works
