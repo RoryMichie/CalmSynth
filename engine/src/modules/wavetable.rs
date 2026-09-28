@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::fft::{Complex, RealInverse};
-use calmsynth_dsp::oscillator::{Phase, offset_of, step_of};
+use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase, step_of};
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::wavetable::{BINS, FRAME, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
 
@@ -26,8 +26,38 @@ use crate::module::{
 /// counted in samples from the note's start and staggered by the voice's number, from the pitch
 /// and frame at that sample, so that when it is built does not depend on how the host cuts its
 /// blocks and the voices of a chord do not all build at once; and over the 7 ms after, the voice
-/// fades from the wave before to the new one. Where neither the frame nor the number of harmonics has changed,
-/// the wave would be the same, and it is not built again.
+/// fades from the wave before to the new one. Where neither the frame nor the number of harmonics
+/// has changed, the wave would be the same, and it is not built again.
+///
+/// # Unison
+///
+/// It plays up to 16 copies of its wave at once, as Vital does, detuned from one another and
+/// spread across the two channels; reference/vital-oscillator.md, section 5, has Vital's
+/// formulas, which these are. The copies go in pairs, each a lane on the left and a lane on the
+/// right, the one flat and the other sharp, alternating pair by pair; with an odd number, the
+/// first pair is the copy in the middle, at no detune, in both channels. A lane on the left
+/// follows the left channel of the pitch and phase, and one on the right the right. Pair p of
+/// P is detuned by its share of the way out, bent by a curve:
+///
+/// ```text
+/// t  = (2p + (1 if the copies are even, else 0)) / max(1, copies - 1)
+/// t' = (e^(power t) - 1) / (e^power - 1)
+/// ratio = 2^(t' * detune / 12), the flat lane of the pair taking 1 / ratio
+/// ```
+///
+/// With more than two copies, the first pair is heard at a gain c and the rest at d, from the
+/// blend b, so that their power stays the same:
+///
+/// ```text
+/// c = 1 - 0.6 b,  d = 0.6 (1 - (1 - b)^2),  g = 1 / sqrt(c^2 + d^2 (P - 1))
+/// ```
+///
+/// and then the two channels are spread: with x = (1 + spread) / 2, each channel is itself times
+/// sin(pi x / 2) plus the other times cos(pi x / 2), so that a spread of 1 leaves them as they
+/// are and 0 makes both the same. Every lane starts a note at a phase of its own, at random
+/// within half the random amount of a cycle either way; the voice's number seeds the draw, so it
+/// is the same whatever the host's blocks. All the copies play one wave, built for the sharpest
+/// of them, where Vital's is built for the middle and its sharpest copies may fold back a little.
 #[derive(Clone, Debug)]
 pub struct WavetableOscillator {
     pub table: Arc<Wavetable>,
@@ -41,7 +71,24 @@ pub struct WavetableOscillator {
     pub free: bool,
     /// Where the frame rests, from 0 to 1.
     pub frame: f32,
+    /// How many copies play, from 1 to [`MOST_COPIES`].
+    pub unison: usize,
+    /// Where the detune rests: how far, in semitones, the outermost copies are from the note.
+    pub detune: f32,
+    /// How the copies between are spaced out towards the outermost: 0 evenly, and more bunches
+    /// them towards the middle. Vital's is 1.5.
+    pub detune_power: f64,
+    /// Where the blend rests, from 0, the middle pair alone, to 1, the rest alone.
+    pub blend: f32,
+    /// Where the spread rests, from 0, both channels the same, to 1, each copy on its own side.
+    pub spread: f32,
+    /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
+    /// 1, a whole cycle. Only where the wave goes back to its start with a note.
+    pub random_phase: f32,
 }
+
+/// The most copies a wavetable oscillator plays at once.
+pub const MOST_COPIES: usize = 16;
 
 impl WavetableOscillator {
     /// The pitch.
@@ -50,6 +97,12 @@ impl WavetableOscillator {
     pub const PHASE: usize = 1;
     /// Where in the table it plays.
     pub const FRAME: usize = 2;
+    /// How far the outermost copies are detuned, in semitones.
+    pub const DETUNE: usize = 3;
+    /// How much of the middle pair against the rest.
+    pub const BLEND: usize = 4;
+    /// How far the copies are spread between the channels.
+    pub const SPREAD: usize = 5;
 
     /// How long a wave is played before the next is built, and how long the fade to it takes.
     const REBUILT_EVERY_SECONDS: f64 = 0.007;
@@ -58,23 +111,49 @@ impl WavetableOscillator {
     /// rests at its first frame.
     pub fn ratio(table: Arc<Wavetable>, ratio: f64) -> Self {
         Self {
-            table,
             pitch: pitch::semitones_between(1.0, ratio) as f32,
             tracking: 1.0,
             free: false,
-            frame: 0.0,
+            ..Self::alone(table)
         }
     }
 
     /// A wavetable at a fixed frequency, which notes do not disturb.
     pub fn hertz(table: Arc<Wavetable>, frequency: f64) -> Self {
         Self {
-            table,
             pitch: pitch::semitones_between(440.0, frequency) as f32,
             tracking: 0.0,
             free: true,
-            frame: 0.0,
+            ..Self::alone(table)
         }
+    }
+
+    /// One copy, at the first frame, at 440 Hz, going back to its start with every note; and,
+    /// for when there are more copies, Vital's detune curve and blend, a detune of a fifth of a
+    /// semitone, a full spread, and no random phase.
+    fn alone(table: Arc<Wavetable>) -> Self {
+        Self {
+            table,
+            pitch: 0.0,
+            tracking: 0.0,
+            free: false,
+            frame: 0.0,
+            unison: 1,
+            detune: 0.2,
+            detune_power: 1.5,
+            blend: 0.8,
+            spread: 1.0,
+            random_phase: 0.0,
+        }
+    }
+
+    /// The same oscillator with so many copies.
+    pub fn copies(self, unison: usize) -> Self {
+        Self { unison, ..self }
+    }
+
+    fn pairs(&self) -> usize {
+        self.unison.clamp(1, MOST_COPIES).div_ceil(2)
     }
 
     fn every(config: &EngineConfig) -> u32 {
@@ -86,8 +165,23 @@ impl WavetableOscillator {
 type Built = (u32, usize);
 
 struct WaveVoice {
-    /// The phase of each channel.
-    phases: [Phase; 2],
+    /// The phase of each lane: pair by pair, left then right.
+    phases: [Phase; MOST_COPIES],
+    /// Each lane's step, and the pitch of each channel and the detune it was worked out from.
+    steps: [Phase; MOST_COPIES],
+    hertz_was: [u32; 2],
+    /// Each lane's ratio to the voice's pitch, the greatest of them, and the detune they are for.
+    ratios: [f64; MOST_COPIES],
+    sharpest: f64,
+    detune_was: u32,
+    /// The gains of the middle pair and the rest, and the blend they are for.
+    gains: (f32, f32),
+    blend_was: u32,
+    /// How much of each channel stays and how much of the other joins it, and the spread.
+    spreading: (f32, f32),
+    spread_was: u32,
+    /// Drawn from for the phases at a note's start.
+    random: u64,
     /// The wave being faded to, or played, and the one before it.
     waves: [Wave; 2],
     /// Which of the two is being faded to.
@@ -101,6 +195,11 @@ struct WaveVoice {
 
 struct Wavetables {
     table: Arc<Wavetable>,
+    copies: usize,
+    pairs: usize,
+    /// Each pair's share of the way out, bent by the curve.
+    outward: [f64; MOST_COPIES / 2],
+    random_phase: f32,
     voices: Vec<WaveVoice>,
     inverse: RealInverse,
     spectrum: Box<[Complex]>,
@@ -121,6 +220,9 @@ impl ModuleSpec for WavetableOscillator {
             Input::pitch("pitch", self.pitch, self.tracking),
             Input::stereo_parameter("phase", 0.0, Combines::Adds),
             Input::parameter("frame", self.frame, Combines::Adds),
+            Input::parameter("detune", self.detune, Combines::Adds),
+            Input::parameter("blend", self.blend, Combines::Adds),
+            Input::parameter("spread", self.spread, Combines::Adds),
         ]
     }
 
@@ -150,18 +252,46 @@ impl ModuleSpec for WavetableOscillator {
 
     fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
         let every = WavetableOscillator::every(config);
+        let copies = self.unison.clamp(1, MOST_COPIES);
+        let pairs = self.pairs();
+        let bump = if copies % 2 == 0 { 1.0 } else { 0.0 };
+        let power = self.detune_power;
+        let outward = std::array::from_fn(|pair| {
+            let t = (2.0 * pair as f64 + bump) / (copies.max(2) - 1) as f64;
+            if power.abs() < 0.005 {
+                t
+            } else {
+                libm::expm1(power * t) / libm::expm1(power)
+            }
+        });
+        // Nothing is ever the NaN with every bit set, so every cache starts stale.
+        const STALE: u32 = u32::MAX;
+        let mut voices_made = Vec::with_capacity(voices);
+        voices_made.extend((0..voices).map(|voice| WaveVoice {
+            phases: [0; MOST_COPIES],
+            steps: [0; MOST_COPIES],
+            hertz_was: [STALE; 2],
+            ratios: [1.0; MOST_COPIES],
+            sharpest: 1.0,
+            detune_was: STALE,
+            gains: (1.0, 0.0),
+            blend_was: STALE,
+            spreading: (1.0, 0.0),
+            spread_was: STALE,
+            random: seed(voice),
+            waves: [Wave::new(), Wave::new()],
+            current: 0,
+            built: None,
+            until: 0,
+            faded: every,
+        }));
         Box::new(Wavetables {
             table: Arc::clone(&self.table),
-            voices: (0..voices)
-                .map(|_| WaveVoice {
-                    phases: [0; 2],
-                    waves: [Wave::new(), Wave::new()],
-                    current: 0,
-                    built: None,
-                    until: 0,
-                    faded: every,
-                })
-                .collect(),
+            copies,
+            pairs,
+            outward,
+            random_phase: self.random_phase,
+            voices: voices_made,
             inverse: RealInverse::new(FRAME_BITS),
             spectrum: vec![Complex::ZERO; BINS].into_boxed_slice(),
             scratch: vec![0.0; FRAME].into_boxed_slice(),
@@ -172,6 +302,32 @@ impl ModuleSpec for WavetableOscillator {
     }
 }
 
+/// Where a voice's draws for its phases begin: its number, spread over the 64 bits.
+fn seed(voice: usize) -> u64 {
+    // SplitMix64's step, which makes neighbouring numbers far apart.
+    let mut z = (voice as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// The next draw, from -1 up to 1, by xorshift.
+fn draw(state: &mut u64) -> f64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    (*state >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+}
+
+/// sin(pi x / 2) and cos(pi x / 2), for x from 0 to 1, by the oscillator's sine.
+fn quarter_turn(x: f32) -> (f32, f32) {
+    let x = f64::from(x);
+    (
+        sin_of_phase(phase_of_cycles(x / 4.0)),
+        sin_of_phase(phase_of_cycles((1.0 - x) / 4.0)),
+    )
+}
+
 impl Wavetables {
     /// How far into the 7 ms a voice looks again at its wave, after its note's first: spread
     /// evenly over the voices the module has.
@@ -180,8 +336,8 @@ impl Wavetables {
     }
 
     /// Builds the voice's wave again if what it would be built from has changed: `position` in
-    /// the table, and `fastest`, the greater of the two channels' steps in cycles a sample. The
-    /// first wave a voice has since its note is played at once; any after, faded to.
+    /// the table, and `fastest`, the greatest step of any lane in cycles a sample. The first
+    /// wave a voice has since its note is played at once; any after, faded to.
     fn look_again(&mut self, voice: usize, position: f32, fastest: f64) {
         let harmonics = if fastest > 0.0 {
             (0.5 / fastest).min(MOST_HARMONICS as f64) as usize
@@ -205,6 +361,63 @@ impl Wavetables {
             .spectrum_at(position, harmonics, &mut self.spectrum);
         playing.waves[playing.current].build(&self.spectrum, &self.inverse, &mut self.scratch);
     }
+
+    /// Brings a voice's ratios, steps, gains, and spreading up to date with the detune, pitch,
+    /// blend, and spread it hears, working out again only what has changed.
+    fn keep_up(&mut self, voice: usize, detune: f32, hertz: [f32; 2], blend: f32, spread: f32) {
+        let (pairs, period) = (self.pairs, self.period);
+        let playing = &mut self.voices[voice];
+        let mut steps_stale = false;
+        if detune.to_bits() != playing.detune_was {
+            playing.detune_was = detune.to_bits();
+            playing.sharpest = 1.0;
+            for pair in 0..pairs {
+                let up = pitch::semitones_from(1.0, self.outward[pair] * f64::from(detune));
+                // Pair by pair, the left is flat and the right sharp, and then the other way.
+                let (left, right) = if pair % 2 == 0 {
+                    (1.0 / up, up)
+                } else {
+                    (up, 1.0 / up)
+                };
+                playing.ratios[2 * pair] = left;
+                playing.ratios[2 * pair + 1] = right;
+                playing.sharpest = playing.sharpest.max(left).max(right);
+            }
+            steps_stale = true;
+        }
+        for side in 0..2 {
+            if steps_stale || hertz[side].to_bits() != playing.hertz_was[side] {
+                playing.hertz_was[side] = hertz[side].to_bits();
+                let step = f64::from(hertz[side]) * period;
+                for pair in 0..pairs {
+                    let lane = 2 * pair + side;
+                    playing.steps[lane] = step_of(step * playing.ratios[lane]);
+                }
+            }
+        }
+        if blend.to_bits() != playing.blend_was {
+            playing.blend_was = blend.to_bits();
+            playing.gains = if self.copies <= 2 {
+                (1.0, 0.0)
+            } else {
+                let b = blend.clamp(0.0, 1.0);
+                let middle = 1.0 - 0.6 * b;
+                let rest = 0.6 * (1.0 - (1.0 - b) * (1.0 - b));
+                let rest_pairs = (pairs - 1) as f32;
+                let gain = 1.0 / (middle * middle + rest * rest * rest_pairs).sqrt();
+                (gain * middle, gain * rest)
+            };
+        }
+        if spread.to_bits() != playing.spread_was {
+            playing.spread_was = spread.to_bits();
+            let x = 0.5 + 0.5 * spread.clamp(0.0, 1.0);
+            playing.spreading = if x >= 1.0 {
+                (1.0, 0.0)
+            } else {
+                quarter_turn(x)
+            };
+        }
+    }
 }
 
 impl Module for Wavetables {
@@ -213,15 +426,25 @@ impl Module for Wavetables {
             let pitch = inputs.stereo(WavetableOscillator::PITCH, voice);
             let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
             let frame = inputs.mono(WavetableOscillator::FRAME, voice);
+            let detune = inputs.mono(WavetableOscillator::DETUNE, voice);
+            let blend = inputs.mono(WavetableOscillator::BLEND, voice);
+            let spread = inputs.mono(WavetableOscillator::SPREAD, voice);
             let [left, right] = outputs.stereo(0, voice);
-            let alike = same(pitch[0], pitch[1])
+            // One copy whose two channels hear alike and are in step is made once and copied.
+            let alike = self.copies == 1
+                && same(pitch[0], pitch[1])
                 && same(phase[0], phase[1])
                 && self.voices[voice].phases[0] == self.voices[voice].phases[1];
+            let lanes = if alike { 1 } else { 2 * self.pairs };
             for n in 0..left.len() {
-                let steps = [0, 1].map(|channel| f64::from(pitch[channel][n]) * self.period);
+                let hertz = [pitch[0][n], pitch[1][n]];
+                self.keep_up(voice, detune[n], hertz, blend[n], spread[n]);
                 if self.voices[voice].until == 0 {
                     let first = self.voices[voice].built.is_none();
-                    let fastest = steps[0].abs().max(steps[1].abs());
+                    let playing = &self.voices[voice];
+                    let fastest = (f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs()))
+                        * self.period
+                        * playing.sharpest;
                     self.look_again(voice, frame[n], fastest);
                     // After a note's first wave, each voice looks again at a different point of
                     // the 7 ms, by its number, so that a chord struck at once does not build
@@ -243,9 +466,11 @@ impl Module for Wavetables {
                     &playing.waves[playing.current],
                     &playing.waves[1 - playing.current],
                 );
-                let channels = if alike { 1 } else { 2 };
-                for channel in 0..channels {
-                    let at = playing.phases[channel].wrapping_add(offset_of(phase[channel][n]));
+                let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
+                let (middle, rest) = playing.gains;
+                let mut sides = [0.0f32; 2];
+                for lane in 0..lanes {
+                    let at = playing.phases[lane].wrapping_add(offsets[lane % 2]);
                     let sample = now.read(at);
                     let sample = match fade {
                         Some(share) => {
@@ -254,29 +479,44 @@ impl Module for Wavetables {
                         }
                         None => sample,
                     };
-                    let made = if channel == 0 {
-                        &mut *left
-                    } else {
-                        &mut *right
-                    };
-                    made[n] = sample;
-                    playing.phases[channel] =
-                        playing.phases[channel].wrapping_add(step_of(steps[channel]));
+                    let gain = if lane < 2 { middle } else { rest };
+                    sides[lane % 2] += gain * sample;
+                    playing.phases[lane] = playing.phases[lane].wrapping_add(playing.steps[lane]);
                 }
                 if alike {
-                    right[n] = left[n];
+                    sides[1] = sides[0];
                     playing.phases[1] = playing.phases[0];
+                }
+                let (stay, cross) = playing.spreading;
+                if cross == 0.0 && stay == 1.0 {
+                    left[n] = sides[0];
+                    right[n] = sides[1];
+                } else {
+                    left[n] = sides[0] * stay + sides[1] * cross;
+                    right[n] = sides[1] * stay + sides[0] * cross;
                 }
             }
         }
     }
 
     fn note_on(&mut self, voice: usize, _: bool) {
+        let (lanes, amount) = (2 * self.pairs, self.random_phase);
+        let odd = self.copies % 2 == 1;
         let playing = &mut self.voices[voice];
         playing.until = 0;
         if !self.free {
-            playing.phases = [0; 2];
             playing.built = None;
+            for lane in 0..lanes {
+                playing.phases[lane] = if amount == 0.0 {
+                    0
+                } else {
+                    phase_of_cycles(draw(&mut playing.random) * 0.5 * f64::from(amount))
+                };
+            }
+            // The copy in the middle is the same in both channels.
+            if odd {
+                playing.phases[0] = playing.phases[1];
+            }
         }
     }
 }

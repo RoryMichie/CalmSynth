@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::modules::{Oscillator, Shape, WavetableOscillator};
-use calmsynth_engine::{Document, EngineConfig, ModuleSpec};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
 use calmsynth_testing::test_table;
 
@@ -185,4 +185,167 @@ fn a_jump_in_the_frame_is_faded_over_from_the_next_wave() {
             rendered[n]
         );
     }
+}
+
+fn one_sine() -> Arc<Wavetable> {
+    Arc::new(Wavetable::from_harmonics(
+        1,
+        |_, h| {
+            if h == 1 { 1.0 } else { 0.0 }
+        },
+    ))
+}
+
+/// The A above middle C, from the start, held.
+const A_HELD: [Event; 1] = [Event {
+    at: 0,
+    played: Played::Pressed {
+        key: 69,
+        velocity: 0.8,
+    },
+}];
+
+fn played(spec: WavetableOscillator, samples: usize) -> (Vec<f32>, Vec<f32>) {
+    let mut patch = Document::new();
+    let module = patch.add(spec);
+    let output = patch.output();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let rendered = render(&patch, CONFIG, &[samples], &A_HELD);
+    (rendered.left, rendered.right)
+}
+
+/// The gains of the middle pair and the rest, for so many pairs, by Vital's blend.
+fn gains(blend: f32, pairs: usize) -> (f32, f32) {
+    let middle = 1.0 - 0.6 * blend;
+    let rest = 0.6 * (1.0 - (1.0 - blend) * (1.0 - blend));
+    let gain = 1.0 / (middle * middle + rest * rest * (pairs - 1) as f32).sqrt();
+    (gain * middle, gain * rest)
+}
+
+#[test]
+fn copies_not_detuned_add_up_by_the_blend() {
+    let (alone, _) = played(WavetableOscillator::ratio(one_sine(), 1.0), 2000);
+    for copies in [3, 5] {
+        let (together, _) = played(
+            WavetableOscillator {
+                detune: 0.0,
+                ..WavetableOscillator::ratio(one_sine(), 1.0).copies(copies)
+            },
+            2000,
+        );
+        let (middle, rest) = gains(0.8, copies.div_ceil(2));
+        let scale = middle + rest * (copies.div_ceil(2) - 1) as f32;
+        for (n, (a, b)) in together.iter().zip(&alone).enumerate() {
+            assert!(
+                (a - b * scale).abs() < 1e-5,
+                "{copies} copies, at {n}: {a} and {b}"
+            );
+        }
+    }
+}
+
+/// The level of the component at `frequency` in so many samples at 48 kHz.
+fn level_at(samples: &[f32], frequency: f64) -> f64 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (n, &sample) in samples.iter().enumerate() {
+        let angle = TAU * frequency * n as f64 / CONFIG.sample_rate;
+        re += f64::from(sample) * libm::cos(angle);
+        im += f64::from(sample) * libm::sin(angle);
+    }
+    2.0 * libm::sqrt(re * re + im * im) / samples.len() as f64
+}
+
+#[test]
+fn detuned_copies_sound_where_they_should() {
+    // Three copies a semitone out: the middle one in both channels, the sharp one on the left
+    // and the flat one on the right, as the first detuned pair is.
+    let (left, right) = played(
+        WavetableOscillator {
+            detune: 1.0,
+            ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3)
+        },
+        48_000,
+    );
+    let (middle, rest) = gains(0.8, 2);
+    let (sharp, flat) = (440.0 * 2f64.powf(1.0 / 12.0), 440.0 / 2f64.powf(1.0 / 12.0));
+    let near = |a: f64, b: f32| (a - f64::from(b)).abs() < 0.02;
+    for (side, (samples, here, there)) in [(&left, sharp, flat), (&right, flat, sharp)]
+        .into_iter()
+        .enumerate()
+    {
+        let (at_note, at_here, at_there) = (
+            level_at(samples, 440.0),
+            level_at(samples, here),
+            level_at(samples, there),
+        );
+        assert!(near(at_note, middle), "side {side}: {at_note} at the note");
+        assert!(
+            near(at_here, rest),
+            "side {side}: {at_here} where its copy is"
+        );
+        assert!(
+            at_there < 0.02,
+            "side {side}: {at_there} where the other's is"
+        );
+    }
+}
+
+#[test]
+fn no_spread_makes_the_two_channels_the_same() {
+    let (left, right) = played(
+        WavetableOscillator {
+            detune: 1.0,
+            spread: 0.0,
+            ..WavetableOscillator::ratio(one_sine(), 1.0).copies(4)
+        },
+        4000,
+    );
+    assert!(left.iter().any(|sample| sample.abs() > 0.1));
+    for (n, (a, b)) in left.iter().zip(&right).enumerate() {
+        assert_eq!(a.to_bits(), b.to_bits(), "at {n}: {a} and {b}");
+    }
+}
+
+#[test]
+fn random_phases_take_copies_apart() {
+    // Two copies at no detune are one on each side, alike unless their phases are drawn.
+    let pair = |random_phase| {
+        played(
+            WavetableOscillator {
+                detune: 0.0,
+                random_phase,
+                ..WavetableOscillator::ratio(one_sine(), 1.0).copies(2)
+            },
+            2000,
+        )
+    };
+    let (left, right) = pair(0.0);
+    assert_eq!(left, right);
+    let (left, right) = pair(1.0);
+    let apart = left
+        .iter()
+        .zip(&right)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(apart > 0.01, "the two sides are {apart} apart at most");
+}
+
+#[test]
+fn the_sharpest_copy_folds_nothing_back() {
+    // A saw at 5.5 kHz, three copies two semitones out. Built for the middle copy, the wave
+    // would keep four harmonics, and the sharp copy's fourth, at 24.7 kHz, would fold back to
+    // 23.3 kHz; built for the sharpest, it keeps three.
+    let sharp = 5500.0 * 2f64.powf(2.0 / 12.0);
+    let (left, _) = alone(
+        WavetableOscillator {
+            frame: 0.5,
+            detune: 2.0,
+            ..WavetableOscillator::hertz(test_table(), 5500.0).copies(3)
+        },
+        48_000,
+    );
+    let at_sharp = level_at(&left, sharp);
+    assert!(at_sharp > 0.1, "the sharp copy is at {at_sharp}");
+    let folded = level_at(&left, CONFIG.sample_rate - 4.0 * sharp);
+    assert!(folded < 1e-4, "{folded} folded back");
 }

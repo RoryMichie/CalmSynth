@@ -6,3 +6,4 @@ publish.workspace = true
 
 [dependencies]
 calmsynth-dsp.workspace = true
+libm.workspace = true

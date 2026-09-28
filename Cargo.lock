@@ -41,6 +41,7 @@ name = "calmsynth-engine"
 version = "0.1.0"
 dependencies = [
  "calmsynth-dsp",
+ "libm",
 ]
 
 [[package]]

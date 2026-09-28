@@ -27,6 +27,7 @@ pub enum Edit {
         tracking: f64,
         free: bool,
         frame: f32,
+        unison: Unison,
     },
     AddGain {
         gain: f32,
@@ -111,12 +112,17 @@ impl Edit {
                 tracking,
                 free,
                 frame,
+                unison,
             } => {
                 document.add(WavetableOscillator {
                     tracking,
                     free,
                     frame,
-                    ..WavetableOscillator::ratio(crate::test_table(), ratio)
+                    detune: unison.detune,
+                    blend: unison.blend,
+                    spread: unison.spread,
+                    random_phase: unison.random_phase,
+                    ..WavetableOscillator::ratio(crate::test_table(), ratio).copies(unison.copies)
                 });
             }
             Self::AddGain { gain } => {
@@ -216,6 +222,34 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         })
 }
 
+/// A wavetable oscillator's unison, as its rests have it.
+#[derive(Clone, Copy, Debug)]
+pub struct Unison {
+    pub copies: usize,
+    pub detune: f32,
+    pub blend: f32,
+    pub spread: f32,
+    pub random_phase: f32,
+}
+
+/// Mostly one copy, as most oscillators are, and sometimes up to five.
+fn unison() -> impl Strategy<Value = Unison> {
+    (
+        prop_oneof![3 => Just(1usize), 2 => 2usize..=5],
+        -1.0f32..1.0,
+        -0.2f32..1.2,
+        -0.2f32..1.2,
+        prop_oneof![Just(0.0f32), 0.0f32..1.0],
+    )
+        .prop_map(|(copies, detune, blend, spread, random_phase)| Unison {
+            copies,
+            detune,
+            blend,
+            spread,
+            random_phase,
+        })
+}
+
 fn shape() -> impl Strategy<Value = Shape> {
     prop_oneof![
         Just(Shape::Sine),
@@ -251,12 +285,13 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 shape,
             }
         ),
-        2 => (0.5..4.0, tracking(), any::<bool>(), -0.2f32..1.2).prop_map(
-            |(ratio, tracking, free, frame)| Edit::AddWavetable {
+        2 => (0.5..4.0, tracking(), any::<bool>(), -0.2f32..1.2, unison()).prop_map(
+            |(ratio, tracking, free, frame, unison)| Edit::AddWavetable {
                 ratio,
                 tracking,
                 free,
                 frame,
+                unison,
             }
         ),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),

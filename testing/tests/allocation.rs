@@ -51,9 +51,11 @@ fn a_module_takes_the_memory_it_declares() {
         maximum: 0.5,
     };
     let wavetable = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0);
-    let specs: [&dyn ModuleSpec; 13] = [
+    let unison = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0).copies(7);
+    let specs: [&dyn ModuleSpec; 14] = [
         &modulation,
         &wavetable,
+        &unison,
         &Oscillator::hertz(440.0),
         &Oscillator::ratio(1.0),
         &Gain { gain: 0.5 },
