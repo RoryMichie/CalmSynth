@@ -167,48 +167,88 @@ impl ComplexFft {
 ///
 /// and the inverse transform of Z, divided by N/2, holds sample 2m in the real part of its m-th
 /// value and sample 2m + 1 in the imaginary.
+///
+/// The complex transform keeps its real parts and its imaginary parts in two runs, and each stage
+/// its twiddles in a run of their own, so that every stage but the first two, which need no
+/// twiddles and are done together, goes four butterflies at a time. Z is written straight into
+/// the order of reversed bits the transform wants.
 pub struct RealInverse {
-    half: ComplexFft,
-    /// e^(2 pi i k / N) / 2, for k below N/2.
-    unpack: Box<[Complex]>,
+    /// For each stage from the third, joining halves of `size / 2` into wholes of `size`, the
+    /// real and imaginary parts of e^(2 pi i j / size) for j below `size / 2`, stage after stage.
+    twiddles_re: Box<[f32]>,
+    twiddles_im: Box<[f32]>,
+    /// e^(2 pi i k / N) / 2, for k below N/2, real parts and imaginary.
+    unpack_re: Box<[f32]>,
+    unpack_im: Box<[f32]>,
+    /// Where each of the N/2 values goes when the bits of its place are reversed.
+    reversed: Box<[u32]>,
 }
 
 impl RealInverse {
-    /// A transform of 2 to the `bits` samples. It must be at least 2.
+    /// A transform of 2 to the `bits` samples. It must be at least 8.
     pub fn new(bits: u32) -> Self {
-        assert!(bits >= 1, "a real transform has at least two samples");
+        assert!(
+            bits >= 3,
+            "a real transform here has at least eight samples"
+        );
         let length = 1usize << bits;
-        let unpack = (0..length / 2)
-            .map(|k| Complex::unit(TAU * k as f64 / length as f64).scale(0.5))
-            .collect();
+        let half = length / 2;
+        let half_bits = bits - 1;
+        // Each run is made straight into a box of its own length, so that building allocates
+        // what it keeps and nothing else.
+        let exactly = |length: usize, part: &dyn Fn(usize) -> f32| -> Box<[f32]> {
+            let mut run = Vec::with_capacity(length);
+            run.extend((0..length).map(part));
+            run.into_boxed_slice()
+        };
+        let unpack = |k: usize| Complex::unit(TAU * k as f64 / length as f64).scale(0.5);
+        // The twiddle at place n of the runs for stages of 8 up: stage by stage, size / 2 each.
+        let twiddle = |mut n: usize| {
+            let mut size = 8;
+            while n >= size / 2 {
+                n -= size / 2;
+                size *= 2;
+            }
+            Complex::unit(TAU * n as f64 / size as f64)
+        };
+        let twiddles = half - 4;
         Self {
-            half: ComplexFft::new(bits - 1, Direction::Inverse),
-            unpack,
+            twiddles_re: exactly(twiddles, &|n| twiddle(n).re),
+            twiddles_im: exactly(twiddles, &|n| twiddle(n).im),
+            unpack_re: exactly(half, &|k| unpack(k).re),
+            unpack_im: exactly(half, &|k| unpack(k).im),
+            reversed: {
+                let mut reversed = Vec::with_capacity(half);
+                reversed.extend((0..half as u32).map(|n| n.reverse_bits() >> (32 - half_bits)));
+                reversed.into_boxed_slice()
+            },
         }
     }
 
     /// How many samples it makes.
     pub fn len(&self) -> usize {
-        2 * self.half.len()
-    }
-
-    /// How many bytes [`RealInverse::new`] allocates for so many bits.
-    pub const fn memory(bits: u32) -> usize {
-        let half = 1usize << (bits - 1);
-        (half / 2 + half) * size_of::<Complex>() + half * size_of::<u32>()
+        2 * self.reversed.len()
     }
 
     pub fn is_empty(&self) -> bool {
         false
     }
 
-    /// Makes `samples` from `spectrum`, bins 0 to N/2, using `scratch`, of N/2 values. Of bin 0
+    /// How many bytes [`RealInverse::new`] allocates for so many bits.
+    pub const fn memory(bits: u32) -> usize {
+        let half = 1usize << (bits - 1);
+        // Twiddles for stages of 8 to N/2 come to N/2 - 4 of each part.
+        (2 * (half - 4) + 2 * half) * size_of::<f32>() + half * size_of::<u32>()
+    }
+
+    /// Makes `samples` from `spectrum`, bins 0 to N/2, using `scratch`, of N values. Of bin 0
     /// and bin N/2 only the real parts are used, as a real signal has no other.
-    pub fn run(&self, spectrum: &[Complex], samples: &mut [f32], scratch: &mut [Complex]) {
-        let half = self.half.len();
+    pub fn run(&self, spectrum: &[Complex], samples: &mut [f32], scratch: &mut [f32]) {
+        let half = self.reversed.len();
         assert_eq!(spectrum.len(), half + 1, "the spectrum runs from 0 to N/2");
         assert_eq!(samples.len(), 2 * half, "N samples are made");
-        assert_eq!(scratch.len(), half, "the scratch holds N/2 values");
+        assert_eq!(scratch.len(), 2 * half, "the scratch holds N values");
+        let (re, im) = scratch.split_at_mut(half);
         let bin = |k: usize| {
             let x = spectrum[k];
             if k == 0 || k == half {
@@ -217,18 +257,61 @@ impl RealInverse {
                 x
             }
         };
-        for (k, z) in scratch.iter_mut().enumerate() {
+        for k in 0..half {
             let a = bin(k);
             let b = bin(half - k).conj();
             let even = (a + b).scale(0.5);
-            let odd = (a - b) * self.unpack[k];
-            *z = even + odd.turned();
+            let w = Complex::new(self.unpack_re[k], self.unpack_im[k]);
+            let z = even + ((a - b) * w).turned();
+            let to = self.reversed[k] as usize;
+            re[to] = z.re;
+            im[to] = z.im;
         }
-        self.half.run(scratch);
+
+        // The first two stages at once: a transform of four whose twiddles are 1 and i.
+        for (re, im) in re.chunks_exact_mut(4).zip(im.chunks_exact_mut(4)) {
+            let (a, b) = (Complex::new(re[0], im[0]), Complex::new(re[1], im[1]));
+            let (c, d) = (Complex::new(re[2], im[2]), Complex::new(re[3], im[3]));
+            let (ab, a_b) = (a + b, a - b);
+            let (cd, c_d) = (c + d, c - d);
+            let turned = c_d.turned();
+            let made = [ab + cd, a_b + turned, ab - cd, a_b - turned];
+            for (n, z) in made.into_iter().enumerate() {
+                re[n] = z.re;
+                im[n] = z.im;
+            }
+        }
+
+        let mut size = 8;
+        let mut twiddles = 0;
+        while size <= half {
+            let middle = size / 2;
+            let w_re = &self.twiddles_re[twiddles..twiddles + middle];
+            let w_im = &self.twiddles_im[twiddles..twiddles + middle];
+            for (re, im) in re.chunks_exact_mut(size).zip(im.chunks_exact_mut(size)) {
+                let (low_re, high_re) = re.split_at_mut(middle);
+                let (low_im, high_im) = im.split_at_mut(middle);
+                let lows = low_re.iter_mut().zip(low_im.iter_mut());
+                let highs = high_re.iter_mut().zip(high_im.iter_mut());
+                let ws = w_re.iter().zip(w_im);
+                for ((low, high), (&wr, &wi)) in lows.zip(highs).zip(ws) {
+                    let vr = *high.0 * wr - *high.1 * wi;
+                    let vi = *high.0 * wi + *high.1 * wr;
+                    let (ur, ui) = (*low.0, *low.1);
+                    *low.0 = ur + vr;
+                    *low.1 = ui + vi;
+                    *high.0 = ur - vr;
+                    *high.1 = ui - vi;
+                }
+            }
+            twiddles += middle;
+            size *= 2;
+        }
+
         let scale = 1.0 / half as f32;
-        for (pair, z) in samples.chunks_exact_mut(2).zip(scratch.iter()) {
-            pair[0] = z.re * scale;
-            pair[1] = z.im * scale;
+        for (pair, (&re, &im)) in samples.chunks_exact_mut(2).zip(re.iter().zip(im.iter())) {
+            pair[0] = re * scale;
+            pair[1] = im * scale;
         }
     }
 }
@@ -290,12 +373,12 @@ mod tests {
 
     #[test]
     fn the_inverse_undoes_the_forward() {
-        for bits in [1, 2, 3, 5, 11] {
+        for bits in [3, 4, 5, 8, 11] {
             let samples = signal(1 << bits);
             let spectrum = forward_real(&samples);
             let inverse = RealInverse::new(bits);
             let mut made = vec![0.0; 1 << bits];
-            let mut scratch = vec![Complex::ZERO; (1 << bits) / 2];
+            let mut scratch = vec![0.0; 1 << bits];
             inverse.run(&spectrum, &mut made, &mut scratch);
             for (n, (&a, &b)) in made.iter().zip(&samples).enumerate() {
                 assert!((a - b).abs() < 1e-4, "bits {bits}, sample {n}: {a} and {b}");
@@ -309,7 +392,7 @@ mod tests {
         let mut spectrum = vec![Complex::ZERO; 9];
         spectrum[3] = Complex::new(8.0, 0.0);
         let mut made = vec![0.0; 16];
-        let mut scratch = vec![Complex::ZERO; 8];
+        let mut scratch = vec![0.0; 16];
         RealInverse::new(4).run(&spectrum, &mut made, &mut scratch);
         for (n, &sample) in made.iter().enumerate() {
             let expected = libm::cos(TAU * 3.0 * n as f64 / 16.0) as f32;

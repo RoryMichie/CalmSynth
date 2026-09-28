@@ -57,7 +57,7 @@ impl Wavetable {
                     *bin = Complex::new(0.0, -a * FRAME as f32 / 2.0);
                 }
                 let mut samples = vec![0.0; FRAME];
-                let mut scratch = vec![Complex::ZERO; FRAME / 2];
+                let mut scratch = vec![0.0; FRAME];
                 RealInverse::new(FRAME_BITS).run(&spectrum, &mut samples, &mut scratch);
                 samples
             })
@@ -125,8 +125,8 @@ impl Wave {
     pub const MEMORY: usize = (FRAME + 3) * size_of::<f32>();
 
     /// Makes the wave from a spectrum by `inverse`, which must be of [`FRAME`] samples, using
-    /// `scratch` of `FRAME / 2` values.
-    pub fn build(&mut self, spectrum: &[Complex], inverse: &RealInverse, scratch: &mut [Complex]) {
+    /// `scratch` of `FRAME` values.
+    pub fn build(&mut self, spectrum: &[Complex], inverse: &RealInverse, scratch: &mut [f32]) {
         let cycle = &mut self.samples[1..=FRAME];
         inverse.run(spectrum, cycle, scratch);
         self.samples[0] = self.samples[FRAME];
@@ -163,7 +163,7 @@ mod tests {
         let mut spectrum = vec![Complex::ZERO; BINS];
         table.spectrum_at(position, harmonics, &mut spectrum);
         let mut wave = Wave::new();
-        let mut scratch = vec![Complex::ZERO; FRAME / 2];
+        let mut scratch = vec![0.0; FRAME];
         wave.build(&spectrum, &RealInverse::new(FRAME_BITS), &mut scratch);
         wave
     }

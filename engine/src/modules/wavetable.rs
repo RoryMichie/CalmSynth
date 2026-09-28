@@ -22,10 +22,11 @@ use crate::module::{
 /// It plays each voice from a wave it builds for that voice, as Vital does: the table's spectrum
 /// where the frame is, between two frames bin by bin in a straight line, with the harmonics that
 /// would pass half the sample rate at the voice's pitch left out, made into one cycle by the
-/// inverse Fourier transform. The wave is built again every 7 ms, counted in samples from the
-/// note's start, from the pitch and frame at that sample, so that when it is built does not
-/// depend on how the host cuts its blocks; and over the 7 ms after, the voice fades from the
-/// wave before to the new one. Where neither the frame nor the number of harmonics has changed,
+/// inverse Fourier transform. The wave is built at the note's first sample, and again every 7 ms,
+/// counted in samples from the note's start and staggered by the voice's number, from the pitch
+/// and frame at that sample, so that when it is built does not depend on how the host cuts its
+/// blocks and the voices of a chord do not all build at once; and over the 7 ms after, the voice
+/// fades from the wave before to the new one. Where neither the frame nor the number of harmonics has changed,
 /// the wave would be the same, and it is not built again.
 #[derive(Clone, Debug)]
 pub struct WavetableOscillator {
@@ -103,7 +104,7 @@ struct Wavetables {
     voices: Vec<WaveVoice>,
     inverse: RealInverse,
     spectrum: Box<[Complex]>,
-    scratch: Box<[Complex]>,
+    scratch: Box<[f32]>,
     /// One over the sample rate.
     period: f64,
     every: u32,
@@ -142,7 +143,8 @@ impl ModuleSpec for WavetableOscillator {
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         size_of::<Wavetables>()
             + voices * (size_of::<WaveVoice>() + 2 * Wave::MEMORY)
-            + (BINS + FRAME / 2) * size_of::<Complex>()
+            + BINS * size_of::<Complex>()
+            + FRAME * size_of::<f32>()
             + RealInverse::memory(FRAME_BITS)
     }
 
@@ -162,7 +164,7 @@ impl ModuleSpec for WavetableOscillator {
                 .collect(),
             inverse: RealInverse::new(FRAME_BITS),
             spectrum: vec![Complex::ZERO; BINS].into_boxed_slice(),
-            scratch: vec![Complex::ZERO; FRAME / 2].into_boxed_slice(),
+            scratch: vec![0.0; FRAME].into_boxed_slice(),
             period: 1.0 / config.sample_rate,
             every,
             free: self.free,
@@ -171,6 +173,12 @@ impl ModuleSpec for WavetableOscillator {
 }
 
 impl Wavetables {
+    /// How far into the 7 ms a voice looks again at its wave, after its note's first: spread
+    /// evenly over the voices the module has.
+    fn stagger(&self, voice: usize) -> u32 {
+        (voice as u64 * u64::from(self.every) / self.voices.len() as u64) as u32
+    }
+
     /// Builds the voice's wave again if what it would be built from has changed: `position` in
     /// the table, and `fastest`, the greater of the two channels' steps in cycles a sample. The
     /// first wave a voice has since its note is played at once; any after, faded to.
@@ -212,9 +220,17 @@ impl Module for Wavetables {
             for n in 0..left.len() {
                 let steps = [0, 1].map(|channel| f64::from(pitch[channel][n]) * self.period);
                 if self.voices[voice].until == 0 {
+                    let first = self.voices[voice].built.is_none();
                     let fastest = steps[0].abs().max(steps[1].abs());
                     self.look_again(voice, frame[n], fastest);
-                    self.voices[voice].until = self.every;
+                    // After a note's first wave, each voice looks again at a different point of
+                    // the 7 ms, by its number, so that a chord struck at once does not build
+                    // all its waves in the same block for as long as it is held.
+                    self.voices[voice].until = if first {
+                        self.every - self.stagger(voice)
+                    } else {
+                        self.every
+                    };
                 }
                 let every = self.every;
                 let playing = &mut self.voices[voice];
