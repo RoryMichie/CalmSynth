@@ -19,7 +19,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use calmsynth_engine::modules::{Envelope, Retrigger, Sine, SummedVoices};
+use calmsynth_engine::modules::{Envelope, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
 
 const HOST_RATE: f64 = 48_000.0;
@@ -46,24 +46,24 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
     patch.connect(end_of_voice.port(0), output.port(0)).unwrap();
     let oscillators: Vec<_> = (1..=OSCILLATORS)
         .map(|ratio| {
-            let oscillator = patch.add(Sine::ratio(ratio as f64));
+            let oscillator = patch.add(Oscillator::ratio(ratio as f64));
             let heard = end_of_voice.port(SummedVoices::AUDIO);
             patch.connect(oscillator.port(0), heard).unwrap();
             oscillator
         })
         .collect();
     for modulator in 0..MODULATORS {
-        let source = patch.add(Sine::hertz(0.5 + modulator as f64));
+        let source = patch.add(Oscillator::hertz(0.5 + modulator as f64));
         patch.set_voicing(source, modulators).unwrap();
-        let target = oscillators[modulator % OSCILLATORS].port(Sine::PHASE);
-        let bend = patch.connect(source.port(0), target).unwrap();
-        patch.set_amount(bend.id, 0.02).unwrap();
+        let target = oscillators[modulator % OSCILLATORS].port(Oscillator::PHASE);
+        patch.modulate(source.port(0), target, -0.02, 0.02).unwrap();
     }
     if with_cycle {
-        let own_phase = oscillators[0].port(Sine::PHASE);
-        let closing = patch.connect(oscillators[0].port(0), own_phase).unwrap();
-        assert!(closing.delayed);
-        patch.set_amount(closing.id, 0.15).unwrap();
+        let own_phase = oscillators[0].port(Oscillator::PHASE);
+        let closing = patch
+            .modulate(oscillators[0].port(0), own_phase, -0.15, 0.15)
+            .unwrap();
+        assert!(closing.to.delayed);
     }
     patch
 }

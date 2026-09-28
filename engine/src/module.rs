@@ -2,6 +2,8 @@
 
 use std::fmt::Debug;
 
+use calmsynth_dsp::pitch;
+
 /// The most samples a module is ever asked for at once.
 pub const CHUNK: usize = 32;
 
@@ -18,45 +20,75 @@ pub struct EngineConfig {
     pub sample_rate: f64,
 }
 
-/// What a port carries. Both are streams of numbers at the same rate, and any output may be
-/// connected to any input; the one difference is the number of channels.
+/// How many channels a port has. Every port carries a stream of numbers at the same rate, and
+/// any output may be connected to any input; sound and parameters differ in nothing else.
 ///
-/// Where a connection joins the two kinds, a control signal is heard alike on both channels of
-/// an audio input, and an audio signal reaches a control input as the mean of its two channels.
+/// Where a connection joins the two, a mono signal is heard alike on both channels of a stereo
+/// input, and a stereo signal reaches a mono input as the mean of its two channels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
-    /// Sound, in two channels, left and right.
-    Audio,
-    /// One channel: a parameter, or what a modulator gives out.
-    Control,
+    /// Two channels, left and right: sound, and the parameters that pay for having two.
+    Stereo,
+    /// One channel.
+    Mono,
 }
 
 impl Signal {
     pub const fn channels(self) -> usize {
         match self {
-            Self::Audio => 2,
-            Self::Control => 1,
+            Self::Stereo => 2,
+            Self::Mono => 1,
         }
     }
 }
 
 /// What a connection does to the input it arrives at.
 ///
-/// An input hears its resting value, plus every connection that adds, times every connection
-/// that multiplies:
+/// An input hears its resting value plus every connection that adds, taken through the input's
+/// [`Map`], times every connection that multiplies:
 ///
 /// ```text
-/// heard = (rest + a1 * s1 + a2 * s2 + ...) * ((1 - b1) + b1 * t1) * ((1 - b2) + b2 * t2) * ...
+/// heard = map(rest + s1 + s2 + ...) * t1 * t2 * ...
 /// ```
 ///
-/// where each `s` is the signal of a connection that adds and `a` its amount, and each `t` the
-/// signal of a connection that multiplies and `b` its amount. A multiplying connection with an
-/// amount of 1 multiplies by its signal, and with an amount of 0 does nothing. The adding is
-/// done in the order the connections were made, and then the multiplying likewise.
+/// where each `s` is the signal of a connection that adds and each `t` the signal of one that
+/// multiplies. The adding is done in the order the connections were made, and then the
+/// multiplying likewise. How far a modulator moves an input is set by a
+/// [`Modulation`](crate::modules::Modulation) between them, not by the connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Combines {
     Adds,
     Multiplies,
+}
+
+/// What an input does with the sum of its rest and the connections that add, before those that
+/// multiply are taken up. Every input is in its own units, in which adding moves it by so much
+/// and multiplying scales it; for most the units are what the module uses, and the map does
+/// nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Map {
+    /// The sum is what the module uses.
+    Nothing,
+    /// A pitch: the sum is in semitones, and the module is given hertz. With a key tracking of 1
+    /// the semitones are counted from the note the voice is playing, and with 0 from the A above
+    /// middle C at 440 Hz; between, the note moves the pitch by that share of its distance from
+    /// the A.
+    Pitch { tracking: f64 },
+}
+
+impl Map {
+    /// Takes a run of sums through the map, for one voice playing `note`.
+    pub fn apply(self, sums: &mut [f32], note: &Note) {
+        match self {
+            Self::Nothing => {}
+            Self::Pitch { tracking } => {
+                let from = pitch::tracked(note.frequency, tracking);
+                for sum in sums {
+                    *sum = pitch::semitones_from(from, f64::from(*sum)) as f32;
+                }
+            }
+        }
+    }
 }
 
 /// An input port.
@@ -64,10 +96,11 @@ pub enum Combines {
 pub struct Input {
     pub name: &'static str,
     pub signal: Signal,
-    /// What the input hears with nothing connected to it.
+    /// What the input hears with nothing connected to it, in its own units.
     pub rest: f32,
     /// What a new connection to the input does, until the patch says otherwise.
     pub usually: Combines,
+    pub map: Map,
 }
 
 impl Input {
@@ -75,42 +108,76 @@ impl Input {
     pub const fn audio(name: &'static str) -> Self {
         Self {
             name,
-            signal: Signal::Audio,
+            signal: Signal::Stereo,
             rest: 0.0,
             usually: Combines::Adds,
+            map: Map::Nothing,
         }
     }
 
-    /// A parameter: a setting of the module that may be connected to.
+    /// A parameter: a setting of the module that may be connected to. It has one channel.
     pub const fn parameter(name: &'static str, rest: f32, usually: Combines) -> Self {
         Self {
             name,
-            signal: Signal::Control,
+            signal: Signal::Mono,
             rest,
             usually,
+            map: Map::Nothing,
+        }
+    }
+
+    /// A parameter with two channels, which may be moved differently on each side.
+    pub const fn stereo_parameter(name: &'static str, rest: f32, usually: Combines) -> Self {
+        Self {
+            signal: Signal::Stereo,
+            ..Self::parameter(name, rest, usually)
+        }
+    }
+
+    /// A pitch, in two channels, resting at so many semitones: from the note with a key tracking
+    /// of 1, and from 440 Hz with one of 0. What is connected to it adds.
+    pub const fn pitch(name: &'static str, rest: f32, tracking: f64) -> Self {
+        Self {
+            map: Map::Pitch { tracking },
+            ..Self::stereo_parameter(name, rest, Combines::Adds)
         }
     }
 }
 
 /// An output port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// Every output says where its signal usually lies, from its lowest to its highest, so that a
+/// modulation made from it knows which of its values are the ends. Sound, and anything else,
+/// may go beyond them.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Output {
     pub name: &'static str,
     pub signal: Signal,
+    pub lowest: f32,
+    pub highest: f32,
 }
 
 impl Output {
+    /// Sound, or anything that swings from -1 to 1 like it.
     pub const fn audio(name: &'static str) -> Self {
+        Self::stereo(name, -1.0, 1.0)
+    }
+
+    pub const fn stereo(name: &'static str, lowest: f32, highest: f32) -> Self {
         Self {
             name,
-            signal: Signal::Audio,
+            signal: Signal::Stereo,
+            lowest,
+            highest,
         }
     }
 
-    pub const fn control(name: &'static str) -> Self {
+    pub const fn mono(name: &'static str, lowest: f32, highest: f32) -> Self {
         Self {
             name,
-            signal: Signal::Control,
+            signal: Signal::Mono,
+            lowest,
+            highest,
         }
     }
 }
@@ -227,13 +294,13 @@ impl<'a> Inputs<'a> {
         self.to - self.from
     }
 
-    /// What a control input hears.
-    pub fn control(&self, port: usize, voice: usize) -> &'a [f32] {
+    /// What a mono input hears.
+    pub fn mono(&self, port: usize, voice: usize) -> &'a [f32] {
         &self.buffers[self.layout.buffer(port, 0, voice)][self.from..self.to]
     }
 
-    /// What an audio input hears, left and right.
-    pub fn audio(&self, port: usize, voice: usize) -> [&'a [f32]; 2] {
+    /// What a stereo input hears, left and right.
+    pub fn stereo(&self, port: usize, voice: usize) -> [&'a [f32]; 2] {
         [0, 1].map(|channel| {
             &self.buffers[self.layout.buffer(port, channel, voice)][self.from..self.to]
         })
@@ -266,13 +333,13 @@ impl<'a> VoiceInputs<'a> {
         self.to - self.from
     }
 
-    /// What a control input hears.
-    pub fn control(&self, port: usize) -> &'a [f32] {
+    /// What a mono input hears.
+    pub fn mono(&self, port: usize) -> &'a [f32] {
         &self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
     }
 
-    /// What an audio input hears, left and right.
-    pub fn audio(&self, port: usize) -> [&'a [f32]; 2] {
+    /// What a stereo input hears, left and right.
+    pub fn stereo(&self, port: usize) -> [&'a [f32]; 2] {
         [0, 1].map(|channel| {
             &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
         })
@@ -303,13 +370,13 @@ impl<'a> Outputs<'a> {
         self.to - self.from
     }
 
-    /// Where a control output is written.
-    pub fn control(&mut self, port: usize, voice: usize) -> &mut [f32] {
+    /// Where a mono output is written.
+    pub fn mono(&mut self, port: usize, voice: usize) -> &mut [f32] {
         &mut self.buffers[self.layout.buffer(port, 0, voice)][self.from..self.to]
     }
 
-    /// Where an audio output is written, left and right.
-    pub fn audio(&mut self, port: usize, voice: usize) -> [&mut [f32]; 2] {
+    /// Where a stereo output is written, left and right.
+    pub fn stereo(&mut self, port: usize, voice: usize) -> [&mut [f32]; 2] {
         let places = [0, 1].map(|channel| self.layout.buffer(port, channel, voice));
         let (from, to) = (self.from, self.to);
         self.buffers
@@ -345,13 +412,13 @@ impl VoiceOutputs<'_> {
         self.to - self.from
     }
 
-    /// Where a control output is written.
-    pub fn control(&mut self, port: usize) -> &mut [f32] {
+    /// Where a mono output is written.
+    pub fn mono(&mut self, port: usize) -> &mut [f32] {
         &mut self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
     }
 
-    /// Where an audio output is written, left and right.
-    pub fn audio(&mut self, port: usize) -> [&mut [f32]; 2] {
+    /// Where a stereo output is written, left and right.
+    pub fn stereo(&mut self, port: usize) -> [&mut [f32]; 2] {
         let places = [0, 1].map(|channel| self.layout.buffer(port, channel, self.voice));
         let (from, to) = (self.from, self.to);
         self.buffers

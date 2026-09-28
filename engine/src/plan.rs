@@ -32,7 +32,8 @@
 //!    nothing. Where it goes the other way, every voice hears the same.
 //! 3. Delay, where the connection has one.
 //!
-//! The input then takes it up as [`Combines`](crate::Combines) sets out.
+//! The input then takes it up as [`Combines`](crate::Combines) sets out, the connections that add
+//! first, then the input's [`Map`], then those that multiply.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -41,7 +42,7 @@ use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, ModuleId};
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, Module, Note, Outputs, Voices,
+    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, Map, Module, Note, Outputs, Voices,
 };
 
 /// A module's place in the run order.
@@ -66,9 +67,12 @@ struct Port {
     first: usize,
     channels: usize,
     rest: f32,
+    map: Map,
     /// Its connections among `sources`: those that add, in the order they were made, and then
     /// those that multiply likewise.
     sources: Range<usize>,
+    /// The first of its connections that multiply, among `sources`.
+    multiplying: usize,
 }
 
 /// A run of slots that are scheduled together.
@@ -118,9 +122,6 @@ struct Source {
     ring: Option<usize>,
     across: Across,
     combines: Combines,
-    amount: f32,
-    /// One less the amount: how much of the input a multiplying connection leaves alone.
-    rest: f32,
 }
 
 /// A connection with a delay on it, seen from the module it starts from.
@@ -301,17 +302,19 @@ impl Handover {
                 for &voice in sounding {
                     inputs[first + voice][from..to].fill(port.rest);
                 }
-                for source in &plan.sources[port.sources.clone()] {
+                let mut mapped = false;
+                for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
+                    if !mapped && port.sources.start + index == port.multiplying {
+                        port.take_through_map(inputs, first, sounding, notes, from..to);
+                        mapped = true;
+                    }
                     let ring = source
                         .ring
                         .map(|ring| ring + channel * rings_to_a_channel(source.across, place));
                     if source.across == Across::Level {
                         for &voice in sounding {
                             match ring {
-                                Some(ring) => {
-                                    brought.fill(0.0);
-                                    ring_of(&mut state.rings, ring + voice).read_add(brought);
-                                }
+                                Some(ring) => ring_of(&mut state.rings, ring + voice).read(brought),
                                 None => source.tap.voice(
                                     brought,
                                     outputs,
@@ -327,10 +330,7 @@ impl Handover {
                     // The ring is read whether or not there is a voice to hear it, or it would
                     // fall out of step with the module that writes to it.
                     match (ring, source.across) {
-                        (Some(ring), _) => {
-                            brought.fill(0.0);
-                            ring_of(&mut state.rings, ring).read_add(brought);
-                        }
+                        (Some(ring), _) => ring_of(&mut state.rings, ring).read(brought),
                         (None, Across::Spread) => {
                             source
                                 .tap
@@ -348,6 +348,9 @@ impl Handover {
                     for &voice in sounding {
                         source.take_up(&mut inputs[first + voice][from..to], brought);
                     }
+                }
+                if !mapped {
+                    port.take_through_map(inputs, first, sounding, notes, from..to);
                 }
             }
         }
@@ -447,18 +450,47 @@ impl Tap {
     }
 }
 
+impl Port {
+    /// Takes one channel of the input, for every sounding voice, through the input's map, once
+    /// what adds has been added. Where nothing adds, the input is at rest for the whole span and
+    /// the map is taken once for each voice.
+    fn take_through_map(
+        &self,
+        inputs: &mut [Buffer],
+        first: usize,
+        sounding: &[usize],
+        notes: &[Note],
+        span: Range<usize>,
+    ) {
+        if self.map == Map::Nothing {
+            return;
+        }
+        let at_rest = self.multiplying == self.sources.start;
+        for &voice in sounding {
+            let heard = &mut inputs[first + voice][span.clone()];
+            if at_rest {
+                let mut rest = [self.rest];
+                self.map.apply(&mut rest, &notes[voice]);
+                heard.fill(rest[0]);
+            } else {
+                self.map.apply(heard, &notes[voice]);
+            }
+        }
+    }
+}
+
 impl Source {
     /// Takes what the connection brought up into the input.
     fn take_up(&self, heard: &mut [f32], brought: &[f32]) {
         match self.combines {
             Combines::Adds => {
                 for (heard, &brought) in heard.iter_mut().zip(brought) {
-                    *heard += self.amount * brought;
+                    *heard += brought;
                 }
             }
             Combines::Multiplies => {
                 for (heard, &brought) in heard.iter_mut().zip(brought) {
-                    *heard *= self.rest + self.amount * brought;
+                    *heard *= brought;
                 }
             }
         }
@@ -647,7 +679,9 @@ impl Planner {
                     first: input_count + first,
                     channels: input.signal.channels(),
                     rest: input.rest,
+                    map: input.map,
                     sources: 0..0,
+                    multiplying: 0,
                 });
             }
             firsts.extend(input_firsts);
@@ -731,8 +765,6 @@ impl Planner {
                 ring,
                 across,
                 combines: connection.combines,
-                amount: connection.amount,
-                rest: 1.0 - connection.amount,
             });
         }
 
@@ -742,6 +774,7 @@ impl Planner {
                 .into_iter()
                 .partition(|source| source.combines == Combines::Adds);
             port.sources = sources.len()..sources.len() + adding.len() + multiplying.len();
+            port.multiplying = sources.len() + adding.len();
             sources.extend(adding);
             sources.extend(multiplying);
         }

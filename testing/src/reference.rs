@@ -15,8 +15,8 @@ use std::collections::VecDeque;
 
 use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::{
-    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, Module, Note, Outputs,
-    Played, Voices,
+    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, Map, Module, Note,
+    Outputs, Played, Voices,
 };
 
 struct Wire {
@@ -24,7 +24,6 @@ struct Wire {
     to: (usize, usize),
     delayed: bool,
     delay: usize,
-    amount: f32,
     combines: Combines,
     /// Whether the wire carries a signal for every voice from end to end.
     voiced: bool,
@@ -43,6 +42,7 @@ struct Placed {
     inputs: Vec<usize>,
     outputs: Vec<usize>,
     rests: Vec<f32>,
+    maps: Vec<Map>,
     input_firsts: Vec<usize>,
     output_firsts: Vec<usize>,
 }
@@ -86,6 +86,7 @@ pub fn render_one_sample_at_a_time(
                 sums: spec.sums_voices(),
                 voices,
                 rests: spec.inputs().iter().map(|input| input.rest).collect(),
+                maps: spec.inputs().iter().map(|input| input.map).collect(),
                 input_firsts: Layout::firsts(inputs.iter().copied(), voices),
                 output_firsts: Layout::firsts(outputs.iter().copied(), voices),
                 inputs,
@@ -104,7 +105,6 @@ pub fn render_one_sample_at_a_time(
                 to: (to, connection.to.port),
                 delayed: connection.delayed,
                 delay: 0,
-                amount: connection.amount,
                 combines: connection.combines,
                 voiced: placed[from].gives_voices() && placed[to].per_voice,
                 on_the_way: Vec::new(),
@@ -239,14 +239,22 @@ pub fn render_one_sample_at_a_time(
         for &module in &order {
             let here = &placed[module];
             let advancing: &[usize] = if here.per_voice { &sounding } else { &[0] };
+            let heard: &[Note] = if here.per_voice { &notes } else { &global };
             for (port, &channels) in here.inputs.iter().enumerate() {
                 for channel in 0..channels {
                     let first = here.input_firsts[port] + channel * here.voices;
                     for &voice in advancing {
                         inputs[module][first + voice][0] = here.rests[port];
                     }
-                    // Those that add, in the order they were made, and then those that multiply.
+                    // Those that add, in the order they were made, then the map, and then those that
+                    // multiply.
                     for combines in [Combines::Adds, Combines::Multiplies] {
+                        if combines == Combines::Multiplies {
+                            for &voice in advancing {
+                                let sum = &mut inputs[module][first + voice][..1];
+                                here.maps[port].apply(sum, &heard[voice]);
+                            }
+                        }
                         let arriving = wires
                             .iter_mut()
                             .filter(|wire| wire.to == (module, port) && wire.combines == combines);
@@ -257,10 +265,8 @@ pub fn render_one_sample_at_a_time(
                             let mut take_up = |voice: usize, brought: f32| {
                                 let heard = &mut inputs[module][first + voice][0];
                                 match combines {
-                                    Combines::Adds => *heard += wire.amount * brought,
-                                    Combines::Multiplies => {
-                                        *heard *= (1.0 - wire.amount) + wire.amount * brought;
-                                    }
+                                    Combines::Adds => *heard += brought,
+                                    Combines::Multiplies => *heard *= brought,
                                 }
                             };
                             if wire.voiced {
@@ -295,7 +301,6 @@ pub fn render_one_sample_at_a_time(
                 }
             }
 
-            let heard: &[Note] = if here.per_voice { &notes } else { &global };
             for &voice in advancing {
                 modules[module].process(
                     &Voices::new(&[voice], heard),

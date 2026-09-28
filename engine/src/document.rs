@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::module::{Combines, MOST_VOICES, ModuleSpec, Voicing};
-use crate::modules::Output;
+use crate::modules::{Modulation, Output};
 
 /// Names a module for the life of the document. Never reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -37,10 +37,17 @@ pub struct Connection {
     pub to: End,
     /// Whether the connection carries one sample of latency.
     pub delayed: bool,
-    /// How much of the signal arrives. It starts at 1, which is all of it.
-    pub amount: f32,
     /// What the connection does to the input. It starts as the input usually has it.
     pub combines: Combines,
+}
+
+/// What [`Document::modulate`] made: the modulation, the connection from the modulator to it, and
+/// the connection from it to the input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Modulated {
+    pub modulation: ModuleId,
+    pub from: Connected,
+    pub to: Connected,
 }
 
 /// What [`Document::connect`] made.
@@ -276,11 +283,52 @@ impl Document {
                 from,
                 to,
                 delayed,
-                amount: 1.0,
                 combines,
             },
         );
         Ok(Connected { id, delayed })
+    }
+
+    /// Modulates an input from an output, by way of a new [`Modulation`] that gives out
+    /// `minimum` where the output is at its lowest and `maximum` where it is at its highest.
+    /// The connection to the input does what the input usually has done. Either connection that
+    /// would close a cycle is made delayed, as [`Document::connect`] does.
+    pub fn modulate(
+        &mut self,
+        from: End,
+        to: End,
+        minimum: f32,
+        maximum: f32,
+    ) -> Result<Modulated, EditError> {
+        let source = self
+            .modules
+            .get(&from.module)
+            .ok_or(EditError::NoSuchModule)?;
+        let output = *source
+            .spec
+            .outputs()
+            .get(from.port)
+            .ok_or(EditError::NoSuchPort)?;
+        let destination = self
+            .modules
+            .get(&to.module)
+            .ok_or(EditError::NoSuchModule)?;
+        if to.port >= destination.spec.inputs().len() {
+            return Err(EditError::NoSuchPort);
+        }
+        let modulation = self.add(Modulation {
+            lowest: output.lowest,
+            highest: output.highest,
+            minimum,
+            maximum,
+        });
+        let into = self.connect(from, modulation.port(Modulation::SIGNAL))?;
+        let out = self.connect(modulation.port(0), to)?;
+        Ok(Modulated {
+            modulation,
+            from: into,
+            to: out,
+        })
     }
 
     pub fn disconnect(&mut self, id: ConnectionId) -> Result<(), EditError> {
@@ -304,11 +352,6 @@ impl Document {
             return Err(EditError::WouldCloseCycle);
         }
         self.connection_mut(id)?.delayed = delayed;
-        Ok(())
-    }
-
-    pub fn set_amount(&mut self, id: ConnectionId, amount: f32) -> Result<(), EditError> {
-        self.connection_mut(id)?.amount = amount;
         Ok(())
     }
 

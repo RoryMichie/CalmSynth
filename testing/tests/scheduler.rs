@@ -1,7 +1,7 @@
 //! The engine gives the same samples however the stream is cut into blocks, and the same samples
 //! as the reference.
 
-use calmsynth_engine::modules::{Pan, Sine};
+use calmsynth_engine::modules::{Oscillator, Pan};
 use calmsynth_engine::{Document, EngineConfig};
 use calmsynth_render::render;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -30,17 +30,19 @@ fn blocks(samples: usize, sizes: &[usize]) -> Vec<usize> {
 /// outside the cycle, a delay on one of two ways out, and the other way panned.
 fn feedback_patch() -> Document {
     let mut patch = Document::new();
-    let modulator = patch.add(Sine::hertz(3.0));
-    let oscillator = patch.add(Sine::hertz(220.0));
+    let modulator = patch.add(Oscillator::hertz(3.0));
+    let oscillator = patch.add(Oscillator::hertz(220.0));
     let late = patch.add(TestOnlyDelay { samples: 45 });
     let aside = patch.add(Pan { pan: -0.5 });
     let output = patch.output();
-    let phase = oscillator.port(Sine::PHASE);
-    let wobble = patch.connect(modulator.port(0), phase).unwrap();
-    let feedback = patch.connect(oscillator.port(0), phase).unwrap();
-    assert!(feedback.delayed);
-    patch.set_amount(wobble.id, 0.05).unwrap();
-    patch.set_amount(feedback.id, 0.2).unwrap();
+    let phase = oscillator.port(Oscillator::PHASE);
+    patch
+        .modulate(modulator.port(0), phase, -0.05, 0.05)
+        .unwrap();
+    let feedback = patch
+        .modulate(oscillator.port(0), phase, -0.2, 0.2)
+        .unwrap();
+    assert!(feedback.to.delayed);
     patch.connect(oscillator.port(0), late.port(0)).unwrap();
     patch.connect(late.port(0), output.port(0)).unwrap();
     patch.connect(oscillator.port(0), aside.port(0)).unwrap();

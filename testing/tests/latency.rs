@@ -1,6 +1,6 @@
 //! Latency: what is reported, and what is compensated inside the patch.
 
-use calmsynth_engine::modules::{Gain, Sine};
+use calmsynth_engine::modules::{Gain, Oscillator};
 use calmsynth_engine::{Document, Engine, EngineConfig, Planner};
 use calmsynth_render::render;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits};
@@ -20,7 +20,7 @@ fn is_silent(samples: &[f32]) -> bool {
 /// lateness of the other, the two cancel and the output is silence, every sample.
 fn null_test(late_by: usize) {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let late = patch.add(TestOnlyDelay { samples: late_by });
     let upside_down = patch.add(UPSIDE_DOWN);
     let output = patch.output();
@@ -46,7 +46,7 @@ fn a_parameter_is_held_back_as_sound_is() {
     // The oscillator reaches the gain's sound late and the gain's parameter straight. Squared
     // and late, it is what a second gain makes of it that hears it only late.
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let late = patch.add(TestOnlyDelay { samples: 20 });
     let squared = patch.add(Gain { gain: 1.0 });
     let output = patch.output();
@@ -60,7 +60,7 @@ fn a_parameter_is_held_back_as_sound_is() {
     patch.connect(squared.port(0), output.port(0)).unwrap();
 
     let mut straight = Document::new();
-    let oscillator = straight.add(Sine::hertz(440.0));
+    let oscillator = straight.add(Oscillator::hertz(440.0));
     let output = straight.output();
     straight
         .connect(oscillator.port(0), output.port(0))
@@ -77,7 +77,7 @@ fn a_parameter_is_held_back_as_sound_is() {
 #[test]
 fn an_edit_that_changes_latency_is_compensated_afresh() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let late = patch.add(TestOnlyDelay { samples: 10 });
     let upside_down = patch.add(UPSIDE_DOWN);
     let output = patch.output();
@@ -114,7 +114,7 @@ fn the_null_test_can_fail() {
     // The same patch with a module that is late and does not say so must not cancel, or the null
     // test shows nothing. A delayed connection is one sample late and declares none.
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let upside_down = patch.add(UPSIDE_DOWN);
     let output = patch.output();
     let late = patch
@@ -132,14 +132,14 @@ fn the_null_test_can_fail() {
 #[test]
 fn the_output_is_as_late_as_the_engine_says() {
     let mut straight = Document::new();
-    let oscillator = straight.add(Sine::hertz(440.0));
+    let oscillator = straight.add(Oscillator::hertz(440.0));
     let output = straight.output();
     straight
         .connect(oscillator.port(0), output.port(0))
         .unwrap();
 
     let mut late = Document::new();
-    let oscillator = late.add(Sine::hertz(440.0));
+    let oscillator = late.add(Oscillator::hertz(440.0));
     let first = late.add(TestOnlyDelay { samples: 40 });
     let second = late.add(TestOnlyDelay { samples: 17 });
     let output = late.output();
@@ -160,11 +160,11 @@ fn a_late_module_on_a_cycle_makes_the_cycle_longer_and_the_output_no_later() {
     // The cycle is not on the way to the output's lateness: what the oscillator hears from the
     // cycle is late, what the output hears from the oscillator is not.
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let late = patch.add(TestOnlyDelay { samples: 10 });
     let output = patch.output();
     patch.connect(oscillator.port(0), late.port(0)).unwrap();
-    let closing = patch.connect(late.port(0), oscillator.port(Sine::PHASE));
+    let closing = patch.connect(late.port(0), oscillator.port(Oscillator::PHASE));
     assert!(closing.unwrap().delayed);
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     assert_eq!(render(&patch, CONFIG, &[100], &[]).latency, 0);

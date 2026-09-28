@@ -1,6 +1,6 @@
 //! FOR TESTS ONLY. Random patches, as random runs of edits, and random playing.
 
-use calmsynth_engine::modules::{Envelope, Gain, Pan, Retrigger, Sine, SummedVoices};
+use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Pan, Retrigger, Shape, SummedVoices};
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
 use proptest::prelude::*;
 
@@ -10,21 +10,64 @@ use crate::TestOnlyDelay;
 /// patch has at the time, wrapping round, so that every edit means something on every patch.
 #[derive(Clone, Debug)]
 pub enum Edit {
-    AddFixedSine { frequency: f64 },
-    AddPlayedSine { ratio: f64, free: bool },
-    AddGain { gain: f32 },
-    AddPan { pan: f32 },
-    AddSummedVoices { gain: f32 },
-    AddEnvelope { envelope: Envelope },
-    AddDelay { samples: usize },
-    Remove { module: usize },
-    Connect { from: usize, to: usize, port: usize },
-    Disconnect { connection: usize },
-    SetDelayed { connection: usize, delayed: bool },
-    SetAmount { connection: usize, amount: f32 },
-    SetCombines { connection: usize, multiplies: bool },
-    SetVoicing { module: usize, voicing: Voicing },
-    SetVoices { voices: usize },
+    AddFixedOscillator {
+        frequency: f64,
+        shape: Shape,
+    },
+    AddPlayedOscillator {
+        ratio: f64,
+        tracking: f64,
+        free: bool,
+        shape: Shape,
+    },
+    AddGain {
+        gain: f32,
+    },
+    AddPan {
+        pan: f32,
+    },
+    AddSummedVoices {
+        gain: f32,
+    },
+    AddEnvelope {
+        envelope: Envelope,
+    },
+    AddDelay {
+        samples: usize,
+    },
+    Remove {
+        module: usize,
+    },
+    Connect {
+        from: usize,
+        to: usize,
+        port: usize,
+    },
+    Disconnect {
+        connection: usize,
+    },
+    SetDelayed {
+        connection: usize,
+        delayed: bool,
+    },
+    Modulate {
+        from: usize,
+        to: usize,
+        port: usize,
+        minimum: f32,
+        maximum: f32,
+    },
+    SetCombines {
+        connection: usize,
+        multiplies: bool,
+    },
+    SetVoicing {
+        module: usize,
+        voicing: Voicing,
+    },
+    SetVoices {
+        voices: usize,
+    },
 }
 
 impl Edit {
@@ -40,13 +83,19 @@ impl Edit {
                 .copied()
         };
         match *self {
-            Self::AddFixedSine { frequency } => {
-                document.add(Sine::hertz(frequency));
+            Self::AddFixedOscillator { frequency, shape } => {
+                document.add(Oscillator::hertz(frequency).shaped(shape));
             }
-            Self::AddPlayedSine { ratio, free } => {
-                document.add(Sine {
+            Self::AddPlayedOscillator {
+                ratio,
+                tracking,
+                free,
+                shape,
+            } => {
+                document.add(Oscillator {
+                    tracking,
                     free,
-                    ..Sine::ratio(ratio)
+                    ..Oscillator::ratio(ratio).shaped(shape)
                 });
             }
             Self::AddGain { gain } => {
@@ -87,13 +136,17 @@ impl Edit {
                     let _ = document.set_delayed(connection, delayed);
                 }
             }
-            Self::SetAmount {
-                connection: position,
-                amount,
+            Self::Modulate {
+                from,
+                to,
+                port,
+                minimum,
+                maximum,
             } => {
-                if let Some(connection) = connection(position) {
-                    let _ = document.set_amount(connection, amount);
-                }
+                let to = module(to);
+                let ports = document.module(to).map_or(0, |spec| spec.inputs().len());
+                let to = to.port(port % ports.max(1));
+                let _ = document.modulate(module(from).port(0), to, minimum, maximum);
             }
             Self::SetCombines {
                 connection: position,
@@ -142,6 +195,20 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         })
 }
 
+fn shape() -> impl Strategy<Value = Shape> {
+    prop_oneof![
+        Just(Shape::Sine),
+        Just(Shape::Triangle),
+        Just(Shape::Saw),
+        Just(Shape::Square),
+    ]
+}
+
+/// Mostly all or nothing, as tracking usually is, and sometimes a share.
+fn tracking() -> impl Strategy<Value = f64> {
+    prop_oneof![3 => Just(1.0), 1 => Just(0.0), 1 => 0.0..1.0]
+}
+
 fn voicing() -> impl Strategy<Value = Voicing> {
     prop_oneof![
         Just(Voicing::PerVoice),
@@ -153,9 +220,16 @@ fn voicing() -> impl Strategy<Value = Voicing> {
 /// Any edit. Adding and connecting are the likeliest, so that patches grow.
 pub fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
-        2 => (20.0..4000.0).prop_map(|frequency| Edit::AddFixedSine { frequency }),
-        3 => (0.5..4.0, any::<bool>())
-            .prop_map(|(ratio, free)| Edit::AddPlayedSine { ratio, free }),
+        2 => (20.0..4000.0, shape())
+            .prop_map(|(frequency, shape)| Edit::AddFixedOscillator { frequency, shape }),
+        3 => (0.5..4.0, tracking(), any::<bool>(), shape()).prop_map(
+            |(ratio, tracking, free, shape)| Edit::AddPlayedOscillator {
+                ratio,
+                tracking,
+                free,
+                shape,
+            }
+        ),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),
         2 => (-1.5f32..1.5).prop_map(|pan| Edit::AddPan { pan }),
         2 => (0.0f32..0.9).prop_map(|gain| Edit::AddSummedVoices { gain }),
@@ -167,8 +241,15 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => any::<usize>().prop_map(|connection| Edit::Disconnect { connection }),
         2 => any::<(usize, bool)>()
             .prop_map(|(connection, delayed)| Edit::SetDelayed { connection, delayed }),
-        3 => (any::<usize>(), -1.0f32..1.0)
-            .prop_map(|(connection, amount)| Edit::SetAmount { connection, amount }),
+        4 => (any::<(usize, usize, usize)>(), -1.0f32..1.0, -1.0f32..1.0).prop_map(
+            |((from, to, port), minimum, maximum)| Edit::Modulate {
+                from,
+                to,
+                port,
+                minimum,
+                maximum,
+            }
+        ),
         3 => any::<(usize, bool)>()
             .prop_map(|(connection, multiplies)| Edit::SetCombines { connection, multiplies }),
         4 => (any::<usize>(), voicing())

@@ -1,6 +1,6 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
-use calmsynth_engine::modules::{Envelope, Gain, Pan, Retrigger, Sine, SummedVoices};
+use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Pan, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
 use calmsynth_testing::{TestOnlyDelay, patches};
@@ -43,8 +43,8 @@ fn a_module_takes_the_memory_it_declares() {
     };
     let empty = Document::new();
     let specs: [&dyn ModuleSpec; 11] = [
-        &Sine::hertz(440.0),
-        &Sine::ratio(1.0),
+        &Oscillator::hertz(440.0),
+        &Oscillator::ratio(1.0),
         &Gain { gain: 0.5 },
         &Pan { pan: 0.5 },
         &SummedVoices { gain: 0.5 },

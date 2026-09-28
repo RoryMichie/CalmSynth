@@ -1,65 +1,81 @@
 //! The modules a patch is made of.
 
-use calmsynth_dsp::{envelope, sine};
+use calmsynth_dsp::{envelope, oscillator, pitch};
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output as OutputPort, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
 
-/// How an oscillator comes by its frequency.
+/// An oscillator, for sound and for modulating alike. Its output swings from -1 to 1.
+///
+/// Its parameters are its pitch, in semitones, and its phase, in cycles, which rests at nothing
+/// and is added to. Both have two channels, and each channel of the output follows its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Tuning {
-    /// A fixed frequency, whatever is played.
-    Hertz(f64),
-    /// A multiple of the frequency of the note.
-    Ratio(f64),
-}
-
-/// A sine oscillator. Its parameter is its phase, in cycles, which rests at nothing.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sine {
-    pub tuning: Tuning,
+pub struct Oscillator {
+    pub shape: Shape,
+    /// Where the pitch rests, in semitones: from the note played with a key tracking of 1, and
+    /// from 440 Hz with one of 0.
+    pub pitch: f32,
+    /// How far the pitch follows the keyboard, from 0 to 1.
+    pub tracking: f64,
     /// Whether the wave carries on from where it was when a note begins. Otherwise it goes back
     /// to its start.
     pub free: bool,
 }
 
-impl Sine {
-    /// The parameter.
-    pub const PHASE: usize = 0;
+pub use calmsynth_dsp::oscillator::Shape;
 
-    /// An oscillator at a fixed frequency, which notes do not disturb: a modulator.
+impl Oscillator {
+    /// The pitch.
+    pub const PITCH: usize = 0;
+    /// The phase.
+    pub const PHASE: usize = 1;
+
+    /// A sine at a fixed frequency, which notes do not disturb: a modulator.
     pub fn hertz(frequency: f64) -> Self {
         Self {
-            tuning: Tuning::Hertz(frequency),
+            shape: Shape::Sine,
+            pitch: pitch::semitones_between(440.0, frequency) as f32,
+            tracking: 0.0,
             free: true,
         }
     }
 
-    /// An oscillator at a multiple of the note's frequency, which starts its wave with the note.
+    /// A sine at a multiple of the note's frequency, which starts its wave with the note.
     pub fn ratio(ratio: f64) -> Self {
         Self {
-            tuning: Tuning::Ratio(ratio),
+            shape: Shape::Sine,
+            pitch: pitch::semitones_between(1.0, ratio) as f32,
+            tracking: 1.0,
             free: false,
         }
     }
+
+    /// The same oscillator with another shape.
+    pub fn shaped(self, shape: Shape) -> Self {
+        Self { shape, ..self }
+    }
 }
 
-struct SineVoice {
-    oscillator: sine::Sine,
-    /// The tuning, divided through by the sample rate.
-    tuning: Tuning,
+struct OscillatorVoice {
+    channels: [oscillator::Oscillator; 2],
+    shape: Shape,
+    /// One over the sample rate.
+    period: f64,
     free: bool,
 }
 
-impl ModuleSpec for Sine {
+impl ModuleSpec for Oscillator {
     fn name(&self) -> &'static str {
-        "sine"
+        "oscillator"
     }
 
     fn inputs(&self) -> Vec<Input> {
-        vec![Input::parameter("phase", 0.0, Combines::Adds)]
+        vec![
+            Input::pitch("pitch", self.pitch, self.tracking),
+            Input::stereo_parameter("phase", 0.0, Combines::Adds),
+        ]
     }
 
     fn outputs(&self) -> Vec<OutputPort> {
@@ -67,9 +83,10 @@ impl ModuleSpec for Sine {
     }
 
     fn voicing(&self) -> Voicing {
-        match self.tuning {
-            Tuning::Hertz(_) => Voicing::Global,
-            Tuning::Ratio(_) => Voicing::PerVoice,
+        if self.tracking == 0.0 {
+            Voicing::Global
+        } else {
+            Voicing::PerVoice
         }
     }
 
@@ -78,41 +95,151 @@ impl ModuleSpec for Sine {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<SineVoice>::memory(voices)
+        Each::<OscillatorVoice>::memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
-        let tuning = match self.tuning {
-            Tuning::Hertz(frequency) => Tuning::Hertz(frequency / config.sample_rate),
-            Tuning::Ratio(ratio) => Tuning::Ratio(ratio / config.sample_rate),
-        };
-        Each::build(voices, || SineVoice {
-            oscillator: sine::Sine::new(),
-            tuning,
+        Each::build(voices, || OscillatorVoice {
+            channels: [oscillator::Oscillator::new(); 2],
+            shape: self.shape,
+            period: 1.0 / config.sample_rate,
             free: self.free,
         })
     }
 }
 
-impl Voice for SineVoice {
-    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let increment = match self.tuning {
-            Tuning::Hertz(increment) => increment,
-            Tuning::Ratio(ratio) => note.frequency * ratio,
-        };
-        let phase = inputs.control(Sine::PHASE);
-        let [left, right] = outputs.audio(0);
-        for (sample, &phase) in left.iter_mut().zip(phase) {
-            *sample = self.oscillator.next(increment, f64::from(phase));
+impl Voice for OscillatorVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let pitch = inputs.stereo(Oscillator::PITCH);
+        let phase = inputs.stereo(Oscillator::PHASE);
+        let [left, right] = outputs.stereo(0);
+        // Where the two sides are alike in every bit, the right is the left, and is copied.
+        let alike = same(pitch[0], pitch[1])
+            && same(phase[0], phase[1])
+            && self.channels[0].same_as(&self.channels[1]);
+        let channels = if alike { 1 } else { 2 };
+        let made = [left, right];
+        for (channel, made) in made.into_iter().enumerate().take(channels) {
+            let oscillator = &mut self.channels[channel];
+            let heard = pitch[channel].iter().zip(phase[channel]);
+            for (sample, (&hertz, &phase)) in made.iter_mut().zip(heard) {
+                *sample =
+                    oscillator.next(self.shape, f64::from(hertz) * self.period, f64::from(phase));
+            }
         }
-        right.copy_from_slice(left);
+        if alike {
+            let [left, right] = outputs.stereo(0);
+            right.copy_from_slice(left);
+            self.channels[1] = self.channels[0];
+        }
     }
 
     fn note_on(&mut self, _: bool) {
         if !self.free {
-            self.oscillator = sine::Sine::new();
+            self.channels = [oscillator::Oscillator::new(); 2];
         }
     }
+}
+
+/// How far a modulator moves the input it is connected to: a minimum, heard where the modulator
+/// is at its lowest, and a maximum, heard where it is at its highest, with a straight line
+/// between and beyond. Whether the input adds what arrives or is multiplied by it is the
+/// connection's affair, not the modulation's.
+///
+/// The minimum and maximum are parameters, and may be modulated in their turn. The modulator's
+/// lowest and highest are taken from its output when the modulation is made, by
+/// [`Document::modulate`](crate::Document::modulate), and kept.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Modulation {
+    /// Where the modulator usually lies.
+    pub lowest: f32,
+    pub highest: f32,
+    /// What the minimum and maximum rest at.
+    pub minimum: f32,
+    pub maximum: f32,
+}
+
+impl Modulation {
+    /// The modulator.
+    pub const SIGNAL: usize = 0;
+    /// The parameters.
+    pub const MINIMUM: usize = 1;
+    pub const MAXIMUM: usize = 2;
+}
+
+struct ModulationVoice {
+    lowest: f32,
+    /// One over how far apart the modulator's lowest and highest are.
+    scale: f32,
+}
+
+impl ModuleSpec for Modulation {
+    fn name(&self) -> &'static str {
+        "modulation"
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("signal"),
+            Input::parameter("minimum", self.minimum, Combines::Adds),
+            Input::parameter("maximum", self.maximum, Combines::Adds),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::stereo(
+            "modulation",
+            self.minimum.min(self.maximum),
+            self.minimum.max(self.maximum),
+        )]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        Each::<ModulationVoice>::memory(voices)
+    }
+
+    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+        let apart = self.highest - self.lowest;
+        let scale = if apart == 0.0 { 0.0 } else { 1.0 / apart };
+        Each::build(voices, || ModulationVoice {
+            lowest: self.lowest,
+            scale,
+        })
+    }
+}
+
+impl Voice for ModulationVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let minimum = inputs.mono(Modulation::MINIMUM);
+        let maximum = inputs.mono(Modulation::MAXIMUM);
+        let heard = inputs.stereo(Modulation::SIGNAL);
+        let channels = if same(heard[0], heard[1]) { 1 } else { 2 };
+        let made = outputs.stereo(0);
+        for (made, heard) in made.into_iter().zip(heard).take(channels) {
+            let ends = minimum.iter().zip(maximum);
+            for ((sample, &heard), (&minimum, &maximum)) in made.iter_mut().zip(heard).zip(ends) {
+                let along = (heard - self.lowest) * self.scale;
+                *sample = minimum + (maximum - minimum) * along;
+            }
+        }
+        if channels == 1 {
+            let [left, right] = outputs.stereo(0);
+            right.copy_from_slice(left);
+        }
+    }
+}
+
+/// Whether two runs of samples are alike in every bit.
+fn same(a: &[f32], b: &[f32]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
 }
 
 /// Multiplies sound by its parameter, the gain. What is connected to the gain multiplies it
@@ -171,9 +298,9 @@ impl ModuleSpec for Gain {
 
 impl Voice for GainVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let gain = inputs.control(Gain::GAIN);
-        let heard = inputs.audio(Gain::AUDIO);
-        for (made, heard) in outputs.audio(0).into_iter().zip(heard) {
+        let gain = inputs.mono(Gain::GAIN);
+        let heard = inputs.stereo(Gain::AUDIO);
+        for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {
             for ((sample, &heard), &gain) in made.iter_mut().zip(heard).zip(gain) {
                 *sample = heard * gain;
             }
@@ -234,7 +361,9 @@ impl ModuleSpec for SummedVoices {
     }
 }
 
-/// Moves sound to the left or the right by turning the other side down.
+/// Moves sound to the left or the right by turning the other side down. Its parameter has two
+/// channels: the left of the sound is turned down by the left of the pan, and the right by the
+/// right.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pan {
     /// What the parameter rests at: -1 is the left alone, 0 both as they are, 1 the right alone.
@@ -258,7 +387,7 @@ impl ModuleSpec for Pan {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("pan", self.pan, Combines::Adds),
+            Input::stereo_parameter("pan", self.pan, Combines::Adds),
         ]
     }
 
@@ -285,13 +414,13 @@ impl ModuleSpec for Pan {
 
 impl Voice for PanVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let pan = inputs.control(Pan::PAN);
-        let [heard_left, heard_right] = inputs.audio(Pan::AUDIO);
-        let [left, right] = outputs.audio(0);
-        for (sample, (&heard, &pan)) in left.iter_mut().zip(heard_left.iter().zip(pan)) {
+        let [pan_left, pan_right] = inputs.stereo(Pan::PAN);
+        let [heard_left, heard_right] = inputs.stereo(Pan::AUDIO);
+        let [left, right] = outputs.stereo(0);
+        for (sample, (&heard, &pan)) in left.iter_mut().zip(heard_left.iter().zip(pan_left)) {
             *sample = heard * (1.0 - pan.clamp(0.0, 1.0));
         }
-        for (sample, (&heard, &pan)) in right.iter_mut().zip(heard_right.iter().zip(pan)) {
+        for (sample, (&heard, &pan)) in right.iter_mut().zip(heard_right.iter().zip(pan_right)) {
             *sample = heard * (1.0 + pan.clamp(-1.0, 0.0));
         }
     }
@@ -341,7 +470,7 @@ impl ModuleSpec for Envelope {
     }
 
     fn outputs(&self) -> Vec<OutputPort> {
-        vec![OutputPort::control("level")]
+        vec![OutputPort::mono("level", 0.0, 1.0)]
     }
 
     fn voicing(&self) -> Voicing {
@@ -384,7 +513,7 @@ impl Voice for EnvelopeVoice {
         }
         self.gate_was = note.gate;
         self.again = false;
-        for sample in outputs.control(0) {
+        for sample in outputs.mono(0) {
             *sample = self.envelope.next(&self.shape);
         }
     }

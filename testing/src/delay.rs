@@ -59,7 +59,7 @@ impl ModuleSpec for TestOnlyDelay {
 
 impl Voice for TestOnlyDelayVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let channels = inputs.audio(0).into_iter().zip(outputs.audio(0));
+        let channels = inputs.stereo(0).into_iter().zip(outputs.stereo(0));
         for (ring, (heard, made)) in self.rings.iter_mut().zip(channels) {
             ring.write(heard);
             made.fill(0.0);

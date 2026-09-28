@@ -16,10 +16,12 @@ mod module;
 pub mod modules;
 mod plan;
 
-pub use document::{Connected, Connection, ConnectionId, Document, EditError, End, ModuleId};
+pub use document::{
+    Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId,
+};
 pub use engine::{Engine, Event, Played};
 pub use module::{
-    Buffer, CHUNK, Combines, Each, EngineConfig, Input, Inputs, Layout, MOST_VOICES, Module,
+    Buffer, CHUNK, Combines, Each, EngineConfig, Input, Inputs, Layout, MOST_VOICES, Map, Module,
     ModuleSpec, Note, Output, Outputs, Signal, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 pub use plan::{Handover, Plan, Planner};

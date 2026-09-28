@@ -58,6 +58,25 @@ impl DelayRing {
         }
     }
 
+    /// Takes the next samples of the delayed stream out into `samples`, as they were written, to
+    /// the sign of a zero.
+    pub fn read(&mut self, samples: &mut [f32]) {
+        for sample in samples {
+            *sample = if self.read >= self.delay {
+                let at = self.read - self.delay;
+                debug_assert!(at < self.written, "read before it was written");
+                debug_assert!(
+                    self.written - at <= self.storage.len() as u64,
+                    "read after it was overwritten"
+                );
+                self.storage[(at & self.mask) as usize]
+            } else {
+                0.0
+            };
+            self.read += 1;
+        }
+    }
+
     /// Takes the next samples of the delayed stream out, adding each to what `sum` already holds.
     pub fn read_add(&mut self, sum: &mut [f32]) {
         for sum in sum {
@@ -123,5 +142,18 @@ mod tests {
         let mut sum = [10.0, 20.0];
         ring.read_add(&mut sum);
         assert_eq!(sum, [11.0, 22.0]);
+    }
+
+    #[test]
+    fn reading_keeps_the_sign_of_a_zero() {
+        let mut ring = DelayRing::new(
+            vec![0.0; DelayRing::storage_len(1, 4)].into_boxed_slice(),
+            1,
+        );
+        ring.write(&[-0.0, 1.0]);
+        let mut samples = [7.0; 2];
+        ring.read(&mut samples);
+        assert_eq!(samples[0].to_bits(), 0.0f32.to_bits());
+        assert_eq!(samples[1].to_bits(), (-0.0f32).to_bits());
     }
 }

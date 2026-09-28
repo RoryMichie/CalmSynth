@@ -1,8 +1,8 @@
 //! The document: its rule that a patch without its delayed connections has no cycle, what a new
 //! connection starts as, and which modules are per voice.
 
-use calmsynth_engine::modules::{Envelope, Gain, Retrigger, Sine, SummedVoices};
-use calmsynth_engine::{Combines, Document, EditError, Voicing};
+use calmsynth_engine::modules::{Envelope, Gain, Modulation, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::{Combines, Document, EditError, Modulated, Voicing};
 use calmsynth_testing::patches;
 use proptest::prelude::*;
 
@@ -69,8 +69,8 @@ fn a_connection_that_closes_a_cycle_is_made_delayed() {
 #[test]
 fn a_module_connected_to_itself_is_a_cycle() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
-    let closing = patch.connect(oscillator.port(0), oscillator.port(Sine::PHASE));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
+    let closing = patch.connect(oscillator.port(0), oscillator.port(Oscillator::PHASE));
     assert!(closing.unwrap().delayed);
 }
 
@@ -109,7 +109,7 @@ fn a_delayed_connection_stays_delayed_when_its_cycle_is_broken_elsewhere() {
 #[test]
 fn the_same_two_ports_are_connected_once() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     assert_eq!(
@@ -121,7 +121,7 @@ fn the_same_two_ports_are_connected_once() {
 #[test]
 fn a_module_has_the_ports_its_kind_has() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let gain = patch.add(GAIN);
     let envelope = patch.add(envelope());
     patch
@@ -144,7 +144,7 @@ fn a_module_has_the_ports_its_kind_has() {
 #[test]
 fn removing_a_module_removes_its_connections() {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(440.0));
+    let oscillator = patch.add(Oscillator::hertz(440.0));
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     patch.remove(oscillator).unwrap();
@@ -153,29 +153,92 @@ fn removing_a_module_removes_its_connections() {
 }
 
 #[test]
-fn a_new_connection_brings_all_of_its_signal_and_does_what_the_input_usually_has_done() {
+fn a_new_connection_does_what_the_input_usually_has_done() {
     let mut patch = Document::new();
     let envelope = patch.add(envelope());
-    let oscillator = patch.add(Sine::ratio(1.0));
+    let oscillator = patch.add(Oscillator::ratio(1.0));
     let gain = patch.add(GAIN);
-    let to_phase = patch.connect(envelope.port(0), oscillator.port(Sine::PHASE));
+    let to_phase = patch.connect(envelope.port(0), oscillator.port(Oscillator::PHASE));
     let to_gain = patch.connect(envelope.port(0), gain.port(Gain::GAIN));
     let to_audio = patch.connect(oscillator.port(0), gain.port(Gain::AUDIO));
     let of = |connected: Result<_, _>| {
         let connected: calmsynth_engine::Connected = connected.unwrap();
         let connection = patch.connection(connected.id).unwrap();
-        (connection.amount, connection.combines)
+        connection.combines
     };
-    assert_eq!(of(to_phase), (1.0, Combines::Adds));
-    assert_eq!(of(to_gain), (1.0, Combines::Multiplies));
-    assert_eq!(of(to_audio), (1.0, Combines::Adds));
+    assert_eq!(of(to_phase), Combines::Adds);
+    assert_eq!(of(to_gain), Combines::Multiplies);
+    assert_eq!(of(to_audio), Combines::Adds);
+}
+
+#[test]
+fn a_modulation_knows_the_ends_of_its_modulator_and_does_what_the_input_usually_has_done() {
+    let mut patch = Document::new();
+    let envelope = patch.add(envelope());
+    let wobble = patch.add(Oscillator::hertz(5.0));
+    let gain = patch.add(GAIN);
+    let opening = patch
+        .modulate(envelope.port(0), gain.port(Gain::GAIN), 0.5, 1.0)
+        .unwrap();
+    let bending = patch
+        .modulate(wobble.port(0), gain.port(Gain::GAIN), 0.0, 0.1)
+        .unwrap();
+    let spec = |modulated: Modulated| format!("{:?}", patch.module(modulated.modulation).unwrap());
+    let expected = |lowest: f32, highest: f32, minimum: f32, maximum: f32| {
+        format!(
+            "{:?}",
+            Modulation {
+                lowest,
+                highest,
+                minimum,
+                maximum
+            }
+        )
+    };
+    assert_eq!(spec(opening), expected(0.0, 1.0, 0.5, 1.0));
+    assert_eq!(spec(bending), expected(-1.0, 1.0, 0.0, 0.1));
+    let connection = patch.connection(opening.to.id).unwrap();
+    assert_eq!(connection.combines, Combines::Multiplies);
+    assert_eq!(connection.to, gain.port(Gain::GAIN));
+    let connection = patch.connection(opening.from.id).unwrap();
+    assert_eq!(connection.from, envelope.port(0));
+    assert_eq!(connection.to, opening.modulation.port(Modulation::SIGNAL));
+}
+
+#[test]
+fn a_modulation_that_closes_a_cycle_is_delayed_where_it_arrives() {
+    let mut patch = Document::new();
+    let oscillator = patch.add(Oscillator::hertz(110.0));
+    let feedback = patch
+        .modulate(
+            oscillator.port(0),
+            oscillator.port(Oscillator::PHASE),
+            -0.1,
+            0.1,
+        )
+        .unwrap();
+    assert!(!feedback.from.delayed);
+    assert!(feedback.to.delayed);
+}
+
+#[test]
+fn a_modulation_to_nowhere_adds_nothing() {
+    let mut patch = Document::new();
+    let oscillator = patch.add(Oscillator::hertz(110.0));
+    let before = patch.modules().count();
+    let refused = patch.modulate(oscillator.port(0), oscillator.port(9), 0.0, 1.0);
+    assert_eq!(refused, Err(EditError::NoSuchPort));
+    let refused = patch.modulate(oscillator.port(3), oscillator.port(0), 0.0, 1.0);
+    assert_eq!(refused, Err(EditError::NoSuchPort));
+    assert_eq!(patch.modules().count(), before);
+    assert_eq!(patch.connections().count(), 0);
 }
 
 #[test]
 fn modules_start_as_their_kind_usually_is_and_the_patch_may_say_otherwise() {
     let mut patch = Document::new();
-    let played = patch.add(Sine::ratio(1.0));
-    let fixed = patch.add(Sine::hertz(5.0));
+    let played = patch.add(Oscillator::ratio(1.0));
+    let fixed = patch.add(Oscillator::hertz(5.0));
     let gain = patch.add(GAIN);
     assert_eq!(patch.voicing(played), Some(Voicing::PerVoice));
     assert_eq!(patch.voicing(fixed), Some(Voicing::Global));
@@ -216,8 +279,8 @@ fn a_patch_has_from_1_to_64_voices() {
 #[test]
 fn a_module_that_follows_is_per_voice_if_anything_per_voice_feeds_it() {
     let mut patch = Document::new();
-    let played = patch.add(Sine::ratio(1.0));
-    let fixed = patch.add(Sine::hertz(5.0));
+    let played = patch.add(Oscillator::ratio(1.0));
+    let fixed = patch.add(Oscillator::hertz(5.0));
     let after_played = patch.add(GAIN);
     let after_that = patch.add(GAIN);
     let after_fixed = patch.add(GAIN);
@@ -247,7 +310,7 @@ fn a_module_that_follows_is_per_voice_if_anything_per_voice_feeds_it() {
 #[test]
 fn what_comes_after_the_summed_voices_is_global() {
     let mut patch = Document::new();
-    let played = patch.add(Sine::ratio(1.0));
+    let played = patch.add(Oscillator::ratio(1.0));
     let summed = patch.add(SummedVoices { gain: 1.0 });
     let after = patch.add(GAIN);
     patch.connect(played.port(0), summed.port(0)).unwrap();
@@ -265,7 +328,7 @@ fn followers_that_feed_only_one_another_are_global() {
     assert!(patch.per_voice().is_empty());
 
     // And a delayed connection from something per voice is a connection like any other.
-    let played = patch.add(Sine::ratio(1.0));
+    let played = patch.add(Oscillator::ratio(1.0));
     let joining = patch.connect(played.port(0), first.port(0)).unwrap();
     patch.set_delayed(joining.id, true).unwrap();
     assert!(patch.per_voice().contains(&first));
@@ -275,7 +338,7 @@ fn followers_that_feed_only_one_another_are_global() {
 #[test]
 fn a_module_told_to_be_global_is_global_whatever_feeds_it() {
     let mut patch = Document::new();
-    let played = patch.add(Sine::ratio(1.0));
+    let played = patch.add(Oscillator::ratio(1.0));
     let gain = patch.add(GAIN);
     let after = patch.add(GAIN);
     patch.connect(played.port(0), gain.port(0)).unwrap();

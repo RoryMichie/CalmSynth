@@ -3,10 +3,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use calmsynth_engine::modules::Sine;
+use calmsynth_engine::modules::Oscillator;
 use calmsynth_engine::{
-    Document, Engine, EngineConfig, Input, Inputs, Module, ModuleSpec, Output, Outputs, Planner,
-    Voices, Voicing,
+    Combines, Document, Engine, EngineConfig, Input, Inputs, Module, ModuleSpec, Output, Outputs,
+    Planner, Voices, Voicing,
 };
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -72,7 +72,7 @@ impl ModuleSpec for Probe {
 impl Module for ProbeModule {
     fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
         for &voice in voices.sounding() {
-            for channel in outputs.audio(0, voice) {
+            for channel in outputs.stereo(0, voice) {
                 channel.fill(0.0);
             }
         }
@@ -87,12 +87,16 @@ impl Drop for ProbeModule {
 
 fn feedback_patch() -> Document {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::hertz(220.0));
+    let oscillator = patch.add(Oscillator::hertz(220.0));
     let output = patch.output();
-    let feedback = patch
-        .connect(oscillator.port(0), oscillator.port(Sine::PHASE))
+    patch
+        .modulate(
+            oscillator.port(0),
+            oscillator.port(Oscillator::PHASE),
+            -0.2,
+            0.2,
+        )
         .unwrap();
-    patch.set_amount(feedback.id, 0.2).unwrap();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     patch
 }
@@ -109,10 +113,10 @@ fn an_edit_elsewhere_in_the_patch_is_not_heard() {
     engine.process(&[], &mut left[..777], &mut right[..777]);
 
     // Two new modules, connected to each other and to nothing that is heard.
-    let modulator = patch.add(Sine::hertz(5.0));
-    let modulated = patch.add(Sine::hertz(50.0));
+    let modulator = patch.add(Oscillator::hertz(5.0));
+    let modulated = patch.add(Oscillator::hertz(50.0));
     patch
-        .connect(modulator.port(0), modulated.port(Sine::PHASE))
+        .connect(modulator.port(0), modulated.port(Oscillator::PHASE))
         .unwrap();
     engine.install(planner.plan(&patch));
     engine.process(&[], &mut left[777..1400], &mut right[777..1400]);
@@ -126,7 +130,7 @@ fn an_edit_elsewhere_in_the_patch_is_not_heard() {
 }
 
 #[test]
-fn a_change_of_amount_is_heard_and_builds_nothing() {
+fn an_edit_to_a_connection_is_heard_and_builds_nothing() {
     let probe = Probe::default();
     let mut patch = feedback_patch();
     let listener = patch.add(probe.clone());
@@ -144,19 +148,17 @@ fn a_change_of_amount_is_heard_and_builds_nothing() {
     engine.install(planner.plan(&patch));
     engine.process(&[], &mut left[..1000], &mut right[..1000]);
 
-    patch.set_amount(to_output, 0.25).unwrap();
-    patch.set_amount(heard.id, 0.5).unwrap();
+    patch.set_delayed(to_output, true).unwrap();
+    patch.set_combines(heard.id, Combines::Multiplies).unwrap();
     engine.install(planner.plan(&patch));
     engine.process(&[], &mut left[1000..], &mut right[1000..]);
     assert_eq!(probe.built(), 1);
 
     let unedited = render(&feedback_patch(), CONFIG, &[2000], &[]).left;
-    let quieter: Vec<f32> = unedited[1000..]
-        .iter()
-        .map(|sample| 0.25 * sample)
-        .collect();
+    // The delay is new, and gives nothing until its one sample has passed through it.
+    let later: Vec<f32> = [0.0].iter().chain(&unedited[1000..1999]).copied().collect();
     assert_same_bits(&left[..1000], &unedited[..1000]);
-    assert_same_bits(&left[1000..], &quieter);
+    assert_same_bits(&left[1000..], &later);
 }
 
 #[test]

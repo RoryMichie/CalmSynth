@@ -1,7 +1,7 @@
 //! Voices: which modules have one for every note, what passes between those and the rest, when a
 //! voice begins and ends, and when an envelope begins again.
 
-use calmsynth_engine::modules::{Envelope, Gain, Retrigger, Sine, SummedVoices};
+use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -42,7 +42,7 @@ fn is_silent(samples: &[f32]) -> bool {
 /// An oscillator for every voice, straight to the output.
 fn bare_patch() -> Document {
     let mut patch = Document::new();
-    let oscillator = patch.add(Sine::ratio(1.0));
+    let oscillator = patch.add(Oscillator::ratio(1.0));
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     patch
@@ -54,17 +54,18 @@ fn bare_patch() -> Document {
 /// oscillator down is told to be.
 fn voice_patch(quieter: Voicing) -> Document {
     let mut patch = Document::new();
-    let wobble = patch.add(Sine::hertz(6.0));
-    let oscillator = patch.add(Sine::ratio(1.0));
-    let octave = patch.add(Sine::ratio(2.0));
+    let wobble = patch.add(Oscillator::hertz(6.0));
+    let oscillator = patch.add(Oscillator::ratio(1.0));
+    let octave = patch.add(Oscillator::ratio(2.0));
     let turned_down = patch.add(Gain { gain: 0.25 });
     let envelope = patch.add(envelope(Retrigger::EveryNote));
     let end = patch.add(SummedVoices { gain: 1.0 });
     let output = patch.output();
     patch.set_voicing(turned_down, quieter).unwrap();
     for bent in [oscillator, octave] {
-        let bend = patch.connect(wobble.port(0), bent.port(Sine::PHASE));
-        patch.set_amount(bend.unwrap().id, 0.05).unwrap();
+        patch
+            .modulate(wobble.port(0), bent.port(Oscillator::PHASE), -0.05, 0.05)
+            .unwrap();
     }
     patch.connect(octave.port(0), turned_down.port(0)).unwrap();
     patch.connect(oscillator.port(0), end.port(0)).unwrap();
@@ -212,9 +213,9 @@ fn a_global_envelope_stays_open_while_any_key_is_held() {
 fn an_oscillator_starts_its_wave_with_the_note_unless_it_runs_free() {
     let sounded = |free: bool| {
         let mut patch = Document::new();
-        let oscillator = patch.add(Sine {
+        let oscillator = patch.add(Oscillator {
             free,
-            ..Sine::ratio(1.0)
+            ..Oscillator::ratio(1.0)
         });
         let output = patch.output();
         patch.connect(oscillator.port(0), output.port(0)).unwrap();
