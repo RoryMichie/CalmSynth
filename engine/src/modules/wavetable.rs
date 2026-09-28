@@ -5,6 +5,7 @@ use std::sync::Arc;
 use calmsynth_dsp::fft::{Complex, RealInverse};
 use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase, step_of};
 use calmsynth_dsp::pitch;
+use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
 use calmsynth_dsp::warp::{PhaseWarp, Warp};
 use calmsynth_dsp::wavetable::{BINS, FRAME, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
 
@@ -67,6 +68,11 @@ use crate::module::{
 /// phase offset are inputs. Sync and formant play the wave faster than the phase goes, so the
 /// wave is built with fewer harmonics for them. Vital's FM and RM warps are not here, as the
 /// patch has them already: a modulation into the phase is FM, and a multiplying connection RM.
+///
+/// Its spectrum may be warped too, by one of Vital's spectral morphs, which [`SpectralWarp`]
+/// describes: a setting, with its amount an input. A spectral warp is done when a wave is built,
+/// with the amount at that sample, and the fade to the next wave smooths its changes; a change of
+/// amount, or for vocode of pitch, is a reason to build a wave again.
 #[derive(Clone, Debug)]
 pub struct WavetableOscillator {
     pub table: Arc<Wavetable>,
@@ -98,6 +104,10 @@ pub struct WavetableOscillator {
     pub warp: PhaseWarp,
     /// Where the warp's amount rests, from 0 to 1.
     pub warp_amount: f32,
+    /// Which spectral warp.
+    pub spectral: SpectralWarp,
+    /// Where the spectral warp's amount rests, from 0 to 1.
+    pub spectral_amount: f32,
 }
 
 /// The most copies a wavetable oscillator plays at once.
@@ -120,6 +130,8 @@ impl WavetableOscillator {
     pub const WARP: usize = 6;
     /// Where the warp sits in the cycle, in cycles.
     pub const WARP_PHASE: usize = 7;
+    /// How far the spectrum is warped.
+    pub const SPECTRAL: usize = 8;
 
     /// How long a wave is played before the next is built, and how long the fade to it takes.
     const REBUILT_EVERY_SECONDS: f64 = 0.007;
@@ -163,6 +175,18 @@ impl WavetableOscillator {
             random_phase: 0.0,
             warp: PhaseWarp::None,
             warp_amount: 0.0,
+            spectral: SpectralWarp::None,
+            spectral_amount: 0.0,
+        }
+    }
+
+    /// The same oscillator with a spectral warp, at the amount where it leaves the spectrum as
+    /// it is.
+    pub fn spectrally(self, spectral: SpectralWarp) -> Self {
+        Self {
+            spectral,
+            spectral_amount: spectral.neutral(),
+            ..self
         }
     }
 
@@ -189,8 +213,9 @@ impl WavetableOscillator {
     }
 }
 
-/// What a wave was built from: where in the table, to the bit, and how many harmonics.
-type Built = (u32, usize);
+/// What a wave was built from: where in the table, to the bit, how many harmonics, the spectral
+/// warp's amount, to the bit, and, for vocode, the pitch.
+type Built = (u32, usize, u32, u64);
 
 struct WaveVoice {
     /// The phase of each lane: pair by pair, left then right.
@@ -232,6 +257,9 @@ struct Wavetables {
     outward: [f64; MOST_COPIES / 2],
     random_phase: f32,
     warping: PhaseWarp,
+    spectral: SpectralWarp,
+    /// What a spectral warp works in.
+    warping_room: SpectralScratch,
     voices: Vec<WaveVoice>,
     inverse: RealInverse,
     spectrum: Box<[Complex]>,
@@ -257,6 +285,7 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("spread", self.spread, Combines::Adds),
             Input::parameter("warp", self.warp_amount, Combines::Adds),
             Input::parameter("warp phase", 0.0, Combines::Adds),
+            Input::parameter("spectral warp", self.spectral_amount, Combines::Adds),
         ]
     }
 
@@ -280,6 +309,7 @@ impl ModuleSpec for WavetableOscillator {
         size_of::<Wavetables>()
             + voices * (size_of::<WaveVoice>() + 2 * Wave::MEMORY)
             + BINS * size_of::<Complex>()
+            + SpectralScratch::MEMORY
             + FRAME * size_of::<f32>()
             + RealInverse::memory(FRAME_BITS)
     }
@@ -328,6 +358,8 @@ impl ModuleSpec for WavetableOscillator {
             outward,
             random_phase: self.random_phase,
             warping: self.warp,
+            spectral: self.spectral,
+            warping_room: SpectralScratch::new(),
             voices: voices_made,
             inverse: RealInverse::new(FRAME_BITS),
             spectrum: vec![Complex::ZERO; BINS].into_boxed_slice(),
@@ -373,16 +405,27 @@ impl Wavetables {
     }
 
     /// Builds the voice's wave again if what it would be built from has changed: `position` in
-    /// the table, and `fastest`, the greatest step of any lane in cycles a sample. The first
-    /// wave a voice has since its note is played at once; any after, faded to.
-    fn look_again(&mut self, voice: usize, position: f32, fastest: f64) {
+    /// the table, `fastest`, the greatest step of any lane in cycles a sample, the spectral warp's
+    /// `amount`, and, for vocode, `hertz`, the voice's pitch. The first wave a voice has since its
+    /// note is played at once; any after, faded to.
+    fn look_again(&mut self, voice: usize, position: f32, fastest: f64, amount: f32, hertz: f64) {
         let harmonics = if fastest > 0.0 {
             (0.5 / fastest).min(MOST_HARMONICS as f64) as usize
         } else {
             MOST_HARMONICS
         };
         let position = position.clamp(0.0, 1.0);
-        let built = (position.to_bits(), harmonics);
+        let hertz = if self.spectral == SpectralWarp::Vocode {
+            hertz
+        } else {
+            0.0
+        };
+        let built = (
+            position.to_bits(),
+            harmonics,
+            amount.to_bits(),
+            hertz.to_bits(),
+        );
         let playing = &mut self.voices[voice];
         if playing.built == Some(built) {
             return;
@@ -394,8 +437,16 @@ impl Wavetables {
         };
         playing.built = Some(built);
         playing.current = 1 - playing.current;
-        self.table
-            .spectrum_at(position, harmonics, &mut self.spectrum);
+        warped_spectrum(
+            &self.table,
+            position,
+            harmonics,
+            self.spectral,
+            amount,
+            hertz,
+            &mut self.spectrum,
+            &mut self.warping_room,
+        );
         playing.waves[playing.current].build(&self.spectrum, &self.inverse, &mut self.scratch);
     }
 
@@ -480,6 +531,7 @@ impl Module for Wavetables {
             let spread = inputs.mono(WavetableOscillator::SPREAD, voice);
             let warp = inputs.mono(WavetableOscillator::WARP, voice);
             let warp_phase = inputs.mono(WavetableOscillator::WARP_PHASE, voice);
+            let spectral = inputs.mono(WavetableOscillator::SPECTRAL, voice);
             let [left, right] = outputs.stereo(0, voice);
             // One copy whose two channels hear alike and are in step is made once and copied.
             let alike = self.copies == 1
@@ -493,11 +545,10 @@ impl Module for Wavetables {
                 if self.voices[voice].until == 0 {
                     let first = self.voices[voice].built.is_none();
                     let playing = &self.voices[voice];
-                    let fastest = (f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs()))
-                        * self.period
-                        * playing.sharpest
-                        * playing.warp.speed();
-                    self.look_again(voice, frame[n], fastest);
+                    let pitch_hertz = f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs());
+                    let fastest =
+                        pitch_hertz * self.period * playing.sharpest * playing.warp.speed();
+                    self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz);
                     // After a note's first wave, each voice looks again at a different point of
                     // the 7 ms, by its number, so that a chord struck at once does not build
                     // all its waves in the same block for as long as it is held.

@@ -1,5 +1,6 @@
 //! FOR TESTS ONLY. Random patches, as random runs of edits, and random playing.
 
+use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{
     Envelope, Gain, Oscillator, Pan, Retrigger, Shape, SummedVoices, WavetableOscillator,
@@ -125,6 +126,8 @@ impl Edit {
                     random_phase: unison.random_phase,
                     warp: unison.warp,
                     warp_amount: unison.warp_amount,
+                    spectral: unison.spectral,
+                    spectral_amount: unison.spectral_amount,
                     ..WavetableOscillator::ratio(crate::test_table(), ratio).copies(unison.copies)
                 });
             }
@@ -228,6 +231,8 @@ fn envelope() -> impl Strategy<Value = Envelope> {
 /// A wavetable oscillator's unison and warp, as its rests have them.
 #[derive(Clone, Copy, Debug)]
 pub struct Unison {
+    pub spectral: SpectralWarp,
+    pub spectral_amount: f32,
     pub warp: PhaseWarp,
     pub warp_amount: f32,
     pub copies: usize,
@@ -245,13 +250,15 @@ fn unison() -> impl Strategy<Value = Unison> {
         -0.2f32..1.2,
         -0.2f32..1.2,
         prop_oneof![Just(0.0f32), 0.0f32..1.0],
-        warp(),
-        -0.2f32..1.2,
+        (warp(), -0.2f32..1.2),
+        (spectral(), -0.2f32..1.2),
     )
         .prop_map(
-            |(copies, detune, blend, spread, random_phase, warp, warp_amount)| Unison {
-                warp,
-                warp_amount,
+            |(copies, detune, blend, spread, random_phase, warp, spectral)| Unison {
+                warp: warp.0,
+                warp_amount: warp.1,
+                spectral: spectral.0,
+                spectral_amount: spectral.1,
                 copies,
                 detune,
                 blend,
@@ -259,6 +266,22 @@ fn unison() -> impl Strategy<Value = Unison> {
                 random_phase,
             },
         )
+}
+
+fn spectral() -> impl Strategy<Value = SpectralWarp> {
+    prop_oneof![
+        4 => Just(SpectralWarp::None),
+        1 => Just(SpectralWarp::Vocode),
+        1 => Just(SpectralWarp::FormantScale),
+        1 => Just(SpectralWarp::HarmonicStretch),
+        1 => Just(SpectralWarp::InharmonicStretch),
+        1 => Just(SpectralWarp::Smear),
+        1 => Just(SpectralWarp::RandomAmplitudes),
+        1 => Just(SpectralWarp::LowPass),
+        1 => Just(SpectralWarp::HighPass),
+        1 => Just(SpectralWarp::PhaseDisperse),
+        1 => Just(SpectralWarp::Skew),
+    ]
 }
 
 fn warp() -> impl Strategy<Value = PhaseWarp> {

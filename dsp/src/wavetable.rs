@@ -78,6 +78,16 @@ impl Wavetable {
         &self.spectra[frame * BINS..(frame + 1) * BINS]
     }
 
+    /// One bin of the spectrum at `position`, as [`Wavetable::spectrum_at`] has it.
+    pub fn bin_at(&self, position: f32, bin: usize) -> Complex {
+        let last = (self.frames - 1) as f32;
+        let along = position.clamp(0.0, 1.0) * last;
+        let below = (along as usize).min(self.frames - 1);
+        let above = (below + 1).min(self.frames - 1);
+        let share = along - below as f32;
+        self.frame(below)[bin].lerp(self.frame(above)[bin], share)
+    }
+
     /// The spectrum at `position`, from 0 at the first frame to 1 at the last, put in `into`:
     /// between two frames, each bin is that share of the way from one to the other in a straight
     /// line. Harmonics above `harmonics` are left out.

@@ -3,6 +3,7 @@
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
+use calmsynth_dsp::spectral::{SpectralWarp, TABLE_FUNDAMENTAL};
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::modules::{Oscillator, Shape, WavetableOscillator};
@@ -409,4 +410,67 @@ fn pulse_width_is_silent_between_its_pulses() {
         .map(|sample| sample.abs())
         .fold(0.0f32, f32::max);
     assert!(pulse > 0.9, "the pulse reaches {pulse}");
+}
+
+#[test]
+fn vocode_keeps_a_formant_where_it_is_in_hertz() {
+    // A table whose only harmonic is its ninth, 388 Hz at the table's own fundamental. Played
+    // at three times that fundamental, vocode reads harmonic 3 from the table's 9: the formant
+    // stays at 388 Hz, where plain playing would put it at 1163.
+    let ninth = Arc::new(Wavetable::from_harmonics(
+        1,
+        |_, h| if h == 9 { 1.0 } else { 0.0 },
+    ));
+    let played = 3.0 * TABLE_FUNDAMENTAL;
+    let (vocoded, _) = alone(
+        WavetableOscillator::hertz(ninth, played).spectrally(SpectralWarp::Vocode),
+        48_000,
+    );
+    let formant = level_at(&vocoded[4800..], 9.0 * TABLE_FUNDAMENTAL);
+    assert!(formant > 0.5, "the formant is at {formant}");
+    let where_plain_would_be = level_at(&vocoded[4800..], 9.0 * played);
+    assert!(
+        where_plain_would_be < 1e-2,
+        "{where_plain_would_be} at the ninth of the note"
+    );
+}
+
+#[test]
+fn a_jump_in_the_spectral_warp_is_heard() {
+    // A saw at 110 Hz, low-passed to all at first and to its first two harmonics after a
+    // square LFO's half cycle; the frame never moves, so only the amount can build a new wave.
+    let mut patch = Document::new();
+    let table = patch.add(WavetableOscillator {
+        frame: 0.5,
+        spectral: SpectralWarp::LowPass,
+        spectral_amount: 0.0,
+        ..WavetableOscillator::hertz(test_table(), 110.0)
+    });
+    let step = patch.add(Oscillator::hertz(1.0).shaped(Shape::Square));
+    let output = patch.output();
+    patch.connect(table.port(0), output.port(0)).unwrap();
+    // The amount rests at nothing, and from its highest to its lowest the modulation runs from
+    // 1 to 0.1: a cut at 3.
+    patch
+        .modulate(
+            step.port(0),
+            table.port(WavetableOscillator::SPECTRAL),
+            0.1,
+            1.0,
+        )
+        .unwrap();
+    let played = render(&patch, CONFIG, &[48_000], &[]).left;
+    let (before, after) = (&played[4800..24_000], &played[28_800..48_000]);
+    assert!(
+        level_at(before, 550.0) > 0.05,
+        "the fifth harmonic before the jump"
+    );
+    assert!(
+        level_at(after, 550.0) < 1e-3,
+        "the fifth harmonic after the jump"
+    );
+    assert!(
+        level_at(after, 110.0) > 0.3,
+        "the fundamental after the jump"
+    );
 }

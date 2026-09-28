@@ -8,7 +8,41 @@ pub fn frequency_of_key(key: u8) -> f64 {
 
 /// The frequency so many semitones above `from`, which is in hertz. Below, where it is negative.
 pub fn semitones_from(from: f64, semitones: f64) -> f64 {
-    from * libm::exp2(semitones / 12.0)
+    from * exp2(semitones / 12.0)
+}
+
+/// 2 to the power of `x`, quickly and the same on every machine.
+///
+/// The whole number nearest `x` goes straight into the exponent of the result; what is left, f,
+/// within half of nothing, is e^(f ln 2) by its Taylor series to the 8th power, whose error there
+/// is below 3e-10 of the result. A whole `x` comes out exact. Beyond the exponents a double has,
+/// the result is infinity or nothing; not a number stays so.
+#[inline]
+pub fn exp2(x: f64) -> f64 {
+    if x.is_nan() {
+        return x;
+    }
+    let x = x.clamp(-1100.0, 1100.0);
+    let whole = (x + 0.5).floor();
+    let y = (x - whole) * std::f64::consts::LN_2;
+    let series = 1.0
+        + y * (1.0
+            + y * (1.0 / 2.0
+                + y * (1.0 / 6.0
+                    + y * (1.0 / 24.0
+                        + y * (1.0 / 120.0
+                            + y * (1.0 / 720.0 + y * (1.0 / 5040.0 + y * (1.0 / 40_320.0))))))));
+    let whole = whole as i64;
+    if whole > 1023 {
+        f64::INFINITY
+    } else if whole < -1022 {
+        // Below the smallest normal double: halved into range first.
+        series
+            * f64::from_bits(((whole + 1023 + 600) as u64) << 52)
+            * f64::from_bits((1023 - 600) << 52)
+    } else {
+        series * f64::from_bits(((whole + 1023) as u64) << 52)
+    }
 }
 
 /// How many semitones `to` is above `from`, both in hertz.
@@ -42,6 +76,22 @@ mod tests {
     fn an_octave_doubles() {
         assert_eq!(frequency_of_key(81), 880.0);
         assert_eq!(frequency_of_key(57), 220.0);
+    }
+
+    #[test]
+    fn exp2_is_the_library_s() {
+        for n in -20_000..20_000 {
+            let x = f64::from(n) * 0.001_37;
+            let (fast, slow) = (exp2(x), libm::exp2(x));
+            assert!(
+                (fast - slow).abs() <= 3e-10 * slow,
+                "at {x}: {fast} and {slow}"
+            );
+        }
+        assert_eq!(exp2(10.0), 1024.0);
+        assert_eq!(exp2(-3.0), 0.125);
+        assert_eq!(exp2(2000.0), f64::INFINITY);
+        assert_eq!(exp2(-2000.0), 0.0);
     }
 
     #[test]

@@ -4,6 +4,8 @@ Read from Vital's source (GPL 3, github.com/mtytel/vital, cloned at C:\CalmCompu
 
 Notation: `u` is the unsigned phase in cycles, [0,1); `s = u - 0.5` is the signed phase, [-0.5,0.5); `X[h]` is the complex spectrum of harmonic h; `a` is the raw amount parameter, 0 to 1.
 
+Correction, 29 September 2026, from reading `synth_oscillator.cpp` itself: the phase distortion functions take the phase as a signed 32-bit number, so their phase runs from -0.5 to 0.5 with 0 at the cycle's **start**, not its middle. Sync and formant first add half a cycle (`phase + kHalfPhase`), which is why their formulas below come out in `s = u - 0.5`; quantize, bend, squeeze, and pulse width work on the phase centred on the cycle's start, less the distortion phase where they use it. The distortion phase `dp` is added back after every one of them when the wave is read. CalmSynth's dsp/src/warp.rs follows the code.
+
 ## 1. Data
 
 - **Frame size and count.** Each frame is N = 2048 samples (`WaveFrame::kWaveformBits = 11`). There are at most 257 frames (`kNumOscillatorWaveFrames`, synth_constants.h). The 257 frames are rendered up front by `WavetableCreator::render` from keyframes. Keyframe interpolation happens there, not in the oscillator. In frequency mode (`WaveSourceKeyframe::linearFrequencyInterpolate`) it works per harmonic:
