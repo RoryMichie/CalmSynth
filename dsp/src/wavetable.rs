@@ -1,0 +1,230 @@
+//! Wavetables: frames of one cycle each, kept as spectra, from which a wave limited to so many
+//! harmonics is built for playing.
+
+use std::fmt;
+
+use crate::fft::{Complex, RealInverse, forward_real};
+use crate::oscillator::Phase;
+
+/// How many samples a frame has, as a power of two.
+pub const FRAME_BITS: u32 = 11;
+/// How many samples a frame has: 2048, as in Vital and Serum.
+pub const FRAME: usize = 1 << FRAME_BITS;
+/// How many bins a frame's spectrum has, from nothing to half the frame: 1025.
+pub const BINS: usize = FRAME / 2 + 1;
+/// The most harmonics a wave can have.
+pub const MOST_HARMONICS: usize = FRAME / 2;
+
+/// A wavetable: one or more frames, each one cycle of a wave, kept as the spectrum of the cycle.
+/// It is built once and never changes, and is shared by every module that plays it.
+pub struct Wavetable {
+    /// Frame by frame, bins 0 to [`MOST_HARMONICS`], as an unscaled forward transform gives them.
+    spectra: Box<[Complex]>,
+    frames: usize,
+}
+
+impl fmt::Debug for Wavetable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Wavetable of {} frames", self.frames)
+    }
+}
+
+impl Wavetable {
+    /// A wavetable of the given frames, each [`FRAME`] samples of one cycle. There must be at
+    /// least one.
+    pub fn from_frames(frames: &[Vec<f32>]) -> Self {
+        assert!(!frames.is_empty(), "a wavetable has at least one frame");
+        let mut spectra = Vec::with_capacity(frames.len() * BINS);
+        for frame in frames {
+            assert_eq!(frame.len(), FRAME, "a frame is {FRAME} samples");
+            spectra.extend(forward_real(frame));
+        }
+        Self {
+            spectra: spectra.into_boxed_slice(),
+            frames: frames.len(),
+        }
+    }
+
+    /// A wavetable made of harmonics: frame f has, for each harmonic h from 1, the amplitude
+    /// `amplitude(f, h)`, as a sine starting at its cycle's start.
+    pub fn from_harmonics(frames: usize, amplitude: impl Fn(usize, usize) -> f32) -> Self {
+        let made: Vec<Vec<f32>> = (0..frames)
+            .map(|frame| {
+                let mut spectrum = vec![Complex::ZERO; BINS];
+                for (harmonic, bin) in spectrum.iter_mut().enumerate().skip(1) {
+                    // A sine of amplitude a is the bin -i a N / 2.
+                    let a = amplitude(frame, harmonic);
+                    *bin = Complex::new(0.0, -a * FRAME as f32 / 2.0);
+                }
+                let mut samples = vec![0.0; FRAME];
+                let mut scratch = vec![Complex::ZERO; FRAME / 2];
+                RealInverse::new(FRAME_BITS).run(&spectrum, &mut samples, &mut scratch);
+                samples
+            })
+            .collect();
+        Self::from_frames(&made)
+    }
+
+    pub fn frames(&self) -> usize {
+        self.frames
+    }
+
+    /// How many bytes it takes.
+    pub fn memory(&self) -> usize {
+        size_of::<Self>() + self.spectra.len() * size_of::<Complex>()
+    }
+
+    fn frame(&self, frame: usize) -> &[Complex] {
+        &self.spectra[frame * BINS..(frame + 1) * BINS]
+    }
+
+    /// The spectrum at `position`, from 0 at the first frame to 1 at the last, put in `into`:
+    /// between two frames, each bin is that share of the way from one to the other in a straight
+    /// line. Harmonics above `harmonics` are left out.
+    pub fn spectrum_at(&self, position: f32, harmonics: usize, into: &mut [Complex]) {
+        assert_eq!(into.len(), BINS, "a spectrum has {BINS} bins");
+        let last = (self.frames - 1) as f32;
+        let along = position.clamp(0.0, 1.0) * last;
+        let below = (along as usize).min(self.frames - 1);
+        let above = (below + 1).min(self.frames - 1);
+        let share = along - below as f32;
+        let (from, to) = (self.frame(below), self.frame(above));
+        let kept = harmonics.min(MOST_HARMONICS) + 1;
+        for (bin, ((into, &from), &to)) in into.iter_mut().zip(from).zip(to).enumerate() {
+            *into = if bin < kept {
+                from.lerp(to, share)
+            } else {
+                Complex::ZERO
+            };
+        }
+    }
+}
+
+/// One cycle of a wave ready to be played, with a sample of the cycle before its start and two
+/// after its end, so that four neighbours can be read round any point with no wrapping.
+#[derive(Clone)]
+pub struct Wave {
+    samples: Box<[f32]>,
+}
+
+impl Default for Wave {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Wave {
+    /// Silence. It allocates.
+    pub fn new() -> Self {
+        Self {
+            samples: vec![0.0; FRAME + 3].into_boxed_slice(),
+        }
+    }
+
+    /// How many bytes a wave takes, beyond the struct.
+    pub const MEMORY: usize = (FRAME + 3) * size_of::<f32>();
+
+    /// Makes the wave from a spectrum by `inverse`, which must be of [`FRAME`] samples, using
+    /// `scratch` of `FRAME / 2` values.
+    pub fn build(&mut self, spectrum: &[Complex], inverse: &RealInverse, scratch: &mut [Complex]) {
+        let cycle = &mut self.samples[1..=FRAME];
+        inverse.run(spectrum, cycle, scratch);
+        self.samples[0] = self.samples[FRAME];
+        self.samples[FRAME + 1] = self.samples[1];
+        self.samples[FRAME + 2] = self.samples[2];
+    }
+
+    /// The wave at `phase`, read between the four samples round it by Catmull-Rom's cubic, as
+    /// Vital reads its waves: through the two middle samples, with the slope at each the
+    /// half-difference of its neighbours.
+    #[inline(always)]
+    pub fn read(&self, phase: Phase) -> f32 {
+        let index = (phase >> (64 - FRAME_BITS)) as usize;
+        let t = ((phase >> (64 - FRAME_BITS - 24)) & 0xFF_FFFF) as f32 * (1.0 / 16_777_216.0);
+        let taps = &self.samples[index..index + 4];
+        let (a, b, c, d) = (taps[0], taps[1], taps[2], taps[3]);
+        let t2 = t * t;
+        let t3 = t2 * t;
+        a * (-0.5 * t + t2 - 0.5 * t3)
+            + b * (1.0 - 2.5 * t2 + 1.5 * t3)
+            + c * (0.5 * t + 2.0 * t2 - 1.5 * t3)
+            + d * (-0.5 * t2 + 0.5 * t3)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f64::consts::TAU;
+
+    use super::*;
+    use crate::oscillator::phase_of_cycles;
+
+    fn wave(table: &Wavetable, position: f32, harmonics: usize) -> Wave {
+        let mut spectrum = vec![Complex::ZERO; BINS];
+        table.spectrum_at(position, harmonics, &mut spectrum);
+        let mut wave = Wave::new();
+        let mut scratch = vec![Complex::ZERO; FRAME / 2];
+        wave.build(&spectrum, &RealInverse::new(FRAME_BITS), &mut scratch);
+        wave
+    }
+
+    #[test]
+    fn a_table_of_one_sine_plays_a_sine() {
+        let table = Wavetable::from_harmonics(1, |_, h| if h == 1 { 1.0 } else { 0.0 });
+        let played = wave(&table, 0.0, MOST_HARMONICS);
+        for n in 0..1000 {
+            let x = n as f64 / 1000.0 + 0.000_123;
+            let expected = libm::sin(TAU * x) as f32;
+            let read = played.read(phase_of_cycles(x));
+            assert!(
+                (read - expected).abs() < 1e-5,
+                "at {x}: {read} and {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn harmonics_above_the_limit_are_left_out() {
+        // A saw's first 1024 harmonics, limited to 3: the sum of the first three alone.
+        let table = Wavetable::from_harmonics(1, |_, h| 1.0 / h as f32);
+        let played = wave(&table, 0.0, 3);
+        for n in 0..500 {
+            let x = n as f64 / 500.0;
+            let expected: f64 = (1..=3)
+                .map(|h| libm::sin(TAU * h as f64 * x) / h as f64)
+                .sum();
+            let read = f64::from(played.read(phase_of_cycles(x)));
+            assert!(
+                (read - expected).abs() < 1e-5,
+                "at {x}: {read} and {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn between_two_frames_is_the_mix_of_them() {
+        // Frame 0 a sine, frame 1 its second harmonic; a quarter of the way is three quarters of
+        // one and a quarter of the other.
+        let table = Wavetable::from_harmonics(2, |frame, h| if h == frame + 1 { 1.0 } else { 0.0 });
+        let played = wave(&table, 0.25, MOST_HARMONICS);
+        for n in 0..500 {
+            let x = n as f64 / 500.0;
+            let expected = 0.75 * libm::sin(TAU * x) + 0.25 * libm::sin(2.0 * TAU * x);
+            let read = f64::from(played.read(phase_of_cycles(x)));
+            assert!(
+                (read - expected).abs() < 1e-5,
+                "at {x}: {read} and {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_read_wraps_round_the_cycle() {
+        let table = Wavetable::from_harmonics(1, |_, h| 1.0 / h as f32);
+        let played = wave(&table, 0.0, 40);
+        // Just before the end of the cycle and just after its start are near neighbours.
+        let before = played.read(u64::MAX - (1 << 40));
+        let after = played.read(1 << 40);
+        assert!((before - after).abs() < 1e-3, "{before} and {after}");
+    }
+}
