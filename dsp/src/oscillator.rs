@@ -1,7 +1,5 @@
 //! An oscillator: a phase, and a shape read from it.
 
-use std::f64::consts::TAU;
-
 /// What an oscillator's wave looks like. Each swings from -1 to 1 and begins its cycle at 0 or
 /// at a jump: the sine and the triangle rise from 0, the saw rises from -1, and the square is
 /// high for the first half of its cycle.
@@ -150,13 +148,24 @@ impl Oscillator {
 
 /// A phase brought back within its cycle. Most of the time it is there already and is left as
 /// it is, which is what taking its floor away would give.
+///
+/// Each sample's phase waits on the one before, so this is the one chain in the oscillator that
+/// cannot be overlapped. The wrapping is kept out of line so that the check is a branch, which
+/// the processor predicts and runs ahead of, rather than a select, which it must wait for; the
+/// chain is then one addition a sample.
 #[inline(always)]
 fn wrap(phase: f64) -> f64 {
     if (0.0..1.0).contains(&phase) {
         phase
     } else {
-        phase - phase.floor()
+        rewrap(phase)
     }
+}
+
+#[cold]
+#[inline(never)]
+fn rewrap(phase: f64) -> f64 {
+    phase - phase.floor()
 }
 
 /// The whole number nearest `x`, a half going up.
@@ -247,6 +256,8 @@ fn blamp(t: f64, corner: f64, dt: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::f64::consts::TAU;
+
     use super::*;
 
     fn run(shape: Shape, increment: f64, samples: usize) -> Vec<f32> {
