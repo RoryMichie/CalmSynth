@@ -120,12 +120,8 @@ impl Voice for OscillatorVoice {
         let channels = if alike { 1 } else { 2 };
         let made = [left, right];
         for (channel, made) in made.into_iter().enumerate().take(channels) {
-            let oscillator = &mut self.channels[channel];
-            let heard = pitch[channel].iter().zip(phase[channel]);
-            for (sample, (&hertz, &phase)) in made.iter_mut().zip(heard) {
-                *sample =
-                    oscillator.next(self.shape, f64::from(hertz) * self.period, f64::from(phase));
-            }
+            let (hertz, offsets) = (pitch[channel], phase[channel]);
+            self.channels[channel].fill(self.shape, made, hertz, self.period, offsets);
         }
         if alike {
             let [left, right] = outputs.stereo(0);

@@ -51,43 +51,169 @@ impl Oscillator {
     /// The next sample. `increment` is frequency over sample rate, in cycles per sample, and
     /// may be negative; `offset` is added to the phase for this sample only, in cycles.
     pub fn next(&mut self, shape: Shape, increment: f64, offset: f64) -> f32 {
+        self.advance(shape, increment, offset)
+    }
+
+    /// Fills `made` with the next samples, the same to the bit as so many calls of
+    /// [`Oscillator::next`]: sample n at a frequency of `hertz[n]`, where a sample lasts
+    /// `period` seconds, and with `offsets[n]` added to the phase.
+    ///
+    /// It goes a run of up to 32 samples at a time, in three passes. The phase is carried from
+    /// sample to sample, and nothing else is; so the first pass finds where each sample is read,
+    /// the second how far the phase moved to get there, and the third reads the shape at each,
+    /// which no sample waits on another for, and which the processor can therefore overlap.
+    pub fn fill(
+        &mut self,
+        shape: Shape,
+        made: &mut [f32],
+        hertz: &[f32],
+        period: f64,
+        offsets: &[f32],
+    ) {
+        const RUN: usize = 32;
+        let runs = made
+            .chunks_mut(RUN)
+            .zip(hertz.chunks(RUN).zip(offsets.chunks(RUN)));
+        for (made, (hertz, offsets)) in runs {
+            let length = made.len();
+            let mut at = [0.0f64; RUN];
+            for ((at, &hertz), &offset) in at.iter_mut().zip(hertz).zip(offsets) {
+                *at = self.phase + f64::from(offset);
+                self.phase = wrap(self.phase + f64::from(hertz) * period);
+            }
+            if shape == Shape::Sine {
+                // A sine has no jump to correct, and needs nothing of the second pass.
+                self.last = Some(at[length - 1]);
+                for (sample, &at) in made.iter_mut().zip(&at[..length]) {
+                    *sample = sin_of_cycles(at);
+                }
+                continue;
+            }
+            let mut dt = [0.0f64; RUN];
+            let mut last = self.last.unwrap_or(at[0] - f64::from(hertz[0]) * period);
+            let first = self.last.is_none();
+            for (index, (dt, &at)) in dt.iter_mut().zip(&at[..length]).enumerate() {
+                let step = if index == 0 && first {
+                    f64::from(hertz[0]) * period
+                } else {
+                    let step = at - last;
+                    step - nearest(step)
+                };
+                *dt = step.abs().min(0.5);
+                last = at;
+            }
+            self.last = Some(last);
+            let read = at[..length].iter().zip(&dt[..length]);
+            match shape {
+                Shape::Sine => unreachable!("a sine is made above"),
+                Shape::Triangle => {
+                    for (sample, (&at, &dt)) in made.iter_mut().zip(read) {
+                        *sample = triangle(at, dt) as f32;
+                    }
+                }
+                Shape::Saw => {
+                    for (sample, (&at, &dt)) in made.iter_mut().zip(read) {
+                        *sample = saw(at, dt) as f32;
+                    }
+                }
+                Shape::Square => {
+                    for (sample, (&at, &dt)) in made.iter_mut().zip(read) {
+                        *sample = square(at, dt) as f32;
+                    }
+                }
+            }
+        }
+    }
+
+    fn advance(&mut self, shape: Shape, increment: f64, offset: f64) -> f32 {
         let at = self.phase + offset;
         let step = match self.last {
             // The phase is kept within a cycle, so the two may be whole cycles apart.
             Some(last) => {
                 let step = at - last;
-                step - step.round()
+                step - nearest(step)
             }
             None => increment,
         };
         self.last = Some(at);
-        let t = at - at.floor();
         let dt = step.abs().min(0.5);
         let sample = match shape {
-            Shape::Sine => libm::sin(TAU * at),
-            Shape::Saw => 2.0 * t - 1.0 - blep(t, dt),
-            Shape::Square => {
-                let plain = if t < 0.5 { 1.0 } else { -1.0 };
-                let half = t + 0.5;
-                plain + blep(t, dt) - blep(half - half.floor(), dt)
-            }
-            Shape::Triangle => {
-                let plain = if t < 0.25 {
-                    4.0 * t
-                } else if t < 0.75 {
-                    2.0 - 4.0 * t
-                } else {
-                    4.0 * t - 4.0
-                };
-                // The slope, per sample, falls by 8 dt at the peak and rises by as much at the
-                // trough, whichever way the phase is going.
-                plain - 8.0 * dt * blamp(t, 0.25, dt) + 8.0 * dt * blamp(t, 0.75, dt)
-            }
+            Shape::Sine => f64::from(sin_of_cycles(at)),
+            Shape::Saw => saw(at, dt),
+            Shape::Square => square(at, dt),
+            Shape::Triangle => triangle(at, dt),
         };
-        self.phase += increment;
-        self.phase -= self.phase.floor();
+        self.phase = wrap(self.phase + increment);
         sample as f32
     }
+}
+
+/// A phase brought back within its cycle. Most of the time it is there already and is left as
+/// it is, which is what taking its floor away would give.
+#[inline(always)]
+fn wrap(phase: f64) -> f64 {
+    if (0.0..1.0).contains(&phase) {
+        phase
+    } else {
+        phase - phase.floor()
+    }
+}
+
+/// The whole number nearest `x`, a half going up.
+#[inline(always)]
+fn nearest(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+#[inline(always)]
+fn saw(at: f64, dt: f64) -> f64 {
+    let t = at - at.floor();
+    2.0 * t - 1.0 - blep(t, dt)
+}
+
+#[inline(always)]
+fn square(at: f64, dt: f64) -> f64 {
+    let t = at - at.floor();
+    let plain = if t < 0.5 { 1.0 } else { -1.0 };
+    let half = t + 0.5;
+    plain + blep(t, dt) - blep(half - half.floor(), dt)
+}
+
+#[inline(always)]
+fn triangle(at: f64, dt: f64) -> f64 {
+    let t = at - at.floor();
+    let plain = if t < 0.25 {
+        4.0 * t
+    } else if t < 0.75 {
+        2.0 - 4.0 * t
+    } else {
+        4.0 * t - 4.0
+    };
+    // The slope, per sample, falls by 8 dt at the peak and rises by as much at the trough,
+    // whichever way the phase is going.
+    plain - 8.0 * dt * blamp(t, 0.25, dt) + 8.0 * dt * blamp(t, 0.75, dt)
+}
+
+/// The sine of so many cycles: sin(2 pi x).
+///
+/// Where in its cycle `x` is, is found in double precision, which the phase needs; the cycle is
+/// folded to the quarter either side of 0, and there the sine is its Taylor series to the 11th
+/// power, in single precision, whose error is below 6e-8, about what an f32 can show. It is plain
+/// arithmetic in a fixed order, so the same on every machine, and cheaper than a general sine,
+/// which must first find where in its cycle an argument of any size is. It has no branch, so
+/// that a run of them can be computed side by side, four at once in single precision.
+#[inline(always)]
+pub fn sin_of_cycles(x: f64) -> f32 {
+    let u = (x - nearest(x)) as f32;
+    let a = u.abs();
+    let z = std::f32::consts::TAU * a.min(0.5 - a);
+    let z2 = z * z;
+    let sine = z
+        * (1.0
+            + z2 * (-1.0 / 6.0
+                + z2 * (1.0 / 120.0
+                    + z2 * (-1.0 / 5040.0 + z2 * (1.0 / 362_880.0 + z2 * (-1.0 / 39_916_800.0))))));
+    sine.copysign(u)
 }
 
 /// What to take from a wave that jumps down by 2 where its phase passes 0, at phase `t`, when the
@@ -110,7 +236,7 @@ fn blep(t: f64, dt: f64) -> f64 {
 /// is.
 fn blamp(t: f64, corner: f64, dt: f64) -> f64 {
     let apart = t - corner;
-    let apart = (apart - apart.round()).abs();
+    let apart = (apart - nearest(apart)).abs();
     if apart < dt {
         let x = 1.0 - apart / dt;
         x * x * x / 6.0
@@ -128,6 +254,31 @@ mod tests {
         (0..samples)
             .map(|_| oscillator.next(shape, increment, 0.0))
             .collect()
+    }
+
+    #[test]
+    fn the_sine_of_cycles_is_the_sine() {
+        for n in -40_000..40_000 {
+            let x = f64::from(n) * 0.000_123_7;
+            let error = (f64::from(sin_of_cycles(x)) - libm::sin(TAU * x)).abs();
+            assert!(error < 2e-7, "{error} at {x}");
+        }
+    }
+
+    #[test]
+    fn a_run_is_so_many_samples() {
+        let hertz = [440.0, 450.0, 460.0, 470.0];
+        let offsets = [0.0, 0.1, -0.2, 0.3];
+        for shape in [Shape::Sine, Shape::Triangle, Shape::Saw, Shape::Square] {
+            let mut one = Oscillator::new();
+            let mut run = Oscillator::new();
+            let mut made = [0.0; 4];
+            run.fill(shape, &mut made, &hertz, 1.0 / 48_000.0, &offsets);
+            for (sample, (&hertz, &offset)) in made.iter().zip(hertz.iter().zip(&offsets)) {
+                let alone = one.next(shape, f64::from(hertz) / 48_000.0, f64::from(offset));
+                assert_eq!(sample.to_bits(), alone.to_bits(), "{shape:?}");
+            }
+        }
     }
 
     #[test]
