@@ -351,8 +351,10 @@ public sealed class PatchTreeTests
         ui.Type("12");
         ui.Press("enter");
         Assert.Equal(new SetRest(1, 0, 12), link.Sent[^1]);
+        // The plugin has not answered, so the reading is held until a key: that key reads the
+        // arrival back in the tree, where it now is.
         ui.Press("end");
-        ui.Expect("shape sine");
+        ui.Expect("Bass tree view shape sine");
         ui.Press("enter");
         ui.Press("down");
         ui.Press("enter");
@@ -460,12 +462,13 @@ public sealed class PatchTreeTests
         ui.Type("Wobble");
         ui.Press("enter");
         Assert.Equal(new RenameInstance("Wobble"), link.Sent[^1]);
-        // Back on the tree, which the plugin has not yet renamed.
-        ui.Expect("Bass tree view osc 1 collapsed 5 items");
+        // Nothing until the plugin has renamed it: not the old name first.
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch("Wobble"))));
         ui.Wait(50);
-        // The new name speaks itself as it arrives.
-        ui.Expect("Wobble");
+        // Back on the tree once, by its new name.
+        ui.Expect("Wobble tree view osc 1 collapsed 5 items");
         ui.Input(Srui.InputKind.SpeakFocus);
         ui.Expect("Wobble tree view osc 1 collapsed 5 items");
     }
@@ -632,6 +635,28 @@ public sealed class PatchTreeTests
         ui.Press("up");
         ui.Press("enter");
         Assert.Equal([new SetRest(7, 2, 4), new SetCombines(16, Combines.Adds)], link.Sent.Skip(1));
+    }
+
+    [Fact]
+    public void AValueChangedInItsBoxIsReadOnceAsItBecame()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("12");
+        ui.Press("enter");
+        Assert.Equal(new SetRest(1, 0, 12), link.Sent[^1]);
+        // Not the old value on the way back.
+        ui.ExpectNoSpeech();
+        var patch = ThePatch();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            patch with { Modules = [Osc(1, "osc 1", pitch: 12), .. patch.Modules.Skip(1)] })));
+        ui.Wait(50);
+        ui.Expect("Bass tree view pitch 12 semitones collapsed 1 items");
     }
 
     [Fact]

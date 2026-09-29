@@ -30,6 +30,10 @@ internal sealed class PatchView(
     /// going: otherwise the tree reads the module they were on, and then
     /// the one they are taken to.</summary>
     private bool _held;
+    /// <summary>The last request the reading is held for, and whether its
+    /// reply has come: the patch after that reply releases it.</summary>
+    private ulong? _heldFor;
+    private bool _answered;
     /// <summary>The ends of a connection just asked for, and the links
     /// there were before it: when a modulation appears between them, its
     /// dialog opens.</summary>
@@ -98,7 +102,8 @@ internal sealed class PatchView(
             _tree?.SelectNode(node);
         _landing = null;
         _fresh = false;
-        Release();
+        if (_answered)
+            Release();
         if (_asking is var (from, to, existed))
         {
             _asking = null;
@@ -110,6 +115,8 @@ internal sealed class PatchView(
 
     public void Replied(Reply reply)
     {
+        if (reply.Id == _heldFor)
+            _answered = true;
         if (reply.Error is { } error)
         {
             _landing = null;
@@ -324,14 +331,19 @@ internal sealed class PatchView(
 
     // ── Gestures ──
 
-    /// <summary>A request whose answer takes the player somewhere, sent
-    /// as its dialog closes, with the reading held until it does.</summary>
+    /// <summary>A request sent as its dialog closes, whose answer changes
+    /// what the player comes back to: an insert takes them to the new
+    /// module, a value box leaves them on the new value. The reading is
+    /// held until the patch after the last such request's reply, so the
+    /// tree is read once, as it has become, and not first as it was.</summary>
     private bool SendAndGo(Command command)
     {
         if (!Send(command))
             return false;
         app.HoldReading();
         _held = true;
+        _heldFor = _requests;
+        _answered = false;
         return true;
     }
 
@@ -340,6 +352,8 @@ internal sealed class PatchView(
         if (!_held)
             return;
         _held = false;
+        _heldFor = null;
+        _answered = false;
         app.ReleaseReading();
     }
 
@@ -427,7 +441,7 @@ internal sealed class PatchView(
             case Part.Input when module.Inputs[(int)node.Port] is { Audio: false } input:
                 AskNumber(input.Rest, value =>
                 {
-                    Send(new SetRest(module.Id, node.Port, (float)value));
+                    SendAndGo(new SetRest(module.Id, node.Port, (float)value));
                     return true;
                 });
                 break;
@@ -451,7 +465,8 @@ internal sealed class PatchView(
 
     private void EditSetting(Module module, Setting setting)
     {
-        void Change(SettingChange value) => Send(new SetSetting(module.Id, setting.Name, value));
+        // By a dialog, which the reading is held across.
+        void Change(SettingChange value) => SendAndGo(new SetSetting(module.Id, setting.Name, value));
         switch (setting.Value)
         {
             case NumberValue number:
@@ -477,7 +492,8 @@ internal sealed class PatchView(
                 AskChoice("", choice.Options, (int)choice.Chosen, chosen => Change(new ChoiceChange((uint)chosen)));
                 break;
             case SwitchValue @switch:
-                Change(new SwitchChange(!@switch.On));
+                // No dialog: the switch is heard changing where the player is.
+                Send(new SetSetting(module.Id, setting.Name, new SwitchChange(!@switch.On)));
                 break;
             case TableValue:
                 if (files is null)
@@ -488,7 +504,7 @@ internal sealed class PatchView(
                 files.PushOpenFile(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), path =>
                 {
                     if (path is not null)
-                        Send(new LoadWavetable(module.Id, path));
+                        SendAndGo(new LoadWavetable(module.Id, path));
                 });
                 break;
         }
@@ -546,7 +562,13 @@ internal sealed class PatchView(
             if (!double.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
                 app.Announce("Not a number.");
             else if (done(value))
+            {
                 dialog.Close();
+                // Closing ends a hold, and the value was sent before it, as the check and the
+                // sending are one: hold again, across the close.
+                if (_held)
+                    app.HoldReading();
+            }
         };
         app.SetPrimary(ok);
         box.Focus();
@@ -592,12 +614,12 @@ internal sealed class PatchView(
             }
             dialog.Close();
             if (low != link.Minimum)
-                Send(new SetRest(modulation, 1, (float)low));
+                SendAndGo(new SetRest(modulation, 1, (float)low));
             if (high != link.Maximum)
-                Send(new SetRest(modulation, 2, (float)high));
+                SendAndGo(new SetRest(modulation, 2, (float)high));
             var combines = operators.SelectedIndex == 1 ? Combines.Multiplies : Combines.Adds;
             if (combines != link.Combines)
-                Send(new SetCombines(link.Connection, combines));
+                SendAndGo(new SetCombines(link.Connection, combines));
         };
         app.SetPrimary(ok);
         minimum.Focus();
@@ -703,7 +725,7 @@ internal sealed class PatchView(
             Name = "Rename instance",
             Category = "Patch",
             Binding = KeyCombo.Plain(Key.F(3)),
-            Execute = () => AskText("Instance name", _tree?.Name ?? "", name => Send(new RenameInstance(name))),
+            Execute = () => AskText("Instance name", _tree?.Name ?? "", name => SendAndGo(new RenameInstance(name))),
         });
         commands.Add(new Lightspeed.Core.Command
         {
@@ -767,7 +789,7 @@ internal sealed class PatchView(
     }
 
     private void AskName(Module module) =>
-        AskText("Name", module.Name, name => Send(new Rename(module.Id, name)));
+        AskText("Name", module.Name, name => SendAndGo(new Rename(module.Id, name)));
 
     /// <summary>Words, in a box holding the ones they replace; nothing is
     /// sent where they are unchanged.</summary>
