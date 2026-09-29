@@ -13,6 +13,7 @@
 mod document;
 mod engine;
 pub mod gestures;
+pub mod kinds;
 mod module;
 pub mod modules;
 mod plan;

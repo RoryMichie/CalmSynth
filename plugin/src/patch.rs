@@ -1,8 +1,5 @@
-//! The patch a new instance starts with, and the table a new wavetable oscillator plays.
+//! The patch a new instance starts with.
 
-use std::sync::Arc;
-
-use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::Document;
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 
@@ -26,23 +23,6 @@ pub fn patch() -> Document {
     patch
 }
 
-pub fn table() -> Arc<Wavetable> {
-    let frames = 64;
-    Arc::new(Wavetable::from_harmonics(frames, |frame, harmonic| {
-        let along = frame as f32 / (frames - 1) as f32;
-        let h = harmonic as f32;
-        let saw = 2.0 / (std::f32::consts::PI * h);
-        if harmonic == 1 {
-            1.0 + (saw - 1.0) * (2.0 * along).min(1.0)
-        } else if along <= 0.5 {
-            saw * 2.0 * along
-        } else if harmonic % 2 == 0 {
-            saw * (2.0 - 2.0 * along)
-        } else {
-            saw * (1.0 + (2.0 * along - 1.0))
-        }
-    }))
-}
 
 #[cfg(test)]
 mod tests {

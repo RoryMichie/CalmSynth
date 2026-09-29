@@ -19,10 +19,6 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use calmsynth_dsp::wavetable::Wavetable;
-use calmsynth_engine::modules::{
-    Envelope, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger,
-    SummedVoices, WavetableOscillator,
-};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Voicing};
 use serde::{Deserialize, Serialize};
@@ -115,35 +111,9 @@ fn decompress(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
 /// settings and rests on; or nothing for a kind this synthesizer does not have. The output is not
 /// among them: every document makes its own, and a loaded patch takes that one.
 pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
-    Some(match kind {
-        // Called "oscillator" until 29 September 2026.
-        "VA oscillator" | "oscillator" => Arc::new(Oscillator::ratio(1.0)),
-        "wavetable oscillator" => Arc::new(WavetableOscillator::ratio(
-            Arc::new(Wavetable::from_harmonics(1, |_, harmonic| {
-                if harmonic == 1 { 1.0 } else { 0.0 }
-            })),
-            1.0,
-        )),
-        "modulation" => Arc::new(Modulation {
-            lowest: -1.0,
-            highest: 1.0,
-            minimum: 0.0,
-            maximum: 1.0,
-        }),
-        "gain" => Arc::new(Gain { gain: 1.0 }),
-        "summed voices" => Arc::new(SummedVoices { gain: 1.0 }),
-        "pan" => Arc::new(Pan { pan: 0.0 }),
-        "envelope" => Arc::new(Envelope {
-            attack: 0.005,
-            decay: 0.3,
-            sustain: 0.7,
-            release: 0.3,
-            retrigger: Retrigger::EveryNote,
-        }),
-        "note" => Arc::new(NoteSignals),
-        "macro" => Arc::new(Macro { index: 0 }),
-        _ => return None,
-    })
+    // Called "oscillator" until 29 September 2026.
+    let kind = if kind == "oscillator" { "VA oscillator" } else { kind };
+    calmsynth_engine::kinds::by_name(kind).map(|kind| (kind.make)())
 }
 
 /// The patch as a file would hold it.

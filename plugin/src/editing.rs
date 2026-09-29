@@ -6,9 +6,6 @@ use std::sync::Arc;
 
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::gestures::{self, Insert};
-use calmsynth_engine::modules::{
-    Envelope, Gain, Macro, Oscillator, Pan, Retrigger, WavetableOscillator,
-};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
     Combines, ConnectionId, Document, End, Handover, ModuleId, ModuleSpec, Planner, Signal, Voicing,
@@ -16,31 +13,13 @@ use calmsynth_engine::{
 use calmsynth_protocol as protocol;
 
 /// The kinds of module a controller can insert: a key a request names it by, what it is called,
-/// and how a new one is made.
+/// and how a new one is made. calmsynth_engine::kinds is the list.
 pub fn catalogue() -> Vec<(&'static str, &'static str, fn() -> Arc<dyn ModuleSpec>)> {
-    vec![
-        ("va", "VA oscillator", || {
-            Arc::new(Oscillator::ratio(1.0))
-        }),
-        ("wavetable", "wavetable oscillator", || {
-            Arc::new(WavetableOscillator {
-                table_name: "sine to square".into(),
-                ..WavetableOscillator::ratio(crate::patch::table(), 1.0)
-            })
-        }),
-        ("envelope", "envelope", || {
-            Arc::new(Envelope {
-                attack: 0.005,
-                decay: 0.3,
-                sustain: 0.7,
-                release: 0.3,
-                retrigger: Retrigger::EveryNote,
-            })
-        }),
-        ("gain", "gain", || Arc::new(Gain { gain: 1.0 })),
-        ("pan", "pan", || Arc::new(Pan { pan: 0.0 })),
-        ("macro", "macro", || Arc::new(Macro { index: 0 })),
-    ]
+    calmsynth_engine::kinds::kinds()
+        .iter()
+        .filter(|kind| kind.insertable)
+        .map(|kind| (kind.key, kind.title, kind.make))
+        .collect()
 }
 
 /// The patch and what builds its plans, with the ends of the two queues to and from the audio
@@ -393,6 +372,7 @@ fn change_setting(
 #[cfg(test)]
 mod tests {
     use calmsynth_engine::EngineConfig;
+    use calmsynth_engine::modules::WavetableOscillator;
 
     use super::*;
 
@@ -401,7 +381,7 @@ mod tests {
         let (_finished, returned) = rtrb::RingBuffer::new(16);
         // The starting patch, and a wavetable oscillator for the settings.
         let mut document = crate::patch::patch();
-        document.add(WavetableOscillator::ratio(crate::patch::table(), 1.0));
+        document.add(WavetableOscillator::ratio(calmsynth_engine::kinds::default_table(), 1.0));
         let editing = Editing {
             document,
             planner: Planner::new(EngineConfig {

@@ -72,6 +72,12 @@ fn a_module_takes_the_memory_it_declares() {
         empty.module(empty.output()).unwrap(),
         empty.module(empty.output()).unwrap(),
     ];
+    // Every kind in the list as it is inserted, so that a new kind is held to this too.
+    let listed: Vec<_> = calmsynth_engine::kinds::kinds()
+        .iter()
+        .map(|kind| (kind.make)())
+        .collect();
+    let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
     for spec in specs {
         for voices in [1, 5, 64] {
             let (_module, counted) = measure(|| spec.build(&CONFIG, voices));
