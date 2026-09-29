@@ -23,9 +23,10 @@ public sealed record Hello(
     uint Protocol, string Synth, string Version, string Instance, string? Name, IReadOnlyList<Kind> Catalogue)
     : FromPlugin;
 
-/// <summary>A kind of module: the key a request names it by, and what to
-/// call it.</summary>
-public sealed record Kind(string Key, string Title);
+/// <summary>A kind of module: the key a request names it by, what to call
+/// it, the category the list of kinds puts it under, and what it is, for a
+/// player who asks.</summary>
+public sealed record Kind(string Key, string Title, string Category, string Description);
 
 /// <summary>The whole patch, after the hello and after every change.</summary>
 public sealed record PatchMessage(ulong Revision, Patch Patch) : FromPlugin;
@@ -39,7 +40,7 @@ public sealed record Reply(ulong Id, ulong Revision, string? Error, uint? Made) 
 public sealed record Patch(string? Name, uint Voices, IReadOnlyList<Module> Modules, IReadOnlyList<Connection> Connections);
 
 public sealed record Module(
-    uint Id, string Name, string Kind, bool Core, bool Modulation, Voicing Voicing, bool VoicingFixed,
+    uint Id, string Name, string Kind, string Description, bool Core, bool Modulation, Voicing Voicing, bool VoicingFixed,
     IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs, IReadOnlyList<Setting> Settings);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]

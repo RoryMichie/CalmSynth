@@ -1,6 +1,6 @@
 {
   "type": "hello",
-  "protocol": 2,
+  "protocol": 3,
   "synth": "CalmSynth",
   "version": "0.1.0",
   "instance": "5f3a9c1e",
@@ -8,11 +8,15 @@
   "catalogue": [
     {
       "key": "va",
-      "title": "VA oscillator"
+      "title": "VA oscillator",
+      "category": "oscillators",
+      "description": "A virtual analogue oscillator."
     },
     {
-      "key": "lfo",
-      "title": "LFO"
+      "key": "filter",
+      "title": "filter",
+      "category": "filters",
+      "description": "A state-variable filter."
     }
   ]
 }

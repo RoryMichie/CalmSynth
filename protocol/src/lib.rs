@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -57,6 +57,11 @@ pub struct Kind {
     pub key: String,
     /// What it is called: "LFO".
     pub title: String,
+    /// What the player's list of kinds puts it under: "oscillators". The catalogue lists the
+    /// kinds of each category together, the categories in the order the list has them.
+    pub category: String,
+    /// What it is, for a player who asks.
+    pub description: String,
 }
 
 /// The whole patch, sent after the hello and again after every change.
@@ -83,6 +88,8 @@ pub struct Module {
     pub name: String,
     /// What kind of module: "wavetable oscillator".
     pub kind: String,
+    /// What its kind is, for a player who asks.
+    pub description: String,
     /// One of the modules every patch has, which is neither removed nor inserted.
     pub core: bool,
     /// A modulation, made and removed with the connections through it.

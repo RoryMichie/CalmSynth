@@ -91,9 +91,11 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
             .and_then(|editing| editing.name.clone()),
         catalogue: crate::editing::catalogue()
             .into_iter()
-            .map(|(key, title, _)| protocol::Kind {
-                key: key.into(),
-                title: title.into(),
+            .map(|kind| protocol::Kind {
+                key: kind.key.into(),
+                title: kind.title.into(),
+                category: kind.category.into(),
+                description: kind.description.into(),
             })
             .collect(),
     });

@@ -142,13 +142,13 @@ public sealed class ControllerTests
     }
 
     private static Hello Hello(string instance, string name) =>
-        new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO")]);
+        new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", "modulators", "An LFO.")]);
 
     private static PatchMessage OnePatch() => new(0, new Patch(null, 16,
         [
-            new Module(0, "output", "output", true, false, Voicing.Global, true,
+            new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
-            new Module(1, "osc 1", "oscillator", false, false, Voicing.PerVoice, false,
+            new Module(1, "osc 1", "oscillator", "", false, false, Voicing.PerVoice, false,
                 [new Input("pitch", true, false, 0, "semitones", 1, true, Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
         ],
         [new Connection(0, new End(1, 0), new End(0, 0), false, Combines.Adds)]));
@@ -224,7 +224,7 @@ public sealed class PatchTreeTests
         new(name, false, false, rest, unit, nudge, used, Combines.Adds);
     private static Output Out(string name, bool audio = true) => new(name, true, audio, -1, 1);
 
-    private static Module Osc(uint id, string name, float pitch = 0) => new(id, name, "oscillator", false, false, Voicing.PerVoice, false,
+    private static Module Osc(uint id, string name, float pitch = 0) => new(id, name, "oscillator", "An oscillator.", false, false, Voicing.PerVoice, false,
         [Parameter("pitch", pitch, "semitones", 1), Parameter("phase", 0, "cycles")], [Out("audio")],
         [new Setting("shape", new ChoiceValue(0, ["sine", "saw"]))]);
 
@@ -236,12 +236,12 @@ public sealed class PatchTreeTests
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
-            new Module(3, "mod 1", "modulation", false, true, Voicing.Follow, false,
+            new Module(3, "mod 1", "modulation", "", false, true, Voicing.Follow, false,
                 [Sound("signal"), Parameter("minimum", -1), Parameter("maximum", 1)], [Out("out", audio: false)], []),
-            new Module(4, "gain 1", "gain", false, false, Voicing.Follow, false,
+            new Module(4, "gain 1", "gain", "", false, false, Voicing.Follow, false,
                 [Sound("audio"), Parameter("gain", 0.5f)], [Out("audio")], []),
-            new Module(5, "voice sum", "voice sum", true, false, Voicing.Global, true, [Sound("audio")], [Out("audio")], []),
-            new Module(6, "output", "output", true, false, Voicing.Global, true, [Sound("audio")], [], []),
+            new Module(5, "voice sum", "voice sum", "", true, false, Voicing.Global, true, [Sound("audio")], [Out("audio")], []),
+            new Module(6, "output", "output", "", true, false, Voicing.Global, true, [Sound("audio")], [], []),
             .. more,
         ],
         [
@@ -260,7 +260,7 @@ public sealed class PatchTreeTests
         var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
         ui.Spawn(CalmSynthProgram.ProgramName);
         link.Heard.Enqueue(new LinkEvent.Arrived(1,
-            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO"), new Kind("gain", "Gain")])));
+            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", "modulators", "An LFO."), new Kind("gain", "Gain", "mixing", "Multiplies sound by its gain.")])));
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
         ui.Wait(50);
         ui.Press("tab");
@@ -369,6 +369,8 @@ public sealed class PatchTreeTests
         ui.Press("ctrl+shift+p");
         ui.Type("insert free");
         ui.Press("enter");
+        // The kinds are in their categories: Enter opens the first, and takes its first kind.
+        ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "lfo"), link.Sent[^1]);
         // Nothing is read on the way back to the tree: the old module is not where the player
@@ -388,10 +390,58 @@ public sealed class PatchTreeTests
         using var _ui = ui;
         ui.Press("ctrl+f");
         ui.Press("enter");
+        ui.Press("enter");
         ui.ExpectNoSpeech();
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "the synthesizer is busy; try again", null)));
         ui.Wait(50);
         ui.Expect("the synthesizer is busy; try again", "Bass tree view osc 1 collapsed 5 items");
+    }
+
+    [Fact]
+    public void TheKindsAreATreeOfCategoriesAndAltSpaceSaysWhatAKindIs()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Expect("Module tree view modulators collapsed 1 items");
+        ui.Press("alt+space");
+        ui.ExpectNoSpeech();
+        ui.Press("down");
+        ui.Expect("mixing collapsed 1 items");
+        ui.Press("enter");
+        ui.Expect("Gain");
+        ui.Press("alt+space");
+        ui.Expect("Multiplies sound by its gain.");
+        Assert.Empty(link.Sent);
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Free(), "gain"), Assert.Single(link.Sent));
+    }
+
+    [Fact]
+    public void AltSpaceSaysWhatTheModuleThePlayerIsInIs()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("alt+space");
+        ui.Expect("An oscillator.");
+        // From anywhere inside it.
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("alt+space");
+        ui.Expect("An oscillator.");
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void ReplaceAsksForAKindFromTheTree()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+r");
+        ui.Press("down");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Replace(1, "gain"), Assert.Single(link.Sent));
     }
 
     [Fact]
@@ -403,6 +453,7 @@ public sealed class PatchTreeTests
         ui.Press("ctrl+e");
         ui.Press("down");
         ui.Press("enter");
+        ui.Press("enter");
         Assert.Equal(new Insert(new Beside(1), "gain"), link.Sent[^1]);
         ui.Press("ctrl+b");
         Assert.Single(link.Sent);
@@ -411,13 +462,16 @@ public sealed class PatchTreeTests
         ui.Press("right");
         ui.Press("ctrl+t");
         ui.Press("enter");
+        ui.Press("enter");
         Assert.Equal(new Insert(new Between(10), "lfo"), link.Sent[^1]);
         ui.Press("ctrl+f");
+        ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "lfo"), link.Sent[^1]);
         // On gain 1's audio input: before. Its gain parameter is not for sound.
         ui.Press("right");
         ui.Press("ctrl+b");
+        ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Before(4, 0), "lfo"), link.Sent[^1]);
         ui.Press("down");
@@ -564,6 +618,7 @@ public sealed class PatchTreeTests
         // Its one audio input: before it, it can.
         ui.Press("ctrl+b");
         ui.Press("enter");
+        ui.Press("enter");
         Assert.Equal(new Insert(new Before(6, 0), "lfo"), Assert.Single(link.Sent));
     }
 
@@ -615,7 +670,7 @@ public sealed class PatchTreeTests
         Assert.Equal(new Connect(new End(2, 0), new End(4, 1)), Assert.Single(link.Sent));
         // The plugin makes a modulation between them.
         var patch = ThePatch();
-        var modulation = new Module(7, "mod 2", "modulation", false, true, Voicing.Follow, false,
+        var modulation = new Module(7, "mod 2", "modulation", "", false, true, Voicing.Follow, false,
             [Sound("signal"), Parameter("minimum", 1), Parameter("maximum", 2)], [Out("out", audio: false)], []);
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, patch with

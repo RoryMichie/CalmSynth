@@ -12,14 +12,14 @@ use calmsynth_engine::{
 };
 use calmsynth_protocol as protocol;
 
-/// The kinds of module a controller can insert: a key a request names it by, what it is called,
-/// and how a new one is made. calmsynth_engine::kinds is the list.
-pub fn catalogue() -> Vec<(&'static str, &'static str, fn() -> Arc<dyn ModuleSpec>)> {
-    calmsynth_engine::kinds::kinds()
-        .iter()
-        .filter(|kind| kind.insertable)
-        .map(|kind| (kind.key, kind.title, kind.make))
-        .collect()
+/// The kinds of module a controller can insert, each category's together, the categories in
+/// their order: a key a request names it by, what it is called, and how a new one is made.
+/// calmsynth_engine::kinds is the list.
+pub fn catalogue() -> Vec<&'static calmsynth_engine::kinds::Kind> {
+    use calmsynth_engine::kinds::{CATEGORIES, kinds};
+    let mut insertable: Vec<_> = kinds().iter().filter(|kind| kind.insertable).collect();
+    insertable.sort_by_key(|kind| CATEGORIES.iter().position(|&c| c == kind.category));
+    insertable
 }
 
 /// The patch and what builds its plans, with the ends of the two queues to and from the audio
@@ -110,6 +110,7 @@ impl Editing {
                 id: id.number(),
                 name: document.name(id).unwrap_or_default().to_string(),
                 kind: spec.name().to_string(),
+                description: calmsynth_engine::kinds::description_of(spec.name()).to_string(),
                 core: spec.is_core(),
                 modulation: spec.is_modulation(),
                 voicing_fixed: spec.voicing_is_fixed(),
@@ -240,8 +241,8 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
         Command::Insert { place, module_kind } => {
             let (title, make) = catalogue()
                 .into_iter()
-                .find(|(key, ..)| *key == module_kind)
-                .map(|(_, title, make)| (title, make))
+                .find(|kind| kind.key == module_kind)
+                .map(|kind| (kind.title, kind.make))
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
             // Between and before, the sound goes through it, so it must have an input for sound.
             let through = matches!(
@@ -276,8 +277,8 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
         } => {
             let make = catalogue()
                 .into_iter()
-                .find(|(key, ..)| *key == module_kind)
-                .map(|(.., make)| make)
+                .find(|kind| kind.key == module_kind)
+                .map(|kind| kind.make)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
             gestures::replace(document, module(id), make())
                 .map(Some)

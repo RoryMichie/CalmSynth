@@ -47,6 +47,19 @@ internal sealed class PatchNode(string key) : TreeNode<PatchNode>("")
     public string? Said { get; set; }
 }
 
+/// <summary>A node of the tree of kinds an insert or a replace asks
+/// for: a category, whose kind is null, or a kind of module.</summary>
+internal sealed class KindNode : TreeNode<KindNode>
+{
+    public KindNode(string text, Kind? kind, List<KindNode> children) : base(text)
+    {
+        Kind = kind;
+        Children.AddRange(children);
+    }
+
+    public Kind? Kind { get; }
+}
+
 /// <summary>A connection as the tree shows it: a plain connection, or a
 /// modulation and the two connections through it, as one.</summary>
 internal sealed record PatchLink(

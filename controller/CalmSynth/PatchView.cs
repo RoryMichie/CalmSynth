@@ -593,6 +593,40 @@ internal sealed class PatchView(
         dialog.AnnounceOpened();
     }
 
+    /// <summary>A kind of module, from a tree of the catalogue's categories
+    /// and the kinds in each. Enter on a kind takes it, and on a category
+    /// opens it; Alt+Space says what the kind under the cursor is.</summary>
+    private void AskKind(Action<Kind> done)
+    {
+        var dialog = app.OpenDialog();
+        var roots = catalogue
+            .GroupBy(kind => kind.Category)
+            .Select(category => new KindNode(category.Key, null, [.. category.Select(kind => new KindNode(kind.Title, kind, []))]))
+            .ToList();
+        var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true);
+        tree.Activated += () =>
+        {
+            switch (tree.SelectedNode)
+            {
+                case { Kind: { } kind }:
+                    dialog.Close();
+                    done(kind);
+                    break;
+                case { Children: [var first, ..] } category:
+                    category.Expanded = true;
+                    tree.SelectNode(first);
+                    break;
+            }
+        };
+        tree.BindKey(KeyCombo.WithAlt(Key.Space), KeyPhase.Press, () =>
+        {
+            if (tree.SelectedNode?.Kind is { } kind)
+                app.Announce(kind.Description);
+        });
+        tree.Focus();
+        dialog.AnnounceOpened();
+    }
+
     /// <summary>A modulation's minimum and maximum, which are the resting
     /// values of its module's second and third inputs, and its operator:
     /// whether it adds to what it moves or multiplies it.</summary>
@@ -648,8 +682,7 @@ internal sealed class PatchView(
                     if (where is null)
                         app.Announce(why);
                     else
-                        AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
-                            picked => SendAndGo(new Insert(where, catalogue[picked].Key)));
+                        AskKind(kind => SendAndGo(new Insert(where, kind.Key)));
                 },
             });
 
@@ -702,8 +735,18 @@ internal sealed class PatchView(
                 else if (module.Core)
                     app.Announce($"The {module.Name} can't be replaced.");
                 else
-                    AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
-                        picked => SendAndGo(new Replace(module.Id, catalogue[picked].Key)));
+                    AskKind(kind => SendAndGo(new Replace(module.Id, kind.Key)));
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Describe",
+            Category = "Patch",
+            Binding = KeyCombo.WithAlt(Key.Space),
+            Execute = () =>
+            {
+                if (Cursor is { } node && ModuleOf(node) is { Description: not "" } module)
+                    app.Announce(module.Description);
             },
         });
         commands.Add(new Lightspeed.Core.Command
