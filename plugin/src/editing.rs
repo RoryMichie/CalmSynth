@@ -248,7 +248,9 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
                 place,
                 protocol::Place::Between { .. } | protocol::Place::Before { .. }
             );
-            if through && !make().inputs().iter().any(|input| input.audio) {
+            let made = make();
+            let made = made.threaded().unwrap_or(made);
+            if through && !made.inputs().iter().any(|input| input.audio && input.used) {
                 return Err(format!(
                     "The {title} has no sound input; insert it beside or free instead."
                 ));

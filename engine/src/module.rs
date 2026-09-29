@@ -122,6 +122,10 @@ pub struct Input {
     /// How far one nudge moves the rest, where the input says; otherwise [`Input::nudge`] works it
     /// out from the depth.
     pub step: Option<f32>,
+    /// Whether it is a gate or a trigger, which hears what is connected to it as it is: nothing
+    /// connected to it is made a modulation, as a minimum and maximum there would only move
+    /// where it opens.
+    pub gate: bool,
 }
 
 impl Input {
@@ -138,6 +142,7 @@ impl Input {
             depth: (0.0, 1.0),
             used: true,
             step: None,
+            gate: false,
         }
     }
 
@@ -159,6 +164,19 @@ impl Input {
             },
             used: true,
             step: None,
+            gate: false,
+        }
+    }
+
+    /// A gate, in one channel, resting at `rest`: open from [`GATE_OPENS`] up, and closed again
+    /// only below [`GATE_CLOSES`], so that a signal hovering at the line does not chatter. What
+    /// is connected to it is taken straight, adding or multiplying as `usually` says.
+    pub const fn gate(name: &'static str, rest: f32, usually: Combines) -> Self {
+        Self {
+            gate: true,
+            depth: (0.0, 1.0),
+            step: Some(1.0),
+            ..Self::parameter(name, rest, usually)
         }
     }
 
@@ -228,6 +246,34 @@ impl Input {
             depth: (-1.0, 1.0),
             unit: "semitones",
             ..Self::stereo_parameter(name, rest, Combines::Adds)
+        }
+    }
+}
+
+/// Where a gate opens: at this or above.
+pub const GATE_OPENS: f32 = 0.5;
+/// Where an open gate closes: below this.
+pub const GATE_CLOSES: f32 = 0.45;
+
+/// A gate as it is heard, open or closed, with the gap between where it opens and where it
+/// closes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gate {
+    pub open: bool,
+}
+
+impl Gate {
+    /// Hears the next sample, and says whether the gate opened at it.
+    #[inline]
+    pub fn hear(&mut self, sample: f32) -> bool {
+        if self.open {
+            if sample < GATE_CLOSES {
+                self.open = false;
+            }
+            false
+        } else {
+            self.open = sample >= GATE_OPENS;
+            self.open
         }
     }
 }
@@ -660,6 +706,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// As it is made when inserted free of anything, where that differs: an oscillator with no
     /// key tracking, at 2 Hz, running free, ready to modulate, and so for all voices.
     fn freed(&self) -> Option<std::sync::Arc<dyn ModuleSpec>> {
+        None
+    }
+
+    /// As it is made when inserted into a path of sound, between or before, where that differs: a
+    /// sample and hold holds the sound it is put in.
+    fn threaded(&self) -> Option<std::sync::Arc<dyn ModuleSpec>> {
         None
     }
 

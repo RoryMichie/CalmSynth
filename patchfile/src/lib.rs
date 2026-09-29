@@ -312,9 +312,14 @@ pub fn load_with(
         } else {
             spec.outputs().iter().map(|o| o.name).collect()
         };
+        // A port renamed since a patch was saved is found by its old name too.
+        let port = RENAMED_PORTS
+            .iter()
+            .find(|&&(kind, was, _)| kind == spec.name() && was == port)
+            .map_or(port.as_str(), |&(_, _, is)| is);
         let port_number = names
             .iter()
-            .position(|name| name == port)
+            .position(|name| *name == port)
             .ok_or_else(|| format!("{module} has no {} called {port}", if input { "input" } else { "output" }))?;
         Ok(id.port(port_number))
     };
@@ -409,3 +414,7 @@ pub fn to_text(saved: &SavedPatch) -> String {
 pub fn from_text(text: &str) -> Result<SavedPatch, String> {
     serde_json::from_str(text).map_err(|error| format!("this is not a CalmSynth patch: {error}"))
 }
+
+/// Ports renamed since patches were first saved: the kind, the old name, and the new. A sample
+/// and hold's output was "random" until it became an oscillator, on 29 September 2026.
+const RENAMED_PORTS: &[(&str, &str, &str)] = &[("sample and hold", "random", "audio")];

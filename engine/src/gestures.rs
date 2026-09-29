@@ -28,8 +28,8 @@ fn spec(document: &Document, module: ModuleId) -> Result<&dyn ModuleSpec, EditEr
     document.module(module).ok_or(EditError::NoSuchModule)
 }
 
-/// Connects an output to an input: straight, where both are sound, and otherwise by way of a new
-/// modulation, starting at the depth the input declares, and adding or multiplying as the input
+/// Connects an output to an input: straight, where both are sound or the input is a gate, and
+/// otherwise by way of a new modulation, starting at the depth the input declares, and adding or multiplying as the input
 /// usually has it.
 pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditError> {
     let output = *spec(document, from.module)?
@@ -40,7 +40,7 @@ pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditEr
         .inputs()
         .get(to.port)
         .ok_or(EditError::NoSuchPort)?;
-    if output.audio && input.audio {
+    if (output.audio && input.audio) || input.gate {
         document.connect(from, to).map(drop)
     } else {
         let (minimum, maximum) = input.depth;
@@ -124,12 +124,13 @@ pub fn remove_connection(document: &mut Document, id: ConnectionId) -> Result<()
     Ok(())
 }
 
-/// The input a new module is joined by: its first for sound, or else its first.
+/// The input a new module is joined by: its first for sound that it listens to, or else its
+/// first.
 fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {
     let inputs = spec.inputs();
     inputs
         .iter()
-        .position(|input| input.audio)
+        .position(|input| input.audio && input.used)
         .or((!inputs.is_empty()).then_some(0))
 }
 
@@ -143,6 +144,11 @@ pub fn insert(
     if new.is_core() {
         return Err(EditError::Core);
     }
+    // Into a path of sound, a module is made to take the sound up.
+    let new = match how {
+        Insert::Between(_) | Insert::Before(_) => new.threaded().unwrap_or(new),
+        _ => new,
+    };
     // Everything is checked before the module is added, so that a refusal leaves the patch as
     // it was.
     let input = main_input(&*new);

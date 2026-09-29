@@ -9,7 +9,7 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
 use crate::modules::{
-    Envelope, Filter, Gain, Ladder, Macro, Modulation, Noise, NoiseColour, NoteSignals, Oscillator, Pan, Retrigger,
+    Alternator, AlternatorOrder, Envelope, Filter, FlipFlop, Gain, Ladder, Macro, Modulation, Noise, NoiseColour, NoteSignals, Oscillator, Pan, Retrigger,
     SampleAndHold, SummedVoices, WavetableOscillator,
 };
 
@@ -23,8 +23,33 @@ pub struct Kind {
     pub title: &'static str,
     /// Whether the player may insert one. The core modules and modulations are made otherwise.
     pub insertable: bool,
+    /// Which of [`CATEGORIES`] the player's list of kinds puts it under.
+    pub category: &'static str,
+    /// What it is, for a player who asks: a sentence or two, in the words the player hears.
+    pub description: &'static str,
     /// A new one, as it is when inserted.
     pub make: fn() -> Arc<dyn ModuleSpec>,
+}
+
+const OSCILLATORS: &str = "oscillators";
+const FILTERS: &str = "filters";
+const MIXING: &str = "mixing";
+const MODULATORS: &str = "modulators";
+const LOGIC: &str = "logic";
+/// The modules every patch has, and modulations: never in the player's list.
+const CORE: &str = "core";
+
+/// The categories of the player's list of kinds, in its order.
+pub const CATEGORIES: &[&str] = &[OSCILLATORS, FILTERS, MIXING, MODULATORS, LOGIC];
+
+/// What a module the engine calls `name` is, for a player who asks: its kind's description, or
+/// the output's, which is not a kind.
+pub fn description_of(name: &str) -> &'static str {
+    match by_name(name) {
+        Some(kind) => kind.description,
+        None if name == "output" => "What the host hears.",
+        None => "",
+    }
 }
 
 /// Every kind, in the order the player's list has them. The output is not here: every document
@@ -36,6 +61,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "VA oscillator",
             title: "VA oscillator",
             insertable: true,
+            category: OSCILLATORS,
+            description: "A virtual analogue oscillator: a sine, triangle, saw, or square, the saw and square smoothed at their jumps so that they do not fold back. With no key tracking it plays its frequency, and is an LFO.",
             make: || Arc::new(Oscillator::ratio(1.0)),
         },
         Kind {
@@ -43,6 +70,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "wavetable oscillator",
             title: "wavetable oscillator",
             insertable: true,
+            category: OSCILLATORS,
+            description: "Plays a table of single cycles, after Vital's: the frame chooses where in the table it plays. Up to 16 copies in unison, phase warps, and spectral warps; tables load from Serum's and Surge's files.",
             make: || {
                 Arc::new(WavetableOscillator {
                     table_name: "sine to square".into(),
@@ -55,6 +84,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "envelope",
             title: "envelope",
             insertable: true,
+            category: MODULATORS,
+            description: "Attack, decay, sustain, and release, from 0 to 1. It is open while the key is held and its gate is open; with nothing connected to the gate, while the key is held.",
             make: || {
                 Arc::new(Envelope {
                     attack: 0.005,
@@ -70,6 +101,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "gain",
             title: "gain",
             insertable: true,
+            category: MIXING,
+            description: "Multiplies sound by its gain: at 1 the sound is as it was, at 0 silence.",
             make: || Arc::new(Gain { gain: 1.0 }),
         },
         Kind {
@@ -77,6 +110,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "pan",
             title: "pan",
             insertable: true,
+            category: MIXING,
+            description: "Moves sound between the left, at -1, and the right, at 1.",
             make: || Arc::new(Pan { pan: 0.0 }),
         },
         Kind {
@@ -84,6 +119,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "filter",
             title: "filter",
             insertable: true,
+            category: FILTERS,
+            description: "A state-variable filter of two poles: low pass, band pass, high pass, notch, or peak. Its cutoff and Q may move at audio rate.",
             make: || Arc::new(Filter::low_pass(1000.0)),
         },
         Kind {
@@ -91,6 +128,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "ladder filter",
             title: "ladder filter",
             insertable: true,
+            category: FILTERS,
+            description: "Four one-pole stages in a loop, as Moog's ladder, driven through one tanh: low pass of 24 or 12 dB an octave, band pass, or high pass.",
             make: || Arc::new(Ladder::low_pass(1000.0)),
         },
         Kind {
@@ -98,6 +137,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "noise",
             title: "noise",
             insertable: true,
+            category: OSCILLATORS,
+            description: "White, pink, or brown noise, each as loud as white.",
             make: || {
                 Arc::new(Noise {
                     colour: NoiseColour::White,
@@ -110,12 +151,10 @@ pub fn kinds() -> &'static [Kind] {
             name: "sample and hold",
             title: "sample and hold",
             insertable: true,
+            category: OSCILLATORS,
+            description: "An oscillator that holds a value until it takes the next, frequency times a second: drawn at random, or what its sound input hears, which brings the sound's rate down. Put into a path of sound, it holds that sound, 8000 times a second.",
             make: || {
-                Arc::new(SampleAndHold {
-                    frequency: 2.0,
-                    retrigger: Retrigger::Never,
-                    stereo: false,
-                })
+                Arc::new(SampleAndHold::hertz(2.0))
             },
         },
         Kind {
@@ -123,13 +162,44 @@ pub fn kinds() -> &'static [Kind] {
             name: "macro",
             title: "macro",
             insertable: true,
+            category: MODULATORS,
+            description: "One of the eight macros the host automates, from 0 to 1.",
             make: || Arc::new(Macro { index: 0 }),
+        },
+        Kind {
+            key: "alternator",
+            name: "alternator",
+            title: "alternator",
+            insertable: true,
+            category: MODULATORS,
+            description: "Counts the notes played on the whole instrument, and gives each note its step, from 0 at the first to 1 at the last. With two steps in turn, one note is 0 and the next 1: a flip-flop of notes.",
+            make: || {
+                Arc::new(Alternator {
+                    steps: 2,
+                    order: AlternatorOrder::InTurn,
+                })
+            },
+        },
+        Kind {
+            key: "flip-flop",
+            name: "flip-flop",
+            title: "flip-flop",
+            insertable: true,
+            category: LOGIC,
+            description: "Goes from -1 to 1, or 1 to -1, each time its trigger rises through 0.5, one sample late. From a square wave it makes one an octave down, a sub-oscillator; into a gate, it opens it every other time.",
+            make: || {
+                Arc::new(FlipFlop {
+                    retrigger: Retrigger::EveryNote,
+                })
+            },
         },
         Kind {
             key: "note",
             name: "note",
             title: "note",
             insertable: false,
+            category: CORE,
+            description: "The note being played, as signals: its velocity, from 0 to 1; its gate, 1 while the key is held; and its key, in semitones from the A at 440 Hz.",
             make: || Arc::new(NoteSignals),
         },
         Kind {
@@ -137,6 +207,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "summed voices",
             title: "voice sum",
             insertable: false,
+            category: CORE,
+            description: "Where each voice ends and the voices are added together. What comes after it is heard once, for all of them.",
             make: || Arc::new(SummedVoices { gain: 1.0 }),
         },
         Kind {
@@ -144,6 +216,8 @@ pub fn kinds() -> &'static [Kind] {
             name: "modulation",
             title: "modulation",
             insertable: false,
+            category: CORE,
+            description: "Puts a modulator onto an input in a straight line: its minimum where the modulator is at its lowest, and its maximum where it is at its highest.",
             make: || {
                 Arc::new(Modulation {
                     lowest: -1.0,

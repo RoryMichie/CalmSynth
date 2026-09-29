@@ -64,9 +64,8 @@ fn stereo_noise_differs_between_channels_and_mono_does_not() {
 fn held(frequency: f32, retrigger: Retrigger, played: &[Event], samples: usize) -> Vec<f32> {
     let mut patch = Document::new();
     let hold = patch.add(SampleAndHold {
-        frequency,
         retrigger,
-        stereo: false,
+        ..SampleAndHold::hertz(frequency)
     });
     patch.set_voicing(hold, Voicing::Global).unwrap();
     let output = patch.output();

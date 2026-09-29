@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Inputs, Module, ModuleSpec, Note, Output as OutputPort,
+    Combines, Each, EngineConfig, Gate, Input, Inputs, Module, ModuleSpec, Note, Output as OutputPort,
     Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -37,10 +37,12 @@ const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, S
 pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::ladder::LadderResponse;
 pub use filter::{Filter, Ladder};
-pub use noise::{Noise, NoiseColour, SampleAndHold};
+pub use logic::{Alternator, AlternatorOrder, FlipFlop};
+pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use wavetable::WavetableOscillator;
 
 mod filter;
+mod logic;
 mod noise;
 mod random;
 mod wavetable;
@@ -616,8 +618,14 @@ impl Retrigger {
     }
 }
 
-/// An envelope of attack, decay, sustain, and release. It has no inputs; it follows the gate of
-/// its voice. Its output runs from 0 to 1, and may be connected to any parameter.
+/// An envelope of attack, decay, sustain, and release. Its output runs from 0 to 1, and may be
+/// connected to any parameter.
+///
+/// It opens and closes by the gate it hears, which is the key held and its gate input open,
+/// together (Rory, 29 September 2026). The gate input rests at 1 and what is connected to it
+/// multiplies, so that with nothing connected the envelope follows the key; with a rhythm
+/// connected, it follows the rhythm while the key is held and closes with the key, so no gate
+/// keeps a released voice sounding.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Envelope {
     /// Seconds to rise from nothing to full, in a straight line.
@@ -631,9 +639,18 @@ pub struct Envelope {
     pub retrigger: Retrigger,
 }
 
+impl Envelope {
+    /// The gate input.
+    pub const GATE: usize = 0;
+}
+
 struct EnvelopeVoice {
     envelope: envelope::Envelope,
     shape: envelope::Shape,
+    /// The gate input, as heard.
+    heard: Gate,
+    /// The gate the envelope follows, the key and the input together, as it was at the sample
+    /// before.
     gate_was: bool,
     /// Set by a note that is to begin the envelope again though the gate never closed.
     again: bool,
@@ -726,7 +743,7 @@ impl ModuleSpec for Envelope {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        Vec::new()
+        vec![Input::gate("gate", 1.0, Combines::Multiplies)]
     }
 
     fn outputs(&self) -> Vec<OutputPort> {
@@ -756,6 +773,7 @@ impl ModuleSpec for Envelope {
         Each::build(voices, || EnvelopeVoice {
             envelope: envelope::Envelope::new(),
             shape,
+            heard: Gate::default(),
             gate_was: false,
             again: false,
             retrigger: self.retrigger,
@@ -764,16 +782,21 @@ impl ModuleSpec for Envelope {
 }
 
 impl Voice for EnvelopeVoice {
-    fn process(&mut self, note: &Note, _: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        // The gate does not change within a span, so its edges are looked for once.
-        if note.gate && (!self.gate_was || self.again) {
-            self.envelope.open();
-        } else if !note.gate && self.gate_was {
-            self.envelope.close();
-        }
-        self.gate_was = note.gate;
-        self.again = false;
-        for sample in outputs.mono(0) {
+    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        // The key does not change within a span, but the gate input may at any sample.
+        let heard = inputs.mono(Envelope::GATE);
+        for (sample, &input) in outputs.mono(0).iter_mut().zip(heard) {
+            self.heard.hear(input);
+            let gate = note.gate && self.heard.open;
+            if gate && (!self.gate_was || self.again) {
+                self.envelope.open();
+            } else if !gate && self.gate_was {
+                self.envelope.close();
+            }
+            self.gate_was = gate;
+            // A note that begins the envelope again does so where the gate is open: at once, or
+            // when it opens.
+            self.again &= !gate;
             *sample = self.envelope.next(&self.shape);
         }
     }

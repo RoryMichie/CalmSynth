@@ -84,6 +84,8 @@ pub(crate) mod options {
     /// An oscillator's retriggers, which may also run free.
     pub const OSCILLATOR_RETRIGGERS: &[&str] = &["free running", "every note", "first note"];
     pub const COLOURS: &[&str] = &["white", "pink", "brown"];
+    pub const HOLD_SOURCES: &[&str] = &["random", "input"];
+    pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
     pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak"];
     pub const LADDER_RESPONSES: &[&str] =
         &["low pass 24 dB", "low pass 12 dB", "band pass", "high pass"];

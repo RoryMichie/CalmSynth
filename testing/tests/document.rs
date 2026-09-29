@@ -135,8 +135,9 @@ fn a_module_has_the_ports_its_kind_has() {
         patch.connect(oscillator.port(1), gain.port(0)),
         Err(EditError::NoSuchPort)
     );
+    // An envelope has one input, its gate.
     assert_eq!(
-        patch.connect(oscillator.port(0), envelope.port(0)),
+        patch.connect(oscillator.port(0), envelope.port(1)),
         Err(EditError::NoSuchPort)
     );
 }
