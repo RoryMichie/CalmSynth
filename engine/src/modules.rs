@@ -37,10 +37,15 @@ const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, S
 pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::ladder::LadderResponse;
 pub use filter::{Filter, Ladder};
-pub use logic::{Alternator, AlternatorOrder, FlipFlop};
+pub use chaos::Lorenz;
+pub use logic::{
+    Alternator, AlternatorOrder, Comparator, Counter, FlipFlop, Logic, LogicOperator, Math,
+    MathOperator, ProbabilityGate,
+};
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use wavetable::WavetableOscillator;
 
+mod chaos;
 mod filter;
 mod logic;
 mod noise;
@@ -626,6 +631,13 @@ impl Retrigger {
 /// multiplies, so that with nothing connected the envelope follows the key; with a rhythm
 /// connected, it follows the rhythm while the key is held and closes with the key, so no gate
 /// keeps a released voice sounding.
+///
+/// Its mode says what happens once the decay has run its time: gated, it goes on to the sustain
+/// level and holds there until the gate closes; one-shot, it releases whatever the gate does, so
+/// a gate of any length plays attack, decay, and release, as a drum or a pluck wants; looping, it
+/// attacks again from where it is, for as long as the gate is open, and releases when it closes.
+/// Its end output gives out 1 for the one sample at which the release comes to its end, a
+/// trigger for a one-shot envelope after it. Both outputs are sound.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Envelope {
     /// Seconds to rise from nothing to full, in a straight line.
@@ -637,11 +649,21 @@ pub struct Envelope {
     /// Seconds to fall 60 dB once the key is released.
     pub release: f64,
     pub retrigger: Retrigger,
+    pub mode: EnvelopeMode,
 }
+
+pub use calmsynth_dsp::envelope::Mode as EnvelopeMode;
+
+const ENVELOPE_MODES: [EnvelopeMode; 3] =
+    [EnvelopeMode::Gated, EnvelopeMode::OneShot, EnvelopeMode::Looping];
 
 impl Envelope {
     /// The gate input.
     pub const GATE: usize = 0;
+    /// The level output.
+    pub const LEVEL: usize = 0;
+    /// The end output.
+    pub const END: usize = 1;
 }
 
 struct EnvelopeVoice {
@@ -655,6 +677,8 @@ struct EnvelopeVoice {
     /// Set by a note that is to begin the envelope again though the gate never closed.
     again: bool,
     retrigger: Retrigger,
+    /// Whether closing the gate is ignored, as a one-shot envelope ignores it.
+    one_shot: bool,
 }
 
 impl ModuleSpec for Envelope {
@@ -690,6 +714,13 @@ impl ModuleSpec for Envelope {
             Setting {
                 name: "release",
                 value: seconds(self.release),
+            },
+            Setting {
+                name: "mode",
+                value: SettingValue::Choice {
+                    chosen: ENVELOPE_MODES.iter().position(|&m| m == self.mode).unwrap_or(0),
+                    options: options::ENVELOPE_MODES,
+                },
             },
             Setting {
                 name: "retrigger",
@@ -731,6 +762,7 @@ impl ModuleSpec for Envelope {
                 }
                 changed.sustain = level as f32;
             }
+            "mode" => changed.mode = ENVELOPE_MODES[change.choice(options::ENVELOPE_MODES)?],
             "retrigger" => {
                 changed.retrigger = match change.choice(options::RETRIGGERS)? {
                     0 => Retrigger::EveryNote,
@@ -747,7 +779,10 @@ impl ModuleSpec for Envelope {
     }
 
     fn outputs(&self) -> Vec<OutputPort> {
-        vec![OutputPort::mono("level", 0.0, 1.0)]
+        vec![
+            OutputPort::mono("level", 0.0, 1.0).sound(),
+            OutputPort::mono("end", 0.0, 1.0).sound(),
+        ]
     }
 
     fn voicing(&self) -> Voicing {
@@ -769,7 +804,8 @@ impl ModuleSpec for Envelope {
             self.sustain,
             self.release,
             config.sample_rate,
-        );
+        )
+        .with_mode(self.mode);
         Each::build(voices, || EnvelopeVoice {
             envelope: envelope::Envelope::new(),
             shape,
@@ -777,6 +813,7 @@ impl ModuleSpec for Envelope {
             gate_was: false,
             again: false,
             retrigger: self.retrigger,
+            one_shot: self.mode == EnvelopeMode::OneShot,
         })
     }
 }
@@ -785,12 +822,13 @@ impl Voice for EnvelopeVoice {
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         // The key does not change within a span, but the gate input may at any sample.
         let heard = inputs.mono(Envelope::GATE);
-        for (sample, &input) in outputs.mono(0).iter_mut().zip(heard) {
+        let [level, end] = outputs.mono_pair(Envelope::LEVEL, Envelope::END);
+        for ((sample, ended), &input) in level.iter_mut().zip(end.iter_mut()).zip(heard) {
             self.heard.hear(input);
             let gate = note.gate && self.heard.open;
             if gate && (!self.gate_was || self.again) {
                 self.envelope.open();
-            } else if !gate && self.gate_was {
+            } else if !gate && self.gate_was && !self.one_shot {
                 self.envelope.close();
             }
             self.gate_was = gate;
@@ -798,6 +836,7 @@ impl Voice for EnvelopeVoice {
             // when it opens.
             self.again &= !gate;
             *sample = self.envelope.next(&self.shape);
+            *ended = if self.envelope.ended() { 1.0 } else { 0.0 };
         }
     }
 
@@ -848,10 +887,10 @@ impl ModuleSpec for NoteSignals {
 
     fn outputs(&self) -> Vec<OutputPort> {
         vec![
-            OutputPort::mono("velocity", 0.0, 1.0),
-            OutputPort::mono("gate", 0.0, 1.0),
+            OutputPort::mono("velocity", 0.0, 1.0).sound(),
+            OutputPort::mono("gate", 0.0, 1.0).sound(),
             // The keys of a keyboard, from its lowest to its highest.
-            OutputPort::mono("key", -69.0, 58.0),
+            OutputPort::mono("key", -69.0, 58.0).sound(),
         ]
     }
 
@@ -943,7 +982,7 @@ impl ModuleSpec for Macro {
     }
 
     fn outputs(&self) -> Vec<OutputPort> {
-        vec![OutputPort::mono("value", 0.0, 1.0)]
+        vec![OutputPort::mono("value", 0.0, 1.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {

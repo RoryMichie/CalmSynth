@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::modules::{
-    Envelope, Oscillator, Retrigger, SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeMode, Oscillator, Retrigger, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::{render, wav};
@@ -69,6 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         sustain: 0.5,
         release: 0.25,
         retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
     });
     let end_of_voice = patch.add(SummedVoices { gain: 0.32 });
     patch.modulate(

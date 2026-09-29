@@ -85,6 +85,10 @@ pub(crate) mod options {
     pub const OSCILLATOR_RETRIGGERS: &[&str] = &["free running", "every note", "first note"];
     pub const COLOURS: &[&str] = &["white", "pink", "brown"];
     pub const HOLD_SOURCES: &[&str] = &["random", "input"];
+    pub const ENVELOPE_MODES: &[&str] = &["gated", "one-shot", "looping"];
+    pub const MATH_OPERATORS: &[&str] =
+        &["min", "max", "difference", "absolute value", "crossfade"];
+    pub const LOGIC_OPERATORS: &[&str] = &["and", "or", "xor", "a"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
     pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak"];
     pub const LADDER_RESPONSES: &[&str] =

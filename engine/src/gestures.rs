@@ -31,7 +31,7 @@ fn spec(document: &Document, module: ModuleId) -> Result<&dyn ModuleSpec, EditEr
     document.module(module).ok_or(EditError::NoSuchModule)
 }
 
-/// Connects an output to an input: straight, where both are sound or the input is a gate, and
+/// Connects an output to an input: straight, where both are sound or the input takes its signal straight, and
 /// otherwise by way of a new modulation, starting at the depth the input declares, and adding or multiplying as the input
 /// usually has it.
 pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditError> {
@@ -43,7 +43,7 @@ pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditEr
         .inputs()
         .get(to.port)
         .ok_or(EditError::NoSuchPort)?;
-    if (output.audio && input.audio) || input.gate {
+    if (output.audio && input.audio) || input.straight {
         document.connect(from, to).map(drop)
     } else {
         let (minimum, maximum) = input.depth;

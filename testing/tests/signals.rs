@@ -2,7 +2,7 @@
 //! or multiplies, what a modulation makes of a modulator, what a pitch makes of semitones, and
 //! what becomes of the channels.
 
-use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Pan, Retrigger};
+use calmsynth_engine::modules::{Envelope, EnvelopeMode, Gain, Oscillator, Pan, Retrigger};
 use calmsynth_engine::modules::{Macro, Modulation};
 use calmsynth_engine::{Combines, Document, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_render::render;
@@ -42,6 +42,7 @@ fn bench() -> Bench {
         sustain: 0.3,
         release: 0.1,
         retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
     });
     let gain = patch.add(Gain { gain: 0.5 });
     let output = patch.output();
@@ -368,6 +369,7 @@ fn moved(frequency: f64, port: usize, constant: f32, combines: Combines) -> Docu
         sustain: 0.3,
         release: 0.1,
         retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
     });
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
@@ -457,6 +459,7 @@ fn each_channel_of_an_oscillator_follows_its_own_pitch() {
         sustain: 0.3,
         release: 0.1,
         retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
     });
     let right_only = patch.add(Pan { pan: 1.0 });
     let output = patch.output();

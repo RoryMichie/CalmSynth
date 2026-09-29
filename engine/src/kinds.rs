@@ -9,8 +9,10 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
 use crate::modules::{
-    Alternator, AlternatorOrder, Envelope, Filter, FlipFlop, Gain, Ladder, Macro, Modulation, Noise, NoiseColour, NoteSignals, Oscillator, Pan, Retrigger,
-    SampleAndHold, SummedVoices, WavetableOscillator,
+    Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
+    Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Retrigger, SampleAndHold,
+    SummedVoices, WavetableOscillator,
 };
 
 /// A kind of module.
@@ -85,7 +87,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "envelope",
             insertable: true,
             category: MODULATORS,
-            description: "Attack, decay, sustain, and release, from 0 to 1. It is open while the key is held and its gate is open; with nothing connected to the gate, while the key is held.",
+            description: "Attack, decay, sustain, and release, from 0 to 1, open while the key is held and its gate is open. Gated, it holds at the sustain level; one-shot, it plays attack, decay, and release whatever the gate does; looping, it attacks again after each decay while the gate is open. Its end output is 1 for the sample its release ends.",
             make: || {
                 Arc::new(Envelope {
                     attack: 0.005,
@@ -93,6 +95,7 @@ pub fn kinds() -> &'static [Kind] {
                     sustain: 0.7,
                     release: 0.3,
                     retrigger: Retrigger::EveryNote,
+                    mode: EnvelopeMode::Gated,
                 })
             },
         },
@@ -153,9 +156,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: OSCILLATORS,
             description: "An oscillator that holds a value until it takes the next, frequency times a second: drawn at random, or what its sound input hears, which brings the sound's rate down. Put into a path of sound, it holds that sound, 8000 times a second.",
-            make: || {
-                Arc::new(SampleAndHold::hertz(2.0))
-            },
+            make: || Arc::new(SampleAndHold::hertz(2.0)),
         },
         Kind {
             key: "macro",
@@ -192,6 +193,69 @@ pub fn kinds() -> &'static [Kind] {
                     retrigger: Retrigger::EveryNote,
                 })
             },
+        },
+        Kind {
+            key: "lorenz",
+            name: "Lorenz",
+            title: "Lorenz",
+            insertable: true,
+            category: MODULATORS,
+            description: "The Lorenz attractor: three outputs, x, y, and z, from about -1 to 1, that wander without ever repeating or running away. At a speed of 1 it swings from one side to the other about once a second.",
+            make: || Arc::new(Lorenz { speed: 1.0 }),
+        },
+        Kind {
+            key: "comparator",
+            name: "comparator",
+            title: "comparator",
+            insertable: true,
+            category: LOGIC,
+            description: "1 while a is at b or above, and 0 once a falls more than the hysteresis below b, so a signal hovering at b does not chatter.",
+            make: || Arc::new(Comparator { hysteresis: 0.05 }),
+        },
+        Kind {
+            key: "logic",
+            name: "logic",
+            title: "logic",
+            insertable: true,
+            category: LOGIC,
+            description: "And, or, xor, or a alone, on two gates open from 0.5; inverted, nand, nor, xnor, or not. Its output is 1 or 0.",
+            make: || {
+                Arc::new(Logic {
+                    operator: LogicOperator::And,
+                    invert: false,
+                })
+            },
+        },
+        Kind {
+            key: "math",
+            name: "math",
+            title: "math",
+            insertable: true,
+            category: LOGIC,
+            description: "The lower or higher of a and b, a less b, a without its sign, or a crossfade from a to b by the mix. On signals from 0 to 1, min is a fuzzy and and max a fuzzy or; on sound, absolute value puts it up an octave.",
+            make: || {
+                Arc::new(Math {
+                    operator: MathOperator::Min,
+                })
+            },
+        },
+        Kind {
+            key: "counter",
+            name: "counter",
+            title: "counter",
+            insertable: true,
+            category: LOGIC,
+            description: "Lets through one in every count of the times its trigger opens, the first after a reset, as long as the trigger stays open. Its step says where in the count the latest opening fell, from 0 to 1.",
+            make: || Arc::new(Counter { count: 2 }),
+        },
+        Kind {
+            key: "probability gate",
+            name: "probability gate",
+            title: "probability gate",
+            insertable: true,
+            category: LOGIC,
+            description: "Sends each opening of its trigger to a with the probability, or else to b, for as long as the trigger stays open.",
+            make: || Arc::new(ProbabilityGate { probability: 0.5 }),
         },
         Kind {
             key: "note",

@@ -3,7 +3,7 @@
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{
-    Envelope, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger, Shape, SummedVoices,
+    Envelope, EnvelopeMode, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger, Shape, SummedVoices,
     WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
@@ -289,8 +289,9 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         0.0f32..1.0,
         0.0..0.003,
         any::<bool>(),
+        0usize..3,
     )
-        .prop_map(|(attack, decay, sustain, release, every)| Envelope {
+        .prop_map(|(attack, decay, sustain, release, every, mode)| Envelope {
             attack,
             decay,
             sustain,
@@ -300,6 +301,7 @@ fn envelope() -> impl Strategy<Value = Envelope> {
             } else {
                 Retrigger::FirstNote
             },
+            mode: [EnvelopeMode::Gated, EnvelopeMode::OneShot, EnvelopeMode::Looping][mode],
         })
 }
 

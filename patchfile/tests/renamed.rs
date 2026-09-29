@@ -1,7 +1,7 @@
 //! Settings whose names changed after patches were saved with them.
 
 use calmsynth_engine::Document;
-use calmsynth_engine::modules::{Envelope, Oscillator, Retrigger};
+use calmsynth_engine::modules::{Envelope, EnvelopeMode, Oscillator, Retrigger};
 use calmsynth_patchfile::{load, save};
 use serde_json::Value;
 
@@ -15,6 +15,7 @@ fn runs_free_and_begins_again_are_read_as_retrigger() {
         sustain: 0.5,
         release: 0.1,
         retrigger: Retrigger::FirstNote,
+        mode: EnvelopeMode::Gated,
     });
     let now = save(&document, None);
     let mut then = now.clone();

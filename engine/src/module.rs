@@ -122,10 +122,10 @@ pub struct Input {
     /// How far one nudge moves the rest, where the input says; otherwise [`Input::nudge`] works it
     /// out from the depth.
     pub step: Option<f32>,
-    /// Whether it is a gate or a trigger, which hears what is connected to it as it is: nothing
-    /// connected to it is made a modulation, as a minimum and maximum there would only move
-    /// where it opens.
-    pub gate: bool,
+    /// Whether it hears what is connected to it as it is, never through a modulation: a gate or
+    /// a trigger, where a minimum and maximum would only move where it opens, and the inputs of
+    /// comparing, logic, and arithmetic, which are about the signals themselves.
+    pub straight: bool,
 }
 
 impl Input {
@@ -142,7 +142,7 @@ impl Input {
             depth: (0.0, 1.0),
             used: true,
             step: None,
-            gate: false,
+            straight: false,
         }
     }
 
@@ -164,7 +164,7 @@ impl Input {
             },
             used: true,
             step: None,
-            gate: false,
+            straight: false,
         }
     }
 
@@ -173,10 +173,19 @@ impl Input {
     /// is connected to it is taken straight, adding or multiplying as `usually` says.
     pub const fn gate(name: &'static str, rest: f32, usually: Combines) -> Self {
         Self {
-            gate: true,
+            straight: true,
             depth: (0.0, 1.0),
             step: Some(1.0),
             ..Self::parameter(name, rest, usually)
+        }
+    }
+
+    /// A signal taken as it is, in two channels, resting at `rest`, what is connected adding:
+    /// the inputs of comparing and arithmetic.
+    pub const fn straight(name: &'static str, rest: f32) -> Self {
+        Self {
+            straight: true,
+            ..Self::stereo_parameter(name, rest, Combines::Adds)
         }
     }
 
@@ -310,6 +319,17 @@ impl Output {
             audio: false,
             lowest,
             highest,
+        }
+    }
+
+    /// The same output, given out as sound: connected to an input for sound it goes straight in,
+    /// and to a parameter by way of a modulation, as sound does (Rory, 29 September 2026: every
+    /// modulator gives out sound, as it hurts nobody and lets uses nobody foresaw just work). Its
+    /// lowest and highest are kept, so a modulation made from it still knows its ends.
+    pub const fn sound(self) -> Self {
+        Self {
+            audio: true,
+            ..self
         }
     }
 
@@ -568,6 +588,26 @@ impl VoiceOutputs<'_> {
     /// Where a mono output is written.
     pub fn mono(&mut self, port: usize) -> &mut [f32] {
         &mut self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
+    }
+
+    /// Where three mono outputs are written, at once.
+    pub fn mono_three(&mut self, first: usize, second: usize, third: usize) -> [&mut [f32]; 3] {
+        let places = [first, second, third].map(|port| self.layout.buffer(port, 0, self.voice));
+        let (from, to) = (self.from, self.to);
+        self.buffers
+            .get_disjoint_mut(places)
+            .expect("three ports are three buffers")
+            .map(|buffer| &mut buffer[from..to])
+    }
+
+    /// Where two mono outputs are written, at once.
+    pub fn mono_pair(&mut self, first: usize, second: usize) -> [&mut [f32]; 2] {
+        let places = [first, second].map(|port| self.layout.buffer(port, 0, self.voice));
+        let (from, to) = (self.from, self.to);
+        self.buffers
+            .get_disjoint_mut(places)
+            .expect("two ports are two buffers")
+            .map(|buffer| &mut buffer[from..to])
     }
 
     /// Where a stereo output is written, left and right.

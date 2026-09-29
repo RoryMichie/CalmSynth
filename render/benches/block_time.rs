@@ -19,7 +19,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use calmsynth_engine::modules::{Envelope, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::modules::{Envelope, EnvelopeMode, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
 
 const HOST_RATE: f64 = 48_000.0;
@@ -39,6 +39,7 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
         sustain: 0.7,
         release: 0.3,
         retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
     });
     let end_of_voice = patch.add(SummedVoices { gain: 0.01 });
     let modified = end_of_voice.port(SummedVoices::GAIN);

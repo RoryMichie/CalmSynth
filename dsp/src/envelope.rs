@@ -1,5 +1,16 @@
 //! An envelope of attack, decay, sustain, and release.
 
+/// What an envelope does once its decay has run its time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Goes on towards the sustain level, held there until it is closed.
+    Gated,
+    /// Releases, whether it is closed or not: attack, decay, and release, whatever the gate does.
+    OneShot,
+    /// Attacks again, from where it is, until it is closed.
+    Looping,
+}
+
 /// The shape of an envelope at one sample rate: what each stage does to the level each sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
@@ -10,6 +21,9 @@ pub struct Shape {
     sustain: f32,
     /// What the release multiplies the level by.
     release: f32,
+    /// How many samples the decay lasts, where the mode ends it.
+    decay_samples: u32,
+    mode: Mode,
 }
 
 impl Shape {
@@ -27,7 +41,14 @@ impl Shape {
             decay: falling(decay),
             sustain,
             release: falling(release),
+            decay_samples: libm::round((decay * sample_rate).max(1.0)) as u32,
+            mode: Mode::Gated,
         }
+    }
+
+    /// The same shape in another mode.
+    pub const fn with_mode(self, mode: Mode) -> Self {
+        Self { mode, ..self }
     }
 }
 
@@ -48,6 +69,10 @@ const SILENT: f32 = 1e-4;
 pub struct Envelope {
     level: f32,
     stage: Stage,
+    /// Samples into the decay.
+    decayed: u32,
+    /// Whether it came to rest at the sample just given.
+    ended: bool,
 }
 
 impl Default for Envelope {
@@ -61,7 +86,14 @@ impl Envelope {
         Self {
             level: 0.0,
             stage: Stage::Rest,
+            decayed: 0,
+            ended: false,
         }
+    }
+
+    /// Whether the release came to its end, and the envelope to rest, at the sample just given.
+    pub fn ended(&self) -> bool {
+        self.ended
     }
 
     /// Begins the attack, from whatever the level is.
@@ -83,6 +115,7 @@ impl Envelope {
 
     /// The level at the next sample.
     pub fn next(&mut self, shape: &Shape) -> f32 {
+        self.ended = false;
         match self.stage {
             Stage::Rest => {}
             Stage::Attack => {
@@ -90,16 +123,26 @@ impl Envelope {
                 if self.level >= 1.0 {
                     self.level = 1.0;
                     self.stage = Stage::Decay;
+                    self.decayed = 0;
                 }
             }
             Stage::Decay => {
                 self.level = shape.sustain + (self.level - shape.sustain) * shape.decay;
+                self.decayed = self.decayed.saturating_add(1);
+                if self.decayed >= shape.decay_samples {
+                    match shape.mode {
+                        Mode::Gated => {}
+                        Mode::OneShot => self.stage = Stage::Release,
+                        Mode::Looping => self.stage = Stage::Attack,
+                    }
+                }
             }
             Stage::Release => {
                 self.level *= shape.release;
                 if self.level < SILENT {
                     self.level = 0.0;
                     self.stage = Stage::Rest;
+                    self.ended = true;
                 }
             }
         }

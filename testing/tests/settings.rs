@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::modules::{Envelope, Macro, Oscillator, Retrigger, WavetableOscillator};
+use calmsynth_engine::modules::{Envelope, EnvelopeMode, Macro, Oscillator, Retrigger, WavetableOscillator};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{EditError, ModuleSpec};
 use calmsynth_testing::test_table;
@@ -16,6 +16,7 @@ fn every_kind_with_settings() -> Vec<Arc<dyn ModuleSpec>> {
             sustain: 0.5,
             release: 0.3,
             retrigger: Retrigger::FirstNote,
+            mode: EnvelopeMode::Gated,
         }),
         Arc::new(Macro { index: 2 }),
         Arc::new(WavetableOscillator::ratio(test_table(), 1.0).copies(3)),

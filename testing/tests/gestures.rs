@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
-    Envelope, Gain, Oscillator, Pan, Retrigger, SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeMode, Gain, Oscillator, Pan, Retrigger, SummedVoices, WavetableOscillator,
 };
 use calmsynth_testing::test_table;
 use calmsynth_engine::{Combines, Document, EditError, End, ModuleId, Voicing};
@@ -16,6 +16,7 @@ fn envelope() -> Envelope {
         sustain: 0.5,
         release: 0.1,
         retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
     }
 }
 

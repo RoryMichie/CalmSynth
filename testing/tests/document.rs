@@ -1,7 +1,7 @@
 //! The document: its rule that a patch without its delayed connections has no cycle, what a new
 //! connection starts as, and which modules are per voice.
 
-use calmsynth_engine::modules::{Envelope, Gain, Modulation, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::modules::{Envelope, EnvelopeMode, Gain, Modulation, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Combines, Document, EditError, Modulated, Voicing};
 use calmsynth_testing::patches;
 use proptest::prelude::*;
@@ -15,6 +15,7 @@ fn envelope() -> Envelope {
         sustain: 0.5,
         release: 0.1,
         retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
     }
 }
 
