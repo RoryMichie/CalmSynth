@@ -164,7 +164,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "macro",
             insertable: true,
             category: MODULATORS,
-            description: "One of the eight macros the host automates, from 0 to 1.",
+            description: "One of the 1024 macros the host automates, from 0 to 1.",
             make: || Arc::new(Macro { index: 0 }),
         },
         Kind {

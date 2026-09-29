@@ -1,6 +1,6 @@
 //! The plugin: the engine, as a CLAP instrument a host loads.
 //!
-//! It starts from one patch, made here, with four of its macros shown to the host as parameters,
+//! It starts from one patch, made here, with every one of its macros shown to the host as a parameter,
 //! and a controller connected over its socket may change it. The host saves the patch with its
 //! project, as a persisted field of the parameters, in the format of calmsynth-patchfile.
 //!
@@ -16,7 +16,10 @@ use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::{Engine, EngineConfig, Event, Handover, MACROS, Planner, Played};
 use calmsynth_patchfile::SavedPatch;
-use nih_plug::params::persist::PersistentField;
+use std::collections::BTreeMap;
+
+use nih_plug::params::internals::ParamPtr;
+use nih_plug::params::persist::{self, PersistentField};
 use nih_plug::prelude::*;
 
 mod editing;
@@ -29,19 +32,45 @@ use link::Shared;
 /// How many plans may wait to reach the audio thread, and to come back from it.
 const PLANS_IN_FLIGHT: usize = 64;
 
-/// The macros the host sees, each from 0 to 1, and the patch, which the host saves.
-#[derive(Params)]
+/// The macros the host sees, all [`MACROS`] of them, each from 0 to 1, and the patch, which the
+/// host saves. Their parameters are listed by hand, not by NIH-plug's derive, so that their IDs
+/// stay "macro1" and on as the first four had them, and automation already drawn stays on them;
+/// the derive would name an array's "macro_1".
 struct Macros {
-    #[persist = "patch"]
     patch: Stored,
-    #[id = "macro1"]
-    frame: FloatParam,
-    #[id = "macro2"]
-    detune: FloatParam,
-    #[id = "macro3"]
-    warp: FloatParam,
-    #[id = "macro4"]
-    spectral: FloatParam,
+    knobs: Vec<FloatParam>,
+}
+
+// SAFETY: every pointer in the map is to a parameter in `knobs`, which is made once and never
+// grows, shrinks, or moves while the object lives.
+unsafe impl Params for Macros {
+    fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
+        self.knobs
+            .iter()
+            .enumerate()
+            .map(|(n, knob)| (format!("macro{}", n + 1), knob.as_ptr(), String::new()))
+            .collect()
+    }
+
+    fn serialize_fields(&self) -> BTreeMap<String, String> {
+        let mut fields = BTreeMap::new();
+        match self.patch.map(persist::serialize_field) {
+            Ok(data) => {
+                fields.insert(String::from("patch"), data);
+            }
+            Err(error) => nih_debug_assert_failure!("could not save the patch: {}", error),
+        }
+        fields
+    }
+
+    fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
+        if let Some(data) = serialized.get("patch") {
+            match persist::deserialize_field(data) {
+                Ok(patch) => self.patch.set(patch),
+                Err(error) => nih_debug_assert_failure!("could not load the patch: {}", error),
+            }
+        }
+    }
 }
 
 /// The patch, as the host saves and loads it. It is written when the host asks for it, from the
@@ -70,21 +99,10 @@ impl Macros {
         };
         Self {
             patch: Stored(shared),
-            frame: knob("Macro 1", 0.0),
-            detune: knob("Macro 2", 0.0),
-            warp: knob("Macro 3", 0.0),
-            spectral: knob("Macro 4", 0.0),
+            knobs: (1..=MACROS)
+                .map(|n| knob(&format!("Macro {n}"), 0.0))
+                .collect(),
         }
-    }
-
-    /// Each parameter's value, in the order of the macros they set.
-    fn values(&self) -> [f32; 4] {
-        [
-            self.frame.value(),
-            self.detune.value(),
-            self.warp.value(),
-            self.spectral.value(),
-        ]
     }
 }
 
@@ -252,7 +270,8 @@ impl Plugin for CalmSynth {
         }
         self.played.clear();
         // The macros first, at the block's start, where they have changed.
-        for (index, value) in self.macros.values().into_iter().enumerate() {
+        for (index, knob) in self.macros.knobs.iter().enumerate() {
+            let value = knob.value();
             if value.to_bits() != self.sent[index].to_bits() {
                 self.sent[index] = value;
                 self.played.push(Event {
@@ -409,6 +428,20 @@ mod tests {
         let again = calmsynth_render::render(&loaded, config, &[4800], &played).both();
         assert!(first.iter().any(|&s| s != 0.0), "it sounds");
         assert!(first.iter().zip(&again).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+
+    #[test]
+    fn the_host_sees_every_macro_by_the_ids_the_first_four_had() {
+        let macros = Macros::new(shared());
+        let map = macros.param_map();
+        assert_eq!(map.len(), MACROS);
+        assert_eq!(MACROS, 1024);
+        for (n, (id, _, group)) in map.iter().enumerate() {
+            assert_eq!(id, &format!("macro{}", n + 1));
+            assert!(group.is_empty());
+        }
+        assert_eq!(macros.knobs[3].name(), "Macro 4");
+        assert_eq!(macros.knobs[1023].name(), "Macro 1024");
     }
 
     #[test]

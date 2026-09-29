@@ -10,8 +10,9 @@ pub const CHUNK: usize = 32;
 /// The most voices a patch can have.
 pub const MOST_VOICES: usize = 64;
 
-/// How many macros there are: values the host sets, which a patch reads by macro modules.
-pub const MACROS: usize = 8;
+/// How many macros there are: values the host sets, which a patch reads by macro modules. So
+/// many that no patch runs short (Rory, 30 September 2026); each costs the engine four bytes.
+pub const MACROS: usize = 1024;
 
 /// One channel of one port, for one voice, for one chunk.
 pub type Buffer = [f32; CHUNK];
