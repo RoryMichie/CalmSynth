@@ -8,7 +8,7 @@ use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
-    Combines, ConnectionId, Document, End, Handover, ModuleId, ModuleSpec, Planner, Signal, Voicing,
+    Combines, ConnectionId, Document, End, Handover, ModuleId, Planner, Signal, Voicing,
 };
 use calmsynth_protocol as protocol;
 
