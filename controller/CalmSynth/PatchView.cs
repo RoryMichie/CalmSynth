@@ -460,8 +460,13 @@ internal sealed class PatchView(
 
     private void Nudge(int direction)
     {
-        if (Cursor is not { } node || Nudging(node) is not var (from, step, change, whole))
+        if (Cursor is not { } node)
             return;
+        if (Nudging(node) is not var (from, step, change, whole))
+        {
+            app.Announce("Can only nudge a number.");
+            return;
+        }
         // Rounded, so that tenths added up stay tenths.
         var to = Math.Round(from + direction * step, 6);
         if (whole is not null && (to < whole.Least || to > whole.Most))
@@ -539,38 +544,56 @@ internal sealed class PatchView(
 
     private PatchNode? Cursor => _tree?.SelectedNode;
 
-    /// <summary>The module the node belongs to, where it may be
-    /// replaced: a connection belongs to two, so is not taken as either.</summary>
-    private Module? Replaceable(PatchNode node) =>
-        node.Part != Part.Connection && ModuleOf(node) is { Core: false } module ? module : null;
 
     private void AddCommands(CommandSet commands)
     {
-        void AddInsert(string name, char key, Func<PatchNode, Place?> place) => commands.Add(new Lightspeed.Core.Command
-        {
-            Name = name,
-            Category = "Patch",
-            Binding = KeyCombo.WithCtrl(Key.Char(key)),
-            Execute = () =>
+        // Each speaks why where it cannot be done, rather than refusing its key without a word.
+        void AddInsert(string name, char key, Func<PatchNode, (Place? Where, string Why)> place) =>
+            commands.Add(new Lightspeed.Core.Command
             {
-                if (Cursor is { } node && place(node) is { } where)
-                    AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
-                        picked => Send(new Insert(where, catalogue[picked].Key)));
-            },
-            Enabled = () => Cursor is { } node && place(node) is not null,
-        });
+                Name = name,
+                Category = "Patch",
+                Binding = KeyCombo.WithCtrl(Key.Char(key)),
+                Execute = () =>
+                {
+                    if (Cursor is not { } node)
+                        return;
+                    var (where, why) = place(node);
+                    if (where is null)
+                        app.Announce(why);
+                    else
+                        AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
+                            picked => Send(new Insert(where, catalogue[picked].Key)));
+                },
+            });
 
-        AddInsert("Insert between", 't', node =>
-            node is { Part: Part.Connection, Link: { Modulation: null } link } ? new Between(link.Connection) : null);
-        AddInsert("Insert before", 'b', node => node switch
+        AddInsert("Insert between", 't', node => node switch
         {
-            { Part: Part.Input } => new Before(node.Module, node.Port),
-            { Part: Part.Module } when ModuleOf(node) is { Inputs.Count: 1 } => new Before(node.Module, 0),
-            _ => null,
+            { Part: Part.Connection, Link.Modulation: not null } => (null, "Can't insert into a modulation."),
+            { Part: Part.Connection, Link: { } link } => (new Between(link.Connection), ""),
+            _ => (null, "Can only insert into a connection."),
         });
-        AddInsert("Insert beside", 'e', node =>
-            node.Part != Part.Connection && ModuleOf(node) is { Core: false } module ? new Beside(module.Id) : null);
-        AddInsert("Insert free", 'f', _ => new Free());
+        AddInsert("Insert before", 'b', node =>
+        {
+            const string why = "Can only insert before an audio input.";
+            if (ModuleOf(node) is not { } module)
+                return (null, why);
+            if (node.Part == Part.Input)
+                return module.Inputs[(int)node.Port].Audio ? (new Before(module.Id, node.Port), "") : (null, why);
+            // On a module, its one input for sound, if it has only one.
+            var sound = module.Inputs.Select((input, port) => (input, port)).Where(p => p.input.Audio).ToList();
+            return node.Part == Part.Module && sound.Count == 1
+                ? (new Before(module.Id, (uint)sound[0].port), "")
+                : (null, why);
+        });
+        AddInsert("Insert beside", 'e', node => node switch
+        {
+            { Part: Part.Connection } => (null, "Can only insert beside a module."),
+            _ when ModuleOf(node) is { Core: true } core => (null, $"Can't insert beside the {core.Name}."),
+            _ when ModuleOf(node) is { } module => (new Beside(module.Id), ""),
+            _ => (null, "Can only insert beside a module."),
+        });
+        AddInsert("Insert free", 'f', _ => (new Free(), ""));
         foreach (var (name, key, direction) in new[] { ("Nudge up", Key.Up, 1), ("Nudge down", Key.Down, -1) })
             commands.Add(new Lightspeed.Core.Command
             {
@@ -578,7 +601,6 @@ internal sealed class PatchView(
                 Category = "Patch",
                 Binding = KeyCombo.WithCtrl(key),
                 Execute = () => Nudge(direction),
-                Enabled = () => Cursor is { } node && Nudging(node) is not null,
             });
         commands.Add(new Lightspeed.Core.Command
         {
@@ -587,11 +609,16 @@ internal sealed class PatchView(
             Binding = KeyCombo.WithCtrl(Key.Char('r')),
             Execute = () =>
             {
-                if (Cursor is { } node && Replaceable(node) is { } module)
+                if (Cursor is not { } node)
+                    return;
+                if (node.Part == Part.Connection || ModuleOf(node) is not { } module)
+                    app.Announce("Can only replace a module.");
+                else if (module.Core)
+                    app.Announce($"The {module.Name} can't be replaced.");
+                else
                     AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
                         picked => Send(new Replace(module.Id, catalogue[picked].Key)));
             },
-            Enabled = () => Cursor is { } node && Replaceable(node) is not null,
         });
         commands.Add(new Lightspeed.Core.Command
         {

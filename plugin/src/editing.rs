@@ -259,11 +259,21 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
         )),
         Command::RemoveModule { module: id } => done(gestures::remove_module(document, module(id))),
         Command::Insert { place, module_kind } => {
-            let make = catalogue()
+            let (title, make) = catalogue()
                 .into_iter()
                 .find(|(key, ..)| *key == module_kind)
-                .map(|(.., make)| make)
+                .map(|(_, title, make)| (title, make))
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
+            // Between and before, the sound goes through it, so it must have an input for sound.
+            let through = matches!(
+                place,
+                protocol::Place::Between { .. } | protocol::Place::Before { .. }
+            );
+            if through && !make().inputs().iter().any(|input| input.audio) {
+                return Err(format!(
+                    "The {title} has no sound input; insert it beside or free instead."
+                ));
+            }
             let how = match place {
                 protocol::Place::Between { connection } => {
                     Insert::Between(ConnectionId::from_number(connection))
@@ -499,6 +509,37 @@ mod tests {
         let patch = editing.patch();
         assert_eq!(reply.made, Some(module_called(&patch, "wavetable 2").id));
         assert!(patch.patch.modules.iter().all(|m| m.name != "VA 1"));
+    }
+
+    #[test]
+    fn what_has_no_sound_input_is_not_inserted_where_sound_would_go_through_it() {
+        let (mut editing, _plans) = editing();
+        let output = module_called(&editing.patch(), "output").id;
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Before {
+                    module: output,
+                    port: 0,
+                },
+                module_kind: "lfo".into(),
+            },
+        );
+        assert_eq!(
+            reply.error.as_deref(),
+            Some("The LFO has no sound input; insert it beside or free instead.")
+        );
+        let gain = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Before {
+                    module: output,
+                    port: 0,
+                },
+                module_kind: "gain".into(),
+            },
+        );
+        assert_eq!(gain.error, None);
     }
 
     #[test]

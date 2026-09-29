@@ -396,12 +396,14 @@ public sealed class PatchTreeTests
         ui.Press("ctrl+f");
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "lfo"), link.Sent[^1]);
-        // On gain 1's gain input: before.
+        // On gain 1's audio input: before. Its gain parameter is not for sound.
         ui.Press("right");
-        ui.Press("down");
         ui.Press("ctrl+b");
         ui.Press("enter");
-        Assert.Equal(new Insert(new Before(4, 1), "lfo"), link.Sent[^1]);
+        Assert.Equal(new Insert(new Before(4, 0), "lfo"), link.Sent[^1]);
+        ui.Press("down");
+        ui.Press("ctrl+b");
+        ui.Expect("Can only insert before an audio input.");
     }
 
     [Fact]
@@ -506,6 +508,43 @@ public sealed class PatchTreeTests
         ui.Press("end");
         ui.Press("enter");
         ui.Expect("list sine");
+    }
+
+    [Fact]
+    public void ACommandThatCannotActHereSaysWhy()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // On osc 1, which has no input for sound.
+        ui.Press("ctrl+b");
+        ui.Expect("Can only insert before an audio input.");
+        ui.Press("ctrl+t");
+        ui.Expect("Can only insert into a connection.");
+        ui.Press("ctrl+down");
+        ui.Expect("Can only nudge a number.");
+        // Its pitch is modulated: a modulation is not a connection to insert into.
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("ctrl+t");
+        ui.Expect("Can't insert into a modulation.");
+        ui.Press("ctrl+e");
+        ui.Expect("Can only insert beside a module.");
+        ui.Press("ctrl+r");
+        ui.Expect("Can only replace a module.");
+        // The output: always there.
+        ui.Press("left");
+        ui.Press("left");
+        ui.Press("end");
+        ui.Press("ctrl+e");
+        ui.Expect("Can't insert beside the output.");
+        ui.Press("ctrl+r");
+        ui.Expect("The output can't be replaced.");
+        Assert.Empty(link.Sent);
+        // Its one audio input: before it, it can.
+        ui.Press("ctrl+b");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Before(6, 0), "lfo"), Assert.Single(link.Sent));
     }
 
     [Fact]
