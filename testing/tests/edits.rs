@@ -61,7 +61,7 @@ impl ModuleSpec for Probe {
         size_of::<ProbeModule>()
     }
 
-    fn build(&self, _: &EngineConfig, _: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, _: calmsynth_engine::Numbering) -> Box<dyn Module> {
         self.built.fetch_add(1, Ordering::Relaxed);
         Box::new(ProbeModule {
             dropped: self.dropped.clone(),

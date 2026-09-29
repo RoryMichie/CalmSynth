@@ -17,7 +17,7 @@ use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::polyphony::{Mono, MonoChange, Polyphony};
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, MACROS, Map, Module,
-    Note, Outputs, Played, Voices,
+    Note, Numbering, Outputs, Played, Voices,
 };
 
 struct Wire {
@@ -164,7 +164,7 @@ pub fn render_one_sample_at_a_time(
     let mut modules: Vec<Box<dyn Module>> = specs
         .iter()
         .zip(&placed)
-        .map(|(spec, placed)| spec.build(&config, placed.voices))
+        .map(|(spec, placed)| spec.build(&config, Numbering::all(placed.voices)))
         .collect();
     let buffers =
         |ports: &[usize], voices: usize| vec![[0.0; CHUNK]; ports.iter().sum::<usize>() * voices];

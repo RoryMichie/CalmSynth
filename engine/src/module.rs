@@ -381,6 +381,38 @@ impl Note {
     };
 }
 
+/// Which of the patch's voices a module is built with. Built whole, its voice j is the patch's
+/// voice j; where the voices are split among tasks, each task's modules have every `stride`th
+/// voice from `first`, so that voice j is the patch's voice `first + j * stride`. Whatever a
+/// voice starts from that differs from voice to voice, a random seed or a stagger, is worked out
+/// from the patch's number, so that a voice starts the same however the voices are split.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Numbering {
+    /// How many voices the module has.
+    pub count: usize,
+    pub first: usize,
+    pub stride: usize,
+    /// How many voices the patch has.
+    pub patch: usize,
+}
+
+impl Numbering {
+    /// So many voices, the patch's own, unsplit.
+    pub fn all(count: usize) -> Self {
+        Self {
+            count,
+            first: 0,
+            stride: 1,
+            patch: count,
+        }
+    }
+
+    /// The patch's number for the module's voice `voice`.
+    pub fn number(&self, voice: usize) -> usize {
+        self.first + voice * self.stride
+    }
+}
+
 /// The voices a module is to advance, and what each is playing; and the macros as they are.
 pub struct Voices<'a> {
     sounding: &'a [usize],
@@ -758,7 +790,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     /// The wavetables it plays, each with the name of the setting that chooses it, for a saved
     /// patch to carry.
-    fn tables(&self) -> Vec<(&'static str, std::sync::Arc<calmsynth_dsp::wavetable::Wavetable>)> {
+    fn tables(
+        &self,
+    ) -> Vec<(
+        &'static str,
+        std::sync::Arc<calmsynth_dsp::wavetable::Wavetable>,
+    )> {
         Vec::new()
     }
 
@@ -797,8 +834,8 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// the most that parameter can reach.
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize;
 
-    /// Builds the module with so many voices, each as it is before its first note. What the spec
-    /// says of where a voice starts from, such as the phase of an oscillator, is taken up here
-    /// and nowhere else.
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module>;
+    /// Builds the module with the voices `voices` numbers, each as it is before its first note.
+    /// What the spec says of where a voice starts from, such as the phase of an oscillator, is
+    /// taken up here and nowhere else.
+    fn build(&self, config: &EngineConfig, voices: Numbering) -> Box<dyn Module>;
 }

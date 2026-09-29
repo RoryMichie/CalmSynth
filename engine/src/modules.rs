@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Inputs, Module, ModuleSpec, Note, Output as OutputPort,
-    Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
+    Combines, Each, EngineConfig, Gate, Input, Inputs, Module, ModuleSpec, Note, Numbering,
+    Output as OutputPort, Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -34,10 +34,10 @@ pub use calmsynth_dsp::oscillator::Shape;
 
 /// The shapes, in the order the shape setting lists them.
 const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, Shape::Square];
-pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::ladder::LadderResponse;
-pub use filter::{Filter, Ladder};
+pub use calmsynth_dsp::svf::Response;
 pub use chaos::Lorenz;
+pub use filter::{Filter, Ladder};
 pub use logic::{
     Alternator, AlternatorOrder, Comparator, Counter, FlipFlop, Logic, LogicOperator, Math,
     MathOperator, ProbabilityGate,
@@ -195,7 +195,8 @@ impl ModuleSpec for Oscillator {
         Each::<OscillatorVoice>::memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || OscillatorVoice {
             channels: [oscillator::Oscillator::new(); 2],
             shape: self.shape,
@@ -348,7 +349,8 @@ impl ModuleSpec for Modulation {
         Each::<ModulationVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         let apart = self.highest - self.lowest;
         let scale = if apart == 0.0 { 0.0 } else { 1.0 / apart };
         Each::build(voices, || ModulationVoice {
@@ -437,7 +439,8 @@ impl ModuleSpec for Gain {
         Each::<GainVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || GainVoice)
     }
 }
@@ -510,7 +513,8 @@ impl ModuleSpec for SummedVoices {
         Each::<GainVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || GainVoice)
     }
 }
@@ -565,7 +569,8 @@ impl ModuleSpec for Pan {
         Each::<PanVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || PanVoice)
     }
 }
@@ -654,8 +659,11 @@ pub struct Envelope {
 
 pub use calmsynth_dsp::envelope::Mode as EnvelopeMode;
 
-const ENVELOPE_MODES: [EnvelopeMode; 3] =
-    [EnvelopeMode::Gated, EnvelopeMode::OneShot, EnvelopeMode::Looping];
+const ENVELOPE_MODES: [EnvelopeMode; 3] = [
+    EnvelopeMode::Gated,
+    EnvelopeMode::OneShot,
+    EnvelopeMode::Looping,
+];
 
 impl Envelope {
     /// The gate input.
@@ -718,7 +726,10 @@ impl ModuleSpec for Envelope {
             Setting {
                 name: "mode",
                 value: SettingValue::Choice {
-                    chosen: ENVELOPE_MODES.iter().position(|&m| m == self.mode).unwrap_or(0),
+                    chosen: ENVELOPE_MODES
+                        .iter()
+                        .position(|&m| m == self.mode)
+                        .unwrap_or(0),
                     options: options::ENVELOPE_MODES,
                 },
             },
@@ -797,7 +808,8 @@ impl ModuleSpec for Envelope {
         Each::<EnvelopeVoice>::memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         let shape = envelope::Shape::new(
             self.attack,
             self.decay,
@@ -906,7 +918,8 @@ impl ModuleSpec for NoteSignals {
         Each::<NoteVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || NoteVoice)
     }
 }
@@ -1001,7 +1014,7 @@ impl ModuleSpec for Macro {
         size_of::<MacroState>()
     }
 
-    fn build(&self, config: &EngineConfig, _: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, _: Numbering) -> Box<dyn Module> {
         let rate = -libm::expm1(-1.0 / (Macro::GLIDE_SECONDS * config.sample_rate));
         Box::new(MacroState {
             index: self.index.min(crate::MACROS - 1),
@@ -1074,7 +1087,8 @@ impl ModuleSpec for Output {
         Each::<OutputVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || OutputVoice)
     }
 }

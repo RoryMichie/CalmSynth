@@ -40,7 +40,8 @@ const SPECTRAL_WARPS_IN_ORDER: [SpectralWarp; 11] = [
     SpectralWarp::Skew,
 ];
 use crate::module::{
-    Combines, EngineConfig, Input, Inputs, Module, ModuleSpec, Output, Outputs, Voices, Voicing,
+    Combines, EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices,
+    Voicing,
 };
 
 /// An oscillator that plays a wavetable, for sound and for modulating alike. Its output swings
@@ -328,6 +329,8 @@ struct Wavetables {
     retrigger: Retrigger,
     /// Which input gives the frequency: the pitch, or the frequency itself.
     by: usize,
+    /// Which of the patch's voices these are.
+    numbering: Numbering,
     /// The counts of harmonics a wave may be built with, rising, of which the first `counts`
     /// are used; none, for exactly as many as the pitch allows.
     steps: [u16; MOST_STEPS],
@@ -522,7 +525,8 @@ impl ModuleSpec for WavetableOscillator {
             + RealInverse::memory(FRAME_BITS)
     }
 
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         let every = WavetableOscillator::every(config);
         let copies = self.unison.clamp(1, MOST_COPIES);
         let pairs = self.pairs();
@@ -551,7 +555,7 @@ impl ModuleSpec for WavetableOscillator {
             blend_was: STALE,
             spreading: (1.0, 0.0),
             spread_was: STALE,
-            random: seed(voice),
+            random: seed(numbering.number(voice)),
             warp: Warp::new(self.warp, self.warp_amount),
             warp_was: STALE,
             waves: [Wave::new(), Wave::new()],
@@ -584,6 +588,7 @@ impl ModuleSpec for WavetableOscillator {
             period: 1.0 / config.sample_rate,
             every,
             retrigger: self.retrigger,
+            numbering,
             by: if self.tracking == 0.0 {
                 WavetableOscillator::FREQUENCY
             } else {
@@ -606,9 +611,10 @@ fn quarter_turn(x: f32) -> (f32, f32) {
 
 impl Wavetables {
     /// How far into the 7 ms a voice looks again at its wave, after its note's first: spread
-    /// evenly over the voices the module has.
+    /// evenly over the patch's voices, by the patch's number for the voice.
     fn stagger(&self, voice: usize) -> u32 {
-        (voice as u64 * u64::from(self.every) / self.voices.len() as u64) as u32
+        let number = self.numbering.number(voice) as u64;
+        (number * u64::from(self.every) / self.numbering.patch as u64) as u32
     }
 
     /// Builds the voice's wave again if what it would be built from has changed: `position` in

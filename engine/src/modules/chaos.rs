@@ -1,8 +1,8 @@
 //! The Lorenz attractor, as a modulator that never repeats.
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 
 /// Lorenz's system, with his values: sigma 10, rho 28, beta 8/3.
@@ -79,12 +79,13 @@ impl ModuleSpec for Lorenz {
         Each::<LorenzVoice>::memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         let mut voice = 0;
         Each::build(voices, || {
             // Near the attractor, and a hundredth apart from voice to voice, which chaos soon
             // makes as far apart as anything.
-            let start = [-8.0 + 0.01 * f64::from(voice), 8.0, 27.0];
+            let start = [-8.0 + 0.01 * numbering.number(voice) as f64, 8.0, 27.0];
             voice += 1;
             LorenzVoice {
                 state: start,

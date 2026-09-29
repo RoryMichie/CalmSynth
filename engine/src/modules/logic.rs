@@ -8,7 +8,7 @@ use super::random::{draw, seed};
 use crate::document::EditError;
 use crate::module::{
     Combines, Each, EngineConfig, GATE_OPENS, Gate, Input, Inputs, Module, ModuleSpec, Note,
-    Output, Outputs, Signal, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
+    Numbering, Output, Outputs, Signal, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -116,7 +116,8 @@ impl ModuleSpec for Alternator {
         size_of::<AlternatorModule>() + voices * size_of::<f32>()
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Box::new(AlternatorModule {
             steps: self.steps,
             order: self.order,
@@ -277,7 +278,8 @@ impl ModuleSpec for FlipFlop {
         Each::<FlipFlopVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || FlipFlopVoice {
             channels: [Flip::LOW; 2],
             retrigger: self.retrigger,
@@ -385,7 +387,8 @@ impl ModuleSpec for Comparator {
         Each::<ComparatorVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || ComparatorVoice {
             hysteresis: self.hysteresis,
             high: [false; 2],
@@ -513,7 +516,8 @@ impl ModuleSpec for Math {
         Each::<MathVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || MathVoice {
             operator: self.operator,
         })
@@ -642,7 +646,8 @@ impl ModuleSpec for Logic {
         Each::<LogicVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || LogicVoice {
             operator: self.operator,
             invert: self.invert,
@@ -756,7 +761,8 @@ impl ModuleSpec for Counter {
         Each::<CounterVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || CounterVoice {
             count: self.count,
             trigger: Gate::default(),
@@ -851,14 +857,16 @@ impl ModuleSpec for ProbabilityGate {
         Each::<ProbabilityVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         let mut voice = 0;
         Each::build(voices, || {
+            let number = numbering.number(voice) + 1;
             voice += 1;
             ProbabilityVoice {
                 trigger: Gate::default(),
                 to_a: false,
-                stream: seed(1000 + voice),
+                stream: seed(1000 + number),
             }
         })
     }

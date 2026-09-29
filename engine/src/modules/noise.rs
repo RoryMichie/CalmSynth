@@ -9,8 +9,8 @@ use super::random::{draw, seed};
 use super::{Retrigger, same};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output, Voice, VoiceInputs, VoiceOutputs,
-    Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -150,14 +150,16 @@ impl ModuleSpec for Noise {
         Each::<NoiseVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         let mut voice = 0;
         Each::build(voices, || {
+            let number = numbering.number(voice) + 1;
             voice += 1;
             NoiseVoice {
                 colour: self.colour,
                 stereo: self.stereo,
-                streams: [Stream::new(2 * voice), Stream::new(2 * voice + 1)],
+                streams: [Stream::new(2 * number), Stream::new(2 * number + 1)],
             }
         })
     }
@@ -385,9 +387,11 @@ impl ModuleSpec for SampleAndHold {
         Each::<HoldVoice>::memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         let mut voice = 0;
         Each::build(voices, || {
+            let number = numbering.number(voice) + 1;
             voice += 1;
             let mut made = HoldVoice {
                 stereo: self.stereo,
@@ -402,7 +406,7 @@ impl ModuleSpec for SampleAndHold {
                 phases: [0; 2],
                 reads: [0; 2],
                 held: [0.0; 2],
-                streams: [seed(2 * voice), seed(2 * voice + 1)],
+                streams: [seed(2 * number), seed(2 * number + 1)],
                 baseline: true,
                 take: false,
             };

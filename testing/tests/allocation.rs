@@ -1,10 +1,10 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger, SummedVoices,
-    WavetableOscillator,
+    Envelope, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger,
+    SummedVoices, WavetableOscillator,
 };
-use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Planner};
+use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Numbering, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
 use calmsynth_testing::{TestOnlyDelay, patches};
 use proptest::prelude::*;
@@ -81,7 +81,7 @@ fn a_module_takes_the_memory_it_declares() {
     let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
     for spec in specs {
         for voices in [1, 5, 64] {
-            let (_module, counted) = measure(|| spec.build(&CONFIG, voices));
+            let (_module, counted) = measure(|| spec.build(&CONFIG, Numbering::all(voices)));
             let declared = spec.memory(&CONFIG, voices);
             assert_eq!(counted.bytes, declared, "{spec:?} with {voices} voices");
             assert_eq!(counted.frees, 0, "{spec:?} with {voices} voices");

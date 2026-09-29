@@ -44,8 +44,8 @@ use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, ModuleId};
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, Map, Module, Note, Outputs,
-    Voices,
+    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, Map, Module, Note, Numbering,
+    Outputs, Voices,
 };
 use crate::polyphony::{Glide, Polyphony};
 
@@ -709,7 +709,7 @@ impl Planner {
             state.modules.push(
                 carried_from
                     .is_none()
-                    .then(|| spec.build(&self.config, voices)),
+                    .then(|| spec.build(&self.config, Numbering::all(voices))),
             );
             carried.modules.push(carried_from);
 

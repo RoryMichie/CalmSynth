@@ -9,8 +9,8 @@ use calmsynth_dsp::svf::{Response, Svf};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -76,7 +76,10 @@ impl ModuleSpec for Filter {
             Setting {
                 name: "response",
                 value: SettingValue::Choice {
-                    chosen: RESPONSES.iter().position(|&r| r == self.response).unwrap_or(0),
+                    chosen: RESPONSES
+                        .iter()
+                        .position(|&r| r == self.response)
+                        .unwrap_or(0),
                     options: options::RESPONSES,
                 },
             },
@@ -131,7 +134,8 @@ impl ModuleSpec for Filter {
         Each::<FilterVoice>::memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || FilterVoice {
             response: self.response,
             tracking: self.tracking,
@@ -291,7 +295,8 @@ impl ModuleSpec for Ladder {
         Each::<LadderVoice>::memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || LadderVoice {
             response: self.response,
             tracking: self.tracking,
@@ -327,4 +332,3 @@ impl Voice for LadderVoice {
         }
     }
 }
-

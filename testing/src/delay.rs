@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use calmsynth_engine::settings::{Setting, SettingChange, SettingValue};
 use calmsynth_engine::{
-    CHUNK, EditError, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    CHUNK, Each, EditError, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
+    Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 
 /// FOR TESTS ONLY. Passes sound through `samples` samples late and declares that many samples
@@ -76,7 +76,8 @@ impl ModuleSpec for TestOnlyDelay {
         Each::<TestOnlyDelayVoice>::memory(voices) + voices * 2 * self.storage() * size_of::<f32>()
     }
 
-    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let voices = numbering.count;
         Each::build(voices, || TestOnlyDelayVoice {
             rings: [(); 2].map(|()| {
                 DelayRing::new(vec![0.0; self.storage()].into_boxed_slice(), self.samples)
