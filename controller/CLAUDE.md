@@ -1,6 +1,6 @@
 # CalmSynth
 
-A Lightspeed program: The interface to CalmSynth, one tab for every instance that connects. It ships as a signed
+A Lightspeed program: The interface to CalmSynth, a patch tree for every instance that connects. It ships as a signed
 assembly the Lightspeed shell loads at startup, reloads when a new
 version is installed, and refuses if it does not verify. Lightspeed's
 own project guide (`CLAUDE.md` in the Lightspeed checkout, section 4) is the

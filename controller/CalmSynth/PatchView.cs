@@ -6,9 +6,8 @@ using Srui;
 namespace Lightspeed.CalmSynth;
 
 /// <summary>One instance's patch as the controller shows it, and what the
-/// user's gestures ask of it. It outlives the tab control, which is made
-/// again whenever an instance comes or goes, so the tree's nodes, what is
-/// open, and which connections were last followed are kept here.</summary>
+/// user's gestures ask of it: the tree's nodes, what is open, and which
+/// connections were last followed.</summary>
 internal sealed class PatchView(
     SruiApp app, Func<FromController, bool> send, IReadOnlyList<Kind> catalogue,
     FileDialogs? files, CommandBindings? bindings)
@@ -31,12 +30,18 @@ internal sealed class PatchView(
 
     public IReadOnlyList<PatchNode> Roots => _roots;
 
-    /// <summary>A tree over this patch, in a tab's panel.</summary>
-    public PatchTree MakeTree(IWidgetContainer panel)
+    /// <summary>The tree over this patch, named for its instance.</summary>
+    public PatchTree MakeTree(IWidgetContainer parent, string name)
     {
-        _tree = new PatchTree(panel, this, bindings);
+        _tree = new PatchTree(parent, name, this, bindings);
         AddCommands(_tree.Commands);
         return _tree;
+    }
+
+    public void RemoveTree()
+    {
+        _tree?.Remove();
+        _tree = null;
     }
 
     // ── What the plugin says ──

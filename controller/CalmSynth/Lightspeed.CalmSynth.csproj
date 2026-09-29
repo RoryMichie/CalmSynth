@@ -31,7 +31,7 @@
     <ProgramKey>calmsynth</ProgramKey>
     <ProgramDisplayName>CalmSynth</ProgramDisplayName>
     <Version>1.0.0</Version>
-    <Description>The interface to CalmSynth, one tab for every instance that connects</Description>
+    <Description>The interface to CalmSynth, a patch tree for every instance that connects</Description>
     <ProgramPublisher>CalmComputers</ProgramPublisher>
   </PropertyGroup>
 

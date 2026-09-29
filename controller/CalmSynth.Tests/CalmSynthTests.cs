@@ -165,7 +165,7 @@ public sealed class ControllerTests
     }
 
     [Fact]
-    public void AnInstanceThatConnectsIsATabWithItsPatch()
+    public void AnInstanceThatConnectsIsATreeOfItsPatch()
     {
         var (ui, link) = Start();
         using var _ui = ui;
@@ -173,9 +173,7 @@ public sealed class ControllerTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Expect("Instances tab control Bass");
-        ui.Press("tab");
-        ui.Expect("Bass group Patch tree view output collapsed 1 items");
+        ui.Expect("Bass tree view output collapsed 1 items");
     }
 
     [Fact]
@@ -190,7 +188,7 @@ public sealed class ControllerTests
     }
 
     [Fact]
-    public void AnInstanceThatLeavesTakesItsTabWithIt()
+    public void AnInstanceThatLeavesTakesItsTreeWithIt()
     {
         var (ui, link) = Start();
         using var _ui = ui;
@@ -200,7 +198,7 @@ public sealed class ControllerTests
         link.Heard.Enqueue(new LinkEvent.Left(1, null));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Expect("Instances tab control Lead");
+        ui.Expect("Lead tree view empty");
     }
 }
 
@@ -264,7 +262,6 @@ public sealed class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Press("tab");
         return (ui, link);
     }
 
@@ -273,7 +270,7 @@ public sealed class PatchTreeTests
     {
         var (ui, _) = Start();
         using var _ui = ui;
-        ui.Expect("Bass group Patch tree view osc 1 collapsed 4 items");
+        ui.Expect("Bass tree view osc 1 collapsed 4 items");
         ui.Press("right");
         ui.Expect("audio out collapsed 1 items");
         ui.Press("right");

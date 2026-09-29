@@ -9,7 +9,7 @@ using Srui;
 namespace Lightspeed.CalmSynth;
 
 /// <summary>
-/// CalmSynth - The interface to CalmSynth, one tab for every instance that connects
+/// CalmSynth - The interface to CalmSynth, a patch tree for every instance that connects
 /// </summary>
 public sealed class CalmSynthEntry : IProgramEntry
 {
@@ -31,7 +31,7 @@ public static class CalmSynthProgram
     internal static ProgramDefinition Create(Func<ILink> link, FileIndexService? index = null) => new()
     {
         Name = ProgramName,
-        Tagline = "The interface to CalmSynth, one tab for every instance that connects",
+        Tagline = "The interface to CalmSynth, a patch tree for every instance that connects",
         SettingsKey = "calmsynth",
         // One controller: it owns the socket every plugin connects to.
         SingleInstance = true,
@@ -48,8 +48,9 @@ public static class CalmSynthProgram
     }
 
     /// <summary>The controller while its task is open: it listens for as
-    /// long as it lives, and each plugin that connects is a tab showing its
-    /// patch as a tree. The listener's events are drained on a ticker, never
+    /// long as it lives, and each plugin that connects is a tree of its
+    /// patch, named for the instance, so that Tab goes from one instance to
+    /// the next. The listener's events are drained on a ticker, never
     /// pushed; the link holds no widget.</summary>
     private sealed class Instance
     {
@@ -59,8 +60,6 @@ public static class CalmSynthProgram
         private readonly FileDialogs? _files;
         private readonly List<Connected> _instances = [];
         private readonly Label _status;
-        private TabControl? _tabs;
-        private readonly List<Group> _panels = [];
         private int _unnamed;
 
         public Instance(ProgramContext context, ILink link, FileIndexService? index)
@@ -89,7 +88,8 @@ public static class CalmSynthProgram
                             _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
                             _files, _context.Shell.Bindings);
                         _instances.Add(new Connected(connection, name, view));
-                        Rebuild();
+                        view.MakeTree(_app, name);
+                        _status.Hidden = true;
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.View.Apply(patched.Patch.Patch);
@@ -99,7 +99,8 @@ public static class CalmSynthProgram
                         break;
                     case LinkEvent.Left left when Find(left.Connection) is { } gone:
                         _instances.Remove(gone);
-                        Rebuild();
+                        gone.View.RemoveTree();
+                        _status.Hidden = _instances.Count > 0;
                         break;
                     case LinkEvent.Failed failed:
                         _status.Name = $"Could not listen: {failed.Error}";
@@ -110,35 +111,6 @@ public static class CalmSynthProgram
 
         private Connected? Find(int connection) =>
             _instances.FirstOrDefault(instance => instance.Connection == connection);
-
-        /// <summary>Builds the tabs again for the instances connected now,
-        /// keeping the one that was showing where it is still there. SRUI's
-        /// tab control has a fixed list of tabs, so an instance coming or
-        /// going makes a new one.</summary>
-        private void Rebuild()
-        {
-            var showing = _tabs is { } tabs && tabs.ActiveIndex >= 0 && tabs.ActiveIndex < _instances.Count + 1
-                ? tabs.ActiveTab
-                : null;
-            _tabs?.Remove();
-            foreach (var panel in _panels)
-                panel.Remove();
-            _panels.Clear();
-            _tabs = null;
-            _status.Hidden = _instances.Count > 0;
-            if (_instances.Count == 0)
-                return;
-            var names = _instances.Select(instance => instance.Name).ToList();
-            var active = Math.Max(0, names.IndexOf(showing ?? ""));
-            _tabs = new TabControl(_app, "Instances", names, active);
-            foreach (var instance in _instances)
-            {
-                var panel = new Group(_app, instance.Name);
-                instance.View.MakeTree(panel);
-                _panels.Add(panel);
-            }
-            _tabs.AttachPanels([.. _panels]);
-        }
     }
 }
 

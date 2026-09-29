@@ -57,8 +57,8 @@ internal sealed class PatchTree : TreeView<PatchNode>, ICommandOwner
 
     public CommandSet Commands { get; }
 
-    public PatchTree(IWidgetContainer parent, PatchView view, CommandBindings? bindings)
-        : base(parent, "Patch", [])
+    public PatchTree(IWidgetContainer parent, string name, PatchView view, CommandBindings? bindings)
+        : base(parent, name, [])
     {
         _view = view;
         Commands = new CommandSet(bindings, "CalmSynth patch");
