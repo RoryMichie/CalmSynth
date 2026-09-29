@@ -413,10 +413,11 @@ internal sealed class PatchView(
 
     private void AddCommands(CommandSet commands)
     {
-        void AddInsert(string name, Func<PatchNode, Place?> place) => commands.Add(new Lightspeed.Core.Command
+        void AddInsert(string name, char key, Func<PatchNode, Place?> place) => commands.Add(new Lightspeed.Core.Command
         {
             Name = name,
             Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char(key)),
             Execute = () =>
             {
                 if (Cursor is { } node && place(node) is { } where)
@@ -426,17 +427,17 @@ internal sealed class PatchView(
             Enabled = () => Cursor is { } node && place(node) is not null,
         });
 
-        AddInsert("Insert between", node =>
+        AddInsert("Insert between", 't', node =>
             node is { Part: Part.Connection, Link: { Modulation: null } link } ? new Between(link.Connection) : null);
-        AddInsert("Insert before", node => node switch
+        AddInsert("Insert before", 'b', node => node switch
         {
             { Part: Part.Input } => new Before(node.Module, node.Port),
             { Part: Part.Module } when ModuleOf(node) is { Inputs.Count: 1 } => new Before(node.Module, 0),
             _ => null,
         });
-        AddInsert("Insert beside", node =>
+        AddInsert("Insert beside", 's', node =>
             node.Part != Part.Connection && ModuleOf(node) is { Core: false } module ? new Beside(module.Id) : null);
-        AddInsert("Insert free", _ => new Free());
+        AddInsert("Insert free", 'f', _ => new Free());
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Rename",

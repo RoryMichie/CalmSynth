@@ -376,6 +376,35 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void EachInsertHasItsKey()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // On osc 1: beside it; with two inputs, nothing is before it.
+        ui.Press("ctrl+s");
+        ui.Press("down");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Beside(1), "gain"), link.Sent[^1]);
+        ui.Press("ctrl+b");
+        Assert.Single(link.Sent);
+        // On osc 1's output connection to gain 1: between.
+        ui.Press("right");
+        ui.Press("right");
+        ui.Press("ctrl+t");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Between(10), "lfo"), link.Sent[^1]);
+        ui.Press("ctrl+f");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Free(), "lfo"), link.Sent[^1]);
+        // On gain 1's gain input: before.
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("ctrl+b");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Before(4, 1), "lfo"), link.Sent[^1]);
+    }
+
+    [Fact]
     public void F2Renames()
     {
         var (ui, link) = Start();
