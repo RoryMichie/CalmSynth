@@ -1,0 +1,65 @@
+{
+  "type": "patch",
+  "revision": 3,
+  "patch": {
+    "voices": 16,
+    "modules": [
+      {
+        "id": 0,
+        "name": "output",
+        "voicing": "global",
+        "inputs": [
+          {
+            "name": "audio",
+            "stereo": true,
+            "rest": 0.0,
+            "usually": "adds"
+          }
+        ],
+        "outputs": []
+      },
+      {
+        "id": 1,
+        "name": "oscillator",
+        "voicing": "per_voice",
+        "inputs": [
+          {
+            "name": "pitch",
+            "stereo": true,
+            "rest": 0.0,
+            "usually": "adds"
+          },
+          {
+            "name": "phase",
+            "stereo": true,
+            "rest": 0.0,
+            "usually": "adds"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "audio",
+            "stereo": true,
+            "lowest": -1.0,
+            "highest": 1.0
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": 0,
+        "from": {
+          "module": 1,
+          "port": 0
+        },
+        "to": {
+          "module": 0,
+          "port": 0
+        },
+        "delayed": false,
+        "combines": "adds"
+      }
+    ]
+  }
+}

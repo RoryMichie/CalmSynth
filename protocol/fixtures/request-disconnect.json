@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 2,
+  "command": {
+    "kind": "disconnect",
+    "connection": 0
+  }
+}

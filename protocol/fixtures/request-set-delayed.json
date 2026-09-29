@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "set_delayed",
+    "connection": 0,
+    "delayed": true
+  }
+}

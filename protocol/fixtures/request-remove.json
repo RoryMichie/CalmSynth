@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 4,
+  "command": {
+    "kind": "remove",
+    "module": 2
+  }
+}

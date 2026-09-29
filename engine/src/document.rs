@@ -12,6 +12,17 @@ use crate::modules::{Modulation, Output};
 pub struct ModuleId(u32);
 
 impl ModuleId {
+    /// The number that names the module, as it is written down or sent to a controller.
+    pub fn number(self) -> u32 {
+        self.0
+    }
+
+    /// The module named by a number, as it is written down or sent by a controller. Whether the
+    /// document has such a module is the document's to say.
+    pub fn from_number(number: u32) -> Self {
+        Self(number)
+    }
+
     /// One of this module's ports: an output where a connection starts, an input where it ends.
     pub fn port(self, port: usize) -> End {
         End { module: self, port }
@@ -21,6 +32,18 @@ impl ModuleId {
 /// Names a connection for the life of the document. Never reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ConnectionId(u32);
+
+impl ConnectionId {
+    /// The number that names the connection.
+    pub fn number(self) -> u32 {
+        self.0
+    }
+
+    /// The connection named by a number; whether there is one is the document's to say.
+    pub fn from_number(number: u32) -> Self {
+        Self(number)
+    }
+}
 
 /// One end of a connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,0 +1,6 @@
+{
+  "type": "reply",
+  "id": 8,
+  "revision": 4,
+  "error": "a cycle needs a delayed connection in it"
+}

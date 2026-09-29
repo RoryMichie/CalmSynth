@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 5,
+  "command": {
+    "kind": "set_combines",
+    "connection": 0,
+    "combines": "multiplies"
+  }
+}

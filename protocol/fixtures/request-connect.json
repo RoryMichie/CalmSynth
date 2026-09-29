@@ -1,0 +1,15 @@
+{
+  "type": "request",
+  "id": 1,
+  "command": {
+    "kind": "connect",
+    "from": {
+      "module": 1,
+      "port": 0
+    },
+    "to": {
+      "module": 0,
+      "port": 0
+    }
+  }
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["dsp", "engine", "plugin", "render", "testing"]
+members = ["dsp", "engine", "plugin", "protocol", "render", "testing"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 calmsynth-dsp = { path = "dsp" }
 calmsynth-engine = { path = "engine" }
+calmsynth-protocol = { path = "protocol" }
 calmsynth-render = { path = "render" }
 calmsynth-testing = { path = "testing" }
 libm = "0.2"

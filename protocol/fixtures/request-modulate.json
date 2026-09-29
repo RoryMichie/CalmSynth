@@ -1,0 +1,17 @@
+{
+  "type": "request",
+  "id": 3,
+  "command": {
+    "kind": "modulate",
+    "from": {
+      "module": 2,
+      "port": 0
+    },
+    "to": {
+      "module": 1,
+      "port": 0
+    },
+    "minimum": -0.5,
+    "maximum": 0.5
+  }
+}

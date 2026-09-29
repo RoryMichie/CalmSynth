@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 7,
+  "command": {
+    "kind": "set_voices",
+    "voices": 8
+  }
+}
