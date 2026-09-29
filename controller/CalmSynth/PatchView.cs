@@ -504,7 +504,7 @@ internal sealed class PatchView(
                 files.PushOpenFile(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), path =>
                 {
                     if (path is not null)
-                        SendAndGo(new LoadWavetable(module.Id, path));
+                        AfterClosing(() => SendAndGo(new LoadWavetable(module.Id, path)));
                 });
                 break;
         }
@@ -694,11 +694,13 @@ internal sealed class PatchView(
         });
         AddInsert("Insert before", 'b', node =>
         {
-            const string why = "Can only insert before an audio input.";
+            // Before any input: one for sound threads the new module into the sound, and a
+            // parameter is modulated by it.
+            const string why = "Can only insert before an input.";
             if (ModuleOf(node) is not { } module)
                 return (null, why);
             if (node.Part == Part.Input)
-                return module.Inputs[(int)node.Port].Audio ? (new Before(module.Id, node.Port), "") : (null, why);
+                return (new Before(module.Id, node.Port), "");
             // On a module, its one input for sound, if it has only one.
             var sound = module.Inputs.Select((input, port) => (input, port)).Where(p => p.input.Audio).ToList();
             return node.Part == Part.Module && sound.Count == 1
@@ -827,9 +829,19 @@ internal sealed class PatchView(
             if (path is null)
                 return;
             Remember(path);
-            _loading = SendAndGo(new LoadPatch(path)) ? _requests : null;
+            AfterClosing(() => _loading = SendAndGo(new LoadPatch(path)) ? _requests : null);
         });
     }
+
+    /// <summary>Runs <paramref name="then"/> once the file dialog that
+    /// called back has closed, in the same tick. Lightspeed's file dialogs
+    /// deliver the path and then close, and a dialog closing ends a held
+    /// reading: held in the callback, the tree was read at once as it was,
+    /// and then again as the plugin's answer made it, so a table loaded
+    /// was heard first by the old one's name (Rory, 29 September 2026).
+    /// Held after the close, it is withheld as a hold after any other
+    /// dialog is.</summary>
+    private void AfterClosing(Action then) => app.Post(then);
 
     private void AskName(Module module) =>
         AskText("Name", module.Name, name => SendAndGo(new Rename(module.Id, name)));

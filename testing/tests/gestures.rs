@@ -208,6 +208,42 @@ fn insert_free_connects_nothing_and_says_so_in_the_name() {
 }
 
 #[test]
+fn insert_before_a_parameter_makes_a_free_modulator_of_it_and_keeps_what_was_there() {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::ratio(1.0));
+    let output = patch.output();
+    patch.connect(osc.port(0), output.port(0)).unwrap();
+    let vibrato = patch.add(Oscillator::hertz(5.0));
+    gestures::connect(&mut patch, vibrato.port(0), osc.port(Oscillator::PITCH)).unwrap();
+    let before = wiring(&patch);
+    // A VA as the list makes it, following the keyboard, per voice, starting with every note.
+    let lfo = gestures::insert(
+        &mut patch,
+        Insert::Before(osc.port(Oscillator::PITCH)),
+        Arc::new(Oscillator::ratio(1.0)),
+    )
+    .unwrap();
+    // Made as Insert free makes it, free running and for all voices, but not named free.
+    assert_eq!(patch.name(lfo), Some("VA 3"));
+    assert_eq!(patch.voicing(lfo), Some(Voicing::Global));
+    let spec = patch.module(lfo).unwrap();
+    let tracking = spec.settings().into_iter().find(|s| s.name == "key tracking").unwrap();
+    assert!(matches!(tracking.value, calmsynth_engine::settings::SettingValue::Number { value, .. } if value == 0.0));
+    // Everything that was there still is, and the new one reaches the pitch through a
+    // modulation of its own.
+    let after = wiring(&patch);
+    assert!(before.iter().all(|w| after.contains(w)));
+    let modulations: Vec<ModuleId> = patch
+        .modules()
+        .filter(|(_, spec)| spec.is_modulation())
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(modulations.len(), 2);
+    assert!(modulations.iter().any(|&m| after.contains(&(lfo, 0, m, 0))
+        && after.contains(&(m, 0, osc, Oscillator::PITCH))));
+}
+
+#[test]
 fn a_refused_insert_leaves_the_patch_as_it_was() {
     let (mut patch, ..) = chain();
     let modules = patch.modules().count();

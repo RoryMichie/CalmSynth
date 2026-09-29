@@ -244,11 +244,16 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
                 .find(|kind| kind.key == module_kind)
                 .map(|kind| (kind.title, kind.make))
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
-            // Between and before, the sound goes through it, so it must have an input for sound.
-            let through = matches!(
-                place,
-                protocol::Place::Between { .. } | protocol::Place::Before { .. }
-            );
+            // Between, and before an input for sound, the sound goes through it, so it must have
+            // an input for sound; before a parameter it modulates, and needs none.
+            let through = match place {
+                protocol::Place::Between { .. } => true,
+                protocol::Place::Before { module: id, port } => document
+                    .module(module(id))
+                    .and_then(|spec| spec.inputs().get(port as usize).map(|input| input.audio))
+                    .unwrap_or(true),
+                _ => false,
+            };
             let made = make();
             let made = made.threaded().unwrap_or(made);
             if through && !made.inputs().iter().any(|input| input.audio && input.used) {
@@ -492,6 +497,25 @@ mod tests {
         let patch = editing.patch();
         assert_eq!(reply.made, Some(module_called(&patch, "wavetable 2").id));
         assert!(patch.patch.modules.iter().all(|m| m.name != "VA 1"));
+    }
+
+    #[test]
+    fn before_a_parameter_what_has_no_sound_input_is_inserted_to_modulate_it() {
+        let (mut editing, _plans) = editing();
+        let va = module_called(&editing.patch(), "VA 1").id;
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Before { module: va, port: 0 },
+                module_kind: "va".into(),
+            },
+        );
+        assert_eq!(reply.error, None);
+        let patch = editing.patch();
+        let lfo = module_called(&patch, "VA 2");
+        assert_eq!(reply.made, Some(lfo.id));
+        assert_eq!(lfo.voicing, protocol::Voicing::Global);
+        assert!(patch.patch.modules.iter().any(|m| m.modulation));
     }
 
     #[test]

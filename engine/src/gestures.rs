@@ -15,8 +15,11 @@ use crate::module::ModuleSpec;
 pub enum Insert {
     /// Into a connection: a to b becomes a to it to b.
     Between(ConnectionId),
-    /// Before an input: everything connected to the input is connected to it instead, and it
-    /// to the input.
+    /// Before an input. Before one for sound, everything connected to the input is connected to
+    /// it instead, and it to the input. Before a parameter, it is made as [`Insert::Free`] makes
+    /// it, an oscillator free running and for all voices, and connected to the parameter as a
+    /// player connects it, by a modulation or straight into a gate; what was connected there
+    /// stays (Rory, 29 September 2026).
     Before(End),
     /// Beside a module: it is connected to wherever that module is.
     Beside(ModuleId),
@@ -144,8 +147,18 @@ pub fn insert(
     if new.is_core() {
         return Err(EditError::Core);
     }
+    // Before a parameter, the new module modulates it, and is made as Insert free makes it.
+    let parameter = match how {
+        Insert::Before(end) => !spec(document, end.module)?
+            .inputs()
+            .get(end.port)
+            .ok_or(EditError::NoSuchPort)?
+            .audio,
+        _ => false,
+    };
     // Into a path of sound, a module is made to take the sound up.
     let new = match how {
+        Insert::Before(_) if parameter => new.freed().unwrap_or(new),
         Insert::Between(_) | Insert::Before(_) => new.threaded().unwrap_or(new),
         _ => new,
     };
@@ -162,12 +175,8 @@ pub fn insert(
                 return Err(EditError::NoSuchPort);
             }
         }
-        Insert::Before(end) => {
-            spec(document, end.module)?
-                .inputs()
-                .get(end.port)
-                .ok_or(EditError::NoSuchPort)?;
-            if input.is_none() || !has_output {
+        Insert::Before(_) => {
+            if (input.is_none() && !parameter) || !has_output {
                 return Err(EditError::NoSuchPort);
             }
         }
@@ -186,7 +195,7 @@ pub fn insert(
         _ => new,
     };
     let sister = match how {
-        _ if !new.is_oscillator() => None,
+        _ if !new.is_oscillator() || parameter => None,
         Insert::Beside(module) => Some(module),
         Insert::Between(connection) => document.connection(connection).map(|c| c.from.module),
         Insert::Before(end) => document
@@ -215,6 +224,7 @@ pub fn insert(
             let made = document.connect(added.port(0), was.to)?;
             document.set_combines(made.id, was.combines)?;
         }
+        Insert::Before(end) if parameter => connect(document, added.port(0), end)?,
         Insert::Before(end) => {
             let arriving: Vec<(ConnectionId, crate::Connection)> = document
                 .connections()

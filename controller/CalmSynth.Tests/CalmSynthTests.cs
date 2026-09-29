@@ -499,7 +499,8 @@ public sealed class PatchTreeTests
         ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "lfo"), link.Sent[^1]);
-        // On gain 1's audio input: before. Its gain parameter is not for sound.
+        // On gain 1's audio input: before. And before its gain, a parameter, which the new
+        // module then modulates.
         ui.Press("right");
         ui.Press("ctrl+b");
         ui.Press("enter");
@@ -507,7 +508,9 @@ public sealed class PatchTreeTests
         Assert.Equal(new Insert(new Before(4, 0), "lfo"), link.Sent[^1]);
         ui.Press("down");
         ui.Press("ctrl+b");
-        ui.Expect("Can only insert before an audio input.");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Before(4, 1), "lfo"), link.Sent[^1]);
     }
 
     [Fact]
@@ -620,9 +623,9 @@ public sealed class PatchTreeTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        // On osc 1, which has no input for sound.
+        // On osc 1, which has no input for sound: on a module, only its one input for sound.
         ui.Press("ctrl+b");
-        ui.Expect("Can only insert before an audio input.");
+        ui.Expect("Can only insert before an input.");
         ui.Press("ctrl+t");
         ui.Expect("Can only insert into a connection.");
         ui.Press("ctrl+down");
