@@ -474,3 +474,22 @@ fn a_jump_in_the_spectral_warp_is_heard() {
         "the fundamental after the jump"
     );
 }
+
+#[test]
+fn quality_in_steps_keeps_the_count_of_harmonics_at_the_step_below() {
+    // A saw at 237.5 Hz has room for 101 harmonics below 24 kHz. Exactly, it keeps them all;
+    // in eighths of an octave, the steps round it are floor(2^(53/8)) = 98 and 107, so it keeps
+    // 98, and the 100th, at 23750 Hz, is gone. 19200 samples hold exactly 95 cycles.
+    let saw = |steps_an_octave| WavetableOscillator {
+        frame: 0.5,
+        steps_an_octave,
+        ..WavetableOscillator::hertz(test_table(), 237.5)
+    };
+    let (exact, _) = alone(saw(0), 19_200);
+    let (stepped, _) = alone(saw(8), 19_200);
+    let at_100 = (level_at(&exact, 23_750.0), level_at(&stepped, 23_750.0));
+    assert!(at_100.0 > 0.004, "exactly, the 100th harmonic is at {}", at_100.0);
+    assert!(at_100.1 < 0.000_4, "in steps, the 100th harmonic is at {}", at_100.1);
+    let at_98 = (level_at(&exact, 98.0 * 237.5), level_at(&stepped, 98.0 * 237.5));
+    assert!((at_98.0 - at_98.1).abs() < 1e-4, "the 98th harmonic is kept in both: {at_98:?}");
+}

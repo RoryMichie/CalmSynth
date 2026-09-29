@@ -102,6 +102,13 @@ pub(crate) mod options {
         "squeeze",
         "pulse width",
     ];
+    /// A wavetable oscillator's quality: how finely the harmonics its waves keep follow the pitch.
+    pub const QUALITIES: &[&str] = &[
+        "exact",
+        "sixteenth octave steps",
+        "eighth octave steps",
+        "quarter octave steps",
+    ];
     pub const SPECTRAL_WARPS: &[&str] = &[
         "none",
         "vocode",

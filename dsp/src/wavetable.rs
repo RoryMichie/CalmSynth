@@ -176,11 +176,16 @@ impl Wavetable {
     }
 }
 
-/// One cycle of a wave ready to be played, with a sample of the cycle before its start and two
-/// after its end, so that four neighbours can be read round any point with no wrapping.
+/// One cycle of a wave ready to be played, kept as the cubic between each sample and the next,
+/// by Catmull-Rom's rule as Vital reads its waves: through the two samples, with the slope at
+/// each the half-difference of its neighbours. With the four coefficients of every piece worked
+/// out when the wave is built, a read is one load of 16 bytes and three steps of Horner's rule,
+/// where working from the four samples each time took four times the arithmetic.
 #[derive(Clone)]
 pub struct Wave {
-    samples: Box<[f32]>,
+    /// For each sample of the cycle, the coefficients of t^0 to t^3 of the cubic from it to the
+    /// next.
+    pieces: Box<[[f32; 4]]>,
 }
 
 impl Default for Wave {
@@ -193,38 +198,67 @@ impl Wave {
     /// Silence. It allocates.
     pub fn new() -> Self {
         Self {
-            samples: vec![0.0; FRAME + 3].into_boxed_slice(),
+            pieces: vec![[0.0; 4]; FRAME].into_boxed_slice(),
         }
     }
 
     /// How many bytes a wave takes, beyond the struct.
-    pub const MEMORY: usize = (FRAME + 3) * size_of::<f32>();
+    pub const MEMORY: usize = FRAME * size_of::<[f32; 4]>();
+
+    /// How many values of scratch [`Wave::build`] needs.
+    pub const SCRATCH: usize = 2 * FRAME;
 
     /// Makes the wave from a spectrum by `inverse`, which must be of [`FRAME`] samples, using
-    /// `scratch` of `FRAME` values.
+    /// `scratch` of [`Wave::SCRATCH`] values.
     pub fn build(&mut self, spectrum: &[Complex], inverse: &RealInverse, scratch: &mut [f32]) {
-        let cycle = &mut self.samples[1..=FRAME];
-        inverse.run(spectrum, cycle, scratch);
-        self.samples[0] = self.samples[FRAME];
-        self.samples[FRAME + 1] = self.samples[1];
-        self.samples[FRAME + 2] = self.samples[2];
+        let (cycle, room) = scratch[..Self::SCRATCH].split_at_mut(FRAME);
+        inverse.run(spectrum, cycle, room);
+        for (n, piece) in self.pieces.iter_mut().enumerate() {
+            let a = cycle[(n + FRAME - 1) % FRAME];
+            let b = cycle[n];
+            let c = cycle[(n + 1) % FRAME];
+            let d = cycle[(n + 2) % FRAME];
+            *piece = [
+                b,
+                0.5 * (c - a),
+                a - 2.5 * b + 2.0 * c - 0.5 * d,
+                0.5 * (d - a) + 1.5 * (b - c),
+            ];
+        }
     }
 
-    /// The wave at `phase`, read between the four samples round it by Catmull-Rom's cubic, as
-    /// Vital reads its waves: through the two middle samples, with the slope at each the
-    /// half-difference of its neighbours.
+    /// The piece a phase falls in, and how far through it, from 0 up to 1.
     #[inline(always)]
-    pub fn read(&self, phase: Phase) -> f32 {
+    fn place(phase: Phase) -> (usize, f32) {
         let index = (phase >> (64 - FRAME_BITS)) as usize;
         let t = ((phase >> (64 - FRAME_BITS - 24)) & 0xFF_FFFF) as f32 * (1.0 / 16_777_216.0);
-        let taps = &self.samples[index..index + 4];
-        let (a, b, c, d) = (taps[0], taps[1], taps[2], taps[3]);
-        let t2 = t * t;
-        let t3 = t2 * t;
-        a * (-0.5 * t + t2 - 0.5 * t3)
-            + b * (1.0 - 2.5 * t2 + 1.5 * t3)
-            + c * (0.5 * t + 2.0 * t2 - 1.5 * t3)
-            + d * (-0.5 * t2 + 0.5 * t3)
+        (index, t)
+    }
+
+    /// The wave at `phase`.
+    #[inline(always)]
+    pub fn read(&self, phase: Phase) -> f32 {
+        let (index, t) = Self::place(phase);
+        let [c0, c1, c2, c3] = self.pieces[index];
+        ((c3 * t + c2) * t + c1) * t + c0
+    }
+
+    /// The wave at each of `N` phases, each exactly as [`Wave::read`] gives it. The pieces are
+    /// gathered first and the cubics worked after, side by side, so that the compiler can do the
+    /// arithmetic of several phases in one instruction.
+    #[inline(always)]
+    pub fn read_many<const N: usize>(&self, phases: &[Phase; N]) -> [f32; N] {
+        let mut pieces = [[0.0f32; N]; 4];
+        let mut t = [0.0f32; N];
+        for (n, &phase) in phases.iter().enumerate() {
+            let (index, along) = Self::place(phase);
+            t[n] = along;
+            for (column, &value) in pieces.iter_mut().zip(&self.pieces[index]) {
+                column[n] = value;
+            }
+        }
+        let [c0, c1, c2, c3] = pieces;
+        std::array::from_fn(|n| ((c3[n] * t[n] + c2[n]) * t[n] + c1[n]) * t[n] + c0[n])
     }
 }
 
@@ -258,7 +292,7 @@ mod tests {
         let mut spectrum = vec![Complex::ZERO; BINS];
         table.spectrum_at(position, harmonics, &mut spectrum);
         let mut wave = Wave::new();
-        let mut scratch = vec![0.0; FRAME];
+        let mut scratch = vec![0.0; Wave::SCRATCH];
         wave.build(&spectrum, &RealInverse::new(FRAME_BITS), &mut scratch);
         wave
     }

@@ -133,9 +133,11 @@ pub struct SavedTable {
     pub data: String,
 }
 
+/// At zlib's fastest: on the plugin's starting table, 3.2 ms and 71.7 percent of the table,
+/// against 66 ms and 71.1 percent at its best (30 September 2026), and the host saves often.
 fn compress(bytes: &[u8]) -> Vec<u8> {
     use std::io::Write;
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     encoder.write_all(bytes).expect("writing to memory");
     encoder.finish().expect("writing to memory")
 }

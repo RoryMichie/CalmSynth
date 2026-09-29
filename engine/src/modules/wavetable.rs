@@ -7,7 +7,7 @@ use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase,
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
 use calmsynth_dsp::warp::{PhaseWarp, Warp};
-use calmsynth_dsp::wavetable::{BINS, FRAME, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
+use calmsynth_dsp::wavetable::{BINS, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
 
 use super::random::{draw, seed};
 use super::{Retrigger, same};
@@ -140,10 +140,28 @@ pub struct WavetableOscillator {
     pub spectral: SpectralWarp,
     /// Where the spectral warp's amount rests, from 0 to 1.
     pub spectral_amount: f32,
+    /// How finely the harmonics a wave keeps follow the pitch: in so many steps an octave, the
+    /// count rounded down to the step below, or exactly with 0. A wave is built again whenever
+    /// the count changes, so a pitch, detune, or sync that moves all the time builds one at every
+    /// look where the count is exact, and only at a step with steps. The cost is treble: with
+    /// 8 steps an octave, the highest harmonic kept may be as low as 2^(-1/8) of the limit, 22
+    /// kHz in place of 24 at 48 kHz.
+    pub steps_an_octave: u32,
 }
+
+/// The steps an octave the quality setting offers, in its order, 0 for exact.
+const QUALITIES_IN_ORDER: [u32; 4] = [0, 16, 8, 4];
+
+/// The most steps an octave, and so the most counts, [`MOST_HARMONICS`] being 2^10, that a
+/// voice's wave may be built with.
+const MOST_STEPS: usize = 16 * 10 + 1;
 
 /// The most copies a wavetable oscillator plays at once.
 pub const MOST_COPIES: usize = 16;
+
+/// How many lanes of unison are worked side by side. [`MOST_COPIES`] is a whole number of them,
+/// so a group never runs past the lanes a voice keeps.
+const GROUP: usize = 8;
 
 impl WavetableOscillator {
     /// The pitch.
@@ -214,6 +232,7 @@ impl WavetableOscillator {
             warp_amount: 0.0,
             spectral: SpectralWarp::None,
             spectral_amount: 0.0,
+            steps_an_octave: 8,
         }
     }
 
@@ -266,6 +285,8 @@ struct WaveVoice {
     detune_was: u32,
     /// The gains of the middle pair and the rest, and the blend they are for.
     gains: (f32, f32),
+    /// The same gains lane by lane, and nothing for the lanes beyond the copies.
+    lane_gains: [f32; MOST_COPIES],
     blend_was: u32,
     /// How much of each channel stays and how much of the other joins it, and the spread.
     spreading: (f32, f32),
@@ -307,6 +328,10 @@ struct Wavetables {
     retrigger: Retrigger,
     /// Which input gives the frequency: the pitch, or the frequency itself.
     by: usize,
+    /// The counts of harmonics a wave may be built with, rising, of which the first `counts`
+    /// are used; none, for exactly as many as the pitch allows.
+    steps: [u16; MOST_STEPS],
+    counts: usize,
 }
 
 impl ModuleSpec for WavetableOscillator {
@@ -400,6 +425,16 @@ impl ModuleSpec for WavetableOscillator {
                     options::SPECTRAL_WARPS,
                 ),
             },
+            Setting {
+                name: "quality",
+                value: choice(
+                    QUALITIES_IN_ORDER
+                        .iter()
+                        .position(|&steps| steps == self.steps_an_octave)
+                        .unwrap_or(0),
+                    options::QUALITIES,
+                ),
+            },
         ]
     }
 
@@ -438,6 +473,9 @@ impl ModuleSpec for WavetableOscillator {
             "spectral warp" => {
                 changed = changed
                     .spectrally(SPECTRAL_WARPS_IN_ORDER[change.choice(options::SPECTRAL_WARPS)?]);
+            }
+            "quality" => {
+                changed.steps_an_octave = QUALITIES_IN_ORDER[change.choice(options::QUALITIES)?];
             }
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -480,7 +518,7 @@ impl ModuleSpec for WavetableOscillator {
             + voices * (size_of::<WaveVoice>() + 2 * Wave::MEMORY)
             + BINS * size_of::<Complex>()
             + SpectralScratch::MEMORY
-            + FRAME * size_of::<f32>()
+            + Wave::SCRATCH * size_of::<f32>()
             + RealInverse::memory(FRAME_BITS)
     }
 
@@ -509,6 +547,7 @@ impl ModuleSpec for WavetableOscillator {
             sharpest: 1.0,
             detune_was: STALE,
             gains: (1.0, 0.0),
+            lane_gains: [0.0; MOST_COPIES],
             blend_was: STALE,
             spreading: (1.0, 0.0),
             spread_was: STALE,
@@ -521,6 +560,14 @@ impl ModuleSpec for WavetableOscillator {
             until: 0,
             faded: every,
         }));
+        // floor(2^(k / n)) for k from 0 to 10 n, by our own exp2 so that every machine has the
+        // same steps; 2^10 is exact, so the last is all the harmonics there are.
+        let mut steps = [0u16; MOST_STEPS];
+        let n = self.steps_an_octave.min(16) as usize;
+        let counts = if n == 0 { 0 } else { 10 * n + 1 };
+        for (k, step) in steps.iter_mut().take(counts).enumerate() {
+            *step = pitch::semitones_from(1.0, 12.0 * k as f64 / n as f64).floor() as u16;
+        }
         Box::new(Wavetables {
             table: Arc::clone(&self.table),
             copies,
@@ -533,7 +580,7 @@ impl ModuleSpec for WavetableOscillator {
             voices: voices_made,
             inverse: RealInverse::new(FRAME_BITS),
             spectrum: vec![Complex::ZERO; BINS].into_boxed_slice(),
-            scratch: vec![0.0; FRAME].into_boxed_slice(),
+            scratch: vec![0.0; Wave::SCRATCH].into_boxed_slice(),
             period: 1.0 / config.sample_rate,
             every,
             retrigger: self.retrigger,
@@ -542,6 +589,8 @@ impl ModuleSpec for WavetableOscillator {
             } else {
                 WavetableOscillator::PITCH
             },
+            steps,
+            counts,
         })
     }
 }
@@ -571,6 +620,12 @@ impl Wavetables {
             (0.5 / fastest).min(MOST_HARMONICS as f64) as usize
         } else {
             MOST_HARMONICS
+        };
+        let steps = &self.steps[..self.counts];
+        let harmonics = match steps.partition_point(|&step| usize::from(step) <= harmonics) {
+            _ if steps.is_empty() => harmonics,
+            0 => 0,
+            below => usize::from(steps[below - 1]),
         };
         let position = position.clamp(0.0, 1.0);
         let hertz = if self.spectral == SpectralWarp::Vocode {
@@ -628,9 +683,13 @@ impl Wavetables {
         let mut steps_stale = false;
         if detune.to_bits() != playing.detune_was {
             playing.detune_was = detune.to_bits();
-            playing.sharpest = 1.0;
+            // As pitch::semitones_from(1.0, ...) for each pair, all pairs at once.
+            let ups = pitch::exp2_many(&std::array::from_fn::<f64, { MOST_COPIES / 2 }, _>(
+                |pair| self.outward[pair] * f64::from(detune) / 12.0,
+            ));
+            let mut sharper = [1.0f64; MOST_COPIES / 2];
             for pair in 0..pairs {
-                let up = pitch::semitones_from(1.0, self.outward[pair] * f64::from(detune));
+                let up = 1.0 * ups[pair];
                 // Pair by pair, the left is flat and the right sharp, and then the other way.
                 let (left, right) = if pair % 2 == 0 {
                     (1.0 / up, up)
@@ -639,8 +698,18 @@ impl Wavetables {
                 };
                 playing.ratios[2 * pair] = left;
                 playing.ratios[2 * pair + 1] = right;
-                playing.sharpest = playing.sharpest.max(left).max(right);
+                sharper[pair] = left.max(right);
             }
+            // The greatest by halves, where one after another made a chain of sixteen that each
+            // waited on the last; a maximum is the same whichever order it is taken in.
+            let mut width = MOST_COPIES / 2;
+            while width > 1 {
+                width /= 2;
+                for k in 0..width {
+                    sharper[k] = sharper[k].max(sharper[k + width]);
+                }
+            }
+            playing.sharpest = sharper[0];
             steps_stale = true;
         }
         for side in 0..2 {
@@ -665,6 +734,12 @@ impl Wavetables {
                 let gain = 1.0 / (middle * middle + rest * rest * rest_pairs).sqrt();
                 (gain * middle, gain * rest)
             };
+            let (middle, rest) = playing.gains;
+            playing.lane_gains = std::array::from_fn(|lane| match lane {
+                0 | 1 => middle,
+                _ if lane < 2 * pairs => rest,
+                _ => 0.0,
+            });
         }
         if spread.to_bits() != playing.spread_was {
             playing.spread_was = spread.to_bits();
@@ -731,7 +806,46 @@ impl Module for Wavetables {
                 let warp_offset = offset_of(warp_phase[n]);
                 let (middle, rest) = playing.gains;
                 let mut sides = [0.0f32; 2];
-                for lane in 0..lanes {
+                if lanes >= 4 {
+                    // Eight lanes at a time, side by side, the last group filled out with lanes
+                    // at no gain. Each lane's sample is what the loop below makes it; they are
+                    // summed lane by lane across the groups, then each side's in order.
+                    let warping = self.warping != PhaseWarp::None;
+                    let mut sums = [0.0f32; GROUP];
+                    for start in (0..lanes).step_by(GROUP) {
+                        let mut at: [Phase; GROUP] = std::array::from_fn(|k| {
+                            playing.phases[start + k].wrapping_add(offsets[k % 2])
+                        });
+                        let mut loud = [1.0f32; GROUP];
+                        if warping {
+                            for k in 0..GROUP {
+                                (at[k], loud[k]) = playing.warp.apply(at[k], warp_offset);
+                            }
+                        }
+                        let mut samples = now.read_many(&at);
+                        if let Some(share) = fade {
+                            let was = before.read_many(&at);
+                            for k in 0..GROUP {
+                                samples[k] = was[k] + (samples[k] - was[k]) * share;
+                            }
+                        }
+                        let gains = &playing.lane_gains[start..start + GROUP];
+                        for k in 0..GROUP {
+                            sums[k] += gains[k] * (samples[k] * loud[k]);
+                        }
+                        let (phases, steps) = (
+                            &mut playing.phases[start..start + GROUP],
+                            &playing.steps[start..start + GROUP],
+                        );
+                        for k in 0..GROUP {
+                            phases[k] = phases[k].wrapping_add(steps[k]);
+                        }
+                    }
+                    for (k, &sum) in sums.iter().enumerate() {
+                        sides[k % 2] += sum;
+                    }
+                }
+                for lane in (0..lanes).take_while(|_| lanes < 4) {
                     let at = playing.phases[lane].wrapping_add(offsets[lane % 2]);
                     let (at, loud) = playing.warp.apply(at, warp_offset);
                     let sample = now.read(at);

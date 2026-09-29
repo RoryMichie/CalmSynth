@@ -407,7 +407,7 @@ mod tests {
         let mut spectrum = vec![Complex::ZERO; BINS];
         table.spectrum_at(position, MOST_HARMONICS, &mut spectrum);
         let mut wave = Wave::new();
-        let mut scratch = vec![0.0; FRAME];
+        let mut scratch = vec![0.0; Wave::SCRATCH];
         wave.build(&spectrum, &RealInverse::new(FRAME_BITS), &mut scratch);
         wave.read(phase_of_cycles(u))
     }
