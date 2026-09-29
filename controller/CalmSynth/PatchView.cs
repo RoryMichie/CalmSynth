@@ -67,6 +67,45 @@ internal sealed class PatchView(
         return _tree;
     }
 
+    /// <summary>How the instance is running, as it last said.</summary>
+    private Info? _info;
+
+    public void Inform(Info info) => _info = info;
+
+    /// <summary>What the instance last said of how it runs, a line to a
+    /// fact, the numbers first.</summary>
+    public static IReadOnlyList<string> InfoLines(Info info)
+    {
+        static string Percent(float share) => (100 * share).ToString("0.#", CultureInfo.InvariantCulture);
+        var pool = !info.ThreadPool
+            ? "no thread pool from the host"
+            : info.Tasks == 1 ? "thread pool, 1 task" : $"thread pool, {info.Tasks} tasks";
+        return
+        [
+            $"load {Percent(info.Load)} percent, worst block {Percent(info.WorstLoad)}",
+            pool,
+            $"{info.Sounding} of {info.Voices} voices sounding",
+            $"memory {(info.Memory / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} megabytes",
+            $"{info.SampleRate.ToString("0", CultureInfo.InvariantCulture)} hertz, blocks up to {info.LargestBlock} samples",
+            $"latency {info.Latency} samples",
+            $"{info.Blocks} blocks in the last second",
+            info.Host == "" ? "host unnamed" : $"host {info.Host}",
+        ];
+    }
+
+    private void ShowInfo()
+    {
+        if (_info is not { } info)
+        {
+            app.Announce("The instance hasn't said how it runs yet.");
+            return;
+        }
+        var dialog = app.OpenDialog();
+        var list = new ListBox(dialog, "Instance information", InfoLines(info));
+        list.Focus();
+        dialog.AnnounceOpened();
+    }
+
     public void RemoveTree()
     {
         _tree?.Remove();
@@ -842,6 +881,13 @@ internal sealed class PatchView(
             Category = "Patch",
             Binding = KeyCombo.WithCtrl(Key.Char('o')),
             Execute = OpenPatchFile,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Instance information",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('i')),
+            Execute = ShowInfo,
         });
         commands.Add(new Lightspeed.Core.Command
         {

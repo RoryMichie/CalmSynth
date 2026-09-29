@@ -99,6 +99,9 @@ public static class CalmSynthProgram
                     case LinkEvent.Replied replied when Find(replied.Connection) is { } instance:
                         instance.View.Replied(replied.Reply);
                         break;
+                    case LinkEvent.Informed informed when Find(informed.Connection) is { } instance:
+                        instance.View.Inform(informed.Info);
+                        break;
                     case LinkEvent.Left left when Find(left.Connection) is { } gone:
                         _instances.Remove(gone);
                         gone.View.RemoveTree();

@@ -15,6 +15,7 @@ namespace Lightspeed.CalmSynth;
 [JsonDerivedType(typeof(Hello), "hello")]
 [JsonDerivedType(typeof(PatchMessage), "patch")]
 [JsonDerivedType(typeof(Reply), "reply")]
+[JsonDerivedType(typeof(Info), "info")]
 public abstract record FromPlugin;
 
 /// <summary>The first message a plugin sends, with the kinds of module it
@@ -34,6 +35,14 @@ public sealed record PatchMessage(ulong Revision, Patch Patch) : FromPlugin;
 /// <summary>What became of a request: an error in words to be spoken, or
 /// null where it was done; and the module an insert made.</summary>
 public sealed record Reply(ulong Id, ulong Revision, string? Error, uint? Made) : FromPlugin;
+
+/// <summary>How the instance is running, once a second: what the host set
+/// it up with, and since the last, how many blocks it made and the time
+/// they took as a share of the time they sounded for, the mean and the
+/// worst block's, 1 being all of it.</summary>
+public sealed record Info(
+    string Host, double SampleRate, uint LargestBlock, uint Latency, bool ThreadPool, uint Tasks,
+    uint Voices, uint Sounding, ulong Memory, ulong Blocks, float Load, float WorstLoad) : FromPlugin;
 
 /// <summary>A patch, and what the player called the instance, null until
 /// they have.</summary>
@@ -191,7 +200,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 4;
+    public const uint Version = 5;
 
     /// <summary>The longest frame either side sends.</summary>
     public const int MostFrame = 16 * 1024 * 1024;

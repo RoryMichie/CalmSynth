@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -33,6 +33,33 @@ pub enum FromPlugin {
     Hello(Hello),
     Patch(PatchMessage),
     Reply(Reply),
+    Info(Info),
+}
+
+/// How the instance is running, sent once a second: what the host set it up with, and what it
+/// has done since the last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Info {
+    /// The host's name and version, as it gives them: "REAPER 7.42".
+    pub host: String,
+    /// Samples a second, the largest block the host said it would ask for, and how many samples
+    /// late the output is.
+    pub sample_rate: f64,
+    pub largest_block: u32,
+    pub latency: u32,
+    /// Whether the host has a thread pool, and how many tasks the voices are split among.
+    pub thread_pool: bool,
+    pub tasks: u32,
+    /// How many notes the patch can sound at once, and how many are sounding.
+    pub voices: u32,
+    pub sounding: u32,
+    /// Bytes the patch's state and scratch take, as its modules declare.
+    pub memory: u64,
+    /// Blocks processed since the last, and the time they took as a share of the time they
+    /// sounded for: the mean, and the worst block's. 1 is all of it.
+    pub blocks: u64,
+    pub load: f32,
+    pub worst_load: f32,
 }
 
 /// The first message a plugin sends.

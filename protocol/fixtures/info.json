@@ -1,0 +1,15 @@
+{
+  "type": "info",
+  "host": "REAPER 7.42",
+  "sample_rate": 48000.0,
+  "largest_block": 512,
+  "latency": 0,
+  "thread_pool": true,
+  "tasks": 8,
+  "voices": 16,
+  "sounding": 3,
+  "memory": 1234567,
+  "blocks": 750,
+  "load": 0.125,
+  "worst_load": 0.5
+}

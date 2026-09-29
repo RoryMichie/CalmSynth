@@ -229,6 +229,20 @@ impl Engine {
             .map_or(0, |running| running.plan().latency())
     }
 
+    /// How many notes the plan running can sound at once.
+    pub fn voices(&self) -> usize {
+        self.running
+            .as_ref()
+            .map_or(0, |running| running.plan().voices())
+    }
+
+    /// How many bytes the plan running and its state take, as the modules declare.
+    pub fn memory(&self) -> usize {
+        self.running
+            .as_ref()
+            .map_or(0, |running| running.plan().memory())
+    }
+
     /// How many shards the voices of the plan running are split among.
     pub fn shards(&self) -> usize {
         self.running

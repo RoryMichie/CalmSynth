@@ -219,6 +219,31 @@ public sealed class ControllerTests
     }
 
     [Fact]
+    public void ControlIListsHowTheInstanceRuns()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Expect("Bass tree view output 1 item");
+        ui.Press("ctrl+i");
+        ui.Expect("The instance hasn't said how it runs yet.");
+        link.Heard.Enqueue(new LinkEvent.Informed(1, new Info(
+            "REAPER 7.42", 48000, 512, 0, true, 8, 16, 3, 5_452_595, 750, 0.125f, 0.5f)));
+        ui.Wait(50);
+        ui.Press("ctrl+i");
+        ui.Expect("Instance information list load 12.5 percent, worst block 50");
+        ui.Press("down");
+        ui.Expect("thread pool, 8 tasks");
+        ui.Press("down");
+        ui.Expect("3 of 16 voices sounding");
+        ui.Press("down");
+        ui.Expect("memory 5.2 megabytes");
+    }
+
+    [Fact]
     public void AnInstanceThatLeavesTakesItsTreeWithIt()
     {
         var (ui, link) = Start();

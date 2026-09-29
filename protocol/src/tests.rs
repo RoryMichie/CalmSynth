@@ -150,6 +150,27 @@ fn hello() {
 }
 
 #[test]
+fn info() {
+    check(
+        "info",
+        FromPlugin::Info(Info {
+            host: "REAPER 7.42".into(),
+            sample_rate: 48_000.0,
+            largest_block: 512,
+            latency: 0,
+            thread_pool: true,
+            tasks: 8,
+            voices: 16,
+            sounding: 3,
+            memory: 1_234_567,
+            blocks: 750,
+            load: 0.125,
+            worst_load: 0.5,
+        }),
+    );
+}
+
+#[test]
 fn patch() {
     check(
         "patch",

@@ -4,9 +4,9 @@
 //! for as long as a request takes.
 
 use std::io::{ErrorKind, Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use calmsynth_patchfile::SavedPatch;
 use calmsynth_protocol::{self as protocol, Frames, FromController, FromPlugin};
@@ -21,9 +21,81 @@ pub struct Shared {
     pub stopping: AtomicBool,
     /// Names this instance to the controller.
     pub instance: String,
-    /// A patch the host has loaded, until `initialize` takes it up.
+    /// A patch the host has loaded, until activating takes it up.
     pub loaded: Mutex<Option<SavedPatch>>,
+    /// How the instance is running, for the controller.
+    pub running: Running,
 }
+
+/// How the instance is running: set up by the main thread when the host activates it, counted
+/// by the audio thread, and read and started afresh by the link once a second. The audio thread
+/// only stores and adds, and never waits.
+#[derive(Default)]
+pub struct Running {
+    pub setup: Mutex<Setup>,
+    pub tasks: AtomicU32,
+    pub voices: AtomicU32,
+    pub sounding: AtomicU32,
+    pub memory: AtomicU64,
+    /// Since the link last read them: the blocks processed, the sum of their loads, and the
+    /// worst, in millionths of the time each block sounded for.
+    blocks: AtomicU64,
+    load: AtomicU64,
+    worst: AtomicU32,
+}
+
+/// What the host set the instance up with, when it last activated it.
+#[derive(Clone, Default)]
+pub struct Setup {
+    pub host: String,
+    pub sample_rate: f64,
+    pub largest_block: u32,
+    pub latency: u32,
+    pub thread_pool: bool,
+}
+
+impl Running {
+    /// Counts a block of `frames` samples that took `took` to make.
+    pub fn count_block(&self, took: Duration, frames: usize, sample_rate: f64) {
+        if frames == 0 {
+            return;
+        }
+        let load = took.as_secs_f64() * sample_rate / frames as f64;
+        let millionths = (load * 1e6).min(f64::from(u32::MAX)) as u32;
+        self.blocks.fetch_add(1, Ordering::Relaxed);
+        self.load.fetch_add(u64::from(millionths), Ordering::Relaxed);
+        self.worst.fetch_max(millionths, Ordering::Relaxed);
+    }
+
+    /// What there is to tell, the counts started afresh.
+    pub fn info(&self) -> protocol::Info {
+        let setup = self.setup.lock().expect("never poisoned").clone();
+        let blocks = self.blocks.swap(0, Ordering::Relaxed);
+        let load = self.load.swap(0, Ordering::Relaxed);
+        let worst = self.worst.swap(0, Ordering::Relaxed);
+        protocol::Info {
+            host: setup.host,
+            sample_rate: setup.sample_rate,
+            largest_block: setup.largest_block,
+            latency: setup.latency,
+            thread_pool: setup.thread_pool,
+            tasks: self.tasks.load(Ordering::Relaxed),
+            voices: self.voices.load(Ordering::Relaxed),
+            sounding: self.sounding.load(Ordering::Relaxed),
+            memory: self.memory.load(Ordering::Relaxed),
+            blocks,
+            load: if blocks == 0 {
+                0.0
+            } else {
+                (load as f64 / blocks as f64 / 1e6) as f32
+            },
+            worst_load: worst as f32 / 1e6,
+        }
+    }
+}
+
+/// How often the link tells the controller how the instance is running.
+const INFO_EVERY: Duration = Duration::from_secs(1);
 
 impl Shared {
     /// The patch as the host saves it: one loaded and not yet taken up, or the one playing, or
@@ -101,6 +173,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         return;
     }
     let mut sent_revision = None;
+    let mut informed = Instant::now();
     let mut frames = Frames::new();
     let mut buffer = vec![0u8; 64 * 1024];
     while !shared.stopping.load(Ordering::Relaxed) {
@@ -119,6 +192,13 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         };
         if let Some(patch) = outgoing {
             if stream.write_all(&protocol::frame(&patch)).is_err() {
+                return;
+            }
+        }
+        if informed.elapsed() >= INFO_EVERY {
+            informed = Instant::now();
+            let info = FromPlugin::Info(shared.running.info());
+            if stream.write_all(&protocol::frame(&info)).is_err() {
                 return;
             }
         }
@@ -208,7 +288,11 @@ mod tests {
             stopping: AtomicBool::new(false),
             instance: "test".into(),
             loaded: Mutex::new(None),
+            running: Running::default(),
         });
+        shared.running.setup.lock().unwrap().host = "the test".into();
+        shared.running.count_block(Duration::from_millis(1), 48, 48_000.0);
+        shared.running.count_block(Duration::from_micros(250), 48, 48_000.0);
         let link = {
             let (shared, path) = (Arc::clone(&shared), path.clone());
             std::thread::spawn(move || run(shared, path))
@@ -271,6 +355,14 @@ mod tests {
             })
         );
         assert!(plans.pop().is_err(), "a refusal builds no plan");
+
+        // Within a second, how it is running: two blocks, of loads 1 and a quarter.
+        let info = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Info(_)));
+        let FromPlugin::Info(info) = info else {
+            unreachable!()
+        };
+        assert_eq!((info.host.as_str(), info.blocks), ("the test", 2));
+        assert!((info.load - 0.625).abs() < 1e-4 && (info.worst_load - 1.0).abs() < 1e-4);
 
         shared.stopping.store(true, Ordering::Relaxed);
         link.join().unwrap();

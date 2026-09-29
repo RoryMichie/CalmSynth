@@ -50,7 +50,7 @@ mod link;
 mod patch;
 
 use editing::Editing;
-use link::Shared;
+use link::{Running, Setup, Shared};
 
 /// How many plans may wait to reach the audio thread, and to come back from it.
 const PLANS_IN_FLIGHT: usize = 64;
@@ -95,6 +95,8 @@ pub struct Instance {
     /// The present job, set only while the audio thread waits on the host's thread pool.
     job: AtomicPtr<Job>,
     thread_pool: Option<HostThreadPool>,
+    /// The host's name and version, as it gives them.
+    host: String,
 }
 
 impl Instance {
@@ -200,11 +202,18 @@ impl DefaultPluginFactory for CalmSynth {
                 stopping: AtomicBool::new(false),
                 instance: instance_name(),
                 loaded: Mutex::new(None),
+                running: Running::default(),
             }),
             macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
             thread_pool: host.get_extension::<HostThreadPool>(),
+            host: [host.name(), host.version()]
+                .into_iter()
+                .flatten()
+                .map(|part| part.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" "),
         })
     }
 
@@ -255,6 +264,7 @@ pub struct Processor<'a> {
     host: HostAudioProcessorHandle<'a>,
     instance: &'a Instance,
     engine: Engine,
+    sample_rate: f64,
     /// What was played in the block being made, gathered before it is made. Its room is made
     /// when the plugin is activated, and it never grows on the audio thread.
     played: Vec<Event>,
@@ -314,6 +324,13 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let mut engine = Engine::new();
         engine.install(planner.plan(&document));
         main_thread.latency = engine.latency() as u32;
+        *shared.running.setup.lock().expect("never poisoned") = Setup {
+            host: instance.host.clone(),
+            sample_rate: audio_config.sample_rate,
+            largest_block: audio_config.max_frames_count,
+            latency: main_thread.latency,
+            thread_pool: instance.thread_pool.is_some(),
+        };
         let (to_audio, plans) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         *editing = Some(Editing {
@@ -338,6 +355,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             host,
             instance,
             engine,
+            sample_rate: audio_config.sample_rate,
             played: Vec::with_capacity(MOST_EVENTS),
             sent: vec![f32::NAN; MACROS].into_boxed_slice(),
             plans,
@@ -351,6 +369,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         mut audio: Audio,
         events: Events,
     ) -> Result<ProcessStatus, PluginError> {
+        let started = std::time::Instant::now();
         let _flushed = FlushDenormals::new();
         // Plans the editing side has made, taken up in order; what each replaces goes back.
         while let Ok(plan) = self.plans.pop() {
@@ -451,6 +470,12 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 *sample = 0.0;
             }
         }
+        let running = &self.instance.link.running;
+        running.tasks.store(self.engine.shards() as u32, Ordering::Relaxed);
+        running.voices.store(self.engine.voices() as u32, Ordering::Relaxed);
+        running.sounding.store(self.engine.sounding() as u32, Ordering::Relaxed);
+        running.memory.store(self.engine.memory() as u64, Ordering::Relaxed);
+        running.count_block(started.elapsed(), block, self.sample_rate);
         Ok(ProcessStatus::Continue)
     }
 }
