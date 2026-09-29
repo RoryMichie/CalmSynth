@@ -173,7 +173,7 @@ public sealed class ControllerTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Expect("Bass tree view output collapsed 1 items");
+        ui.Expect("Bass tree view output 1 item");
     }
 
     [Fact]
@@ -272,15 +272,15 @@ public sealed class PatchTreeTests
     {
         var (ui, _) = Start();
         using var _ui = ui;
-        ui.Expect("Bass tree view osc 1 collapsed 5 items");
+        ui.Expect("Bass tree view osc 1 5 items");
         ui.Press("right");
-        ui.Expect("audio out collapsed 1 items");
+        ui.Expect("audio out 1 item");
         ui.Press("right");
         ui.Expect("gain 1 audio");
         ui.Press("right");
-        ui.Expect("audio in collapsed 1 items");
+        ui.Expect("audio in 1 item");
         ui.Press("left");
-        ui.Expect("gain 1 expanded 4 items");
+        ui.Expect("gain 1 4 items");
     }
 
     [Fact]
@@ -290,13 +290,13 @@ public sealed class PatchTreeTests
         using var _ui = ui;
         ui.Press("right");
         ui.Press("down");
-        ui.Expect("pitch 0 semitones collapsed 1 items");
+        ui.Expect("pitch 0 semitones 1 item");
         ui.Press("right");
         ui.Expect("lfo 1, adds -1 to 1 semitones");
         ui.Press("right");
-        ui.Expect("audio out collapsed 1 items");
+        ui.Expect("audio out 1 item");
         ui.Press("left");
-        ui.Expect("lfo 1 expanded 5 items");
+        ui.Expect("lfo 1 5 items");
     }
 
     [Fact]
@@ -380,7 +380,7 @@ public sealed class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "free osc 1")))));
         ui.Wait(50);
         // Back in the tree from the dialog, once, on the new module.
-        ui.Expect("Bass tree view free osc 1 collapsed 5 items");
+        ui.Expect("Bass tree view free osc 1 5 items");
     }
 
     [Fact]
@@ -394,7 +394,7 @@ public sealed class PatchTreeTests
         ui.ExpectNoSpeech();
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "the synthesizer is busy; try again", null)));
         ui.Wait(50);
-        ui.Expect("the synthesizer is busy; try again", "Bass tree view osc 1 collapsed 5 items");
+        ui.Expect("the synthesizer is busy; try again", "Bass tree view osc 1 5 items");
     }
 
     [Fact]
@@ -403,11 +403,11 @@ public sealed class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view modulators collapsed 1 items");
+        ui.Expect("Module tree view modulators 1 item");
         ui.Press("alt+space");
         ui.ExpectNoSpeech();
         ui.Press("down");
-        ui.Expect("mixing collapsed 1 items");
+        ui.Expect("mixing 1 item");
         ui.Press("enter");
         ui.Expect("Gain");
         ui.Press("alt+space");
@@ -522,9 +522,9 @@ public sealed class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch("Wobble"))));
         ui.Wait(50);
         // Back on the tree once, by its new name.
-        ui.Expect("Wobble tree view osc 1 collapsed 5 items");
+        ui.Expect("Wobble tree view osc 1 5 items");
         ui.Input(Srui.InputKind.SpeakFocus);
-        ui.Expect("Wobble tree view osc 1 collapsed 5 items");
+        ui.Expect("Wobble tree view osc 1 5 items");
     }
 
     [Fact]
@@ -542,9 +542,9 @@ public sealed class PatchTreeTests
         // The output's voicing is its nature, and not shown.
         ui.Press("left");
         ui.Press("end");
-        ui.Expect("output collapsed 1 items");
+        ui.Expect("output 1 item");
         ui.Press("right");
-        ui.Expect("audio in collapsed 1 items");
+        ui.Expect("audio in 1 item");
         // Its only child: Down wraps onto it without a word.
         ui.Press("down");
         ui.ExpectNoSpeech();
@@ -711,7 +711,7 @@ public sealed class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
             patch with { Modules = [Osc(1, "osc 1", pitch: 12), .. patch.Modules.Skip(1)] })));
         ui.Wait(50);
-        ui.Expect("Bass tree view pitch 12 semitones collapsed 1 items");
+        ui.Expect("Bass tree view pitch 12 semitones 1 item");
     }
 
     [Fact]

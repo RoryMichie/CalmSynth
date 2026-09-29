@@ -603,7 +603,7 @@ internal sealed class PatchView(
             .GroupBy(kind => kind.Category)
             .Select(category => new KindNode(category.Key, null, [.. category.Select(kind => new KindNode(kind.Title, kind, []))]))
             .ToList();
-        var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true);
+        var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
         tree.Activated += () =>
         {
             switch (tree.SelectedNode)
