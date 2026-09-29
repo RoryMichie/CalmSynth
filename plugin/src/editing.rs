@@ -102,6 +102,22 @@ impl Editing {
         }
     }
 
+    /// Plays a saved patch in place of this one, as the host loading its state does, with the
+    /// name saved with it.
+    pub fn replace_with(&mut self, saved: &calmsynth_patchfile::SavedPatch) -> Result<(), String> {
+        if self.to_audio.slots() == 0 {
+            return Err("the synthesizer is busy".into());
+        }
+        self.document = calmsynth_patchfile::load(saved)?;
+        self.name = saved.name.clone();
+        self.revision += 1;
+        let handover = self.planner.plan(&self.document);
+        if self.to_audio.push(handover).is_err() {
+            unreachable!("a slot was free and only this side pushes");
+        }
+        Ok(())
+    }
+
     /// The patch as the protocol has it.
     pub fn patch(&self) -> protocol::PatchMessage {
         let document = &self.document;

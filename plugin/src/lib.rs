@@ -1,26 +1,49 @@
-//! The plugin: the engine, as a CLAP instrument a host loads.
+//! The plugin: the engine, as a CLAP instrument a host loads, by way of clack.
 //!
-//! It starts from one patch, made here, with every one of its macros shown to the host as a parameter,
-//! and a controller connected over its socket may change it. The host saves the patch with its
-//! project, as a persisted field of the parameters, in the format of calmsynth-patchfile.
+//! It starts from one patch, made here, with every one of its macros shown to the host as a
+//! parameter, and a controller connected over its socket may change it. The host saves the patch
+//! with its project, with the macros' values, as NIH-plug saved them before (section 4 of
+//! CLAUDE.md), so that a project saved by either loads in the other.
 //!
-//! Three threads touch it. The host's main thread initializes it; the audio thread processes; and
-//! the link, a thread of the plugin's own, talks to the controller. The patch and its planner,
-//! the editing side, are behind a lock that the main thread and the link take and the audio
-//! thread never does; new plans reach the audio thread through a lock-free queue, and old ones go
-//! back through another to be dropped off it.
+//! Three kinds of thread touch it. The host's main thread activates it and saves and loads its
+//! state; the audio thread processes, and asks the host's thread pool, where it has one, to run
+//! the shards of the voices side by side on the host's own threads; and the link, a thread of the
+//! plugin's own, talks to the controller. The patch and its planner, the editing side, are behind
+//! a lock that the main thread and the link take and the audio thread never does; new plans reach
+//! the audio thread through a lock-free queue, and old ones go back through another to be dropped
+//! off it.
 
-use std::num::NonZeroU32;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::CStr;
+use std::fmt::Write as _;
+use std::io::{Read, Write as _};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use calmsynth_engine::{Engine, EngineConfig, Event, Handover, MACROS, Planner, Played};
+use calmsynth_engine::{
+    Engine, EngineConfig, Event, Handover, MACROS, Parallel, Planner, Played, Serial, Shard,
+};
 use calmsynth_patchfile::SavedPatch;
-use std::collections::BTreeMap;
-
-use nih_plug::params::internals::ParamPtr;
-use nih_plug::params::persist::{self, PersistentField};
-use nih_plug::prelude::*;
+use clack_extensions::audio_ports::{
+    AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts,
+    PluginAudioPortsImpl,
+};
+use clack_extensions::latency::{PluginLatency, PluginLatencyImpl};
+use clack_extensions::note_ports::{
+    NoteDialect, NoteDialects, NotePortInfo, NotePortInfoWriter, PluginNotePorts,
+    PluginNotePortsImpl,
+};
+use clack_extensions::params::{
+    HostParams, ParamDisplayWriter, ParamInfo, ParamInfoFlags, ParamInfoWriter, ParamRescanFlags,
+    PluginAudioProcessorParams, PluginMainThreadParams, PluginParams,
+};
+use clack_extensions::state::{PluginState, PluginStateImpl};
+use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
+use clack_plugin::events::Match;
+use clack_plugin::events::spaces::CoreEventSpace;
+use clack_plugin::prelude::*;
+use clack_plugin::stream::{InputStream, OutputStream};
 
 mod editing;
 mod link;
@@ -32,122 +55,186 @@ use link::Shared;
 /// How many plans may wait to reach the audio thread, and to come back from it.
 const PLANS_IN_FLIGHT: usize = 64;
 
-/// The macros the host sees, all [`MACROS`] of them, each from 0 to 1, and the patch, which the
-/// host saves. Their parameters are listed by hand, not by NIH-plug's derive, so that their IDs
-/// stay "macro1" and on as the first four had them, and automation already drawn stays on them;
-/// the derive would name an array's "macro_1".
-struct Macros {
-    patch: Stored,
-    knobs: Vec<FloatParam>,
-}
-
-// SAFETY: every pointer in the map is to a parameter in `knobs`, which is made once and never
-// grows, shrinks, or moves while the object lives.
-unsafe impl Params for Macros {
-    fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.knobs
-            .iter()
-            .enumerate()
-            .map(|(n, knob)| (format!("macro{}", n + 1), knob.as_ptr(), String::new()))
-            .collect()
-    }
-
-    fn serialize_fields(&self) -> BTreeMap<String, String> {
-        let mut fields = BTreeMap::new();
-        match self.patch.map(persist::serialize_field) {
-            Ok(data) => {
-                fields.insert(String::from("patch"), data);
-            }
-            Err(error) => nih_debug_assert_failure!("could not save the patch: {}", error),
-        }
-        fields
-    }
-
-    fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(data) = serialized.get("patch") {
-            match persist::deserialize_field(data) {
-                Ok(patch) => self.patch.set(patch),
-                Err(error) => nih_debug_assert_failure!("could not load the patch: {}", error),
-            }
-        }
-    }
-}
-
-/// The patch, as the host saves and loads it. It is written when the host asks for it, from the
-/// patch as it is then, and a loaded one waits in [`Shared`] for `initialize`, which NIH-plug
-/// calls again after loading.
-struct Stored(Arc<Shared>);
-
-impl<'a> PersistentField<'a, SavedPatch> for Stored {
-    fn set(&self, new_value: SavedPatch) {
-        *self.0.loaded.lock().expect("never poisoned") = Some(new_value);
-    }
-
-    fn map<F, R>(&self, f: F) -> R
-    where
-        F: Fn(&SavedPatch) -> R,
-    {
-        f(&self.0.saved())
-    }
-}
-
-impl Macros {
-    fn new(shared: Arc<Shared>) -> Self {
-        let knob = |name: &str, default: f32| {
-            FloatParam::new(name, default, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_step_size(0.001)
-        };
-        Self {
-            patch: Stored(shared),
-            knobs: (1..=MACROS)
-                .map(|n| knob(&format!("Macro {n}"), 0.0))
-                .collect(),
-        }
-    }
-}
-
-pub struct CalmSynth {
-    macros: Arc<Macros>,
-    engine: Engine,
-    /// What was played in the block being made, gathered before it is made. Its room is made
-    /// when the plugin is, and it never grows on the audio thread.
-    played: Vec<Event>,
-    /// What each macro was last set to, so that only changes are sent.
-    sent: [f32; MACROS],
-    /// New plans from the editing side, and old ones back to it.
-    plans: Option<rtrb::Consumer<Box<Handover>>>,
-    finished: Option<rtrb::Producer<Box<Handover>>>,
-    shared: Arc<Shared>,
-    link: Option<std::thread::JoinHandle<()>>,
-}
-
 /// How many events a block can carry; any beyond are dropped.
 const MOST_EVENTS: usize = 1024;
 
-impl Default for CalmSynth {
-    fn default() -> Self {
-        let shared = Arc::new(Shared {
-            editing: Mutex::new(None),
-            stopping: AtomicBool::new(false),
-            instance: instance_name(),
-            loaded: Mutex::new(None),
-        });
-        Self {
-            macros: Arc::new(Macros::new(Arc::clone(&shared))),
-            engine: Engine::new(),
-            played: Vec::with_capacity(MOST_EVENTS),
-            sent: [f32::NAN; MACROS],
-            plans: None,
-            finished: None,
-            shared,
-            link: None,
+/// The most tasks the voices are split among, where the host has a thread pool: on Rory's
+/// i7-12700F, eight did best and twelve worse (CLAUDE.md, section 4.4), as its four efficient
+/// cores are slower than the rest and a phase waits for its slowest shard. Half the logical
+/// processors, which is about the cores, and never more than eight.
+fn tasks_wanted() -> usize {
+    let logical = std::thread::available_parallelism().map_or(1, |count| count.get());
+    (logical / 2).clamp(1, 8)
+}
+
+/// The ID of the parameter for macro `index`, from 0: NIH-plug's hash of "macro1" onwards, the
+/// IDs this plugin gave its macros under NIH-plug, so that automation drawn then stays on them.
+fn macro_id(index: usize) -> u32 {
+    let mut hash: u32 = 0;
+    for byte in format!("macro{}", index + 1).bytes() {
+        hash = hash.wrapping_mul(31).wrapping_add(u32::from(byte));
+    }
+    hash & !(1 << 31)
+}
+
+/// What a request to the host's thread pool is to do: the shards, and the work.
+struct Job {
+    shards: *mut Shard,
+    count: usize,
+    work: *const (dyn Fn(&mut Shard) + Sync),
+}
+
+/// What every thread of the plugin shares: the link's side, the macros' values, and the job the
+/// host's threads are running, if any.
+pub struct Instance {
+    link: Arc<Shared>,
+    /// Each macro's value, from 0 to 1, as the bits of an f32.
+    macros: Box<[AtomicU32]>,
+    /// The macro each parameter ID sets.
+    macro_of: HashMap<u32, usize>,
+    /// The present job, set only while the audio thread waits on the host's thread pool.
+    job: AtomicPtr<Job>,
+    thread_pool: Option<HostThreadPool>,
+}
+
+impl Instance {
+    fn macro_value(&self, index: usize) -> f32 {
+        f32::from_bits(self.macros[index].load(Ordering::Relaxed))
+    }
+
+    fn set_macro(&self, index: usize, value: f32) {
+        self.macros[index].store(value.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    /// Takes up a parameter's new value, and says which macro it was for.
+    fn hear_param(&self, id: u32, value: f64) -> Option<usize> {
+        let index = *self.macro_of.get(&id)?;
+        self.set_macro(index, value as f32);
+        Some(index)
+    }
+}
+
+impl PluginShared<'_> for Instance {}
+
+impl PluginThreadPoolImpl for Instance {
+    fn exec(&self, task_index: u32) {
+        let job = self.job.load(Ordering::Acquire);
+        if job.is_null() {
+            return;
+        }
+        // SAFETY: the job is set only while the audio thread waits in request_exec, which the
+        // host returns from once every task has run, and it runs each task once; so the job and
+        // the shards outlive this call, and no shard is worked by two threads.
+        let job = unsafe { &*job };
+        let index = task_index as usize;
+        if index < job.count {
+            unsafe { (*job.work)(&mut *job.shards.add(index)) };
         }
     }
 }
 
-impl Drop for CalmSynth {
+/// The host's thread pool, as the engine asks for work to be run side by side.
+struct HostPool<'h, 'a> {
+    host: RefCell<&'h mut HostAudioProcessorHandle<'a>>,
+    pool: HostThreadPool,
+    instance: &'a Instance,
+}
+
+impl Parallel for HostPool<'_, '_> {
+    fn each(&self, shards: &mut [Shard], work: &(dyn Fn(&mut Shard) + Sync)) {
+        // SAFETY: the lifetime is only erased for the job's pointer, which is withdrawn before
+        // this returns.
+        let work: &'static (dyn Fn(&mut Shard) + Sync) = unsafe { std::mem::transmute(work) };
+        let mut job = Job {
+            shards: shards.as_mut_ptr(),
+            count: shards.len(),
+            work,
+        };
+        self.instance.job.store(&mut job, Ordering::Release);
+        let ran = self
+            .pool
+            .request_exec(&mut self.host.borrow_mut(), job.count as u32);
+        self.instance
+            .job
+            .store(std::ptr::null_mut(), Ordering::Release);
+        if ran.is_err() {
+            // The host would not; the shards are run here, one after another.
+            Serial.each(shards, &|shard| work(shard));
+        }
+    }
+}
+
+pub struct CalmSynth;
+
+impl Plugin for CalmSynth {
+    type AudioProcessor<'a> = Processor<'a>;
+    type Shared<'a> = Instance;
+    type MainThread<'a> = MainThread<'a>;
+
+    fn declare_extensions(builder: &mut PluginExtensions<Self>, _shared: Option<&Instance>) {
+        builder
+            .register::<PluginAudioPorts>()
+            .register::<PluginNotePorts>()
+            .register::<PluginParams>()
+            .register::<PluginState>()
+            .register::<PluginLatency>()
+            .register::<PluginThreadPool>();
+    }
+}
+
+impl DefaultPluginFactory for CalmSynth {
+    fn get_descriptor() -> PluginDescriptor {
+        use clack_plugin::plugin::features::{INSTRUMENT, STEREO, SYNTHESIZER};
+        PluginDescriptor::new("com.calmcomputers.calmsynth", "CalmSynth")
+            .with_vendor("CalmComputers")
+            .with_url("https://rmichie.com")
+            .with_version(env!("CARGO_PKG_VERSION"))
+            .with_description("A screen-reader-first modular synthesizer")
+            .with_features([INSTRUMENT, SYNTHESIZER, STEREO])
+    }
+
+    fn new_shared(host: HostSharedHandle) -> Result<Instance, PluginError> {
+        Ok(Instance {
+            link: Arc::new(Shared {
+                editing: Mutex::new(None),
+                stopping: AtomicBool::new(false),
+                instance: instance_name(),
+                loaded: Mutex::new(None),
+            }),
+            macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
+            macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
+            job: AtomicPtr::new(std::ptr::null_mut()),
+            thread_pool: host.get_extension::<HostThreadPool>(),
+        })
+    }
+
+    fn new_main_thread<'a>(
+        host: HostMainThreadHandle<'a>,
+        shared: &'a Instance,
+    ) -> Result<MainThread<'a>, PluginError> {
+        Ok(MainThread {
+            host,
+            instance: shared,
+            link: None,
+            latency: 0,
+        })
+    }
+}
+
+/// The plugin on the host's main thread.
+pub struct MainThread<'a> {
+    host: HostMainThreadHandle<'a>,
+    instance: &'a Instance,
+    link: Option<std::thread::JoinHandle<()>>,
+    /// How many samples late the patch's output is, as the host is told.
+    latency: u32,
+}
+
+impl<'a> PluginMainThread<'a, Instance> for MainThread<'a> {}
+
+impl Drop for MainThread<'_> {
     fn drop(&mut self) {
-        self.shared.stopping.store(true, Ordering::Relaxed);
+        self.instance.link.stopping.store(true, Ordering::Relaxed);
         if let Some(link) = self.link.take() {
             let _ = link.join();
         }
@@ -163,45 +250,50 @@ fn instance_name() -> String {
     format!("{:016x}", nanos ^ place.rotate_left(32))
 }
 
-impl Plugin for CalmSynth {
-    const NAME: &'static str = "CalmSynth";
-    const VENDOR: &'static str = "CalmComputers";
-    const URL: &'static str = "https://rmichie.com";
-    const EMAIL: &'static str = "";
-    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+/// The plugin on the audio thread.
+pub struct Processor<'a> {
+    host: HostAudioProcessorHandle<'a>,
+    instance: &'a Instance,
+    engine: Engine,
+    /// What was played in the block being made, gathered before it is made. Its room is made
+    /// when the plugin is activated, and it never grows on the audio thread.
+    played: Vec<Event>,
+    /// What each macro was last sent to the engine as, so that a value set off the audio thread
+    /// is sent when it is next processed.
+    sent: Box<[f32]>,
+    /// New plans from the editing side, and old ones back to it.
+    plans: rtrb::Consumer<Box<Handover>>,
+    finished: rtrb::Producer<Box<Handover>>,
+}
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
-        main_input_channels: None,
-        main_output_channels: NonZeroU32::new(2),
-        ..AudioIOLayout::const_default()
-    }];
-
-    const MIDI_INPUT: MidiConfig = MidiConfig::Basic;
-    const SAMPLE_ACCURATE_AUTOMATION: bool = false;
-
-    type SysExMessage = ();
-    type BackgroundTask = ();
-
-    fn params(&self) -> Arc<dyn Params> {
-        self.macros.clone()
-    }
-
-    /// Builds the patch for the host's rate, off the audio thread.
-    fn initialize(
-        &mut self,
-        _layout: &AudioIOLayout,
-        buffer: &BufferConfig,
-        context: &mut impl InitContext<Self>,
-    ) -> bool {
+impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
+    /// Builds the patch for the host's rate, on the main thread.
+    fn activate(
+        host: HostAudioProcessorHandle<'a>,
+        main_thread: &mut MainThread<'a>,
+        instance: &'a Instance,
+        audio_config: PluginAudioConfiguration,
+    ) -> Result<Self, PluginError> {
         let config = EngineConfig {
-            sample_rate: f64::from(buffer.sample_rate),
+            sample_rate: audio_config.sample_rate,
+        };
+        let tasks = if instance.thread_pool.is_some() {
+            tasks_wanted()
+        } else {
+            1
         };
         log(&format!(
-            "initialized at {} Hz, blocks of up to {} samples",
-            buffer.sample_rate, buffer.max_buffer_size
+            "activated at {} Hz, blocks of up to {} samples; {}",
+            audio_config.sample_rate,
+            audio_config.max_frames_count,
+            match instance.thread_pool {
+                Some(_) => format!("the host has a thread pool, and the voices go in {tasks} tasks"),
+                None => "the host has no thread pool".into(),
+            }
         ));
-        let loaded = self.shared.loaded.lock().expect("never poisoned").take();
-        let mut editing = self.shared.editing.lock().expect("never poisoned");
+        let shared = &instance.link;
+        let loaded = shared.loaded.lock().expect("never poisoned").take();
+        let mut editing = shared.editing.lock().expect("never poisoned");
         // The patch outlives a change of rate; the planner and the plans in flight do not. A
         // patch the host has just loaded replaces it.
         let before = editing.take();
@@ -218,10 +310,10 @@ impl Plugin for CalmSynth {
             (None, Some(before)) => (before.document, before.name),
             (None, None) => (patch::patch(), None),
         };
-        let mut planner = Planner::new(config);
+        let mut planner = Planner::with_tasks(config, tasks);
         let mut engine = Engine::new();
         engine.install(planner.plan(&document));
-        context.set_latency_samples(engine.latency() as u32);
+        main_thread.latency = engine.latency() as u32;
         let (to_audio, plans) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         *editing = Some(Editing {
@@ -233,101 +325,355 @@ impl Plugin for CalmSynth {
             returned,
         });
         drop(editing);
-        self.engine = engine;
-        self.plans = Some(plans);
-        self.finished = Some(finished);
-        self.sent = [f32::NAN; MACROS];
-        if self.link.is_none() {
-            let shared = Arc::clone(&self.shared);
+        if main_thread.link.is_none() {
+            let shared = Arc::clone(shared);
             if let Some(path) = calmsynth_protocol::socket_path() {
-                self.link = std::thread::Builder::new()
+                main_thread.link = std::thread::Builder::new()
                     .name("CalmSynth link".into())
                     .spawn(move || link::run(shared, path))
                     .ok();
             }
         }
-        true
+        Ok(Self {
+            host,
+            instance,
+            engine,
+            played: Vec::with_capacity(MOST_EVENTS),
+            sent: vec![f32::NAN; MACROS].into_boxed_slice(),
+            plans,
+            finished,
+        })
     }
 
     fn process(
         &mut self,
-        buffer: &mut Buffer,
-        _aux: &mut AuxiliaryBuffers,
-        context: &mut impl ProcessContext<Self>,
-    ) -> ProcessStatus {
+        _process: Process,
+        mut audio: Audio,
+        events: Events,
+    ) -> Result<ProcessStatus, PluginError> {
         let _flushed = FlushDenormals::new();
         // Plans the editing side has made, taken up in order; what each replaces goes back.
-        if let (Some(plans), Some(finished)) = (self.plans.as_mut(), self.finished.as_mut()) {
-            while let Ok(plan) = plans.pop() {
-                if let Some(before) = self.engine.install(plan) {
-                    if let Err(rtrb::PushError::Full(before)) = finished.push(before) {
-                        // Only if the editing side has stopped emptying the queue; kept rather
-                        // than freed here.
-                        std::mem::forget(before);
-                    }
+        while let Ok(plan) = self.plans.pop() {
+            if let Some(before) = self.engine.install(plan) {
+                if let Err(rtrb::PushError::Full(before)) = self.finished.push(before) {
+                    // Only if the editing side has stopped emptying the queue; kept rather than
+                    // freed here.
+                    std::mem::forget(before);
                 }
             }
         }
+        let block = audio.frames_count() as usize;
         self.played.clear();
-        // The macros first, at the block's start, where they have changed.
-        for (index, knob) in self.macros.knobs.iter().enumerate() {
-            let value = knob.value();
-            if value.to_bits() != self.sent[index].to_bits() {
-                self.sent[index] = value;
+        // Macros set off the audio thread since it last ran, at the block's start.
+        for (index, sent) in self.sent.iter_mut().enumerate() {
+            let value = self.instance.macro_value(index);
+            if value.to_bits() != sent.to_bits() {
+                *sent = value;
                 self.played.push(Event {
                     at: 0,
                     played: Played::Macro { index, value },
                 });
             }
         }
-        let block = buffer.samples();
-        while let Some(event) = context.next_event() {
-            let played = match event {
-                NoteEvent::NoteOn { note, velocity, .. } => Played::Pressed {
-                    key: note,
-                    velocity,
+        for event in events.input {
+            let at = (event.header().time() as usize).min(block.saturating_sub(1));
+            let played = match event.as_core_event() {
+                // A note for every key at once is not something a key can play, and is left.
+                Some(CoreEventSpace::NoteOn(note)) => match note.key() {
+                    Match::Specific(key) if key < 128 => Played::Pressed {
+                        key: key as u8,
+                        velocity: note.velocity() as f32,
+                    },
+                    _ => continue,
                 },
-                NoteEvent::NoteOff { note, .. } => Played::Released { key: note },
+                Some(CoreEventSpace::NoteOff(note)) => match note.key() {
+                    Match::Specific(key) if key < 128 => Played::Released { key: key as u8 },
+                    _ => continue,
+                },
+                Some(CoreEventSpace::Midi(midi)) => {
+                    let [status, key, velocity] = midi.data();
+                    match status & 0xF0 {
+                        0x90 if velocity > 0 => Played::Pressed {
+                            key: key & 0x7F,
+                            velocity: f32::from(velocity) / 127.0,
+                        },
+                        0x80 | 0x90 => Played::Released { key: key & 0x7F },
+                        _ => continue,
+                    }
+                }
+                Some(CoreEventSpace::ParamValue(param)) => {
+                    let Some(id) = param.param_id() else { continue };
+                    let Some(index) = self.instance.hear_param(id.get(), param.value()) else {
+                        continue;
+                    };
+                    let value = self.instance.macro_value(index);
+                    self.sent[index] = value;
+                    Played::Macro { index, value }
+                }
                 _ => continue,
             };
-            let at = (event.timing() as usize).min(block.saturating_sub(1));
             if self.played.len() < MOST_EVENTS {
                 self.played.push(Event { at, played });
             }
         }
-        let channels = buffer.as_slice();
-        let (left, rest) = channels.split_at_mut(1);
-        let (left, right) = (&mut *left[0], &mut *rest[0]);
-        self.engine.process(&self.played, left, right);
+        // The host's events come in order of time; the macros set beforehand are at 0.
+        self.played.sort_by_key(|event| event.at);
+
+        let mut port = audio
+            .output_port(0)
+            .ok_or(PluginError::Message("no output port"))?;
+        let mut channels = port
+            .channels()?
+            .into_f32()
+            .ok_or(PluginError::Message("the output is not f32"))?;
+        let (mut left, mut right) = channels.split_at_mut(1);
+        let left = left
+            .channel_mut(0)
+            .ok_or(PluginError::Message("no left channel"))?;
+        let right = right
+            .channel_mut(0)
+            .ok_or(PluginError::Message("no right channel"))?;
+        match self.instance.thread_pool {
+            Some(pool) if self.engine.shards() > 1 => {
+                let parallel = HostPool {
+                    host: RefCell::new(&mut self.host),
+                    pool,
+                    instance: self.instance,
+                };
+                self.engine
+                    .process_with(&self.played, left, right, &parallel);
+            }
+            _ => self.engine.process(&self.played, left, right),
+        }
         // A sample that is not a number, or infinite, is silence, for the host's sake.
         for sample in left.iter_mut().chain(right.iter_mut()) {
             if !sample.is_finite() {
                 *sample = 0.0;
             }
         }
-        ProcessStatus::KeepAlive
+        Ok(ProcessStatus::Continue)
     }
 }
 
-impl ClapPlugin for CalmSynth {
-    const CLAP_ID: &'static str = "com.calmcomputers.calmsynth";
-    const CLAP_DESCRIPTION: Option<&'static str> =
-        Some("A screen-reader-first modular synthesizer");
-    const CLAP_MANUAL_URL: Option<&'static str> = None;
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[
-        ClapFeature::Instrument,
-        ClapFeature::Synthesizer,
-        ClapFeature::Stereo,
-    ];
+impl PluginAudioPortsImpl for MainThread<'_> {
+    fn count(&mut self, is_input: bool) -> u32 {
+        if is_input { 0 } else { 1 }
+    }
+
+    fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
+        if !is_input && index == 0 {
+            writer.set(&AudioPortInfo {
+                id: ClapId::new(0),
+                name: b"Output",
+                channel_count: 2,
+                flags: AudioPortFlags::IS_MAIN,
+                port_type: Some(AudioPortType::STEREO),
+                in_place_pair: None,
+            });
+        }
+    }
 }
 
-nih_export_clap!(CalmSynth);
+impl PluginNotePortsImpl for MainThread<'_> {
+    fn count(&mut self, is_input: bool) -> u32 {
+        if is_input { 1 } else { 0 }
+    }
+
+    fn get(&mut self, index: u32, is_input: bool, writer: &mut NotePortInfoWriter) {
+        if is_input && index == 0 {
+            writer.set(&NotePortInfo {
+                id: ClapId::new(0),
+                name: b"Notes",
+                preferred_dialect: Some(NoteDialect::Clap),
+                supported_dialects: NoteDialects::CLAP | NoteDialects::MIDI,
+            });
+        }
+    }
+}
+
+impl PluginLatencyImpl for MainThread<'_> {
+    fn get(&mut self) -> u32 {
+        self.latency
+    }
+}
+
+impl PluginMainThreadParams for MainThread<'_> {
+    fn count(&mut self) -> u32 {
+        MACROS as u32
+    }
+
+    fn get_info(&mut self, index: u32, info: &mut ParamInfoWriter) {
+        let index = index as usize;
+        if index >= MACROS {
+            return;
+        }
+        let name = format!("Macro {}", index + 1);
+        info.set(&ParamInfo {
+            id: ClapId::new(macro_id(index)),
+            flags: ParamInfoFlags::IS_AUTOMATABLE,
+            cookie: Default::default(),
+            name: name.as_bytes(),
+            module: b"",
+            min_value: 0.0,
+            max_value: 1.0,
+            default_value: 0.0,
+        });
+    }
+
+    fn get_value(&mut self, id: ClapId) -> Option<f64> {
+        let index = *self.instance.macro_of.get(&id.get())?;
+        Some(f64::from(self.instance.macro_value(index)))
+    }
+
+    fn value_to_text(
+        &mut self,
+        id: ClapId,
+        value: f64,
+        writer: &mut ParamDisplayWriter,
+    ) -> std::fmt::Result {
+        if !self.instance.macro_of.contains_key(&id.get()) {
+            return Err(std::fmt::Error);
+        }
+        write!(writer, "{value:.3}")
+    }
+
+    fn text_to_value(&mut self, id: ClapId, text: &CStr) -> Option<f64> {
+        if !self.instance.macro_of.contains_key(&id.get()) {
+            return None;
+        }
+        let value: f64 = text.to_str().ok()?.trim().parse().ok()?;
+        Some(value.clamp(0.0, 1.0))
+    }
+
+    fn flush(&mut self, input: &InputEvents, _output: &mut OutputEvents) {
+        for event in input {
+            if let Some(CoreEventSpace::ParamValue(param)) = event.as_core_event() {
+                if let Some(id) = param.param_id() {
+                    self.instance.hear_param(id.get(), param.value());
+                }
+            }
+        }
+    }
+}
+
+impl PluginAudioProcessorParams for Processor<'_> {
+    fn flush(&mut self, input: &InputEvents, _output: &mut OutputEvents) {
+        // Taken up here, and sent to the engine when it next processes.
+        for event in input {
+            if let Some(CoreEventSpace::ParamValue(param)) = event.as_core_event() {
+                if let Some(id) = param.param_id() {
+                    self.instance.hear_param(id.get(), param.value());
+                }
+            }
+        }
+    }
+}
+
+impl PluginStateImpl for MainThread<'_> {
+    fn save(&mut self, output: &mut OutputStream) -> Result<(), PluginError> {
+        let macros: Vec<f32> = (0..MACROS)
+            .map(|index| self.instance.macro_value(index))
+            .collect();
+        output.write_all(&save_state(&self.instance.link.saved(), &macros))?;
+        Ok(())
+    }
+
+    fn load(&mut self, input: &mut InputStream) -> Result<(), PluginError> {
+        let mut bytes = Vec::new();
+        input.read_to_end(&mut bytes)?;
+        let (patch, macros) = load_state(&bytes).map_err(|error| {
+            log(&format!("the host's saved state could not be read: {error}"));
+            PluginError::Message("the saved state could not be read")
+        })?;
+        for (index, value) in macros.into_iter().enumerate() {
+            self.instance.set_macro(index, value);
+        }
+        if let Some(saved) = patch {
+            let mut editing = self.instance.link.editing.lock().expect("never poisoned");
+            match editing.as_mut() {
+                // Active: the patch is played at once.
+                Some(editing) => {
+                    if let Err(error) = editing.replace_with(&saved) {
+                        log(&format!("the saved patch could not be loaded: {error}"));
+                    }
+                }
+                // Not yet: activating takes it up.
+                None => *self.instance.link.loaded.lock().expect("never poisoned") = Some(saved),
+            }
+        }
+        if let Some(params) = self.host.get_extension::<HostParams>() {
+            params.rescan(&mut self.host, ParamRescanFlags::VALUES);
+        }
+        Ok(())
+    }
+}
+
+/// The plugin's state as the host keeps it, in NIH-plug's format, so that projects saved before
+/// the move to clack still load and those saved since load in a build from before it: the length
+/// of what follows, eight bytes little-endian, then JSON with the plugin's version, each macro not
+/// at 0 by its parameter's name, and the patch as a string of calmsynth-patchfile's JSON.
+fn save_state(patch: &SavedPatch, macros: &[f32]) -> Vec<u8> {
+    let params: serde_json::Map<String, serde_json::Value> = macros
+        .iter()
+        .enumerate()
+        .filter(|&(_, &value)| value != 0.0)
+        .map(|(index, &value)| {
+            (
+                format!("macro{}", index + 1),
+                serde_json::json!({ "f32": value }),
+            )
+        })
+        .collect();
+    let json = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "params": params,
+        "fields": { "patch": calmsynth_patchfile::to_text(patch) },
+    });
+    let text = serde_json::to_vec(&json).expect("JSON of plain values");
+    let mut bytes = (text.len() as u64).to_le_bytes().to_vec();
+    bytes.extend(text);
+    bytes
+}
+
+/// What [`save_state`] wrote, or NIH-plug did: the patch, if there is one, and every macro's
+/// value, 0 where none is saved.
+fn load_state(bytes: &[u8]) -> Result<(Option<SavedPatch>, Vec<f32>), String> {
+    let length: [u8; 8] = bytes
+        .get(..8)
+        .and_then(|length| length.try_into().ok())
+        .ok_or("the state is shorter than its length")?;
+    let length = usize::try_from(u64::from_le_bytes(length)).map_err(|_| "too long")?;
+    let text = bytes
+        .get(8..8usize.saturating_add(length))
+        .ok_or("the state is shorter than it says")?;
+    let json: serde_json::Value =
+        serde_json::from_slice(text).map_err(|error| format!("not JSON: {error}"))?;
+    let mut macros = vec![0.0; MACROS];
+    if let Some(params) = json.get("params").and_then(|params| params.as_object()) {
+        for (id, value) in params {
+            let index = id
+                .strip_prefix("macro")
+                .and_then(|number| number.parse::<usize>().ok())
+                .and_then(|number| number.checked_sub(1))
+                .filter(|&index| index < MACROS);
+            let value = value.get("f32").and_then(|value| value.as_f64());
+            if let (Some(index), Some(value)) = (index, value) {
+                macros[index] = (value as f32).clamp(0.0, 1.0);
+            }
+        }
+    }
+    let patch = match json.pointer("/fields/patch").and_then(|patch| patch.as_str()) {
+        Some(patch) => Some(calmsynth_patchfile::from_text(patch)?),
+        None => None,
+    };
+    Ok((patch, macros))
+}
+
+clack_export_entry!(SinglePluginEntry<CalmSynth>);
 
 /// Appends a line to CalmSynth's log, in the user's local application data. Never called on the
 /// audio thread.
 pub(crate) fn log(line: &str) {
-    use std::io::Write;
     let Some(base) = std::env::var_os("LOCALAPPDATA") else {
         return;
     };
@@ -348,7 +694,8 @@ pub(crate) fn log(line: &str) {
 }
 
 /// While it lives, numbers too small to be normal are taken as nothing, so that a sound dying
-/// away cannot slow the processor down; what was set before is put back when it goes.
+/// away cannot slow the processor down; what was set before is put back when it goes. The host's
+/// thread-pool threads set their own, and the plugin does not touch them.
 struct FlushDenormals {
     #[cfg(target_arch = "x86_64")]
     before: u32,
@@ -391,15 +738,6 @@ mod tests {
 
     use super::*;
 
-    fn shared() -> Arc<Shared> {
-        Arc::new(Shared {
-            editing: Mutex::new(None),
-            stopping: AtomicBool::new(false),
-            instance: "test".into(),
-            loaded: Mutex::new(None),
-        })
-    }
-
     #[test]
     fn the_patch_the_plugin_starts_with_is_saved_and_loaded_to_the_bit() {
         let patch = patch::patch();
@@ -420,7 +758,7 @@ mod tests {
                 },
             },
             Event {
-                at: 3000,
+                at: 2400,
                 played: Played::Released { key: 45 },
             },
         ];
@@ -431,32 +769,40 @@ mod tests {
     }
 
     #[test]
-    fn the_host_sees_every_macro_by_the_ids_the_first_four_had() {
-        let macros = Macros::new(shared());
-        let map = macros.param_map();
-        assert_eq!(map.len(), MACROS);
-        assert_eq!(MACROS, 1024);
-        for (n, (id, _, group)) in map.iter().enumerate() {
-            assert_eq!(id, &format!("macro{}", n + 1));
-            assert!(group.is_empty());
-        }
-        assert_eq!(macros.knobs[3].name(), "Macro 4");
-        assert_eq!(macros.knobs[1023].name(), "Macro 1024");
+    fn the_macros_keep_the_ids_nih_plug_gave_them() {
+        // clap-validator printed Macro 11 with this ID under NIH-plug, 30 September 2026.
+        assert_eq!(macro_id(10), 825_614_060);
+        let ids: std::collections::HashSet<u32> = (0..MACROS).map(macro_id).collect();
+        assert_eq!(ids.len(), MACROS, "no two macros share an ID");
     }
 
     #[test]
-    fn the_host_saves_the_patch_and_loads_it_into_another_instance() {
-        let saving = Macros::new(shared());
-        let fields = saving.serialize_fields();
-        assert!(fields.contains_key("patch"));
+    fn the_state_is_saved_and_loaded() {
+        let patch = calmsynth_patchfile::save(&patch::patch(), Some("Lead"));
+        let mut macros = vec![0.0; MACROS];
+        macros[0] = 0.25;
+        macros[1023] = 1.0;
+        let (loaded, values) = load_state(&save_state(&patch, &macros)).unwrap();
+        assert_eq!(loaded, Some(patch));
+        assert_eq!(values, macros);
+    }
 
-        let into = shared();
-        let loading = Macros::new(Arc::clone(&into));
-        loading.deserialize_fields(&fields);
-        let loaded = into.loaded.lock().unwrap().clone().expect("the patch arrived");
-        assert_eq!(loaded, calmsynth_patchfile::save(&patch::patch(), None));
-        // Saved again before it is taken up, it is the same patch.
-        assert_eq!(into.saved(), loaded);
+    #[test]
+    fn a_state_nih_plug_saved_loads() {
+        // As NIH-plug saved it: every parameter, each the field's JSON as a string.
+        let patch = calmsynth_patchfile::save(&patch::patch(), None);
+        let json = serde_json::json!({
+            "version": "0.1.0",
+            "params": { "macro1": { "f32": 0.5 }, "macro2": { "f32": 0.0 }, "macro4": { "f32": 0.75 } },
+            "fields": { "patch": serde_json::to_string(&patch).unwrap() },
+        });
+        let text = serde_json::to_vec(&json).unwrap();
+        let mut bytes = (text.len() as u64).to_le_bytes().to_vec();
+        bytes.extend(text);
+        let (loaded, values) = load_state(&bytes).unwrap();
+        assert_eq!(loaded, Some(patch));
+        assert_eq!((values[0], values[1], values[3]), (0.5, 0.0, 0.75));
+        assert!(load_state(b"nonsense").is_err());
+        assert!(load_state(&[255; 16]).is_err());
     }
 }
-

@@ -229,6 +229,13 @@ impl Engine {
             .map_or(0, |running| running.plan().latency())
     }
 
+    /// How many shards the voices of the plan running are split among.
+    pub fn shards(&self) -> usize {
+        self.running
+            .as_ref()
+            .map_or(1, |running| running.plan().shards())
+    }
+
     /// How many voices are sounding.
     pub fn sounding(&self) -> usize {
         self.voices.count
