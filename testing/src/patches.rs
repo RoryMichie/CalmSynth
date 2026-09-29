@@ -3,7 +3,8 @@
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{
-    Envelope, Gain, Macro, Oscillator, Pan, Retrigger, Shape, SummedVoices, WavetableOscillator,
+    Envelope, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger, Shape, SummedVoices,
+    WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
 use proptest::prelude::*;
@@ -34,6 +35,7 @@ pub enum Edit {
     AddMacro {
         index: usize,
     },
+    AddNote,
     AddGain {
         gain: f32,
     },
@@ -136,6 +138,9 @@ impl Edit {
             }
             Self::AddMacro { index } => {
                 document.add(Macro { index });
+            }
+            Self::AddNote => {
+                document.add(NoteSignals);
             }
             Self::AddGain { gain } => {
                 document.add(Gain { gain });
@@ -347,6 +352,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             }
         ),
         1 => (0usize..3).prop_map(|index| Edit::AddMacro { index }),
+        1 => Just(Edit::AddNote),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),
         2 => (-1.5f32..1.5).prop_map(|pan| Edit::AddPan { pan }),
         2 => (0.0f32..0.9).prop_map(|gain| Edit::AddSummedVoices { gain }),

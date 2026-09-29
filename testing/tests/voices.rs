@@ -1,7 +1,7 @@
 //! Voices: which modules have one for every note, what passes between those and the rest, when a
 //! voice begins and ends, and when an envelope begins again.
 
-use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::modules::{Envelope, Gain, NoteSignals, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -269,4 +269,57 @@ fn a_change_in_the_number_of_voices_cuts_every_note_off() {
     assert_eq!(engine.sounding(), 0);
     engine.process(&[], &mut left, &mut right);
     assert!(is_silent(&left) && is_silent(&right));
+}
+
+#[test]
+fn the_note_module_sends_each_voice_s_own_velocity_gate_and_key() {
+    let signal = |port: usize, voicing: Voicing| {
+        let mut patch = Document::new();
+        let note = patch.add(NoteSignals);
+        patch.set_voicing(note, voicing).unwrap();
+        let end = patch.add(SummedVoices { gain: 1.0 });
+        let output = patch.output();
+        let heard = if voicing == Voicing::PerVoice {
+            patch.connect(note.port(port), end.port(0)).unwrap();
+            end
+        } else {
+            note
+        };
+        let from = if voicing == Voicing::PerVoice {
+            0
+        } else {
+            port
+        };
+        patch.connect(heard.port(from), output.port(0)).unwrap();
+        let played = [
+            Event {
+                at: 0,
+                played: Played::Pressed {
+                    key: 69,
+                    velocity: 0.25,
+                },
+            },
+            Event {
+                at: 100,
+                played: Played::Pressed {
+                    key: 81,
+                    velocity: 0.5,
+                },
+            },
+            released(200, 69),
+        ];
+        render(&patch, CONFIG, &[300], &played).left
+    };
+    // Per voice, summed: each voice's own, added.
+    let velocity = signal(NoteSignals::VELOCITY, Voicing::PerVoice);
+    assert_eq!((velocity[50], velocity[150]), (0.25, 0.75));
+    let gate = signal(NoteSignals::GATE, Voicing::PerVoice);
+    assert_eq!((gate[150], gate[250]), (2.0, 1.0));
+    let key = signal(NoteSignals::KEY, Voicing::PerVoice);
+    assert_eq!((key[50], key[150]), (0.0, 12.0));
+    // Global: the note most lately pressed, and a gate open while any key is held.
+    let velocity = signal(NoteSignals::VELOCITY, Voicing::Global);
+    assert_eq!((velocity[50], velocity[150]), (0.25, 0.5));
+    let gate = signal(NoteSignals::GATE, Voicing::Global);
+    assert_eq!(gate[250], 1.0);
 }

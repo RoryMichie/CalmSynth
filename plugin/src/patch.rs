@@ -6,10 +6,12 @@ use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::Document;
-use calmsynth_engine::modules::{Envelope, Macro, Retrigger, SummedVoices, WavetableOscillator};
+use calmsynth_engine::modules::{
+    Envelope, Macro, Modulation, NoteSignals, Retrigger, SummedVoices, WavetableOscillator,
+};
 
 /// One wavetable oscillator of seven copies into the end of the voice, whose gain an envelope
-/// opens and closes; the table's 64 frames run from a sine through a saw to a square. The four
+/// opens and closes, to a peak set by the note's velocity; the table's 64 frames run from a sine through a saw to a square. The four
 /// macros move the frame over the whole table, the detune from nothing to a semitone, the bend
 /// warp from one end to the other, its middle straight, and a low pass in the spectrum from
 /// nothing kept but the fundamental to everything.
@@ -67,19 +69,30 @@ pub fn patch() -> Document {
         oscillator.port(0),
         end_of_voice.port(SummedVoices::AUDIO),
     );
-    // The gain rests at nothing and the envelope adds up to a quarter, so that a chord of
-    // four at full sustain stays well below full scale.
+    // The gain rests at nothing and the envelope adds to it, up to a quarter at the hardest
+    // velocity, so that a chord of four at full sustain stays well below full scale. The
+    // envelope's peak rests at the softest, 0.075, and velocity adds the rest: the softest note
+    // is about 10 dB below the hardest.
     let level = patch
         .modulate(
             envelope.port(0),
             end_of_voice.port(SummedVoices::GAIN),
             0.0,
-            0.25,
+            0.075,
         )
         .expect("the patch's own ports");
     patch
         .set_combines(level.to.id, calmsynth_engine::Combines::Adds)
         .expect("the patch's own connection");
+    let note = patch.add(NoteSignals);
+    patch
+        .modulate(
+            note.port(NoteSignals::VELOCITY),
+            level.modulation.port(Modulation::MAXIMUM),
+            0.0,
+            0.175,
+        )
+        .expect("the patch's own ports");
     connect(&mut patch, end_of_voice.port(0), output.port(0));
     patch
 }
@@ -107,6 +120,28 @@ mod tests {
     use calmsynth_engine::{Engine, EngineConfig, Event, Planner, Played};
 
     use super::*;
+
+    #[test]
+    fn a_harder_note_is_louder() {
+        let loudest = |velocity| {
+            let mut engine = Engine::new();
+            let config = EngineConfig {
+                sample_rate: 48_000.0,
+            };
+            engine.install(Planner::new(config).plan(&patch()));
+            let played = [Event {
+                at: 0,
+                played: Played::Pressed { key: 57, velocity },
+            }];
+            let (mut left, mut right) = (vec![0.0; 9600], vec![0.0; 9600]);
+            engine.process(&played, &mut left, &mut right);
+            left.iter()
+                .fold(0.0f32, |most, sample| most.max(sample.abs()))
+        };
+        let (soft, hard) = (loudest(0.0), loudest(1.0));
+        let apart = 20.0 * (hard / soft).log10();
+        assert!((8.0..12.0).contains(&apart), "{apart} dB apart");
+    }
 
     #[test]
     fn the_patch_plays_a_chord_below_full_scale() {

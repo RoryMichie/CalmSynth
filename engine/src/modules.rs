@@ -526,6 +526,70 @@ impl Voice for EnvelopeVoice {
     }
 }
 
+/// The note being played, as signals: its velocity, from 0 to 1; its gate, 1 while its key is
+/// held and 0 after; and its key, in semitones from the A above middle C. Per voice, each voice
+/// hears its own note; global, the note most lately pressed, with a gate open while any key is
+/// held. Every module is told its note without this; the note module is for sending the note
+/// where a connection can take it, such as velocity to a level.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoteSignals;
+
+impl NoteSignals {
+    /// The velocity.
+    pub const VELOCITY: usize = 0;
+    /// The gate.
+    pub const GATE: usize = 1;
+    /// The key.
+    pub const KEY: usize = 2;
+}
+
+struct NoteVoice;
+
+impl ModuleSpec for NoteSignals {
+    fn name(&self) -> &'static str {
+        "note"
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        Vec::new()
+    }
+
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![
+            OutputPort::mono("velocity", 0.0, 1.0),
+            OutputPort::mono("gate", 0.0, 1.0),
+            // The keys of a keyboard, from its lowest to its highest.
+            OutputPort::mono("key", -69.0, 58.0),
+        ]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::PerVoice
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        Each::<NoteVoice>::memory(voices)
+    }
+
+    fn build(&self, _: &EngineConfig, voices: usize) -> Box<dyn Module> {
+        Each::build(voices, || NoteVoice)
+    }
+}
+
+impl Voice for NoteVoice {
+    fn process(&mut self, note: &Note, _: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let gate = if note.gate { 1.0 } else { 0.0 };
+        let key = pitch::semitones_between(440.0, note.frequency) as f32;
+        outputs.mono(NoteSignals::VELOCITY).fill(note.velocity);
+        outputs.mono(NoteSignals::GATE).fill(gate);
+        outputs.mono(NoteSignals::KEY).fill(key);
+    }
+}
+
 /// A macro: what the host has set one of the [`MACROS`](crate::MACROS) to, from 0 to 1, gliding
 /// to each new value over a few milliseconds so that turning it does not click. It has no
 /// inputs, and is global and cannot be told otherwise; connect it, by way of a modulation, to
