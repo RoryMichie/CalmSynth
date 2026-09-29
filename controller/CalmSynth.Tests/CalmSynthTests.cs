@@ -369,10 +369,27 @@ public sealed class PatchTreeTests
         ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "lfo"), link.Sent[^1]);
+        // Nothing is read on the way back to the tree: the old module is not where the player
+        // is going.
+        ui.ExpectNoSpeech();
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, 9)));
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "free osc 1")))));
         ui.Wait(50);
-        ui.Expect("free osc 1 collapsed 5 items");
+        // Back in the tree from the dialog, once, on the new module.
+        ui.Expect("Bass tree view free osc 1 collapsed 5 items");
+    }
+
+    [Fact]
+    public void AnInsertRefusedSaysWhyAndReadsWhereThePlayerIs()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Press("enter");
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "the synthesizer is busy; try again", null)));
+        ui.Wait(50);
+        ui.Expect("the synthesizer is busy; try again", "Bass tree view osc 1 collapsed 5 items");
     }
 
     [Fact]

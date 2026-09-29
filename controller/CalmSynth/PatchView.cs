@@ -25,6 +25,11 @@ internal sealed class PatchView(
     /// afresh, so nothing is kept of the tree before it.</summary>
     private ulong? _loading;
     private bool _fresh;
+    /// <summary>Whether the reading is held from a dialog closing until
+    /// the patch that answers it puts the cursor where the player is
+    /// going: otherwise the tree reads the module they were on, and then
+    /// the one they are taken to.</summary>
+    private bool _held;
     private Patch? _patch;
     private PatchTree? _tree;
     /// <summary>Where the cursor goes when the next patch arrives: the
@@ -87,6 +92,7 @@ internal sealed class PatchView(
             _tree?.SelectNode(node);
         _landing = null;
         _fresh = false;
+        Release();
     }
 
     public void Replied(Reply reply)
@@ -95,6 +101,7 @@ internal sealed class PatchView(
         {
             _landing = null;
             _nudged.Clear();
+            Release();
             app.Announce(error);
         }
         else if (reply.Made is { } made)
@@ -301,6 +308,25 @@ internal sealed class PatchView(
     private Module? ModuleOf(PatchNode node) => _patch?.Modules.FirstOrDefault(m => m.Id == node.Module);
 
     // ── Gestures ──
+
+    /// <summary>A request whose answer takes the player somewhere, sent
+    /// as its dialog closes, with the reading held until it does.</summary>
+    private bool SendAndGo(Command command)
+    {
+        if (!Send(command))
+            return false;
+        app.HoldReading();
+        _held = true;
+        return true;
+    }
+
+    private void Release()
+    {
+        if (!_held)
+            return;
+        _held = false;
+        app.ReleaseReading();
+    }
 
     private bool Send(Command command, string? landing = null)
     {
@@ -577,7 +603,7 @@ internal sealed class PatchView(
                         app.Announce(why);
                     else
                         AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
-                            picked => Send(new Insert(where, catalogue[picked].Key)));
+                            picked => SendAndGo(new Insert(where, catalogue[picked].Key)));
                 },
             });
 
@@ -631,7 +657,7 @@ internal sealed class PatchView(
                     app.Announce($"The {module.Name} can't be replaced.");
                 else
                     AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
-                        picked => Send(new Replace(module.Id, catalogue[picked].Key)));
+                        picked => SendAndGo(new Replace(module.Id, catalogue[picked].Key)));
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -712,7 +738,7 @@ internal sealed class PatchView(
             if (path is null)
                 return;
             Remember(path);
-            _loading = Send(new LoadPatch(path)) ? _requests : null;
+            _loading = SendAndGo(new LoadPatch(path)) ? _requests : null;
         });
     }
 
