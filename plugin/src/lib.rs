@@ -62,9 +62,14 @@ const MOST_EVENTS: usize = 1024;
 /// i7-12700F, eight did best and twelve worse (CLAUDE.md, section 4.4), as its four efficient
 /// cores are slower than the rest and a phase waits for its slowest shard. Half the logical
 /// processors, which is about the cores, and never more than eight.
+/// CALMSYNTH_THREADS, where it is set to a whole number, is the most instead, 1 running every
+/// voice on the audio thread: for finding out whether the thread pool is behind a problem.
 fn tasks_wanted() -> usize {
     let logical = std::thread::available_parallelism().map_or(1, |count| count.get());
-    (logical / 2).clamp(1, 8)
+    let chosen = std::env::var("CALMSYNTH_THREADS")
+        .ok()
+        .and_then(|threads| threads.trim().parse::<usize>().ok());
+    chosen.unwrap_or(logical / 2).clamp(1, 64).min(if chosen.is_some() { 64 } else { 8 })
 }
 
 /// The ID of the parameter for macro `index`, from 0: NIH-plug's hash of "macro1" onwards, the
