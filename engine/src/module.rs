@@ -119,6 +119,9 @@ pub struct Input {
     /// controller does not show it. An oscillator's pitch is not used with a key tracking of 0,
     /// and its frequency is used only then.
     pub used: bool,
+    /// How far one nudge moves the rest, where the input says; otherwise [`Input::nudge`] works it
+    /// out from the depth.
+    pub step: Option<f32>,
 }
 
 impl Input {
@@ -134,6 +137,7 @@ impl Input {
             map: Map::Nothing,
             depth: (0.0, 1.0),
             used: true,
+            step: None,
         }
     }
 
@@ -154,6 +158,7 @@ impl Input {
                 Combines::Multiplies => (1.0, 2.0),
             },
             used: true,
+            step: None,
         }
     }
 
@@ -169,10 +174,21 @@ impl Input {
     /// sound. Where the input adds, it is as far as a new modulation reaches either way; where
     /// it multiplies, whose modulations run from 1 to 2, it is a tenth.
     pub fn nudge(&self) -> f32 {
+        if let (false, Some(step)) = (self.audio, self.step) {
+            return step;
+        }
         match (self.audio, self.usually) {
             (true, _) => 0.0,
             (false, Combines::Adds) => (self.depth.1 - self.depth.0) / 2.0,
             (false, Combines::Multiplies) => 0.1,
+        }
+    }
+
+    /// The same input, nudged by `step`.
+    pub const fn nudged_by(self, step: f32) -> Self {
+        Self {
+            step: Some(step),
+            ..self
         }
     }
 

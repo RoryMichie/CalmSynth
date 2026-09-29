@@ -12,6 +12,7 @@ use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Play
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
+use calmsynth_testing::reference::render_one_sample_at_a_time;
 
 const CONFIG: EngineConfig = EngineConfig {
     sample_rate: 48_000.0,
@@ -106,3 +107,14 @@ fn every_kind_is_saved_and_loaded_to_the_same_file_and_sound() {
         );
     }
 }
+
+#[test]
+fn every_kind_is_as_the_reference_scheduler_has_it() {
+    for kind in kinds() {
+        let (patch, _) = patched(kind.make);
+        let engine = render(&patch, CONFIG, &[64; SAMPLES / 64], &played()).both();
+        let reference = render_one_sample_at_a_time(&patch, CONFIG, SAMPLES, &played()).concat();
+        assert_same_bits(&engine, &reference);
+    }
+}
+

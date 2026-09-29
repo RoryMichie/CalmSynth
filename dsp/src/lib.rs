@@ -15,5 +15,6 @@ pub mod files;
 pub mod oscillator;
 pub mod pitch;
 pub mod spectral;
+pub mod svf;
 pub mod warp;
 pub mod wavetable;

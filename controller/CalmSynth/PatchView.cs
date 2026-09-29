@@ -30,6 +30,12 @@ internal sealed class PatchView(
     /// going: otherwise the tree reads the module they were on, and then
     /// the one they are taken to.</summary>
     private bool _held;
+    /// <summary>The ends of a connection just asked for, and the links
+    /// there were before it: when a modulation appears between them, its
+    /// dialog opens.</summary>
+    private (End From, End To, HashSet<uint> Before)? _asking;
+    /// <summary>The links as last built.</summary>
+    private List<PatchLink> _links = [];
     private Patch? _patch;
     private PatchTree? _tree;
     /// <summary>Where the cursor goes when the next patch arrives: the
@@ -93,6 +99,13 @@ internal sealed class PatchView(
         _landing = null;
         _fresh = false;
         Release();
+        if (_asking is var (from, to, existed))
+        {
+            _asking = null;
+            if (_links.FirstOrDefault(l => l.From == from && l.To == to && l.Modulation is not null
+                                           && !existed.Contains(l.Connection)) is { Modulation: { } made } link)
+                AskRange(link, made);
+        }
     }
 
     public void Replied(Reply reply)
@@ -101,6 +114,7 @@ internal sealed class PatchView(
         {
             _landing = null;
             _nudged.Clear();
+            _asking = null;
             Release();
             app.Announce(error);
         }
@@ -161,6 +175,7 @@ internal sealed class PatchView(
                 onward[0].Id, signal[0].From, onward[0].To, onward[0].Combines, onward[0].Delayed,
                 module.Id, module.Inputs[1].Rest, module.Inputs[2].Rest));
         }
+        _links = links;
         links.InsertRange(0, patch.Connections
             .Where(c => !through.Contains(c.From.Module) && !through.Contains(c.To.Module))
             .Select(c => new PatchLink(c.Id, c.From, c.To, c.Combines, c.Delayed, null, 0, 0)));
@@ -377,7 +392,10 @@ internal sealed class PatchView(
             return;
         }
         var (output, input) = from.Part == Part.Output ? (from, node) : (node, from);
-        Send(new Connect(new End(output.Module, output.Port), new End(input.Module, input.Port)));
+        var ends = (new End(output.Module, output.Port), new End(input.Module, input.Port));
+        // A modulation made by this is asked about as soon as it is there.
+        if (Send(new Connect(ends.Item1, ends.Item2)))
+            _asking = (ends.Item1, ends.Item2, [.. _links.Select(l => l.Connection)]);
     }
 
     public void Delete(PatchNode node)
@@ -554,12 +572,15 @@ internal sealed class PatchView(
     }
 
     /// <summary>A modulation's minimum and maximum, which are the resting
-    /// values of its module's second and third inputs.</summary>
+    /// values of its module's second and third inputs, and its operator:
+    /// whether it adds to what it moves or multiplies it.</summary>
     private void AskRange(PatchLink link, uint modulation)
     {
         var dialog = app.OpenDialog();
         var minimum = new EditBox(dialog, "minimum", Number(link.Minimum));
         var maximum = new EditBox(dialog, "maximum", Number(link.Maximum));
+        var operators = new ListBox(dialog, "operator", ["adds", "multiplies"]);
+        operators.SelectedIndex = link.Combines == Combines.Adds ? 0 : 1;
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
@@ -574,6 +595,9 @@ internal sealed class PatchView(
                 Send(new SetRest(modulation, 1, (float)low));
             if (high != link.Maximum)
                 Send(new SetRest(modulation, 2, (float)high));
+            var combines = operators.SelectedIndex == 1 ? Combines.Multiplies : Combines.Adds;
+            if (combines != link.Combines)
+                Send(new SetCombines(link.Connection, combines));
         };
         app.SetPrimary(ok);
         minimum.Focus();

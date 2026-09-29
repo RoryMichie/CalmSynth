@@ -596,6 +596,45 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void AModulationMadeByShiftAsksForItsRangeAndOperatorAtOnce()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("down");
+        ui.Press("right");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+left");
+        ui.Press("shift+down");
+        ui.Press("shift+right");
+        ui.Press("shift+down");
+        ui.Press("shift+down");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new Connect(new End(2, 0), new End(4, 1)), Assert.Single(link.Sent));
+        // The plugin makes a modulation between them.
+        var patch = ThePatch();
+        var modulation = new Module(7, "mod 2", "modulation", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", 1), Parameter("maximum", 2)], [Out("out", audio: false)], []);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, patch with
+        {
+            Modules = [.. patch.Modules, modulation],
+            Connections = [.. patch.Connections,
+                new Connection(15, new End(2, 0), new End(7, 0), false, Combines.Adds),
+                new Connection(16, new End(7, 0), new End(4, 1), false, Combines.Multiplies)],
+        })));
+        ui.Wait(50);
+        ui.Expect("minimum edit selected 1");
+        ui.Press("tab");
+        ui.Press("ctrl+a");
+        ui.Type("4");
+        ui.Press("tab");
+        ui.Expect("operator list multiplies");
+        ui.Press("up");
+        ui.Press("enter");
+        Assert.Equal([new SetRest(7, 2, 4), new SetCombines(16, Combines.Adds)], link.Sent.Skip(1));
+    }
+
+    [Fact]
     public void F2Renames()
     {
         var (ui, link) = Start();
