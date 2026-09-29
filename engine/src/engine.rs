@@ -3,7 +3,7 @@
 use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::module::{CHUNK, MACROS, MOST_VOICES, Note};
-use crate::plan::{Handover, Playing};
+use crate::plan::{Handover, Parallel, Playing, Serial};
 use crate::polyphony::{Glide, Mono, MonoChange, Polyphony};
 
 /// What a player did.
@@ -208,22 +208,7 @@ impl Engine {
     /// from before, in which case they are all cut off.
     pub fn install(&mut self, mut handover: Box<Handover>) -> Option<Box<Handover>> {
         if let Some(before) = self.running.as_mut() {
-            let places = handover
-                .state
-                .modules
-                .iter_mut()
-                .zip(&handover.carried.modules);
-            for (place, &from) in places {
-                if let Some(from) = from {
-                    *place = before.state.modules[from].take();
-                }
-            }
-            let places = handover.state.rings.iter_mut().zip(&handover.carried.rings);
-            for (place, &from) in places {
-                if let Some(from) = from {
-                    *place = before.state.rings[from].take();
-                }
-            }
+            handover.carry_from(before);
         }
         let (polyphony, glide) = handover.plan().polyphony();
         if handover.plan().voices() != self.voices.voices
@@ -250,8 +235,19 @@ impl Engine {
     }
 
     /// Fills one block of the host's, of any length, left and right. `events` is what was played
-    /// during it, in order of time.
+    /// during it, in order of time. Voices split among shards are run one shard after another.
     pub fn process(&mut self, events: &[Event], left: &mut [f32], right: &mut [f32]) {
+        self.process_with(events, left, right, &Serial);
+    }
+
+    /// As [`Engine::process`], with the shards of the voices run side by side by `parallel`.
+    pub fn process_with(
+        &mut self,
+        events: &[Event],
+        left: &mut [f32],
+        right: &mut [f32],
+        parallel: &dyn Parallel,
+    ) {
         assert_eq!(left.len(), right.len(), "the two channels are of a length");
         let Some(running) = self.running.as_mut() else {
             left.fill(0.0);
@@ -272,7 +268,7 @@ impl Engine {
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
             let span = (CHUNK - self.into_chunk).min(block - done).min(to_event);
-            running.run(span, &self.voices.playing());
+            running.run(span, &self.voices.playing(), parallel);
             let heard = running.heard(span);
             left[done..done + span].copy_from_slice(heard[0]);
             right[done..done + span].copy_from_slice(heard[1]);

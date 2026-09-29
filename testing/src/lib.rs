@@ -70,3 +70,21 @@ pub fn assert_same_bits(left: &[f32], right: &[f32]) {
         );
     }
 }
+
+/// Runs every shard on a thread of its own, started for the call: for tests, which want the
+/// shards truly side by side, and not for playing, as starting threads allocates.
+pub struct Threads;
+
+impl calmsynth_engine::Parallel for Threads {
+    fn each(
+        &self,
+        shards: &mut [calmsynth_engine::Shard],
+        work: &(dyn Fn(&mut calmsynth_engine::Shard) + Sync),
+    ) {
+        std::thread::scope(|scope| {
+            for shard in shards {
+                scope.spawn(|| work(shard));
+            }
+        });
+    }
+}

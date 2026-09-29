@@ -5,7 +5,7 @@
 
 pub mod wav;
 
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, Parallel, Planner, Serial};
 
 pub struct Rendered {
     pub left: Vec<f32>,
@@ -30,8 +30,20 @@ pub fn render(
     blocks: &[usize],
     played: &[Event],
 ) -> Rendered {
+    render_split(document, config, blocks, played, 1, &Serial)
+}
+
+/// As [`render`], with the voices split among as many as `tasks` shards, run by `parallel`.
+pub fn render_split(
+    document: &Document,
+    config: EngineConfig,
+    blocks: &[usize],
+    played: &[Event],
+    tasks: usize,
+    parallel: &dyn Parallel,
+) -> Rendered {
     let mut engine = Engine::new();
-    engine.install(Planner::new(config).plan(document));
+    engine.install(Planner::with_tasks(config, tasks).plan(document));
     let samples = blocks.iter().sum();
     let (mut left, mut right) = (vec![0.0; samples], vec![0.0; samples]);
     let mut played = played.iter().peekable();
@@ -46,7 +58,7 @@ pub fn render(
             });
         }
         let span = done..done + block;
-        engine.process(&in_block, &mut left[span.clone()], &mut right[span]);
+        engine.process_with(&in_block, &mut left[span.clone()], &mut right[span], parallel);
         done += block;
     }
     Rendered {

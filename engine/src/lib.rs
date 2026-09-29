@@ -29,4 +29,4 @@ pub use module::{
     Module, ModuleSpec, Note, Numbering, Output, Outputs, Signal, Voice, VoiceInputs, VoiceOutputs,
     Voices, Voicing,
 };
-pub use plan::{Handover, Plan, Planner};
+pub use plan::{Handover, Parallel, Plan, Planner, Serial, Shard};
