@@ -1,15 +1,30 @@
 //! The plugin: the engine, as a CLAP instrument a host loads.
 //!
-//! For now it plays one patch, made here, with four of its macros shown to the host as
-//! parameters. There is no controller and nothing is saved.
+//! It starts from one patch, made here, with four of its macros shown to the host as parameters,
+//! and a controller connected over its socket may change it; nothing is saved yet.
+//!
+//! Three threads touch it. The host's main thread initializes it; the audio thread processes; and
+//! the link, a thread of the plugin's own, talks to the controller. The patch and its planner,
+//! the editing side, are behind a lock that the main thread and the link take and the audio
+//! thread never does; new plans reach the audio thread through a lock-free queue, and old ones go
+//! back through another to be dropped off it.
 
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, Planner, Played};
+use calmsynth_engine::{Engine, EngineConfig, Event, Handover, MACROS, Planner, Played};
 use nih_plug::prelude::*;
 
+mod editing;
+mod link;
 mod patch;
+
+use editing::Editing;
+use link::Shared;
+
+/// How many plans may wait to reach the audio thread, and to come back from it.
+const PLANS_IN_FLIGHT: usize = 64;
 
 /// The macros the host sees, each from 0 to 1.
 #[derive(Params)]
@@ -57,6 +72,11 @@ pub struct CalmSynth {
     played: Vec<Event>,
     /// What each macro was last set to, so that only changes are sent.
     sent: [f32; MACROS],
+    /// New plans from the editing side, and old ones back to it.
+    plans: Option<rtrb::Consumer<Box<Handover>>>,
+    finished: Option<rtrb::Producer<Box<Handover>>>,
+    shared: Arc<Shared>,
+    link: Option<std::thread::JoinHandle<()>>,
 }
 
 /// How many events a block can carry; any beyond are dropped.
@@ -69,8 +89,34 @@ impl Default for CalmSynth {
             engine: Engine::new(),
             played: Vec::with_capacity(MOST_EVENTS),
             sent: [f32::NAN; MACROS],
+            plans: None,
+            finished: None,
+            shared: Arc::new(Shared {
+                editing: Mutex::new(None),
+                stopping: AtomicBool::new(false),
+                instance: instance_name(),
+            }),
+            link: None,
         }
     }
+}
+
+impl Drop for CalmSynth {
+    fn drop(&mut self) {
+        self.shared.stopping.store(true, Ordering::Relaxed);
+        if let Some(link) = self.link.take() {
+            let _ = link.join();
+        }
+    }
+}
+
+/// A name for this instance that no other running at the same time will have.
+fn instance_name() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64);
+    let place = &nanos as *const u64 as u64;
+    format!("{:016x}", nanos ^ place.rotate_left(32))
 }
 
 impl Plugin for CalmSynth {
@@ -110,12 +156,39 @@ impl Plugin for CalmSynth {
             "initialized at {} Hz, blocks of up to {} samples",
             buffer.sample_rate, buffer.max_buffer_size
         ));
-        let document: Document = patch::patch();
+        let mut editing = self.shared.editing.lock().expect("never poisoned");
+        // The patch outlives a change of rate; the planner and the plans in flight do not.
+        let (document, revision) = match editing.take() {
+            Some(before) => (before.document, before.revision + 1),
+            None => (patch::patch(), 0),
+        };
+        let mut planner = Planner::new(config);
         let mut engine = Engine::new();
-        engine.install(Planner::new(config).plan(&document));
+        engine.install(planner.plan(&document));
         context.set_latency_samples(engine.latency() as u32);
+        let (to_audio, plans) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
+        let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
+        *editing = Some(Editing {
+            document,
+            planner,
+            revision,
+            to_audio,
+            returned,
+        });
+        drop(editing);
         self.engine = engine;
+        self.plans = Some(plans);
+        self.finished = Some(finished);
         self.sent = [f32::NAN; MACROS];
+        if self.link.is_none() {
+            let shared = Arc::clone(&self.shared);
+            if let Some(path) = calmsynth_protocol::socket_path() {
+                self.link = std::thread::Builder::new()
+                    .name("CalmSynth link".into())
+                    .spawn(move || link::run(shared, path))
+                    .ok();
+            }
+        }
         true
     }
 
@@ -126,6 +199,18 @@ impl Plugin for CalmSynth {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _flushed = FlushDenormals::new();
+        // Plans the editing side has made, taken up in order; what each replaces goes back.
+        if let (Some(plans), Some(finished)) = (self.plans.as_mut(), self.finished.as_mut()) {
+            while let Ok(plan) = plans.pop() {
+                if let Some(before) = self.engine.install(plan) {
+                    if let Err(rtrb::PushError::Full(before)) = finished.push(before) {
+                        // Only if the editing side has stopped emptying the queue; kept rather
+                        // than freed here.
+                        std::mem::forget(before);
+                    }
+                }
+            }
+        }
         self.played.clear();
         // The macros first, at the block's start, where they have changed.
         for (index, value) in self.macros.values().into_iter().enumerate() {
@@ -183,7 +268,7 @@ nih_export_clap!(CalmSynth);
 
 /// Appends a line to CalmSynth's log, in the user's local application data. Never called on the
 /// audio thread.
-fn log(line: &str) {
+pub(crate) fn log(line: &str) {
     use std::io::Write;
     let Some(base) = std::env::var_os("LOCALAPPDATA") else {
         return;

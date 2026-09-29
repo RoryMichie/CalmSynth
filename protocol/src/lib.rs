@@ -15,6 +15,17 @@ pub const PROTOCOL: u32 = 1;
 /// connection.
 pub const MOST_FRAME: usize = 16 * 1024 * 1024;
 
+/// Where the controller listens: `%LOCALAPPDATA%\CalmSynth\controller.sock`, or nothing where
+/// there is no local application data to put it in.
+pub fn socket_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")?;
+    Some(
+        std::path::Path::new(&base)
+            .join("CalmSynth")
+            .join("controller.sock"),
+    )
+}
+
 /// Everything a plugin sends.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
