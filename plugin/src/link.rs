@@ -47,22 +47,20 @@ const LOOK: Duration = Duration::from_millis(100);
 pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
     while !shared.stopping.load(Ordering::Relaxed) {
         drop_returned(&shared);
-        match UnixStream::connect(&path) {
-            Ok(stream) => {
-                crate::log("connected to the controller");
-                converse(&shared, stream);
-                crate::log("the controller's connection ended");
+        if let Ok(stream) = UnixStream::connect(&path) {
+            crate::log("connected to the controller");
+            converse(&shared, stream);
+            crate::log("the controller's connection ended");
+        }
+        // Not listening, or the connection ended: look again in a second, a little at a time. A
+        // controller that refuses the plugin at once, as one of another protocol does, is then
+        // tried once a second and not as fast as the socket allows.
+        for _ in 0..10 {
+            if shared.stopping.load(Ordering::Relaxed) {
+                return;
             }
-            Err(_) => {
-                // Not listening: look again in a second, a little at a time.
-                for _ in 0..10 {
-                    if shared.stopping.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    std::thread::sleep(LOOK);
-                    drop_returned(&shared);
-                }
-            }
+            std::thread::sleep(LOOK);
+            drop_returned(&shared);
         }
     }
 }

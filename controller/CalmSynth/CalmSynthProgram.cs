@@ -91,6 +91,7 @@ public static class CalmSynthProgram
                         _instances.Add(new Connected(connection, name, view));
                         view.MakeTree(_app, name);
                         _status.Hidden = true;
+                        _status.Name = "No instances connected";
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.View.Apply(patched.Patch.Patch);
@@ -102,6 +103,10 @@ public static class CalmSynthProgram
                         _instances.Remove(gone);
                         gone.View.RemoveTree();
                         _status.Hidden = _instances.Count > 0;
+                        break;
+                    // Shown and not announced: a plugin tries again every second.
+                    case LinkEvent.Refused refused:
+                        _status.Name = $"A plugin was refused: {refused.Error}";
                         break;
                     case LinkEvent.Failed failed:
                         _status.Name = $"Could not listen: {failed.Error}";

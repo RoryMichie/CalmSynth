@@ -14,6 +14,9 @@ internal abstract record LinkEvent
     public sealed record Replied(int Connection, Reply Reply) : LinkEvent;
     /// <summary>A connection ended, with why where it went wrong.</summary>
     public sealed record Left(int Connection, string? Error) : LinkEvent;
+    /// <summary>A plugin refused before its hello was taken, such as one
+    /// of another protocol, and why.</summary>
+    public sealed record Refused(string Error) : LinkEvent;
     /// <summary>The listener could not listen, or stopped.</summary>
     public sealed record Failed(string Error) : LinkEvent;
 }
@@ -146,6 +149,8 @@ internal sealed class Link : ILink
             }
             if (greeted && !token.IsCancellationRequested)
                 _events.Writer.TryWrite(new LinkEvent.Left(connection, error));
+            else if (error is not null)
+                _events.Writer.TryWrite(new LinkEvent.Refused(error));
         }
     }
 

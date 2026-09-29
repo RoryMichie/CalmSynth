@@ -18,6 +18,18 @@ public sealed class ProtocolTests
     public static IEnumerable<object[]> Names() =>
         Directory.GetFiles(Fixtures(), "*.json").Select(path => new object[] { Path.GetFileNameWithoutExtension(path) });
 
+    /// <summary>The hello the Rust side writes, whose protocol is the
+    /// plugin's.</summary>
+    internal static string HelloFixture() => File.ReadAllText(Path.Combine(Fixtures(), "hello.json"));
+
+    [Fact]
+    public void TheControllerSpeaksThePluginsProtocol()
+    {
+        // The controller's version was once left behind the plugin's, and every plugin was refused.
+        var hello = Assert.IsType<Hello>(JsonSerializer.Deserialize(HelloFixture(), ProtocolJsonContext.Default.FromPlugin));
+        Assert.Equal(Framing.Version, hello.Protocol);
+    }
+
     [Theory]
     [MemberData(nameof(Names))]
     public void EveryFixtureReadsAndWritesBackTheSame(string name)
@@ -97,7 +109,7 @@ public sealed class LinkTests
             try { plugin.Connect(new UnixDomainSocketEndPoint(path)); break; }
             catch (SocketException) when (DateTime.UtcNow < until) { Thread.Sleep(10); }
         }
-        plugin.Send(Frame("""{"type":"hello","protocol":2,"synth":"CalmSynth","version":"0.1.0","instance":"a","name":"Bass","catalogue":[]}"""));
+        plugin.Send(Frame(JsonNode.Parse(ProtocolTests.HelloFixture())!.ToJsonString()));
         plugin.Send(Frame("""{"type":"patch","revision":0,"patch":{"voices":16,"modules":[],"connections":[]}}"""));
         var arrived = Assert.IsType<LinkEvent.Arrived>(Next(link));
         Assert.Equal("Bass", arrived.Hello.Name);
@@ -118,6 +130,25 @@ public sealed class LinkTests
 
         plugin.Close();
         Assert.IsType<LinkEvent.Left>(Next(link));
+    }
+
+    [Fact]
+    public void APluginOfAnotherProtocolIsRefusedAndSaysWhy()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"calmsynth-refused-{Environment.ProcessId}.sock");
+        using var link = new Link(path);
+        using var plugin = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try { plugin.Connect(new UnixDomainSocketEndPoint(path)); break; }
+            catch (SocketException) when (DateTime.UtcNow < until) { Thread.Sleep(10); }
+        }
+        var hello = JsonNode.Parse(ProtocolTests.HelloFixture())!;
+        hello["protocol"] = Framing.Version + 1;
+        plugin.Send(Frame(hello.ToJsonString()));
+        var refused = Assert.IsType<LinkEvent.Refused>(Next(link));
+        Assert.Contains($"protocol {Framing.Version + 1}", refused.Error);
     }
 }
 
