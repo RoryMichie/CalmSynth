@@ -63,6 +63,10 @@ internal sealed class PatchView(
     public void Apply(Patch patch)
     {
         _patch = patch;
+        // A nudge is heard as the value it came to, and not the whole line.
+        var cursor = _tree?.SelectedNode;
+        var nudged = cursor is not null && _nudged.ContainsKey(cursor.Key);
+        var before = cursor?.Value;
         if (_fresh)
         {
             _nodes = [];
@@ -72,6 +76,11 @@ internal sealed class PatchView(
         if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
             tree.Name = name;
         Build();
+        if (nudged && cursor!.Value != before && cursor.Said is { } said && _tree is { } nudging)
+        {
+            nudging.Suppress();
+            app.Announce(said);
+        }
         if (_fresh && _roots.Count > 0)
             _tree?.SelectNode(_roots[0]);
         else if (_landing is { } key && _nodes.TryGetValue(key, out var node))
@@ -109,8 +118,16 @@ internal sealed class PatchView(
 
     private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
-    private static string WithUnit(double value, string unit) =>
-        unit.Length == 0 ? Number(value) : $"{Number(value)} {unit}";
+    /// <summary>A number and its unit, which is singular at one either
+    /// way: "1 semitone", "-1 cycle", "1 Hz".</summary>
+    private static string WithUnit(double value, string unit)
+    {
+        if (unit.Length == 0)
+            return Number(value);
+        if (Math.Abs(value) == 1 && unit.Length > 1 && unit.EndsWith('s'))
+            unit = unit[..^1];
+        return $"{Number(value)} {unit}";
+    }
 
     private void Build()
     {
@@ -158,7 +175,9 @@ internal sealed class PatchView(
                     ? target.Inputs[(int)link.To.Port].Unit
                     : "";
                 var how = link.Combines == Combines.Adds ? "adds" : "times";
-                text += $", {how} {Number(link.Minimum)} to {WithUnit(link.Maximum, unit)}";
+                // A range: its unit is plural whatever its ends.
+                var range = $"{Number(link.Minimum)} to {Number(link.Maximum)}";
+                text += unit.Length == 0 ? $", {how} {range}" : $", {how} {range} {unit}";
             }
             else if (link.Combines == Combines.Multiplies)
             {
@@ -223,6 +242,7 @@ internal sealed class PatchView(
                 var text = input.Audio ? $"{input.Name} in" : $"{input.Name} {WithUnit(input.Rest, input.Unit)}";
                 var node = Node(key, Part.Input, module.Id, text);
                 node.Port = (uint)i;
+                node.Said = input.Audio ? null : WithUnit(input.Rest, input.Unit);
                 Arrived(key, input.Rest);
                 node.Children.AddRange(Connections(key, module, (uint)i, output: false));
                 root.Children.Add(node);
@@ -234,6 +254,7 @@ internal sealed class PatchView(
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
                     $"{setting.Name} {Spoken(setting.Value)}");
                 node.Setting = setting.Name;
+                node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
                 if (setting.Value is WholeValue whole)
                     Arrived(node.Key, whole.Value);
                 root.Children.Add(node);
@@ -346,7 +367,7 @@ internal sealed class PatchView(
         switch (node.Part)
         {
             case Part.Input when module.Inputs[(int)node.Port] is { Audio: false } input:
-                AskNumber(input.Name, input.Rest, value =>
+                AskNumber(input.Rest, value =>
                 {
                     Send(new SetRest(module.Id, node.Port, (float)value));
                     return true;
@@ -376,14 +397,14 @@ internal sealed class PatchView(
         switch (setting.Value)
         {
             case NumberValue number:
-                AskNumber(setting.Name, number.Value, value =>
+                AskNumber(number.Value, value =>
                 {
                     Change(new NumberChange(value));
                     return true;
                 });
                 break;
             case WholeValue whole:
-                AskNumber(setting.Name, whole.Value, value =>
+                AskNumber(whole.Value, value =>
                 {
                     if (value != Math.Floor(value) || value < whole.Least || value > whole.Most)
                     {
@@ -395,7 +416,7 @@ internal sealed class PatchView(
                 });
                 break;
             case ChoiceValue choice:
-                AskChoice(setting.Name, choice.Options, (int)choice.Chosen, chosen => Change(new ChoiceChange((uint)chosen)));
+                AskChoice("", choice.Options, (int)choice.Chosen, chosen => Change(new ChoiceChange((uint)chosen)));
                 break;
             case SwitchValue @switch:
                 Change(new SwitchChange(!@switch.On));
@@ -452,10 +473,10 @@ internal sealed class PatchView(
             _nudged[node.Key] = to;
     }
 
-    private void AskNumber(string name, double current, Func<double, bool> done)
+    private void AskNumber(double current, Func<double, bool> done)
     {
         var dialog = app.OpenDialog();
-        var box = new EditBox(dialog, name, Number(current));
+        var box = new EditBox(dialog, null, Number(current));
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
@@ -469,6 +490,8 @@ internal sealed class PatchView(
         dialog.AnnounceOpened();
     }
 
+    /// <summary>One of a list. It is unnamed where the node Enter was
+    /// pressed on names it, and named where a key opened it.</summary>
     private void AskChoice(string name, IReadOnlyList<string> options, int chosen, Action<int> done)
     {
         var dialog = app.OpenDialog();
@@ -516,6 +539,11 @@ internal sealed class PatchView(
 
     private PatchNode? Cursor => _tree?.SelectedNode;
 
+    /// <summary>The module the node belongs to, where it may be
+    /// replaced: a connection belongs to two, so is not taken as either.</summary>
+    private Module? Replaceable(PatchNode node) =>
+        node.Part != Part.Connection && ModuleOf(node) is { Core: false } module ? module : null;
+
     private void AddCommands(CommandSet commands)
     {
         void AddInsert(string name, char key, Func<PatchNode, Place?> place) => commands.Add(new Lightspeed.Core.Command
@@ -552,6 +580,19 @@ internal sealed class PatchView(
                 Execute = () => Nudge(direction),
                 Enabled = () => Cursor is { } node && Nudging(node) is not null,
             });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Replace",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('r')),
+            Execute = () =>
+            {
+                if (Cursor is { } node && Replaceable(node) is { } module)
+                    AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
+                        picked => Send(new Replace(module.Id, catalogue[picked].Key)));
+            },
+            Enabled = () => Cursor is { } node && Replaceable(node) is not null,
+        });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Save patch",

@@ -281,8 +281,8 @@ impl Document {
             .map(|(&id, &connection)| (id, connection))
     }
 
-    /// Adds a module, named by its kind and the first number no module of that name has: "osc
-    /// 1", "osc 2"; or, for one of the kinds every patch has one of, by its kind alone.
+    /// Adds a module, named by its kind and the first number no module of that name has: "VA
+    /// 1", "VA 2"; or, for one of the kinds every patch has one of, by its kind alone.
     pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {
         // A core module has its plain name, unless a second is added, as tests do; names are
         // never shared.

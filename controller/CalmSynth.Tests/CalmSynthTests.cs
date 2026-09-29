@@ -224,8 +224,8 @@ public sealed class PatchTreeTests
         new(name, false, false, rest, unit, nudge, Combines.Adds);
     private static Output Out(string name, bool audio = true) => new(name, true, audio, -1, 1);
 
-    private static Module Osc(uint id, string name) => new(id, name, "oscillator", false, false, Voicing.PerVoice, false,
-        [Parameter("pitch", 0, "semitones", 1), Parameter("phase", 0, "cycles")], [Out("audio")],
+    private static Module Osc(uint id, string name, float pitch = 0) => new(id, name, "oscillator", false, false, Voicing.PerVoice, false,
+        [Parameter("pitch", pitch, "semitones", 1), Parameter("phase", 0, "cycles")], [Out("audio")],
         [new Setting("shape", new ChoiceValue(0, ["sine", "saw"]))]);
 
     /// <summary>osc 1 into gain 1 into the voice sum into the output, and
@@ -484,6 +484,28 @@ public sealed class PatchTreeTests
         ui.Press("ctrl+o");
         ui.Expect("Files cannot be browsed here.");
         Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void ANudgeIsHeardAsTheValueAloneAndADialogOpenedOnAParameterIsNotNamedForIt()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("ctrl+up");
+        var patch = ThePatch();
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            patch with { Modules = [Osc(1, "osc 1", pitch: 1), .. patch.Modules.Skip(1)] })));
+        ui.Wait(50);
+        ui.Expect("1 semitone");
+        // The number box and the option list are the parameter's own.
+        ui.Press("enter");
+        ui.Expect("edit selected 1");
+        ui.Press("escape");
+        ui.Press("end");
+        ui.Press("enter");
+        ui.Expect("list sine");
     }
 
     [Fact]

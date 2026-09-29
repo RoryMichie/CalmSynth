@@ -47,7 +47,7 @@ pub struct SavedPatch {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedModule {
-    /// The kind, as the engine names it: "oscillator", "wavetable oscillator".
+    /// The kind, as the engine names it: "VA oscillator", "wavetable oscillator".
     pub kind: String,
     pub name: String,
     pub voicing: SavedVoicing,
@@ -116,7 +116,8 @@ fn decompress(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
 /// among them: every document makes its own, and a loaded patch takes that one.
 pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
     Some(match kind {
-        "oscillator" => Arc::new(Oscillator::ratio(1.0)),
+        // Called "oscillator" until 29 September 2026.
+        "VA oscillator" | "oscillator" => Arc::new(Oscillator::ratio(1.0)),
         "wavetable oscillator" => Arc::new(WavetableOscillator::ratio(
             Arc::new(Wavetable::from_harmonics(1, |_, harmonic| {
                 if harmonic == 1 { 1.0 } else { 0.0 }

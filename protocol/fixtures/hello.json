@@ -7,8 +7,8 @@
   "name": "Bass",
   "catalogue": [
     {
-      "key": "oscillator",
-      "title": "oscillator"
+      "key": "va",
+      "title": "VA oscillator"
     },
     {
       "key": "lfo",

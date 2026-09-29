@@ -123,6 +123,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(RemoveModule), "remove_module")]
 [JsonDerivedType(typeof(Insert), "insert")]
 [JsonDerivedType(typeof(Rename), "rename")]
+[JsonDerivedType(typeof(Replace), "replace")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
@@ -141,6 +142,7 @@ public sealed record RemoveConnection(uint Connection) : Command;
 public sealed record RemoveModule(uint Module) : Command;
 public sealed record Insert(Place Place, string ModuleKind) : Command;
 public sealed record Rename(uint Module, string Name) : Command;
+public sealed record Replace(uint Module, string ModuleKind) : Command;
 public sealed record RenameInstance(string Name) : Command;
 public sealed record SavePatch(string Path) : Command;
 public sealed record LoadPatch(string Path) : Command;

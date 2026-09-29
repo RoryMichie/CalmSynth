@@ -19,7 +19,7 @@ use calmsynth_protocol as protocol;
 /// and how a new one is made.
 pub fn catalogue() -> Vec<(&'static str, &'static str, fn() -> Arc<dyn ModuleSpec>)> {
     vec![
-        ("oscillator", "oscillator", || {
+        ("va", "VA oscillator", || {
             Arc::new(Oscillator::ratio(1.0))
         }),
         ("lfo", "LFO", || Arc::new(Oscillator::hertz(2.0))),
@@ -279,6 +279,19 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
                 .map_err(words)
         }
         Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
+        Command::Replace {
+            module: id,
+            module_kind,
+        } => {
+            let make = catalogue()
+                .into_iter()
+                .find(|(key, ..)| *key == module_kind)
+                .map(|(.., make)| make)
+                .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
+            gestures::replace(document, module(id), make())
+                .map(Some)
+                .map_err(words)
+        }
         Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
         Command::SetRest {
             module: id,
@@ -417,9 +430,9 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
-        let lfo = module_called(&patch, "free osc 1");
+        let lfo = module_called(&patch, "free VA 1");
         assert_eq!(reply.made, Some(lfo.id));
-        assert_eq!(lfo.kind, "oscillator");
+        assert_eq!(lfo.kind, "VA oscillator");
     }
 
     #[test]
@@ -469,6 +482,23 @@ mod tests {
         assert_eq!(calmsynth_patchfile::save(&editing.document, None), before);
         assert!(plans.pop().is_err(), "a refusal builds no plan");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_module_is_replaced_and_the_reply_says_by_which() {
+        let (mut editing, _plans) = editing();
+        let va = module_called(&editing.patch(), "VA 1").id;
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Replace {
+                module: va,
+                module_kind: "wavetable".into(),
+            },
+        );
+        assert_eq!(reply.error, None);
+        let patch = editing.patch();
+        assert_eq!(reply.made, Some(module_called(&patch, "wavetable 2").id));
+        assert!(patch.patch.modules.iter().all(|m| m.name != "VA 1"));
     }
 
     #[test]

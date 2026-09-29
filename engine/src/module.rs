@@ -604,7 +604,7 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
-    /// What a module of this kind is called when it is added, before its number: "osc".
+    /// What a module of this kind is called when it is added, before its number: "VA".
     fn short_name(&self) -> &'static str {
         self.name()
     }

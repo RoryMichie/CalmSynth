@@ -61,8 +61,8 @@ fn sample_patch() -> Patch {
             },
             Module {
                 id: 1,
-                name: "osc 1".into(),
-                kind: "oscillator".into(),
+                name: "VA 1".into(),
+                kind: "VA oscillator".into(),
                 core: false,
                 modulation: false,
                 voicing: Voicing::PerVoice,
@@ -124,8 +124,8 @@ fn hello() {
             name: Some("Bass".into()),
             catalogue: vec![
                 Kind {
-                    key: "oscillator".into(),
-                    title: "oscillator".into(),
+                    key: "va".into(),
+                    title: "VA oscillator".into(),
                 },
                 Kind {
                     key: "lfo".into(),
@@ -236,6 +236,16 @@ fn requests() {
             Command::Rename {
                 module: 1,
                 name: "wobble".into(),
+            },
+        ),
+    );
+    check(
+        "request-replace",
+        request(
+            6,
+            Command::Replace {
+                module: 1,
+                module_kind: "wavetable".into(),
             },
         ),
     );

@@ -29,8 +29,8 @@
       },
       {
         "id": 1,
-        "name": "osc 1",
-        "kind": "oscillator",
+        "name": "VA 1",
+        "kind": "VA oscillator",
         "core": false,
         "modulation": false,
         "voicing": "per_voice",

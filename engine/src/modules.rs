@@ -77,11 +77,11 @@ struct OscillatorVoice {
 
 impl ModuleSpec for Oscillator {
     fn name(&self) -> &'static str {
-        "oscillator"
+        "VA oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "osc"
+        "VA"
     }
 
     fn settings(&self) -> Vec<Setting> {

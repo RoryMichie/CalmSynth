@@ -79,7 +79,7 @@ pub struct Patch {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Module {
     pub id: u32,
-    /// What the player calls it: "osc 1".
+    /// What the player calls it: "VA 1".
     pub name: String,
     /// What kind of module: "wavetable oscillator".
     pub kind: String,
@@ -269,6 +269,12 @@ pub enum Command {
     Rename {
         module: u32,
         name: String,
+    },
+    /// Replaces a module with a new one of a kind from the catalogue, keeping what it can; the
+    /// reply's `made` is the new module.
+    Replace {
+        module: u32,
+        module_kind: String,
     },
     /// Names the instance; the name is saved with its patch.
     RenameInstance {

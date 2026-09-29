@@ -41,6 +41,10 @@ internal sealed class PatchNode(string key) : TreeNode<PatchNode>("")
 
     /// <summary>A connection's other end: the key of the port it leads to.</summary>
     public string? Far { get; set; }
+
+    /// <summary>Its value alone, "7 semitones", for what can be nudged:
+    /// a nudge is heard as this and not the whole line.</summary>
+    public string? Said { get; set; }
 }
 
 /// <summary>A connection as the tree shows it: a plain connection, or a

@@ -20,7 +20,7 @@ pub enum Insert {
     Before(End),
     /// Beside a module: it is connected to wherever that module is.
     Beside(ModuleId),
-    /// Connected to nothing, and named so: "free osc 1".
+    /// Connected to nothing, and named so: "free VA 1".
     Free,
 }
 
@@ -213,6 +213,124 @@ pub fn insert(
             }
         }
         Insert::Free => {}
+    }
+    Ok(added)
+}
+
+/// Replaces a module with a new one, of another kind or the same, keeping what it can (Rory, 29
+/// September 2026). A connection to an input or from an output is kept where the new module has
+/// a port of the same name, pitch to pitch, and failing a name, the old module's first port for
+/// sound goes to the new one's; the rest of every input of the same name is kept, as is the
+/// voicing where the new module's is not its nature. A modulation left feeding nothing, or fed by
+/// nothing, is deleted, as it would do nothing. The new module keeps the old one's name where the
+/// player gave it one, and is otherwise named as its own kind is: "VA 1" replaced by a wavetable
+/// becomes "wavetable 1", and "free VA 1" "free wavetable 1". A core module is neither replaced
+/// nor made.
+pub fn replace(
+    document: &mut Document,
+    module: ModuleId,
+    new: Arc<dyn ModuleSpec>,
+) -> Result<ModuleId, EditError> {
+    let old = spec(document, module)?;
+    if old.is_core() || new.is_core() {
+        return Err(EditError::Core);
+    }
+    let port_map = |old: Vec<(&'static str, bool)>, new: Vec<(&'static str, bool)>| {
+        let first_sound = |ports: &[(&str, bool)]| ports.iter().position(|&(_, audio)| audio);
+        let (old_sound, new_sound) = (first_sound(&old), first_sound(&new));
+        (0..old.len())
+            .map(|port| {
+                new.iter()
+                    .position(|&(name, _)| name == old[port].0)
+                    .or_else(|| (Some(port) == old_sound).then_some(new_sound).flatten())
+            })
+            .collect::<Vec<Option<usize>>>()
+    };
+    let inputs = port_map(
+        old.inputs().iter().map(|i| (i.name, i.audio)).collect(),
+        new.inputs().iter().map(|i| (i.name, i.audio)).collect(),
+    );
+    let outputs = port_map(
+        old.outputs().iter().map(|o| (o.name, o.audio)).collect(),
+        new.outputs().iter().map(|o| (o.name, o.audio)).collect(),
+    );
+    let rests: Vec<(&'static str, f32)> = old
+        .inputs()
+        .iter()
+        .enumerate()
+        .map(|(port, input)| (input.name, document.rest(module.port(port)).unwrap_or(input.rest)))
+        .collect();
+    let old_stem = old.short_name();
+    let voicing = document.voicing(module).expect("the document's own module");
+    let name = document.name(module).unwrap_or_default().to_string();
+    let touching: Vec<crate::Connection> = document
+        .connections()
+        .map(|(_, connection)| connection)
+        .filter(|c| c.from.module == module || c.to.module == module)
+        .collect();
+
+    // A name made for the old kind is made again for the new.
+    let numbered = |stem: &str| {
+        name.strip_prefix(stem)
+            .and_then(|rest| rest.strip_prefix(' '))
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    };
+    let made_for_kind = if numbered(old_stem) {
+        Some(new.short_name().to_string())
+    } else if numbered(&format!("free {old_stem}")) {
+        Some(format!("free {}", new.short_name()))
+    } else {
+        None
+    };
+    document.remove(module)?;
+    let name = match made_for_kind {
+        Some(stem) => document.first_free_name(&stem),
+        None => name,
+    };
+    let fixed = new.voicing_is_fixed();
+    let new_inputs = new.inputs();
+    let added = document.add_named(new, name);
+    if !fixed {
+        document.set_voicing(added, voicing)?;
+    }
+    for (port, input) in new_inputs.iter().enumerate() {
+        if let Some(&(_, rest)) = rests.iter().find(|&&(name, _)| name == input.name) {
+            document.set_rest(added.port(port), rest)?;
+        }
+    }
+    let end = |end: End, map: &[Option<usize>]| {
+        if end.module == module {
+            map[end.port].map(|port| added.port(port))
+        } else {
+            Some(end)
+        }
+    };
+    let mut neighbours = Vec::new();
+    for was in &touching {
+        for end in [was.from, was.to] {
+            if end.module != module && !neighbours.contains(&end.module) {
+                neighbours.push(end.module);
+            }
+        }
+        let (Some(from), Some(to)) = (end(was.from, &outputs), end(was.to, &inputs)) else {
+            continue;
+        };
+        if let Ok(made) = document.connect(from, to) {
+            document.set_combines(made.id, was.combines)?;
+            if was.delayed && !made.delayed {
+                document.set_delayed(made.id, true)?;
+            }
+        }
+    }
+    for neighbour in neighbours {
+        if !document.module(neighbour).is_some_and(|spec| spec.is_modulation()) {
+            continue;
+        }
+        let fed = document.connections().any(|(_, c)| c.to == neighbour.port(0));
+        let feeds = document.connections().any(|(_, c)| c.from.module == neighbour);
+        if !fed || !feeds {
+            document.remove(neighbour)?;
+        }
     }
     Ok(added)
 }

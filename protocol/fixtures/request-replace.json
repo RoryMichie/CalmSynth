@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "replace",
+    "module": 1,
+    "module_kind": "wavetable"
+  }
+}

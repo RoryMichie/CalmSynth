@@ -3,7 +3,10 @@
 use std::sync::Arc;
 
 use calmsynth_engine::gestures::{self, Insert};
-use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::modules::{
+    Envelope, Gain, Oscillator, Pan, Retrigger, SummedVoices, WavetableOscillator,
+};
+use calmsynth_testing::test_table;
 use calmsynth_engine::{Combines, Document, EditError, End, ModuleId};
 
 fn envelope() -> Envelope {
@@ -24,7 +27,7 @@ fn wiring(patch: &Document) -> Vec<(ModuleId, usize, ModuleId, usize)> {
         .collect()
 }
 
-/// osc 1 into gain 1 into the output.
+/// VA 1 into gain 1 into the output.
 fn chain() -> (Document, ModuleId, ModuleId) {
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::hertz(220.0));
@@ -109,7 +112,7 @@ fn the_core_modules_are_neither_deleted_nor_added() {
 
 #[test]
 fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
-    // osc 1 into gain 1 into the output: cutting osc 1 from gain 1 leaves osc 1 feeding
+    // VA 1 into gain 1 into the output: cutting VA 1 from gain 1 leaves VA 1 feeding
     // nothing, so it goes where gain 1 went.
     let (mut patch, osc, gain) = chain();
     let cut = patch.connections().next().unwrap().0;
@@ -117,7 +120,7 @@ fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
     let output = patch.output();
     assert_eq!(wiring(&patch), [(gain, 0, output, 0), (osc, 0, output, 0)]);
 
-    // With osc 1 also feeding the output straight, cutting it from gain 1 adds nothing.
+    // With VA 1 also feeding the output straight, cutting it from gain 1 adds nothing.
     let (mut patch, osc, gain) = chain();
     let output = patch.output();
     patch.connect(osc.port(0), output.port(0)).unwrap();
@@ -191,7 +194,7 @@ fn insert_beside_goes_where_the_module_goes() {
         Arc::new(Oscillator::hertz(330.0)),
     )
     .unwrap();
-    assert_eq!(patch.name(second), Some("osc 2"));
+    assert_eq!(patch.name(second), Some("VA 2"));
     assert!(wiring(&patch).contains(&(second, 0, gain, Gain::AUDIO)));
 }
 
@@ -200,7 +203,7 @@ fn insert_free_connects_nothing_and_says_so_in_the_name() {
     let (mut patch, ..) = chain();
     let before = patch.connections().count();
     let lfo = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
-    assert_eq!(patch.name(lfo), Some("free osc 1"));
+    assert_eq!(patch.name(lfo), Some("free VA 1"));
     assert_eq!(patch.connections().count(), before);
 }
 
@@ -220,3 +223,94 @@ fn a_refused_insert_leaves_the_patch_as_it_was() {
     assert_eq!(refused, Err(EditError::NoSuchPort));
     assert_eq!(patch.modules().count(), modules);
 }
+
+/// VA 1 into gain 1 into the output, with lfo 1 moving VA 1's pitch through a modulation, and
+/// VA 1's pitch resting a fifth up.
+fn modulated() -> (Document, ModuleId, ModuleId, ModuleId) {
+    let (mut patch, osc, gain) = chain();
+    let lfo = patch.add(Oscillator::hertz(2.0));
+    gestures::connect(&mut patch, lfo.port(0), osc.port(Oscillator::PITCH)).unwrap();
+    patch.set_rest(osc.port(Oscillator::PITCH), 7.0).unwrap();
+    (patch, osc, gain, lfo)
+}
+
+fn modulation(patch: &Document) -> Option<ModuleId> {
+    patch
+        .modules()
+        .find(|(_, spec)| spec.is_modulation())
+        .map(|(id, _)| id)
+}
+
+#[test]
+fn a_replaced_module_keeps_its_connections_rests_and_modulations_where_the_new_has_the_ports() {
+    let (mut patch, osc, gain, lfo) = modulated();
+    let wavetable = gestures::replace(
+        &mut patch,
+        osc,
+        Arc::new(WavetableOscillator::ratio(test_table(), 1.0)),
+    )
+    .unwrap();
+    assert_eq!(patch.name(wavetable), Some("wavetable 1"));
+    assert!(patch.module(osc).is_none());
+    let modulation = modulation(&patch).expect("the modulation is kept");
+    let output = patch.output();
+    let mut wiring = wiring(&patch);
+    wiring.sort_by_key(|&(from, ..)| from.number());
+    assert_eq!(
+        wiring,
+        [
+            (gain, 0, output, 0),
+            (lfo, 0, modulation, 0),
+            (modulation, 0, wavetable, WavetableOscillator::PITCH),
+            (wavetable, 0, gain, Gain::AUDIO),
+        ]
+    );
+    assert_eq!(patch.rest(wavetable.port(WavetableOscillator::PITCH)), Some(7.0));
+}
+
+#[test]
+fn a_name_the_player_gave_is_kept_and_a_made_one_is_made_again() {
+    let (mut patch, osc, ..) = modulated();
+    patch.rename(osc, "growl").unwrap();
+    let kept = gestures::replace(&mut patch, osc, Arc::new(Oscillator::ratio(2.0))).unwrap();
+    assert_eq!(patch.name(kept), Some("growl"));
+
+    let mut patch = Document::new();
+    let free = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
+    let made = gestures::replace(
+        &mut patch,
+        free,
+        Arc::new(WavetableOscillator::hertz(test_table(), 2.0)),
+    )
+    .unwrap();
+    assert_eq!(patch.name(made), Some("free wavetable 1"));
+}
+
+#[test]
+fn a_modulation_the_new_module_has_no_input_for_is_deleted_and_the_sound_kept() {
+    let (mut patch, osc, gain) = chain();
+    let env = patch.add(envelope());
+    gestures::connect(&mut patch, env.port(0), gain.port(Gain::GAIN)).unwrap();
+    assert!(modulation(&patch).is_some());
+    let pan = gestures::replace(&mut patch, gain, Arc::new(Pan { pan: 0.0 })).unwrap();
+    assert!(modulation(&patch).is_none(), "a pan has no gain");
+    let output = patch.output();
+    assert_eq!(wiring(&patch), [(osc, 0, pan, Pan::AUDIO), (pan, 0, output, 0)]);
+    assert_eq!(patch.name(pan), Some("pan 1"));
+}
+
+#[test]
+fn a_core_module_is_not_replaced() {
+    let mut patch = Document::new();
+    let sum = patch.add(SummedVoices { gain: 1.0 });
+    assert_eq!(
+        gestures::replace(&mut patch, sum, Arc::new(Gain { gain: 1.0 })),
+        Err(EditError::Core)
+    );
+    let output = patch.output();
+    assert_eq!(
+        gestures::replace(&mut patch, output, Arc::new(Gain { gain: 1.0 })),
+        Err(EditError::Core)
+    );
+}
+
