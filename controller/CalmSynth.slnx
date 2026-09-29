@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CalmSynth/Lightspeed.CalmSynth.csproj" />
+  <Project Path="CalmSynth.Tests/CalmSynth.Tests.csproj" />
+</Solution>
