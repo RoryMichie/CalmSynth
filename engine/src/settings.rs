@@ -85,6 +85,8 @@ pub(crate) mod options {
     pub const OSCILLATOR_RETRIGGERS: &[&str] = &["free running", "every note", "first note"];
     pub const COLOURS: &[&str] = &["white", "pink", "brown"];
     pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak"];
+    pub const LADDER_RESPONSES: &[&str] =
+        &["low pass 24 dB", "low pass 12 dB", "band pass", "high pass"];
     pub const PHASE_WARPS: &[&str] = &[
         "none",
         "sync",

@@ -35,7 +35,8 @@ pub use calmsynth_dsp::oscillator::Shape;
 /// The shapes, in the order the shape setting lists them.
 const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, Shape::Square];
 pub use calmsynth_dsp::svf::Response;
-pub use filter::Filter;
+pub use calmsynth_dsp::ladder::LadderResponse;
+pub use filter::{Filter, Ladder};
 pub use noise::{Noise, NoiseColour, SampleAndHold};
 pub use wavetable::WavetableOscillator;
 

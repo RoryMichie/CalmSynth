@@ -9,7 +9,7 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
 use crate::modules::{
-    Envelope, Filter, Gain, Macro, Modulation, Noise, NoiseColour, NoteSignals, Oscillator, Pan, Retrigger,
+    Envelope, Filter, Gain, Ladder, Macro, Modulation, Noise, NoiseColour, NoteSignals, Oscillator, Pan, Retrigger,
     SampleAndHold, SummedVoices, WavetableOscillator,
 };
 
@@ -85,6 +85,13 @@ pub fn kinds() -> &'static [Kind] {
             title: "filter",
             insertable: true,
             make: || Arc::new(Filter::low_pass(1000.0)),
+        },
+        Kind {
+            key: "ladder",
+            name: "ladder filter",
+            title: "ladder filter",
+            insertable: true,
+            make: || Arc::new(Ladder::low_pass(1000.0)),
         },
         Kind {
             key: "noise",

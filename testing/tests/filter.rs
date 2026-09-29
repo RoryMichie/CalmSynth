@@ -1,6 +1,6 @@
 //! The core filter in a patch: its cutoff moved by what is connected, and by the keyboard.
 
-use calmsynth_engine::modules::{Filter, Noise, NoiseColour, Response};
+use calmsynth_engine::modules::{Filter, Ladder, Noise, NoiseColour, Oscillator, Response};
 use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -61,3 +61,33 @@ fn a_low_pass_darkens_and_a_high_pass_brightens() {
     // White noise at 48 kHz has 1/24 of its power below 1 kHz, and 23/24 above.
     assert!(low < 0.3 * white && high > 0.9 * white, "{white} {low} {high}");
 }
+
+/// A 220 Hz sine at `level` through a ladder driven by `drive`, well below its cutoff.
+fn laddered(level: f32, drive: f32) -> Vec<f32> {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(220.0));
+    let ladder = patch.add(Ladder {
+        drive,
+        ..Ladder::low_pass(5000.0)
+    });
+    let output = patch.output();
+    patch.modulate(sine.port(0), ladder.port(Ladder::AUDIO), -level, level).unwrap();
+    patch.connect(ladder.port(0), output.port(0)).unwrap();
+    let played = [Event {
+        at: 0,
+        played: Played::Pressed { key: 69, velocity: 1.0 },
+    }];
+    render(&patch, CONFIG, &[9600], &played).left[4800..].to_vec()
+}
+
+#[test]
+fn drive_changes_how_a_ladder_saturates_and_not_how_loud_a_quiet_signal_is() {
+    let peak = |s: &[f32]| s.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+    // Quiet: the same level, driven or not, to a hundredth of a decibel.
+    let (plain, driven) = (peak(&laddered(0.001, 1.0)), peak(&laddered(0.001, 4.0)));
+    assert!((20.0 * (driven / plain).log10()).abs() < 0.01, "{plain} {driven}");
+    // Loud: driven four times as hard, the tanh presses the peak down by 3 dB and more.
+    let (plain, driven) = (peak(&laddered(0.8, 1.0)), peak(&laddered(0.8, 4.0)));
+    assert!(20.0 * (driven / plain).log10() < -3.0, "{plain} {driven}");
+}
+
