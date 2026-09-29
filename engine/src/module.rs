@@ -587,6 +587,21 @@ pub trait ModuleSpec: Debug + Send + Sync {
         self.name()
     }
 
+    /// Its settings, as they stand.
+    fn settings(&self) -> Vec<crate::settings::Setting> {
+        Vec::new()
+    }
+
+    /// The same module with one setting changed.
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &crate::settings::SettingChange,
+    ) -> Result<std::sync::Arc<dyn ModuleSpec>, crate::document::EditError> {
+        let _ = (name, change);
+        Err(crate::document::EditError::NoSuchSetting)
+    }
+
     fn inputs(&self) -> Vec<Input>;
 
     fn outputs(&self) -> Vec<Output>;

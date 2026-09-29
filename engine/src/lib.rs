@@ -16,6 +16,7 @@ pub mod gestures;
 mod module;
 pub mod modules;
 mod plan;
+pub mod settings;
 
 pub use document::{
     Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId,

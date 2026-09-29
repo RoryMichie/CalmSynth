@@ -45,6 +45,12 @@ pub enum Edit {
         module: usize,
         name: u8,
     },
+    /// Sets one of a module's settings to a value picked by `pick` from what it allows.
+    ChangeSetting {
+        module: usize,
+        setting: usize,
+        pick: u32,
+    },
     AddGain {
         gain: f32,
     },
@@ -167,6 +173,38 @@ impl Edit {
                 name,
             } => {
                 let _ = document.rename(module(position), &format!("name {name}"));
+            }
+            Self::ChangeSetting {
+                module: position,
+                setting,
+                pick,
+            } => {
+                use calmsynth_engine::settings::{SettingChange, SettingValue};
+                let module = module(position);
+                let Some(spec) = document.module(module) else {
+                    return;
+                };
+                let settings = spec.settings();
+                let Some(chosen) = settings.get(setting % settings.len().max(1)) else {
+                    return;
+                };
+                let change = match chosen.value {
+                    // Small numbers, so that times stay short and depths modest.
+                    SettingValue::Number { .. } => {
+                        SettingChange::Number(f64::from(pick % 1000) / 1000.0)
+                    }
+                    SettingValue::Whole { least, most, .. } => {
+                        SettingChange::Whole(least + i64::from(pick) % (most - least + 1))
+                    }
+                    SettingValue::Choice { options, .. } => {
+                        SettingChange::Choice(pick as usize % options.len())
+                    }
+                    SettingValue::Switch(_) => SettingChange::Switch(pick % 2 == 0),
+                    SettingValue::Table { .. } => return,
+                };
+                if let Ok(changed) = spec.with_setting(chosen.name, &change) {
+                    let _ = document.replace(module, changed);
+                }
             }
             Self::AddGain { gain } => {
                 document.add(Gain { gain });
@@ -382,6 +420,11 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),
+        3 => any::<(usize, usize, u32)>().prop_map(|(module, setting, pick)| Edit::ChangeSetting {
+            module,
+            setting,
+            pick,
+        }),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),
         2 => (-1.5f32..1.5).prop_map(|pan| Edit::AddPan { pan }),
         2 => (0.0f32..0.9).prop_map(|gain| Edit::AddSummedVoices { gain }),

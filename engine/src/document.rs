@@ -102,6 +102,12 @@ pub enum EditError {
     DifferentPorts,
     /// The output, the voice sum, and the note are part of every patch.
     Core,
+    /// The module has no setting of that name.
+    NoSuchSetting,
+    /// A setting was given a value of another kind: a number for a choice, say.
+    WrongKindOfValue,
+    /// A setting was given a value outside what it allows.
+    OutOfRange,
 }
 
 impl fmt::Display for EditError {
@@ -119,6 +125,9 @@ impl fmt::Display for EditError {
             Self::NoName => "a name cannot be empty",
             Self::DifferentPorts => "the module would have different ports",
             Self::Core => "every patch has that module, and only one",
+            Self::NoSuchSetting => "the module has no such setting",
+            Self::WrongKindOfValue => "that setting takes another kind of value",
+            Self::OutOfRange => "that setting does not go so far",
         })
     }
 }

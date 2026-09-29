@@ -2,10 +2,14 @@
 
 use calmsynth_dsp::{envelope, oscillator, pitch};
 
+use std::sync::Arc;
+
+use crate::document::EditError;
 use crate::module::{
     Combines, Each, EngineConfig, Input, Inputs, Module, ModuleSpec, Note, Output as OutputPort,
     Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
+use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// An oscillator, for sound and for modulating alike. Its output swings from -1 to 1.
 ///
@@ -25,6 +29,9 @@ pub struct Oscillator {
 }
 
 pub use calmsynth_dsp::oscillator::Shape;
+
+/// The shapes, in the order the shape setting lists them.
+const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, Shape::Square];
 pub use wavetable::WavetableOscillator;
 
 mod wavetable;
@@ -76,6 +83,47 @@ impl ModuleSpec for Oscillator {
 
     fn short_name(&self) -> &'static str {
         "osc"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![
+            Setting {
+                name: "shape",
+                value: SettingValue::Choice {
+                    chosen: SHAPES_IN_ORDER
+                        .iter()
+                        .position(|&shape| shape == self.shape)
+                        .unwrap_or(0),
+                    options: options::SHAPES,
+                },
+            },
+            Setting {
+                name: "key tracking",
+                value: SettingValue::Number {
+                    value: self.tracking,
+                    unit: "",
+                },
+            },
+            Setting {
+                name: "runs free",
+                value: SettingValue::Switch(self.free),
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "shape" => changed.shape = SHAPES_IN_ORDER[change.choice(options::SHAPES)?],
+            "key tracking" => changed.tracking = change.number()?,
+            "runs free" => changed.free = change.switch()?,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
     }
 
     fn inputs(&self) -> Vec<Input> {
@@ -496,6 +544,80 @@ impl ModuleSpec for Envelope {
         "env"
     }
 
+    fn settings(&self) -> Vec<Setting> {
+        let seconds = |value| SettingValue::Number {
+            value,
+            unit: "seconds",
+        };
+        vec![
+            Setting {
+                name: "attack",
+                value: seconds(self.attack),
+            },
+            Setting {
+                name: "decay",
+                value: seconds(self.decay),
+            },
+            Setting {
+                name: "sustain",
+                value: SettingValue::Number {
+                    value: f64::from(self.sustain),
+                    unit: "",
+                },
+            },
+            Setting {
+                name: "release",
+                value: seconds(self.release),
+            },
+            Setting {
+                name: "begins again",
+                value: SettingValue::Choice {
+                    chosen: match self.retrigger {
+                        Retrigger::EveryNote => 0,
+                        Retrigger::FirstNote => 1,
+                    },
+                    options: options::RETRIGGERS,
+                },
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        let time = |change: &SettingChange| {
+            let seconds = change.number()?;
+            if (0.0..=60.0).contains(&seconds) {
+                Ok(seconds)
+            } else {
+                Err(EditError::OutOfRange)
+            }
+        };
+        match name {
+            "attack" => changed.attack = time(change)?,
+            "decay" => changed.decay = time(change)?,
+            "release" => changed.release = time(change)?,
+            "sustain" => {
+                let level = change.number()?;
+                if !(0.0..=1.0).contains(&level) {
+                    return Err(EditError::OutOfRange);
+                }
+                changed.sustain = level as f32;
+            }
+            "begins again" => {
+                changed.retrigger = match change.choice(options::RETRIGGERS)? {
+                    0 => Retrigger::EveryNote,
+                    _ => Retrigger::FirstNote,
+                };
+            }
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
     fn inputs(&self) -> Vec<Input> {
         Vec::new()
     }
@@ -660,6 +782,30 @@ impl ModuleSpec for Macro {
 
     fn short_name(&self) -> &'static str {
         "macro"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting {
+            name: "macro",
+            value: SettingValue::Whole {
+                value: self.index as i64 + 1,
+                least: 1,
+                most: crate::MACROS as i64,
+            },
+        }]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match name {
+            "macro" => Ok(Arc::new(Macro {
+                index: change.whole(1, crate::MACROS as i64)? as usize - 1,
+            })),
+            _ => Err(EditError::NoSuchSetting),
+        }
     }
 
     fn inputs(&self) -> Vec<Input> {

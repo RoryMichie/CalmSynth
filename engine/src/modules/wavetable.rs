@@ -10,6 +10,34 @@ use calmsynth_dsp::warp::{PhaseWarp, Warp};
 use calmsynth_dsp::wavetable::{BINS, FRAME, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
 
 use super::same;
+use crate::document::EditError;
+use crate::settings::{Setting, SettingChange, SettingValue, options};
+
+/// The phase warps, in the order the warp setting lists them.
+const PHASE_WARPS_IN_ORDER: [PhaseWarp; 7] = [
+    PhaseWarp::None,
+    PhaseWarp::Sync,
+    PhaseWarp::Formant,
+    PhaseWarp::Quantize,
+    PhaseWarp::Bend,
+    PhaseWarp::Squeeze,
+    PhaseWarp::PulseWidth,
+];
+
+/// The spectral warps, in the order the spectral warp setting lists them.
+const SPECTRAL_WARPS_IN_ORDER: [SpectralWarp; 11] = [
+    SpectralWarp::None,
+    SpectralWarp::Vocode,
+    SpectralWarp::FormantScale,
+    SpectralWarp::HarmonicStretch,
+    SpectralWarp::InharmonicStretch,
+    SpectralWarp::Smear,
+    SpectralWarp::RandomAmplitudes,
+    SpectralWarp::LowPass,
+    SpectralWarp::HighPass,
+    SpectralWarp::PhaseDisperse,
+    SpectralWarp::Skew,
+];
 use crate::module::{
     Combines, EngineConfig, Input, Inputs, Module, ModuleSpec, Output, Outputs, Voices, Voicing,
 };
@@ -76,6 +104,8 @@ use crate::module::{
 #[derive(Clone, Debug)]
 pub struct WavetableOscillator {
     pub table: Arc<Wavetable>,
+    /// What the table is called, as the player knows it: a file's name, or a built-in table's.
+    pub table_name: String,
     /// Where the pitch rests, in semitones: from the note played with a key tracking of 1, and
     /// from 440 Hz with one of 0.
     pub pitch: f32,
@@ -163,6 +193,7 @@ impl WavetableOscillator {
     fn alone(table: Arc<Wavetable>) -> Self {
         Self {
             table,
+            table_name: "wavetable".into(),
             pitch: 0.0,
             tracking: 0.0,
             free: false,
@@ -277,6 +308,109 @@ impl ModuleSpec for WavetableOscillator {
 
     fn short_name(&self) -> &'static str {
         "wavetable"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        let choice = |chosen, options| SettingValue::Choice { chosen, options };
+        vec![
+            Setting {
+                name: "table",
+                value: SettingValue::Table {
+                    name: self.table_name.clone(),
+                },
+            },
+            Setting {
+                name: "key tracking",
+                value: SettingValue::Number {
+                    value: self.tracking,
+                    unit: "",
+                },
+            },
+            Setting {
+                name: "runs free",
+                value: SettingValue::Switch(self.free),
+            },
+            Setting {
+                name: "unison",
+                value: SettingValue::Whole {
+                    value: self.unison as i64,
+                    least: 1,
+                    most: MOST_COPIES as i64,
+                },
+            },
+            Setting {
+                name: "detune curve",
+                value: SettingValue::Number {
+                    value: self.detune_power,
+                    unit: "",
+                },
+            },
+            Setting {
+                name: "random phase",
+                value: SettingValue::Number {
+                    value: f64::from(self.random_phase),
+                    unit: "",
+                },
+            },
+            Setting {
+                name: "warp",
+                value: choice(
+                    PHASE_WARPS_IN_ORDER
+                        .iter()
+                        .position(|&warp| warp == self.warp)
+                        .unwrap_or(0),
+                    options::PHASE_WARPS,
+                ),
+            },
+            Setting {
+                name: "spectral warp",
+                value: choice(
+                    SPECTRAL_WARPS_IN_ORDER
+                        .iter()
+                        .position(|&warp| warp == self.spectral)
+                        .unwrap_or(0),
+                    options::SPECTRAL_WARPS,
+                ),
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = self.clone();
+        match name {
+            "table" => match change {
+                SettingChange::Table(table, name) => {
+                    changed.table = Arc::clone(table);
+                    changed.table_name = name.clone();
+                }
+                _ => return Err(EditError::WrongKindOfValue),
+            },
+            "key tracking" => changed.tracking = change.number()?,
+            "runs free" => changed.free = change.switch()?,
+            "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
+            "detune curve" => changed.detune_power = change.number()?,
+            "random phase" => {
+                let amount = change.number()?;
+                if !(0.0..=1.0).contains(&amount) {
+                    return Err(EditError::OutOfRange);
+                }
+                changed.random_phase = amount as f32;
+            }
+            "warp" => {
+                changed =
+                    changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
+            }
+            "spectral warp" => {
+                changed = changed
+                    .spectrally(SPECTRAL_WARPS_IN_ORDER[change.choice(options::SPECTRAL_WARPS)?]);
+            }
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
     }
 
     fn inputs(&self) -> Vec<Input> {
