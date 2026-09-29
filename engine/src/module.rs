@@ -158,6 +158,17 @@ impl Input {
         }
     }
 
+    /// How far the controller moves the rest in one nudge, in the input's units, or nothing for
+    /// sound. Where the input adds, it is as far as a new modulation reaches either way; where
+    /// it multiplies, whose modulations run from 1 to 2, it is a tenth.
+    pub fn nudge(&self) -> f32 {
+        match (self.audio, self.usually) {
+            (true, _) => 0.0,
+            (false, Combines::Adds) => (self.depth.1 - self.depth.0) / 2.0,
+            (false, Combines::Multiplies) => 0.1,
+        }
+    }
+
     /// The same input in other units.
     pub const fn unit(self, unit: &'static str) -> Self {
         Self { unit, ..self }

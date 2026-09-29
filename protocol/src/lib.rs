@@ -113,6 +113,8 @@ pub struct Input {
     /// Its units, as spoken after a number, such as "semitones"; empty where it is a plain
     /// number.
     pub unit: String,
+    /// How far one nudge moves the rest, in its units; 0 where it is not nudged.
+    pub nudge: f32,
     /// What a new connection to it does.
     pub usually: Combines,
 }

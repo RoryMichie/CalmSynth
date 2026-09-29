@@ -119,6 +119,7 @@ impl Editing {
                         audio: input.audio,
                         rest: document.rest(id.port(port)).unwrap_or(input.rest),
                         unit: input.unit.into(),
+                        nudge: input.nudge(),
                         usually: combines(input.usually),
                     })
                     .collect(),

@@ -19,6 +19,7 @@
             "audio": true,
             "rest": 0.0,
             "unit": "",
+            "nudge": 0.0,
             "usually": "adds"
           }
         ],
@@ -40,6 +41,7 @@
             "audio": false,
             "rest": 0.0,
             "unit": "semitones",
+            "nudge": 1.0,
             "usually": "adds"
           },
           {
@@ -48,6 +50,7 @@
             "audio": false,
             "rest": 0.0,
             "unit": "semitones",
+            "nudge": 1.0,
             "usually": "adds"
           }
         ],

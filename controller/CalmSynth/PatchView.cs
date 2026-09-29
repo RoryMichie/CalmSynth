@@ -23,6 +23,9 @@ internal sealed class PatchView(
     /// <summary>Where the cursor goes when the next patch arrives: the
     /// module an insert made, or where to stand after a delete.</summary>
     private string? _landing;
+    /// <summary>Values nudged and sent, by node, until a patch shows
+    /// them: a nudge before the patch comes back counts from here.</summary>
+    private readonly Dictionary<string, double> _nudged = [];
     /// <summary>The port a Shift press started a connection from.</summary>
     private PatchNode? _from;
 
@@ -52,6 +55,7 @@ internal sealed class PatchView(
         if (reply.Error is { } error)
         {
             _landing = null;
+            _nudged.Clear();
             app.Announce(error);
         }
         else if (reply.Made is { } made)
@@ -178,6 +182,7 @@ internal sealed class PatchView(
                 var text = input.Audio ? $"{input.Name} in" : $"{input.Name} {WithUnit(input.Rest, input.Unit)}";
                 var node = Node(key, Part.Input, module.Id, text);
                 node.Port = (uint)i;
+                Arrived(key, input.Rest);
                 node.Children.AddRange(Connections(key, module, (uint)i, output: false));
                 root.Children.Add(node);
             }
@@ -186,12 +191,21 @@ internal sealed class PatchView(
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
                     $"{setting.Name} {Spoken(setting.Value)}");
                 node.Setting = setting.Name;
+                if (setting.Value is WholeValue whole)
+                    Arrived(node.Key, whole.Value);
                 root.Children.Add(node);
             }
             _roots.Add(root);
         }
         _nodes = kept;
         _tree?.Refresh();
+    }
+
+    /// <summary>A nudged value is forgotten once the patch has it.</summary>
+    private void Arrived(string key, double value)
+    {
+        if (_nudged.TryGetValue(key, out var sent) && sent == value)
+            _nudged.Remove(key);
     }
 
     private static string Spoken(SettingValue value) => value switch
@@ -347,6 +361,38 @@ internal sealed class PatchView(
     /// <summary>A number, in a box holding the one it replaces. <paramref
     /// name="done"/> says whether the number was taken; the dialog stays
     /// open on one that was not.</summary>
+    /// <summary>What a nudge of the node would change, or null where
+    /// nothing can be nudged: an input's rest by its nudge, or a whole
+    /// number by one.</summary>
+    private (double From, double Step, Func<double, Command> Change, WholeValue? Whole)? Nudging(PatchNode node)
+    {
+        if (ModuleOf(node) is not { } module)
+            return null;
+        if (node.Part == Part.Input && module.Inputs[(int)node.Port] is { Nudge: > 0 } input)
+            return (_nudged.GetValueOrDefault(node.Key, input.Rest), input.Nudge,
+                value => new SetRest(module.Id, node.Port, (float)value), null);
+        if (node.Part == Part.Setting && module.Settings.FirstOrDefault(s => s.Name == node.Setting) is
+            { Value: WholeValue whole } setting)
+            return (_nudged.GetValueOrDefault(node.Key, whole.Value), 1,
+                value => new SetSetting(module.Id, setting.Name, new WholeChange((long)value)), whole);
+        return null;
+    }
+
+    private void Nudge(int direction)
+    {
+        if (Cursor is not { } node || Nudging(node) is not var (from, step, change, whole))
+            return;
+        // Rounded, so that tenths added up stay tenths.
+        var to = Math.Round(from + direction * step, 6);
+        if (whole is not null && (to < whole.Least || to > whole.Most))
+        {
+            app.Announce(direction > 0 ? $"{whole.Most} is the most." : $"{whole.Least} is the least.");
+            return;
+        }
+        if (Send(change(to)))
+            _nudged[node.Key] = to;
+    }
+
     private void AskNumber(string name, double current, Func<double, bool> done)
     {
         var dialog = app.OpenDialog();
@@ -438,6 +484,15 @@ internal sealed class PatchView(
         AddInsert("Insert beside", 's', node =>
             node.Part != Part.Connection && ModuleOf(node) is { Core: false } module ? new Beside(module.Id) : null);
         AddInsert("Insert free", 'f', _ => new Free());
+        foreach (var (name, key, direction) in new[] { ("Nudge up", Key.Up, 1), ("Nudge down", Key.Down, -1) })
+            commands.Add(new Lightspeed.Core.Command
+            {
+                Name = name,
+                Category = "Patch",
+                Binding = KeyCombo.WithCtrl(key),
+                Execute = () => Nudge(direction),
+                Enabled = () => Cursor is { } node && Nudging(node) is not null,
+            });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Rename",

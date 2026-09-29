@@ -147,9 +147,9 @@ public sealed class ControllerTests
     private static PatchMessage OnePatch() => new(0, new Patch(16,
         [
             new Module(0, "output", "output", true, false, Voicing.Global, true,
-                [new Input("audio", true, true, 0, "", Combines.Adds)], [], []),
+                [new Input("audio", true, true, 0, "", 0, Combines.Adds)], [], []),
             new Module(1, "osc 1", "oscillator", false, false, Voicing.PerVoice, false,
-                [new Input("pitch", true, false, 0, "semitones", Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
+                [new Input("pitch", true, false, 0, "semitones", 1, Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
         ],
         [new Connection(0, new End(1, 0), new End(0, 0), false, Combines.Adds)]));
 
@@ -221,12 +221,13 @@ public sealed class PatchTreeTests
         public void Dispose() { }
     }
 
-    private static Input Sound(string name) => new(name, true, true, 0, "", Combines.Adds);
-    private static Input Parameter(string name, float rest, string unit = "") => new(name, false, false, rest, unit, Combines.Adds);
+    private static Input Sound(string name) => new(name, true, true, 0, "", 0, Combines.Adds);
+    private static Input Parameter(string name, float rest, string unit = "", float nudge = 0.1f) =>
+        new(name, false, false, rest, unit, nudge, Combines.Adds);
     private static Output Out(string name, bool audio = true) => new(name, true, audio, -1, 1);
 
     private static Module Osc(uint id, string name) => new(id, name, "oscillator", false, false, Voicing.PerVoice, false,
-        [Parameter("pitch", 0, "semitones"), Parameter("phase", 0, "cycles")], [Out("audio")],
+        [Parameter("pitch", 0, "semitones", 1), Parameter("phase", 0, "cycles")], [Out("audio")],
         [new Setting("shape", new ChoiceValue(0, ["sine", "saw"]))]);
 
     /// <summary>osc 1 into gain 1 into the voice sum into the output, and
@@ -402,6 +403,33 @@ public sealed class PatchTreeTests
         ui.Press("ctrl+b");
         ui.Press("enter");
         Assert.Equal(new Insert(new Before(4, 1), "lfo"), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void ControlArrowsNudgeByTheInputsStepAndCountFromWhatWasSent()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        // Pitch nudges by a semitone; the second counts from the first,
+        // though no patch has come back between them.
+        ui.Press("ctrl+up");
+        ui.Press("ctrl+up");
+        Assert.Equal([new SetRest(1, 0, 1), new SetRest(1, 0, 2)], link.Sent);
+        // Phase by a tenth, and tenths stay tenths.
+        ui.Press("down");
+        ui.Press("ctrl+down");
+        ui.Press("ctrl+down");
+        ui.Press("ctrl+down");
+        Assert.Equal(new SetRest(1, 1, -0.3f), link.Sent[^1]);
+        // Nothing to nudge on a module or a choice.
+        ui.Press("left");
+        ui.Press("ctrl+up");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("ctrl+up");
+        Assert.Equal(5, link.Sent.Count);
     }
 
     [Fact]
