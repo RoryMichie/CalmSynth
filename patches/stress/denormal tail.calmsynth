@@ -1,0 +1,1299 @@
+{
+  "calmsynth": 1,
+  "name": "denormal tail",
+  "voices": 1,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "output",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "envelope",
+      "name": "env 1",
+      "voicing": "per_voice",
+      "settings": {
+        "attack": 0.001,
+        "decay": 0.01,
+        "mode": "gated",
+        "release": 0.01,
+        "retrigger": "every note",
+        "sustain": 0.0
+      },
+      "rests": {
+        "gate": 1.0
+      }
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "gain": 1.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 1",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "saw"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "gain",
+      "name": "gain 1",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "gain": 0.029999999329447746
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 1",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 20.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 2",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 23.203105926513672
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 3",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 26.919204711914062
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 1",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 31.230459213256836,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 4",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 36.232181549072266
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 5",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 42.03495788574219
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 6",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 48.76708221435547
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 2",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 56.57738494873047,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 7",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 65.63855743408203
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 8",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 76.15091705322266
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 9",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 88.34689331054688
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 3",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 102.49610900878906,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 10",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 118.91140747070312
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 11",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 137.95570373535156
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 12",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 160.05003356933594
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 4",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 185.68289184570312,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 13",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 215.42098999023438
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 14",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 249.92184448242188
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 15",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 289.9481201171875
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 5",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 336.3848876953125,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 16",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 390.2586364746094
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 17",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 452.76068115234375
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 18",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 525.2726440429688
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 6",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 609.39794921875,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 19",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 706.9961547851562
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 20",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 820.2254638671875
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 21",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 951.5887451171875
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 7",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 1103.9908447265625,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 22",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 1280.8006591796875
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 23",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 1485.9278564453125
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 24",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "band pass"
+      },
+      "rests": {
+        "Q": 25.0,
+        "cutoff": 1723.9068603515625
+      }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ladder 8",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 3.0,
+        "cutoff": 2000.0,
+        "drive": 1.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "env 1",
+        "level"
+      ],
+      "to": [
+        "voice sum",
+        "gain"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "VA 1",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "gain 1",
+        "audio"
+      ],
+      "to": [
+        "output",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 1",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 2",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 2",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 3",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 3",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 1",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 4",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 4",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 5",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 5",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 6",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 6",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 2",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 2",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 7",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 7",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 8",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 8",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 9",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 9",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 3",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 3",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 10",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 10",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 11",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 11",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 12",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 12",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 4",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 4",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 13",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 13",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 14",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 14",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 15",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 15",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 5",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 5",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 16",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 16",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 17",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 17",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 18",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 18",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 6",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 6",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 19",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 19",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 20",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 20",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 21",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 21",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 7",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 7",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 22",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 22",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 23",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 23",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 24",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 24",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder 8",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder 8",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": []
+}

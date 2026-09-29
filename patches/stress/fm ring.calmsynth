@@ -1,0 +1,455 @@
+{
+  "calmsynth": 1,
+  "name": "fm ring",
+  "voices": 64,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "output",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "envelope",
+      "name": "env 1",
+      "voicing": "per_voice",
+      "settings": {
+        "attack": 0.005,
+        "decay": 0.2,
+        "mode": "gated",
+        "release": 0.3,
+        "retrigger": "every note",
+        "sustain": 0.800000011920929
+      },
+      "rests": {
+        "gate": 1.0
+      }
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "gain": 0.009999999776482582
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 1",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 2",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 12.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 3",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 19.019550323486328
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 4",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 27.863136291503906
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 5",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 33.68825912475586
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 6",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 41.513179779052734
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 1",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.20000000298023224,
+        "minimum": -0.20000000298023224
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 2",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.20000000298023224,
+        "minimum": -0.20000000298023224
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 3",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.20000000298023224,
+        "minimum": -0.20000000298023224
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 4",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.20000000298023224,
+        "minimum": -0.20000000298023224
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 5",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.20000000298023224,
+        "minimum": -0.20000000298023224
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 6",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.20000000298023224,
+        "minimum": -0.20000000298023224
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "env 1",
+        "level"
+      ],
+      "to": [
+        "voice sum",
+        "gain"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "output",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 1",
+        "audio"
+      ],
+      "to": [
+        "mod 1",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 1",
+        "modulation"
+      ],
+      "to": [
+        "VA 2",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 1",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 2",
+        "audio"
+      ],
+      "to": [
+        "mod 2",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 2",
+        "modulation"
+      ],
+      "to": [
+        "VA 3",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 2",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 3",
+        "audio"
+      ],
+      "to": [
+        "mod 3",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 3",
+        "modulation"
+      ],
+      "to": [
+        "VA 4",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 3",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 4",
+        "audio"
+      ],
+      "to": [
+        "mod 4",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 4",
+        "modulation"
+      ],
+      "to": [
+        "VA 5",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 4",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 5",
+        "audio"
+      ],
+      "to": [
+        "mod 5",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 5",
+        "modulation"
+      ],
+      "to": [
+        "VA 6",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 5",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 6",
+        "audio"
+      ],
+      "to": [
+        "mod 6",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 6",
+        "modulation"
+      ],
+      "to": [
+        "VA 1",
+        "phase"
+      ],
+      "delayed": true,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 6",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": []
+}

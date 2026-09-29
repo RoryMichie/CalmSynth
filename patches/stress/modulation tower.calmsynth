@@ -1,0 +1,2955 @@
+{
+  "calmsynth": 1,
+  "name": "modulation tower",
+  "voices": 64,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "output",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "envelope",
+      "name": "env 1",
+      "voicing": "per_voice",
+      "settings": {
+        "attack": 0.005,
+        "decay": 0.2,
+        "mode": "gated",
+        "release": 0.3,
+        "retrigger": "every note",
+        "sustain": 0.800000011920929
+      },
+      "rests": {
+        "gate": 1.0
+      }
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "gain": 0.009999999776482582
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 1",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "Lorenz",
+      "name": "Lorenz 1",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "speed": 2.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 2",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 0.20000000298023224,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 1",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": -2.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 2",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 3",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 0.5699999928474426,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 3",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 4",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 4",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 0.9399999976158142,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 5",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 6",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 5",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 1.309999942779541,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 7",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 8",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 6",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 1.6799999475479126,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 9",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 10",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 7",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 2.049999952316284,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 11",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 12",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 8",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 2.4200000762939453,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 13",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 14",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 9",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 2.7899999618530273,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 15",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 16",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 10",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 3.1600000858306885,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 17",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 18",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 11",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 3.5299999713897705,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 19",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 20",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 12",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 3.9000000953674316,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 21",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 22",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 13",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 4.269999980926514,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 23",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 24",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 14",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 4.639999866485596,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 25",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 26",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 15",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 5.010000228881836,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 27",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 28",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 16",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 5.380000114440918,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 29",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 30",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 17",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 5.75,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 31",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 32",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 18",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 6.119999885559082,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 33",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 34",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 19",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 6.489999771118164,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 35",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 36",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 20",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 6.860000133514404,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 37",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 38",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 21",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 7.230000019073486,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 39",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 40",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 22",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 7.599999904632568,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 41",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 42",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 23",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 7.96999979019165,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 43",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 44",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 24",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 8.34000015258789,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 45",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 46",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 25",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 8.710000038146973,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 47",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 48",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 26",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 9.079999923706055,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 49",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 50",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 27",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 9.449999809265137,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 51",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 52",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 28",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 9.819999694824219,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 53",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 54",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 29",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 10.1899995803833,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 55",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 56",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 30",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 10.5600004196167,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 57",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 58",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 31",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 10.930000305175781,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 59",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 60",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 32",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 11.300000190734863,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 61",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 62",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 33",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 11.670000076293945,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 63",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 64",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "env 1",
+        "level"
+      ],
+      "to": [
+        "voice sum",
+        "gain"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "output",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 1",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 2",
+        "audio"
+      ],
+      "to": [
+        "mod 1",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 1",
+        "modulation"
+      ],
+      "to": [
+        "VA 1",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 2",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 2",
+        "modulation"
+      ],
+      "to": [
+        "mod 1",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 3",
+        "audio"
+      ],
+      "to": [
+        "mod 3",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 3",
+        "modulation"
+      ],
+      "to": [
+        "VA 2",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 4",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 4",
+        "modulation"
+      ],
+      "to": [
+        "mod 3",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 4",
+        "audio"
+      ],
+      "to": [
+        "mod 5",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 5",
+        "modulation"
+      ],
+      "to": [
+        "VA 3",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 6",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 6",
+        "modulation"
+      ],
+      "to": [
+        "mod 5",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 5",
+        "audio"
+      ],
+      "to": [
+        "mod 7",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 7",
+        "modulation"
+      ],
+      "to": [
+        "VA 4",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 8",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 8",
+        "modulation"
+      ],
+      "to": [
+        "mod 7",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 6",
+        "audio"
+      ],
+      "to": [
+        "mod 9",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 9",
+        "modulation"
+      ],
+      "to": [
+        "VA 5",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 10",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 10",
+        "modulation"
+      ],
+      "to": [
+        "mod 9",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 7",
+        "audio"
+      ],
+      "to": [
+        "mod 11",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 11",
+        "modulation"
+      ],
+      "to": [
+        "VA 6",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 12",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 12",
+        "modulation"
+      ],
+      "to": [
+        "mod 11",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 8",
+        "audio"
+      ],
+      "to": [
+        "mod 13",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 13",
+        "modulation"
+      ],
+      "to": [
+        "VA 7",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 14",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 14",
+        "modulation"
+      ],
+      "to": [
+        "mod 13",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 9",
+        "audio"
+      ],
+      "to": [
+        "mod 15",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 15",
+        "modulation"
+      ],
+      "to": [
+        "VA 8",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 16",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 16",
+        "modulation"
+      ],
+      "to": [
+        "mod 15",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 10",
+        "audio"
+      ],
+      "to": [
+        "mod 17",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 17",
+        "modulation"
+      ],
+      "to": [
+        "VA 9",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 18",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 18",
+        "modulation"
+      ],
+      "to": [
+        "mod 17",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 11",
+        "audio"
+      ],
+      "to": [
+        "mod 19",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 19",
+        "modulation"
+      ],
+      "to": [
+        "VA 10",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 20",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 20",
+        "modulation"
+      ],
+      "to": [
+        "mod 19",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 12",
+        "audio"
+      ],
+      "to": [
+        "mod 21",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 21",
+        "modulation"
+      ],
+      "to": [
+        "VA 11",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 22",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 22",
+        "modulation"
+      ],
+      "to": [
+        "mod 21",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 13",
+        "audio"
+      ],
+      "to": [
+        "mod 23",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 23",
+        "modulation"
+      ],
+      "to": [
+        "VA 12",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 24",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 24",
+        "modulation"
+      ],
+      "to": [
+        "mod 23",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 14",
+        "audio"
+      ],
+      "to": [
+        "mod 25",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 25",
+        "modulation"
+      ],
+      "to": [
+        "VA 13",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 26",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 26",
+        "modulation"
+      ],
+      "to": [
+        "mod 25",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 15",
+        "audio"
+      ],
+      "to": [
+        "mod 27",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 27",
+        "modulation"
+      ],
+      "to": [
+        "VA 14",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 28",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 28",
+        "modulation"
+      ],
+      "to": [
+        "mod 27",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 16",
+        "audio"
+      ],
+      "to": [
+        "mod 29",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 29",
+        "modulation"
+      ],
+      "to": [
+        "VA 15",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 30",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 30",
+        "modulation"
+      ],
+      "to": [
+        "mod 29",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 17",
+        "audio"
+      ],
+      "to": [
+        "mod 31",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 31",
+        "modulation"
+      ],
+      "to": [
+        "VA 16",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 32",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 32",
+        "modulation"
+      ],
+      "to": [
+        "mod 31",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 18",
+        "audio"
+      ],
+      "to": [
+        "mod 33",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 33",
+        "modulation"
+      ],
+      "to": [
+        "VA 17",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 34",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 34",
+        "modulation"
+      ],
+      "to": [
+        "mod 33",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 19",
+        "audio"
+      ],
+      "to": [
+        "mod 35",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 35",
+        "modulation"
+      ],
+      "to": [
+        "VA 18",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 36",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 36",
+        "modulation"
+      ],
+      "to": [
+        "mod 35",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 20",
+        "audio"
+      ],
+      "to": [
+        "mod 37",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 37",
+        "modulation"
+      ],
+      "to": [
+        "VA 19",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 38",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 38",
+        "modulation"
+      ],
+      "to": [
+        "mod 37",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 21",
+        "audio"
+      ],
+      "to": [
+        "mod 39",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 39",
+        "modulation"
+      ],
+      "to": [
+        "VA 20",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 40",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 40",
+        "modulation"
+      ],
+      "to": [
+        "mod 39",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 22",
+        "audio"
+      ],
+      "to": [
+        "mod 41",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 41",
+        "modulation"
+      ],
+      "to": [
+        "VA 21",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 42",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 42",
+        "modulation"
+      ],
+      "to": [
+        "mod 41",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 23",
+        "audio"
+      ],
+      "to": [
+        "mod 43",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 43",
+        "modulation"
+      ],
+      "to": [
+        "VA 22",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 44",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 44",
+        "modulation"
+      ],
+      "to": [
+        "mod 43",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 24",
+        "audio"
+      ],
+      "to": [
+        "mod 45",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 45",
+        "modulation"
+      ],
+      "to": [
+        "VA 23",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 46",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 46",
+        "modulation"
+      ],
+      "to": [
+        "mod 45",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 25",
+        "audio"
+      ],
+      "to": [
+        "mod 47",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 47",
+        "modulation"
+      ],
+      "to": [
+        "VA 24",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 48",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 48",
+        "modulation"
+      ],
+      "to": [
+        "mod 47",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 26",
+        "audio"
+      ],
+      "to": [
+        "mod 49",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 49",
+        "modulation"
+      ],
+      "to": [
+        "VA 25",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 50",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 50",
+        "modulation"
+      ],
+      "to": [
+        "mod 49",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 27",
+        "audio"
+      ],
+      "to": [
+        "mod 51",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 51",
+        "modulation"
+      ],
+      "to": [
+        "VA 26",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 52",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 52",
+        "modulation"
+      ],
+      "to": [
+        "mod 51",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 28",
+        "audio"
+      ],
+      "to": [
+        "mod 53",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 53",
+        "modulation"
+      ],
+      "to": [
+        "VA 27",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 54",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 54",
+        "modulation"
+      ],
+      "to": [
+        "mod 53",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 29",
+        "audio"
+      ],
+      "to": [
+        "mod 55",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 55",
+        "modulation"
+      ],
+      "to": [
+        "VA 28",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 56",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 56",
+        "modulation"
+      ],
+      "to": [
+        "mod 55",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 30",
+        "audio"
+      ],
+      "to": [
+        "mod 57",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 57",
+        "modulation"
+      ],
+      "to": [
+        "VA 29",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 58",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 58",
+        "modulation"
+      ],
+      "to": [
+        "mod 57",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 31",
+        "audio"
+      ],
+      "to": [
+        "mod 59",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 59",
+        "modulation"
+      ],
+      "to": [
+        "VA 30",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "z"
+      ],
+      "to": [
+        "mod 60",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 60",
+        "modulation"
+      ],
+      "to": [
+        "mod 59",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 32",
+        "audio"
+      ],
+      "to": [
+        "mod 61",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 61",
+        "modulation"
+      ],
+      "to": [
+        "VA 31",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "x"
+      ],
+      "to": [
+        "mod 62",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 62",
+        "modulation"
+      ],
+      "to": [
+        "mod 61",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA 33",
+        "audio"
+      ],
+      "to": [
+        "mod 63",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 63",
+        "modulation"
+      ],
+      "to": [
+        "VA 32",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "Lorenz 1",
+        "y"
+      ],
+      "to": [
+        "mod 64",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 64",
+        "modulation"
+      ],
+      "to": [
+        "mod 63",
+        "maximum"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": []
+}

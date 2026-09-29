@@ -1,0 +1,156 @@
+{
+  "calmsynth": 1,
+  "name": "runaway feedback",
+  "voices": 8,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "output",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "envelope",
+      "name": "env 1",
+      "voicing": "per_voice",
+      "settings": {
+        "attack": 0.001,
+        "decay": 0.05,
+        "mode": "gated",
+        "release": 0.05,
+        "retrigger": "every note",
+        "sustain": 0.5
+      },
+      "rests": {
+        "gate": 1.0
+      }
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "gain": 0.10000000149011612
+      }
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "VA 1",
+      "voicing": "per_voice",
+      "settings": {
+        "key tracking": 1.0,
+        "retrigger": "every note",
+        "shape": "saw"
+      },
+      "rests": {
+        "frequency": 440.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      }
+    },
+    {
+      "kind": "gain",
+      "name": "gain 1",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "gain": 2.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "filter 1",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 2000.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "env 1",
+        "level"
+      ],
+      "to": [
+        "voice sum",
+        "gain"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "VA 1",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "gain 1",
+        "audio"
+      ],
+      "to": [
+        "gain 1",
+        "audio"
+      ],
+      "delayed": true,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "gain 1",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter 1",
+        "audio"
+      ],
+      "to": [
+        "output",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": []
+}
