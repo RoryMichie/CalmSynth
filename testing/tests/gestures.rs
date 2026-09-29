@@ -7,7 +7,7 @@ use calmsynth_engine::modules::{
     Envelope, Gain, Oscillator, Pan, Retrigger, SummedVoices, WavetableOscillator,
 };
 use calmsynth_testing::test_table;
-use calmsynth_engine::{Combines, Document, EditError, End, ModuleId};
+use calmsynth_engine::{Combines, Document, EditError, End, ModuleId, Voicing};
 
 fn envelope() -> Envelope {
     Envelope {
@@ -312,5 +312,39 @@ fn a_core_module_is_not_replaced() {
         gestures::replace(&mut patch, output, Arc::new(Gain { gain: 1.0 })),
         Err(EditError::Core)
     );
+}
+
+#[test]
+fn an_oscillator_inserted_free_is_ready_to_modulate() {
+    let mut patch = Document::new();
+    let free = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::ratio(1.0))).unwrap();
+    assert_eq!(patch.voicing(free), Some(Voicing::Global));
+    let debug = format!("{:?}", patch.module(free).unwrap());
+    assert!(
+        debug.contains("tracking: 0.0")
+            && debug.contains("frequency: 2.0")
+            && debug.contains("retrigger: Never"),
+        "{debug}"
+    );
+    // Its pitch is not used, and its frequency is.
+    let inputs = patch.module(free).unwrap().inputs();
+    assert!(!inputs[Oscillator::PITCH].used && inputs[Oscillator::FREQUENCY].used);
+}
+
+#[test]
+fn an_oscillator_inserted_beside_another_plays_as_it_does() {
+    let (mut patch, osc, _) = chain();
+    // VA 1 has no key tracking, so plays for all voices; one that follows the keyboard would
+    // play per voice.
+    assert_eq!(patch.voicing(osc), Some(Voicing::Global));
+    let beside = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Oscillator::ratio(2.0))).unwrap();
+    assert_eq!(patch.voicing(beside), Some(Voicing::Global));
+    // And the other way.
+    patch.set_voicing(osc, Voicing::PerVoice).unwrap();
+    let again = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Oscillator::hertz(3.0))).unwrap();
+    assert_eq!(patch.voicing(again), Some(Voicing::PerVoice));
+    // A module that is not an oscillator keeps its own.
+    let gain = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Gain { gain: 1.0 })).unwrap();
+    assert_eq!(patch.voicing(gain), Some(Voicing::Follow));
 }
 

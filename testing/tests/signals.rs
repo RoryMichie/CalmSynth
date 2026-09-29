@@ -352,11 +352,16 @@ fn oscillator_at(frequency: f64) -> [Vec<f32>; 2] {
 }
 
 /// A patch with an oscillator at `frequency` heard at the output, and a constant of `constant`
-/// arriving at its pitch as `combines` says: a modulation from an envelope whose minimum and
-/// maximum are both the constant.
-fn pitch_moved(frequency: f64, constant: f32, combines: Combines) -> Document {
+/// arriving at `port` as `combines` says: a modulation from an envelope whose minimum and
+/// maximum are both the constant. For the pitch, the oscillator follows the keyboard, and the A
+/// at 440 Hz is played; for the frequency, it does not.
+fn moved(frequency: f64, port: usize, constant: f32, combines: Combines) -> Document {
     let mut patch = bench().patch;
-    let oscillator = patch.add(Oscillator::hertz(frequency));
+    let oscillator = patch.add(if port == Oscillator::PITCH {
+        Oscillator::ratio(frequency / 440.0)
+    } else {
+        Oscillator::hertz(frequency)
+    });
     let envelope = patch.add(Envelope {
         attack: 0.01,
         decay: 0.02,
@@ -369,13 +374,47 @@ fn pitch_moved(frequency: f64, constant: f32, combines: Combines) -> Document {
     let moved = patch
         .modulate(
             envelope.port(0),
-            oscillator.port(Oscillator::PITCH),
+            oscillator.port(port),
             constant,
             constant,
         )
         .unwrap();
     patch.set_combines(moved.to.id, combines).unwrap();
     patch
+}
+
+fn pitch_moved(frequency: f64, constant: f32, combines: Combines) -> Document {
+    moved(frequency, Oscillator::PITCH, constant, combines)
+}
+
+fn frequency_moved(frequency: f64, constant: f32, combines: Combines) -> Document {
+    moved(frequency, Oscillator::FREQUENCY, constant, combines)
+}
+
+#[test]
+fn with_no_key_tracking_the_frequency_is_heard_and_the_pitch_is_not() {
+    let [left, _] = oscillator_at(440.0);
+    assert_same_bits(&heard(&frequency_moved(220.0, 220.0, Combines::Adds)), &left);
+    assert_same_bits(&heard(&frequency_moved(220.0, 2.0, Combines::Multiplies)), &left);
+    let mut ignored = frequency_moved(440.0, 0.0, Combines::Adds);
+    // The one heard, added last; the bench's own are not.
+    let oscillator = ignored
+        .modules()
+        .filter(|(_, spec)| spec.is_oscillator())
+        .map(|(id, _)| id)
+        .last()
+        .unwrap();
+    ignored.set_rest(oscillator.port(Oscillator::PITCH), 12.0).unwrap();
+    assert_same_bits(&heard(&ignored), &left);
+}
+
+#[test]
+fn a_frequency_multiplied_below_zero_runs_backwards() {
+    let [left, _] = oscillator_at(440.0);
+    let backwards = heard(&frequency_moved(440.0, -1.0, Combines::Multiplies));
+    for (at, (sample, expected)) in backwards.iter().zip(&left).enumerate() {
+        assert!((sample + expected).abs() < 1e-5, "at {at}: {sample} and {expected}");
+    }
 }
 
 #[test]
@@ -411,7 +450,7 @@ fn a_pitch_multiplied_below_zero_runs_backwards() {
 fn each_channel_of_an_oscillator_follows_its_own_pitch() {
     // Twelve semitones on the right alone, by way of a pan.
     let mut patch = Document::new();
-    let oscillator = patch.add(Oscillator::hertz(440.0));
+    let oscillator = patch.add(Oscillator::ratio(1.0));
     let envelope = patch.add(Envelope {
         attack: 0.01,
         decay: 0.02,

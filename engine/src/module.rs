@@ -114,6 +114,11 @@ pub struct Input {
     /// Where a modulation made for a new connection to it starts, as its minimum and maximum,
     /// in the input's units: audible, and modest.
     pub depth: (f32, f32),
+    /// Whether the module listens to it as it is set now. One that is not keeps its rest and its
+    /// connections, and is saved, so that nothing is lost when a setting takes it up again; the
+    /// controller does not show it. An oscillator's pitch is not used with a key tracking of 0,
+    /// and its frequency is used only then.
+    pub used: bool,
 }
 
 impl Input {
@@ -128,6 +133,7 @@ impl Input {
             usually: Combines::Adds,
             map: Map::Nothing,
             depth: (0.0, 1.0),
+            used: true,
         }
     }
 
@@ -147,6 +153,7 @@ impl Input {
                 Combines::Adds => (-0.1, 0.1),
                 Combines::Multiplies => (1.0, 2.0),
             },
+            used: true,
         }
     }
 
@@ -166,6 +173,21 @@ impl Input {
             (true, _) => 0.0,
             (false, Combines::Adds) => (self.depth.1 - self.depth.0) / 2.0,
             (false, Combines::Multiplies) => 0.1,
+        }
+    }
+
+    /// The same input, used or not.
+    pub const fn used(self, used: bool) -> Self {
+        Self { used, ..self }
+    }
+
+    /// A frequency, in two channels, in hertz, resting at `rest`: what an oscillator plays with no
+    /// key tracking. What is connected to it adds, from 1 Hz either way.
+    pub const fn frequency(name: &'static str, rest: f32) -> Self {
+        Self {
+            depth: (-1.0, 1.0),
+            unit: "Hz",
+            ..Self::stereo_parameter(name, rest, Combines::Adds)
         }
     }
 
@@ -612,6 +634,17 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// Its settings, as they stand.
     fn settings(&self) -> Vec<crate::settings::Setting> {
         Vec::new()
+    }
+
+    /// Whether it is an oscillator, whose voicing a new one inserted beside it takes.
+    fn is_oscillator(&self) -> bool {
+        false
+    }
+
+    /// As it is made when inserted free of anything, where that differs: an oscillator with no
+    /// key tracking, at 2 Hz, running free, ready to modulate, and so for all voices.
+    fn freed(&self) -> Option<std::sync::Arc<dyn ModuleSpec>> {
+        None
     }
 
     /// The wavetables it plays, each with the name of the setting that chooses it, for a saved

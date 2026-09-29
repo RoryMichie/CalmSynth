@@ -111,6 +111,8 @@ pub struct WavetableOscillator {
     pub pitch: f32,
     /// How far the pitch follows the keyboard, from 0 to 1.
     pub tracking: f64,
+    /// Where the frequency rests, in hertz, for a key tracking of 0, when the pitch is not used.
+    pub frequency: f32,
     /// When the wave goes back to its start; free running, it carries on from where it was.
     pub retrigger: Retrigger,
     /// Where the frame rests, from 0 to 1.
@@ -161,6 +163,8 @@ impl WavetableOscillator {
     pub const WARP_PHASE: usize = 7;
     /// How far the spectrum is warped.
     pub const SPECTRAL: usize = 8;
+    /// The frequency, used instead of the pitch with a key tracking of 0.
+    pub const FREQUENCY: usize = 9;
 
     /// How long a wave is played before the next is built, and how long the fade to it takes.
     const REBUILT_EVERY_SECONDS: f64 = 0.007;
@@ -179,8 +183,9 @@ impl WavetableOscillator {
     /// A wavetable at a fixed frequency, which notes do not disturb.
     pub fn hertz(table: Arc<Wavetable>, frequency: f64) -> Self {
         Self {
-            pitch: pitch::semitones_between(440.0, frequency) as f32,
+            pitch: 0.0,
             tracking: 0.0,
+            frequency: frequency as f32,
             retrigger: Retrigger::Never,
             ..Self::alone(table)
         }
@@ -195,6 +200,7 @@ impl WavetableOscillator {
             table_name: "wavetable".into(),
             pitch: 0.0,
             tracking: 0.0,
+            frequency: 440.0,
             retrigger: Retrigger::EveryNote,
             frame: 0.0,
             unison: 1,
@@ -298,6 +304,8 @@ struct Wavetables {
     period: f64,
     every: u32,
     retrigger: Retrigger,
+    /// Which input gives the frequency: the pitch, or the frequency itself.
+    by: usize,
 }
 
 impl ModuleSpec for WavetableOscillator {
@@ -307,6 +315,19 @@ impl ModuleSpec for WavetableOscillator {
 
     fn short_name(&self) -> &'static str {
         "wavetable"
+    }
+
+    fn is_oscillator(&self) -> bool {
+        true
+    }
+
+    fn freed(&self) -> Option<Arc<dyn ModuleSpec>> {
+        Some(Arc::new(Self {
+            tracking: 0.0,
+            frequency: 2.0,
+            retrigger: Retrigger::Never,
+            ..self.clone()
+        }))
     }
 
     fn tables(&self) -> Vec<(&'static str, Arc<Wavetable>)> {
@@ -424,7 +445,7 @@ impl ModuleSpec for WavetableOscillator {
 
     fn inputs(&self) -> Vec<Input> {
         vec![
-            Input::pitch("pitch", self.pitch, self.tracking),
+            Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::parameter("frame", self.frame, Combines::Adds),
             Input::parameter("detune", self.detune, Combines::Adds).unit("semitones"),
@@ -433,6 +454,7 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("warp", self.warp_amount, Combines::Adds),
             Input::parameter("warp phase", 0.0, Combines::Adds),
             Input::parameter("spectral warp", self.spectral_amount, Combines::Adds),
+            Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
         ]
     }
 
@@ -514,6 +536,11 @@ impl ModuleSpec for WavetableOscillator {
             period: 1.0 / config.sample_rate,
             every,
             retrigger: self.retrigger,
+            by: if self.tracking == 0.0 {
+                WavetableOscillator::FREQUENCY
+            } else {
+                WavetableOscillator::PITCH
+            },
         })
     }
 }
@@ -670,7 +697,7 @@ impl Wavetables {
 impl Module for Wavetables {
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
         for &voice in voices.sounding() {
-            let pitch = inputs.stereo(WavetableOscillator::PITCH, voice);
+            let pitch = inputs.stereo(self.by, voice);
             let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
             let frame = inputs.mono(WavetableOscillator::FRAME, voice);
             let detune = inputs.mono(WavetableOscillator::DETUNE, voice);

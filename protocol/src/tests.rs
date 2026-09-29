@@ -41,6 +41,7 @@ fn sample_patch() -> Patch {
         rest: 0.0,
         unit: if audio { "" } else { "semitones" }.into(),
         nudge: if audio { 0.0 } else { 1.0 },
+        used: true,
         usually,
     };
     Patch {

@@ -147,9 +147,9 @@ public sealed class ControllerTests
     private static PatchMessage OnePatch() => new(0, new Patch(null, 16,
         [
             new Module(0, "output", "output", true, false, Voicing.Global, true,
-                [new Input("audio", true, true, 0, "", 0, Combines.Adds)], [], []),
+                [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
             new Module(1, "osc 1", "oscillator", false, false, Voicing.PerVoice, false,
-                [new Input("pitch", true, false, 0, "semitones", 1, Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
+                [new Input("pitch", true, false, 0, "semitones", 1, true, Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
         ],
         [new Connection(0, new End(1, 0), new End(0, 0), false, Combines.Adds)]));
 
@@ -219,9 +219,9 @@ public sealed class PatchTreeTests
         public void Dispose() { }
     }
 
-    private static Input Sound(string name) => new(name, true, true, 0, "", 0, Combines.Adds);
-    private static Input Parameter(string name, float rest, string unit = "", float nudge = 0.1f) =>
-        new(name, false, false, rest, unit, nudge, Combines.Adds);
+    private static Input Sound(string name) => new(name, true, true, 0, "", 0, true, Combines.Adds);
+    private static Input Parameter(string name, float rest, string unit = "", float nudge = 0.1f, bool used = true) =>
+        new(name, false, false, rest, unit, nudge, used, Combines.Adds);
     private static Output Out(string name, bool audio = true) => new(name, true, audio, -1, 1);
 
     private static Module Osc(uint id, string name, float pitch = 0) => new(id, name, "oscillator", false, false, Voicing.PerVoice, false,
@@ -545,6 +545,37 @@ public sealed class PatchTreeTests
         ui.Press("ctrl+b");
         ui.Press("enter");
         Assert.Equal(new Insert(new Before(6, 0), "lfo"), Assert.Single(link.Sent));
+    }
+
+    [Fact]
+    public void WithNoKeyTrackingTheFrequencyIsShownAndThePitchIsNot()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // osc 1 as the plugin has it with no key tracking: its pitch, which lfo 1 still moves,
+        // not used, and its frequency used.
+        var patch = ThePatch();
+        var untracked = Osc(1, "osc 1") with
+        {
+            Inputs = [Parameter("pitch", 0, "semitones", 1, used: false), Parameter("phase", 0, "cycles"),
+                Parameter("frequency", 2, "Hz", 1)],
+        };
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            patch with { Modules = [untracked, .. patch.Modules.Skip(1)] })));
+        ui.Wait(50);
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("phase 0 cycles");
+        ui.Press("down");
+        ui.Expect("frequency 2 Hz");
+        // From lfo 1, the connection into the pitch leads nowhere to be seen, and says so.
+        ui.Press("left");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("right");
+        ui.Expect("osc 1 pitch, adds -1 to 1 semitones, not used");
+        ui.Press("right");
+        ui.Expect("That input is not used as its module is set.");
     }
 
     [Fact]

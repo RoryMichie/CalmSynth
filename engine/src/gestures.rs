@@ -173,6 +173,24 @@ pub fn insert(
         }
         Insert::Free => {}
     }
+    // Free, a module is made ready to modulate; elsewhere a new oscillator plays per voice or
+    // for all voices as the oscillator it goes in beside does (Rory, 29 September 2026).
+    let new = match how {
+        Insert::Free => new.freed().unwrap_or(new),
+        _ => new,
+    };
+    let sister = match how {
+        _ if !new.is_oscillator() => None,
+        Insert::Beside(module) => Some(module),
+        Insert::Between(connection) => document.connection(connection).map(|c| c.from.module),
+        Insert::Before(end) => document
+            .connections()
+            .find(|(_, c)| c.to == end)
+            .map(|(_, c)| c.from.module),
+        Insert::Free => None,
+    }
+    .filter(|&module| spec(document, module).is_ok_and(|s| s.is_oscillator()))
+    .and_then(|module| document.voicing(module));
     let stem = match how {
         Insert::Free => format!("free {}", new.short_name()),
         _ => new.short_name().to_string(),
@@ -180,6 +198,9 @@ pub fn insert(
     let name = document.first_free_name(&stem);
     let outputs = new.outputs().len();
     let added = document.add_named(new, name);
+    if let Some(voicing) = sister {
+        document.set_voicing(added, voicing)?;
+    }
     match how {
         Insert::Between(connection) => {
             let was = document.connection(connection).expect("checked");

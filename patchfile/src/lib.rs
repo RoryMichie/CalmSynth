@@ -317,7 +317,7 @@ pub fn load_with(
             document.set_voicing(id, voicing).map_err(|e| what(&e))?;
         }
         let inputs = document.module(id).expect("added above").inputs();
-        for (name, value) in &module.rests {
+        for (name, value) in &upgraded(module) {
             let port = inputs
                 .iter()
                 .position(|input| input.name == name)
@@ -368,6 +368,21 @@ pub fn load_with(
         document.set_combines(made.id, combines).map_err(|e| what(&e))?;
     }
     Ok(document)
+}
+
+/// A module's rests as they are read now. An oscillator saved on 29 September 2026 before it had
+/// a frequency played its pitch, in semitones from 440 Hz, with no key tracking; it has the
+/// frequency that pitch was, so that it sounds as it did.
+fn upgraded(module: &SavedModule) -> Map<String, Value> {
+    let mut rests = module.rests.clone();
+    let untracked = module.settings.get("key tracking").and_then(Value::as_f64) == Some(0.0);
+    if untracked && !rests.contains_key("frequency") {
+        if let Some(pitch) = rests.get("pitch").and_then(Value::as_f64) {
+            let hertz = 440.0 * 2f64.powf(pitch / 12.0);
+            rests.insert("frequency".into(), Value::from(hertz as f32));
+        }
+    }
+    rests
 }
 
 /// A setting as it is called now, where a patch saved on 29 September 2026 called it otherwise: an

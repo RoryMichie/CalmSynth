@@ -22,7 +22,6 @@ pub fn catalogue() -> Vec<(&'static str, &'static str, fn() -> Arc<dyn ModuleSpe
         ("va", "VA oscillator", || {
             Arc::new(Oscillator::ratio(1.0))
         }),
-        ("lfo", "LFO", || Arc::new(Oscillator::hertz(2.0))),
         ("wavetable", "wavetable oscillator", || {
             Arc::new(WavetableOscillator {
                 table_name: "sine to square".into(),
@@ -151,6 +150,7 @@ impl Editing {
                         audio: input.audio,
                         rest: document.rest(id.port(port)).unwrap_or(input.rest),
                         unit: input.unit.into(),
+                        used: input.used,
                         nudge: input.nudge(),
                         usually: combines(input.usually),
                     })
@@ -435,7 +435,7 @@ mod tests {
             &mut editing,
             protocol::Command::Insert {
                 place: protocol::Place::Free,
-                module_kind: "lfo".into(),
+                module_kind: "va".into(),
             },
         );
         assert_eq!(reply.error, None);
@@ -522,12 +522,12 @@ mod tests {
                     module: output,
                     port: 0,
                 },
-                module_kind: "lfo".into(),
+                module_kind: "va".into(),
             },
         );
         assert_eq!(
             reply.error.as_deref(),
-            Some("The LFO has no sound input; insert it beside or free instead.")
+            Some("The VA oscillator has no sound input; insert it beside or free instead.")
         );
         let gain = ask(
             &mut editing,

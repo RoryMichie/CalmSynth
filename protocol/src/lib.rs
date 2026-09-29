@@ -117,6 +117,10 @@ pub struct Input {
     pub unit: String,
     /// How far one nudge moves the rest, in its units; 0 where it is not nudged.
     pub nudge: f32,
+    /// Whether the module listens to it as it is set now: an oscillator's pitch is not used with
+    /// no key tracking, and its frequency is used only then. One not used keeps its rest and its
+    /// connections, and is not shown.
+    pub used: bool,
     /// What a new connection to it does.
     pub usually: Combines,
 }

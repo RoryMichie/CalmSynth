@@ -26,3 +26,16 @@ fn runs_free_and_begins_again_are_read_as_retrigger() {
     envelope.insert("begins again".into(), chosen);
     assert_eq!(save(&load(&then).unwrap(), None), now);
 }
+
+#[test]
+fn an_oscillator_saved_before_it_had_a_frequency_plays_the_pitch_it_had() {
+    let mut document = Document::new();
+    document.add(Oscillator::hertz(2.0));
+    let mut then = save(&document, None);
+    let rests = &mut then.modules[1].rests;
+    rests.remove("frequency");
+    // Two octaves below 440 Hz: 110 Hz.
+    rests.insert("pitch".into(), Value::from(-24.0));
+    let loaded = save(&load(&then).unwrap(), None);
+    assert_eq!(loaded.modules[1].rests["frequency"], Value::from(110.0f32));
+}

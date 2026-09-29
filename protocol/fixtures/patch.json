@@ -21,6 +21,7 @@
             "rest": 0.0,
             "unit": "",
             "nudge": 0.0,
+            "used": true,
             "usually": "adds"
           }
         ],
@@ -43,6 +44,7 @@
             "rest": 0.0,
             "unit": "semitones",
             "nudge": 1.0,
+            "used": true,
             "usually": "adds"
           },
           {
@@ -52,6 +54,7 @@
             "rest": 0.0,
             "unit": "semitones",
             "nudge": 1.0,
+            "used": true,
             "usually": "adds"
           }
         ],

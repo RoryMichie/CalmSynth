@@ -21,8 +21,11 @@ pub struct Oscillator {
     /// Where the pitch rests, in semitones: from the note played with a key tracking of 1, and
     /// from 440 Hz with one of 0.
     pub pitch: f32,
-    /// How far the pitch follows the keyboard, from 0 to 1.
+    /// How far the pitch follows the keyboard, from 0 to 1. At 0 the pitch is not used, and the
+    /// frequency is.
     pub tracking: f64,
+    /// Where the frequency rests, in hertz, for a key tracking of 0.
+    pub frequency: f32,
     /// When the wave goes back to its start; free running, it carries on from where it was.
     pub retrigger: Retrigger,
 }
@@ -40,13 +43,16 @@ impl Oscillator {
     pub const PITCH: usize = 0;
     /// The phase.
     pub const PHASE: usize = 1;
+    /// The frequency, used instead of the pitch with a key tracking of 0.
+    pub const FREQUENCY: usize = 2;
 
     /// A sine at a fixed frequency, which notes do not disturb: a modulator.
     pub fn hertz(frequency: f64) -> Self {
         Self {
             shape: Shape::Sine,
-            pitch: pitch::semitones_between(440.0, frequency) as f32,
+            pitch: 0.0,
             tracking: 0.0,
+            frequency: frequency as f32,
             retrigger: Retrigger::Never,
         }
     }
@@ -57,6 +63,7 @@ impl Oscillator {
             shape: Shape::Sine,
             pitch: pitch::semitones_between(1.0, ratio) as f32,
             tracking: 1.0,
+            frequency: 440.0,
             retrigger: Retrigger::EveryNote,
         }
     }
@@ -73,6 +80,8 @@ struct OscillatorVoice {
     /// One over the sample rate.
     period: f64,
     retrigger: Retrigger,
+    /// Which input gives the frequency: the pitch, or the frequency itself.
+    by: usize,
 }
 
 impl ModuleSpec for Oscillator {
@@ -82,6 +91,19 @@ impl ModuleSpec for Oscillator {
 
     fn short_name(&self) -> &'static str {
         "VA"
+    }
+
+    fn is_oscillator(&self) -> bool {
+        true
+    }
+
+    fn freed(&self) -> Option<Arc<dyn ModuleSpec>> {
+        Some(Arc::new(Self {
+            tracking: 0.0,
+            frequency: 2.0,
+            retrigger: Retrigger::Never,
+            ..*self
+        }))
     }
 
     fn settings(&self) -> Vec<Setting> {
@@ -133,8 +155,9 @@ impl ModuleSpec for Oscillator {
 
     fn inputs(&self) -> Vec<Input> {
         vec![
-            Input::pitch("pitch", self.pitch, self.tracking),
+            Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
+            Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
         ]
     }
 
@@ -164,13 +187,18 @@ impl ModuleSpec for Oscillator {
             shape: self.shape,
             period: 1.0 / config.sample_rate,
             retrigger: self.retrigger,
+            by: if self.tracking == 0.0 {
+                Oscillator::FREQUENCY
+            } else {
+                Oscillator::PITCH
+            },
         })
     }
 }
 
 impl Voice for OscillatorVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let pitch = inputs.stereo(Oscillator::PITCH);
+        let pitch = inputs.stereo(self.by);
         let phase = inputs.stereo(Oscillator::PHASE);
         let [left, right] = outputs.stereo(0);
         // Where the two sides are alike in every bit, the right is the left, and is copied.

@@ -183,7 +183,13 @@ internal sealed class PatchView(
             {
                 text += ", multiplies";
             }
-            return link.Delayed ? text + ", delayed" : text;
+            if (link.Delayed)
+                text += ", delayed";
+            // Into an input its module is not listening to, as it is set.
+            if (modules.TryGetValue(link.To.Module, out var into) && link.To.Port < into.Inputs.Count
+                && !into.Inputs[(int)link.To.Port].Used)
+                text += ", not used";
+            return text;
         }
 
         var kept = new Dictionary<string, PatchNode>();
@@ -238,6 +244,9 @@ internal sealed class PatchView(
             for (var i = 0; i < module.Inputs.Count; i++)
             {
                 var input = module.Inputs[i];
+                // Not listened to as the module is set: kept, and not shown.
+                if (!input.Used)
+                    continue;
                 var key = $"m{module.Id}i{i}";
                 var text = input.Audio ? $"{input.Name} in" : $"{input.Name} {WithUnit(input.Rest, input.Unit)}";
                 var node = Node(key, Part.Input, module.Id, text);
@@ -308,8 +317,13 @@ internal sealed class PatchView(
     /// one's.</summary>
     public void Follow(PatchNode connection)
     {
-        if (connection.Far is not { } far || !_nodes.TryGetValue(far, out var port) || connection.Link is not { } link)
+        if (connection.Far is not { } far || connection.Link is not { } link)
             return;
+        if (!_nodes.TryGetValue(far, out var port))
+        {
+            app.Announce("That input is not used as its module is set.");
+            return;
+        }
         _followed[link.Connection] = ++_follows;
         Build();
         _tree?.SelectNode(port);
