@@ -9,8 +9,8 @@
 //! options can grow without a saved patch changing its meaning.
 //!
 //! A wavetable is saved once however many modules play it, exactly as it is kept: the spectrum of
-//! each frame, as [`Wavetable::to_saved`] writes it, in base64. A patch saved and loaded again
-//! sounds the same to the bit.
+//! each frame, as [`Wavetable::to_saved`] writes it, compressed with zlib, in base64. A patch saved
+//! and loaded again sounds the same to the bit.
 
 #![forbid(unsafe_code)]
 
@@ -89,8 +89,26 @@ pub enum SavedCombines {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedTable {
-    /// [`Wavetable::to_saved`], in base64.
+    /// [`Wavetable::to_saved`], compressed with zlib, in base64. One saved before compression,
+    /// which begins "cswt" where zlib never begins so, is read as it is.
     pub data: String,
+}
+
+fn compress(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    encoder.write_all(bytes).expect("writing to memory");
+    encoder.finish().expect("writing to memory")
+}
+
+fn decompress(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
+    if bytes.starts_with(b"cswt") {
+        return Ok(bytes.to_vec());
+    }
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(bytes).read_to_end(&mut out)?;
+    Ok(out)
 }
 
 /// A module of the kind the engine names, as it is first made, for a loaded patch to put its
@@ -213,7 +231,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         tables: tables
             .iter()
             .map(|table| SavedTable {
-                data: BASE64.encode(table.to_saved()),
+                data: BASE64.encode(compress(&table.to_saved())),
             })
             .collect(),
     }
@@ -244,6 +262,7 @@ pub fn load_with(
             let bytes = BASE64
                 .decode(&table.data)
                 .map_err(|_| format!("wavetable {n} is not base64"))?;
+            let bytes = decompress(&bytes).map_err(|_| format!("wavetable {n} is damaged"))?;
             Wavetable::from_saved(&bytes)
                 .map(Arc::new)
                 .map_err(|error| format!("wavetable {n}: {error}"))
