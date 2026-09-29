@@ -185,6 +185,10 @@ impl ModuleSpec for Modulation {
         "mod"
     }
 
+    fn is_modulation(&self) -> bool {
+        true
+    }
+
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("signal"),
@@ -341,6 +345,10 @@ impl ModuleSpec for SummedVoices {
 
     fn short_name(&self) -> &'static str {
         "voice sum"
+    }
+
+    fn is_core(&self) -> bool {
+        true
     }
 
     fn inputs(&self) -> Vec<Input> {
@@ -578,6 +586,10 @@ impl ModuleSpec for NoteSignals {
         "note"
     }
 
+    fn is_core(&self) -> bool {
+        true
+    }
+
     fn inputs(&self) -> Vec<Input> {
         Vec::new()
     }
@@ -717,6 +729,10 @@ impl ModuleSpec for Output {
 
     fn short_name(&self) -> &'static str {
         "output"
+    }
+
+    fn is_core(&self) -> bool {
+        true
     }
 
     fn inputs(&self) -> Vec<Input> {

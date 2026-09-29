@@ -100,6 +100,8 @@ pub enum EditError {
     NoName,
     /// A module can be replaced only by one with as many inputs and outputs.
     DifferentPorts,
+    /// The output, the voice sum, and the note are part of every patch.
+    Core,
 }
 
 impl fmt::Display for EditError {
@@ -116,6 +118,7 @@ impl fmt::Display for EditError {
             Self::NameTaken => "another module has that name",
             Self::NoName => "a name cannot be empty",
             Self::DifferentPorts => "the module would have different ports",
+            Self::Core => "every patch has that module, and only one",
         })
     }
 }
@@ -270,9 +273,13 @@ impl Document {
     }
 
     /// Adds a module, named by its kind and the first number no module of that name has: "osc
-    /// 1", "osc 2".
+    /// 1", "osc 2"; or, for one of the kinds every patch has one of, by its kind alone.
     pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {
-        let name = self.first_free_name(spec.short_name());
+        let name = if spec.is_core() {
+            spec.short_name().to_string()
+        } else {
+            self.first_free_name(spec.short_name())
+        };
         self.add_named(Arc::new(spec), name)
     }
 

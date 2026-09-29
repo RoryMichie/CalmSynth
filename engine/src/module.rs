@@ -569,6 +569,19 @@ impl<V: Voice> Module for Each<V> {
 pub trait ModuleSpec: Debug + Send + Sync {
     fn name(&self) -> &'static str;
 
+    /// Whether every patch has one of this kind and only one: the output, the voice sum, and
+    /// the note. The controller's gestures neither remove nor add one, and it is named without a
+    /// number.
+    fn is_core(&self) -> bool {
+        false
+    }
+
+    /// Whether this is a modulation, which the controller's gestures make and remove along
+    /// with the connections through it.
+    fn is_modulation(&self) -> bool {
+        false
+    }
+
     /// What a module of this kind is called when it is added, before its number: "osc".
     fn short_name(&self) -> &'static str {
         self.name()

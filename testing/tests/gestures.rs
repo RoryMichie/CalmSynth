@@ -1,0 +1,222 @@
+//! The controller's gestures, each as Rory's design in CLAUDE.md section 1 has it.
+
+use std::sync::Arc;
+
+use calmsynth_engine::gestures::{self, Insert};
+use calmsynth_engine::modules::{Envelope, Gain, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::{Combines, Document, EditError, End, ModuleId};
+
+fn envelope() -> Envelope {
+    Envelope {
+        attack: 0.01,
+        decay: 0.1,
+        sustain: 0.5,
+        release: 0.1,
+        retrigger: Retrigger::EveryNote,
+    }
+}
+
+/// The ends of every connection, as (from module, from port, to module, to port), in order.
+fn wiring(patch: &Document) -> Vec<(ModuleId, usize, ModuleId, usize)> {
+    patch
+        .connections()
+        .map(|(_, c)| (c.from.module, c.from.port, c.to.module, c.to.port))
+        .collect()
+}
+
+/// osc 1 into gain 1 into the output.
+fn chain() -> (Document, ModuleId, ModuleId) {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    let gain = patch.add(Gain { gain: 0.5 });
+    let output = patch.output();
+    patch.connect(osc.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), output.port(0)).unwrap();
+    (patch, osc, gain)
+}
+
+#[test]
+fn sound_to_sound_is_a_plain_connection() {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    let output = patch.output();
+    gestures::connect(&mut patch, osc.port(0), output.port(0)).unwrap();
+    assert_eq!(wiring(&patch), [(osc, 0, output, 0)]);
+}
+
+#[test]
+fn anything_else_makes_a_modulation_at_the_input_s_depth() {
+    let mut patch = Document::new();
+    let lfo = patch.add(Oscillator::hertz(2.0));
+    let osc = patch.add(Oscillator::hertz(220.0));
+    gestures::connect(&mut patch, lfo.port(0), osc.port(Oscillator::PITCH)).unwrap();
+    let modulation = patch
+        .modules()
+        .find(|(_, spec)| spec.is_modulation())
+        .map(|(id, _)| id)
+        .expect("a modulation was made");
+    assert_eq!(
+        wiring(&patch),
+        [
+            (lfo, 0, modulation, 0),
+            (modulation, 0, osc, Oscillator::PITCH)
+        ]
+    );
+    // Pitch starts a semitone either way, and adds.
+    let debug = format!("{:?}", patch.module(modulation).unwrap());
+    assert!(
+        debug.contains("minimum: -1.0") && debug.contains("maximum: 1.0"),
+        "{debug}"
+    );
+    let (_, into) = patch.connections().nth(1).unwrap();
+    assert_eq!(into.combines, Combines::Adds);
+    // An envelope into a gain multiplies, from 1 to 2.
+    let env = patch.add(envelope());
+    let gain = patch.add(Gain { gain: 0.5 });
+    gestures::connect(&mut patch, env.port(0), gain.port(Gain::GAIN)).unwrap();
+    let (_, into) = patch.connections().last().unwrap();
+    assert_eq!(into.combines, Combines::Multiplies);
+}
+
+#[test]
+fn deleting_a_module_joins_what_fed_it_to_where_it_went() {
+    let (mut patch, osc, gain) = chain();
+    gestures::remove_module(&mut patch, gain).unwrap();
+    assert_eq!(wiring(&patch), [(osc, 0, patch.output(), 0)]);
+}
+
+#[test]
+fn the_core_modules_are_neither_deleted_nor_added() {
+    let mut patch = Document::new();
+    let sum = patch.add(SummedVoices { gain: 1.0 });
+    assert_eq!(patch.name(sum), Some("voice sum"));
+    assert_eq!(
+        gestures::remove_module(&mut patch, sum),
+        Err(EditError::Core)
+    );
+    let output = patch.output();
+    assert_eq!(
+        gestures::remove_module(&mut patch, output),
+        Err(EditError::Core)
+    );
+    let refused = gestures::insert(
+        &mut patch,
+        Insert::Free,
+        Arc::new(SummedVoices { gain: 1.0 }),
+    );
+    assert_eq!(refused, Err(EditError::Core));
+}
+
+#[test]
+fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
+    // osc 1 into gain 1 into the output: cutting osc 1 from gain 1 leaves osc 1 feeding
+    // nothing, so it goes where gain 1 went.
+    let (mut patch, osc, gain) = chain();
+    let cut = patch.connections().next().unwrap().0;
+    gestures::remove_connection(&mut patch, cut).unwrap();
+    let output = patch.output();
+    assert_eq!(wiring(&patch), [(gain, 0, output, 0), (osc, 0, output, 0)]);
+
+    // With osc 1 also feeding the output straight, cutting it from gain 1 adds nothing.
+    let (mut patch, osc, gain) = chain();
+    let output = patch.output();
+    patch.connect(osc.port(0), output.port(0)).unwrap();
+    let cut = patch.connections().next().unwrap().0;
+    gestures::remove_connection(&mut patch, cut).unwrap();
+    assert_eq!(wiring(&patch), [(gain, 0, output, 0), (osc, 0, output, 0)]);
+}
+
+#[test]
+fn deleting_a_connection_through_a_modulation_deletes_the_modulation() {
+    let mut patch = Document::new();
+    let lfo = patch.add(Oscillator::hertz(2.0));
+    let osc = patch.add(Oscillator::hertz(220.0));
+    gestures::connect(&mut patch, lfo.port(0), osc.port(Oscillator::PITCH)).unwrap();
+    let into_pitch = patch.connections().nth(1).unwrap().0;
+    gestures::remove_connection(&mut patch, into_pitch).unwrap();
+    assert!(patch.connections().next().is_none());
+    assert!(!patch.modules().any(|(_, spec)| spec.is_modulation()));
+}
+
+#[test]
+fn insert_between_threads_the_new_module_into_the_connection() {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    let output = patch.output();
+    patch.connect(osc.port(0), output.port(0)).unwrap();
+    let connection = patch.connections().next().unwrap().0;
+    let gain = gestures::insert(
+        &mut patch,
+        Insert::Between(connection),
+        Arc::new(Gain { gain: 0.5 }),
+    )
+    .unwrap();
+    assert_eq!(patch.name(gain), Some("gain 1"));
+    assert_eq!(
+        wiring(&patch),
+        [(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]
+    );
+}
+
+#[test]
+fn insert_before_takes_every_connection_into_the_input() {
+    let mut patch = Document::new();
+    let a = patch.add(Oscillator::hertz(220.0));
+    let b = patch.add(Oscillator::hertz(330.0));
+    let output = patch.output();
+    patch.connect(a.port(0), output.port(0)).unwrap();
+    patch.connect(b.port(0), output.port(0)).unwrap();
+    let gain = gestures::insert(
+        &mut patch,
+        Insert::Before(output.port(0)),
+        Arc::new(Gain { gain: 0.5 }),
+    )
+    .unwrap();
+    assert_eq!(
+        wiring(&patch),
+        [
+            (a, 0, gain, Gain::AUDIO),
+            (b, 0, gain, Gain::AUDIO),
+            (gain, 0, output, 0)
+        ]
+    );
+}
+
+#[test]
+fn insert_beside_goes_where_the_module_goes() {
+    let (mut patch, osc, gain) = chain();
+    let second = gestures::insert(
+        &mut patch,
+        Insert::Beside(osc),
+        Arc::new(Oscillator::hertz(330.0)),
+    )
+    .unwrap();
+    assert_eq!(patch.name(second), Some("osc 2"));
+    assert!(wiring(&patch).contains(&(second, 0, gain, Gain::AUDIO)));
+}
+
+#[test]
+fn insert_free_connects_nothing_and_says_so_in_the_name() {
+    let (mut patch, ..) = chain();
+    let before = patch.connections().count();
+    let lfo = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
+    assert_eq!(patch.name(lfo), Some("free osc 1"));
+    assert_eq!(patch.connections().count(), before);
+}
+
+#[test]
+fn a_refused_insert_leaves_the_patch_as_it_was() {
+    let (mut patch, ..) = chain();
+    let modules = patch.modules().count();
+    let output = patch.output();
+    let refused = gestures::insert(
+        &mut patch,
+        Insert::Before(End {
+            module: output,
+            port: 9,
+        }),
+        Arc::new(Gain { gain: 0.5 }),
+    );
+    assert_eq!(refused, Err(EditError::NoSuchPort));
+    assert_eq!(patch.modules().count(), modules);
+}

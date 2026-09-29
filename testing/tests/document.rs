@@ -369,7 +369,7 @@ fn a_new_module_is_named_by_its_kind_and_the_first_free_number() {
     patch.remove(first).unwrap();
     let third = patch.add(Oscillator::hertz(3.0));
     assert_eq!(patch.name(third), Some("osc 1"));
-    assert_eq!(patch.name(patch.output()), Some("output 1"));
+    assert_eq!(patch.name(patch.output()), Some("output"));
 }
 
 #[test]
