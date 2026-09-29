@@ -30,10 +30,16 @@ internal sealed class PatchView(
 
     public IReadOnlyList<PatchNode> Roots => _roots;
 
-    /// <summary>The tree over this patch, named for its instance.</summary>
+    /// <summary>What the instance is called until the patch names it.</summary>
+    private string _unnamed = "";
+
+    /// <summary>The tree over this patch, named for its instance: by the
+    /// patch where the player has named it, and <paramref name="name"/>
+    /// until then.</summary>
     public PatchTree MakeTree(IWidgetContainer parent, string name)
     {
-        _tree = new PatchTree(parent, name, this, bindings);
+        _unnamed = name;
+        _tree = new PatchTree(parent, _patch?.Name ?? name, this, bindings);
         AddCommands(_tree.Commands);
         return _tree;
     }
@@ -49,6 +55,8 @@ internal sealed class PatchView(
     public void Apply(Patch patch)
     {
         _patch = patch;
+        if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
+            tree.Name = name;
         Build();
         if (_landing is { } key && _nodes.TryGetValue(key, out var node))
             _tree?.SelectNode(node);
@@ -500,6 +508,13 @@ internal sealed class PatchView(
             });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Rename instance",
+            Category = "Patch",
+            Binding = KeyCombo.Plain(Key.F(3)),
+            Execute = () => AskText("Instance name", _tree?.Name ?? "", name => Send(new RenameInstance(name))),
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Rename",
             Category = "Patch",
             Binding = KeyCombo.Plain(Key.F(2)),
@@ -512,17 +527,22 @@ internal sealed class PatchView(
         });
     }
 
-    private void AskName(Module module)
+    private void AskName(Module module) =>
+        AskText("Name", module.Name, name => Send(new Rename(module.Id, name)));
+
+    /// <summary>Words, in a box holding the ones they replace; nothing is
+    /// sent where they are unchanged.</summary>
+    private void AskText(string name, string current, Action<string> done)
     {
         var dialog = app.OpenDialog();
-        var box = new EditBox(dialog, "Name", module.Name);
+        var box = new EditBox(dialog, name, current);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
             dialog.Close();
-            var name = box.Text.Trim();
-            if (name != module.Name)
-                Send(new Rename(module.Id, name));
+            var text = box.Text.Trim();
+            if (text != current)
+                done(text);
         };
         app.SetPrimary(ok);
         box.Focus();

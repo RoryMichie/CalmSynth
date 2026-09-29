@@ -69,6 +69,8 @@ pub struct PatchMessage {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Patch {
+    /// What the player called the instance, which is saved with its patch; null until they do.
+    pub name: Option<String>,
     pub voices: u32,
     pub modules: Vec<Module>,
     pub connections: Vec<Connection>,
@@ -266,6 +268,10 @@ pub enum Command {
     },
     Rename {
         module: u32,
+        name: String,
+    },
+    /// Names the instance; the name is saved with its patch.
+    RenameInstance {
         name: String,
     },
     SetRest {

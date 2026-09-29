@@ -22,7 +22,7 @@ Each is an object whose `type` says which.
 * **`patch`**, after the hello and after every change to the patch, whoever made it: `revision`, a count of changes from 0, and `patch`, the whole of it, as below. Patches are a few kilobytes, so the whole is sent rather than what changed.
 * **`reply`**, one to every request: `id`, the request's; `revision`, the patch's after it, the same as before where nothing changed; `error`, null where the request was done, or why it was refused, in words to be spoken; and `made`, the module an insert made, or null.
 
-A patch is `voices`, how many notes it can sound at once; `modules`; and `connections`.
+A patch is `name`, what the player called the instance, which is saved with the patch, or null until they have; `voices`, how many notes it can sound at once; `modules`; and `connections`.
 
 * A module is `id`, a number that names it for the life of the patch and is never reused; `name`, what the player calls it, such as "osc 1"; `kind`, such as "wavetable oscillator"; `core`, whether it is one of the modules every patch has exactly one of, the output, the voice sum, and the note, which are never deleted or inserted; `modulation`, whether it is a modulation, made and deleted with the connections through it; `voicing`, "per_voice", "global", or "follow", and `voicing_fixed`, whether that is its nature; `inputs`; `outputs`; and `settings`.
 * An input is `name`; `stereo`, whether it has two channels; `audio`, whether it is for sound, or a parameter; `rest`, what it hears with nothing connected, in its own units; `unit`, those units as spoken after a number, such as "semitones", or empty where it is a plain number; `nudge`, how far the controller moves the rest in one small step, or 0 where it does not; and `usually`, "adds" or "multiplies", what a new connection to it does.
@@ -39,6 +39,7 @@ A patch is `voices`, how many notes it can sound at once; `modules`; and `connec
   * `remove_module`: `module`. Whatever fed its sound is joined to wherever its sound went. A core module is refused.
   * `insert`: `place` and `module_kind`, a key from the catalogue. `place` is an object whose `kind` says where: `between`, a `connection`, which the new module is threaded into; `before`, a `module` and `port`, an input, whose every connection goes to the new module instead, and the new module to it; `beside`, a `module`, whose every connection out the new module gets too; or `free`, connected to nothing and named with "free" before its kind. The reply's `made` is the new module.
   * `rename`: `module` and `name`, which must have something in it and be no other module's.
+  * `rename_instance`: `name`, which must have something in it: what the instance is called, saved with its patch.
   * `set_rest`: `module`, `port`, an input, and `value`, in the input's units. Nothing is built anew; a note sounding goes on sounding.
   * `set_setting`: `module`, `setting`, its name, and `value`, an object whose `kind` says which: `number` with `value`, `whole` with `value`, `choice` with `chosen`, or `switch` with `on`. The module is built anew.
   * `load_wavetable`: `module` and `path`, a WAV or .wt file as Serum or Surge writes it, read into the module's table, which is named after the file.

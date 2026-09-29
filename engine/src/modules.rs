@@ -237,6 +237,42 @@ impl ModuleSpec for Modulation {
         true
     }
 
+    /// Where the modulator usually lies: what it was made with, and what a saved patch keeps.
+    fn settings(&self) -> Vec<Setting> {
+        let number = |value| SettingValue::Number {
+            value: f64::from(value),
+            unit: "",
+        };
+        vec![
+            Setting {
+                name: "lowest",
+                value: number(self.lowest),
+            },
+            Setting {
+                name: "highest",
+                value: number(self.highest),
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        let value = change.number()? as f32;
+        if !value.is_finite() {
+            return Err(EditError::OutOfRange);
+        }
+        match name {
+            "lowest" => changed.lowest = value,
+            "highest" => changed.highest = value,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("signal"),

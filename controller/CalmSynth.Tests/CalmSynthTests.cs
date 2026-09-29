@@ -144,7 +144,7 @@ public sealed class ControllerTests
     private static Hello Hello(string instance, string name) =>
         new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO")]);
 
-    private static PatchMessage OnePatch() => new(0, new Patch(16,
+    private static PatchMessage OnePatch() => new(0, new Patch(null, 16,
         [
             new Module(0, "output", "output", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, Combines.Adds)], [], []),
@@ -230,7 +230,9 @@ public sealed class PatchTreeTests
 
     /// <summary>osc 1 into gain 1 into the voice sum into the output, and
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
-    private static Patch ThePatch(params Module[] more) => new(16,
+    private static Patch ThePatch(params Module[] more) => ThePatch(null, more);
+
+    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16,
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
@@ -427,6 +429,26 @@ public sealed class PatchTreeTests
         ui.Press("end");
         ui.Press("ctrl+up");
         Assert.Equal(5, link.Sent.Count);
+    }
+
+    [Fact]
+    public void F3NamesTheInstanceAndTheTreeTakesTheName()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("f3");
+        ui.Press("ctrl+a");
+        ui.Type("Wobble");
+        ui.Press("enter");
+        Assert.Equal(new RenameInstance("Wobble"), link.Sent[^1]);
+        // Back on the tree, which the plugin has not yet renamed.
+        ui.Expect("Bass tree view osc 1 collapsed 4 items");
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch("Wobble"))));
+        ui.Wait(50);
+        // The new name speaks itself as it arrives.
+        ui.Expect("Wobble");
+        ui.Input(Srui.InputKind.SpeakFocus);
+        ui.Expect("Wobble tree view osc 1 collapsed 4 items");
     }
 
     [Fact]

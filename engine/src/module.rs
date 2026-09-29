@@ -614,6 +614,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Vec::new()
     }
 
+    /// The wavetables it plays, each with the name of the setting that chooses it, for a saved
+    /// patch to carry.
+    fn tables(&self) -> Vec<(&'static str, std::sync::Arc<calmsynth_dsp::wavetable::Wavetable>)> {
+        Vec::new()
+    }
+
     /// The same module with one setting changed.
     fn with_setting(
         &self,

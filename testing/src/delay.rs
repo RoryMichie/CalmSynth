@@ -1,8 +1,11 @@
 //! FOR TESTS ONLY. A module that is late and says so.
 
 use calmsynth_dsp::delay::DelayRing;
+use std::sync::Arc;
+
+use calmsynth_engine::settings::{Setting, SettingChange, SettingValue};
 use calmsynth_engine::{
-    CHUNK, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output, Voice, VoiceInputs,
+    CHUNK, EditError, Each, EngineConfig, Input, Module, ModuleSpec, Note, Output, Voice, VoiceInputs,
     VoiceOutputs, Voicing,
 };
 
@@ -30,6 +33,31 @@ impl ModuleSpec for TestOnlyDelay {
 
     fn inputs(&self) -> Vec<Input> {
         vec![Input::audio("audio")]
+    }
+
+    /// How late, so that a saved patch keeps it.
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting {
+            name: "samples",
+            value: SettingValue::Whole {
+                value: self.samples as i64,
+                least: 0,
+                most: 1 << 20,
+            },
+        }]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match (name, change) {
+            ("samples", SettingChange::Whole(samples)) => Ok(Arc::new(Self {
+                samples: *samples as usize,
+            })),
+            _ => Err(EditError::NoSuchSetting),
+        }
     }
 
     fn outputs(&self) -> Vec<Output> {

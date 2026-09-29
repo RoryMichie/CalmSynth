@@ -10,7 +10,11 @@ crate-type = ["cdylib"]
 [dependencies]
 calmsynth-dsp.workspace = true
 calmsynth-engine.workspace = true
+calmsynth-patchfile.workspace = true
 calmsynth-protocol.workspace = true
 rtrb = "0.4"
 uds_windows = "1.2"
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false }
+
+[dev-dependencies]
+calmsynth-render.workspace = true

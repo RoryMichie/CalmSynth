@@ -1,7 +1,8 @@
 //! The plugin: the engine, as a CLAP instrument a host loads.
 //!
 //! It starts from one patch, made here, with four of its macros shown to the host as parameters,
-//! and a controller connected over its socket may change it; nothing is saved yet.
+//! and a controller connected over its socket may change it. The host saves the patch with its
+//! project, as a persisted field of the parameters, in the format of calmsynth-patchfile.
 //!
 //! Three threads touch it. The host's main thread initializes it; the audio thread processes; and
 //! the link, a thread of the plugin's own, talks to the controller. The patch and its planner,
@@ -14,6 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::{Engine, EngineConfig, Event, Handover, MACROS, Planner, Played};
+use calmsynth_patchfile::SavedPatch;
+use nih_plug::params::persist::PersistentField;
 use nih_plug::prelude::*;
 
 mod editing;
@@ -26,9 +29,11 @@ use link::Shared;
 /// How many plans may wait to reach the audio thread, and to come back from it.
 const PLANS_IN_FLIGHT: usize = 64;
 
-/// The macros the host sees, each from 0 to 1.
+/// The macros the host sees, each from 0 to 1, and the patch, which the host saves.
 #[derive(Params)]
 struct Macros {
+    #[persist = "patch"]
+    patch: Stored,
     #[id = "macro1"]
     frame: FloatParam,
     #[id = "macro2"]
@@ -39,13 +44,32 @@ struct Macros {
     spectral: FloatParam,
 }
 
+/// The patch, as the host saves and loads it. It is written when the host asks for it, from the
+/// patch as it is then, and a loaded one waits in [`Shared`] for `initialize`, which NIH-plug
+/// calls again after loading.
+struct Stored(Arc<Shared>);
+
+impl<'a> PersistentField<'a, SavedPatch> for Stored {
+    fn set(&self, new_value: SavedPatch) {
+        *self.0.loaded.lock().expect("never poisoned") = Some(new_value);
+    }
+
+    fn map<F, R>(&self, f: F) -> R
+    where
+        F: Fn(&SavedPatch) -> R,
+    {
+        f(&self.0.saved())
+    }
+}
+
 impl Macros {
-    fn new() -> Self {
+    fn new(shared: Arc<Shared>) -> Self {
         let knob = |name: &str, default: f32| {
             FloatParam::new(name, default, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_step_size(0.001)
         };
         Self {
+            patch: Stored(shared),
             frame: knob("Frame", 0.5),
             detune: knob("Detune", 0.3),
             warp: knob("Warp", 0.5),
@@ -84,18 +108,20 @@ const MOST_EVENTS: usize = 1024;
 
 impl Default for CalmSynth {
     fn default() -> Self {
+        let shared = Arc::new(Shared {
+            editing: Mutex::new(None),
+            stopping: AtomicBool::new(false),
+            instance: instance_name(),
+            loaded: Mutex::new(None),
+        });
         Self {
-            macros: Arc::new(Macros::new()),
+            macros: Arc::new(Macros::new(Arc::clone(&shared))),
             engine: Engine::new(),
             played: Vec::with_capacity(MOST_EVENTS),
             sent: [f32::NAN; MACROS],
             plans: None,
             finished: None,
-            shared: Arc::new(Shared {
-                editing: Mutex::new(None),
-                stopping: AtomicBool::new(false),
-                instance: instance_name(),
-            }),
+            shared,
             link: None,
         }
     }
@@ -156,11 +182,23 @@ impl Plugin for CalmSynth {
             "initialized at {} Hz, blocks of up to {} samples",
             buffer.sample_rate, buffer.max_buffer_size
         ));
+        let loaded = self.shared.loaded.lock().expect("never poisoned").take();
         let mut editing = self.shared.editing.lock().expect("never poisoned");
-        // The patch outlives a change of rate; the planner and the plans in flight do not.
-        let (document, revision) = match editing.take() {
-            Some(before) => (before.document, before.revision + 1),
-            None => (patch::patch(), 0),
+        // The patch outlives a change of rate; the planner and the plans in flight do not. A
+        // patch the host has just loaded replaces it.
+        let before = editing.take();
+        let revision = before.as_ref().map_or(0, |before| before.revision + 1);
+        let from_host = loaded.and_then(|saved| match calmsynth_patchfile::load(&saved) {
+            Ok(document) => Some((document, saved.name)),
+            Err(error) => {
+                log(&format!("the saved patch could not be loaded: {error}"));
+                None
+            }
+        });
+        let (document, name) = match (from_host, before) {
+            (Some(loaded), _) => loaded,
+            (None, Some(before)) => (before.document, before.name),
+            (None, None) => (patch::patch(), None),
         };
         let mut planner = Planner::new(config);
         let mut engine = Engine::new();
@@ -172,6 +210,7 @@ impl Plugin for CalmSynth {
             document,
             planner,
             revision,
+            name,
             to_audio,
             returned,
         });
@@ -326,3 +365,65 @@ impl Drop for FlushDenormals {
         };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use calmsynth_engine::{Event, Played};
+
+    use super::*;
+
+    fn shared() -> Arc<Shared> {
+        Arc::new(Shared {
+            editing: Mutex::new(None),
+            stopping: AtomicBool::new(false),
+            instance: "test".into(),
+            loaded: Mutex::new(None),
+        })
+    }
+
+    #[test]
+    fn the_patch_the_plugin_starts_with_is_saved_and_loaded_to_the_bit() {
+        let patch = patch::patch();
+        let saved = calmsynth_patchfile::save(&patch, Some("Bass"));
+        let text = calmsynth_patchfile::to_text(&saved);
+        let read = calmsynth_patchfile::from_text(&text).unwrap();
+        let loaded = calmsynth_patchfile::load(&read).unwrap();
+        assert_eq!(calmsynth_patchfile::save(&loaded, Some("Bass")), saved);
+        let config = EngineConfig {
+            sample_rate: 48_000.0,
+        };
+        let played = [
+            Event {
+                at: 0,
+                played: Played::Pressed {
+                    key: 45,
+                    velocity: 0.8,
+                },
+            },
+            Event {
+                at: 3000,
+                played: Played::Released { key: 45 },
+            },
+        ];
+        let first = calmsynth_render::render(&patch, config, &[4800], &played).both();
+        let again = calmsynth_render::render(&loaded, config, &[4800], &played).both();
+        assert!(first.iter().any(|&s| s != 0.0), "it sounds");
+        assert!(first.iter().zip(&again).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+
+    #[test]
+    fn the_host_saves_the_patch_and_loads_it_into_another_instance() {
+        let saving = Macros::new(shared());
+        let fields = saving.serialize_fields();
+        assert!(fields.contains_key("patch"));
+
+        let into = shared();
+        let loading = Macros::new(Arc::clone(&into));
+        loading.deserialize_fields(&fields);
+        let loaded = into.loaded.lock().unwrap().clone().expect("the patch arrived");
+        assert_eq!(loaded, calmsynth_patchfile::save(&patch::patch(), None));
+        // Saved again before it is taken up, it is the same patch.
+        assert_eq!(into.saved(), loaded);
+    }
+}
+

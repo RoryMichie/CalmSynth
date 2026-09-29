@@ -1,0 +1,392 @@
+//! A patch as a file: JSON, in the words the controller speaks, with its wavetables inside it so
+//! that a patch can be passed on whole.
+//!
+//! A module is saved as its kind, its name, its voicing, its settings by name, and the rests of
+//! its parameters by name; it is loaded as a module of that kind as it is first made, with those
+//! settings and rests put on it. Every module is what its settings and rests say, and nothing
+//! more, so this is all a patch needs; a connection is saved by the names of the modules and ports
+//! at its ends. A setting that is a choice is saved as the option's words, so that a list of
+//! options can grow without a saved patch changing its meaning.
+//!
+//! A wavetable is saved once however many modules play it, exactly as it is kept: the spectrum of
+//! each frame, as [`Wavetable::to_saved`] writes it, in base64. A patch saved and loaded again
+//! sounds the same to the bit.
+
+#![forbid(unsafe_code)]
+
+use std::sync::Arc;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use calmsynth_dsp::wavetable::Wavetable;
+use calmsynth_engine::modules::{
+    Envelope, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger,
+    SummedVoices, WavetableOscillator,
+};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Voicing};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// The version of the format, which a file carries as its first field.
+pub const FORMAT: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedPatch {
+    /// The format's version: [`FORMAT`].
+    pub calmsynth: u32,
+    /// What the player called the instance, where they have.
+    #[serde(default)]
+    pub name: Option<String>,
+    pub voices: usize,
+    pub modules: Vec<SavedModule>,
+    pub connections: Vec<SavedConnection>,
+    #[serde(default)]
+    pub tables: Vec<SavedTable>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedModule {
+    /// The kind, as the engine names it: "oscillator", "wavetable oscillator".
+    pub kind: String,
+    pub name: String,
+    pub voicing: SavedVoicing,
+    /// Each setting by its name: a number, a whole number, the words of the option chosen, true
+    /// or false, or for a wavetable an object of the name it was given and its place in the
+    /// patch's tables.
+    #[serde(default)]
+    pub settings: Map<String, Value>,
+    /// The rest of each parameter by its name, in its own units, and of each input for sound
+    /// that does not rest at silence.
+    #[serde(default)]
+    pub rests: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedVoicing {
+    PerVoice,
+    Global,
+    Follow,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedConnection {
+    /// The module's name, and the output's.
+    pub from: (String, String),
+    /// The module's name, and the input's.
+    pub to: (String, String),
+    pub delayed: bool,
+    pub combines: SavedCombines,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedCombines {
+    Adds,
+    Multiplies,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedTable {
+    /// [`Wavetable::to_saved`], in base64.
+    pub data: String,
+}
+
+/// A module of the kind the engine names, as it is first made, for a loaded patch to put its
+/// settings and rests on; or nothing for a kind this synthesizer does not have. The output is not
+/// among them: every document makes its own, and a loaded patch takes that one.
+pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
+    Some(match kind {
+        "oscillator" => Arc::new(Oscillator::ratio(1.0)),
+        "wavetable oscillator" => Arc::new(WavetableOscillator::ratio(
+            Arc::new(Wavetable::from_harmonics(1, |_, harmonic| {
+                if harmonic == 1 { 1.0 } else { 0.0 }
+            })),
+            1.0,
+        )),
+        "modulation" => Arc::new(Modulation {
+            lowest: -1.0,
+            highest: 1.0,
+            minimum: 0.0,
+            maximum: 1.0,
+        }),
+        "gain" => Arc::new(Gain { gain: 1.0 }),
+        "summed voices" => Arc::new(SummedVoices { gain: 1.0 }),
+        "pan" => Arc::new(Pan { pan: 0.0 }),
+        "envelope" => Arc::new(Envelope {
+            attack: 0.005,
+            decay: 0.3,
+            sustain: 0.7,
+            release: 0.3,
+            retrigger: Retrigger::EveryNote,
+        }),
+        "note" => Arc::new(NoteSignals),
+        "macro" => Arc::new(Macro { index: 0 }),
+        _ => return None,
+    })
+}
+
+/// The patch as a file would hold it.
+pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
+    let mut tables: Vec<Arc<Wavetable>> = Vec::new();
+    let mut table_index = |table: &Arc<Wavetable>| match tables.iter().position(|t| Arc::ptr_eq(t, table)) {
+        Some(index) => index,
+        None => {
+            tables.push(Arc::clone(table));
+            tables.len() - 1
+        }
+    };
+    let module_name = |id: ModuleId| document.name(id).unwrap_or_default().to_string();
+    let modules = document
+        .modules()
+        .map(|(id, spec)| {
+            let spec_tables = spec.tables();
+            let mut settings = Map::new();
+            for setting in spec.settings() {
+                let value = match setting.value {
+                    SettingValue::Number { value, .. } => Value::from(value),
+                    SettingValue::Whole { value, .. } => Value::from(value),
+                    SettingValue::Choice { chosen, options } => Value::from(options[chosen]),
+                    SettingValue::Switch(on) => Value::from(on),
+                    SettingValue::Table { name } => {
+                        let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name)
+                        else {
+                            continue;
+                        };
+                        let mut object = Map::new();
+                        object.insert("name".into(), Value::from(name));
+                        object.insert("table".into(), Value::from(table_index(table)));
+                        Value::Object(object)
+                    }
+                };
+                settings.insert(setting.name.to_string(), value);
+            }
+            let mut rests = Map::new();
+            for (port, input) in spec.inputs().iter().enumerate() {
+                // Sound rests at silence, and is saved only where it does not.
+                let rest = document.rest(id.port(port)).unwrap_or(input.rest);
+                if !input.audio || rest.to_bits() != 0 {
+                    rests.insert(input.name.to_string(), Value::from(rest));
+                }
+            }
+            SavedModule {
+                kind: spec.name().to_string(),
+                name: module_name(id),
+                voicing: match document.voicing(id).expect("the document's own module") {
+                    Voicing::PerVoice => SavedVoicing::PerVoice,
+                    Voicing::Global => SavedVoicing::Global,
+                    Voicing::Follow => SavedVoicing::Follow,
+                },
+                settings,
+                rests,
+            }
+        })
+        .collect();
+    let port_name = |end: End, input: bool| {
+        let spec = document.module(end.module).expect("the document's own module");
+        let name = if input {
+            spec.inputs().get(end.port).map(|i| i.name)
+        } else {
+            spec.outputs().get(end.port).map(|o| o.name)
+        };
+        name.unwrap_or_default().to_string()
+    };
+    let connections = document
+        .connections()
+        .map(|(_, connection)| SavedConnection {
+            from: (module_name(connection.from.module), port_name(connection.from, false)),
+            to: (module_name(connection.to.module), port_name(connection.to, true)),
+            delayed: connection.delayed,
+            combines: match connection.combines {
+                Combines::Adds => SavedCombines::Adds,
+                Combines::Multiplies => SavedCombines::Multiplies,
+            },
+        })
+        .collect();
+    SavedPatch {
+        calmsynth: FORMAT,
+        name: name.map(str::to_string),
+        voices: document.voices(),
+        modules,
+        connections,
+        tables: tables
+            .iter()
+            .map(|table| SavedTable {
+                data: BASE64.encode(table.to_saved()),
+            })
+            .collect(),
+    }
+}
+
+/// A patch from a file, with [`blank`] for its kinds of module. Where it cannot be read, why,
+/// in words to be spoken.
+pub fn load(saved: &SavedPatch) -> Result<Document, String> {
+    load_with(saved, blank)
+}
+
+/// A patch from a file, with `blank` for its kinds of module; tests add kinds of their own.
+pub fn load_with(
+    saved: &SavedPatch,
+    blank: impl Fn(&str) -> Option<Arc<dyn ModuleSpec>>,
+) -> Result<Document, String> {
+    if saved.calmsynth > FORMAT {
+        return Err(format!(
+            "this patch is from a newer CalmSynth, format {}; this one reads format {FORMAT}",
+            saved.calmsynth
+        ));
+    }
+    let tables = saved
+        .tables
+        .iter()
+        .enumerate()
+        .map(|(n, table)| {
+            let bytes = BASE64
+                .decode(&table.data)
+                .map_err(|_| format!("wavetable {n} is not base64"))?;
+            Wavetable::from_saved(&bytes)
+                .map(Arc::new)
+                .map_err(|error| format!("wavetable {n}: {error}"))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
+    let mut document = Document::new();
+    document
+        .set_voices(saved.voices)
+        .map_err(|error| format!("{} voices: {error}", saved.voices))?;
+    let mut ids: Vec<(String, ModuleId)> = Vec::new();
+    let mut output_taken = false;
+    for module in &saved.modules {
+        let what = |error: &dyn std::fmt::Display| format!("{}: {error}", module.name);
+        if ids.iter().any(|(name, _)| *name == module.name) {
+            return Err(format!("two modules are called {}", module.name));
+        }
+        let id = if module.kind == "output" {
+            if output_taken {
+                return Err("there are two outputs".into());
+            }
+            if !module.settings.is_empty() {
+                return Err(what(&"the output has no settings"));
+            }
+            output_taken = true;
+            let output = document.output();
+            document.rename(output, &module.name).map_err(|e| what(&e))?;
+            output
+        } else {
+            let mut spec = blank(&module.kind).ok_or_else(|| {
+                format!("{} is a {}, which this CalmSynth does not have", module.name, module.kind)
+            })?;
+            for (name, value) in &module.settings {
+                let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
+                    return Err(what(&format!("there is no setting called {name}")));
+                };
+                let change = change(name, value, &setting.value, &tables).map_err(|e| what(&e))?;
+                spec = spec
+                    .with_setting(name, &change)
+                    .map_err(|e| what(&format!("{name}, {e}")))?;
+            }
+            document.add_named(spec, module.name.clone())
+        };
+        let voicing = match module.voicing {
+            SavedVoicing::PerVoice => Voicing::PerVoice,
+            SavedVoicing::Global => Voicing::Global,
+            SavedVoicing::Follow => Voicing::Follow,
+        };
+        if Some(voicing) != document.voicing(id) {
+            document.set_voicing(id, voicing).map_err(|e| what(&e))?;
+        }
+        let inputs = document.module(id).expect("added above").inputs();
+        for (name, value) in &module.rests {
+            let port = inputs
+                .iter()
+                .position(|input| input.name == name)
+                .ok_or_else(|| what(&format!("there is no input called {name}")))?;
+            let rest = value
+                .as_f64()
+                .ok_or_else(|| what(&format!("{name} is not a number")))?;
+            document.set_rest(id.port(port), rest as f32).map_err(|e| what(&e))?;
+        }
+        ids.push((module.name.clone(), id));
+    }
+
+    let end = |document: &Document, (module, port): &(String, String), input: bool| -> Result<End, String> {
+        let id = ids
+            .iter()
+            .find(|(name, _)| name == module)
+            .map(|&(_, id)| id)
+            .ok_or_else(|| format!("a connection names {module}, which is not in the patch"))?;
+        let spec = document.module(id).expect("added above");
+        let names: Vec<&str> = if input {
+            spec.inputs().iter().map(|i| i.name).collect()
+        } else {
+            spec.outputs().iter().map(|o| o.name).collect()
+        };
+        let port_number = names
+            .iter()
+            .position(|name| name == port)
+            .ok_or_else(|| format!("{module} has no {} called {port}", if input { "input" } else { "output" }))?;
+        Ok(id.port(port_number))
+    };
+    for connection in &saved.connections {
+        let (from, to) = (
+            end(&document, &connection.from, false)?,
+            end(&document, &connection.to, true)?,
+        );
+        let what = |error: &dyn std::fmt::Display| {
+            format!("{} {} to {} {}: {error}", connection.from.0, connection.from.1, connection.to.0, connection.to.1)
+        };
+        let made = document.connect(from, to).map_err(|e| what(&e))?;
+        // Set at once, so that every cycle is delayed where it was when the patch was saved.
+        if made.delayed != connection.delayed {
+            document.set_delayed(made.id, connection.delayed).map_err(|e| what(&e))?;
+        }
+        let combines = match connection.combines {
+            SavedCombines::Adds => Combines::Adds,
+            SavedCombines::Multiplies => Combines::Multiplies,
+        };
+        document.set_combines(made.id, combines).map_err(|e| what(&e))?;
+    }
+    Ok(document)
+}
+
+/// A saved setting's value as the change that puts it on a module whose setting is `now`.
+fn change(
+    name: &str,
+    value: &Value,
+    now: &SettingValue,
+    tables: &[Arc<Wavetable>],
+) -> Result<SettingChange, String> {
+    let wrong = || format!("{name} is not what it should be");
+    Ok(match now {
+        SettingValue::Number { .. } => SettingChange::Number(value.as_f64().ok_or_else(wrong)?),
+        SettingValue::Whole { .. } => SettingChange::Whole(value.as_i64().ok_or_else(wrong)?),
+        SettingValue::Choice { options, .. } => {
+            let words = value.as_str().ok_or_else(wrong)?;
+            let chosen = options
+                .iter()
+                .position(|option| *option == words)
+                .ok_or_else(|| format!("{name} cannot be {words}"))?;
+            SettingChange::Choice(chosen)
+        }
+        SettingValue::Switch(_) => SettingChange::Switch(value.as_bool().ok_or_else(wrong)?),
+        SettingValue::Table { .. } => {
+            let table = value
+                .get("table")
+                .and_then(Value::as_u64)
+                .and_then(|n| tables.get(n as usize))
+                .ok_or_else(|| format!("{name} names a wavetable the patch does not have"))?;
+            let called = value.get("name").and_then(Value::as_str).unwrap_or_default();
+            SettingChange::Table(Arc::clone(table), called.to_string())
+        }
+    })
+}
+
+/// The patch as the text of a file.
+pub fn to_text(saved: &SavedPatch) -> String {
+    serde_json::to_string_pretty(saved).expect("a saved patch always serialises")
+}
+
+/// A patch from the text of a file.
+pub fn from_text(text: &str) -> Result<SavedPatch, String> {
+    serde_json::from_str(text).map_err(|error| format!("this is not a CalmSynth patch: {error}"))
+}

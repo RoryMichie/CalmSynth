@@ -284,7 +284,9 @@ impl Document {
     /// Adds a module, named by its kind and the first number no module of that name has: "osc
     /// 1", "osc 2"; or, for one of the kinds every patch has one of, by its kind alone.
     pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {
-        let name = if spec.is_core() {
+        // A core module has its plain name, unless a second is added, as tests do; names are
+        // never shared.
+        let name = if spec.is_core() && !self.modules.values().any(|placed| placed.name == spec.short_name()) {
             spec.short_name().to_string()
         } else {
             self.first_free_name(spec.short_name())

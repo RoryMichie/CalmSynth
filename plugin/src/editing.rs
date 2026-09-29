@@ -51,6 +51,8 @@ pub struct Editing {
     pub planner: Planner,
     /// Counts the patch's changes.
     pub revision: u64,
+    /// What the player called the instance, saved with the patch.
+    pub name: Option<String>,
     /// New plans, to the audio thread.
     pub to_audio: rtrb::Producer<Box<Handover>>,
     /// Plans the audio thread has finished with, to be dropped here.
@@ -65,6 +67,23 @@ impl Editing {
 
     /// Carries out a request, and says what became of it.
     pub fn apply(&mut self, request: protocol::Request) -> protocol::Reply {
+        // Naming the instance changes nothing the audio thread plays.
+        if let protocol::Command::RenameInstance { name } = &request.command {
+            let name = name.trim();
+            let error = if name.is_empty() {
+                Some("a name has something in it".to_string())
+            } else {
+                self.name = Some(name.to_string());
+                self.revision += 1;
+                None
+            };
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+            };
+        }
         let (error, made) = if self.to_audio.slots() == 0 {
             // A plan built must be installed, so none is built that cannot be sent.
             (Some("the synthesizer is busy; try again".to_string()), None)
@@ -149,6 +168,7 @@ impl Editing {
         protocol::PatchMessage {
             revision: self.revision,
             patch: protocol::Patch {
+                name: self.name.clone(),
                 voices: document.voices() as u32,
                 modules,
                 connections,
@@ -246,6 +266,7 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
                 .map_err(words)
         }
         Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
+        Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
         Command::SetRest {
             module: id,
             port,
@@ -341,6 +362,7 @@ mod tests {
                 sample_rate: 48_000.0,
             }),
             revision: 0,
+            name: None,
             to_audio,
             returned,
         };
@@ -375,6 +397,26 @@ mod tests {
         let lfo = module_called(&patch, "free osc 1");
         assert_eq!(reply.made, Some(lfo.id));
         assert_eq!(lfo.kind, "oscillator");
+    }
+
+    #[test]
+    fn the_instance_is_named_and_the_name_is_saved_but_plays_nothing_new() {
+        let (mut editing, mut plans) = editing();
+        let reply = ask(
+            &mut editing,
+            protocol::Command::RenameInstance {
+                name: " Bass ".into(),
+            },
+        );
+        assert_eq!((reply.error, reply.revision), (None, 1));
+        assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
+        assert!(plans.pop().is_err(), "a name builds no plan");
+        let refused = ask(
+            &mut editing,
+            protocol::Command::RenameInstance { name: "  ".into() },
+        );
+        assert!(refused.error.is_some());
+        assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
     }
 
     #[test]

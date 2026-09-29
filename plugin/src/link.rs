@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use calmsynth_patchfile::SavedPatch;
 use calmsynth_protocol::{self as protocol, Frames, FromController, FromPlugin};
 use uds_windows::UnixStream;
 
@@ -20,6 +21,22 @@ pub struct Shared {
     pub stopping: AtomicBool,
     /// Names this instance to the controller.
     pub instance: String,
+    /// A patch the host has loaded, until `initialize` takes it up.
+    pub loaded: Mutex<Option<SavedPatch>>,
+}
+
+impl Shared {
+    /// The patch as the host saves it: one loaded and not yet taken up, or the one playing, or
+    /// before anything has been built, the one the plugin starts with.
+    pub fn saved(&self) -> SavedPatch {
+        if let Some(loaded) = self.loaded.lock().expect("never poisoned").as_ref() {
+            return loaded.clone();
+        }
+        match self.editing.lock().expect("never poisoned").as_ref() {
+            Some(editing) => calmsynth_patchfile::save(&editing.document, editing.name.as_deref()),
+            None => calmsynth_patchfile::save(&crate::patch::patch(), None),
+        }
+    }
 }
 
 /// How long the link waits on the socket before looking at whether it should stop, and at what
@@ -66,7 +83,12 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         synth: "CalmSynth".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         instance: shared.instance.clone(),
-        name: None,
+        name: shared
+            .editing
+            .lock()
+            .expect("never poisoned")
+            .as_ref()
+            .and_then(|editing| editing.name.clone()),
         catalogue: crate::editing::catalogue()
             .into_iter()
             .map(|(key, title, _)| protocol::Kind {
@@ -179,11 +201,13 @@ mod tests {
                 document: crate::patch::patch(),
                 planner: Planner::new(config),
                 revision: 0,
+                name: None,
                 to_audio,
                 returned,
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),
+            loaded: Mutex::new(None),
         });
         let link = {
             let (shared, path) = (Arc::clone(&shared), path.clone());

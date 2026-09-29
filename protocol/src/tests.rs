@@ -44,6 +44,7 @@ fn sample_patch() -> Patch {
         usually,
     };
     Patch {
+        name: Some("Bass".into()),
         voices: 16,
         modules: vec![
             Module {
@@ -235,6 +236,15 @@ fn requests() {
             Command::Rename {
                 module: 1,
                 name: "wobble".into(),
+            },
+        ),
+    );
+    check(
+        "request-rename-instance",
+        request(
+            6,
+            Command::RenameInstance {
+                name: "Bass".into(),
             },
         ),
     );

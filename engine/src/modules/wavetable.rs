@@ -310,6 +310,10 @@ impl ModuleSpec for WavetableOscillator {
         "wavetable"
     }
 
+    fn tables(&self) -> Vec<(&'static str, Arc<Wavetable>)> {
+        vec![("table", Arc::clone(&self.table))]
+    }
+
     fn settings(&self) -> Vec<Setting> {
         let choice = |chosen, options| SettingValue::Choice { chosen, options };
         vec![

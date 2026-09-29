@@ -80,6 +80,57 @@ impl Wavetable {
         Self::from_frames(&made)
     }
 
+    /// The table exactly as it is kept, for a patch to carry: the four bytes "cswt", the number
+    /// of frames and of bins to a frame as unsigned 32-bit numbers, and then each bin's real and
+    /// imaginary parts as 32-bit floats, all little-endian. [`Wavetable::from_saved`] reads it
+    /// back to the bit.
+    pub fn to_saved(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(12 + self.spectra.len() * 8);
+        bytes.extend_from_slice(b"cswt");
+        bytes.extend_from_slice(&(self.frames as u32).to_le_bytes());
+        bytes.extend_from_slice(&(BINS as u32).to_le_bytes());
+        for bin in &self.spectra {
+            bytes.extend_from_slice(&bin.re.to_le_bytes());
+            bytes.extend_from_slice(&bin.im.to_le_bytes());
+        }
+        bytes
+    }
+
+    /// A table as [`Wavetable::to_saved`] wrote it.
+    pub fn from_saved(bytes: &[u8]) -> Result<Self, crate::files::LoadError> {
+        use crate::files::LoadError;
+        if bytes.get(..4) != Some(b"cswt") {
+            return Err(LoadError::NotAWavetable);
+        }
+        let word = |at: usize| -> Result<usize, LoadError> {
+            let b = bytes.get(at..at + 4).ok_or(LoadError::Truncated)?;
+            Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+        };
+        let (frames, bins) = (word(4)?, word(8)?);
+        if frames == 0 {
+            return Err(LoadError::Empty);
+        }
+        if frames > crate::files::MOST_FRAMES {
+            return Err(LoadError::TooManyFrames(frames));
+        }
+        if bins != BINS {
+            return Err(LoadError::FrameLength(2 * (bins.max(1) - 1)));
+        }
+        let body = bytes.get(12..12 + frames * BINS * 8).ok_or(LoadError::Truncated)?;
+        let float = |b: &[u8]| {
+            let value = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+            if value.is_finite() { value } else { 0.0 }
+        };
+        let spectra: Box<[Complex]> = body
+            .chunks_exact(8)
+            .map(|b| Complex {
+                re: float(&b[..4]),
+                im: float(&b[4..]),
+            })
+            .collect();
+        Ok(Self { spectra, frames })
+    }
+
     pub fn frames(&self) -> usize {
         self.frames
     }
@@ -179,6 +230,25 @@ impl Wave {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_saved_table_reads_back_to_the_bit() {
+        let table = Wavetable::from_harmonics(3, |frame, harmonic| {
+            1.0 / (harmonic as f32 + frame as f32)
+        });
+        let saved = table.to_saved();
+        let read = Wavetable::from_saved(&saved).unwrap();
+        assert_eq!(read.frames(), 3);
+        assert!(
+            read.spectra
+                .iter()
+                .zip(table.spectra.iter())
+                .all(|(a, b)| a.re.to_bits() == b.re.to_bits() && a.im.to_bits() == b.im.to_bits())
+        );
+        assert_eq!(read.to_saved(), saved);
+        assert!(Wavetable::from_saved(&saved[..saved.len() - 1]).is_err());
+        assert!(Wavetable::from_saved(b"vawt").is_err());
+    }
+
     use std::f64::consts::TAU;
 
     use super::*;

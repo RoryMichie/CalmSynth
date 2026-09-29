@@ -34,7 +34,9 @@ public sealed record PatchMessage(ulong Revision, Patch Patch) : FromPlugin;
 /// null where it was done; and the module an insert made.</summary>
 public sealed record Reply(ulong Id, ulong Revision, string? Error, uint? Made) : FromPlugin;
 
-public sealed record Patch(uint Voices, IReadOnlyList<Module> Modules, IReadOnlyList<Connection> Connections);
+/// <summary>A patch, and what the player called the instance, null until
+/// they have.</summary>
+public sealed record Patch(string? Name, uint Voices, IReadOnlyList<Module> Modules, IReadOnlyList<Connection> Connections);
 
 public sealed record Module(
     uint Id, string Name, string Kind, bool Core, bool Modulation, Voicing Voicing, bool VoicingFixed,
@@ -121,6 +123,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(RemoveModule), "remove_module")]
 [JsonDerivedType(typeof(Insert), "insert")]
 [JsonDerivedType(typeof(Rename), "rename")]
+[JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
 [JsonDerivedType(typeof(LoadWavetable), "load_wavetable")]
@@ -136,6 +139,7 @@ public sealed record RemoveConnection(uint Connection) : Command;
 public sealed record RemoveModule(uint Module) : Command;
 public sealed record Insert(Place Place, string ModuleKind) : Command;
 public sealed record Rename(uint Module, string Name) : Command;
+public sealed record RenameInstance(string Name) : Command;
 public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
 public sealed record LoadWavetable(uint Module, string Path) : Command;

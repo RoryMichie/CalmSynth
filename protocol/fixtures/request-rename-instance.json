@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "rename_instance",
+    "name": "Bass"
+  }
+}
