@@ -70,10 +70,10 @@ impl Macros {
         };
         Self {
             patch: Stored(shared),
-            frame: knob("Frame", 0.5),
-            detune: knob("Detune", 0.3),
-            warp: knob("Warp", 0.5),
-            spectral: knob("Spectral warp", 1.0),
+            frame: knob("Macro 1", 0.0),
+            detune: knob("Macro 2", 0.0),
+            warp: knob("Macro 3", 0.0),
+            spectral: knob("Macro 4", 0.0),
         }
     }
 

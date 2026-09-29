@@ -9,7 +9,7 @@ use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
 use calmsynth_dsp::warp::{PhaseWarp, Warp};
 use calmsynth_dsp::wavetable::{BINS, FRAME, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
 
-use super::same;
+use super::{Retrigger, same};
 use crate::document::EditError;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -111,9 +111,8 @@ pub struct WavetableOscillator {
     pub pitch: f32,
     /// How far the pitch follows the keyboard, from 0 to 1.
     pub tracking: f64,
-    /// Whether the wave carries on from where it was when a note begins. Otherwise it goes back
-    /// to its start.
-    pub free: bool,
+    /// When the wave goes back to its start; free running, it carries on from where it was.
+    pub retrigger: Retrigger,
     /// Where the frame rests, from 0 to 1.
     pub frame: f32,
     /// How many copies play, from 1 to [`MOST_COPIES`].
@@ -172,7 +171,7 @@ impl WavetableOscillator {
         Self {
             pitch: pitch::semitones_between(1.0, ratio) as f32,
             tracking: 1.0,
-            free: false,
+            retrigger: Retrigger::EveryNote,
             ..Self::alone(table)
         }
     }
@@ -182,7 +181,7 @@ impl WavetableOscillator {
         Self {
             pitch: pitch::semitones_between(440.0, frequency) as f32,
             tracking: 0.0,
-            free: true,
+            retrigger: Retrigger::Never,
             ..Self::alone(table)
         }
     }
@@ -196,7 +195,7 @@ impl WavetableOscillator {
             table_name: "wavetable".into(),
             pitch: 0.0,
             tracking: 0.0,
-            free: false,
+            retrigger: Retrigger::EveryNote,
             frame: 0.0,
             unison: 1,
             detune: 0.2,
@@ -298,7 +297,7 @@ struct Wavetables {
     /// One over the sample rate.
     period: f64,
     every: u32,
-    free: bool,
+    retrigger: Retrigger,
 }
 
 impl ModuleSpec for WavetableOscillator {
@@ -331,8 +330,11 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
-                name: "runs free",
-                value: SettingValue::Switch(self.free),
+                name: "retrigger",
+                value: choice(
+                    self.retrigger.oscillator_choice(),
+                    options::OSCILLATOR_RETRIGGERS,
+                ),
             },
             Setting {
                 name: "unison",
@@ -394,7 +396,10 @@ impl ModuleSpec for WavetableOscillator {
                 _ => return Err(EditError::WrongKindOfValue),
             },
             "key tracking" => changed.tracking = change.number()?,
-            "runs free" => changed.free = change.switch()?,
+            "retrigger" => {
+                changed.retrigger =
+                    Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
+            }
             "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
             "detune curve" => changed.detune_power = change.number()?,
             "random phase" => {
@@ -508,7 +513,7 @@ impl ModuleSpec for WavetableOscillator {
             scratch: vec![0.0; FRAME].into_boxed_slice(),
             period: 1.0 / config.sample_rate,
             every,
-            free: self.free,
+            retrigger: self.retrigger,
         })
     }
 }
@@ -746,12 +751,12 @@ impl Module for Wavetables {
         }
     }
 
-    fn note_on(&mut self, voice: usize, _: bool) {
+    fn note_on(&mut self, voice: usize, first: bool) {
         let (lanes, amount) = (2 * self.pairs, self.random_phase);
         let odd = self.copies % 2 == 1;
         let playing = &mut self.voices[voice];
         playing.until = 0;
-        if !self.free {
+        if self.retrigger.restarts(first) {
             playing.built = None;
             for lane in 0..lanes {
                 playing.phases[lane] = if amount == 0.0 {

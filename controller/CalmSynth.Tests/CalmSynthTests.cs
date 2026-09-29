@@ -272,7 +272,7 @@ public sealed class PatchTreeTests
     {
         var (ui, _) = Start();
         using var _ui = ui;
-        ui.Expect("Bass tree view osc 1 collapsed 4 items");
+        ui.Expect("Bass tree view osc 1 collapsed 5 items");
         ui.Press("right");
         ui.Expect("audio out collapsed 1 items");
         ui.Press("right");
@@ -280,7 +280,7 @@ public sealed class PatchTreeTests
         ui.Press("right");
         ui.Expect("audio in collapsed 1 items");
         ui.Press("left");
-        ui.Expect("gain 1 expanded 3 items");
+        ui.Expect("gain 1 expanded 4 items");
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public sealed class PatchTreeTests
         ui.Press("right");
         ui.Expect("audio out collapsed 1 items");
         ui.Press("left");
-        ui.Expect("lfo 1 expanded 4 items");
+        ui.Expect("lfo 1 expanded 5 items");
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public sealed class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, 9)));
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "free osc 1")))));
         ui.Wait(50);
-        ui.Expect("free osc 1 collapsed 4 items");
+        ui.Expect("free osc 1 collapsed 5 items");
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public sealed class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         // On osc 1: beside it; with two inputs, nothing is before it.
-        ui.Press("ctrl+s");
+        ui.Press("ctrl+e");
         ui.Press("down");
         ui.Press("enter");
         Assert.Equal(new Insert(new Beside(1), "gain"), link.Sent[^1]);
@@ -442,13 +442,48 @@ public sealed class PatchTreeTests
         ui.Press("enter");
         Assert.Equal(new RenameInstance("Wobble"), link.Sent[^1]);
         // Back on the tree, which the plugin has not yet renamed.
-        ui.Expect("Bass tree view osc 1 collapsed 4 items");
+        ui.Expect("Bass tree view osc 1 collapsed 5 items");
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch("Wobble"))));
         ui.Wait(50);
         // The new name speaks itself as it arrives.
         ui.Expect("Wobble");
         ui.Input(Srui.InputKind.SpeakFocus);
-        ui.Expect("Wobble tree view osc 1 collapsed 4 items");
+        ui.Expect("Wobble tree view osc 1 collapsed 5 items");
+    }
+
+    [Fact]
+    public void EnterGoesRoundAModulesVoicingAndAFixedOneHasNone()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // osc 1 plays per voice: its outputs, inputs, then its voicing.
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("voicing per voice");
+        ui.Press("enter");
+        Assert.Equal(new SetVoicing(1, Voicing.Global), link.Sent[^1]);
+        // The output's voicing is its nature, and not shown.
+        ui.Press("left");
+        ui.Press("end");
+        ui.Expect("output collapsed 1 items");
+        ui.Press("right");
+        ui.Expect("audio in collapsed 1 items");
+        // Its only child: Down wraps onto it without a word.
+        ui.Press("down");
+        ui.ExpectNoSpeech();
+    }
+
+    [Fact]
+    public void WithoutFilesSavingAndOpeningSaySoAndSendNothing()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+s");
+        ui.Expect("Files cannot be browsed here.");
+        ui.Press("ctrl+o");
+        ui.Expect("Files cannot be browsed here.");
+        Assert.Empty(link.Sent);
     }
 
     [Fact]

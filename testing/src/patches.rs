@@ -22,13 +22,13 @@ pub enum Edit {
     AddPlayedOscillator {
         ratio: f64,
         tracking: f64,
-        free: bool,
+        retrigger: Retrigger,
         shape: Shape,
     },
     AddWavetable {
         ratio: f64,
         tracking: f64,
-        free: bool,
+        retrigger: Retrigger,
         frame: f32,
         unison: Unison,
     },
@@ -120,25 +120,25 @@ impl Edit {
             Self::AddPlayedOscillator {
                 ratio,
                 tracking,
-                free,
+                retrigger,
                 shape,
             } => {
                 document.add(Oscillator {
                     tracking,
-                    free,
+                    retrigger,
                     ..Oscillator::ratio(ratio).shaped(shape)
                 });
             }
             Self::AddWavetable {
                 ratio,
                 tracking,
-                free,
+                retrigger,
                 frame,
                 unison,
             } => {
                 document.add(WavetableOscillator {
                     tracking,
-                    free,
+                    retrigger,
                     frame,
                     detune: unison.detune,
                     blend: unison.blend,
@@ -394,23 +394,32 @@ fn voicing() -> impl Strategy<Value = Voicing> {
 }
 
 /// Any edit. Adding and connecting are the likeliest, so that patches grow.
+/// Any of an oscillator's retriggers.
+fn retrigger() -> impl Strategy<Value = Retrigger> {
+    prop_oneof![
+        Just(Retrigger::Never),
+        Just(Retrigger::EveryNote),
+        Just(Retrigger::FirstNote),
+    ]
+}
+
 pub fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         2 => (20.0..4000.0, shape())
             .prop_map(|(frequency, shape)| Edit::AddFixedOscillator { frequency, shape }),
-        3 => (0.5..4.0, tracking(), any::<bool>(), shape()).prop_map(
-            |(ratio, tracking, free, shape)| Edit::AddPlayedOscillator {
+        3 => (0.5..4.0, tracking(), retrigger(), shape()).prop_map(
+            |(ratio, tracking, retrigger, shape)| Edit::AddPlayedOscillator {
                 ratio,
                 tracking,
-                free,
+                retrigger,
                 shape,
             }
         ),
-        2 => (0.5..4.0, tracking(), any::<bool>(), -0.2f32..1.2, unison()).prop_map(
-            |(ratio, tracking, free, frame, unison)| Edit::AddWavetable {
+        2 => (0.5..4.0, tracking(), retrigger(), -0.2f32..1.2, unison()).prop_map(
+            |(ratio, tracking, retrigger, frame, unison)| Edit::AddWavetable {
                 ratio,
                 tracking,
-                free,
+                retrigger,
                 frame,
                 unison,
             }

@@ -10,6 +10,10 @@ internal enum Part
     Output,
     Input,
     Setting,
+    /// <summary>Whether the module plays for each voice, for all at
+    /// once, or as its inputs do; for a module whose nature does not
+    /// settle it.</summary>
+    Voicing,
     Connection,
 }
 

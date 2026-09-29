@@ -86,7 +86,8 @@ public static class CalmSynthProgram
                         var connection = arrived.Connection;
                         var view = new PatchView(
                             _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
-                            _files, _context.Shell.Bindings);
+                            _files, _context.Shell.Bindings,
+                            _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings));
                         _instances.Add(new Connected(connection, name, view));
                         view.MakeTree(_app, name);
                         _status.Hidden = true;
@@ -119,6 +120,9 @@ public static class CalmSynthProgram
 public sealed class CalmSynthSettings
 {
     public int Opened { get; set; }
+
+    /// <summary>Where a patch was last saved or opened.</summary>
+    public string? PatchFolder { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

@@ -214,7 +214,11 @@ fn an_oscillator_starts_its_wave_with_the_note_unless_it_runs_free() {
     let sounded = |free: bool| {
         let mut patch = Document::new();
         let oscillator = patch.add(Oscillator {
-            free,
+            retrigger: if free {
+                Retrigger::Never
+            } else {
+                Retrigger::EveryNote
+            },
             ..Oscillator::ratio(1.0)
         });
         let output = patch.output();
@@ -323,3 +327,46 @@ fn the_note_module_sends_each_voice_s_own_velocity_gate_and_key() {
     let gate = signal(NoteSignals::GATE, Voicing::Global);
     assert_eq!(gate[250], 1.0);
 }
+
+/// A global oscillator at a fixed frequency, which goes back to its start as `retrigger` says,
+/// with a key pressed at 0, another at 300 while the first is held, both released at 600, and a
+/// key pressed again at 1111.
+fn global_oscillator(retrigger: Retrigger) -> Vec<f32> {
+    let mut patch = Document::new();
+    let oscillator = patch.add(Oscillator {
+        retrigger,
+        ..Oscillator::hertz(100.0)
+    });
+    patch.set_voicing(oscillator, Voicing::Global).unwrap();
+    let output = patch.output();
+    patch.connect(oscillator.port(0), output.port(0)).unwrap();
+    let played = [
+        pressed(0, 60),
+        pressed(300, 64),
+        released(600, 60),
+        released(600, 64),
+        pressed(1111, 60),
+    ];
+    render(&patch, CONFIG, &[2000], &played).left
+}
+
+#[test]
+fn a_global_oscillator_goes_back_to_its_start_with_every_note_the_first_note_or_never() {
+    let (never, every, first) = (
+        global_oscillator(Retrigger::Never),
+        global_oscillator(Retrigger::EveryNote),
+        global_oscillator(Retrigger::FirstNote),
+    );
+    // All three start together.
+    assert_same_bits(&never[..300], &every[..300]);
+    assert_same_bits(&first[..300], &every[..300]);
+    // Every note starts the wave again at the second key; the first note does not, as a key
+    // was held; free running never does.
+    assert_same_bits(&every[300..600], &every[..300]);
+    assert_same_bits(&first[300..600], &never[300..600]);
+    assert!(every[300..600] != never[300..600]);
+    // At the key pressed with none held, the first note starts it again too.
+    assert_same_bits(&first[1111..1400], &every[..289]);
+    assert!(never[1111..1400] != every[..289]);
+}
+

@@ -1,99 +1,28 @@
-//! The patch the plugin plays, until there is a controller to make others.
+//! The patch a new instance starts with, and the table a new wavetable oscillator plays.
 
 use std::sync::Arc;
 
-use calmsynth_dsp::spectral::SpectralWarp;
-use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::Document;
-use calmsynth_engine::modules::{
-    Envelope, Macro, Modulation, NoteSignals, Retrigger, SummedVoices, WavetableOscillator,
-};
+use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 
-/// One wavetable oscillator of seven copies into the end of the voice, whose gain an envelope
-/// opens and closes, to a peak set by the note's velocity; the table's 64 frames run from a sine through a saw to a square. The four
-/// macros move the frame over the whole table, the detune from nothing to a semitone, the bend
-/// warp from one end to the other, its middle straight, and a low pass in the spectrum from
-/// nothing kept but the fundamental to everything.
+/// The patch a new instance starts with, as bare as a patch can be (Rory, 29 September 2026): a
+/// saw that follows the keyboard, straight into the end of the voice, with no envelope, so a note
+/// sounds while its key is held. The voice sum's gain rests at a quarter, so that four notes
+/// together can never pass full scale, where REAPER mutes a track. The note module is there as
+/// every patch has one.
 pub fn patch() -> Document {
     let mut patch = Document::new();
     let output = patch.output();
-    let oscillator = patch.add(WavetableOscillator {
-        detune: 0.0,
-        random_phase: 1.0,
-        warp_amount: 0.0,
-        spectral_amount: 0.0,
-        ..WavetableOscillator::ratio(table(), 1.0)
-            .copies(7)
-            .warped(PhaseWarp::Bend)
-            .spectrally(SpectralWarp::LowPass)
-    });
-    let envelope = patch.add(Envelope {
-        attack: 0.005,
-        decay: 0.3,
-        sustain: 0.7,
-        release: 0.3,
-        retrigger: Retrigger::EveryNote,
-    });
-    let end_of_voice = patch.add(SummedVoices { gain: 0.0 });
-    let knobs = [0, 1, 2, 3].map(|index| patch.add(Macro { index }));
-    let modulate = |patch: &mut Document, knob, port, most| {
-        patch
-            .modulate(knob, oscillator.port(port), 0.0, most)
-            .expect("the patch's own ports");
-    };
-    modulate(
-        &mut patch,
-        knobs[0].port(0),
-        WavetableOscillator::FRAME,
-        1.0,
-    );
-    modulate(
-        &mut patch,
-        knobs[1].port(0),
-        WavetableOscillator::DETUNE,
-        1.0,
-    );
-    modulate(&mut patch, knobs[2].port(0), WavetableOscillator::WARP, 1.0);
-    modulate(
-        &mut patch,
-        knobs[3].port(0),
-        WavetableOscillator::SPECTRAL,
-        1.0,
-    );
-    let connect = |patch: &mut Document, from, to| {
-        patch.connect(from, to).expect("the patch's own ports");
-    };
-    connect(
-        &mut patch,
-        oscillator.port(0),
-        end_of_voice.port(SummedVoices::AUDIO),
-    );
-    // The gain rests at nothing and the envelope adds to it, up to a quarter at the hardest
-    // velocity, so that a chord of four at full sustain stays well below full scale. The
-    // envelope's peak rests at the softest, 0.075, and velocity adds the rest: the softest note
-    // is about 10 dB below the hardest.
-    let level = patch
-        .modulate(
-            envelope.port(0),
-            end_of_voice.port(SummedVoices::GAIN),
-            0.0,
-            0.075,
-        )
+    patch.add(NoteSignals);
+    let oscillator = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let end_of_voice = patch.add(SummedVoices { gain: 0.25 });
+    patch
+        .connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))
         .expect("the patch's own ports");
     patch
-        .set_combines(level.to.id, calmsynth_engine::Combines::Adds)
-        .expect("the patch's own connection");
-    let note = patch.add(NoteSignals);
-    patch
-        .modulate(
-            note.port(NoteSignals::VELOCITY),
-            level.modulation.port(Modulation::MAXIMUM),
-            0.0,
-            0.175,
-        )
+        .connect(end_of_voice.port(0), output.port(0))
         .expect("the patch's own ports");
-    connect(&mut patch, end_of_voice.port(0), output.port(0));
     patch
 }
 
@@ -122,25 +51,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_harder_note_is_louder() {
-        let loudest = |velocity| {
-            let mut engine = Engine::new();
-            let config = EngineConfig {
-                sample_rate: 48_000.0,
-            };
-            engine.install(Planner::new(config).plan(&patch()));
-            let played = [Event {
-                at: 0,
-                played: Played::Pressed { key: 57, velocity },
-            }];
-            let (mut left, mut right) = (vec![0.0; 9600], vec![0.0; 9600]);
-            engine.process(&played, &mut left, &mut right);
-            left.iter()
-                .fold(0.0f32, |most, sample| most.max(sample.abs()))
+    fn a_note_sounds_while_its_key_is_held_at_a_quarter_and_stops_when_it_is_not() {
+        let mut engine = Engine::new();
+        let config = EngineConfig {
+            sample_rate: 48_000.0,
         };
-        let (soft, hard) = (loudest(0.0), loudest(1.0));
-        let apart = 20.0 * (hard / soft).log10();
-        assert!((8.0..12.0).contains(&apart), "{apart} dB apart");
+        engine.install(Planner::new(config).plan(&patch()));
+        let played = [
+            Event {
+                at: 0,
+                played: Played::Pressed {
+                    key: 57,
+                    velocity: 0.1,
+                },
+            },
+            Event {
+                at: 4800,
+                played: Played::Released { key: 57 },
+            },
+        ];
+        let (mut left, mut right) = (vec![0.0; 9600], vec![0.0; 9600]);
+        engine.process(&played, &mut left, &mut right);
+        let loudest = left[..4800].iter().fold(0.0f32, |most, s| most.max(s.abs()));
+        assert!((0.2..=0.26).contains(&loudest), "the loudest is {loudest}");
+        // Voices are let go where a chunk begins, so the note may sound one chunk past its
+        // release, and no more.
+        assert!(left[4800 + calmsynth_engine::CHUNK..].iter().all(|&s| s == 0.0));
     }
 
     #[test]
@@ -150,17 +86,10 @@ mod tests {
         };
         let mut engine = Engine::new();
         engine.install(Planner::new(config).plan(&patch()));
-        let mut played: Vec<Event> = [(0, 0.5), (1, 0.3), (2, 0.5), (3, 1.0)]
-            .into_iter()
-            .map(|(index, value)| Event {
-                at: 0,
-                played: Played::Macro { index, value },
-            })
-            .collect();
-        played.extend([48, 55, 60, 64].map(|key| Event {
+        let played = [48, 55, 60, 64].map(|key| Event {
             at: 0,
             played: Played::Pressed { key, velocity: 1.0 },
-        }));
+        });
         let (mut left, mut right) = (vec![0.0; 48_000], vec![0.0; 48_000]);
         engine.process(&played, &mut left, &mut right);
         let loudest = left
@@ -168,6 +97,6 @@ mod tests {
             .chain(&right)
             .fold(0.0f32, |most, sample| most.max(sample.abs()));
         assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
-        assert!(loudest > 0.05 && loudest < 1.0, "the loudest is {loudest}");
+        assert!(loudest > 0.25 && loudest <= 1.0, "the loudest is {loudest}");
     }
 }

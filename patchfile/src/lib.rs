@@ -296,6 +296,7 @@ pub fn load_with(
                 format!("{} is a {}, which this CalmSynth does not have", module.name, module.kind)
             })?;
             for (name, value) in &module.settings {
+                let (name, value) = &renamed(name, value);
                 let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
                     return Err(what(&format!("there is no setting called {name}")));
                 };
@@ -366,6 +367,19 @@ pub fn load_with(
         document.set_combines(made.id, combines).map_err(|e| what(&e))?;
     }
     Ok(document)
+}
+
+/// A setting as it is called now, where a patch saved on 29 September 2026 called it otherwise: an
+/// oscillator's "runs free" switch and an envelope's "begins again" became "retrigger".
+fn renamed(name: &str, value: &Value) -> (String, Value) {
+    match (name, value) {
+        ("runs free", Value::Bool(free)) => (
+            "retrigger".into(),
+            Value::from(if *free { "free running" } else { "every note" }),
+        ),
+        ("begins again", _) => ("retrigger".into(), value.clone()),
+        _ => (name.to_string(), value.clone()),
+    }
 }
 
 /// A saved setting's value as the change that puts it on a module whose setting is `now`.

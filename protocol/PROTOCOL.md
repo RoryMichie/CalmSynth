@@ -43,6 +43,8 @@ A patch is `name`, what the player called the instance, which is saved with the 
   * `set_rest`: `module`, `port`, an input, and `value`, in the input's units. Nothing is built anew; a note sounding goes on sounding.
   * `set_setting`: `module`, `setting`, its name, and `value`, an object whose `kind` says which: `number` with `value`, `whole` with `value`, `choice` with `chosen`, or `switch` with `on`. The module is built anew.
   * `load_wavetable`: `module` and `path`, a WAV or .wt file as Serum or Surge writes it, read into the module's table, which is named after the file.
+  * `save_patch`: `path`, where the patch is written, wavetables and all, as calmsynth-patchfile has it; nothing in the patch changes.
+  * `load_patch`: `path`, a patch file whose patch replaces this one; the instance keeps its name.
   * `set_combines`: `connection`, and `combines`.
   * `set_delayed`: `connection`, and `delayed`. Taking the delay off one that closes a cycle is refused.
   * `set_voicing`: `module`, and `voicing`. Refused where it is fixed.

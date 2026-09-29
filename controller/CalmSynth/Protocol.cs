@@ -124,6 +124,8 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(Insert), "insert")]
 [JsonDerivedType(typeof(Rename), "rename")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
+[JsonDerivedType(typeof(SavePatch), "save_patch")]
+[JsonDerivedType(typeof(LoadPatch), "load_patch")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
 [JsonDerivedType(typeof(LoadWavetable), "load_wavetable")]
@@ -140,6 +142,8 @@ public sealed record RemoveModule(uint Module) : Command;
 public sealed record Insert(Place Place, string ModuleKind) : Command;
 public sealed record Rename(uint Module, string Name) : Command;
 public sealed record RenameInstance(string Name) : Command;
+public sealed record SavePatch(string Path) : Command;
+public sealed record LoadPatch(string Path) : Command;
 public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
 public sealed record LoadWavetable(uint Module, string Path) : Command;

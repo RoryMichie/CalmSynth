@@ -67,6 +67,19 @@ impl Editing {
 
     /// Carries out a request, and says what became of it.
     pub fn apply(&mut self, request: protocol::Request) -> protocol::Reply {
+        // Saving changes nothing.
+        if let protocol::Command::SavePatch { path } = &request.command {
+            let saved = calmsynth_patchfile::save(&self.document, self.name.as_deref());
+            let error = std::fs::write(path, calmsynth_patchfile::to_text(&saved))
+                .err()
+                .map(|error| format!("could not write the file: {error}"));
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+            };
+        }
         // Naming the instance changes nothing the audio thread plays.
         if let protocol::Command::RenameInstance { name } = &request.command {
             let name = name.trim();
@@ -303,6 +316,13 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
                 &SettingChange::Table(Arc::new(table), name),
             )
         }
+        Command::LoadPatch { path } => {
+            let text = std::fs::read_to_string(&path)
+                .map_err(|error| format!("could not read the file: {error}"))?;
+            *document = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text)?)?;
+            Ok(None)
+        }
+        Command::SavePatch { .. } => Err("the patch is saved elsewhere".into()),
         Command::SetCombines {
             connection,
             combines,
@@ -356,8 +376,11 @@ mod tests {
     fn editing() -> (Editing, rtrb::Consumer<Box<Handover>>) {
         let (to_audio, plans) = rtrb::RingBuffer::new(16);
         let (_finished, returned) = rtrb::RingBuffer::new(16);
+        // The starting patch, and a wavetable oscillator for the settings.
+        let mut document = crate::patch::patch();
+        document.add(WavetableOscillator::ratio(crate::patch::table(), 1.0));
         let editing = Editing {
-            document: crate::patch::patch(),
+            document,
             planner: Planner::new(EngineConfig {
                 sample_rate: 48_000.0,
             }),
@@ -417,6 +440,35 @@ mod tests {
         );
         assert!(refused.error.is_some());
         assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
+    }
+
+    #[test]
+    fn a_patch_is_saved_to_a_file_and_loaded_from_it_and_a_bad_one_refused() {
+        let (mut editing, mut plans) = editing();
+        let _ = ask(&mut editing, protocol::Command::RenameInstance { name: "Bass".into() });
+        let path = std::env::temp_dir().join(format!("calmsynth-test-{}.calmsynth", std::process::id()));
+        let path_text = path.to_string_lossy().into_owned();
+        let saved = ask(&mut editing, protocol::Command::SavePatch { path: path_text.clone() });
+        assert_eq!((saved.error, saved.revision), (None, 1));
+        assert!(plans.pop().is_err(), "saving builds no plan");
+        let before = calmsynth_patchfile::save(&editing.document, None);
+
+        // Changed, then loaded back as it was saved.
+        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let _ = ask(&mut editing, protocol::Command::RemoveModule { module: wavetable });
+        let _ = ask(&mut editing, protocol::Command::RenameInstance { name: "Lead".into() });
+        let loaded = ask(&mut editing, protocol::Command::LoadPatch { path: path_text.clone() });
+        assert_eq!(loaded.error, None);
+        assert_eq!(calmsynth_patchfile::save(&editing.document, None), before);
+        assert_eq!(editing.name.as_deref(), Some("Lead"), "the instance keeps its name");
+        while plans.pop().is_ok() {}
+
+        std::fs::write(&path, "not a patch").unwrap();
+        let refused = ask(&mut editing, protocol::Command::LoadPatch { path: path_text });
+        assert!(refused.error.unwrap().starts_with("this is not a CalmSynth patch"));
+        assert_eq!(calmsynth_patchfile::save(&editing.document, None), before);
+        assert!(plans.pop().is_err(), "a refusal builds no plan");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

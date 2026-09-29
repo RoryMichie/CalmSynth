@@ -274,6 +274,14 @@ pub enum Command {
     RenameInstance {
         name: String,
     },
+    /// Writes the patch to a file, in calmsynth-patchfile's format, wavetables and all.
+    SavePatch {
+        path: String,
+    },
+    /// Replaces the patch with one read from a file. The instance keeps its name.
+    LoadPatch {
+        path: String,
+    },
     SetRest {
         module: u32,
         port: u32,

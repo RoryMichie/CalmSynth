@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 10,
+  "command": {
+    "kind": "save_patch",
+    "path": "C:\\Patches\\Wobble.calmsynth"
+  }
+}

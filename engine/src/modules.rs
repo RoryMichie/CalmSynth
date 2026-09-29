@@ -23,9 +23,8 @@ pub struct Oscillator {
     pub pitch: f32,
     /// How far the pitch follows the keyboard, from 0 to 1.
     pub tracking: f64,
-    /// Whether the wave carries on from where it was when a note begins. Otherwise it goes back
-    /// to its start.
-    pub free: bool,
+    /// When the wave goes back to its start; free running, it carries on from where it was.
+    pub retrigger: Retrigger,
 }
 
 pub use calmsynth_dsp::oscillator::Shape;
@@ -48,7 +47,7 @@ impl Oscillator {
             shape: Shape::Sine,
             pitch: pitch::semitones_between(440.0, frequency) as f32,
             tracking: 0.0,
-            free: true,
+            retrigger: Retrigger::Never,
         }
     }
 
@@ -58,7 +57,7 @@ impl Oscillator {
             shape: Shape::Sine,
             pitch: pitch::semitones_between(1.0, ratio) as f32,
             tracking: 1.0,
-            free: false,
+            retrigger: Retrigger::EveryNote,
         }
     }
 
@@ -73,7 +72,7 @@ struct OscillatorVoice {
     shape: Shape,
     /// One over the sample rate.
     period: f64,
-    free: bool,
+    retrigger: Retrigger,
 }
 
 impl ModuleSpec for Oscillator {
@@ -105,8 +104,11 @@ impl ModuleSpec for Oscillator {
                 },
             },
             Setting {
-                name: "runs free",
-                value: SettingValue::Switch(self.free),
+                name: "retrigger",
+                value: SettingValue::Choice {
+                    chosen: self.retrigger.oscillator_choice(),
+                    options: options::OSCILLATOR_RETRIGGERS,
+                },
             },
         ]
     }
@@ -120,7 +122,10 @@ impl ModuleSpec for Oscillator {
         match name {
             "shape" => changed.shape = SHAPES_IN_ORDER[change.choice(options::SHAPES)?],
             "key tracking" => changed.tracking = change.number()?,
-            "runs free" => changed.free = change.switch()?,
+            "retrigger" => {
+                changed.retrigger =
+                    Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
+            }
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -158,7 +163,7 @@ impl ModuleSpec for Oscillator {
             channels: [oscillator::Oscillator::new(); 2],
             shape: self.shape,
             period: 1.0 / config.sample_rate,
-            free: self.free,
+            retrigger: self.retrigger,
         })
     }
 }
@@ -185,8 +190,8 @@ impl Voice for OscillatorVoice {
         }
     }
 
-    fn note_on(&mut self, _: bool) {
-        if !self.free {
+    fn note_on(&mut self, first: bool) {
+        if self.retrigger.restarts(first) {
             self.channels = [oscillator::Oscillator::new(); 2];
         }
     }
@@ -537,14 +542,43 @@ impl Voice for PanVoice {
     }
 }
 
-/// When an envelope that is already open begins again. It matters to a global envelope, which
-/// hears every key, and to a voice that is taken for a new note while its key is still held.
+/// When an oscillator goes back to the start of its wave, or an envelope that is already open
+/// begins again. It matters most to a global module, which hears every key, and to a voice that is
+/// taken for a new note while its key is still held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retrigger {
+    /// Never: an oscillator runs free, and nothing a key does moves it. Not for envelopes.
+    Never,
     /// Whenever a key is pressed.
     EveryNote,
     /// Only when a key is pressed and none was held.
     FirstNote,
+}
+
+impl Retrigger {
+    /// Whether a key pressed, `first` where none was held before it, sends an oscillator back to
+    /// the start of its wave.
+    pub fn restarts(self, first: bool) -> bool {
+        match self {
+            Self::Never => false,
+            Self::EveryNote => true,
+            Self::FirstNote => first,
+        }
+    }
+
+    /// As the setting chooses it, from [`options::OSCILLATOR_RETRIGGERS`].
+    pub(crate) fn for_oscillator(chosen: usize) -> Self {
+        [Self::Never, Self::EveryNote, Self::FirstNote][chosen]
+    }
+
+    /// Where it is in [`options::OSCILLATOR_RETRIGGERS`].
+    pub(crate) fn oscillator_choice(self) -> usize {
+        match self {
+            Self::Never => 0,
+            Self::EveryNote => 1,
+            Self::FirstNote => 2,
+        }
+    }
 }
 
 /// An envelope of attack, decay, sustain, and release. It has no inputs; it follows the gate of
@@ -606,10 +640,12 @@ impl ModuleSpec for Envelope {
                 value: seconds(self.release),
             },
             Setting {
-                name: "begins again",
+                name: "retrigger",
                 value: SettingValue::Choice {
                     chosen: match self.retrigger {
-                        Retrigger::EveryNote => 0,
+                        // An envelope is never made free running; were it, it would begin with
+                        // every note.
+                        Retrigger::EveryNote | Retrigger::Never => 0,
                         Retrigger::FirstNote => 1,
                     },
                     options: options::RETRIGGERS,
@@ -643,7 +679,7 @@ impl ModuleSpec for Envelope {
                 }
                 changed.sustain = level as f32;
             }
-            "begins again" => {
+            "retrigger" => {
                 changed.retrigger = match change.choice(options::RETRIGGERS)? {
                     0 => Retrigger::EveryNote,
                     _ => Retrigger::FirstNote,

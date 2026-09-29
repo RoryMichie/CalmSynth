@@ -10,13 +10,21 @@ namespace Lightspeed.CalmSynth;
 /// connections were last followed.</summary>
 internal sealed class PatchView(
     SruiApp app, Func<FromController, bool> send, IReadOnlyList<Kind> catalogue,
-    FileDialogs? files, CommandBindings? bindings)
+    FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings)
 {
     private Dictionary<string, PatchNode> _nodes = [];
     private readonly List<PatchNode> _roots = [];
     private readonly Dictionary<uint, long> _followed = [];
     private long _follows;
     private ulong _requests;
+    /// <summary>The request that saves the patch, until its reply: the
+    /// one outcome no widget shows, so it is said.</summary>
+    private ulong? _saving;
+    /// <summary>The request that loads a patch, until its reply; and
+    /// whether the next patch is a loaded one, whose modules are numbered
+    /// afresh, so nothing is kept of the tree before it.</summary>
+    private ulong? _loading;
+    private bool _fresh;
     private Patch? _patch;
     private PatchTree? _tree;
     /// <summary>Where the cursor goes when the next patch arrives: the
@@ -55,12 +63,21 @@ internal sealed class PatchView(
     public void Apply(Patch patch)
     {
         _patch = patch;
+        if (_fresh)
+        {
+            _nodes = [];
+            _followed.Clear();
+            _nudged.Clear();
+        }
         if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
             tree.Name = name;
         Build();
-        if (_landing is { } key && _nodes.TryGetValue(key, out var node))
+        if (_fresh && _roots.Count > 0)
+            _tree?.SelectNode(_roots[0]);
+        else if (_landing is { } key && _nodes.TryGetValue(key, out var node))
             _tree?.SelectNode(node);
         _landing = null;
+        _fresh = false;
     }
 
     public void Replied(Reply reply)
@@ -74,6 +91,17 @@ internal sealed class PatchView(
         else if (reply.Made is { } made)
         {
             _landing = $"m{made}";
+        }
+        else if (reply.Id == _saving)
+        {
+            app.Announce("Saved.");
+        }
+        if (reply.Id == _saving)
+            _saving = null;
+        if (reply.Id == _loading)
+        {
+            _fresh = reply.Error is null;
+            _loading = null;
         }
     }
 
@@ -199,6 +227,8 @@ internal sealed class PatchView(
                 node.Children.AddRange(Connections(key, module, (uint)i, output: false));
                 root.Children.Add(node);
             }
+            if (!module.VoicingFixed)
+                root.Children.Add(Node($"m{module.Id}v", Part.Voicing, module.Id, $"voicing {Spoken(module.Voicing)}"));
             foreach (var setting in module.Settings)
             {
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
@@ -220,6 +250,13 @@ internal sealed class PatchView(
         if (_nudged.TryGetValue(key, out var sent) && sent == value)
             _nudged.Remove(key);
     }
+
+    private static string Spoken(Voicing voicing) => voicing switch
+    {
+        Voicing.PerVoice => "per voice",
+        Voicing.Global => "all voices",
+        _ => "follows its inputs",
+    };
 
     private static string Spoken(SettingValue value) => value switch
     {
@@ -320,6 +357,15 @@ internal sealed class PatchView(
                 break;
             case Part.Connection when node.Link is { Modulation: { } modulation } link:
                 AskRange(link, modulation);
+                break;
+            case Part.Voicing:
+                // Per voice, then all voices, then as its inputs are, and round.
+                Send(new SetVoicing(module.Id, module.Voicing switch
+                {
+                    Voicing.PerVoice => Voicing.Global,
+                    Voicing.Global => Voicing.Follow,
+                    _ => Voicing.PerVoice,
+                }));
                 break;
         }
     }
@@ -494,7 +540,7 @@ internal sealed class PatchView(
             { Part: Part.Module } when ModuleOf(node) is { Inputs.Count: 1 } => new Before(node.Module, 0),
             _ => null,
         });
-        AddInsert("Insert beside", 's', node =>
+        AddInsert("Insert beside", 'e', node =>
             node.Part != Part.Connection && ModuleOf(node) is { Core: false } module ? new Beside(module.Id) : null);
         AddInsert("Insert free", 'f', _ => new Free());
         foreach (var (name, key, direction) in new[] { ("Nudge up", Key.Up, 1), ("Nudge down", Key.Down, -1) })
@@ -506,6 +552,20 @@ internal sealed class PatchView(
                 Execute = () => Nudge(direction),
                 Enabled = () => Cursor is { } node && Nudging(node) is not null,
             });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Save patch",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('s')),
+            Execute = SavePatchFile,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Open patch",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('o')),
+            Execute = OpenPatchFile,
+        });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Rename instance",
@@ -524,6 +584,53 @@ internal sealed class PatchView(
                     AskName(module);
             },
             Enabled = () => Cursor is { } node && ModuleOf(node) is not null,
+        });
+    }
+
+    // ── Patch files ──
+
+    public const string Extension = ".calmsynth";
+
+    private string PatchFolder =>
+        settings.PatchFolder is { } folder && Directory.Exists(folder)
+            ? folder
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+    private void Remember(string path) => settings.PatchFolder = Path.GetDirectoryName(path);
+
+    /// <summary>The patch to a file the plugin writes, named for the
+    /// instance to begin with.</summary>
+    private void SavePatchFile()
+    {
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushSaveFile(PatchFolder, (_tree?.Name ?? "patch") + Extension, path =>
+        {
+            if (path is null)
+                return;
+            if (!path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+                path += Extension;
+            Remember(path);
+            _saving = Send(new SavePatch(path)) ? _requests : null;
+        });
+    }
+
+    private void OpenPatchFile()
+    {
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushOpenFile(PatchFolder, path =>
+        {
+            if (path is null)
+                return;
+            Remember(path);
+            _loading = Send(new LoadPatch(path)) ? _requests : null;
         });
     }
 

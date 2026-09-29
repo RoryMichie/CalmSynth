@@ -67,13 +67,6 @@ impl SettingChange {
             _ => Err(EditError::WrongKindOfValue),
         }
     }
-
-    pub(crate) fn switch(&self) -> Result<bool, EditError> {
-        match self {
-            Self::Switch(on) => Ok(*on),
-            _ => Err(EditError::WrongKindOfValue),
-        }
-    }
 }
 
 /// Settings as they are written in a module's spec, for the three kinds of option list the
@@ -81,6 +74,8 @@ impl SettingChange {
 pub(crate) mod options {
     pub const SHAPES: &[&str] = &["sine", "triangle", "saw", "square"];
     pub const RETRIGGERS: &[&str] = &["every note", "first note"];
+    /// An oscillator's retriggers, which may also run free.
+    pub const OSCILLATOR_RETRIGGERS: &[&str] = &["free running", "every note", "first note"];
     pub const PHASE_WARPS: &[&str] = &[
         "none",
         "sync",

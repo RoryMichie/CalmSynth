@@ -288,6 +288,24 @@ fn requests() {
         ),
     );
     check(
+        "request-save-patch",
+        request(
+            10,
+            Command::SavePatch {
+                path: r"C:\Patches\Wobble.calmsynth".into(),
+            },
+        ),
+    );
+    check(
+        "request-load-patch",
+        request(
+            11,
+            Command::LoadPatch {
+                path: r"C:\Patches\Wobble.calmsynth".into(),
+            },
+        ),
+    );
+    check(
         "request-set-combines",
         request(
             10,
