@@ -94,6 +94,12 @@ pub enum EditError {
     VoicingIsFixed,
     /// A patch has at least one voice and at most [`MOST_VOICES`].
     NoSuchNumberOfVoices,
+    /// Another module already has the name.
+    NameTaken,
+    /// A module's name has something in it.
+    NoName,
+    /// A module can be replaced only by one with as many inputs and outputs.
+    DifferentPorts,
 }
 
 impl fmt::Display for EditError {
@@ -107,6 +113,9 @@ impl fmt::Display for EditError {
             Self::OutputCannotBeRemoved => "the output cannot be removed",
             Self::VoicingIsFixed => "the module cannot be made per voice or global",
             Self::NoSuchNumberOfVoices => "a patch has from 1 to 64 voices",
+            Self::NameTaken => "another module has that name",
+            Self::NoName => "a name cannot be empty",
+            Self::DifferentPorts => "the module would have different ports",
         })
     }
 }
@@ -128,6 +137,8 @@ impl std::error::Error for EditError {}
 pub struct Document {
     modules: BTreeMap<ModuleId, Placed>,
     connections: BTreeMap<ConnectionId, Connection>,
+    /// Inputs whose resting value the patch sets, in place of what their module's spec says.
+    rests: BTreeMap<(ModuleId, usize), f32>,
     output: ModuleId,
     voices: usize,
     next_module: u32,
@@ -139,6 +150,10 @@ pub struct Document {
 struct Placed {
     spec: Arc<dyn ModuleSpec>,
     voicing: Voicing,
+    /// What the player calls it.
+    name: String,
+    /// Counts the times its spec has been replaced, so that a planner knows to build it anew.
+    generation: u32,
 }
 
 impl Default for Document {
@@ -156,6 +171,7 @@ impl Document {
         let mut document = Self {
             modules: BTreeMap::new(),
             connections: BTreeMap::new(),
+            rests: BTreeMap::new(),
             output: ModuleId(0),
             voices: Self::USUAL_VOICES,
             next_module: 0,
@@ -253,13 +269,108 @@ impl Document {
             .map(|(&id, &connection)| (id, connection))
     }
 
+    /// Adds a module, named by its kind and the first number no module of that name has: "osc
+    /// 1", "osc 2".
     pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {
+        let name = self.first_free_name(spec.short_name());
+        self.add_named(Arc::new(spec), name)
+    }
+
+    /// Adds a module, already shared, with a name of the caller's, which is taken as it is.
+    pub fn add_named(&mut self, spec: Arc<dyn ModuleSpec>, name: String) -> ModuleId {
         let id = ModuleId(self.next_module);
         self.next_module += 1;
         let voicing = spec.voicing();
-        let spec = Arc::new(spec);
-        self.modules.insert(id, Placed { spec, voicing });
+        let placed = Placed {
+            spec,
+            voicing,
+            name,
+            generation: 0,
+        };
+        self.modules.insert(id, placed);
         id
+    }
+
+    /// `stem` and the first number from 1 that no module's name has after it.
+    pub fn first_free_name(&self, stem: &str) -> String {
+        (1..)
+            .map(|number| format!("{stem} {number}"))
+            .find(|name| !self.modules.values().any(|placed| &placed.name == name))
+            .expect("some number is free")
+    }
+
+    /// What the player calls a module.
+    pub fn name(&self, id: ModuleId) -> Option<&str> {
+        self.modules.get(&id).map(|placed| placed.name.as_str())
+    }
+
+    /// Renames a module. The name must have something in it besides spaces, and no other module
+    /// may have it.
+    pub fn rename(&mut self, id: ModuleId, name: &str) -> Result<(), EditError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(EditError::NoName);
+        }
+        if self
+            .modules
+            .iter()
+            .any(|(&other, placed)| other != id && placed.name == name)
+        {
+            return Err(EditError::NameTaken);
+        }
+        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
+        placed.name = name.to_string();
+        Ok(())
+    }
+
+    /// Counts the times a module's spec has been replaced.
+    pub fn generation(&self, id: ModuleId) -> Option<u32> {
+        self.modules.get(&id).map(|placed| placed.generation)
+    }
+
+    /// Replaces a module's spec with another of as many inputs and outputs, keeping its name,
+    /// its connections, and the resting values the patch sets. It is built anew: whatever it
+    /// held while playing is lost.
+    pub fn replace(&mut self, id: ModuleId, spec: Arc<dyn ModuleSpec>) -> Result<(), EditError> {
+        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
+        if spec.inputs().len() != placed.spec.inputs().len()
+            || spec.outputs().len() != placed.spec.outputs().len()
+        {
+            return Err(EditError::DifferentPorts);
+        }
+        if spec.voicing_is_fixed() {
+            placed.voicing = spec.voicing();
+        }
+        placed.spec = spec;
+        placed.generation += 1;
+        Ok(())
+    }
+
+    /// What an input hears with nothing connected to it: what the patch sets, or else what its
+    /// module's spec says.
+    pub fn rest(&self, input: End) -> Option<f32> {
+        let placed = self.modules.get(&input.module)?;
+        let spec_rest = placed.spec.inputs().get(input.port)?.rest;
+        Some(
+            self.rests
+                .get(&(input.module, input.port))
+                .copied()
+                .unwrap_or(spec_rest),
+        )
+    }
+
+    /// Sets what an input hears with nothing connected to it, in its own units. It changes no
+    /// module's state: a note sounding goes on sounding.
+    pub fn set_rest(&mut self, input: End, value: f32) -> Result<(), EditError> {
+        let placed = self
+            .modules
+            .get(&input.module)
+            .ok_or(EditError::NoSuchModule)?;
+        if input.port >= placed.spec.inputs().len() {
+            return Err(EditError::NoSuchPort);
+        }
+        self.rests.insert((input.module, input.port), value);
+        Ok(())
     }
 
     /// Removes a module and every connection to or from it.
@@ -270,6 +381,7 @@ impl Document {
         self.modules.remove(&id).ok_or(EditError::NoSuchModule)?;
         self.connections
             .retain(|_, connection| connection.from.module != id && connection.to.module != id);
+        self.rests.retain(|&(module, _), _| module != id);
         Ok(())
     }
 

@@ -74,6 +74,10 @@ impl ModuleSpec for Oscillator {
         "oscillator"
     }
 
+    fn short_name(&self) -> &'static str {
+        "osc"
+    }
+
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
@@ -177,6 +181,10 @@ impl ModuleSpec for Modulation {
         "modulation"
     }
 
+    fn short_name(&self) -> &'static str {
+        "mod"
+    }
+
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("signal"),
@@ -270,6 +278,10 @@ impl ModuleSpec for Gain {
         "gain"
     }
 
+    fn short_name(&self) -> &'static str {
+        "gain"
+    }
+
     fn inputs(&self) -> Vec<Input> {
         self.ports()
     }
@@ -327,6 +339,10 @@ impl ModuleSpec for SummedVoices {
         "summed voices"
     }
 
+    fn short_name(&self) -> &'static str {
+        "voice sum"
+    }
+
     fn inputs(&self) -> Vec<Input> {
         Gain { gain: self.gain }.ports()
     }
@@ -380,6 +396,10 @@ struct PanVoice;
 
 impl ModuleSpec for Pan {
     fn name(&self) -> &'static str {
+        "pan"
+    }
+
+    fn short_name(&self) -> &'static str {
         "pan"
     }
 
@@ -462,6 +482,10 @@ struct EnvelopeVoice {
 impl ModuleSpec for Envelope {
     fn name(&self) -> &'static str {
         "envelope"
+    }
+
+    fn short_name(&self) -> &'static str {
+        "env"
     }
 
     fn inputs(&self) -> Vec<Input> {
@@ -550,6 +574,10 @@ impl ModuleSpec for NoteSignals {
         "note"
     }
 
+    fn short_name(&self) -> &'static str {
+        "note"
+    }
+
     fn inputs(&self) -> Vec<Input> {
         Vec::new()
     }
@@ -618,6 +646,10 @@ impl ModuleSpec for Macro {
         "macro"
     }
 
+    fn short_name(&self) -> &'static str {
+        "macro"
+    }
+
     fn inputs(&self) -> Vec<Input> {
         Vec::new()
     }
@@ -680,6 +712,10 @@ struct OutputVoice;
 
 impl ModuleSpec for Output {
     fn name(&self) -> &'static str {
+        "output"
+    }
+
+    fn short_name(&self) -> &'static str {
         "output"
     }
 

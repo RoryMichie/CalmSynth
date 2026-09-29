@@ -207,3 +207,72 @@ fn what_an_edit_removed_is_handed_back_to_be_dropped() {
     drop(engine);
     assert_eq!(probe.dropped(), 2);
 }
+
+#[test]
+fn a_change_of_rest_is_heard_and_builds_nothing() {
+    // An oscillator through a gain; the probe beside them counts what is built. At 1000 the
+    // gain's rest goes from a half to a quarter.
+    let probe = Probe::default();
+    let mut patch = Document::new();
+    let oscillator = patch.add(Oscillator::hertz(220.0));
+    let gain = patch.add(calmsynth_engine::modules::Gain { gain: 0.5 });
+    let _listener = patch.add(probe.clone());
+    let output = patch.output();
+    patch.connect(oscillator.port(0), gain.port(0)).unwrap();
+    patch.connect(gain.port(0), output.port(0)).unwrap();
+
+    let mut planner = Planner::new(CONFIG);
+    let mut engine = Engine::new();
+    let (mut left, mut right) = (vec![0.0; 2000], vec![0.0; 2000]);
+    engine.install(planner.plan(&patch));
+    engine.process(&[], &mut left[..1000], &mut right[..1000]);
+    let gain_port = gain.port(calmsynth_engine::modules::Gain::GAIN);
+    patch.set_rest(gain_port, 0.25).unwrap();
+    assert_eq!(patch.rest(gain_port), Some(0.25));
+    engine.install(planner.plan(&patch));
+    engine.process(&[], &mut left[1000..], &mut right[1000..]);
+    assert_eq!(probe.built(), 1, "nothing was built again");
+
+    let unedited = render(
+        &{
+            let mut plain = Document::new();
+            let oscillator = plain.add(Oscillator::hertz(220.0));
+            let output = plain.output();
+            plain.connect(oscillator.port(0), output.port(0)).unwrap();
+            plain
+        },
+        CONFIG,
+        &[2000],
+        &[],
+    )
+    .left;
+    let expected: Vec<f32> = unedited
+        .iter()
+        .enumerate()
+        .map(|(n, sample)| sample * if n < 1000 { 0.5 } else { 0.25 })
+        .collect();
+    assert_same_bits(&left, &expected);
+}
+
+#[test]
+fn a_replaced_module_is_built_anew_and_keeps_its_name_and_connections() {
+    let probe = Probe::default();
+    let mut patch = Document::new();
+    let listener = patch.add(probe.clone());
+    let output = patch.output();
+    patch.connect(listener.port(0), output.port(0)).unwrap();
+    let mut planner = Planner::new(CONFIG);
+    let mut engine = Engine::new();
+    engine.install(planner.plan(&patch));
+    patch.rename(listener, "the probe").unwrap();
+    patch
+        .replace(listener, std::sync::Arc::new(probe.clone()))
+        .unwrap();
+    engine.install(planner.plan(&patch));
+    assert_eq!(probe.built(), 2);
+    assert_eq!(patch.name(listener), Some("the probe"));
+    assert_eq!(patch.connections().count(), 1);
+    // A module with other ports cannot take its place.
+    let refused = patch.replace(listener, std::sync::Arc::new(Oscillator::hertz(1.0)));
+    assert_eq!(refused, Err(calmsynth_engine::EditError::DifferentPorts));
+}

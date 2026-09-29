@@ -561,6 +561,8 @@ fn ring_of(rings: &mut [Option<DelayRing>], ring: usize) -> &mut DelayRing {
 struct SlotBefore {
     slot: usize,
     voices: usize,
+    /// How many times the module's spec had been replaced.
+    generation: u32,
 }
 
 /// Where a connection's rings are in the last plan built, and what they hold.
@@ -674,13 +676,23 @@ impl Planner {
             } else {
                 1
             };
-            // A module whose number of voices has changed is a new module.
-            let carried_from = self
-                .slots
-                .get(&ids[module])
-                .and_then(|before| (before.voices == voices).then_some(before.slot));
+            // A module whose number of voices has changed, or whose spec has been replaced, is a
+            // new module.
+            let generation = document
+                .generation(ids[module])
+                .expect("the document's own module");
+            let carried_from = self.slots.get(&ids[module]).and_then(|before| {
+                (before.voices == voices && before.generation == generation).then_some(before.slot)
+            });
             slot_of[module] = slot;
-            slots_now.insert(ids[module], SlotBefore { slot, voices });
+            slots_now.insert(
+                ids[module],
+                SlotBefore {
+                    slot,
+                    voices,
+                    generation,
+                },
+            );
             state.modules.push(
                 carried_from
                     .is_none()
@@ -727,11 +739,13 @@ impl Planner {
                 outputs: output_count..outputs_end,
                 feeds: 0..0,
             });
-            for (input, &first) in inputs.iter().zip(&input_firsts) {
+            for (index, (input, &first)) in inputs.iter().zip(&input_firsts).enumerate() {
                 ports.push(Port {
                     first: input_count + first,
                     channels: input.signal.channels(),
-                    rest: input.rest,
+                    rest: document
+                        .rest(ids[module].port(index))
+                        .expect("the document's own input"),
                     map: input.map,
                     sources: 0..0,
                     multiplying: 0,

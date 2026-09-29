@@ -85,7 +85,13 @@ pub fn render_one_sample_at_a_time(
                 per_voice,
                 sums: spec.sums_voices(),
                 voices,
-                rests: spec.inputs().iter().map(|input| input.rest).collect(),
+                rests: (0..spec.inputs().len())
+                    .map(|port| {
+                        document
+                            .rest(id.port(port))
+                            .expect("the document's own input")
+                    })
+                    .collect(),
                 maps: spec.inputs().iter().map(|input| input.map).collect(),
                 input_firsts: Layout::firsts(inputs.iter().copied(), voices),
                 output_firsts: Layout::firsts(outputs.iter().copied(), voices),

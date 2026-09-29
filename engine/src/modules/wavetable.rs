@@ -275,6 +275,10 @@ impl ModuleSpec for WavetableOscillator {
         "wavetable oscillator"
     }
 
+    fn short_name(&self) -> &'static str {
+        "wavetable"
+    }
+
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),

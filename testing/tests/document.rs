@@ -358,3 +358,29 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_new_module_is_named_by_its_kind_and_the_first_free_number() {
+    let mut patch = Document::new();
+    let first = patch.add(Oscillator::hertz(1.0));
+    let second = patch.add(Oscillator::hertz(2.0));
+    assert_eq!(patch.name(first), Some("osc 1"));
+    assert_eq!(patch.name(second), Some("osc 2"));
+    patch.remove(first).unwrap();
+    let third = patch.add(Oscillator::hertz(3.0));
+    assert_eq!(patch.name(third), Some("osc 1"));
+    assert_eq!(patch.name(patch.output()), Some("output 1"));
+}
+
+#[test]
+fn a_rename_needs_a_name_no_other_module_has() {
+    let mut patch = Document::new();
+    let first = patch.add(Oscillator::hertz(1.0));
+    let second = patch.add(Oscillator::hertz(2.0));
+    assert_eq!(patch.rename(first, "  "), Err(EditError::NoName));
+    assert_eq!(patch.rename(second, "osc 1"), Err(EditError::NameTaken));
+    patch.rename(second, " wobble ").unwrap();
+    assert_eq!(patch.name(second), Some("wobble"));
+    // A module may keep its own name.
+    patch.rename(first, "osc 1").unwrap();
+}

@@ -99,11 +99,18 @@ impl Map {
 pub struct Input {
     pub name: &'static str,
     pub signal: Signal,
+    /// Whether it is for sound, or a parameter. The two carry the same kind of signal; the
+    /// difference is in how the controller joins them, a modulation being made between anything
+    /// but sound and sound.
+    pub audio: bool,
     /// What the input hears with nothing connected to it, in its own units.
     pub rest: f32,
     /// What a new connection to the input does, until the patch says otherwise.
     pub usually: Combines,
     pub map: Map,
+    /// Where a modulation made for a new connection to it starts, as its minimum and maximum,
+    /// in the input's units: audible, and modest.
+    pub depth: (f32, f32),
 }
 
 impl Input {
@@ -112,20 +119,37 @@ impl Input {
         Self {
             name,
             signal: Signal::Stereo,
+            audio: true,
             rest: 0.0,
             usually: Combines::Adds,
             map: Map::Nothing,
+            depth: (0.0, 1.0),
         }
     }
 
-    /// A parameter: a setting of the module that may be connected to. It has one channel.
+    /// A parameter: a setting of the module that may be connected to. It has one channel. A
+    /// modulation made to it starts at a tenth either way where it adds, and from 1 to 2 where
+    /// it multiplies, as a multiplier is best never a divider.
     pub const fn parameter(name: &'static str, rest: f32, usually: Combines) -> Self {
         Self {
             name,
             signal: Signal::Mono,
+            audio: false,
             rest,
             usually,
             map: Map::Nothing,
+            depth: match usually {
+                Combines::Adds => (-0.1, 0.1),
+                Combines::Multiplies => (1.0, 2.0),
+            },
+        }
+    }
+
+    /// The same input with another depth for the modulations made to it.
+    pub const fn depth(self, minimum: f32, maximum: f32) -> Self {
+        Self {
+            depth: (minimum, maximum),
+            ..self
         }
     }
 
@@ -142,6 +166,7 @@ impl Input {
     pub const fn pitch(name: &'static str, rest: f32, tracking: f64) -> Self {
         Self {
             map: Map::Pitch { tracking },
+            depth: (-1.0, 1.0),
             ..Self::stereo_parameter(name, rest, Combines::Adds)
         }
     }
@@ -156,29 +181,38 @@ impl Input {
 pub struct Output {
     pub name: &'static str,
     pub signal: Signal,
+    /// Whether it is sound, or a signal for parameters.
+    pub audio: bool,
     pub lowest: f32,
     pub highest: f32,
 }
 
 impl Output {
-    /// Sound, or anything that swings from -1 to 1 like it.
+    /// Sound, swinging from -1 to 1.
     pub const fn audio(name: &'static str) -> Self {
-        Self::stereo(name, -1.0, 1.0)
+        Self {
+            audio: true,
+            ..Self::stereo(name, -1.0, 1.0)
+        }
     }
 
+    /// A signal for parameters, in two channels.
     pub const fn stereo(name: &'static str, lowest: f32, highest: f32) -> Self {
         Self {
             name,
             signal: Signal::Stereo,
+            audio: false,
             lowest,
             highest,
         }
     }
 
+    /// A signal for parameters, in one channel.
     pub const fn mono(name: &'static str, lowest: f32, highest: f32) -> Self {
         Self {
             name,
             signal: Signal::Mono,
+            audio: false,
             lowest,
             highest,
         }
@@ -534,6 +568,11 @@ impl<V: Voice> Module for Each<V> {
 /// to build it.
 pub trait ModuleSpec: Debug + Send + Sync {
     fn name(&self) -> &'static str;
+
+    /// What a module of this kind is called when it is added, before its number: "osc".
+    fn short_name(&self) -> &'static str {
+        self.name()
+    }
 
     fn inputs(&self) -> Vec<Input>;
 

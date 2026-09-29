@@ -36,6 +36,15 @@ pub enum Edit {
         index: usize,
     },
     AddNote,
+    SetRest {
+        module: usize,
+        port: usize,
+        value: f32,
+    },
+    Rename {
+        module: usize,
+        name: u8,
+    },
     AddGain {
         gain: f32,
     },
@@ -141,6 +150,23 @@ impl Edit {
             }
             Self::AddNote => {
                 document.add(NoteSignals);
+            }
+            Self::SetRest {
+                module: position,
+                port,
+                value,
+            } => {
+                let module = module(position);
+                let ports = document
+                    .module(module)
+                    .map_or(0, |spec| spec.inputs().len());
+                let _ = document.set_rest(module.port(port % ports.max(1)), value);
+            }
+            Self::Rename {
+                module: position,
+                name,
+            } => {
+                let _ = document.rename(module(position), &format!("name {name}"));
             }
             Self::AddGain { gain } => {
                 document.add(Gain { gain });
@@ -353,6 +379,9 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         ),
         1 => (0usize..3).prop_map(|index| Edit::AddMacro { index }),
         1 => Just(Edit::AddNote),
+        3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
+            .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
+        1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),
         2 => (-1.5f32..1.5).prop_map(|pan| Edit::AddPan { pan }),
         2 => (0.0f32..0.9).prop_map(|gain| Edit::AddSummedVoices { gain }),
