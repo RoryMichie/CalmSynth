@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "rename",
+    "module": 1,
+    "name": "wobble"
+  }
+}

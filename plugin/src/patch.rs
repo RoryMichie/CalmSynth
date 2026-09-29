@@ -97,7 +97,7 @@ pub fn patch() -> Document {
     patch
 }
 
-fn table() -> Arc<Wavetable> {
+pub fn table() -> Arc<Wavetable> {
     let frames = 64;
     Arc::new(Wavetable::from_harmonics(frames, |frame, harmonic| {
         let along = frame as f32 / (frames - 1) as f32;

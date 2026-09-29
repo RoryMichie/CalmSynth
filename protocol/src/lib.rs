@@ -9,13 +9,13 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
 pub const MOST_FRAME: usize = 16 * 1024 * 1024;
 
-/// Where the controller listens: `%LOCALAPPDATA%\CalmSynth\controller.sock`, or nothing where
+/// Where the controller listens: `%LOCALAPPDATA%\\CalmSynth\\controller.sock`, or nothing where
 /// there is no local application data to put it in.
 pub fn socket_path() -> Option<std::path::PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA")?;
@@ -46,6 +46,17 @@ pub struct Hello {
     pub instance: String,
     /// What the host calls it, such as its track's name, where the host says.
     pub name: Option<String>,
+    /// The kinds of module that can be inserted.
+    pub catalogue: Vec<Kind>,
+}
+
+/// A kind of module that can be inserted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Kind {
+    /// What a request names it by: "lfo".
+    pub key: String,
+    /// What it is called: "LFO".
+    pub title: String,
 }
 
 /// The whole patch, sent after the hello and again after every change.
@@ -66,11 +77,20 @@ pub struct Patch {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Module {
     pub id: u32,
-    /// What kind of module, as "wavetable oscillator".
+    /// What the player calls it: "osc 1".
     pub name: String,
+    /// What kind of module: "wavetable oscillator".
+    pub kind: String,
+    /// One of the modules every patch has, which is neither removed nor inserted.
+    pub core: bool,
+    /// A modulation, made and removed with the connections through it.
+    pub modulation: bool,
     pub voicing: Voicing,
+    /// Whether the voicing is the module's nature and cannot be changed.
+    pub voicing_fixed: bool,
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
+    pub settings: Vec<Setting>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +106,8 @@ pub struct Input {
     pub name: String,
     /// Two channels, or one.
     pub stereo: bool,
+    /// For sound, or a parameter.
+    pub audio: bool,
     /// What it hears with nothing connected, in its own units.
     pub rest: f32,
     /// What a new connection to it does.
@@ -96,9 +118,54 @@ pub struct Input {
 pub struct Output {
     pub name: String,
     pub stereo: bool,
+    /// Sound, or a signal for parameters.
+    pub audio: bool,
     /// Where its signal usually lies.
     pub lowest: f32,
     pub highest: f32,
+}
+
+/// One of a module's settings, as it stands.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Setting {
+    pub name: String,
+    pub value: SettingValue,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SettingValue {
+    /// A number, in the unit named, or none where the unit is empty.
+    Number {
+        value: f64,
+        unit: String,
+    },
+    Whole {
+        value: i64,
+        least: i64,
+        most: i64,
+    },
+    Choice {
+        chosen: u32,
+        options: Vec<String>,
+    },
+    Switch {
+        on: bool,
+    },
+    /// A wavetable, by the name it was given.
+    Table {
+        name: String,
+    },
+}
+
+/// A new value for a setting; a wavetable is loaded by [`Command::LoadWavetable`] instead.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SettingChange {
+    Number { value: f64 },
+    Whole { value: i64 },
+    Choice { chosen: u32 },
+    Switch { on: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +199,8 @@ pub struct Reply {
     pub revision: u64,
     /// Why it was refused, in words to be spoken, or nothing where it was done.
     pub error: Option<String>,
+    /// The module an insert made.
+    pub made: Option<u32>,
 }
 
 /// Everything a controller sends.
@@ -148,26 +217,66 @@ pub struct Request {
     pub command: Command,
 }
 
-/// A change to the patch.
+/// Where an insert puts the new module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Place {
+    /// Into a connection.
+    Between { connection: u32 },
+    /// Before an input, taking everything connected to it.
+    Before { module: u32, port: u32 },
+    /// Beside a module, connected wherever it is.
+    Beside { module: u32 },
+    /// Connected to nothing.
+    Free,
+}
+
+/// A change to the patch, most of them the controller's gestures.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Command {
+    /// Plain from sound to sound; anything else by way of a new modulation at the input's depth.
     Connect {
         from: End,
         to: End,
     },
-    Disconnect {
-        connection: u32,
-    },
-    /// A modulation between an output and an input, by way of a new modulation module.
+    /// A modulation between an output and an input, with its minimum and maximum given.
     Modulate {
         from: End,
         to: End,
         minimum: f32,
         maximum: f32,
     },
-    Remove {
+    /// Deletes a connection, and puts back together what it leaves apart.
+    RemoveConnection {
+        connection: u32,
+    },
+    /// Deletes a module, and puts back together what it leaves apart.
+    RemoveModule {
         module: u32,
+    },
+    Insert {
+        place: Place,
+        module_kind: String,
+    },
+    Rename {
+        module: u32,
+        name: String,
+    },
+    SetRest {
+        module: u32,
+        port: u32,
+        value: f32,
+    },
+    SetSetting {
+        module: u32,
+        setting: String,
+        value: SettingChange,
+    },
+    /// Reads a wavetable from a file, as Serum or Surge writes it, into a module's table.
+    LoadWavetable {
+        module: u32,
+        path: String,
     },
     SetCombines {
         connection: u32,
@@ -176,6 +285,10 @@ pub enum Command {
     SetDelayed {
         connection: u32,
         delayed: bool,
+    },
+    SetVoicing {
+        module: u32,
+        voicing: Voicing,
     },
     SetVoices {
         voices: u32,

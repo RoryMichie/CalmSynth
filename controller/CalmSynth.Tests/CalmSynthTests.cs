@@ -96,7 +96,7 @@ public sealed class LinkTests
             try { plugin.Connect(new UnixDomainSocketEndPoint(path)); break; }
             catch (SocketException) when (DateTime.UtcNow < until) { Thread.Sleep(10); }
         }
-        plugin.Send(Frame("""{"type":"hello","protocol":1,"synth":"CalmSynth","version":"0.1.0","instance":"a","name":"Bass"}"""));
+        plugin.Send(Frame("""{"type":"hello","protocol":2,"synth":"CalmSynth","version":"0.1.0","instance":"a","name":"Bass","catalogue":[]}"""));
         plugin.Send(Frame("""{"type":"patch","revision":0,"patch":{"voices":16,"modules":[],"connections":[]}}"""));
         var arrived = Assert.IsType<LinkEvent.Arrived>(Next(link));
         Assert.Equal("Bass", arrived.Hello.Name);
@@ -140,11 +140,15 @@ public sealed class ControllerTests
         return (ui, link);
     }
 
+    private static Hello Hello(string instance, string name) =>
+        new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO")]);
+
     private static PatchMessage OnePatch() => new(0, new Patch(16,
         [
-            new Module(0, "output", Voicing.Global, [new Input("audio", true, 0, Combines.Adds)], []),
-            new Module(1, "oscillator", Voicing.PerVoice,
-                [new Input("pitch", true, 0, Combines.Adds)], [new Output("audio", true, -1, 1)]),
+            new Module(0, "output", "output", true, false, Voicing.Global, true,
+                [new Input("audio", true, true, 0, Combines.Adds)], [], []),
+            new Module(1, "osc 1", "oscillator", false, false, Voicing.PerVoice, false,
+                [new Input("pitch", true, false, 0, Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
         ],
         [new Connection(0, new End(1, 0), new End(0, 0), false, Combines.Adds)]));
 
@@ -164,7 +168,7 @@ public sealed class ControllerTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(1, "CalmSynth", "0.1.0", "a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
         ui.Press("tab");
@@ -178,8 +182,8 @@ public sealed class ControllerTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(1, "CalmSynth", "0.1.0", "a", "Bass")));
-        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(4, 2, "there is no such module")));
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(4, 2, "there is no such module", null)));
         ui.Wait(50);
         ui.Expect("there is no such module");
     }
@@ -189,8 +193,8 @@ public sealed class ControllerTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(1, "CalmSynth", "0.1.0", "a", "Bass")));
-        link.Heard.Enqueue(new LinkEvent.Arrived(2, new Hello(1, "CalmSynth", "0.1.0", "b", "Lead")));
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Arrived(2, Hello("b", "Lead")));
         ui.Wait(50);
         link.Heard.Enqueue(new LinkEvent.Left(1, null));
         ui.Wait(50);

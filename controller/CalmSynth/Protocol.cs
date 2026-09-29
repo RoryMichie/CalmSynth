@@ -17,21 +17,28 @@ namespace Lightspeed.CalmSynth;
 [JsonDerivedType(typeof(Reply), "reply")]
 public abstract record FromPlugin;
 
-/// <summary>The first message a plugin sends.</summary>
-public sealed record Hello(uint Protocol, string Synth, string Version, string Instance, string? Name)
+/// <summary>The first message a plugin sends, with the kinds of module it
+/// can insert.</summary>
+public sealed record Hello(
+    uint Protocol, string Synth, string Version, string Instance, string? Name, IReadOnlyList<Kind> Catalogue)
     : FromPlugin;
+
+/// <summary>A kind of module: the key a request names it by, and what to
+/// call it.</summary>
+public sealed record Kind(string Key, string Title);
 
 /// <summary>The whole patch, after the hello and after every change.</summary>
 public sealed record PatchMessage(ulong Revision, Patch Patch) : FromPlugin;
 
 /// <summary>What became of a request: an error in words to be spoken, or
-/// null where it was done.</summary>
-public sealed record Reply(ulong Id, ulong Revision, string? Error) : FromPlugin;
+/// null where it was done; and the module an insert made.</summary>
+public sealed record Reply(ulong Id, ulong Revision, string? Error, uint? Made) : FromPlugin;
 
 public sealed record Patch(uint Voices, IReadOnlyList<Module> Modules, IReadOnlyList<Connection> Connections);
 
 public sealed record Module(
-    uint Id, string Name, Voicing Voicing, IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs);
+    uint Id, string Name, string Kind, bool Core, bool Modulation, Voicing Voicing, bool VoicingFixed,
+    IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs, IReadOnlyList<Setting> Settings);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]
 public enum Voicing
@@ -41,9 +48,39 @@ public enum Voicing
     [JsonStringEnumMemberName("follow")] Follow,
 }
 
-public sealed record Input(string Name, bool Stereo, float Rest, Combines Usually);
+public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, Combines Usually);
 
-public sealed record Output(string Name, bool Stereo, float Lowest, float Highest);
+public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest);
+
+public sealed record Setting(string Name, SettingValue Value);
+
+/// <summary>A setting's value, and what else it can be.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(NumberValue), "number")]
+[JsonDerivedType(typeof(WholeValue), "whole")]
+[JsonDerivedType(typeof(ChoiceValue), "choice")]
+[JsonDerivedType(typeof(SwitchValue), "switch")]
+[JsonDerivedType(typeof(TableValue), "table")]
+public abstract record SettingValue;
+
+public sealed record NumberValue(double Value, string Unit) : SettingValue;
+public sealed record WholeValue(long Value, long Least, long Most) : SettingValue;
+public sealed record ChoiceValue(uint Chosen, IReadOnlyList<string> Options) : SettingValue;
+public sealed record SwitchValue(bool On) : SettingValue;
+public sealed record TableValue(string Name) : SettingValue;
+
+/// <summary>A new value for a setting; a table is changed by loading one.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(NumberChange), "number")]
+[JsonDerivedType(typeof(WholeChange), "whole")]
+[JsonDerivedType(typeof(ChoiceChange), "choice")]
+[JsonDerivedType(typeof(SwitchChange), "switch")]
+public abstract record SettingChange;
+
+public sealed record NumberChange(double Value) : SettingChange;
+public sealed record WholeChange(long Value) : SettingChange;
+public sealed record ChoiceChange(uint Chosen) : SettingChange;
+public sealed record SwitchChange(bool On) : SettingChange;
 
 [JsonConverter(typeof(JsonStringEnumConverter<Combines>))]
 public enum Combines
@@ -63,23 +100,48 @@ public abstract record FromController;
 
 public sealed record Request(ulong Id, Command Command) : FromController;
 
+/// <summary>Where an insert puts the new module.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(Between), "between")]
+[JsonDerivedType(typeof(Before), "before")]
+[JsonDerivedType(typeof(Beside), "beside")]
+[JsonDerivedType(typeof(Free), "free")]
+public abstract record Place;
+
+public sealed record Between(uint Connection) : Place;
+public sealed record Before(uint Module, uint Port) : Place;
+public sealed record Beside(uint Module) : Place;
+public sealed record Free : Place;
+
 /// <summary>A change to the patch.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Connect), "connect")]
-[JsonDerivedType(typeof(Disconnect), "disconnect")]
 [JsonDerivedType(typeof(Modulate), "modulate")]
-[JsonDerivedType(typeof(Remove), "remove")]
+[JsonDerivedType(typeof(RemoveConnection), "remove_connection")]
+[JsonDerivedType(typeof(RemoveModule), "remove_module")]
+[JsonDerivedType(typeof(Insert), "insert")]
+[JsonDerivedType(typeof(Rename), "rename")]
+[JsonDerivedType(typeof(SetRest), "set_rest")]
+[JsonDerivedType(typeof(SetSetting), "set_setting")]
+[JsonDerivedType(typeof(LoadWavetable), "load_wavetable")]
 [JsonDerivedType(typeof(SetCombines), "set_combines")]
 [JsonDerivedType(typeof(SetDelayed), "set_delayed")]
+[JsonDerivedType(typeof(SetVoicing), "set_voicing")]
 [JsonDerivedType(typeof(SetVoices), "set_voices")]
 public abstract record Command;
 
 public sealed record Connect(End From, End To) : Command;
-public sealed record Disconnect(uint Connection) : Command;
 public sealed record Modulate(End From, End To, float Minimum, float Maximum) : Command;
-public sealed record Remove(uint Module) : Command;
+public sealed record RemoveConnection(uint Connection) : Command;
+public sealed record RemoveModule(uint Module) : Command;
+public sealed record Insert(Place Place, string ModuleKind) : Command;
+public sealed record Rename(uint Module, string Name) : Command;
+public sealed record SetRest(uint Module, uint Port, float Value) : Command;
+public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
+public sealed record LoadWavetable(uint Module, string Path) : Command;
 public sealed record SetCombines(uint Connection, Combines Combines) : Command;
 public sealed record SetDelayed(uint Connection, bool Delayed) : Command;
+public sealed record SetVoicing(uint Module, Voicing Voicing) : Command;
 public sealed record SetVoices(uint Voices) : Command;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
@@ -93,7 +155,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 1;
+    public const uint Version = 2;
 
     /// <summary>The longest frame either side sends.</summary>
     public const int MostFrame = 16 * 1024 * 1024;

@@ -7,31 +7,43 @@
       {
         "id": 0,
         "name": "output",
+        "kind": "output",
+        "core": true,
+        "modulation": false,
         "voicing": "global",
+        "voicing_fixed": true,
         "inputs": [
           {
             "name": "audio",
             "stereo": true,
+            "audio": true,
             "rest": 0.0,
             "usually": "adds"
           }
         ],
-        "outputs": []
+        "outputs": [],
+        "settings": []
       },
       {
         "id": 1,
-        "name": "oscillator",
+        "name": "osc 1",
+        "kind": "oscillator",
+        "core": false,
+        "modulation": false,
         "voicing": "per_voice",
+        "voicing_fixed": false,
         "inputs": [
           {
             "name": "pitch",
             "stereo": true,
+            "audio": false,
             "rest": 0.0,
             "usually": "adds"
           },
           {
             "name": "phase",
             "stereo": true,
+            "audio": false,
             "rest": 0.0,
             "usually": "adds"
           }
@@ -40,8 +52,39 @@
           {
             "name": "audio",
             "stereo": true,
+            "audio": true,
             "lowest": -1.0,
             "highest": 1.0
+          }
+        ],
+        "settings": [
+          {
+            "name": "shape",
+            "value": {
+              "kind": "choice",
+              "chosen": 2,
+              "options": [
+                "sine",
+                "triangle",
+                "saw",
+                "square"
+              ]
+            }
+          },
+          {
+            "name": "key tracking",
+            "value": {
+              "kind": "number",
+              "value": 1.0,
+              "unit": ""
+            }
+          },
+          {
+            "name": "runs free",
+            "value": {
+              "kind": "switch",
+              "on": false
+            }
           }
         ]
       }

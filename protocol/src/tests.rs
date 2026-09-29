@@ -34,45 +34,69 @@ where
 }
 
 fn sample_patch() -> Patch {
+    let input = |name: &str, audio: bool, usually| Input {
+        name: name.into(),
+        stereo: true,
+        audio,
+        rest: 0.0,
+        usually,
+    };
     Patch {
         voices: 16,
         modules: vec![
             Module {
                 id: 0,
                 name: "output".into(),
+                kind: "output".into(),
+                core: true,
+                modulation: false,
                 voicing: Voicing::Global,
-                inputs: vec![Input {
-                    name: "audio".into(),
-                    stereo: true,
-                    rest: 0.0,
-                    usually: Combines::Adds,
-                }],
+                voicing_fixed: true,
+                inputs: vec![input("audio", true, Combines::Adds)],
                 outputs: vec![],
+                settings: vec![],
             },
             Module {
                 id: 1,
-                name: "oscillator".into(),
+                name: "osc 1".into(),
+                kind: "oscillator".into(),
+                core: false,
+                modulation: false,
                 voicing: Voicing::PerVoice,
+                voicing_fixed: false,
                 inputs: vec![
-                    Input {
-                        name: "pitch".into(),
-                        stereo: true,
-                        rest: 0.0,
-                        usually: Combines::Adds,
-                    },
-                    Input {
-                        name: "phase".into(),
-                        stereo: true,
-                        rest: 0.0,
-                        usually: Combines::Adds,
-                    },
+                    input("pitch", false, Combines::Adds),
+                    input("phase", false, Combines::Adds),
                 ],
                 outputs: vec![Output {
                     name: "audio".into(),
                     stereo: true,
+                    audio: true,
                     lowest: -1.0,
                     highest: 1.0,
                 }],
+                settings: vec![
+                    Setting {
+                        name: "shape".into(),
+                        value: SettingValue::Choice {
+                            chosen: 2,
+                            options: ["sine", "triangle", "saw", "square"]
+                                .map(String::from)
+                                .to_vec(),
+                        },
+                    },
+                    Setting {
+                        name: "key tracking".into(),
+                        value: SettingValue::Number {
+                            value: 1.0,
+                            unit: String::new(),
+                        },
+                    },
+                    Setting {
+                        name: "runs free".into(),
+                        value: SettingValue::Switch { on: false },
+                    },
+                ],
             },
         ],
         connections: vec![Connection {
@@ -95,6 +119,16 @@ fn hello() {
             version: "0.1.0".into(),
             instance: "5f3a9c1e".into(),
             name: Some("Bass".into()),
+            catalogue: vec![
+                Kind {
+                    key: "oscillator".into(),
+                    title: "oscillator".into(),
+                },
+                Kind {
+                    key: "lfo".into(),
+                    title: "LFO".into(),
+                },
+            ],
         }),
     );
 }
@@ -118,14 +152,25 @@ fn replies() {
             id: 7,
             revision: 4,
             error: None,
+            made: None,
+        }),
+    );
+    check(
+        "reply-made",
+        FromPlugin::Reply(Reply {
+            id: 8,
+            revision: 5,
+            error: None,
+            made: Some(6),
         }),
     );
     check(
         "reply-refused",
         FromPlugin::Reply(Reply {
-            id: 8,
-            revision: 4,
-            error: Some("a cycle needs a delayed connection in it".into()),
+            id: 9,
+            revision: 5,
+            error: Some("every patch has that module, and only one".into()),
+            made: None,
         }),
     );
 }
@@ -145,13 +190,9 @@ fn requests() {
         ),
     );
     check(
-        "request-disconnect",
-        request(2, Command::Disconnect { connection: 0 }),
-    );
-    check(
         "request-modulate",
         request(
-            3,
+            2,
             Command::Modulate {
                 from: end(2, 0),
                 to: end(1, 0),
@@ -160,11 +201,84 @@ fn requests() {
             },
         ),
     );
-    check("request-remove", request(4, Command::Remove { module: 2 }));
+    check(
+        "request-remove-connection",
+        request(3, Command::RemoveConnection { connection: 0 }),
+    );
+    check(
+        "request-remove-module",
+        request(4, Command::RemoveModule { module: 2 }),
+    );
+    for (name, place) in [
+        ("between", Place::Between { connection: 0 }),
+        ("before", Place::Before { module: 0, port: 0 }),
+        ("beside", Place::Beside { module: 1 }),
+        ("free", Place::Free),
+    ] {
+        check(
+            &format!("request-insert-{name}"),
+            request(
+                5,
+                Command::Insert {
+                    place,
+                    module_kind: "lfo".into(),
+                },
+            ),
+        );
+    }
+    check(
+        "request-rename",
+        request(
+            6,
+            Command::Rename {
+                module: 1,
+                name: "wobble".into(),
+            },
+        ),
+    );
+    check(
+        "request-set-rest",
+        request(
+            7,
+            Command::SetRest {
+                module: 1,
+                port: 0,
+                value: 12.0,
+            },
+        ),
+    );
+    for (name, value) in [
+        ("number", SettingChange::Number { value: 0.25 }),
+        ("whole", SettingChange::Whole { value: 7 }),
+        ("choice", SettingChange::Choice { chosen: 3 }),
+        ("switch", SettingChange::Switch { on: true }),
+    ] {
+        check(
+            &format!("request-set-setting-{name}"),
+            request(
+                8,
+                Command::SetSetting {
+                    module: 1,
+                    setting: "shape".into(),
+                    value,
+                },
+            ),
+        );
+    }
+    check(
+        "request-load-wavetable",
+        request(
+            9,
+            Command::LoadWavetable {
+                module: 3,
+                path: r"C:\Tables\Harmonic 11.wav".into(),
+            },
+        ),
+    );
     check(
         "request-set-combines",
         request(
-            5,
+            10,
             Command::SetCombines {
                 connection: 0,
                 combines: Combines::Multiplies,
@@ -174,7 +288,7 @@ fn requests() {
     check(
         "request-set-delayed",
         request(
-            6,
+            11,
             Command::SetDelayed {
                 connection: 0,
                 delayed: true,
@@ -182,8 +296,18 @@ fn requests() {
         ),
     );
     check(
+        "request-set-voicing",
+        request(
+            12,
+            Command::SetVoicing {
+                module: 1,
+                voicing: Voicing::Global,
+            },
+        ),
+    );
+    check(
         "request-set-voices",
-        request(7, Command::SetVoices { voices: 8 }),
+        request(13, Command::SetVoices { voices: 8 }),
     );
 }
 
@@ -194,6 +318,7 @@ fn frames_arrive_in_pieces_of_any_size() {
             id: 1,
             revision: 1,
             error: None,
+            made: None,
         }),
         FromPlugin::Patch(PatchMessage {
             revision: 2,

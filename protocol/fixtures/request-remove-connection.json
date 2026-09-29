@@ -1,8 +1,8 @@
 {
   "type": "request",
-  "id": 2,
+  "id": 3,
   "command": {
-    "kind": "disconnect",
+    "kind": "remove_connection",
     "connection": 0
   }
 }

@@ -1,8 +1,18 @@
 {
   "type": "hello",
-  "protocol": 1,
+  "protocol": 2,
   "synth": "CalmSynth",
   "version": "0.1.0",
   "instance": "5f3a9c1e",
-  "name": "Bass"
+  "name": "Bass",
+  "catalogue": [
+    {
+      "key": "oscillator",
+      "title": "oscillator"
+    },
+    {
+      "key": "lfo",
+      "title": "LFO"
+    }
+  ]
 }

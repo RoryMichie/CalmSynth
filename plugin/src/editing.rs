@@ -2,10 +2,47 @@
 //! new plan for the audio thread, and a reply. It lives behind a lock that only the host's main
 //! thread and the link to the controller take; the audio thread never does.
 
+use std::sync::Arc;
+
+use calmsynth_dsp::wavetable::Wavetable;
+use calmsynth_engine::gestures::{self, Insert};
+use calmsynth_engine::modules::{
+    Envelope, Gain, Macro, Oscillator, Pan, Retrigger, WavetableOscillator,
+};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
-    Combines, ConnectionId, Document, End, Handover, ModuleId, Planner, Signal, Voicing,
+    Combines, ConnectionId, Document, End, Handover, ModuleId, ModuleSpec, Planner, Signal, Voicing,
 };
 use calmsynth_protocol as protocol;
+
+/// The kinds of module a controller can insert: a key a request names it by, what it is called,
+/// and how a new one is made.
+pub fn catalogue() -> Vec<(&'static str, &'static str, fn() -> Arc<dyn ModuleSpec>)> {
+    vec![
+        ("oscillator", "oscillator", || {
+            Arc::new(Oscillator::ratio(1.0))
+        }),
+        ("lfo", "LFO", || Arc::new(Oscillator::hertz(2.0))),
+        ("wavetable", "wavetable oscillator", || {
+            Arc::new(WavetableOscillator {
+                table_name: "sine to square".into(),
+                ..WavetableOscillator::ratio(crate::patch::table(), 1.0)
+            })
+        }),
+        ("envelope", "envelope", || {
+            Arc::new(Envelope {
+                attack: 0.005,
+                decay: 0.3,
+                sustain: 0.7,
+                release: 0.3,
+                retrigger: Retrigger::EveryNote,
+            })
+        }),
+        ("gain", "gain", || Arc::new(Gain { gain: 1.0 })),
+        ("pan", "pan", || Arc::new(Pan { pan: 0.0 })),
+        ("macro", "macro", || Arc::new(Macro { index: 0 })),
+    ]
+}
 
 /// The patch and what builds its plans, with the ends of the two queues to and from the audio
 /// thread.
@@ -28,28 +65,29 @@ impl Editing {
 
     /// Carries out a request, and says what became of it.
     pub fn apply(&mut self, request: protocol::Request) -> protocol::Reply {
-        let error = if self.to_audio.slots() == 0 {
+        let (error, made) = if self.to_audio.slots() == 0 {
             // A plan built must be installed, so none is built that cannot be sent.
-            Some("the synthesizer is busy; try again".to_string())
+            (Some("the synthesizer is busy; try again".to_string()), None)
         } else {
             let mut edited = self.document.clone();
             match edit(&mut edited, request.command) {
-                Ok(()) => {
+                Ok(made) => {
                     self.document = edited;
                     self.revision += 1;
                     let handover = self.planner.plan(&self.document);
                     if self.to_audio.push(handover).is_err() {
                         unreachable!("a slot was free and only this side pushes");
                     }
-                    None
+                    (None, made.map(ModuleId::number))
                 }
-                Err(error) => Some(error),
+                Err(error) => (Some(error), None),
             }
         };
         protocol::Reply {
             id: request.id,
             revision: self.revision,
             error,
+            made,
         }
     }
 
@@ -60,7 +98,12 @@ impl Editing {
             .modules()
             .map(|(id, spec)| protocol::Module {
                 id: id.number(),
-                name: spec.name().to_string(),
+                name: document.name(id).unwrap_or_default().to_string(),
+                kind: spec.name().to_string(),
+                core: spec.is_core(),
+                modulation: spec.is_modulation(),
+                voicing_fixed: spec.voicing_is_fixed(),
+                settings: spec.settings().into_iter().map(setting).collect(),
                 voicing: match document.voicing(id).expect("the document's own module") {
                     Voicing::PerVoice => protocol::Voicing::PerVoice,
                     Voicing::Global => protocol::Voicing::Global,
@@ -69,10 +112,12 @@ impl Editing {
                 inputs: spec
                     .inputs()
                     .into_iter()
-                    .map(|input| protocol::Input {
+                    .enumerate()
+                    .map(|(port, input)| protocol::Input {
                         name: input.name.to_string(),
                         stereo: input.signal == Signal::Stereo,
-                        rest: input.rest,
+                        audio: input.audio,
+                        rest: document.rest(id.port(port)).unwrap_or(input.rest),
                         usually: combines(input.usually),
                     })
                     .collect(),
@@ -82,6 +127,7 @@ impl Editing {
                     .map(|output| protocol::Output {
                         name: output.name.to_string(),
                         stereo: output.signal == Signal::Stereo,
+                        audio: output.audio,
                         lowest: output.lowest,
                         highest: output.highest,
                     })
@@ -127,48 +173,278 @@ fn engine_end(end: protocol::End) -> End {
     ModuleId::from_number(end.module).port(end.port as usize)
 }
 
-/// Makes the change a command asks for, or says in words why not.
-fn edit(document: &mut Document, command: protocol::Command) -> Result<(), String> {
+fn setting(setting: calmsynth_engine::settings::Setting) -> protocol::Setting {
+    protocol::Setting {
+        name: setting.name.to_string(),
+        value: match setting.value {
+            SettingValue::Number { value, unit } => protocol::SettingValue::Number {
+                value,
+                unit: unit.to_string(),
+            },
+            SettingValue::Whole { value, least, most } => {
+                protocol::SettingValue::Whole { value, least, most }
+            }
+            SettingValue::Choice { chosen, options } => protocol::SettingValue::Choice {
+                chosen: chosen as u32,
+                options: options.iter().map(|option| option.to_string()).collect(),
+            },
+            SettingValue::Switch(on) => protocol::SettingValue::Switch { on },
+            SettingValue::Table { name } => protocol::SettingValue::Table { name },
+        },
+    }
+}
+
+/// Makes the change a command asks for, or says in words why not; an insert says which module
+/// it made.
+fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<ModuleId>, String> {
     use protocol::Command;
     let words = |error: calmsynth_engine::EditError| error.to_string();
+    let module = ModuleId::from_number;
+    let done =
+        |result: Result<(), calmsynth_engine::EditError>| result.map(|()| None).map_err(words);
     match command {
-        Command::Connect { from, to } => document
-            .connect(engine_end(from), engine_end(to))
-            .map(drop)
-            .map_err(words),
-        Command::Disconnect { connection } => document
-            .disconnect(ConnectionId::from_number(connection))
-            .map_err(words),
+        Command::Connect { from, to } => done(gestures::connect(
+            document,
+            engine_end(from),
+            engine_end(to),
+        )),
         Command::Modulate {
             from,
             to,
             minimum,
             maximum,
-        } => document
-            .modulate(engine_end(from), engine_end(to), minimum, maximum)
-            .map(drop)
-            .map_err(words),
-        Command::Remove { module } => document
-            .remove(ModuleId::from_number(module))
-            .map_err(words),
+        } => done(
+            document
+                .modulate(engine_end(from), engine_end(to), minimum, maximum)
+                .map(drop),
+        ),
+        Command::RemoveConnection { connection } => done(gestures::remove_connection(
+            document,
+            ConnectionId::from_number(connection),
+        )),
+        Command::RemoveModule { module: id } => done(gestures::remove_module(document, module(id))),
+        Command::Insert { place, module_kind } => {
+            let make = catalogue()
+                .into_iter()
+                .find(|(key, ..)| *key == module_kind)
+                .map(|(.., make)| make)
+                .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
+            let how = match place {
+                protocol::Place::Between { connection } => {
+                    Insert::Between(ConnectionId::from_number(connection))
+                }
+                protocol::Place::Before { module: id, port } => {
+                    Insert::Before(module(id).port(port as usize))
+                }
+                protocol::Place::Beside { module: id } => Insert::Beside(module(id)),
+                protocol::Place::Free => Insert::Free,
+            };
+            gestures::insert(document, how, make())
+                .map(Some)
+                .map_err(words)
+        }
+        Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
+        Command::SetRest {
+            module: id,
+            port,
+            value,
+        } => done(document.set_rest(module(id).port(port as usize), value)),
+        Command::SetSetting {
+            module: id,
+            setting,
+            value,
+        } => {
+            let change = match value {
+                protocol::SettingChange::Number { value } => SettingChange::Number(value),
+                protocol::SettingChange::Whole { value } => SettingChange::Whole(value),
+                protocol::SettingChange::Choice { chosen } => {
+                    SettingChange::Choice(chosen as usize)
+                }
+                protocol::SettingChange::Switch { on } => SettingChange::Switch(on),
+            };
+            change_setting(document, module(id), &setting, &change)
+        }
+        Command::LoadWavetable { module: id, path } => {
+            let bytes = std::fs::read(&path)
+                .map_err(|error| format!("could not read the file: {error}"))?;
+            let table =
+                Wavetable::from_file_bytes(&bytes, None).map_err(|error| error.to_string())?;
+            let name = std::path::Path::new(&path).file_stem().map_or_else(
+                || "wavetable".to_string(),
+                |stem| stem.to_string_lossy().into_owned(),
+            );
+            change_setting(
+                document,
+                module(id),
+                "table",
+                &SettingChange::Table(Arc::new(table), name),
+            )
+        }
         Command::SetCombines {
             connection,
             combines,
-        } => document
-            .set_combines(
-                ConnectionId::from_number(connection),
-                match combines {
-                    protocol::Combines::Adds => Combines::Adds,
-                    protocol::Combines::Multiplies => Combines::Multiplies,
-                },
-            )
-            .map_err(words),
+        } => done(document.set_combines(
+            ConnectionId::from_number(connection),
+            match combines {
+                protocol::Combines::Adds => Combines::Adds,
+                protocol::Combines::Multiplies => Combines::Multiplies,
+            },
+        )),
         Command::SetDelayed {
             connection,
             delayed,
-        } => document
-            .set_delayed(ConnectionId::from_number(connection), delayed)
-            .map_err(words),
-        Command::SetVoices { voices } => document.set_voices(voices as usize).map_err(words),
+        } => done(document.set_delayed(ConnectionId::from_number(connection), delayed)),
+        Command::SetVoicing {
+            module: id,
+            voicing,
+        } => done(document.set_voicing(
+            module(id),
+            match voicing {
+                protocol::Voicing::PerVoice => Voicing::PerVoice,
+                protocol::Voicing::Global => Voicing::Global,
+                protocol::Voicing::Follow => Voicing::Follow,
+            },
+        )),
+        Command::SetVoices { voices } => done(document.set_voices(voices as usize)),
+    }
+}
+
+fn change_setting(
+    document: &mut Document,
+    module: ModuleId,
+    name: &str,
+    change: &SettingChange,
+) -> Result<Option<ModuleId>, String> {
+    let words = |error: calmsynth_engine::EditError| error.to_string();
+    let spec = document
+        .module(module)
+        .ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
+    let changed = spec.with_setting(name, change).map_err(words)?;
+    document.replace(module, changed).map_err(words)?;
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use calmsynth_engine::EngineConfig;
+
+    use super::*;
+
+    fn editing() -> (Editing, rtrb::Consumer<Box<Handover>>) {
+        let (to_audio, plans) = rtrb::RingBuffer::new(16);
+        let (_finished, returned) = rtrb::RingBuffer::new(16);
+        let editing = Editing {
+            document: crate::patch::patch(),
+            planner: Planner::new(EngineConfig {
+                sample_rate: 48_000.0,
+            }),
+            revision: 0,
+            to_audio,
+            returned,
+        };
+        (editing, plans)
+    }
+
+    fn ask(editing: &mut Editing, command: protocol::Command) -> protocol::Reply {
+        editing.apply(protocol::Request { id: 1, command })
+    }
+
+    fn module_called<'a>(patch: &'a protocol::PatchMessage, name: &str) -> &'a protocol::Module {
+        patch
+            .patch
+            .modules
+            .iter()
+            .find(|module| module.name == name)
+            .unwrap_or_else(|| panic!("no module called {name}"))
+    }
+
+    #[test]
+    fn insert_free_makes_an_lfo_and_says_which() {
+        let (mut editing, _plans) = editing();
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Free,
+                module_kind: "lfo".into(),
+            },
+        );
+        assert_eq!(reply.error, None);
+        let patch = editing.patch();
+        let lfo = module_called(&patch, "free osc 1");
+        assert_eq!(reply.made, Some(lfo.id));
+        assert_eq!(lfo.kind, "oscillator");
+    }
+
+    #[test]
+    fn a_setting_is_changed_and_a_bad_one_refused() {
+        let (mut editing, _plans) = editing();
+        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let reply = ask(
+            &mut editing,
+            protocol::Command::SetSetting {
+                module: wavetable,
+                setting: "unison".into(),
+                value: protocol::SettingChange::Whole { value: 3 },
+            },
+        );
+        assert_eq!(reply.error, None);
+        let unison = module_called(&editing.patch(), "wavetable 1")
+            .settings
+            .iter()
+            .find(|setting| setting.name == "unison")
+            .unwrap()
+            .value
+            .clone();
+        assert_eq!(
+            unison,
+            protocol::SettingValue::Whole {
+                value: 3,
+                least: 1,
+                most: 16
+            }
+        );
+        let refused = ask(
+            &mut editing,
+            protocol::Command::SetSetting {
+                module: wavetable,
+                setting: "unison".into(),
+                value: protocol::SettingChange::Whole { value: 99 },
+            },
+        );
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("that setting does not go so far")
+        );
+    }
+
+    #[test]
+    fn a_wavetable_is_loaded_from_a_file_and_takes_its_name() {
+        let (mut editing, _plans) = editing();
+        // A Surge .wt of one frame of 256 samples, a sine.
+        let mut file = b"vawt".to_vec();
+        file.extend(256u32.to_le_bytes());
+        file.extend(1u16.to_le_bytes());
+        file.extend(0u16.to_le_bytes());
+        for n in 0..256 {
+            let x = (std::f32::consts::TAU * n as f32 / 256.0).sin();
+            file.extend(x.to_le_bytes());
+        }
+        let path = std::env::temp_dir().join(format!("calmsynth-test-{}.wt", std::process::id()));
+        std::fs::write(&path, &file).unwrap();
+        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let reply = ask(
+            &mut editing,
+            protocol::Command::LoadWavetable {
+                module: wavetable,
+                path: path.to_string_lossy().into_owned(),
+            },
+        );
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(reply.error, None);
+        let table = module_called(&editing.patch(), "wavetable 1").settings[0]
+            .value
+            .clone();
+        let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+        assert_eq!(table, protocol::SettingValue::Table { name: stem });
     }
 }

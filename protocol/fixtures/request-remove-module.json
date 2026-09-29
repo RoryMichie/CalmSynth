@@ -2,7 +2,7 @@
   "type": "request",
   "id": 4,
   "command": {
-    "kind": "remove",
+    "kind": "remove_module",
     "module": 2
   }
 }

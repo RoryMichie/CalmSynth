@@ -1,0 +1,10 @@
+{
+  "type": "request",
+  "id": 7,
+  "command": {
+    "kind": "set_rest",
+    "module": 1,
+    "port": 0,
+    "value": 12.0
+  }
+}

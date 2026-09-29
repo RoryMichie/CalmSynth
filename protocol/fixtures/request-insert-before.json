@@ -1,0 +1,13 @@
+{
+  "type": "request",
+  "id": 5,
+  "command": {
+    "kind": "insert",
+    "place": {
+      "kind": "before",
+      "module": 0,
+      "port": 0
+    },
+    "module_kind": "lfo"
+  }
+}

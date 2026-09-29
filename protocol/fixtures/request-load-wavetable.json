@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 9,
+  "command": {
+    "kind": "load_wavetable",
+    "module": 3,
+    "path": "C:\\Tables\\Harmonic 11.wav"
+  }
+}

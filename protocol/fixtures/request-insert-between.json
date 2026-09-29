@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 5,
+  "command": {
+    "kind": "insert",
+    "place": {
+      "kind": "between",
+      "connection": 0
+    },
+    "module_kind": "lfo"
+  }
+}

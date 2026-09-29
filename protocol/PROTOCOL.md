@@ -1,6 +1,6 @@
 # The CalmSynth controller protocol
 
-What passes between a CalmSynth plugin and its controller, the Lightspeed program that is its interface. Version 1, begun 29 September 2026. The Rust side is this crate; the controller's C# side mirrors it; the fixtures directory holds a sample of every message, which the tests of both sides read, so that neither can drift from the other unseen.
+What passes between a CalmSynth plugin and its controller, the Lightspeed program that is its interface. Version 2, 29 September 2026; version 1, the same day, had no names, settings, catalogue, or gestures. The Rust side is this crate; the controller's C# side mirrors it; the fixtures directory holds a sample of every message, which the tests of both sides read, so that neither can drift from the other unseen.
 
 ## 1. Who listens
 
@@ -18,28 +18,35 @@ Every message is a frame: four bytes giving the length of what follows, an unsig
 
 Each is an object whose `type` says which.
 
-* **`hello`**, first and once: `protocol`, this version, 1; `synth`, "CalmSynth"; `version`, the plugin's; `instance`, a string naming this instance for as long as it lives; and `name`, what the host calls it, such as its track, or null where the host does not say. A controller that finds a different `protocol` says so and closes the connection.
+* **`hello`**, first and once: `protocol`, this version, 2; `synth`, "CalmSynth"; `version`, the plugin's; `instance`, a string naming this instance for as long as it lives; `name`, what the host calls it, such as its track, or null where the host does not say; and `catalogue`, the kinds of module that can be inserted, each a `key` a request names it by and a `title` to speak. A controller that finds a different `protocol` says so and closes the connection.
 * **`patch`**, after the hello and after every change to the patch, whoever made it: `revision`, a count of changes from 0, and `patch`, the whole of it, as below. Patches are a few kilobytes, so the whole is sent rather than what changed.
-* **`reply`**, one to every request: `id`, the request's; `revision`, the patch's after it, the same as before where nothing changed; and `error`, null where the request was done, or why it was refused, in words to be spoken.
+* **`reply`**, one to every request: `id`, the request's; `revision`, the patch's after it, the same as before where nothing changed; `error`, null where the request was done, or why it was refused, in words to be spoken; and `made`, the module an insert made, or null.
 
 A patch is `voices`, how many notes it can sound at once; `modules`; and `connections`.
 
-* A module is `id`, a number that names it for the life of the patch and is never reused; `name`, its kind, such as "wavetable oscillator"; `voicing`, "per_voice", "global", or "follow"; `inputs`; and `outputs`.
-* An input is `name`; `stereo`, whether it has two channels; `rest`, what it hears with nothing connected, in its own units; and `usually`, "adds" or "multiplies", what a new connection to it does.
-* An output is `name`, `stereo`, and `lowest` and `highest`, where its signal usually lies.
+* A module is `id`, a number that names it for the life of the patch and is never reused; `name`, what the player calls it, such as "osc 1"; `kind`, such as "wavetable oscillator"; `core`, whether it is one of the modules every patch has exactly one of, the output, the voice sum, and the note, which are never deleted or inserted; `modulation`, whether it is a modulation, made and deleted with the connections through it; `voicing`, "per_voice", "global", or "follow", and `voicing_fixed`, whether that is its nature; `inputs`; `outputs`; and `settings`.
+* An input is `name`; `stereo`, whether it has two channels; `audio`, whether it is for sound, or a parameter; `rest`, what it hears with nothing connected, in its own units; and `usually`, "adds" or "multiplies", what a new connection to it does.
+* An output is `name`, `stereo`, `audio`, and `lowest` and `highest`, where its signal usually lies.
+* A setting is `name` and `value`, an object whose `kind` says which: `number`, with `value` and `unit`, empty where there is none; `whole`, with `value`, `least`, and `most`; `choice`, with `chosen`, from 0, and `options`; `switch`, with `on`; or `table`, a wavetable, with the `name` it was given.
 * A connection is `id`, a number that names it for the life of the patch; `from` and `to`, each a `module` and a `port`, the output's number among its module's outputs and the input's among its inputs, from 0; `delayed`, whether it carries a sample of latency; and `combines`, "adds" or "multiplies".
 
 ## 5. Messages from a controller
 
-* **`request`**: `id`, a number the controller chooses and the reply carries back, and `command`, an object whose `kind` says which:
-  * `connect`: `from` and `to`, each a module and a port. One that would close a cycle is made delayed.
-  * `disconnect`: `connection`.
-  * `modulate`: `from` and `to`, and `minimum` and `maximum`: a new modulation module between them, heard as `minimum` where the output is at its lowest and `maximum` where it is at its highest.
-  * `remove`: `module`, with every connection to or from it.
+* **`request`**: `id`, a number the controller chooses and the reply carries back, and `command`, an object whose `kind` says which. Most are the gestures of CalmSynth's CLAUDE.md section 1.
+  * `connect`: `from` and `to`, each a module and a port. From sound to sound it is a plain connection; anything else is made by way of a new modulation, starting at the depth the input declares and adding or multiplying as the input usually has it. One that would close a cycle is made delayed.
+  * `modulate`: `from` and `to`, and `minimum` and `maximum`: a new modulation between them, with its depth given.
+  * `remove_connection`: `connection`. One to or from a modulation deletes the modulation. One of sound that leaves its source feeding nothing joins the source to wherever the module it fed sent its sound.
+  * `remove_module`: `module`. Whatever fed its sound is joined to wherever its sound went. A core module is refused.
+  * `insert`: `place` and `module_kind`, a key from the catalogue. `place` is an object whose `kind` says where: `between`, a `connection`, which the new module is threaded into; `before`, a `module` and `port`, an input, whose every connection goes to the new module instead, and the new module to it; `beside`, a `module`, whose every connection out the new module gets too; or `free`, connected to nothing and named with "free" before its kind. The reply's `made` is the new module.
+  * `rename`: `module` and `name`, which must have something in it and be no other module's.
+  * `set_rest`: `module`, `port`, an input, and `value`, in the input's units. Nothing is built anew; a note sounding goes on sounding.
+  * `set_setting`: `module`, `setting`, its name, and `value`, an object whose `kind` says which: `number` with `value`, `whole` with `value`, `choice` with `chosen`, or `switch` with `on`. The module is built anew.
+  * `load_wavetable`: `module` and `path`, a WAV or .wt file as Serum or Surge writes it, read into the module's table, which is named after the file.
   * `set_combines`: `connection`, and `combines`.
   * `set_delayed`: `connection`, and `delayed`. Taking the delay off one that closes a cycle is refused.
+  * `set_voicing`: `module`, and `voicing`. Refused where it is fixed.
   * `set_voices`: `voices`, from 1 to 64. Every note sounding is cut off.
 
-## 6. What version 1 leaves for later
+## 6. What version 2 leaves for later
 
-Adding modules and changing their settings, which want a catalogue of the kinds a plugin knows and their settings; loading wavetables and presets by path; the plugin's window in the host bringing its tab to the front; and meters. Each will be a new message or command, and a new fixture.
+Loading and saving presets; the plugin's window in the host bringing its tab to the front; and meters. Each will be a new message or command, and a new fixture.

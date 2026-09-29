@@ -67,6 +67,13 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         version: env!("CARGO_PKG_VERSION").into(),
         instance: shared.instance.clone(),
         name: None,
+        catalogue: crate::editing::catalogue()
+            .into_iter()
+            .map(|(key, title, _)| protocol::Kind {
+                key: key.into(),
+                title: title.into(),
+            })
+            .collect(),
     });
     if stream.write_all(&protocol::frame(&hello)).is_err() {
         return;
@@ -112,6 +119,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                         id: request.id,
                         revision: 0,
                         error: Some("the synthesizer is not running yet".into()),
+                        made: None,
                     },
                 }
             };
@@ -212,7 +220,8 @@ mod tests {
             FromPlugin::Reply(protocol::Reply {
                 id: 1,
                 revision: 1,
-                error: None
+                error: None,
+                made: None,
             })
         );
         let changed = until(&mut stream, &mut frames, |m| {
@@ -224,7 +233,7 @@ mod tests {
         assert_eq!((changed.revision, changed.patch.voices), (1, 8));
         assert!(plans.pop().is_ok(), "a new plan went to the audio thread");
 
-        ask(&mut stream, 2, Command::Remove { module: 999 });
+        ask(&mut stream, 2, Command::RemoveModule { module: 999 });
         let refused = until(&mut stream, &mut frames, |m| {
             matches!(m, FromPlugin::Reply(_))
         });
@@ -234,6 +243,7 @@ mod tests {
                 id: 2,
                 revision: 1,
                 error: Some("there is no such module".into()),
+                made: None,
             })
         );
         assert!(plans.pop().is_err(), "a refusal builds no plan");

@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 12,
+  "command": {
+    "kind": "set_voicing",
+    "module": 1,
+    "voicing": "global"
+  }
+}
