@@ -129,7 +129,7 @@ impl ModuleSpec for Oscillator {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
-            Input::stereo_parameter("phase", 0.0, Combines::Adds),
+            Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
         ]
     }
 

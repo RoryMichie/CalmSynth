@@ -48,7 +48,7 @@ public enum Voicing
     [JsonStringEnumMemberName("follow")] Follow,
 }
 
-public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, Combines Usually);
+public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, Combines Usually);
 
 public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest);
 

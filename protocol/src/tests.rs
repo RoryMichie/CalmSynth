@@ -39,6 +39,7 @@ fn sample_patch() -> Patch {
         stereo: true,
         audio,
         rest: 0.0,
+        unit: if audio { "" } else { "semitones" }.into(),
         usually,
     };
     Patch {

@@ -118,6 +118,7 @@ impl Editing {
                         stereo: input.signal == Signal::Stereo,
                         audio: input.audio,
                         rest: document.rest(id.port(port)).unwrap_or(input.rest),
+                        unit: input.unit.into(),
                         usually: combines(input.usually),
                     })
                     .collect(),

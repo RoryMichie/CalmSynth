@@ -105,6 +105,9 @@ pub struct Input {
     pub audio: bool,
     /// What the input hears with nothing connected to it, in its own units.
     pub rest: f32,
+    /// The input's units, as spoken after a number, such as "semitones"; empty where it is a
+    /// plain number, a share or a factor.
+    pub unit: &'static str,
     /// What a new connection to the input does, until the patch says otherwise.
     pub usually: Combines,
     pub map: Map,
@@ -121,6 +124,7 @@ impl Input {
             signal: Signal::Stereo,
             audio: true,
             rest: 0.0,
+            unit: "",
             usually: Combines::Adds,
             map: Map::Nothing,
             depth: (0.0, 1.0),
@@ -136,6 +140,7 @@ impl Input {
             signal: Signal::Mono,
             audio: false,
             rest,
+            unit: "",
             usually,
             map: Map::Nothing,
             depth: match usually {
@@ -153,6 +158,11 @@ impl Input {
         }
     }
 
+    /// The same input in other units.
+    pub const fn unit(self, unit: &'static str) -> Self {
+        Self { unit, ..self }
+    }
+
     /// A parameter with two channels, which may be moved differently on each side.
     pub const fn stereo_parameter(name: &'static str, rest: f32, usually: Combines) -> Self {
         Self {
@@ -167,6 +177,7 @@ impl Input {
         Self {
             map: Map::Pitch { tracking },
             depth: (-1.0, 1.0),
+            unit: "semitones",
             ..Self::stereo_parameter(name, rest, Combines::Adds)
         }
     }

@@ -416,9 +416,9 @@ impl ModuleSpec for WavetableOscillator {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
-            Input::stereo_parameter("phase", 0.0, Combines::Adds),
+            Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::parameter("frame", self.frame, Combines::Adds),
-            Input::parameter("detune", self.detune, Combines::Adds),
+            Input::parameter("detune", self.detune, Combines::Adds).unit("semitones"),
             Input::parameter("blend", self.blend, Combines::Adds),
             Input::parameter("spread", self.spread, Combines::Adds),
             Input::parameter("warp", self.warp_amount, Combines::Adds),

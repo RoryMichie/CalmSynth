@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lightspeed.CalmSynth;
+using Srui;
 using Xunit;
 
 namespace CalmSynth.Tests;
@@ -146,9 +147,9 @@ public sealed class ControllerTests
     private static PatchMessage OnePatch() => new(0, new Patch(16,
         [
             new Module(0, "output", "output", true, false, Voicing.Global, true,
-                [new Input("audio", true, true, 0, Combines.Adds)], [], []),
+                [new Input("audio", true, true, 0, "", Combines.Adds)], [], []),
             new Module(1, "osc 1", "oscillator", false, false, Voicing.PerVoice, false,
-                [new Input("pitch", true, false, 0, Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
+                [new Input("pitch", true, false, 0, "semitones", Combines.Adds)], [new Output("audio", true, true, -1, 1)], []),
         ],
         [new Connection(0, new End(1, 0), new End(0, 0), false, Combines.Adds)]));
 
@@ -174,7 +175,7 @@ public sealed class ControllerTests
         ui.Press("tab");
         ui.Expect("Instances tab control Bass");
         ui.Press("tab");
-        ui.Expect("Bass group Patch tree view output 0 collapsed 1 items");
+        ui.Expect("Bass group Patch tree view output collapsed 1 items");
     }
 
     [Fact]
@@ -202,3 +203,188 @@ public sealed class ControllerTests
         ui.Expect("Instances tab control Lead");
     }
 }
+
+/// <summary>The patch tree: the staircase, the Shift gesture, Delete,
+/// Enter, and the palette's commands, with the plugin played by the test.</summary>
+public sealed class PatchTreeTests
+{
+    private sealed class FakeLink : ILink
+    {
+        public Queue<LinkEvent> Heard { get; } = new();
+        public List<Command> Sent { get; } = [];
+        public bool TryRead(out LinkEvent? item) => Heard.TryDequeue(out item);
+        public bool Send(int connection, FromController message)
+        {
+            Sent.Add(((Request)message).Command);
+            return true;
+        }
+        public void Dispose() { }
+    }
+
+    private static Input Sound(string name) => new(name, true, true, 0, "", Combines.Adds);
+    private static Input Parameter(string name, float rest, string unit = "") => new(name, false, false, rest, unit, Combines.Adds);
+    private static Output Out(string name, bool audio = true) => new(name, true, audio, -1, 1);
+
+    private static Module Osc(uint id, string name) => new(id, name, "oscillator", false, false, Voicing.PerVoice, false,
+        [Parameter("pitch", 0, "semitones"), Parameter("phase", 0, "cycles")], [Out("audio")],
+        [new Setting("shape", new ChoiceValue(0, ["sine", "saw"]))]);
+
+    /// <summary>osc 1 into gain 1 into the voice sum into the output, and
+    /// lfo 1 moving osc 1's pitch through a modulation.</summary>
+    private static Patch ThePatch(params Module[] more) => new(16,
+        [
+            Osc(1, "osc 1"),
+            Osc(2, "lfo 1"),
+            new Module(3, "mod 1", "modulation", false, true, Voicing.Follow, false,
+                [Sound("signal"), Parameter("minimum", -1), Parameter("maximum", 1)], [Out("out", audio: false)], []),
+            new Module(4, "gain 1", "gain", false, false, Voicing.Follow, false,
+                [Sound("audio"), Parameter("gain", 0.5f)], [Out("audio")], []),
+            new Module(5, "voice sum", "voice sum", true, false, Voicing.Global, true, [Sound("audio")], [Out("audio")], []),
+            new Module(6, "output", "output", true, false, Voicing.Global, true, [Sound("audio")], [], []),
+            .. more,
+        ],
+        [
+            new Connection(10, new End(1, 0), new End(4, 0), false, Combines.Adds),
+            new Connection(11, new End(4, 0), new End(5, 0), false, Combines.Adds),
+            new Connection(12, new End(5, 0), new End(6, 0), false, Combines.Adds),
+            new Connection(13, new End(2, 0), new End(3, 0), false, Combines.Adds),
+            new Connection(14, new End(3, 0), new End(1, 0), false, Combines.Adds),
+        ]);
+
+    /// <summary>The controller with one instance connected, focus on the
+    /// patch tree's first module.</summary>
+    private static (ShellTestUi, FakeLink) Start()
+    {
+        var link = new FakeLink();
+        var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1,
+            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO"), new Kind("gain", "Gain")])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("tab");
+        return (ui, link);
+    }
+
+    [Fact]
+    public void TheTreeIsWalkedAsAStaircase()
+    {
+        var (ui, _) = Start();
+        using var _ui = ui;
+        ui.Expect("Bass group Patch tree view osc 1 collapsed 4 items");
+        ui.Press("right");
+        ui.Expect("audio out collapsed 1 items");
+        ui.Press("right");
+        ui.Expect("gain 1 audio");
+        ui.Press("right");
+        ui.Expect("audio in collapsed 1 items");
+        ui.Press("left");
+        ui.Expect("gain 1 expanded 3 items");
+    }
+
+    [Fact]
+    public void AModulationIsOneConnection()
+    {
+        var (ui, _) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("pitch 0 semitones collapsed 1 items");
+        ui.Press("right");
+        ui.Expect("lfo 1, adds -1 to 1 semitones");
+        ui.Press("right");
+        ui.Expect("audio out collapsed 1 items");
+        ui.Press("left");
+        ui.Expect("lfo 1 expanded 4 items");
+    }
+
+    [Fact]
+    public void DeleteSendsTheRightRequestAndACoreModuleIsKept()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("delete");
+        Assert.Equal(new RemoveConnection(14), link.Sent[^1]);
+        ui.Press("left");
+        ui.Press("left");
+        ui.Press("left");
+        ui.Press("delete");
+        Assert.Equal(new RemoveModule(1), link.Sent[^1]);
+        ui.Press("end");
+        ui.Press("delete");
+        ui.Expect("output is always there; it cannot be deleted.");
+        Assert.Equal(2, link.Sent.Count);
+    }
+
+    [Fact]
+    public void ShiftHeldFromOnePortToAnotherConnectsThem()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // lfo 1's output, then with Shift held to gain 1's gain input.
+        ui.Press("down");
+        ui.Press("right");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+left");
+        ui.Press("shift+down");
+        ui.Press("shift+right");
+        ui.Press("shift+down");
+        ui.Press("shift+down");
+        ui.Expect("gain 0.5");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new Connect(new End(2, 0), new End(4, 1)), Assert.Single(link.Sent));
+    }
+
+    [Fact]
+    public void EnterEditsARestAndASetting()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("12");
+        ui.Press("enter");
+        Assert.Equal(new SetRest(1, 0, 12), link.Sent[^1]);
+        ui.Press("end");
+        ui.Expect("shape sine");
+        ui.Press("enter");
+        ui.Press("down");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(1, "shape", new ChoiceChange(1)), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void InsertFreeAsksWhichKindAndLandsOnTheNewModule()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+shift+p");
+        ui.Type("insert free");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Free(), "lfo"), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, 9)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "free osc 1")))));
+        ui.Wait(50);
+        ui.Expect("free osc 1 collapsed 4 items");
+    }
+
+    [Fact]
+    public void F2Renames()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("f2");
+        ui.Press("ctrl+a");
+        ui.Type("bass osc");
+        ui.Press("enter");
+        Assert.Equal(new Rename(1, "bass osc"), link.Sent[^1]);
+    }
+}
+

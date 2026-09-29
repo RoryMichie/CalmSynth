@@ -1,0 +1,470 @@
+using System.Globalization;
+using Lightspeed.Core;
+using Lightspeed.Files;
+using Srui;
+
+namespace Lightspeed.CalmSynth;
+
+/// <summary>One instance's patch as the controller shows it, and what the
+/// user's gestures ask of it. It outlives the tab control, which is made
+/// again whenever an instance comes or goes, so the tree's nodes, what is
+/// open, and which connections were last followed are kept here.</summary>
+internal sealed class PatchView(
+    SruiApp app, Func<FromController, bool> send, IReadOnlyList<Kind> catalogue,
+    FileDialogs? files, CommandBindings? bindings)
+{
+    private Dictionary<string, PatchNode> _nodes = [];
+    private readonly List<PatchNode> _roots = [];
+    private readonly Dictionary<uint, long> _followed = [];
+    private long _follows;
+    private ulong _requests;
+    private Patch? _patch;
+    private PatchTree? _tree;
+    /// <summary>Where the cursor goes when the next patch arrives: the
+    /// module an insert made, or where to stand after a delete.</summary>
+    private string? _landing;
+    /// <summary>The port a Shift press started a connection from.</summary>
+    private PatchNode? _from;
+
+    public IReadOnlyList<PatchNode> Roots => _roots;
+
+    /// <summary>A tree over this patch, in a tab's panel.</summary>
+    public PatchTree MakeTree(IWidgetContainer panel)
+    {
+        _tree = new PatchTree(panel, this, bindings);
+        AddCommands(_tree.Commands);
+        return _tree;
+    }
+
+    // ── What the plugin says ──
+
+    public void Apply(Patch patch)
+    {
+        _patch = patch;
+        Build();
+        if (_landing is { } key && _nodes.TryGetValue(key, out var node))
+            _tree?.SelectNode(node);
+        _landing = null;
+    }
+
+    public void Replied(Reply reply)
+    {
+        if (reply.Error is { } error)
+        {
+            _landing = null;
+            app.Announce(error);
+        }
+        else if (reply.Made is { } made)
+        {
+            _landing = $"m{made}";
+        }
+    }
+
+    // ── Building the tree ──
+
+    private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private static string WithUnit(double value, string unit) =>
+        unit.Length == 0 ? Number(value) : $"{Number(value)} {unit}";
+
+    private void Build()
+    {
+        if (_patch is not { } patch)
+            return;
+        var modules = patch.Modules.ToDictionary(module => module.Id);
+        var into = patch.Connections.ToLookup(c => (c.To.Module, c.To.Port));
+        var outOf = patch.Connections.ToLookup(c => (c.From.Module, c.From.Port));
+
+        // A modulation between one source and one input is shown as one
+        // connection between them; any other is a module like the rest.
+        var links = new List<PatchLink>();
+        var through = new HashSet<uint>();
+        foreach (var module in patch.Modules.Where(m => m.Modulation))
+        {
+            var signal = into[(module.Id, 0u)].ToList();
+            var onward = outOf[(module.Id, 0u)].ToList();
+            if (signal.Count != 1 || onward.Count != 1
+                || into[(module.Id, 1u)].Any() || into[(module.Id, 2u)].Any()
+                || module.Inputs.Count < 3)
+                continue;
+            through.Add(module.Id);
+            links.Add(new PatchLink(
+                onward[0].Id, signal[0].From, onward[0].To, onward[0].Combines, onward[0].Delayed,
+                module.Id, module.Inputs[1].Rest, module.Inputs[2].Rest));
+        }
+        links.InsertRange(0, patch.Connections
+            .Where(c => !through.Contains(c.From.Module) && !through.Contains(c.To.Module))
+            .Select(c => new PatchLink(c.Id, c.From, c.To, c.Combines, c.Delayed, null, 0, 0)));
+
+        string Called(End end, bool input)
+        {
+            if (!modules.TryGetValue(end.Module, out var module))
+                return $"module {end.Module}";
+            var ports = input ? module.Inputs.Select(i => i.Name).ToList() : module.Outputs.Select(o => o.Name).ToList();
+            return ports.Count > 1 && end.Port < ports.Count ? $"{module.Name} {ports[(int)end.Port]}" : module.Name;
+        }
+
+        string Describe(PatchLink link, bool underOutput)
+        {
+            var text = underOutput ? Called(link.To, input: true) : Called(link.From, input: false);
+            if (link.Modulation is not null)
+            {
+                var unit = modules.TryGetValue(link.To.Module, out var target) && link.To.Port < target.Inputs.Count
+                    ? target.Inputs[(int)link.To.Port].Unit
+                    : "";
+                var how = link.Combines == Combines.Adds ? "adds" : "times";
+                text += $", {how} {Number(link.Minimum)} to {WithUnit(link.Maximum, unit)}";
+            }
+            else if (link.Combines == Combines.Multiplies)
+            {
+                text += ", multiplies";
+            }
+            return link.Delayed ? text + ", delayed" : text;
+        }
+
+        var kept = new Dictionary<string, PatchNode>();
+        PatchNode Node(string key, Part part, uint module, string text)
+        {
+            if (!_nodes.TryGetValue(key, out var node))
+                node = new PatchNode(key);
+            node.Part = part;
+            node.Module = module;
+            if (node.Value != text)
+                node.Value = text;
+            node.Children.Clear();
+            kept[key] = node;
+            return node;
+        }
+
+        List<PatchNode> Connections(string portKey, Module module, uint port, bool output)
+        {
+            var mine = links
+                .Where(l => output
+                    ? l.From.Module == module.Id && l.From.Port == port
+                    : l.To.Module == module.Id && l.To.Port == port)
+                .Select((link, order) => (link, order))
+                .OrderByDescending(pair => _followed.GetValueOrDefault(pair.link.Connection))
+                .ThenBy(pair => pair.order);
+            var nodes = new List<PatchNode>();
+            foreach (var (link, _) in mine)
+            {
+                var far = output ? link.To : link.From;
+                var node = Node($"{portKey}c{link.Connection}", Part.Connection, module.Id, Describe(link, output));
+                node.Port = port;
+                node.Link = link;
+                node.Far = output ? $"m{far.Module}i{far.Port}" : $"m{far.Module}o{far.Port}";
+                nodes.Add(node);
+            }
+            return nodes;
+        }
+
+        _roots.Clear();
+        foreach (var module in patch.Modules.Where(m => !through.Contains(m.Id)))
+        {
+            var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name);
+            for (var i = 0; i < module.Outputs.Count; i++)
+            {
+                var output = module.Outputs[i];
+                var key = $"m{module.Id}o{i}";
+                var node = Node(key, Part.Output, module.Id, $"{output.Name} out");
+                node.Port = (uint)i;
+                node.Children.AddRange(Connections(key, module, (uint)i, output: true));
+                root.Children.Add(node);
+            }
+            for (var i = 0; i < module.Inputs.Count; i++)
+            {
+                var input = module.Inputs[i];
+                var key = $"m{module.Id}i{i}";
+                var text = input.Audio ? $"{input.Name} in" : $"{input.Name} {WithUnit(input.Rest, input.Unit)}";
+                var node = Node(key, Part.Input, module.Id, text);
+                node.Port = (uint)i;
+                node.Children.AddRange(Connections(key, module, (uint)i, output: false));
+                root.Children.Add(node);
+            }
+            foreach (var setting in module.Settings)
+            {
+                var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
+                    $"{setting.Name} {Spoken(setting.Value)}");
+                node.Setting = setting.Name;
+                root.Children.Add(node);
+            }
+            _roots.Add(root);
+        }
+        _nodes = kept;
+        _tree?.Refresh();
+    }
+
+    private static string Spoken(SettingValue value) => value switch
+    {
+        NumberValue number => WithUnit(number.Value, number.Unit),
+        WholeValue whole => whole.Value.ToString(CultureInfo.InvariantCulture),
+        ChoiceValue choice when choice.Chosen < choice.Options.Count => choice.Options[(int)choice.Chosen],
+        SwitchValue @switch => @switch.On ? "on" : "off",
+        TableValue table => table.Name,
+        _ => "",
+    };
+
+    private Module? ModuleOf(PatchNode node) => _patch?.Modules.FirstOrDefault(m => m.Id == node.Module);
+
+    // ── Gestures ──
+
+    private bool Send(Command command, string? landing = null)
+    {
+        _landing = landing;
+        if (send(new Request(++_requests, command)))
+            return true;
+        _landing = null;
+        app.Announce("The synth has gone.");
+        return false;
+    }
+
+    /// <summary>Into a connection: to the port at its other end, which is
+    /// put first among that port's connections from now on, and on this
+    /// one's.</summary>
+    public void Follow(PatchNode connection)
+    {
+        if (connection.Far is not { } far || !_nodes.TryGetValue(far, out var port) || connection.Link is not { } link)
+            return;
+        _followed[link.Connection] = ++_follows;
+        Build();
+        _tree?.SelectNode(port);
+    }
+
+    public void StartConnection(PatchNode? node) =>
+        _from = node is { Part: Part.Output or Part.Input } ? node : null;
+
+    public void FinishConnection(PatchNode? node)
+    {
+        var from = _from;
+        _from = null;
+        if (from is null || node is null || ReferenceEquals(from, node) || !_nodes.ContainsKey(from.Key))
+            return;
+        if (node.Part is not (Part.Output or Part.Input))
+        {
+            app.Announce("Not a port; nothing connected.");
+            return;
+        }
+        if (node.Part == from.Part)
+        {
+            app.Announce(node.Part == Part.Output
+                ? "Both are outputs; nothing connected."
+                : "Both are inputs; nothing connected.");
+            return;
+        }
+        var (output, input) = from.Part == Part.Output ? (from, node) : (node, from);
+        Send(new Connect(new End(output.Module, output.Port), new End(input.Module, input.Port)));
+    }
+
+    public void Delete(PatchNode node)
+    {
+        switch (node.Part)
+        {
+            case Part.Connection when node.Link is { } link:
+                Send(new RemoveConnection(link.Connection), node.Parent?.Key);
+                break;
+            case Part.Module:
+                if (ModuleOf(node) is { Core: true })
+                {
+                    app.Announce($"{node.Value} is always there; it cannot be deleted.");
+                    return;
+                }
+                var at = _roots.IndexOf(node);
+                var next = at + 1 < _roots.Count ? _roots[at + 1] : at > 0 ? _roots[at - 1] : null;
+                Send(new RemoveModule(node.Module), next?.Key);
+                break;
+        }
+    }
+
+    public void Edit(PatchNode node)
+    {
+        if (ModuleOf(node) is not { } module)
+            return;
+        switch (node.Part)
+        {
+            case Part.Input when module.Inputs[(int)node.Port] is { Audio: false } input:
+                AskNumber(input.Name, input.Rest, value =>
+                {
+                    Send(new SetRest(module.Id, node.Port, (float)value));
+                    return true;
+                });
+                break;
+            case Part.Setting when module.Settings.FirstOrDefault(s => s.Name == node.Setting) is { } setting:
+                EditSetting(module, setting);
+                break;
+            case Part.Connection when node.Link is { Modulation: { } modulation } link:
+                AskRange(link, modulation);
+                break;
+        }
+    }
+
+    private void EditSetting(Module module, Setting setting)
+    {
+        void Change(SettingChange value) => Send(new SetSetting(module.Id, setting.Name, value));
+        switch (setting.Value)
+        {
+            case NumberValue number:
+                AskNumber(setting.Name, number.Value, value =>
+                {
+                    Change(new NumberChange(value));
+                    return true;
+                });
+                break;
+            case WholeValue whole:
+                AskNumber(setting.Name, whole.Value, value =>
+                {
+                    if (value != Math.Floor(value) || value < whole.Least || value > whole.Most)
+                    {
+                        app.Announce($"From {whole.Least} to {whole.Most}.");
+                        return false;
+                    }
+                    Change(new WholeChange((long)value));
+                    return true;
+                });
+                break;
+            case ChoiceValue choice:
+                AskChoice(setting.Name, choice.Options, (int)choice.Chosen, chosen => Change(new ChoiceChange((uint)chosen)));
+                break;
+            case SwitchValue @switch:
+                Change(new SwitchChange(!@switch.On));
+                break;
+            case TableValue:
+                if (files is null)
+                {
+                    app.Announce("Files cannot be browsed here.");
+                    return;
+                }
+                files.PushOpenFile(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), path =>
+                {
+                    if (path is not null)
+                        Send(new LoadWavetable(module.Id, path));
+                });
+                break;
+        }
+    }
+
+    // ── Dialogs ──
+
+    /// <summary>A number, in a box holding the one it replaces. <paramref
+    /// name="done"/> says whether the number was taken; the dialog stays
+    /// open on one that was not.</summary>
+    private void AskNumber(string name, double current, Func<double, bool> done)
+    {
+        var dialog = app.OpenDialog();
+        var box = new EditBox(dialog, name, Number(current));
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            if (!double.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                app.Announce("Not a number.");
+            else if (done(value))
+                dialog.Close();
+        };
+        app.SetPrimary(ok);
+        box.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    private void AskChoice(string name, IReadOnlyList<string> options, int chosen, Action<int> done)
+    {
+        var dialog = app.OpenDialog();
+        var list = new ListBox(dialog, name, options, activateItems: true);
+        if (chosen >= 0 && chosen < options.Count)
+            list.SelectedIndex = chosen;
+        list.Activated += () =>
+        {
+            var picked = list.SelectedIndex;
+            dialog.Close();
+            done(picked);
+        };
+        list.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    /// <summary>A modulation's minimum and maximum, which are the resting
+    /// values of its module's second and third inputs.</summary>
+    private void AskRange(PatchLink link, uint modulation)
+    {
+        var dialog = app.OpenDialog();
+        var minimum = new EditBox(dialog, "minimum", Number(link.Minimum));
+        var maximum = new EditBox(dialog, "maximum", Number(link.Maximum));
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            if (!double.TryParse(minimum.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var low)
+                || !double.TryParse(maximum.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var high))
+            {
+                app.Announce("Not a number.");
+                return;
+            }
+            dialog.Close();
+            if (low != link.Minimum)
+                Send(new SetRest(modulation, 1, (float)low));
+            if (high != link.Maximum)
+                Send(new SetRest(modulation, 2, (float)high));
+        };
+        app.SetPrimary(ok);
+        minimum.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    // ── Commands ──
+
+    private PatchNode? Cursor => _tree?.SelectedNode;
+
+    private void AddCommands(CommandSet commands)
+    {
+        void AddInsert(string name, Func<PatchNode, Place?> place) => commands.Add(new Lightspeed.Core.Command
+        {
+            Name = name,
+            Category = "Patch",
+            Execute = () =>
+            {
+                if (Cursor is { } node && place(node) is { } where)
+                    AskChoice("Module", [.. catalogue.Select(k => k.Title)], 0,
+                        picked => Send(new Insert(where, catalogue[picked].Key)));
+            },
+            Enabled = () => Cursor is { } node && place(node) is not null,
+        });
+
+        AddInsert("Insert between", node =>
+            node is { Part: Part.Connection, Link: { Modulation: null } link } ? new Between(link.Connection) : null);
+        AddInsert("Insert before", node => node switch
+        {
+            { Part: Part.Input } => new Before(node.Module, node.Port),
+            { Part: Part.Module } when ModuleOf(node) is { Inputs.Count: 1 } => new Before(node.Module, 0),
+            _ => null,
+        });
+        AddInsert("Insert beside", node =>
+            node.Part != Part.Connection && ModuleOf(node) is { Core: false } module ? new Beside(module.Id) : null);
+        AddInsert("Insert free", _ => new Free());
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Rename",
+            Category = "Patch",
+            Binding = KeyCombo.Plain(Key.F(2)),
+            Execute = () =>
+            {
+                if (Cursor is { } node && ModuleOf(node) is { } module)
+                    AskName(module);
+            },
+            Enabled = () => Cursor is { } node && ModuleOf(node) is not null,
+        });
+    }
+
+    private void AskName(Module module)
+    {
+        var dialog = app.OpenDialog();
+        var box = new EditBox(dialog, "Name", module.Name);
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            dialog.Close();
+            var name = box.Text.Trim();
+            if (name != module.Name)
+                Send(new Rename(module.Id, name));
+        };
+        app.SetPrimary(ok);
+        box.Focus();
+        dialog.AnnounceOpened();
+    }
+}

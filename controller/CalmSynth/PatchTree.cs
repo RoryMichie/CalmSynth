@@ -1,0 +1,113 @@
+using Lightspeed.Core;
+using Srui;
+
+namespace Lightspeed.CalmSynth;
+
+/// <summary>What a node of the patch tree stands for.</summary>
+internal enum Part
+{
+    Module,
+    Output,
+    Input,
+    Setting,
+    Connection,
+}
+
+/// <summary>A node of the patch tree. Nodes are kept from one patch to
+/// the next by their key, so that a patch arriving changes what they
+/// say and not which node the cursor is on: the reader then hears what
+/// changed, not the whole node again.</summary>
+internal sealed class PatchNode(string key) : TreeNode<PatchNode>("")
+{
+    public string Key { get; } = key;
+    public Part Part { get; set; }
+
+    /// <summary>The module the node belongs to; for a connection, the
+    /// module of the port it is listed under.</summary>
+    public uint Module { get; set; }
+
+    /// <summary>The port's number among its module's outputs or inputs;
+    /// for a connection, that of the port it is listed under.</summary>
+    public uint Port { get; set; }
+
+    public string? Setting { get; set; }
+
+    /// <summary>A connection's link.</summary>
+    public PatchLink? Link { get; set; }
+
+    /// <summary>A connection's other end: the key of the port it leads to.</summary>
+    public string? Far { get; set; }
+}
+
+/// <summary>A connection as the tree shows it: a plain connection, or a
+/// modulation and the two connections through it, as one.</summary>
+internal sealed record PatchLink(
+    uint Connection, End From, End To, Combines Combines, bool Delayed,
+    uint? Modulation, float Minimum, float Maximum);
+
+/// <summary>The patch as a tree: modules, then their ports, outputs
+/// first, and their settings, then each port's connections. Going into a
+/// connection goes to the port at its other end, and going out of a port
+/// goes to its module, so the tree is walked as a staircase through the
+/// patch. A physical Shift held from one port to another connects them;
+/// Delete deletes; Enter edits.</summary>
+internal sealed class PatchTree : TreeView<PatchNode>, ICommandOwner
+{
+    private readonly PatchView _view;
+
+    public CommandSet Commands { get; }
+
+    public PatchTree(IWidgetContainer parent, PatchView view, CommandBindings? bindings)
+        : base(parent, "Patch", [])
+    {
+        _view = view;
+        Commands = new CommandSet(bindings, "CalmSynth patch");
+        BindRoots(() => view.Roots);
+        // A Shift press reaches the bindings with Shift among its
+        // modifiers on some hosts and not on others.
+        BindKey(KeyCombo.Plain(Key.Shift), KeyPhase.Press, () => view.StartConnection(SelectedNode));
+        BindKey(KeyCombo.WithShift(Key.Shift), KeyPhase.Press, () => view.StartConnection(SelectedNode));
+        BindKey(KeyCombo.Plain(Key.Shift), KeyPhase.Release, () => view.FinishConnection(SelectedNode));
+    }
+
+    protected override bool OnInput(in InputEvent input)
+    {
+        if (Commands.TryHandle(input))
+            return true;
+        // With Shift held for a connection, the arrows move: there is
+        // nothing in the tree to select.
+        var kind = input.Kind switch
+        {
+            InputKind.SelectLineUp => InputKind.MoveUp,
+            InputKind.SelectLineDown => InputKind.MoveDown,
+            InputKind.SelectLeft => InputKind.MoveLeft,
+            InputKind.SelectRight => InputKind.MoveRight,
+            InputKind.SelectToLineStart or InputKind.SelectToDocStart => InputKind.MoveToLineStart,
+            InputKind.SelectToLineEnd or InputKind.SelectToDocEnd => InputKind.MoveToLineEnd,
+            var same => same,
+        };
+        if (SelectedNode is { } node)
+        {
+            switch (kind)
+            {
+                case InputKind.MoveRight when node.Part == Part.Connection:
+                    _view.Follow(node);
+                    return true;
+                case InputKind.MoveLeft when node.Part != Part.Module && node.Part != Part.Connection
+                                             && node.Parent is { } module:
+                    SelectNode(module);
+                    return true;
+                case InputKind.Activate:
+                    _view.Edit(node);
+                    return true;
+                case InputKind.DeleteForward:
+                    _view.Delete(node);
+                    return true;
+            }
+        }
+        return kind == input.Kind ? base.OnInput(input) : base.OnInput(InputEvent.Simple(kind));
+    }
+
+    public override bool ReservesKey(KeyCombo combo) =>
+        Commands.Reserves(combo) || base.ReservesKey(combo);
+}

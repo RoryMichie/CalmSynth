@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Lightspeed.Core;
+using Lightspeed.Files;
 using Srui;
 
 // The loader reads this one attribute rather than scanning every type.
@@ -14,7 +15,7 @@ public sealed class CalmSynthEntry : IProgramEntry
 {
     /// <inheritdoc/>
     public IEnumerable<ProgramDefinition> Programs(ProgramServices services) =>
-        new[] { CalmSynthProgram.Create() };
+        new[] { CalmSynthProgram.Create(services.Index) };
 }
 
 public static class CalmSynthProgram
@@ -24,26 +25,26 @@ public static class CalmSynthProgram
     /// <summary>The registration: what the launcher lists and what the
     /// shell builds an instance from. Tests call the overload with a link
     /// of their own and hand the result to <c>ShellTestUi</c>.</summary>
-    public static ProgramDefinition Create() => Create(() => new Link(Framing.SocketPath));
+    public static ProgramDefinition Create(FileIndexService index) =>
+        Create(() => new Link(Framing.SocketPath), index);
 
-    internal static ProgramDefinition Create(Func<ILink> link) => new()
+    internal static ProgramDefinition Create(Func<ILink> link, FileIndexService? index = null) => new()
     {
         Name = ProgramName,
         Tagline = "The interface to CalmSynth, one tab for every instance that connects",
         SettingsKey = "calmsynth",
         // One controller: it owns the socket every plugin connects to.
         SingleInstance = true,
-        Build = context => _ = new Instance(context, link()),
+        Build = context => _ = new Instance(context, link(), index),
     };
 
     /// <summary>An instance of CalmSynth connected to this controller: its
-    /// connection, what it is called, and its patch as it last sent it.</summary>
-    private sealed class Connected(int connection, string name)
+    /// connection, what it is called, and its patch.</summary>
+    private sealed class Connected(int connection, string name, PatchView view)
     {
         public int Connection { get; } = connection;
         public string Name { get; } = name;
-        public PatchMessage? Patch { get; set; }
-        public TreeView? Tree { get; set; }
+        public PatchView View { get; } = view;
     }
 
     /// <summary>The controller while its task is open: it listens for as
@@ -52,18 +53,22 @@ public static class CalmSynthProgram
     /// pushed; the link holds no widget.</summary>
     private sealed class Instance
     {
+        private readonly ProgramContext _context;
         private readonly SruiApp _app;
         private readonly ILink _link;
+        private readonly FileDialogs? _files;
         private readonly List<Connected> _instances = [];
         private readonly Label _status;
         private TabControl? _tabs;
         private readonly List<Group> _panels = [];
         private int _unnamed;
 
-        public Instance(ProgramContext context, ILink link)
+        public Instance(ProgramContext context, ILink link, FileIndexService? index)
         {
+            _context = context;
             _app = context.App;
             _link = link;
+            _files = index is null ? null : new FileDialogs(_app, index, context.Shell.Bindings);
             _status = new Label(_app, "No instances connected");
             _app.StartTicker(20).Tick += Drain;
             context.Hosted.Closed += _link.Dispose;
@@ -79,15 +84,18 @@ public static class CalmSynthProgram
                 {
                     case LinkEvent.Arrived arrived:
                         var name = arrived.Hello.Name ?? $"Instance {++_unnamed}";
-                        _instances.Add(new Connected(arrived.Connection, name));
+                        var connection = arrived.Connection;
+                        var view = new PatchView(
+                            _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
+                            _files, _context.Shell.Bindings);
+                        _instances.Add(new Connected(connection, name, view));
                         Rebuild();
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
-                        instance.Patch = patched.Patch;
-                        instance.Tree?.SetRoots(Nodes(patched.Patch.Patch));
+                        instance.View.Apply(patched.Patch.Patch);
                         break;
-                    case LinkEvent.Replied { Reply.Error: { } error }:
-                        _app.Announce(error);
+                    case LinkEvent.Replied replied when Find(replied.Connection) is { } instance:
+                        instance.View.Replied(replied.Reply);
                         break;
                     case LinkEvent.Left left when Find(left.Connection) is { } gone:
                         _instances.Remove(gone);
@@ -126,39 +134,10 @@ public static class CalmSynthProgram
             foreach (var instance in _instances)
             {
                 var panel = new Group(_app, instance.Name);
-                instance.Tree = new TreeView(
-                    panel, "Patch", instance.Patch is { } patch ? Nodes(patch.Patch) : []);
+                instance.View.MakeTree(panel);
                 _panels.Add(panel);
             }
             _tabs.AttachPanels([.. _panels]);
-        }
-
-        /// <summary>A patch as a tree: each module, with its inputs and
-        /// outputs under it, and then the connections.</summary>
-        private static List<TreeNode> Nodes(Patch patch)
-        {
-            string Called(uint id) =>
-                patch.Modules.FirstOrDefault(module => module.Id == id) is { } module
-                    ? $"{module.Name} {module.Id}"
-                    : $"module {id}";
-            var modules = patch.Modules.Select(module => new TreeNode(
-                $"{module.Name} {module.Id}",
-                [
-                    .. module.Inputs.Select(input => new TreeNode(
-                        $"input {input.Name}, rests at {input.Rest}")),
-                    .. module.Outputs.Select(output => new TreeNode(
-                        $"output {output.Name}, {output.Lowest} to {output.Highest}")),
-                ]));
-            var connections = new TreeNode(
-                "connections",
-                [
-                    .. patch.Connections.Select(connection => new TreeNode(
-                        $"{Called(connection.From.Module)} output {connection.From.Port} to "
-                        + $"{Called(connection.To.Module)} input {connection.To.Port}, "
-                        + (connection.Combines == Combines.Adds ? "adds" : "multiplies")
-                        + (connection.Delayed ? ", delayed" : ""))),
-                ]);
-            return [.. modules, connections];
         }
     }
 }

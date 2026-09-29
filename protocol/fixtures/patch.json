@@ -18,6 +18,7 @@
             "stereo": true,
             "audio": true,
             "rest": 0.0,
+            "unit": "",
             "usually": "adds"
           }
         ],
@@ -38,6 +39,7 @@
             "stereo": true,
             "audio": false,
             "rest": 0.0,
+            "unit": "semitones",
             "usually": "adds"
           },
           {
@@ -45,6 +47,7 @@
             "stereo": true,
             "audio": false,
             "rest": 0.0,
+            "unit": "semitones",
             "usually": "adds"
           }
         ],

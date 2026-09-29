@@ -110,6 +110,9 @@ pub struct Input {
     pub audio: bool,
     /// What it hears with nothing connected, in its own units.
     pub rest: f32,
+    /// Its units, as spoken after a number, such as "semitones"; empty where it is a plain
+    /// number.
+    pub unit: String,
     /// What a new connection to it does.
     pub usually: Combines,
 }
