@@ -5,6 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::module::{Combines, MOST_VOICES, ModuleSpec, Voicing};
+use crate::polyphony::{Glide, Polyphony};
 use crate::modules::{Modulation, Output};
 
 /// Names a module for the life of the document. Never reused.
@@ -152,7 +153,8 @@ pub struct Document {
     /// Inputs whose resting value the patch sets, in place of what their module's spec says.
     rests: BTreeMap<(ModuleId, usize), f32>,
     output: ModuleId,
-    voices: usize,
+    polyphony: Polyphony,
+    glide: Glide,
     next_module: u32,
     next_connection: u32,
 }
@@ -185,7 +187,8 @@ impl Document {
             connections: BTreeMap::new(),
             rests: BTreeMap::new(),
             output: ModuleId(0),
-            voices: Self::USUAL_VOICES,
+            polyphony: Polyphony::Poly(Self::USUAL_VOICES),
+            glide: Glide::default(),
             next_module: 0,
             next_connection: 0,
         };
@@ -201,14 +204,38 @@ impl Document {
 
     /// The most notes the patch can sound at once.
     pub fn voices(&self) -> usize {
-        self.voices
+        self.polyphony.voices()
     }
 
+    /// Makes the patch poly, with so many voices.
     pub fn set_voices(&mut self, voices: usize) -> Result<(), EditError> {
-        if !(1..=MOST_VOICES).contains(&voices) {
+        self.set_polyphony(Polyphony::Poly(voices))
+    }
+
+    /// Poly or mono, and how.
+    pub fn polyphony(&self) -> Polyphony {
+        self.polyphony
+    }
+
+    pub fn set_polyphony(&mut self, polyphony: Polyphony) -> Result<(), EditError> {
+        if !(1..=MOST_VOICES).contains(&polyphony.voices()) {
             return Err(EditError::NoSuchNumberOfVoices);
         }
-        self.voices = voices;
+        self.polyphony = polyphony;
+        Ok(())
+    }
+
+    /// How a mono patch with glide glides.
+    pub fn glide(&self) -> Glide {
+        self.glide
+    }
+
+    /// Sets the glide; a time or rate below nothing, or not a number, is refused.
+    pub fn set_glide(&mut self, glide: Glide) -> Result<(), EditError> {
+        if !(glide.time >= 0.0 && glide.rate >= 0.0 && glide.time.is_finite() && glide.rate.is_finite()) {
+            return Err(EditError::OutOfRange);
+        }
+        self.glide = glide;
         Ok(())
     }
 

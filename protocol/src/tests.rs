@@ -46,7 +46,13 @@ fn sample_patch() -> Patch {
     };
     Patch {
         name: Some("Bass".into()),
-        voices: 16,
+        voices: 1,
+        mono: Some(Mono::Glide),
+        glide: Glide {
+            by: GlideBy::Time,
+            time: 0.1,
+            rate: 24.0,
+        },
         modules: vec![
             Module {
                 id: 0,
@@ -355,6 +361,23 @@ fn requests() {
     check(
         "request-set-voices",
         request(13, Command::SetVoices { voices: 8 }),
+    );
+    check(
+        "request-set-mono",
+        request(14, Command::SetMono { mono: Mono::Retrigger }),
+    );
+    check(
+        "request-set-glide",
+        request(
+            15,
+            Command::SetGlide {
+                glide: Glide {
+                    by: GlideBy::Rate,
+                    time: 0.1,
+                    rate: 12.0,
+                },
+            },
+        ),
     );
 }
 

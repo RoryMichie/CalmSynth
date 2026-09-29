@@ -15,6 +15,13 @@ internal enum Part
     /// settle it.</summary>
     Voicing,
     Connection,
+    /// <summary>The patch's polyphony, last of the roots: poly with so many
+    /// voices, or mono, with glide or retriggering.</summary>
+    Polyphony,
+    /// <summary>Whether a mono patch's glide is by time or by rate.</summary>
+    GlideBy,
+    /// <summary>The glide's time or rate, as it is by.</summary>
+    Glide,
 }
 
 /// <summary>A node of the patch tree. Nodes are kept from one patch to

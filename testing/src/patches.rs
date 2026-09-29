@@ -99,6 +99,13 @@ pub enum Edit {
     SetVoices {
         voices: usize,
     },
+    /// Mono, gliding or retriggering, and a glide short enough to be heard in a test.
+    SetMono {
+        glide: bool,
+        by_rate: bool,
+        time: f64,
+        rate: f64,
+    },
 }
 
 impl Edit {
@@ -274,6 +281,24 @@ impl Edit {
                 voicing,
             } => {
                 let _ = document.set_voicing(module(position), voicing);
+            }
+            Self::SetMono {
+                glide,
+                by_rate,
+                time,
+                rate,
+            } => {
+                use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
+                let _ = document.set_polyphony(if glide {
+                    Polyphony::MonoGlide
+                } else {
+                    Polyphony::MonoRetrigger
+                });
+                let _ = document.set_glide(Glide {
+                    by: if by_rate { GlideBy::Rate } else { GlideBy::Time },
+                    time,
+                    rate,
+                });
             }
             Self::SetVoices { voices } => {
                 let _ = document.set_voices(voices);
@@ -461,6 +486,14 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         4 => (any::<usize>(), voicing())
             .prop_map(|(module, voicing)| Edit::SetVoicing { module, voicing }),
         1 => (1usize..6).prop_map(|voices| Edit::SetVoices { voices }),
+        1 => (any::<(bool, bool)>(), 0.0f64..0.005, 0.0f64..4000.0).prop_map(
+            |((glide, by_rate), time, rate)| Edit::SetMono {
+                glide,
+                by_rate,
+                time,
+                rate,
+            }
+        ),
     ]
 }
 

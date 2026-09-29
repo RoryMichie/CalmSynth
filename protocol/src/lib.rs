@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -77,8 +77,39 @@ pub struct Patch {
     /// What the player called the instance, which is saved with its patch; null until they do.
     pub name: Option<String>,
     pub voices: u32,
+    /// Mono, and how; null where the patch is poly, with its voices.
+    pub mono: Option<Mono>,
+    /// How a mono patch with glide glides.
+    pub glide: Glide,
     pub modules: Vec<Module>,
     pub connections: Vec<Connection>,
+}
+
+/// How a mono patch plays a key pressed while another is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mono {
+    /// Legato, gliding to it.
+    Glide,
+    /// Afresh, at once.
+    Retrigger,
+}
+
+/// How a glide is measured.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GlideBy {
+    Time,
+    Rate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Glide {
+    pub by: GlideBy,
+    /// Seconds, by time.
+    pub time: f64,
+    /// Semitones a second, by rate.
+    pub rate: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -328,6 +359,13 @@ pub enum Command {
     },
     SetVoices {
         voices: u32,
+    },
+    /// Makes the patch mono, with glide or retriggering.
+    SetMono {
+        mono: Mono,
+    },
+    SetGlide {
+        glide: Glide,
     },
 }
 

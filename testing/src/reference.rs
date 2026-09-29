@@ -5,8 +5,8 @@
 //! code with the engine's planner, scheduler, or voices, which is the point: the engine is right
 //! when it gives the same samples as this does, bit for bit, on any patch and whatever is played.
 //!
-//! It does share the document's settling of which modules are per voice, which has tests of its
-//! own.
+//! It does share the document's settling of which modules are per voice, and a mono patch's
+//! keys and glide (calmsynth_engine::polyphony::Mono), each of which has tests of its own.
 //!
 //! This is not a scheduler for the synthesizer. It allocates as it goes, it is many times slower
 //! than the engine, and it cannot follow an edit. Do not use it outside a test.
@@ -14,6 +14,7 @@
 use std::collections::VecDeque;
 
 use calmsynth_dsp::pitch::frequency_of_key;
+use calmsynth_engine::polyphony::{Mono, MonoChange, Polyphony};
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, MACROS, Map, Module,
     Note, Outputs, Played, Voices,
@@ -185,6 +186,9 @@ pub fn render_one_sample_at_a_time(
     let mut pressed = 0;
     let mut global = [Note::NONE];
     let mut macros = [0.0f32; MACROS];
+    let polyphony = document.polyphony();
+    let legato = (polyphony == Polyphony::MonoGlide).then_some(document.glide());
+    let mut mono = Mono::new();
 
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
@@ -194,9 +198,53 @@ pub fn render_one_sample_at_a_time(
                     || (0..ids.len())
                         .any(|module| placed[module].per_voice && modules[module].holds(voice))
             });
+            if polyphony.is_mono() {
+                mono.advance();
+                notes[0].frequency = mono.frequency();
+                global[0].frequency = notes[0].frequency;
+            }
         }
         for event in played.iter().filter(|event| event.at == time) {
-            match event.played {
+            // A mono patch: a note begun or ended is played as poly plays it; a move is played
+            // here.
+            let change = match event.played {
+                Played::Pressed { key, velocity } if polyphony.is_mono() => {
+                    Some(mono.press(key, velocity, legato.as_ref(), config.sample_rate))
+                }
+                Played::Released { key } if polyphony.is_mono() => {
+                    Some(mono.release(key, legato.as_ref(), config.sample_rate))
+                }
+                _ => None,
+            };
+            let played = match change {
+                None => event.played,
+                Some(MonoChange::Begin { key, velocity }) => Played::Pressed { key, velocity },
+                Some(MonoChange::End) => Played::Released { key: keys[0] },
+                Some(MonoChange::Nothing) => continue,
+                Some(MonoChange::Move {
+                    key,
+                    velocity,
+                    retrigger,
+                }) => {
+                    keys[0] = key;
+                    notes[0].frequency = mono.frequency();
+                    if retrigger {
+                        notes[0].velocity = velocity;
+                        notes[0].gate = true;
+                        for module in 0..ids.len() {
+                            modules[module].note_on(0, false);
+                        }
+                        for wire in wires.iter_mut().filter(|wire| wire.voiced) {
+                            for queue in &mut wire.on_the_way {
+                                *queue = VecDeque::from(vec![0.0; wire.delay]);
+                            }
+                        }
+                    }
+                    global[0] = notes[0];
+                    continue;
+                }
+            };
+            match played {
                 Played::Pressed { key, velocity } => {
                     let first = !sounding.iter().any(|&voice| notes[voice].gate);
                     let voice = (0..document.voices())

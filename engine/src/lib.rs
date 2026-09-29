@@ -17,6 +17,7 @@ pub mod kinds;
 mod module;
 pub mod modules;
 mod plan;
+pub mod polyphony;
 pub mod settings;
 
 pub use document::{

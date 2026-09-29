@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::gestures::{self, Insert};
+use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
     Combines, ConnectionId, Document, End, Handover, ModuleId, Planner, Signal, Voicing,
@@ -163,6 +164,22 @@ impl Editing {
             patch: protocol::Patch {
                 name: self.name.clone(),
                 voices: document.voices() as u32,
+                mono: match document.polyphony() {
+                    Polyphony::Poly(_) => None,
+                    Polyphony::MonoGlide => Some(protocol::Mono::Glide),
+                    Polyphony::MonoRetrigger => Some(protocol::Mono::Retrigger),
+                },
+                glide: {
+                    let glide = document.glide();
+                    protocol::Glide {
+                        by: match glide.by {
+                            GlideBy::Time => protocol::GlideBy::Time,
+                            GlideBy::Rate => protocol::GlideBy::Rate,
+                        },
+                        time: glide.time,
+                        rate: glide.rate,
+                    }
+                },
                 modules,
                 connections,
             },
@@ -359,6 +376,18 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
             },
         )),
         Command::SetVoices { voices } => done(document.set_voices(voices as usize)),
+        Command::SetMono { mono } => done(document.set_polyphony(match mono {
+            protocol::Mono::Glide => Polyphony::MonoGlide,
+            protocol::Mono::Retrigger => Polyphony::MonoRetrigger,
+        })),
+        Command::SetGlide { glide } => done(document.set_glide(Glide {
+            by: match glide.by {
+                protocol::GlideBy::Time => GlideBy::Time,
+                protocol::GlideBy::Rate => GlideBy::Rate,
+            },
+            time: glide.time,
+            rate: glide.rate,
+        })),
     }
 }
 

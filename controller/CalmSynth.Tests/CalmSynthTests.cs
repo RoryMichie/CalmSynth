@@ -175,7 +175,7 @@ public sealed class ControllerTests
     private static Hello Hello(string instance, string name) =>
         new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", "modulators", "An LFO.")]);
 
-    private static PatchMessage OnePatch() => new(0, new Patch(null, 16,
+    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24),
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
@@ -250,6 +250,8 @@ public sealed class PatchTreeTests
         public void Dispose() { }
     }
 
+    private static readonly Glide UsualGlide = new(GlideBy.Time, 0.1, 24);
+
     private static Input Sound(string name) => new(name, true, true, 0, "", 0, true, Combines.Adds);
     private static Input Parameter(string name, float rest, string unit = "", float nudge = 0.1f, bool used = true) =>
         new(name, false, false, rest, unit, nudge, used, Combines.Adds);
@@ -263,7 +265,7 @@ public sealed class PatchTreeTests
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
     private static Patch ThePatch(params Module[] more) => ThePatch(null, more);
 
-    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16,
+    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide,
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
@@ -346,6 +348,7 @@ public sealed class PatchTreeTests
         ui.Press("delete");
         Assert.Equal(new RemoveModule(1), link.Sent[^1]);
         ui.Press("end");
+        ui.Press("up"); // past the polyphony, last of the roots
         ui.Press("delete");
         ui.Expect("output is always there; it cannot be deleted.");
         Assert.Equal(2, link.Sent.Count);
@@ -476,6 +479,61 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void ThePolyphonyIsLastAndItsListStartsWithMono()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Expect("polyphony 16 voices");
+        // The list stands on the voices the patch has.
+        ui.Press("enter");
+        ui.Expect("list 16 voices");
+        ui.Press("home");
+        ui.Expect("mono with glide");
+        ui.Press("enter");
+        Assert.Equal(new SetMono(Mono.Glide), link.Sent[^1]);
+        ui.Press("enter");
+        ui.Press("home");
+        ui.Press("down");
+        ui.Expect("mono retriggering");
+        ui.Press("enter");
+        Assert.Equal(new SetMono(Mono.Retrigger), link.Sent[^1]);
+        ui.Press("enter");
+        ui.Press("end");
+        ui.Expect("64 voices");
+        ui.Press("enter");
+        Assert.Equal(new SetVoices(64), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void MonoWithGlideShowsTheGlideUnderThePolyphony()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Voices = 1, Mono = Mono.Glide })));
+        ui.Wait(50);
+        ui.Press("end");
+        ui.Expect("polyphony mono with glide 2 items");
+        ui.Press("right");
+        ui.Expect("glide by time");
+        // Enter switches what it is by, at once.
+        ui.Press("enter");
+        Assert.Equal(new SetGlide(UsualGlide with { By = GlideBy.Rate }), link.Sent[^1]);
+        ui.Press("down");
+        ui.Expect("glide time 0.1 seconds");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetGlide(UsualGlide with { Time = 0.11 }), link.Sent[^1]);
+        ui.Press("ctrl+down");
+        ui.Press("ctrl+down");
+        Assert.Equal(new SetGlide(UsualGlide with { Time = 0.09 }), link.Sent[^1]);
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("0.25");
+        ui.Press("enter");
+        Assert.Equal(new SetGlide(UsualGlide with { Time = 0.25 }), link.Sent[^1]);
+    }
+
+    [Fact]
     public void EachInsertHasItsKey()
     {
         var (ui, link) = Start();
@@ -576,6 +634,7 @@ public sealed class PatchTreeTests
         // The output's voicing is its nature, and not shown.
         ui.Press("left");
         ui.Press("end");
+        ui.Press("up"); // past the polyphony, last of the roots
         ui.Expect("output 1 item");
         ui.Press("right");
         ui.Expect("audio in 1 item");
@@ -644,6 +703,7 @@ public sealed class PatchTreeTests
         ui.Press("left");
         ui.Press("left");
         ui.Press("end");
+        ui.Press("up"); // past the polyphony, last of the roots
         ui.Press("ctrl+e");
         ui.Expect("Can't insert beside the output.");
         ui.Press("ctrl+r");

@@ -47,6 +47,7 @@ use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, Map, Module, Note, Outputs,
     Voices,
 };
+use crate::polyphony::{Glide, Polyphony};
 
 /// A module's place in the run order.
 struct Slot {
@@ -155,6 +156,9 @@ pub struct Plan {
     /// The first input buffer of the output module: its left channel, and its right is next.
     heard: usize,
     voices: usize,
+    polyphony: Polyphony,
+    glide: Glide,
+    sample_rate: f64,
     latency: usize,
     memory: usize,
 }
@@ -163,6 +167,15 @@ impl Plan {
     /// The most notes the patch can sound at once.
     pub fn voices(&self) -> usize {
         self.voices
+    }
+
+    /// Poly or mono, and how; and how a mono patch with glide glides.
+    pub fn polyphony(&self) -> (Polyphony, Glide) {
+        (self.polyphony, self.glide)
+    }
+
+    pub fn sample_rate(&self) -> f64 {
+        self.sample_rate
     }
 
     /// How many samples late the patch's output is: the longest path to the output, counting
@@ -871,6 +884,9 @@ impl Planner {
             plan: Plan {
                 heard: output.inputs.start,
                 voices: document.voices(),
+                polyphony: document.polyphony(),
+                glide: document.glide(),
+                sample_rate: self.config.sample_rate,
                 latency: arrival[index_of[&document.output()]],
                 slots,
                 groups,

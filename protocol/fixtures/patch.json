@@ -3,7 +3,13 @@
   "revision": 3,
   "patch": {
     "name": "Bass",
-    "voices": 16,
+    "voices": 1,
+    "mono": "glide",
+    "glide": {
+      "by": "time",
+      "time": 0.1,
+      "rate": 24.0
+    },
     "modules": [
       {
         "id": 0,

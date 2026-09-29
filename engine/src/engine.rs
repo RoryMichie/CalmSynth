@@ -4,6 +4,7 @@ use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::module::{CHUNK, MACROS, MOST_VOICES, Note};
 use crate::plan::{Handover, Playing};
+use crate::polyphony::{Glide, Mono, MonoChange, Polyphony};
 
 /// What a player did.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +60,11 @@ struct VoiceBoard {
     global: [Note; 1],
     /// What each macro was most lately set to.
     macros: [f32; MACROS],
+    polyphony: Polyphony,
+    glide: Glide,
+    sample_rate: f64,
+    /// The keys held, and the pitch, when the patch is mono.
+    mono: Mono,
 }
 
 impl VoiceBoard {
@@ -73,6 +79,14 @@ impl VoiceBoard {
             pressed: 0,
             global: [Note::NONE],
             macros: [0.0; MACROS],
+            polyphony: Polyphony::Poly(1),
+            glide: Glide {
+                by: crate::polyphony::GlideBy::Time,
+                time: 0.0,
+                rate: 0.0,
+            },
+            sample_rate: 48_000.0,
+            mono: Mono::new(),
         }
     }
 
@@ -98,6 +112,22 @@ impl VoiceBoard {
         self.voices = voices;
         self.count = 0;
         self.global[0].gate = false;
+        self.mono.clear();
+    }
+
+    /// The glide, where the patch is mono and glides.
+    fn legato(&self) -> Option<Glide> {
+        (self.polyphony == Polyphony::MonoGlide).then_some(self.glide)
+    }
+
+    /// Where a chunk begins, moves a mono patch's pitch on.
+    fn glide_on(&mut self) {
+        if self.polyphony.is_mono() {
+            self.mono.advance();
+            let frequency = self.mono.frequency();
+            self.notes[0].frequency = frequency;
+            self.global[0].frequency = frequency;
+        }
     }
 
     /// Gives a voice to a key, and says which voice and whether no key was held beforehand. The
@@ -195,9 +225,15 @@ impl Engine {
                 }
             }
         }
-        if handover.plan().voices() != self.voices.voices {
+        let (polyphony, glide) = handover.plan().polyphony();
+        if handover.plan().voices() != self.voices.voices
+            || polyphony.is_mono() != self.voices.polyphony.is_mono()
+        {
             self.voices.start_over(handover.plan().voices());
         }
+        self.voices.polyphony = polyphony;
+        self.voices.glide = glide;
+        self.voices.sample_rate = handover.plan().sample_rate();
         self.running.replace(handover)
     }
 
@@ -229,6 +265,7 @@ impl Engine {
             if self.into_chunk == 0 {
                 self.voices
                     .let_go(|voice, note| !note.gate && !running.holds(voice));
+                self.voices.glide_on();
             }
             while let Some(event) = events.next_if(|event| event.at <= done) {
                 play(&mut self.voices, running, event.played);
@@ -253,6 +290,16 @@ impl Engine {
 
 fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played) {
     match played {
+        Played::Pressed { key, velocity } if voices.polyphony.is_mono() => {
+            let (legato, rate) = (voices.legato(), voices.sample_rate);
+            let change = voices.mono.press(key, velocity, legato.as_ref(), rate);
+            play_mono(voices, running, change);
+        }
+        Played::Released { key } if voices.polyphony.is_mono() => {
+            let (legato, rate) = (voices.legato(), voices.sample_rate);
+            let change = voices.mono.release(key, legato.as_ref(), rate);
+            play_mono(voices, running, change);
+        }
         Played::Pressed { key, velocity } => {
             let (voice, first) = voices.press(key, velocity);
             running.note_on(voice, first);
@@ -263,5 +310,36 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played) {
                 *macro_value = value.clamp(0.0, 1.0);
             }
         }
+    }
+}
+
+/// What a key does to a mono patch's one voice. A note begun is a note pressed as poly presses
+/// it; a move retriggered is the voice told of a note again, at the new key's pitch and
+/// velocity; a move legato changes only where the pitch is going, and tells nothing.
+fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange) {
+    match change {
+        MonoChange::Begin { key, velocity } => {
+            let (voice, first) = voices.press(key, velocity);
+            running.note_on(voice, first);
+        }
+        MonoChange::Move {
+            key,
+            velocity,
+            retrigger,
+        } => {
+            voices.keys[0] = key;
+            voices.notes[0].frequency = voices.mono.frequency();
+            if retrigger {
+                voices.notes[0].velocity = velocity;
+                voices.notes[0].gate = true;
+                running.note_on(0, false);
+            }
+            voices.global[0] = voices.notes[0];
+        }
+        MonoChange::End => {
+            voices.notes[0].gate = false;
+            voices.global[0].gate = false;
+        }
+        MonoChange::Nothing => {}
     }
 }

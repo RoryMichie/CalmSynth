@@ -14,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -35,10 +36,52 @@ pub struct SavedPatch {
     #[serde(default)]
     pub name: Option<String>,
     pub voices: usize,
+    /// Mono, and how, or absent where the patch is poly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mono: Option<SavedMono>,
+    /// How a mono patch with glide glides; the usual glide where absent.
+    #[serde(default)]
+    pub glide: SavedGlide,
     pub modules: Vec<SavedModule>,
     pub connections: Vec<SavedConnection>,
     #[serde(default)]
     pub tables: Vec<SavedTable>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedMono {
+    Glide,
+    Retrigger,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedGlide {
+    /// "time" or "rate".
+    pub by: String,
+    /// Seconds a glide takes, measured by time.
+    pub time: f64,
+    /// Semitones a second, measured by rate.
+    pub rate: f64,
+}
+
+impl Default for SavedGlide {
+    fn default() -> Self {
+        let glide = Glide::default();
+        Self {
+            by: glide_by_word(glide.by),
+            time: glide.time,
+            rate: glide.rate,
+        }
+    }
+}
+
+fn glide_by_word(by: GlideBy) -> String {
+    match by {
+        GlideBy::Time => "time",
+        GlideBy::Rate => "rate",
+    }
+    .into()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -197,6 +240,19 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         calmsynth: FORMAT,
         name: name.map(str::to_string),
         voices: document.voices(),
+        mono: match document.polyphony() {
+            Polyphony::Poly(_) => None,
+            Polyphony::MonoGlide => Some(SavedMono::Glide),
+            Polyphony::MonoRetrigger => Some(SavedMono::Retrigger),
+        },
+        glide: {
+            let glide = document.glide();
+            SavedGlide {
+                by: glide_by_word(glide.by),
+                time: glide.time,
+                rate: glide.rate,
+            }
+        },
         modules,
         connections,
         tables: tables
@@ -244,6 +300,25 @@ pub fn load_with(
     document
         .set_voices(saved.voices)
         .map_err(|error| format!("{} voices: {error}", saved.voices))?;
+    if let Some(mono) = saved.mono {
+        document
+            .set_polyphony(match mono {
+                SavedMono::Glide => Polyphony::MonoGlide,
+                SavedMono::Retrigger => Polyphony::MonoRetrigger,
+            })
+            .map_err(|error| error.to_string())?;
+    }
+    document
+        .set_glide(Glide {
+            by: match saved.glide.by.as_str() {
+                "time" => GlideBy::Time,
+                "rate" => GlideBy::Rate,
+                other => return Err(format!("a glide cannot be by {other}")),
+            },
+            time: saved.glide.time,
+            rate: saved.glide.rate,
+        })
+        .map_err(|error| format!("the glide: {error}"))?;
     let mut ids: Vec<(String, ModuleId)> = Vec::new();
     let mut output_taken = false;
     for module in &saved.modules {

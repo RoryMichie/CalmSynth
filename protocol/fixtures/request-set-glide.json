@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 15,
+  "command": {
+    "kind": "set_glide",
+    "glide": {
+      "by": "rate",
+      "time": 0.1,
+      "rate": 12.0
+    }
+  }
+}

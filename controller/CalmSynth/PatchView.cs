@@ -299,6 +299,21 @@ internal sealed class PatchView(
             }
             _roots.Add(root);
         }
+        // The polyphony, after the modules, and belonging to none of them.
+        var polyphony = Node("poly", Part.Polyphony, NoModule, $"polyphony {Spoken(patch)}");
+        if (patch.Mono == Mono.Glide)
+        {
+            var glide = patch.Glide;
+            polyphony.Children.Add(Node("poly-by", Part.GlideBy, NoModule,
+                glide.By == GlideBy.Time ? "glide by time" : "glide by rate"));
+            var (amount, unit) = glide.By == GlideBy.Time ? (glide.Time, "seconds") : (glide.Rate, "semitones per second");
+            var node = Node("poly-glide", Part.Glide, NoModule,
+                $"glide {(glide.By == GlideBy.Time ? "time" : "rate")} {WithUnit(amount, unit)}");
+            node.Said = WithUnit(amount, unit);
+            Arrived(node.Key, amount);
+            polyphony.Children.Add(node);
+        }
+        _roots.Add(polyphony);
         _nodes = kept;
         _tree?.Refresh();
     }
@@ -309,6 +324,22 @@ internal sealed class PatchView(
         if (_nudged.TryGetValue(key, out var sent) && sent == value)
             _nudged.Remove(key);
     }
+
+    /// <summary>What the nodes that belong to no module give as their
+    /// module, which is no module's number.</summary>
+    private const uint NoModule = uint.MaxValue;
+
+    /// <summary>The polyphony's list, in Rory's order: mono with glide,
+    /// mono retriggering, then 2 voices and more.</summary>
+    private static readonly string[] Polyphonies =
+        ["mono with glide", "mono retriggering", .. Enumerable.Range(2, 63).Select(n => $"{n} voices")];
+
+    private static string Spoken(Patch patch) => patch.Mono switch
+    {
+        Mono.Glide => Polyphonies[0],
+        Mono.Retrigger => Polyphonies[1],
+        _ => patch.Voices == 1 ? "1 voice" : $"{patch.Voices} voices",
+    };
 
     private static string Spoken(Voicing voicing) => voicing switch
     {
@@ -434,6 +465,45 @@ internal sealed class PatchView(
 
     public void Edit(PatchNode node)
     {
+        if (_patch is { } patch)
+            switch (node.Part)
+            {
+                case Part.Polyphony:
+                    var chosen = patch.Mono switch
+                    {
+                        Mono.Glide => 0,
+                        Mono.Retrigger => 1,
+                        // Poly of 1 voice is in no place in the list.
+                        _ => patch.Voices >= 2 ? (int)patch.Voices : -1,
+                    };
+                    AskChoice("", Polyphonies, chosen, picked => SendAndGo(picked switch
+                    {
+                        0 => new SetMono(Mono.Glide),
+                        1 => new SetMono(Mono.Retrigger),
+                        _ => new SetVoices((uint)picked),
+                    }));
+                    return;
+                case Part.GlideBy:
+                    // No dialog: heard changing where the player is, as a switch is.
+                    Send(new SetGlide(patch.Glide with
+                    {
+                        By = patch.Glide.By == GlideBy.Time ? GlideBy.Rate : GlideBy.Time,
+                    }));
+                    return;
+                case Part.Glide:
+                    var byTime = patch.Glide.By == GlideBy.Time;
+                    AskNumber(byTime ? patch.Glide.Time : patch.Glide.Rate, value =>
+                    {
+                        if (value < 0)
+                        {
+                            app.Announce("Not below 0.");
+                            return false;
+                        }
+                        SendAndGo(new SetGlide(byTime ? patch.Glide with { Time = value } : patch.Glide with { Rate = value }));
+                        return true;
+                    });
+                    return;
+            }
         if (ModuleOf(node) is not { } module)
             return;
         switch (node.Part)
@@ -520,6 +590,14 @@ internal sealed class PatchView(
     /// number by one.</summary>
     private (double From, double Step, Func<double, Command> Change, WholeValue? Whole)? Nudging(PatchNode node)
     {
+        // The glide: by a hundredth of a second, or a semitone a second, and not below nothing.
+        if (node.Part == Part.Glide && _patch?.Glide is { } glide)
+        {
+            var byTime = glide.By == GlideBy.Time;
+            return (_nudged.GetValueOrDefault(node.Key, byTime ? glide.Time : glide.Rate), byTime ? 0.01 : 1,
+                value => new SetGlide(byTime ? glide with { Time = value } : glide with { Rate = value }),
+                new WholeValue(0, 0, long.MaxValue));
+        }
         if (ModuleOf(node) is not { } module)
             return null;
         if (node.Part == Part.Input && module.Inputs[(int)node.Port] is { Nudge: > 0 } input)
