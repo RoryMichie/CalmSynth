@@ -9,6 +9,7 @@ use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
 use calmsynth_dsp::warp::{PhaseWarp, Warp};
 use calmsynth_dsp::wavetable::{BINS, FRAME, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
 
+use super::random::{draw, seed};
 use super::{Retrigger, same};
 use crate::document::EditError;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -543,23 +544,6 @@ impl ModuleSpec for WavetableOscillator {
             },
         })
     }
-}
-
-/// Where a voice's draws for its phases begin: its number, spread over the 64 bits.
-fn seed(voice: usize) -> u64 {
-    // SplitMix64's step, which makes neighbouring numbers far apart.
-    let mut z = (voice as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-
-/// The next draw, from -1 up to 1, by xorshift.
-fn draw(state: &mut u64) -> f64 {
-    *state ^= *state << 13;
-    *state ^= *state >> 7;
-    *state ^= *state << 17;
-    (*state >> 11) as f64 / (1u64 << 52) as f64 - 1.0
 }
 
 /// sin(pi x / 2) and cos(pi x / 2), for x from 0 to 1, by the oscillator's sine.

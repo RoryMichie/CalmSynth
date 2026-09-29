@@ -9,8 +9,8 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
 use crate::modules::{
-    Envelope, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger, SummedVoices,
-    WavetableOscillator,
+    Envelope, Gain, Macro, Modulation, Noise, NoiseColour, NoteSignals, Oscillator, Pan, Retrigger,
+    SampleAndHold, SummedVoices, WavetableOscillator,
 };
 
 /// A kind of module.
@@ -78,6 +78,31 @@ pub fn kinds() -> &'static [Kind] {
             title: "pan",
             insertable: true,
             make: || Arc::new(Pan { pan: 0.0 }),
+        },
+        Kind {
+            key: "noise",
+            name: "noise",
+            title: "noise",
+            insertable: true,
+            make: || {
+                Arc::new(Noise {
+                    colour: NoiseColour::White,
+                    stereo: true,
+                })
+            },
+        },
+        Kind {
+            key: "sample and hold",
+            name: "sample and hold",
+            title: "sample and hold",
+            insertable: true,
+            make: || {
+                Arc::new(SampleAndHold {
+                    frequency: 2.0,
+                    retrigger: Retrigger::Never,
+                    stereo: false,
+                })
+            },
         },
         Kind {
             key: "macro",

@@ -60,6 +60,13 @@ impl SettingChange {
         }
     }
 
+    pub(crate) fn switch(&self) -> Result<bool, EditError> {
+        match self {
+            Self::Switch(on) => Ok(*on),
+            _ => Err(EditError::WrongKindOfValue),
+        }
+    }
+
     pub(crate) fn choice(&self, options: &[&str]) -> Result<usize, EditError> {
         match self {
             Self::Choice(chosen) if *chosen < options.len() => Ok(*chosen),
@@ -76,6 +83,7 @@ pub(crate) mod options {
     pub const RETRIGGERS: &[&str] = &["every note", "first note"];
     /// An oscillator's retriggers, which may also run free.
     pub const OSCILLATOR_RETRIGGERS: &[&str] = &["free running", "every note", "first note"];
+    pub const COLOURS: &[&str] = &["white", "pink", "brown"];
     pub const PHASE_WARPS: &[&str] = &[
         "none",
         "sync",
