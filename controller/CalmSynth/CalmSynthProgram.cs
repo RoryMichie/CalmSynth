@@ -77,10 +77,14 @@ public static class CalmSynthProgram
         /// that a busy plugin still yields to the keyboard.</summary>
         private void Drain()
         {
+            var readings = new List<(Connected Instance, Reading Reading)>();
             for (var i = 0; i < 32 && _link.TryRead(out var heard); i++)
             {
                 switch (heard)
                 {
+                    case LinkEvent.Read read when Find(read.Connection) is { } instance:
+                        readings.Add((instance, read.Reading));
+                        break;
                     case LinkEvent.Arrived arrived:
                         var name = arrived.Hello.Name ?? $"Instance {++_unnamed}";
                         var connection = arrived.Connection;
@@ -115,6 +119,34 @@ public static class CalmSynthProgram
                         _status.Name = $"Could not listen: {failed.Error}";
                         break;
                 }
+            }
+            Say(readings);
+        }
+
+        /// <summary>Says what probes read in one pass: a line for each
+        /// probe, the latest reading of each of its voices in it.</summary>
+        private void Say(List<(Connected Instance, Reading Reading)> readings)
+        {
+            if (readings.Count == 0)
+                return;
+            var probes = _instances
+                .SelectMany(instance => (instance.View.Patch?.Modules ?? [])
+                    .Where(module => Readings.Reads(module) is not null)
+                    .Select(module => new Readings.Placed(instance.View.Patch?.Name ?? instance.Name, module)))
+                .ToList();
+            foreach (var byProbe in readings.GroupBy(r => (r.Instance, r.Reading.Module)))
+            {
+                var probe = probes.FirstOrDefault(placed =>
+                    placed.Probe.Id == byProbe.Key.Module
+                    && byProbe.Key.Instance.View.Patch?.Modules.Contains(placed.Probe) == true);
+                if (probe is null)
+                    continue;
+                var latest = byProbe
+                    .GroupBy(r => r.Reading.Voice)
+                    .Select(voice => voice.Last().Reading)
+                    .OrderBy(reading => reading.Voice)
+                    .ToList();
+                _app.Announce(Readings.Say(probe, latest, probes));
             }
         }
 

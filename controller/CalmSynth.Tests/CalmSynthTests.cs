@@ -923,3 +923,120 @@ public sealed class PatchTreeTests
     }
 }
 
+
+/// <summary>Probes' readings: how each is said, and a probe's name only
+/// where another probe reads the same way.</summary>
+public sealed class ReadingTests
+{
+    private sealed class FakeLink : ILink
+    {
+        public Queue<LinkEvent> Heard { get; } = new();
+        public bool TryRead(out LinkEvent? item) => Heard.TryDequeue(out item);
+        public bool Send(int connection, FromController message) => true;
+        public void Dispose() { }
+    }
+
+    private static readonly string[] ReadsOptions = ["value", "mean", "range", "peak", "RMS", "note", "frequency"];
+
+    private static Module Probe(uint id, string name, string reads, bool everyVoice = false) =>
+        new(id, name, "probe", "", false, false, Voicing.Follow, false,
+            [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)],
+            [new Output("audio", true, true, -1, 1)],
+            [
+                new Setting("reads", new ChoiceValue((uint)Array.IndexOf(ReadsOptions, reads), ReadsOptions)),
+                new Setting("voices", new ChoiceValue(everyVoice ? 1u : 0u, ["latest note", "every voice"])),
+            ]);
+
+    private static PatchMessage Patched(string? name, params Module[] probes) =>
+        new(0, new Patch(name, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+            [new Module(0, "output", "output", "", true, false, Voicing.Global, true,
+                [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []), .. probes],
+            []));
+
+    private static Reading Read(uint module, string reads, float? value, uint? voice = 0) =>
+        new(module, voice, 0, reads, [value], [value]);
+
+    private static (ShellTestUi, FakeLink) Start()
+    {
+        var link = new FakeLink();
+        var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        ui.Expect("CalmSynth");
+        return (ui, link);
+    }
+
+    private static Hello Hello(string instance, string name) =>
+        new(Framing.Version, "CalmSynth", "0.1.0", instance, name, []);
+
+    [Fact]
+    public void AProbeAloneIsHeardAsItsNumbersAlone()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patched(null, Probe(1, "probe 1", "frequency"), Probe(2, "probe 2", "peak"))));
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Read(1, Read(1, "frequency", 440)));
+        ui.Wait(50);
+        ui.Expect("440 Hz");
+    }
+
+    [Fact]
+    public void AProbeIsNamedWhereAnotherReadsTheSameWay()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patched(null, Probe(1, "cutoff", "frequency"), Probe(2, "pitch", "frequency"))));
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Read(1, Read(1, "frequency", 2300)));
+        ui.Wait(50);
+        ui.Expect("cutoff, 2300 Hz");
+    }
+
+    [Fact]
+    public void TheSameNameInAnotherInstanceIsToldApartByTheInstance()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patched(null, Probe(1, "probe 1", "peak"))));
+        link.Heard.Enqueue(new LinkEvent.Arrived(2, Hello("b", "Lead")));
+        link.Heard.Enqueue(new LinkEvent.Patched(2, Patched(null, Probe(1, "probe 1", "peak"))));
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Read(2, Read(1, "peak", 0.5f)));
+        ui.Wait(50);
+        ui.Expect("Lead, probe 1, -6.0 dB");
+    }
+
+    [Fact]
+    public void EveryVoiceReadInOnePassIsOneLine()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patched(null, Probe(1, "probe 1", "note", everyVoice: true))));
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Read(1, Read(1, "note", -9, 2)));
+        link.Heard.Enqueue(new LinkEvent.Read(1, Read(1, "note", 0, 0)));
+        link.Heard.Enqueue(new LinkEvent.Read(1, Read(1, "note", 0.12f, 0)));
+        ui.Wait(50);
+        ui.Expect("A4 plus 12 cents, voice 1; C4, voice 3");
+    }
+
+    [Fact]
+    public void AReadingIsSaidInItsOwnTerms()
+    {
+        Assert.Equal("-6.0 dB", Readings.Decibels(0.5f));
+        Assert.Equal("silence", Readings.Decibels(0));
+        Assert.Equal("not finite", Readings.Decibels(null));
+        Assert.Equal("C sharp 4 minus 3 cents", Readings.NoteName(-8.03f));
+        Assert.Equal("C-1", Readings.NoteName(-69));
+        Assert.Equal("0.7071", Readings.Number(0.70710678f));
+        Assert.Equal("123457", Readings.Number(123456.7f));
+        Assert.Equal("from -1 to 0.5",
+            Readings.Value(new Reading(1, null, 0, "range", [-1, 0.5f], [-1, 0.5f])));
+        Assert.Equal("left 0.25, right not finite",
+            Readings.Value(new Reading(1, null, 0, "value", [0.25f], [null])));
+    }
+}

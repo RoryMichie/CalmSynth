@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -34,6 +34,25 @@ pub enum FromPlugin {
     Patch(PatchMessage),
     Reply(Reply),
     Info(Info),
+    Reading(Reading),
+}
+
+/// What a module told the player, such as a probe's reading, sent as soon as the link has it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Reading {
+    /// The module it is from.
+    pub module: u32,
+    /// The patch's number for the voice it is about, from 0, or null where the module is global.
+    pub voice: Option<u32>,
+    /// The sample of the stream it was made at, counted from when the engine began.
+    pub time: u64,
+    /// What it measured, in the words of the module's setting: "value", "mean", "range",
+    /// "peak", "RMS", "note", or "frequency".
+    pub reads: String,
+    /// What each channel measured: one number, or for a range the lowest and highest. Null is a
+    /// number that is infinite or not a number.
+    pub left: Vec<Option<f32>>,
+    pub right: Vec<Option<f32>>,
 }
 
 /// How the instance is running, sent once a second: what the host set it up with, and what it

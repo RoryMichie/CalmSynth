@@ -16,6 +16,7 @@ namespace Lightspeed.CalmSynth;
 [JsonDerivedType(typeof(PatchMessage), "patch")]
 [JsonDerivedType(typeof(Reply), "reply")]
 [JsonDerivedType(typeof(Info), "info")]
+[JsonDerivedType(typeof(Reading), "reading")]
 public abstract record FromPlugin;
 
 /// <summary>The first message a plugin sends, with the kinds of module it
@@ -43,6 +44,15 @@ public sealed record Reply(ulong Id, ulong Revision, string? Error, uint? Made) 
 public sealed record Info(
     string Host, double SampleRate, uint LargestBlock, uint Latency, bool ThreadPool, uint Tasks,
     uint Voices, uint Sounding, ulong Memory, ulong Blocks, float Load, float WorstLoad) : FromPlugin;
+
+/// <summary>What a module told the player, such as a probe's reading:
+/// the voice it is about, from 0, or null for a global module; the sample
+/// it was made at; what it measured, in the words of the module's setting;
+/// and each channel's one number, or lowest and highest for a range, null
+/// being infinite or not a number.</summary>
+public sealed record Reading(
+    uint Module, uint? Voice, ulong Time, string Reads, IReadOnlyList<float?> Left, IReadOnlyList<float?> Right)
+    : FromPlugin;
 
 /// <summary>A patch, and what the player called the instance, null until
 /// they have.</summary>
@@ -224,7 +234,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 8;
+    public const uint Version = 9;
 
     /// <summary>The longest frame either side sends.</summary>
     public const int MostFrame = 16 * 1024 * 1024;

@@ -22,7 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::{
-    Engine, EngineConfig, Event, Handover, MACROS, Parallel, Planner, Played, Serial, Shard,
+    Engine, EngineConfig, Event, Handover, MACROS, Parallel, Planner, Played, Reading, Serial,
+    Shard,
 };
 use calmsynth_patchfile::SavedPatch;
 use clack_extensions::audio_ports::{
@@ -57,6 +58,9 @@ const PLANS_IN_FLIGHT: usize = 64;
 
 /// How many events a block can carry; any beyond are dropped.
 const MOST_EVENTS: usize = 1024;
+
+/// How many readings may wait for the link to send them; more are dropped.
+const READINGS_WAITING: usize = 1024;
 
 /// The most tasks the voices are split among, where the host has a thread pool: on Rory's
 /// i7-12700F, eight did best and twelve worse (CLAUDE.md, section 4.4), as its four efficient
@@ -208,6 +212,7 @@ impl DefaultPluginFactory for CalmSynth {
                 instance: instance_name(),
                 loaded: Mutex::new(None),
                 running: Running::default(),
+                readings: Mutex::new(None),
             }),
             macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
@@ -279,6 +284,8 @@ pub struct Processor<'a> {
     /// New plans from the editing side, and old ones back to it.
     plans: rtrb::Consumer<Box<Handover>>,
     finished: rtrb::Producer<Box<Handover>>,
+    /// What the patch's probes said, on its way to the link.
+    readings: rtrb::Producer<Reading>,
 }
 
 impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
@@ -338,6 +345,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         };
         let (to_audio, plans) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
+        let (readings, to_send) = rtrb::RingBuffer::new(READINGS_WAITING);
+        *shared.readings.lock().expect("never poisoned") = Some(to_send);
         *editing = Some(Editing {
             document,
             planner,
@@ -365,6 +374,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             sent: vec![f32::NAN; MACROS].into_boxed_slice(),
             plans,
             finished,
+            readings,
         })
     }
 
@@ -468,6 +478,11 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     .process_with(&self.played, left, right, &parallel);
             }
             _ => self.engine.process(&self.played, left, right),
+        }
+        // Readings the link sends on; with the queue full, the rest are dropped.
+        let (readings, _) = self.engine.take_readings();
+        for reading in readings {
+            let _ = self.readings.push(reading);
         }
         // A sample that is not a number, or infinite, is silence, for the host's sake.
         for sample in left.iter_mut().chain(right.iter_mut()) {

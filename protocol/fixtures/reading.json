@@ -1,0 +1,13 @@
+{
+  "type": "reading",
+  "module": 7,
+  "voice": 2,
+  "time": 48000,
+  "reads": "frequency",
+  "left": [
+    440.0
+  ],
+  "right": [
+    440.0
+  ]
+}

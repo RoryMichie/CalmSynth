@@ -53,6 +53,9 @@ internal sealed class PatchView(
 
     public IReadOnlyList<PatchNode> Roots => _roots;
 
+    /// <summary>The patch as it last came, or null before the first.</summary>
+    public Patch? Patch => _patch;
+
     /// <summary>What the instance is called until the patch names it.</summary>
     private string _unnamed = "";
 

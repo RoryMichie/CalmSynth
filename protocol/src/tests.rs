@@ -177,6 +177,32 @@ fn info() {
 }
 
 #[test]
+fn readings() {
+    check(
+        "reading",
+        FromPlugin::Reading(Reading {
+            module: 7,
+            voice: Some(2),
+            time: 48_000,
+            reads: "frequency".into(),
+            left: vec![Some(440.0)],
+            right: vec![Some(440.0)],
+        }),
+    );
+    check(
+        "reading-range",
+        FromPlugin::Reading(Reading {
+            module: 3,
+            voice: None,
+            time: 96_000,
+            reads: "range".into(),
+            left: vec![Some(-0.5), Some(0.25)],
+            right: vec![None, None],
+        }),
+    );
+}
+
+#[test]
 fn patch() {
     check(
         "patch",

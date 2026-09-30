@@ -13,6 +13,7 @@ internal abstract record LinkEvent
     public sealed record Patched(int Connection, PatchMessage Patch) : LinkEvent;
     public sealed record Replied(int Connection, Reply Reply) : LinkEvent;
     public sealed record Informed(int Connection, Info Info) : LinkEvent;
+    public sealed record Read(int Connection, Reading Reading) : LinkEvent;
     /// <summary>A connection ended, with why where it went wrong.</summary>
     public sealed record Left(int Connection, string? Error) : LinkEvent;
     /// <summary>A plugin refused before its hello was taken, such as one
@@ -124,6 +125,7 @@ internal sealed class Link : ILink
                         PatchMessage patch => new LinkEvent.Patched(connection, patch),
                         Reply reply => new LinkEvent.Replied(connection, reply),
                         Info info => new LinkEvent.Informed(connection, info),
+                        Reading reading => new LinkEvent.Read(connection, reading),
                         _ => throw new InvalidDataException("a plugin said hello twice"),
                     };
                     await _events.Writer.WriteAsync(heard, token).ConfigureAwait(false);

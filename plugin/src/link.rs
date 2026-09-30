@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use calmsynth_engine::Reading;
 use calmsynth_patchfile::SavedPatch;
 use calmsynth_protocol::{self as protocol, Frames, FromController, FromPlugin};
 use uds_windows::UnixStream;
@@ -25,6 +26,8 @@ pub struct Shared {
     pub loaded: Mutex<Option<SavedPatch>>,
     /// How the instance is running, for the controller.
     pub running: Running,
+    /// What the patch's probes said, from the audio thread, for as long as it is active.
+    pub readings: Mutex<Option<rtrb::Consumer<Reading>>>,
 }
 
 /// How the instance is running: set up by the main thread when the host activates it, counted
@@ -133,8 +136,36 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             }
             std::thread::sleep(LOOK);
             drop_returned(&shared);
+            readings_waiting(&shared);
         }
     }
+}
+
+/// The readings waiting, as the protocol has them; none are kept while no controller listens.
+fn readings_waiting(shared: &Shared) -> Vec<FromPlugin> {
+    let mut readings = shared.readings.lock().expect("never poisoned");
+    let Some(readings) = readings.as_mut() else {
+        return Vec::new();
+    };
+    std::iter::from_fn(|| readings.pop().ok())
+        .map(|reading| {
+            let report = reading.report;
+            let told = |values: [f32; 2]| {
+                values[..report.values]
+                    .iter()
+                    .map(|&value| value.is_finite().then_some(value))
+                    .collect()
+            };
+            FromPlugin::Reading(protocol::Reading {
+                module: reading.module.number(),
+                voice: report.voice.map(|voice| voice as u32),
+                time: reading.time,
+                reads: report.reads.into(),
+                left: told(report.left),
+                right: told(report.right),
+            })
+        })
+        .collect()
 }
 
 fn drop_returned(shared: &Shared) {
@@ -192,6 +223,11 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         };
         if let Some(patch) = outgoing {
             if stream.write_all(&protocol::frame(&patch)).is_err() {
+                return;
+            }
+        }
+        for reading in readings_waiting(shared) {
+            if stream.write_all(&protocol::frame(&reading)).is_err() {
                 return;
             }
         }
@@ -289,8 +325,11 @@ mod tests {
             instance: "test".into(),
             loaded: Mutex::new(None),
             running: Running::default(),
+            readings: Mutex::new(None),
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
+        let (mut probed, to_send) = rtrb::RingBuffer::new(8);
+        *shared.readings.lock().unwrap() = Some(to_send);
         shared.running.count_block(Duration::from_millis(1), 48, 48_000.0);
         shared.running.count_block(Duration::from_micros(250), 48, 48_000.0);
         let link = {
@@ -363,6 +402,35 @@ mod tests {
         };
         assert_eq!((info.host.as_str(), info.blocks), ("the test", 2));
         assert!((info.load - 0.625).abs() < 1e-4 && (info.worst_load - 1.0).abs() < 1e-4);
+
+        // A probe's reading, as the audio thread hands it over: a range, one side not finite.
+        probed
+            .push(Reading {
+                module: calmsynth_engine::ModuleId::from_number(4),
+                time: 480,
+                report: calmsynth_engine::Report {
+                    voice: Some(1),
+                    at: 0,
+                    latest_only: true,
+                    reads: "range",
+                    values: 2,
+                    left: [-1.0, 0.5],
+                    right: [f32::NAN, f32::INFINITY],
+                },
+            })
+            .unwrap();
+        let reading = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Reading(_)));
+        assert_eq!(
+            reading,
+            FromPlugin::Reading(protocol::Reading {
+                module: 4,
+                voice: Some(1),
+                time: 480,
+                reads: "range".into(),
+                left: vec![Some(-1.0), Some(0.5)],
+                right: vec![None, None],
+            })
+        );
 
         shared.stopping.store(true, Ordering::Relaxed);
         link.join().unwrap();
