@@ -609,7 +609,7 @@ static ABOUT: &[About] = &[
         settings: &[
             ("sample", "The recording. Press Enter to choose a file. If the recording cannot be found, the sampler is silent and says it is missing."),
             ("mode", "One-shot plays from the start point to the end point and then stops. Loop plays to the loop end, then goes back to the loop start for as long as the note sounds."),
-            ("root key", "The key at which the recording plays as it was made, as a MIDI note number: 60 is middle C. Taken from the file when it says."),
+            ("root key", "The key at which the recording plays as it was made, by its note and octave, with middle C as C 4. Type it as C 4, C sharp 4, C#4, Db4, or a MIDI number. Taken from the file when it says."),
             ("key tracking", "How far the pitch follows the keyboard, from 0 to 1. At 0, every key plays the recording as it was made."),
             ("retrigger", "When a note starts the recording again. Every note starts it for each note. First note starts it only after silence, so legato notes carry on."),
             ("start point", "Where playing starts, in seconds into the file."),

@@ -308,6 +308,11 @@ pub enum SettingValue {
     Table {
         name: String,
     },
+    /// A key of the keyboard, as MIDI numbers keys: spoken by its note and octave, 60 as C 4,
+    /// and set by [`SettingChange::Whole`].
+    Key {
+        value: u8,
+    },
     /// A sample, by its file's name; whether its audio is missing, for the controller to find
     /// and send with [`Command::SupplySample`]; and where it was found, absolutely and within
     /// the controller's sample folder.

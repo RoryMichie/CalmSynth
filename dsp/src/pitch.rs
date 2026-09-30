@@ -6,6 +6,55 @@ pub fn frequency_of_key(key: u8) -> f64 {
     440.0 * libm::exp2((f64::from(key) - 69.0) / 12.0)
 }
 
+/// The notes of an octave from C, as spoken: sharps, in words, as a screen reader reads them
+/// better than the sign.
+const NOTES: [&str; 12] = [
+    "C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B",
+];
+
+/// A key's name, its note and octave, with middle C, key 60, as C 4: "A 4" for 69, "C sharp 5"
+/// for 73, "C -1" for 0.
+pub fn key_name(key: u8) -> String {
+    let octave = i32::from(key / 12) - 1;
+    format!("{} {octave}", NOTES[usize::from(key % 12)])
+}
+
+/// A key from its name as [`key_name`] gives it, or written as "C#4", "Db4", "c sharp 4", "D
+/// flat 4", or as its MIDI number; none where it is none of these or off the keyboard.
+pub fn key_from_name(name: &str) -> Option<u8> {
+    let text = name.trim().to_ascii_lowercase();
+    if let Ok(number) = text.parse::<u8>() {
+        return (number < 128).then_some(number);
+    }
+    let mut rest = text.as_str();
+    let letter = rest.chars().next()?;
+    let mut note: i32 = match letter {
+        'c' => 0,
+        'd' => 2,
+        'e' => 4,
+        'f' => 5,
+        'g' => 7,
+        'a' => 9,
+        'b' => 11,
+        _ => return None,
+    };
+    rest = rest[1..].trim_start();
+    for (words, by) in [("sharp", 1), ("#", 1), ("flat", -1), ("b", -1)] {
+        if let Some(after) = rest.strip_prefix(words) {
+            // A flat written "b" must be followed by the octave, so that "b" alone is B.
+            if words == "b" && !after.trim_start().starts_with(|c: char| c == '-' || c.is_ascii_digit()) {
+                continue;
+            }
+            note += by;
+            rest = after.trim_start();
+            break;
+        }
+    }
+    let octave: i32 = rest.trim().parse().ok()?;
+    let key = (octave + 1) * 12 + note;
+    u8::try_from(key).ok().filter(|&key| key < 128)
+}
+
 /// The frequency so many semitones above `from`, which is in hertz. Below, where it is negative.
 pub fn semitones_from(from: f64, semitones: f64) -> f64 {
     from * exp2(semitones / 12.0)
@@ -105,6 +154,33 @@ pub fn tracked(frequency: f64, tracking: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_have_names_and_names_give_keys() {
+        assert_eq!(key_name(60), "C 4");
+        assert_eq!(key_name(69), "A 4");
+        assert_eq!(key_name(73), "C sharp 5");
+        assert_eq!(key_name(0), "C -1");
+        assert_eq!(key_name(127), "G 9");
+        for key in 0..128 {
+            assert_eq!(key_from_name(&key_name(key)), Some(key), "{}", key_name(key));
+        }
+        for (name, key) in [
+            ("C#4", 61),
+            ("Db4", 61),
+            ("d flat 4", 61),
+            ("b3", 59),
+            ("Bb3", 58),
+            ("c-1", 0),
+            ("60", 60),
+            (" a 4 ", 69),
+        ] {
+            assert_eq!(key_from_name(name), Some(key), "{name}");
+        }
+        for name in ["H4", "C", "G#9", "128", "C 10", "Cb-1", ""] {
+            assert_eq!(key_from_name(name), None, "{name}");
+        }
+    }
 
     #[test]
     fn exp2_many_is_exp2_to_the_bit() {

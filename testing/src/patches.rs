@@ -220,6 +220,7 @@ impl Edit {
                         SettingChange::Choice(pick as usize % options.len())
                     }
                     SettingValue::Switch(_) => SettingChange::Switch(pick % 2 == 0),
+                    SettingValue::Key { .. } => SettingChange::Whole(i64::from(pick % 128)),
                     SettingValue::Table { .. } | SettingValue::Sample { .. } => return,
                 };
                 if let Ok(changed) = spec.with_setting(chosen.name, &change) {

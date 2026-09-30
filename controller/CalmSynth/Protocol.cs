@@ -126,7 +126,12 @@ public sealed record Setting(string Name, SettingValue Value, string Description
 [JsonDerivedType(typeof(SwitchValue), "switch")]
 [JsonDerivedType(typeof(TableValue), "table")]
 [JsonDerivedType(typeof(SampleValue), "sample")]
+[JsonDerivedType(typeof(KeyValue), "key")]
 public abstract record SettingValue;
+
+/// <summary>A key of the keyboard, as MIDI numbers keys, spoken by its
+/// name; set by a WholeChange.</summary>
+public sealed record KeyValue(byte Value) : SettingValue;
 
 public sealed record NumberValue(double Value, string Unit) : SettingValue;
 public sealed record WholeValue(long Value, long Least, long Most) : SettingValue;

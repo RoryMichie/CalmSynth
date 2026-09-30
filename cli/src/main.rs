@@ -872,6 +872,11 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
             "off" | "false" | "no" | "0" => Ok(SettingChange::Switch { on: false }),
             _ => Err(format!("\"{text}\" is not on or off")),
         },
+        SettingValue::Key { .. } => calmsynth_dsp::pitch::key_from_name(text)
+            .map(|key| SettingChange::Whole {
+                value: i64::from(key),
+            })
+            .ok_or_else(|| format!("\"{text}\" is not a key: a note and octave, as C4, C#4, or Db4, with middle C C4, or a MIDI number")),
         SettingValue::Table { .. } => Err("a wavetable is loaded with `wavetable`".into()),
         SettingValue::Sample { .. } => Err("a sample is loaded with `sample`".into()),
     }

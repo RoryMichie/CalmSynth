@@ -31,6 +31,9 @@ pub enum SettingValue {
     Switch(bool),
     /// A wavetable, by the name it was given.
     Table { name: String },
+    /// A key of the keyboard, as MIDI numbers keys, spoken by its name ("C 4" for 60); set by
+    /// [`SettingChange::Whole`].
+    Key { value: u8 },
     /// A sample, by its file's name; whether its audio is missing, having been found neither
     /// through the controller nor at its path; whether it was found changed since the patch was
     /// saved, by its hash; and its paths, absolute and within the controller's sample folder,

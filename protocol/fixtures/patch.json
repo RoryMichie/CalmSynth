@@ -153,6 +153,14 @@
               "relative": "Drums\\kick.wav"
             },
             "description": "The recording."
+          },
+          {
+            "name": "root key",
+            "value": {
+              "kind": "key",
+              "value": 36
+            },
+            "description": "The key it plays as recorded."
           }
         ]
       }

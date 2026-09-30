@@ -260,6 +260,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     SettingValue::Whole { value, .. } => Value::from(value),
                     SettingValue::Choice { chosen, options } => Value::from(options[chosen]),
                     SettingValue::Switch(on) => Value::from(on),
+                    SettingValue::Key { value } => Value::from(value),
                     SettingValue::Table { name } => {
                         let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name)
                         else {
@@ -701,7 +702,9 @@ fn change(
     let wrong = || format!("{name} is not what it should be");
     Ok(Some(match now {
         SettingValue::Number { .. } => SettingChange::Number(value.as_f64().ok_or_else(wrong)?),
-        SettingValue::Whole { .. } => SettingChange::Whole(value.as_i64().ok_or_else(wrong)?),
+        SettingValue::Whole { .. } | SettingValue::Key { .. } => {
+            SettingChange::Whole(value.as_i64().ok_or_else(wrong)?)
+        }
         SettingValue::Choice { options, .. } => {
             let words = value.as_str().ok_or_else(wrong)?;
             let chosen = options

@@ -1266,6 +1266,24 @@ public sealed class SampleTests
         ui.ExpectNoSpeech();
     }
 
+    /// <summary>The same names as dsp/src/pitch.rs gives, and read back the
+    /// same ways.</summary>
+    [Fact]
+    public void KeysHaveNamesAndNamesGiveKeys()
+    {
+        Assert.Equal("C 4", KeyNames.Name(60));
+        Assert.Equal("A 4", KeyNames.Name(69));
+        Assert.Equal("C sharp 5", KeyNames.Name(73));
+        Assert.Equal("C -1", KeyNames.Name(0));
+        Assert.Equal("G 9", KeyNames.Name(127));
+        for (var key = 0; key < 128; key++)
+            Assert.Equal((byte)key, KeyNames.FromName(KeyNames.Name(key)));
+        foreach (var (name, key) in new[] { ("C#4", 61), ("Db4", 61), ("d flat 4", 61), ("b3", 59), ("Bb3", 58), ("c-1", 0), ("60", 60), (" a 4 ", 69) })
+            Assert.Equal((byte)key, KeyNames.FromName(name));
+        foreach (var name in new[] { "H4", "C", "G#9", "128", "C 10", "Cb-1", "" })
+            Assert.Null(KeyNames.FromName(name));
+    }
+
     [Fact]
     public void APathInTheSampleFolderIsKeptWithinIt()
     {

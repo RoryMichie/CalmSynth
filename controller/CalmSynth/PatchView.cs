@@ -430,6 +430,7 @@ internal sealed class PatchView(
         SwitchValue @switch => @switch.On ? "on" : "off",
         TableValue table => table.Name,
         SampleValue sample => sample.Missing ? $"{sample.Name}, missing" : sample.Name,
+        KeyValue key => KeyNames.Name(key.Value),
         _ => "",
     };
 
@@ -688,6 +689,15 @@ internal sealed class PatchView(
                 break;
             case ChoiceValue choice:
                 AskChoice("", choice.Options, (int)choice.Chosen, chosen => Change(new ChoiceChange((uint)chosen)));
+                break;
+            case KeyValue key:
+                AskText(setting.Name, KeyNames.Name(key.Value), text =>
+                {
+                    if (KeyNames.FromName(text) is { } chosen)
+                        Change(new WholeChange(chosen));
+                    else
+                        app.Announce("Not a key. Type a note and octave, such as C 4, C sharp 4, or D flat 4, or a MIDI number.");
+                });
                 break;
             case SwitchValue @switch:
                 // No dialog: the switch is heard changing where the player is.

@@ -200,6 +200,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
             },
             SettingValue::Switch(on) => protocol::SettingValue::Switch { on },
             SettingValue::Table { name } => protocol::SettingValue::Table { name },
+            SettingValue::Key { value } => protocol::SettingValue::Key { value },
             SettingValue::Sample {
                 name,
                 missing,

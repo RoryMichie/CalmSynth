@@ -238,11 +238,7 @@ impl ModuleSpec for Sampler {
             },
             Setting {
                 name: "root key",
-                value: SettingValue::Whole {
-                    value: i64::from(self.root),
-                    least: 0,
-                    most: 127,
-                },
+                value: SettingValue::Key { value: self.root },
             },
             Setting {
                 name: "key tracking",

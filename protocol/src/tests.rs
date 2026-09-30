@@ -142,6 +142,10 @@ fn sample_patch() -> Patch {
                         relative: Some(r"Drums\kick.wav".into()),
                     },
                     description: "The recording.".into(),
+                }, Setting {
+                    name: "root key".into(),
+                    value: SettingValue::Key { value: 36 },
+                    description: "The key it plays as recorded.".into(),
                 }],
             },
         ],
