@@ -1,8 +1,9 @@
 //! Every kind is described whole: every input, output, and setting of it has words of its own,
-//! and nothing is described that the kind does not have.
+//! as its list makes it and as each of its shortcuts makes it, and nothing is described that the
+//! kind does not have.
 
 use calmsynth_engine::about::{self, Part};
-use calmsynth_engine::kinds::kinds;
+use calmsynth_engine::kinds::{kinds, shortcuts};
 
 #[test]
 #[ignore = "prints every kind's parts, for writing their descriptions"]
@@ -31,14 +32,17 @@ fn every_part_of_a_described_kind_is_described() {
             continue;
         };
         assert!(!described.text.is_empty(), "{} has no description", kind.name);
-        let spec = (kind.make)();
-        let parts = spec
-            .inputs()
-            .iter()
-            .map(|input| (Part::Input, input.name))
-            .chain(spec.outputs().iter().map(|output| (Part::Output, output.name)))
-            .chain(spec.settings().iter().map(|setting| (Part::Setting, setting.name)))
-            .collect::<Vec<_>>();
+        // The kind as the list makes it, and as each shortcut to it does: a setting one sum
+        // offers and another does not is described all the same.
+        let made = std::iter::once((kind.make)())
+            .chain(shortcuts().iter().filter(|s| s.of == kind.key).map(|s| s.make()));
+        let mut parts = Vec::new();
+        for spec in made {
+            parts.extend(spec.inputs().iter().map(|input| (Part::Input, input.name)));
+            parts.extend(spec.outputs().iter().map(|output| (Part::Output, output.name)));
+            parts.extend(spec.settings().iter().map(|setting| (Part::Setting, setting.name)));
+        }
+        parts.dedup();
         for (which, name) in &parts {
             if about::part(kind.name, *which, name).is_none() {
                 missing.push(format!("{} {which:?} {name}", kind.name));

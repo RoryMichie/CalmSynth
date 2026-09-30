@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::crossover::{self, MOST_BANDS, MOST_CROSSOVERS, Split};
+use calmsynth_dsp::crossover::{self, LinearPhase, MOST_BANDS, MOST_CROSSOVERS, Split};
 
 use crate::document::EditError;
 use crate::module::{
@@ -12,18 +12,26 @@ use crate::module::{
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// Splits sound into bands, lowest first, each up to its top, the last up to half the sample
-/// rate: exactly, so the bands add up to the sound, or Linkwitz-Riley, steeper, adding up to it
-/// in level with its phase turned. The number of bands is a setting, from 2 to 8, and fewer may
-/// be set only while no connection uses a band that would go. Each top is an input, in hertz.
+/// rate: exactly, so the bands add up to the sound; Linkwitz-Riley, steeper, adding up to it in
+/// level with its phase turned; or linear phase, steep and adding up to the sound a latency late.
+/// The number of bands is a setting, from 2 to 8, and fewer may be set only while no connection
+/// uses a band that would go. Each top is an input, in hertz.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Splitter {
     pub bands: usize,
     pub split: Split,
     /// Where each band's top rests, for as many as there may be.
     pub tops: [f32; MOST_CROSSOVERS],
+    /// How late the linear-phase bands are, in seconds; the length of their kernels is twice it.
+    pub latency: f64,
 }
 
-const SPLITS: [Split; 2] = [Split::Exact, Split::LinkwitzRiley];
+const SPLITS: [Split; 3] = [Split::Exact, Split::LinkwitzRiley, Split::LinearPhase];
+
+/// The latency a linear-phase splitter starts with, and the least and most it may have.
+pub const LATENCY: f64 = 0.02;
+pub const LEAST_LATENCY: f64 = 0.001;
+pub const MOST_LATENCY: f64 = 0.1;
 
 /// The names of the tops and the bands, which must be `'static`.
 const TOPS: [&str; MOST_CROSSOVERS] = [
@@ -65,7 +73,18 @@ impl Splitter {
             bands,
             split: Split::Exact,
             tops,
+            latency: LATENCY,
         }
+    }
+
+    /// The same, split as `split` says.
+    pub fn summed(self, split: Split) -> Self {
+        Self { split, ..self }
+    }
+
+    /// How late the linear-phase bands are in samples, at least one.
+    fn late_by(&self, config: &EngineConfig) -> usize {
+        ((self.latency * config.sample_rate).round() as usize).max(1)
     }
 }
 
@@ -74,6 +93,8 @@ struct SplitterVoice {
     bands: usize,
     period: f32,
     channels: [crossover::Splitter; 2],
+    /// The linear-phase channels, where the split is linear phase.
+    linear: Option<[LinearPhase; 2]>,
 }
 
 impl ModuleSpec for Splitter {
@@ -86,7 +107,7 @@ impl ModuleSpec for Splitter {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![
+        let mut settings = vec![
             Setting {
                 name: "bands",
                 value: SettingValue::Whole {
@@ -102,7 +123,19 @@ impl ModuleSpec for Splitter {
                     options: options::SPLITS,
                 },
             },
-        ]
+        ];
+        // The latency is the linear-phase split's alone, and is offered only then; it is kept,
+        // and may be set, whatever the split, so that a saved patch loads in any order.
+        if self.split == Split::LinearPhase {
+            settings.push(Setting {
+                name: "latency",
+                value: SettingValue::Number {
+                    value: self.latency,
+                    unit: "seconds",
+                },
+            });
+        }
+        settings
     }
 
     fn with_setting(
@@ -123,6 +156,7 @@ impl ModuleSpec for Splitter {
                 changed.bands = bands;
             }
             "sum" => changed.split = SPLITS[change.choice(options::SPLITS)?],
+            "latency" => changed.latency = change.number()?.clamp(LEAST_LATENCY, MOST_LATENCY),
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -147,20 +181,42 @@ impl ModuleSpec for Splitter {
         Voicing::Follow
     }
 
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
+    fn latency(&self, config: &EngineConfig) -> usize {
+        match self.split {
+            Split::LinearPhase => self.late_by(config),
+            _ => 0,
+        }
     }
 
-    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<SplitterVoice>::memory(voices)
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        let linear = match self.split {
+            Split::LinearPhase => {
+                2 * LinearPhase::storage_len(self.late_by(config), self.bands - 1) * size_of::<f32>()
+            }
+            _ => 0,
+        };
+        Each::<SplitterVoice>::memory(voices) + voices * linear
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let (m, crossovers) = (self.late_by(config), self.bands - 1);
         Each::build(numbering.count, || SplitterVoice {
             split: self.split,
             bands: self.bands,
             period: (1.0 / config.sample_rate) as f32,
             channels: [crossover::Splitter::new(); 2],
+            linear: (self.split == Split::LinearPhase).then(|| {
+                [(); 2].map(|()| {
+                    let storage = vec![0.0; LinearPhase::storage_len(m, crossovers)].into_boxed_slice();
+                    LinearPhase::new(
+                        storage,
+                        m,
+                        crossovers,
+                        config.sample_rate as f32,
+                        &self.tops[..crossovers],
+                    )
+                })
+            }),
         })
     }
 }
@@ -181,15 +237,22 @@ impl Voice for SplitterVoice {
         let mut here = [0.0f32; MOST_BANDS];
         for channel in 0..2 {
             for at in 0..inputs.span() {
-                for (k, g) in g[..crossovers].iter_mut().enumerate() {
-                    *g = crossover::warped(tops[k][channel][at], self.period);
+                if let Some(linear) = &mut self.linear {
+                    for (k, g) in g[..crossovers].iter_mut().enumerate() {
+                        *g = tops[k][channel][at];
+                    }
+                    linear[channel].split(sound[channel][at], &g[..crossovers], &mut here[..bands]);
+                } else {
+                    for (k, g) in g[..crossovers].iter_mut().enumerate() {
+                        *g = crossover::warped(tops[k][channel][at], self.period);
+                    }
+                    self.channels[channel].split(
+                        self.split,
+                        sound[channel][at],
+                        &g[..crossovers],
+                        &mut here[..bands],
+                    );
                 }
-                self.channels[channel].split(
-                    self.split,
-                    sound[channel][at],
-                    &g[..crossovers],
-                    &mut here[..bands],
-                );
                 for (band, &value) in here[..bands].iter().enumerate() {
                     split[channel][band][at] = value;
                 }

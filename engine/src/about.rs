@@ -570,7 +570,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "band splitter",
-        text: "A band splitter, which divides a sound into 2 to 8 bands by frequency, each with an output of its own. Its bands can add up exactly to the original sound, or can be Linkwitz-Riley crossovers, which are steeper. You can use it to treat the lows, mids, and highs of a sound differently, such as distorting only the mids or widening only the highs, and then add the bands back together.",
+        text: "A band splitter, which divides a sound into 2 to 8 bands by frequency, each with an output of its own. Its bands can add up exactly to the original sound; can be Linkwitz-Riley crossovers, which are steeper; or can be linear phase, steep and adding up to the original sound a little late. You can use it to treat the lows, mids, and highs of a sound differently, such as distorting only the mids or widening only the highs, and then add the bands back together.",
         inputs: &[
             ("audio", "The sound to be split."),
             ("band # up to", "The frequency where this band ends and the next begins, in hertz."),
@@ -578,7 +578,8 @@ static ABOUT: &[About] = &[
         outputs: &[("band #", "One band of the sound, counted from the lowest. The last band reaches to the top of hearing.")],
         settings: &[
             ("bands", "How many bands the sound is split into, from 2 to 8. It cannot be lowered while a band that would be lost is still connected."),
-            ("sum", "How the bands are split. Exact bands slope gently, 6 dB an octave, and add back up to precisely the original sound. Linkwitz-Riley bands slope steeply, 24 dB an octave, and add up to the original's level with its phase turned a little."),
+            ("sum", "How the bands are split. Exact bands slope gently, 6 dB an octave, and add back up to precisely the original sound. Linkwitz-Riley bands slope steeply, 24 dB an octave, and add up to the original's level with its phase turned a little. Linear-phase bands are steep and add back up to precisely the original sound, but late, by the latency; the splitter tells the host, which lines the rest of the mix up with it."),
+            ("latency", "How late the linear-phase bands are, in seconds, from 0.001 to 0.1; 0.02 to begin with. It is also how sharp they are: each crossover changes over a width of about 2.75 divided by the latency, in hertz, so 0.02 seconds gives about 140 Hz, and a crossover below that width is not sharp. Longer costs more processing, in proportion. The exact and Linkwitz-Riley sums are not late and do not offer it."),
         ],
     },
     About {

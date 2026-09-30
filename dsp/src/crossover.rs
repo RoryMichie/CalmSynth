@@ -1,6 +1,6 @@
 //! Splitting sound into bands by frequency, so that the bands added together are the sound again.
 //!
-//! Two ways, as a splitter's setting chooses.
+//! Three ways, as a splitter's setting chooses.
 //!
 //! Exact: each band is a one-pole low pass of what the bands below it left, and the last band is
 //! what is left after them all:
@@ -31,6 +31,27 @@
 //! sound through the allpasses of every crossover in turn: its level flat at every frequency, its
 //! phase turned. Both are bilinear transforms at the same warped frequency, so the identity holds
 //! in the digital filters as it does in the analog ones.
+//!
+//! Linear phase: each crossover is a low pass with no phase at all but a fixed delay, a sinc of
+//! 2m + 1 taps under a Blackman window, every crossover's the same length, so that every low pass
+//! is m samples late and no more. Each band is the difference of the low passes either side of
+//! it, and the last is the sound itself, m samples late, less the highest low pass:
+//!
+//! ```text
+//! low[j] = sinc(f[j]) * x            for each crossover j, all m samples late
+//! band[0] = low[0]
+//! band[j] = low[j] - low[j - 1]
+//! band[last] = x delayed m - low[last - 1]
+//! ```
+//!
+//! so the bands add up to the sound m samples late by construction, and each is as steep as the
+//! window allows, 6 dB down at its crossover and in phase with its neighbour there. The steepness
+//! is a width in hertz, not a slope: a Blackman window's transition is about 5.5 / (2m) of the
+//! rate, 2.75 / (m / rate) hertz, the same at every crossover, so a low crossover needs a long
+//! window. m is the latency, a setting in seconds. The kernels are rebuilt when a top moves,
+//! checked every [`REFRESH`] samples of the splitter's own count so that the sound does not
+//! depend on the span it is run in; a rebuild is m rotations of a sine, cheaper than the
+//! convolution itself over that many samples.
 
 use crate::svf::fast_tan;
 
@@ -46,6 +67,8 @@ pub enum Split {
     Exact,
     /// Fourth-order Linkwitz-Riley bands that add up to the sound turned in phase.
     LinkwitzRiley,
+    /// Windowed-sinc bands with no phase, adding up to the sound a fixed delay late.
+    LinearPhase,
 }
 
 /// Butterworth's damping, 1 / Q for a Q of 1 / sqrt(2).
@@ -117,7 +140,8 @@ impl Splitter {
     }
 
     /// Splits one sample into `bands.len()` bands, lowest first, at the crossovers whose warped
-    /// frequencies are `g`, one fewer than the bands.
+    /// frequencies are `g`, one fewer than the bands, exact or Linkwitz-Riley; linear phase is
+    /// [`LinearPhase`]'s.
     #[inline]
     pub fn split(&mut self, split: Split, x: f32, g: &[f32], bands: &mut [f32]) {
         let crossovers = bands.len() - 1;
@@ -149,8 +173,150 @@ impl Splitter {
                 }
                 bands[crossovers] = high;
             }
+            Split::LinearPhase => unreachable!("a linear-phase split is LinearPhase's"),
         }
     }
+}
+
+/// How often a linear-phase splitter looks at its tops to see whether a kernel must be rebuilt,
+/// in samples of its own count: a chunk, so that a top moved by a modulator does not cost a
+/// rebuild a sample.
+pub const REFRESH: u32 = 32;
+
+/// One channel of a linear-phase splitter: the shared window table, the last 2m + 1 samples, and
+/// a kernel for each crossover, all in storage supplied by the caller.
+pub struct LinearPhase {
+    /// The latency: the kernels are 2m + 1 taps and every low pass is m samples late.
+    m: usize,
+    crossovers: usize,
+    rate: f32,
+    /// The window over pi k for k from 0 to m, then the history twice over, 2 (2m + 1), then
+    /// the kernels, 2m + 1 each.
+    storage: Box<[f32]>,
+    /// Where the next sample goes in the history, from 0 to 2m.
+    write: usize,
+    /// Samples split since made.
+    count: u32,
+    /// The top each kernel was built for.
+    built_for: [f32; MOST_CROSSOVERS],
+}
+
+impl LinearPhase {
+    /// The storage one channel needs for a latency of `m` samples and so many crossovers.
+    pub fn storage_len(m: usize, crossovers: usize) -> usize {
+        let taps = 2 * m + 1;
+        (m + 1) + 2 * taps + crossovers * taps
+    }
+
+    /// Makes a channel over `storage`, whose length is [`LinearPhase::storage_len`], with a
+    /// kernel built for each of `tops`, in hertz.
+    pub fn new(mut storage: Box<[f32]>, m: usize, crossovers: usize, rate: f32, tops: &[f32]) -> Self {
+        assert_eq!(storage.len(), Self::storage_len(m, crossovers));
+        assert!(m >= 1, "a linear-phase splitter is at least a sample late");
+        // A Blackman window of 2m + 1 taps, over pi k: the sinc's denominator. The window is 1
+        // at its centre, where the sinc is w / pi.
+        let table = &mut storage[..=m];
+        table[0] = 1.0 / std::f64::consts::PI as f32;
+        for (k, entry) in table.iter_mut().enumerate().skip(1) {
+            let along = k as f64 / (2 * m) as f64;
+            let window = 0.42 + 0.5 * (2.0 * std::f64::consts::PI * along).cos()
+                + 0.08 * (4.0 * std::f64::consts::PI * along).cos();
+            *entry = (window / (std::f64::consts::PI * k as f64)) as f32;
+        }
+        let mut made = Self {
+            m,
+            crossovers,
+            rate,
+            storage,
+            write: 0,
+            count: 0,
+            built_for: [0.0; MOST_CROSSOVERS],
+        };
+        for (j, &top) in tops.iter().enumerate().take(crossovers) {
+            made.build(j, top);
+        }
+        made
+    }
+
+    /// How late every band is, in samples.
+    pub fn latency(&self) -> usize {
+        self.m
+    }
+
+    /// Builds crossover `j`'s kernel, a windowed sinc low pass at `hertz`. Its sine is turned
+    /// by a rotation in double precision, so the kernel costs no trigonometry beyond one cosine
+    /// and one sine.
+    fn build(&mut self, j: usize, hertz: f32) {
+        let (m, taps) = (self.m, 2 * self.m + 1);
+        let radians = 2.0 * std::f64::consts::PI * f64::from((hertz / self.rate).clamp(0.0, 0.499));
+        let (table, rest) = self.storage.split_at_mut(m + 1);
+        let start = 2 * taps + j * taps;
+        let kernel = &mut rest[start..start + taps];
+        kernel[m] = table[0] * radians as f32;
+        let (mut cos, mut sin) = (1.0f64, 0.0f64);
+        let (step_cos, step_sin) = (radians.cos(), radians.sin());
+        for k in 1..=m {
+            (cos, sin) = (cos * step_cos - sin * step_sin, sin * step_cos + cos * step_sin);
+            let tap = table[k] * sin as f32;
+            kernel[m - k] = tap;
+            kernel[m + k] = tap;
+        }
+        self.built_for[j] = hertz;
+    }
+
+    /// Splits one sample into `bands.len()` bands, lowest first, at the crossovers whose tops
+    /// in hertz are `tops`, one fewer than the bands, every band `m` samples late.
+    #[inline]
+    pub fn split(&mut self, x: f32, tops: &[f32], bands: &mut [f32]) {
+        let crossovers = self.crossovers;
+        debug_assert_eq!(tops.len(), crossovers);
+        debug_assert_eq!(bands.len(), crossovers + 1);
+        if self.count % REFRESH == 0 {
+            for j in 0..crossovers {
+                if tops[j] != self.built_for[j] {
+                    self.build(j, tops[j]);
+                }
+            }
+        }
+        self.count = self.count.wrapping_add(1);
+        let (m, taps) = (self.m, 2 * self.m + 1);
+        let (_, rest) = self.storage.split_at_mut(m + 1);
+        let (history, kernels) = rest.split_at_mut(2 * taps);
+        history[self.write] = x;
+        history[self.write + taps] = x;
+        let window = &history[self.write + 1..self.write + 1 + taps];
+        self.write = if self.write + 1 == taps { 0 } else { self.write + 1 };
+        let mut below = 0.0;
+        for j in 0..crossovers {
+            let low = dot(&kernels[j * taps..(j + 1) * taps], window);
+            bands[j] = low - below;
+            below = low;
+        }
+        // The middle of the window is the sound m samples late.
+        bands[crossovers] = window[m] - below;
+    }
+}
+
+/// The dot product of two slices of one length, in eight lanes so that it vectorises.
+#[inline]
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
+    let mut lanes = [0.0f32; 8];
+    let (a8, b8) = (a.chunks_exact(8), b.chunks_exact(8));
+    let (a_rest, b_rest) = (a8.remainder(), b8.remainder());
+    for (x, y) in a8.zip(b8) {
+        for lane in 0..8 {
+            lanes[lane] += x[lane] * y[lane];
+        }
+    }
+    let mut sum = 0.0;
+    for (x, y) in a_rest.iter().zip(b_rest) {
+        sum += x * y;
+    }
+    for pair in [(0, 4), (1, 5), (2, 6), (3, 7)] {
+        sum += lanes[pair.0] + lanes[pair.1];
+    }
+    sum
 }
 
 #[cfg(test)]
@@ -239,5 +405,89 @@ mod tests {
         }
         let (above, _) = split(Split::LinkwitzRiley, &[1000.0], &sine(4000.0, 48_000));
         assert!(decibels(level(&above[0])) < -46.0, "{}", decibels(level(&above[0])));
+    }
+
+    /// Each band, and their sum, of `input` split linear-phase at `crossovers`, `m` samples late.
+    fn split_linear(m: usize, crossovers: &[f32], input: &[f32]) -> (Vec<Vec<f32>>, Vec<f32>) {
+        let storage = vec![0.0; LinearPhase::storage_len(m, crossovers.len())].into_boxed_slice();
+        let mut splitter = LinearPhase::new(storage, m, crossovers.len(), RATE as f32, crossovers);
+        let mut bands = vec![Vec::new(); crossovers.len() + 1];
+        let mut sum = Vec::new();
+        let mut here = vec![0.0; crossovers.len() + 1];
+        for &x in input {
+            splitter.split(x, crossovers, &mut here);
+            for (band, &value) in bands.iter_mut().zip(&here) {
+                band.push(value);
+            }
+            sum.push(here.iter().sum());
+        }
+        (bands, sum)
+    }
+
+    #[test]
+    fn linear_phase_bands_add_up_to_the_sound_late_by_the_latency() {
+        let input: Vec<f32> = (0..9600)
+            .map(|n| ((n * 7919) % 1000) as f32 / 500.0 - 1.0)
+            .collect();
+        let m = 960;
+        let (_, sum) = split_linear(m, &[150.0, 900.0, 4000.0, 12_000.0], &input);
+        let worst = sum[m..]
+            .iter()
+            .zip(&input)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(worst < 1e-6, "{worst}");
+        assert!(sum[..m].iter().all(|&s| s.abs() < 1e-6));
+    }
+
+    #[test]
+    fn a_linear_phase_band_is_its_sound_delayed_and_nothing_else() {
+        // 200 Hz is well inside the low band of a 1 kHz crossover 20 ms long: what comes out is
+        // the sine itself, 960 samples late, to a few parts in ten thousand.
+        let m = 960;
+        let input = sine(200.0, 48_000);
+        let (bands, _) = split_linear(m, &[1000.0], &input);
+        let worst = bands[0][2 * m..]
+            .iter()
+            .zip(&input[m..])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(worst < 5e-4, "{worst}");
+    }
+
+    #[test]
+    fn linear_phase_bands_are_six_db_down_at_the_crossover_and_gone_beyond_its_transition() {
+        let m = 960;
+        let (bands, _) = split_linear(m, &[1000.0], &sine(1000.0, 48_000));
+        for band in &bands {
+            assert!((decibels(level(band)) + 6.02).abs() < 0.05, "{}", decibels(level(band)));
+        }
+        // The transition of a Blackman window 1921 taps long is about 137 Hz wide: 80 Hz either
+        // side of the crossover, a band is flat or gone.
+        let (below, _) = split_linear(m, &[1000.0], &sine(920.0, 48_000));
+        let (above, _) = split_linear(m, &[1000.0], &sine(1080.0, 48_000));
+        assert!(decibels(level(&below[0])).abs() < 0.1, "{}", decibels(level(&below[0])));
+        assert!(decibels(level(&above[1])).abs() < 0.1, "{}", decibels(level(&above[1])));
+        assert!(decibels(level(&above[0])) < -60.0, "{}", decibels(level(&above[0])));
+        assert!(decibels(level(&below[1])) < -60.0, "{}", decibels(level(&below[1])));
+    }
+
+    #[test]
+    fn a_moved_top_rebuilds_its_kernel_and_the_bands_still_add_up() {
+        let m = 480;
+        let input = sine(500.0, 9600);
+        let storage = vec![0.0; LinearPhase::storage_len(m, 1)].into_boxed_slice();
+        let mut splitter = LinearPhase::new(storage, m, 1, RATE as f32, &[1000.0]);
+        let mut here = [0.0; 2];
+        let mut low = Vec::new();
+        for (n, &x) in input.iter().enumerate() {
+            let top = if n < 4800 { 1000.0 } else { 200.0 };
+            splitter.split(x, &[top], &mut here);
+            assert!((here[0] + here[1] - input[n.saturating_sub(m)] * (n >= m) as u8 as f32).abs() < 1e-6);
+            low.push(here[0]);
+        }
+        // With the top at 200 Hz, a 500 Hz sine is out of the low band.
+        assert!(decibels(level(&low[6000..])) < -60.0, "{}", decibels(level(&low[6000..])));
+        assert!(decibels(level(&low[2000..4800])).abs() < 0.1);
     }
 }

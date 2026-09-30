@@ -569,22 +569,38 @@ pub fn load_finding(
             let mut spec = blank(&module.kind).ok_or_else(|| {
                 format!("{} is a {}, which this CalmSynth does not have", module.name, module.kind)
             })?;
-            for (name, value) in &module.settings {
-                if SETTINGS_NOW_INPUTS.contains(&(module.kind.as_str(), name.as_str())) {
-                    continue;
+            // A setting one choice of another offers and the rest do not, as the splitter's
+            // latency is linear phase's alone, may come before the choice in the file, which
+            // is in alphabetical order: it is put off until the others are set, and only then
+            // is one the module does not offer an error.
+            let mut waiting = Vec::new();
+            for pass in 0..2 {
+                let settings: Vec<(String, Value)> = if pass == 0 {
+                    module.settings.iter().map(|(n, v)| (n.clone(), v.clone())).collect()
+                } else {
+                    std::mem::take(&mut waiting)
+                };
+                for (name, value) in &settings {
+                    if SETTINGS_NOW_INPUTS.contains(&(module.kind.as_str(), name.as_str())) {
+                        continue;
+                    }
+                    let (name, value) = &renamed(name, value);
+                    let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
+                        if pass == 0 {
+                            waiting.push((name.to_string(), value.clone()));
+                            continue;
+                        }
+                        return Err(what(&format!("there is no setting called {name}")));
+                    };
+                    let change = change(name, value, &setting.value, &tables, &samples)
+                        .map_err(|e| what(&e))?;
+                    let Some(change) = change else {
+                        continue;
+                    };
+                    spec = spec
+                        .with_setting(name, &change)
+                        .map_err(|e| what(&format!("{name}, {e}")))?;
                 }
-                let (name, value) = &renamed(name, value);
-                let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
-                    return Err(what(&format!("there is no setting called {name}")));
-                };
-                let change =
-                    change(name, value, &setting.value, &tables, &samples).map_err(|e| what(&e))?;
-                let Some(change) = change else {
-                    continue;
-                };
-                spec = spec
-                    .with_setting(name, &change)
-                    .map_err(|e| what(&format!("{name}, {e}")))?;
             }
             document.add_named(spec, module.name.clone())
         };

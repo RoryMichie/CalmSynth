@@ -553,6 +553,7 @@ pub fn shortcuts() -> &'static [Shortcut] {
     const KORG: &str = "filters/Korg 35";
     const DIODE: &str = "filters/diode ladder";
     const EQ: &str = "filters/EQ";
+    const SPLITTER: &str = "filters/band splitter";
     const GATES: &str = "logic/gates";
     const MATH: &str = "logic/math";
     static SHORTCUTS: &[Shortcut] = &[
@@ -581,6 +582,9 @@ pub fn shortcuts() -> &'static [Shortcut] {
         to("bell", EQ, "eq", &[("band", "bell")]),
         to("low shelf", EQ, "eq", &[("band", "low shelf")]),
         to("high shelf", EQ, "eq", &[("band", "high shelf")]),
+        to("exact splitter", SPLITTER, "splitter", &[("sum", "exact")]),
+        to("Linkwitz-Riley splitter", SPLITTER, "splitter", &[("sum", "Linkwitz-Riley")]),
+        to("linear-phase splitter", SPLITTER, "splitter", &[("sum", "linear phase")]),
         to("soft clipper", DISTORTION, "distortion", &[("shape", "soft")]),
         to("hard clipper", DISTORTION, "distortion", &[("shape", "hard")]),
         to("wavefolder", DISTORTION, "distortion", &[("shape", "fold")]),
