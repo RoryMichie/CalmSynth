@@ -68,7 +68,186 @@ const PROCESSED: &str = "The sound to be processed.";
 const PROCESSED_OUT: &str = "The processed sound.";
 const LOWEST_NOTE: &str = "The lowest frequency it can play, in hertz. It sets how much memory is set aside, and changing it rebuilds the module, which cuts off anything ringing.";
 
+const LONGEST: &str = "The longest time it can hold, in seconds. It sets how much memory is set aside, and changing it rebuilds the module, which cuts off anything it holds.";
+const SWEEP_RATE: &str = "How fast the sweep swings back and forth, in hertz: the number of full swings each second.";
+
 static ABOUT: &[About] = &[
+    About {
+        name: "delay",
+        text: "A plain delay line: the sound again, a set time later, and nothing more. It reads between samples with a cubic curve, so any time is exact, and moving the time bends the pitch the way tape does. It is a building block rather than a finished effect. You can use it to make feedback loops of your own design, to offset one sound against another, or for flanging and vibrato when its time is modulated.",
+        inputs: &[
+            ("audio", "The sound to be delayed."),
+            ("time", "How long the sound is delayed, in seconds, up to the longest setting. Sweeping it bends the pitch as the delay speeds up or slows down."),
+        ],
+        outputs: &[("audio", "The delayed sound, with none of the original mixed in.")],
+        settings: &[("longest", LONGEST)],
+    },
+    About {
+        name: "echo",
+        text: "An echo, or feedback delay. Each repeat is a set number of decibels quieter than the one before, and passes through a low cut and a high cut, so the repeats thin and darken as they fade, like tape echoes. The repeats can bounce between the two sides in ping pong. You can use it for rhythmic echoes, dub throws, slapback, and a sense of space behind a sound.",
+        inputs: &[
+            ("audio", "The sound to be echoed."),
+            ("time", "The time between repeats, in seconds."),
+            ("feedback", "How much quieter each repeat is than the one before, in decibels. At -6 each repeat is half as loud, and at 0 the repeats never fade. With saturate on it can go up to 6, where the repeats grow until the saturation holds them back."),
+            ("cross", "How much each repeat crosses to the other side, from 0 to 1. At 0 each side echoes on its own. At 1 every repeat moves to the other side, which is ping pong."),
+            ("low cut", "Below this frequency, in hertz, each repeat loses a little more, so the repeats grow thinner as they fade."),
+            ("high cut", "Above this frequency, in hertz, each repeat loses a little more, so the repeats grow darker as they fade."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound with its echoes.")],
+        settings: &[
+            ("longest", LONGEST),
+            ("saturate", "When on, the feedback passes through a soft saturation, and may go above 0 dB. The repeats then build up and distort gently instead of running away."),
+        ],
+    },
+    About {
+        name: "chorus",
+        text: "A chorus: up to four copies of the sound, each delayed by a time that swings slowly back and forth. The copies drift in and out of tune with one another, and the right side swings a quarter of a cycle behind the left, which spreads the sound wide. You can use it to thicken pads and strings, widen a mono sound, or give an electric piano its classic shimmer.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("rate", SWEEP_RATE),
+            ("delay", "The delay the copies swing around, in milliseconds. Longer delays sound more like separate players."),
+            ("depth", "How far the delay swings either way, in milliseconds. More depth means more detuning."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[("copies", "How many delayed copies play, from 1 to 4. They are spread evenly through the sweep, so more copies sound richer and smoother.")],
+    },
+    About {
+        name: "flanger",
+        text: "A flanger: one copy of the sound delayed by a few milliseconds, swinging back and forth and fed back into itself. Mixed with the original, it carves a comb of notches that sweep up and down, which is the jet-plane whoosh of the classic effect. You can use it on pads, guitars, drums, and anything that wants movement.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("rate", SWEEP_RATE),
+            ("delay", "The delay the copy swings around, in milliseconds."),
+            ("depth", "How far the delay swings either way, in milliseconds."),
+            ("feedback", "How much of the copy is fed back into itself, from -0.95 to 0.95. More feedback makes the notches sharper and the sound more metallic. Negative feedback moves the notches, for a hollower tone."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[],
+    },
+    About {
+        name: "reverb",
+        text: "A feedback delay network reverb, based on Jean-Marc Jot's design. It uses eight delay lines that feed into one another, with allpass filters in front to diffuse the sound, and the lengths of the lines drift slowly over time. It sounds dense and smooth. It has no early reflections, so it sounds more like the tail of a space than its walls. You can use it to create atmosphere, simulate rooms and halls, widen the stereo image, or smear transients with a short decay to change the timbre of a patch.",
+        inputs: &[
+            ("audio", "The sound to be placed in the room."),
+            ("decay", "How long the tail lasts, in seconds, until it has faded by 60 dB, which is silence for most listening."),
+            ("top decay", "How long the highest frequencies last, in seconds. When it is shorter than the decay, the tail darkens as it fades, as real rooms do."),
+            ("pre-delay", "How long, in seconds, before the reverb begins after the sound. A little keeps a voice clear of its own room."),
+            ("motion", "How much the room drifts, from 0 to 1. A little keeps long tails from ringing on one note, and a lot makes them wobble."),
+            ("mix", "How much reverb is heard, from 0 for only the dry sound to 1 for only the reverb."),
+        ],
+        outputs: &[("audio", "The sound with its reverb.")],
+        settings: &[("size", "How big the room is, from 0.25 to 2. Larger rooms have their echoes further apart. Changing it rebuilds the reverb, which cuts off any tail that is sounding.")],
+    },
+    About {
+        name: "phaser",
+        text: "A phaser: the sound passed through a chain of allpass filters whose frequencies sweep up and down, then mixed with the original. Where the two are out of step they cancel, which carves notches that glide through the sound. It is softer and more liquid than a flanger, because its notches are spaced unevenly. You can use it on electric pianos, pads, and guitars, and on anything that wants a slow, swirling movement.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("rate", SWEEP_RATE),
+            ("low", "The lowest frequency the sweep reaches, in hertz."),
+            ("high", "The highest frequency the sweep reaches, in hertz."),
+            ("feedback", "How much of the output is fed back into the chain, from -0.95 to 0.95. More feedback makes the notches sharper and the sweep more pronounced."),
+            ("mix", "How much of the swept sound is mixed with the original, from 0 to 1. At 0.5 the notches are deepest."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[("stages", "How many allpass filters are in the chain, from 2 to 12. Every two stages make one notch, so more stages make more notches.")],
+    },
+    About {
+        name: "width",
+        text: "A stereo width control, working on the mid and side of the sound. It can narrow a sound to mono, leave it as it is, or make it wider. It can also keep everything below a chosen frequency in mono, so bass stays in the centre. You can use it to widen pads, tighten basses, and check how a patch sounds in mono.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("width", "How wide the sound is. At 0 it is mono, at 1 it is as it was, and at 2 it is twice as wide."),
+            ("mono below", "Below this frequency, in hertz, the sound is made mono. At 0 nothing is made mono."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[],
+    },
+    About {
+        name: "distortion",
+        text: "A waveshaping distortion with four shapes: soft clipping, hard clipping, wavefolding, and a lopsided curve that adds even harmonics. It is antialiased and oversampled, four times by default, so even heavy drive stays free of harsh aliasing. You can use it to add warmth and grit, turn a sine into something rich, or make a sound snarl.",
+        inputs: &[
+            ("audio", "The sound to be distorted."),
+            ("drive", "How hard the sound is pushed into the shape. At 1 quiet sounds pass almost cleanly, and higher values distort more."),
+            ("bias", "How far the lopsided curve is offset. More bias adds more even harmonics, for a warmer, tube-like sound. Only the lopsided shape uses it."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The distorted sound.")],
+        settings: &[
+            ("shape", "The curve the sound is shaped by. Soft rounds off the peaks smoothly and sounds warm. Hard cuts them off flat and sounds harsh. Fold bends the peaks back down, which adds bright, shifting harmonics as the drive rises. Lopsided treats the top and bottom differently, which adds even harmonics."),
+            ("oversampling", "How many times over the sample rate the distortion runs, to keep its new harmonics from aliasing. More sounds cleaner and costs more processing. Four times is the default, and none is the cheapest."),
+        ],
+    },
+    About {
+        name: "bit crusher",
+        text: "A bit crusher, which rounds every sample to a coarser set of steps, as old samplers and game consoles did. It adds a gritty, digital buzz that grows harsher as the bits go down. You can use it for lo-fi drums, chiptune textures, and digital grit. For a lower sample rate as well, put a sample and hold before it.",
+        inputs: &[
+            ("audio", "The sound to be crushed."),
+            ("bits", "How many bits each sample is rounded to. Sixteen is nearly clean, eight is audibly crunchy, and two or three is very harsh. It need not be a whole number, so it can be swept smoothly."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The crushed sound.")],
+        settings: &[],
+    },
+    About {
+        name: "frequency shifter",
+        text: "A frequency shifter, using a Hilbert transform. It moves every frequency in the sound up or down by the same number of hertz. Unlike a pitch shifter, this breaks the harmonic relationships, so tones become clangorous and bell-like. Small shifts, a few hertz apart on each side, make a slow, swirling phasing. You can use it for metallic and alien sounds, barber-pole effects, or subtle stereo movement.",
+        inputs: &[
+            ("audio", "The sound to be shifted."),
+            ("shift", "How far every frequency is moved, in hertz. Positive values move them up and negative values down. The two sides can be shifted differently."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The shifted sound.")],
+        settings: &[],
+    },
+    About {
+        name: "compressor",
+        text: "A feed-forward compressor, after Giannoulis, Massberg, and Reiss, with a soft knee. When the sound rises above the threshold, it turns the sound down by the ratio, and then makeup gain brings the whole back up. Both sides are turned down together, so the stereo image holds still. It can also listen to a sidechain instead of its own sound. You can use it to even out dynamics, add punch, glue sounds together, or duck one sound under another.",
+        inputs: &[
+            ("audio", "The sound to be compressed."),
+            ("threshold", "The level, in decibels, above which the compressor begins to work."),
+            ("ratio", "How strongly it compresses. At 4, a sound rising 4 dB above the threshold comes out only 1 dB above it. At 1 it does nothing."),
+            ("attack", "How quickly it turns the sound down once it rises above the threshold, in seconds to go 60 dB of the way. This is about seven times the figure most compressors show, so 20 milliseconds here is like 3 on most others."),
+            ("release", "How quickly it lets the sound back up once it falls, in seconds to go 60 dB of the way."),
+            ("knee", "How gradually compression begins around the threshold, in decibels. At 0 it starts abruptly, and wider knees ease in smoothly."),
+            ("makeup", "How much the sound is turned up after compressing, in decibels, to make up for what was taken away."),
+            ("sidechain", "The sound the compressor listens to when its sidechain setting is on. A kick drum here makes the compressor duck the main sound in time with it."),
+        ],
+        outputs: &[
+            ("audio", "The compressed sound."),
+            ("reduction", "How much the sound is being turned down at each moment, in decibels. It can drive other modulation, such as a filter that closes whenever the sound is compressed."),
+        ],
+        settings: &[("sidechain", "When on, the compressor listens to its sidechain input to decide how much to turn the sound down, instead of listening to the sound itself.")],
+    },
+    About {
+        name: "pitch shifter",
+        text: "A pitch shifter, using two taps that sweep through a short window and crossfade. It moves the pitch of a sound up or down while keeping its timing. It has a slightly grainy, shimmering character, especially at large shifts. You can use it for octave doubling, harmonies, and shimmering textures, especially in a feedback loop with a reverb.",
+        inputs: &[
+            ("audio", "The sound to be shifted."),
+            ("shift", "How far the pitch moves, in semitones. Twelve is an octave up, and -12 an octave down. The two sides can be shifted differently."),
+            ("window", "How long each grain is, in milliseconds, from 5 to 195. Longer windows smear the sound less but add a slight echo. Shorter ones are tighter but rougher."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The shifted sound.")],
+        settings: &[],
+    },
+    About {
+        name: "vocoder",
+        text: "A channel vocoder. It splits two sounds into matching bands, and turns each band of the carrier up and down by how loud the same band of the modulator is. With a voice as the modulator and a bright synth as the carrier, the synth seems to speak. You can use it for robot voices, talking synths, and rhythmic textures, with a drum loop as the modulator.",
+        inputs: &[
+            ("carrier", "The sound that is heard, shaped by the modulator. Bright sounds with many harmonics, like a saw or a chord, work best."),
+            ("modulator", "The sound whose shape is imposed on the carrier, such as a voice or a drum loop. It is not heard directly."),
+            ("low", "The lowest band's frequency, in hertz."),
+            ("high", "The highest band's frequency, in hertz."),
+            ("attack", "How quickly each band follows the modulator getting louder, in seconds."),
+            ("release", "How quickly each band follows the modulator getting quieter, in seconds. Longer releases sound smoother but less clear."),
+        ],
+        outputs: &[("audio", "The carrier, shaped by the modulator.")],
+        settings: &[("bands", "How many bands the sounds are split into, from 4 to 32. More bands sound clearer and more intelligible, and cost more processing.")],
+    },
     About {
         name: "filter",
         text: "A state-variable filter with two poles, in Andrew Simper's form. It has five responses: low pass, band pass, high pass, notch, and peak. It works out its coefficients afresh at every sample, so its cutoff and Q can be swept at audio rate without zipper noise or blowing up. It sounds clean and precise, and it never adds saturation of its own. You can use it for classic subtractive sweeps, for thinning or darkening a sound, or, with a high Q, for a resonant, vocal edge.",
