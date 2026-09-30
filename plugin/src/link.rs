@@ -53,11 +53,11 @@ impl Shared {
         }
         let mut editing = self.editing.lock().expect("never poisoned");
         let Some(editing) = editing.as_mut() else { return };
-        let mut changed = false;
+        let mut edited = false;
         while let Ok((slot, x)) = from_host.pop() {
-            changed |= editing.hear_host(slot as usize, x, true);
+            edited |= editing.hear_host(slot as usize, x, true) == crate::editing::Heard::Setting;
         }
-        if changed {
+        if edited {
             editing.revision += 1;
             self.restart_if_later(editing);
         }
@@ -304,6 +304,20 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 return;
             }
         }
+        // Rests the host moved: the patch is as it was but for them, so they go alone.
+        let moved = shared
+            .editing
+            .lock()
+            .expect("never poisoned")
+            .as_mut()
+            .map(|editing| editing.take_moved())
+            .unwrap_or_default();
+        if !moved.is_empty() {
+            let rests = FromPlugin::Rests(protocol::Rests { rests: moved });
+            if stream.write_all(&protocol::frame(&rests)).is_err() {
+                return;
+            }
+        }
         for reading in readings_waiting(shared) {
             if stream.write_all(&protocol::frame(&reading)).is_err() {
                 return;
@@ -408,6 +422,7 @@ mod tests {
                 to_play: rtrb::RingBuffer::new(4).0,
                 latency: 0,
                 params: Arc::new(Params::default()),
+                moved: Vec::new(),
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),

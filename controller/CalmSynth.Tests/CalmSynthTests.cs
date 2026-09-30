@@ -511,6 +511,24 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void ARestTheHostMovedChangesItsLineAndSaysNothing()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("pitch 0 semitones (1)");
+        link.Heard.Enqueue(new LinkEvent.RestsMoved(1, [new RestMoved(1, 0, 12), new RestMoved(4, 1, 0.25f)]));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        ui.Press("up");
+        ui.Press("down");
+        ui.Expect("pitch 12 semitones (1)");
+        // No patch came, so nothing was asked of the plugin.
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
     public void EnterEditsARestAndASetting()
     {
         var (ui, link) = Start();
@@ -1495,6 +1513,10 @@ public sealed class SampleTests
         link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello()));
         link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(new SampleValue("none", false))));
         ui.Wait(50);
+        // The sample folder goes to the plugin as it arrives, for the host's parameters.
+        var folders = Assert.IsType<SetFolders>(Assert.IsType<Request>(Assert.Single(link.Sent)).Command);
+        Assert.Equal((null, sandbox.Root), (folders.Wavetables, folders.Samples));
+        link.Sent.Clear();
         ui.Press("tab");
         ui.Press("down");
         ui.Press("right");

@@ -227,6 +227,23 @@ fn info() {
 #[test]
 fn readings() {
     check(
+        "rests",
+        FromPlugin::Rests(Rests {
+            rests: vec![
+                RestMoved {
+                    module: 1,
+                    port: 0,
+                    value: 12.0,
+                },
+                RestMoved {
+                    module: 4,
+                    port: 1,
+                    value: 0.25,
+                },
+            ],
+        }),
+    );
+    check(
         "reading",
         FromPlugin::Reading(Reading {
             module: 7,
@@ -563,6 +580,16 @@ fn requests() {
         ),
     );
     check("request-stop-notes", request(20, Command::StopNotes));
+    check(
+        "request-set-folders",
+        request(
+            21,
+            Command::SetFolders {
+                wavetables: Some("C:\\Users\\Rory\\Wavetables".into()),
+                samples: None,
+            },
+        ),
+    );
 }
 
 /// What passes between the controller and a client, which the controller's tests read too.

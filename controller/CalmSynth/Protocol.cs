@@ -17,7 +17,17 @@ namespace Lightspeed.CalmSynth;
 [JsonDerivedType(typeof(Reply), "reply")]
 [JsonDerivedType(typeof(Info), "info")]
 [JsonDerivedType(typeof(Reading), "reading")]
+[JsonDerivedType(typeof(RestsMessage), "rests")]
 public abstract record FromPlugin;
+
+/// <summary>Rests the host moved, by automation or its own controls, since
+/// the last: the patch is as it was but for these, so no patch comes and the
+/// revision does not move.</summary>
+public sealed record RestsMessage(IReadOnlyList<RestMoved> Rests) : FromPlugin;
+
+/// <summary>One rest the host moved: the module, the input, and its value
+/// now, in the input's units.</summary>
+public sealed record RestMoved(uint Module, uint Port, float Value);
 
 /// <summary>The first message a plugin sends, with the kinds of module it
 /// can insert.</summary>
@@ -219,6 +229,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
+[JsonDerivedType(typeof(SetFolders), "set_folders")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
 [JsonDerivedType(typeof(LoadWavetable), "load_wavetable")]
 [JsonDerivedType(typeof(LoadSample), "load_sample")]
@@ -251,6 +262,12 @@ public sealed record RenameInstance(string Name) : Command;
 public sealed record SavePatch(string Path) : Command;
 public sealed record LoadPatch(string Path) : Command;
 public sealed record SetRest(uint Module, uint Port, float Value) : Command;
+
+/// <summary>Where the controller keeps wavetables and samples, each a
+/// folder or null for none: the plugin lists the files in them for the host,
+/// as a parameter of each wavetable oscillator and sampler that chooses
+/// among them. Nothing in the patch changes.</summary>
+public sealed record SetFolders(string? Wavetables, string? Samples) : Command;
 public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
 public sealed record LoadWavetable(uint Module, string Path) : Command;
 /// <summary>A WAV file read by the plugin into a sampler, newly chosen.</summary>
@@ -327,7 +344,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 13;
+    public const uint Version = 14;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

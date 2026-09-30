@@ -136,6 +136,11 @@ public static class CalmSynthProgram
                         instance.View.Apply(patched.Patch.Patch);
                         AnswerClients(instance);
                         break;
+                    case LinkEvent.RestsMoved moved when Find(moved.Connection) is { } instance:
+                        instance.View.MoveRests(moved.Rests);
+                        if (instance.Latest is { } latest && instance.View.Patch is { } patch)
+                            instance.Latest = latest with { Patch = patch };
+                        break;
                     case LinkEvent.Replied replied when _relayed.TryGetValue(replied.Reply.Id, out var relayed):
                         relayed.Reply = replied.Reply;
                         AnswerClients(relayed.Instance);

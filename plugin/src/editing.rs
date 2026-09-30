@@ -44,6 +44,19 @@ pub struct Editing {
     pub latency: usize,
     /// The host's parameters, given to the patch's parts.
     pub params: Arc<Params>,
+    /// Rests the host has moved since the link last told the controller.
+    pub moved: Vec<protocol::RestMoved>,
+}
+
+/// What a value from the host turned out to be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heard {
+    /// Nothing: no slot, or refused.
+    Nothing,
+    /// A rest moved: the patch is otherwise as it was, and `moved` has it for the controller.
+    Rest,
+    /// A setting changed, or a file loaded: an edit, with a new plan.
+    Setting,
 }
 
 impl Editing {
@@ -109,6 +122,22 @@ impl Editing {
                 id: request.id,
                 revision: self.revision,
                 error,
+                made: None,
+            };
+        }
+        // The controller's folders change nothing in the patch: the host's parameters follow.
+        if let protocol::Command::SetFolders {
+            wavetables,
+            samples,
+        } = &request.command
+        {
+            self.params
+                .set_folders(wavetables.as_deref(), samples.as_deref());
+            self.params.reconcile(&self.document);
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error: None,
                 made: None,
             };
         }
@@ -196,11 +225,11 @@ impl Editing {
 
     /// Takes up a value the host set for slot `slot`, from 0 to 1: a rest into the document,
     /// and to the audio thread unless `engine_has_it`, as it does when the value came through
-    /// it; a setting as an edit, with a new plan. Says whether the patch changed.
-    pub fn hear_host(&mut self, slot: usize, x: f32, engine_has_it: bool) -> bool {
+    /// it; a setting as an edit, with a new plan, or a file loaded.
+    pub fn hear_host(&mut self, slot: usize, x: f32, engine_has_it: bool) -> Heard {
         if let Some((input, value)) = self.params.rest_target(slot, x) {
             if self.document.set_rest(input, value).is_err() {
-                return false;
+                return Heard::Nothing;
             }
             if !engine_has_it && self.to_audio.slots() > 0 {
                 self.send(ToAudio::Rest {
@@ -209,36 +238,51 @@ impl Editing {
                     slot: None,
                 });
             }
-            return true;
+            self.moved.push(protocol::RestMoved {
+                module: input.module.number(),
+                port: input.port as u32,
+                value,
+            });
+            return Heard::Rest;
         }
-        let Some((module, setting, value)) = self.params.setting_change(slot, x) else {
-            return false;
+        let Some(change) = self.params.host_change(slot, x) else {
+            return Heard::Nothing;
         };
         if self.to_audio.slots() == 0 {
-            return false;
+            return Heard::Nothing;
         }
         let mut edited = self.document.clone();
-        let command = protocol::Command::SetSetting {
-            module: module.number(),
-            setting,
-            value,
-        };
-        match calmsynth_editing::edit(&mut edited, command) {
+        match calmsynth_editing::edit(&mut edited, change.command()) {
             Ok(_) => {
                 self.document = edited;
                 let handover = self.planner.plan(&self.document);
                 self.latency = handover.plan().latency();
                 self.send(ToAudio::Plan(handover));
                 self.params.reconcile(&self.document);
-                true
+                Heard::Setting
             }
             Err(error) => {
                 crate::log(&format!("the host's setting was refused: {error}"));
                 // The value the host holds is put back to what the setting is.
                 self.params.reconcile(&self.document);
-                false
+                Heard::Nothing
             }
         }
+    }
+
+    /// The rests the host has moved since last asked, each once, as the controller is told.
+    pub fn take_moved(&mut self) -> Vec<protocol::RestMoved> {
+        let mut moved: Vec<protocol::RestMoved> = Vec::new();
+        for rest in self.moved.drain(..) {
+            match moved
+                .iter_mut()
+                .find(|m| m.module == rest.module && m.port == rest.port)
+            {
+                Some(m) => m.value = rest.value,
+                None => moved.push(rest),
+            }
+        }
+        moved
     }
 
     /// The host's slots as its state saves them.
@@ -284,6 +328,7 @@ mod tests {
             to_play: rtrb::RingBuffer::new(16).0,
             latency: 0,
             params: Arc::new(Params::default()),
+            moved: Vec::new(),
         };
         editing.params.reconcile(&editing.document);
         (editing, plans)
@@ -358,16 +403,22 @@ mod tests {
         };
         // A rest, through the audio thread: into the document, and no message back to it.
         let pitch = slot_named("VA 1 pitch");
-        assert!(editing.hear_host(pitch, 0.75, true));
+        assert_eq!(editing.hear_host(pitch, 0.75, true), Heard::Rest);
         let va = editing.document.modules().find(|(id, _)| editing.document.name(*id) == Some("VA 1")).unwrap().0;
         assert_eq!(editing.document.rest(va.port(0)), Some(24.0));
         assert!(plans.pop().is_err(), "the engine had it already");
         // The same on the main thread, when nothing is processing: the audio thread is told.
-        assert!(editing.hear_host(pitch, 0.25, false));
+        assert_eq!(editing.hear_host(pitch, 0.25, false), Heard::Rest);
         assert!(matches!(plans.pop(), Ok(ToAudio::Rest { value, slot: None, .. }) if value == -24.0));
+        // The controller is told of the rest once, at its last value.
+        assert_eq!(
+            editing.take_moved(),
+            vec![protocol::RestMoved { module: va.number(), port: 0, value: -24.0 }]
+        );
+        assert!(editing.take_moved().is_empty());
         // A setting: an edit, a new plan, and the slots follow the module's new ports.
         let shape = slot_named("VA 1 shape");
-        assert!(editing.hear_host(shape, 1.0, true));
+        assert_eq!(editing.hear_host(shape, 1.0, true), Heard::Setting);
         assert!(matches!(plans.pop(), Ok(ToAudio::Plan(_))));
         let table = params.table.lock().unwrap();
         assert_eq!(table.slots[shape].as_ref().unwrap().text(params.value(shape)), "square");

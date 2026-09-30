@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 21,
+  "command": {
+    "kind": "set_folders",
+    "wavetables": "C:\\Users\\Rory\\Wavetables",
+    "samples": null
+  }
+}

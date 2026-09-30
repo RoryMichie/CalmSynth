@@ -438,6 +438,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             to_play: sends_to_play,
             latency: latency as usize,
             params: Arc::clone(&shared.params),
+            moved: Vec::new(),
         });
         drop(editing);
         shared.tell_host_of_params();
@@ -762,7 +763,7 @@ impl PluginMainThreadParams for MainThread<'_> {
     /// here, on the main thread, and to the audio thread from there.
     fn flush(&mut self, input: &InputEvents, _output: &mut OutputEvents) {
         let shared = &self.instance.link;
-        let mut changed = false;
+        let mut edited = false;
         for event in input {
             let Some(CoreEventSpace::ParamValue(param)) = event.as_core_event() else {
                 continue;
@@ -772,13 +773,13 @@ impl PluginMainThreadParams for MainThread<'_> {
                 let x = param.value() as f32;
                 shared.params.set_value(slot, x);
                 if let Some(editing) = shared.editing.lock().expect("never poisoned").as_mut() {
-                    changed |= editing.hear_host(slot, x, false);
+                    edited |= editing.hear_host(slot, x, false) == editing::Heard::Setting;
                 }
             } else {
                 self.instance.hear_param(id.get(), param.value());
             }
         }
-        if changed {
+        if edited {
             if let Some(editing) = shared.editing.lock().expect("never poisoned").as_mut() {
                 editing.revision += 1;
             }

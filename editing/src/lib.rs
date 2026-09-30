@@ -312,6 +312,7 @@ pub fn edit(
                 .map_err(words)
         }
         Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
+        Command::SetFolders { .. } => Err("the folders are the plugin's to take, not the patch's".into()),
         Command::SetRest {
             module: id,
             port,

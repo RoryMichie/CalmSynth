@@ -73,7 +73,18 @@ internal sealed class PatchView(
         _unnamed = name;
         _tree = new PatchTree(parent, _patch?.Name ?? name, this, bindings);
         AddCommands(_tree.Commands);
+        SendFolders();
         return _tree;
+    }
+
+    /// <summary>Tells the plugin where wavetables and samples are kept, for
+    /// the host's parameters that choose among them: at the start, and
+    /// whenever a folder changes; nothing where neither is known.</summary>
+    private void SendFolders()
+    {
+        if (settings.WavetableFolder is null && settings.SampleFolder is null)
+            return;
+        send(new Request(++_requests, new SetFolders(settings.WavetableFolder, settings.SampleFolder)));
     }
 
     /// <summary>How the instance is running, as it last said.</summary>
@@ -160,6 +171,28 @@ internal sealed class PatchView(
                 AskRange(link, made);
         }
         SupplyMissing(patch);
+    }
+
+    /// <summary>Rests the host moved: the patch is as it was but for them,
+    /// so their lines change and nothing is said, a lane moving a rest
+    /// being no news each time it does.</summary>
+    public void MoveRests(IReadOnlyList<RestMoved> rests)
+    {
+        if (_patch is not { } patch)
+            return;
+        var modules = patch.Modules.ToList();
+        foreach (var moved in rests)
+        {
+            var at = modules.FindIndex(module => module.Id == moved.Module);
+            if (at < 0 || moved.Port >= modules[at].Inputs.Count)
+                continue;
+            var inputs = modules[at].Inputs.ToList();
+            inputs[(int)moved.Port] = inputs[(int)moved.Port] with { Rest = moved.Value };
+            modules[at] = modules[at] with { Inputs = inputs };
+        }
+        _patch = patch with { Modules = modules };
+        _tree?.Suppress();
+        Build();
     }
 
     public void Replied(Reply reply)
@@ -860,6 +893,7 @@ internal sealed class PatchView(
                     if (path is null)
                         return;
                     settings.WavetableFolder = Path.GetDirectoryName(path);
+                    SendFolders();
                     AfterClosing(() => SendAndGo(new LoadWavetable(module.Id, path)));
                 });
                 break;
@@ -951,7 +985,10 @@ internal sealed class PatchView(
         AskChoice("Sample folder", [$"Use {folder}", "Not now"], 0, picked =>
         {
             if (picked == 0)
+            {
                 settings.SampleFolder = folder;
+                SendFolders();
+            }
             then();
         }, dismissed: then);
     }
@@ -988,7 +1025,10 @@ internal sealed class PatchView(
         files.PushPickFolder(Folder(settings.SampleFolder), folder =>
         {
             if (folder is not null)
+            {
                 settings.SampleFolder = folder;
+                SendFolders();
+            }
         });
     }
 

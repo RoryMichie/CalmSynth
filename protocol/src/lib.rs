@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 13;
+pub const PROTOCOL: u32 = 14;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -42,6 +42,22 @@ pub enum FromPlugin {
     Reply(Reply),
     Info(Info),
     Reading(Reading),
+    Rests(Rests),
+}
+
+/// Rests the host moved, by automation or its own controls, since the last: the patch is as it
+/// was but for these, so no new patch is sent and the revision does not move.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Rests {
+    pub rests: Vec<RestMoved>,
+}
+
+/// One rest the host moved: the module, the input, and its value now, in the input's units.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RestMoved {
+    pub module: u32,
+    pub port: u32,
+    pub value: f32,
 }
 
 /// What a module told the player, such as a probe's reading, sent as soon as the link has it.
@@ -482,6 +498,15 @@ pub enum Command {
         module: u32,
         port: u32,
         value: f32,
+    },
+    /// Where the controller keeps wavetables and samples, each a folder or null for none: the
+    /// plugin lists the files in them for the host, as a parameter of each wavetable oscillator
+    /// and sampler that chooses among them. Nothing in the patch changes.
+    SetFolders {
+        #[serde(default)]
+        wavetables: Option<String>,
+        #[serde(default)]
+        samples: Option<String>,
     },
     SetSetting {
         module: u32,

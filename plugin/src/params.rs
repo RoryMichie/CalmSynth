@@ -11,12 +11,18 @@
 //! not quietly given to a stranger. The slots are saved with the host's state by their modules'
 //! names, as the patch file names modules, and found again on load.
 //!
+//! A wavetable oscillator's table and a sampler's sample take a slot too, where the controller
+//! has said which folders it keeps wavetables and samples in (the set_folders request): the
+//! slot runs over the files in the folder, its text the file's name, and moving it loads that
+//! file; at 0 it is whatever the module has, by the name it was given.
+//!
 //! The table is behind a lock the main thread and the link take; the audio thread reads each
 //! slot's target and range from atomics, and every thread reads and writes the values as
 //! atomics, as the macros are.
 
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, End, MACROS, ModuleId};
@@ -48,13 +54,60 @@ pub enum Part {
 }
 
 /// How a slot's value is shown and read.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Text {
     Number { unit: &'static str },
     Whole,
     Choice(&'static [&'static str]),
     Switch,
     Key,
+    /// A file among those in a folder, from 1; 0 is what the module has now, `current`.
+    Files {
+        kind: FileKind,
+        files: Arc<Vec<String>>,
+        current: String,
+    },
+}
+
+/// What a folder holds: wavetables, for a table, or samples, for a sample.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    Wavetable,
+    Sample,
+}
+
+/// The folders the controller keeps wavetables and samples in, and the files in each: WAV and
+/// .wt files for wavetables, WAV files for samples, each by file name, sorted without regard to
+/// case.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Folders {
+    pub wavetable_folder: Option<PathBuf>,
+    pub sample_folder: Option<PathBuf>,
+    pub wavetables: Arc<Vec<String>>,
+    pub samples: Arc<Vec<String>>,
+}
+
+impl Folders {
+    /// The files of `kind` in `folder`, by name, sorted: none where the folder cannot be read.
+    fn list(folder: &Path, kind: FileKind) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return Vec::new();
+        };
+        let mut files: Vec<String> = entries
+            .flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| {
+                let lower = name.to_ascii_lowercase();
+                match kind {
+                    FileKind::Wavetable => lower.ends_with(".wav") || lower.ends_with(".wt"),
+                    FileKind::Sample => lower.ends_with(".wav"),
+                }
+            })
+            .collect();
+        files.sort_by_key(|name| name.to_ascii_lowercase());
+        files
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,7 +132,7 @@ impl Slot {
         let value = self.lowest + x.clamp(0.0, 1.0) * (self.highest - self.lowest);
         match self.text {
             Text::Number { .. } => value,
-            Text::Whole | Text::Choice(_) | Text::Switch | Text::Key => value.round(),
+            _ => value.round(),
         }
     }
 
@@ -94,7 +147,7 @@ impl Slot {
     /// The value at `x`, as the host shows it.
     pub fn text(&self, x: f32) -> String {
         let value = self.units(x);
-        match self.text {
+        match &self.text {
             Text::Number { unit } => number_text(value, unit),
             Text::Whole => format!("{}", value as i64),
             Text::Choice(options) => options
@@ -102,13 +155,22 @@ impl Slot {
                 .map_or_else(String::new, |option| (*option).to_string()),
             Text::Switch => (if value >= 0.5 { "on" } else { "off" }).to_string(),
             Text::Key => calmsynth_dsp::pitch::key_name(value.clamp(0.0, 127.0) as u8),
+            Text::Files { files, current, .. } => match value as usize {
+                0 => current.clone(),
+                k => files.get(k - 1).cloned().unwrap_or_default(),
+            },
         }
     }
 
     /// Where what the host typed is, from 0 to 1, if it can be read.
     pub fn from_text(&self, text: &str) -> Option<f32> {
         let text = text.trim();
-        match self.text {
+        match &self.text {
+            Text::Files { files, .. } => files
+                .iter()
+                .position(|file| file.eq_ignore_ascii_case(text) || stem(file).eq_ignore_ascii_case(text))
+                .map(|k| self.along((k + 1) as f32))
+                .or_else(|| text.parse::<f32>().ok().map(|value| self.along(value))),
             Text::Number { unit } => {
                 let number = text.strip_suffix(unit).unwrap_or(text).trim();
                 number.parse::<f32>().ok().map(|value| self.along(value))
@@ -129,6 +191,14 @@ impl Slot {
                 .or_else(|| text.parse::<f32>().ok().map(|value| self.along(value))),
         }
     }
+}
+
+/// A file's name without its extension.
+fn stem(file: &str) -> &str {
+    Path::new(file)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(file)
 }
 
 /// A number as the host shows it: as many decimals as its size wants, and its unit after it.
@@ -181,6 +251,8 @@ pub struct Table {
 /// The parameters as every thread shares them.
 pub struct Params {
     pub table: Mutex<Table>,
+    /// The controller's folders of wavetables and samples, and what is in them.
+    pub folders: Mutex<Folders>,
     /// Each slot's value from 0 to 1, as the bits of an f32.
     values: Box<[AtomicU32]>,
     /// Each slot's rest, for the audio thread: 0 for none, or a set top bit, the module's
@@ -202,6 +274,7 @@ impl Default for Params {
                 next: 0,
                 macro_names: (0..MACROS).map(|_| None).collect(),
             }),
+            folders: Mutex::new(Folders::default()),
             values: (0..POOL).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
             targets: (0..POOL).map(|_| AtomicU64::new(0)).collect(),
             ranges: (0..POOL).map(|_| AtomicU64::new(0)).collect(),
@@ -271,14 +344,31 @@ impl Params {
         Some(slot)
     }
 
+    /// Takes the controller's folders, each a path or none, and lists what is in them; the
+    /// slots follow at the next [`Params::reconcile`].
+    pub fn set_folders(&self, wavetables: Option<&str>, samples: Option<&str>) {
+        let wavetable_folder = wavetables.map(PathBuf::from);
+        let sample_folder = samples.map(PathBuf::from);
+        let list = |folder: &Option<PathBuf>, kind| {
+            Arc::new(folder.as_deref().map_or_else(Vec::new, |folder| Folders::list(folder, kind)))
+        };
+        *self.folders.lock().expect("never poisoned") = Folders {
+            wavetables: list(&wavetable_folder, FileKind::Wavetable),
+            samples: list(&sample_folder, FileKind::Sample),
+            wavetable_folder,
+            sample_folder,
+        };
+    }
+
     /// Gives every rest and setting of the patch a slot, takes the slots of what has gone, and
     /// names each as its module is named now; and names each macro after the module that reads
     /// it. Says whether the host must be told of names or hiddenness; a value that moved other
     /// than by the host's hand is noted in `values_changed`.
     pub fn reconcile(&self, document: &Document) -> bool {
+        let folders = self.folders.lock().expect("never poisoned").clone();
         let mut table = self.table.lock().expect("never poisoned");
         let mut changed = false;
-        let wanted = wanted(document);
+        let wanted = wanted(document, &folders);
         // What has gone, or is no longer where it was.
         for slot in 0..POOL {
             let Some(entry) = &table.slots[slot] else { continue };
@@ -317,6 +407,10 @@ impl Params {
             let now = table.slots[slot].as_ref().expect("just put");
             if was.as_ref().map(|was| &was.name) != Some(&now.name) {
                 changed = true;
+            }
+            // A file slot's words change with the file chosen, and the host shows them anew.
+            if was.as_ref().map(|was| &was.text) != Some(&now.text) {
+                self.values_changed.store(true, Ordering::Relaxed);
             }
             if was.as_ref().map(|was| (was.port, was.lowest, was.highest))
                 != Some((now.port, now.lowest, now.highest))
@@ -418,15 +512,15 @@ impl Params {
             .collect()
     }
 
-    /// The setting change a host's value for slot `slot` asks for, and the module it is of.
-    pub fn setting_change(&self, slot: usize, x: f32) -> Option<(ModuleId, String, protocol::SettingChange)> {
+    /// The edit a host's value for slot `slot` asks for, where the slot is a setting's.
+    pub fn host_change(&self, slot: usize, x: f32) -> Option<HostChange> {
         let table = self.table.lock().expect("never poisoned");
         let entry = table.slots[slot].as_ref()?;
         let Part::Setting(name) = &entry.part else {
             return None;
         };
         let value = entry.units(x);
-        let change = match entry.text {
+        let change = match &entry.text {
             Text::Number { .. } => protocol::SettingChange::Number {
                 value: f64::from(value),
             },
@@ -437,8 +531,56 @@ impl Params {
                 chosen: value as u32,
             },
             Text::Switch => protocol::SettingChange::Switch { on: value >= 0.5 },
+            Text::Files { kind, files, .. } => {
+                // 0 is what the module has: nothing to do.
+                let file = files.get((value as usize).checked_sub(1)?)?;
+                let folders = self.folders.lock().expect("never poisoned");
+                let folder = match kind {
+                    FileKind::Wavetable => folders.wavetable_folder.as_ref()?,
+                    FileKind::Sample => folders.sample_folder.as_ref()?,
+                };
+                let path = folder.join(file).to_string_lossy().into_owned();
+                let module = entry.module.number();
+                return Some(HostChange::Command(match kind {
+                    FileKind::Wavetable => protocol::Command::LoadWavetable { module, path },
+                    FileKind::Sample => protocol::Command::LoadSample { module, path },
+                }));
+            }
         };
-        Some((entry.module, name.clone(), change))
+        Some(HostChange::Setting {
+            module: entry.module,
+            name: name.clone(),
+            change,
+        })
+    }
+}
+
+/// What a host's value for a setting's slot asks for: the setting changed, or a file loaded.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HostChange {
+    Setting {
+        module: ModuleId,
+        name: String,
+        change: protocol::SettingChange,
+    },
+    Command(protocol::Command),
+}
+
+impl HostChange {
+    /// As a command to the editing side.
+    pub fn command(self) -> protocol::Command {
+        match self {
+            Self::Setting {
+                module,
+                name,
+                change,
+            } => protocol::Command::SetSetting {
+                module: module.number(),
+                setting: name,
+                value: change,
+            },
+            Self::Command(command) => command,
+        }
     }
 }
 
@@ -451,8 +593,9 @@ struct Wanted {
 }
 
 /// Every rest of a parameter in use, and every setting that is a number, a whole number, a
-/// choice, a switch, or a key, in the patch's order.
-fn wanted(document: &Document) -> Vec<Wanted> {
+/// choice, a switch, or a key, in the patch's order; and a table or a sample where the
+/// controller has given the folder to choose from.
+fn wanted(document: &Document, folders: &Folders) -> Vec<Wanted> {
     let mut wanted = Vec::new();
     for (id, spec) in document.modules() {
         let Some(module_name) = document.name(id) else { continue };
@@ -507,6 +650,34 @@ fn wanted(document: &Document) -> Vec<Wanted> {
                 ),
                 SettingValue::Switch(on) => (0.0, 1.0, Text::Switch, if on { 1.0 } else { 0.0 }),
                 SettingValue::Key { value } => (0.0, 127.0, Text::Key, f32::from(value)),
+                SettingValue::Table { ref name } if folders.wavetable_folder.is_some() => {
+                    let files = Arc::clone(&folders.wavetables);
+                    let chosen = files
+                        .iter()
+                        .position(|file| stem(file).eq_ignore_ascii_case(name))
+                        .map_or(0.0, |k| (k + 1) as f32);
+                    let text = Text::Files {
+                        kind: FileKind::Wavetable,
+                        files: Arc::clone(&files),
+                        current: name.clone(),
+                    };
+                    (0.0, files.len() as f32, text, chosen)
+                }
+                SettingValue::Sample { ref name, .. } if folders.sample_folder.is_some() => {
+                    let files = Arc::clone(&folders.samples);
+                    let chosen = files
+                        .iter()
+                        .position(|file| {
+                            file.eq_ignore_ascii_case(name) || stem(file).eq_ignore_ascii_case(name)
+                        })
+                        .map_or(0.0, |k| (k + 1) as f32);
+                    let text = Text::Files {
+                        kind: FileKind::Sample,
+                        files: Arc::clone(&files),
+                        current: name.clone(),
+                    };
+                    (0.0, files.len() as f32, text, chosen)
+                }
                 _ => continue,
             };
             let slot = Slot {
@@ -673,10 +844,56 @@ mod tests {
         let params = Params::default();
         params.reconcile(&document);
         let slot = named(&params.table.lock().unwrap(), "ladder 1 response").0;
-        let (module, name, change) = params.setting_change(slot, 2.0 / 3.0).unwrap();
-        assert_eq!((module, name.as_str()), (ladder, "response"));
-        assert_eq!(change, protocol::SettingChange::Choice { chosen: 2 });
+        let change = params.host_change(slot, 2.0 / 3.0).unwrap();
+        assert_eq!(
+            change,
+            HostChange::Setting {
+                module: ladder,
+                name: "response".into(),
+                change: protocol::SettingChange::Choice { chosen: 2 }
+            }
+        );
         let _: SettingChange = SettingChange::Choice(2);
+    }
+
+    #[test]
+    fn a_wavetable_folder_gives_each_table_a_slot_over_its_files() {
+        use calmsynth_engine::modules::WavetableOscillator;
+        let folder = std::env::temp_dir().join(format!("calmsynth-tables-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["Zebra.wav", "basic.WT", "notes.txt", "alpha.wav"] {
+            std::fs::write(folder.join(name), b"").unwrap();
+        }
+        let mut document = Document::new();
+        let table = document.add(WavetableOscillator::ratio(calmsynth_engine::kinds::default_table(), 1.0));
+        let params = Params::default();
+        params.reconcile(&document);
+        assert!(params.table.lock().unwrap().slots.iter().flatten().all(|s| s.part != Part::Setting("table".into())));
+        params.set_folders(Some(folder.to_str().unwrap()), None);
+        assert!(params.reconcile(&document));
+        let (slot, entry) = {
+            let table = params.table.lock().unwrap();
+            let (slot, entry) = named(&table, "wavetable 1 table");
+            (slot, entry.clone())
+        };
+        let Text::Files { files, .. } = &entry.text else { panic!("a file slot") };
+        assert_eq!(files.as_slice(), ["alpha.wav", "basic.WT", "Zebra.wav"]);
+        assert_eq!((entry.lowest, entry.highest), (0.0, 3.0));
+        // The table is not one of the files, so the slot is at 0 and says the table's name.
+        assert_eq!(params.value(slot), 0.0);
+        assert_eq!(entry.text(0.0), "wavetable");
+        assert_eq!(entry.text(1.0), "Zebra.wav");
+        assert_eq!(entry.from_text("basic"), Some(entry.along(2.0)));
+        let change = params.host_change(slot, 2.0 / 3.0).unwrap();
+        assert_eq!(
+            change,
+            HostChange::Command(protocol::Command::LoadWavetable {
+                module: table.number(),
+                path: folder.join("basic.WT").to_string_lossy().into_owned()
+            })
+        );
+        assert_eq!(params.host_change(slot, 0.0), None, "0 keeps what the module has");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
