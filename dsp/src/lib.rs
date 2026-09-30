@@ -11,7 +11,9 @@
 pub mod crossover;
 pub mod delay;
 pub mod envelope;
+pub mod eq;
 pub mod fft;
+pub mod hilbert;
 pub mod files;
 pub mod ladder;
 pub mod line;

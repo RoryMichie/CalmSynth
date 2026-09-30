@@ -317,3 +317,78 @@ fn a_phaser_fed_back_hard_stays_finite_and_moves() {
     assert!(phased.iter().all(|s| s.is_finite() && s.abs() < 20.0));
     assert!(phased.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
 }
+
+use calmsynth_engine::modules::{Compressor, EqBand, EqResponse, Follower, Formant, Gain};
+
+/// The note's gate, a steady 1 while the key is held, at `level`, through `module`: the sound and
+/// what each output gives.
+fn steady_through(level: f32, module: impl calmsynth_engine::ModuleSpec + 'static, port: usize) -> Vec<f32> {
+    let mut patch = Document::new();
+    let note = patch.add(NoteSignals);
+    let gain = patch.add(Gain { gain: level });
+    let effect = patch.add(module);
+    let output = patch.output();
+    patch.connect(note.port(NoteSignals::GATE), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), effect.port(0)).unwrap();
+    patch.connect(effect.port(port), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[24_000], &[pressed(0)]).left
+}
+
+#[test]
+fn a_compressor_holds_a_steady_sound_to_its_curve() {
+    // 0.5 is -6.02 dB; above -18 dB by 4 to 1, hard, it comes out 11.98 / 4 above -18.
+    let compressor = Compressor {
+        knee: 0.0,
+        ..Compressor::default()
+    };
+    let x = 20.0 * 0.5f32.log10();
+    let expected = -18.0 + (x + 18.0) / 4.0;
+    assert!((calmsynth_engine::modules::compressed(x, -18.0, 4.0, 0.0) - expected).abs() < 1e-5);
+    let out = steady_through(0.5, compressor, 0);
+    let heard = 20.0 * out[23_999].log10();
+    assert!((heard - expected).abs() < 0.01, "{heard} dB, not {expected}");
+    let reduction = steady_through(0.5, compressor, Compressor::REDUCTION);
+    assert!((reduction[23_999] - (x - expected)).abs() < 0.01, "{}", reduction[23_999]);
+    // Within its attack, 20 ms, it has gone 60 dB of the way: all but a thousandth.
+    assert!((reduction[960] / (x - expected) - 0.999).abs() < 0.002, "{}", reduction[960]);
+}
+
+#[test]
+fn a_follower_rises_60_db_of_the_way_in_its_attack() {
+    let level = steady_through(1.0, Follower { attack: 0.01, release: 0.1 }, 0);
+    // 480 samples: the 480th has 1 / 1000 of the way left.
+    assert!((level[479] - 0.999).abs() < 1e-4, "{}", level[479]);
+    assert!(level.iter().all(|&l| (0.0..=1.0).contains(&l)));
+}
+
+#[test]
+fn an_eq_band_of_no_gain_is_the_sound() {
+    for band in [EqResponse::Bell, EqResponse::LowShelf, EqResponse::HighShelf] {
+        let (eq, saw) = through(EqBand {
+            band,
+            frequency: 800.0,
+            gain: 0.0,
+            q: 2.0,
+        });
+        assert!(eq.iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-5), "{band:?}");
+    }
+}
+
+#[test]
+fn a_formant_filter_is_loudest_at_its_first_formant() {
+    // Sines through the vowel a: at its first formant, 650 Hz, and between formants.
+    let through_sine = |hertz: f64| {
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::hertz(hertz).shaped(Shape::Sine));
+        let formant = patch.add(Formant { vowel: 0.0, shift: 0.0 });
+        let output = patch.output();
+        patch.connect(sine.port(0), formant.port(0)).unwrap();
+        patch.connect(formant.port(0), output.port(0)).unwrap();
+        let left = render(&patch, CONFIG, &[24_000], &[pressed(0)]).left;
+        left[12_000..].iter().fold(0.0f32, |most, s| most.max(s.abs()))
+    };
+    let at = through_sine(650.0);
+    let between = through_sine(1800.0);
+    assert!((at - 1.0).abs() < 0.05, "{at}");
+    assert!(between < at * 0.1, "{between}");
+}

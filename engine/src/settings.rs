@@ -93,6 +93,7 @@ pub(crate) mod options {
         &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
     pub const PROBE_WHENS: &[&str] = &["once", "every interval", "at trigger"];
     pub const DISTORTIONS: &[&str] = &["soft", "hard", "fold", "lopsided"];
+    pub const EQ_BANDS: &[&str] = &["bell", "low shelf", "high shelf"];
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley"];
     pub const PROBE_VOICES: &[&str] = &["latest note", "every voice"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];

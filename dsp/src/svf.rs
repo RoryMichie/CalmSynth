@@ -51,6 +51,21 @@ impl Svf {
         Self { ic1: 0.0, ic2: 0.0 }
     }
 
+    /// Advances by one sample of `x`, the cutoff warped as g = tan(pi f / rate) and the damping
+    /// k = 1 / Q, and gives the band pass before its damping, v1, and the low pass, v2: the
+    /// high pass is x - k v1 - v2.
+    #[inline(always)]
+    pub fn tick(&mut self, x: f32, g: f32, k: f32) -> (f32, f32) {
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let (a2, a3) = (g * a1, g * g * a1);
+        let v3 = x - self.ic2;
+        let v1 = a1 * self.ic1 + a2 * v3;
+        let v2 = self.ic2 + a2 * self.ic1 + a3 * v3;
+        self.ic1 = 2.0 * v1 - self.ic1;
+        self.ic2 = 2.0 * v2 - self.ic2;
+        (v1, v2)
+    }
+
     /// Filters `input` into `output`, a sample at a time, with the cutoff in hertz times `scale`
     /// and the Q as they are at each sample. `period` is one over the sample rate. A cutoff at or
     /// below nothing holds the filter still; one past 0.499 of the rate is taken as that.
