@@ -242,18 +242,6 @@ fn envelope(sound: &Sound, mid: &[f32]) -> Option<Envelope> {
     })
 }
 
-/// The slope of the least-squares line through some points.
-fn slope(points: &[(f64, f64)]) -> f64 {
-    let n = points.len() as f64;
-    let (mx, my) = points
-        .iter()
-        .fold((0.0, 0.0), |(x, y), p| (x + p.0 / n, y + p.1 / n));
-    let (num, den) = points.iter().fold((0.0, 0.0), |(num, den), p| {
-        (num + (p.0 - mx) * (p.1 - my), den + (p.0 - mx) * (p.0 - mx))
-    });
-    if den == 0.0 { 0.0 } else { num / den }
-}
-
 /// A forward transform of a power-of-two length, of real samples.
 struct Transform {
     fft: ComplexFft,
@@ -828,7 +816,7 @@ pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
     );
     println!("{}", lines(&report)[0]);
     if rendered.latency > 0 {
-        println!("latency: {} samples", rendered.latency);
+        println!("latency: {} samples, taken off the start", rendered.latency);
     }
     for reading in &rendered.readings {
         let module = show::module_by_id(patch, reading.module.number())

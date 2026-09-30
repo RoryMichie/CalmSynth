@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod analysis;
+mod compare;
 mod picture;
 mod play;
 mod session;
@@ -151,6 +152,14 @@ enum Action {
     Batch { file: PathBuf },
     /// Plays the patch offline to a WAV file.
     Render(RenderArgs),
+    /// Plays the patch at a WAV file's rate and compares the two: lined up, levelled, and
+    /// measured side by side, each difference the patch less the target.
+    Compare {
+        #[command(flatten)]
+        playing: Playing,
+        #[command(flatten)]
+        args: compare::CompareArgs,
+    },
     /// Measures a WAV file.
     Analyze {
         file: PathBuf,
@@ -241,7 +250,7 @@ pub struct Playing {
     /// 30 seconds.
     #[arg(long)]
     tail: Option<f64>,
-    /// Samples a second.
+    /// Samples a second; compare plays at the target's.
     #[arg(long, default_value_t = 48_000)]
     rate: u32,
     /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
@@ -349,6 +358,37 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             analysis::summary(&rendered, &session.patch());
             Ok(())
         }
+        Action::Compare { playing, args } => {
+            let target = analysis::Sound::read(&args.against)?;
+            let rendered = playing.render(session, target.rate)?;
+            let patch = analysis::Sound {
+                rate: rendered.rate,
+                left: rendered.left,
+                right: rendered.right,
+            };
+            let (comparison, lined) = compare::compare(&patch, &target, &args);
+            if args.options.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&comparison).map_err(|e| e.to_string())?
+                );
+            } else {
+                for line in compare::lines(&comparison, target.rate) {
+                    println!("{line}");
+                }
+            }
+            if let Some(out) = &args.out {
+                calmsynth_render::wav::write(out, lined.rate, &lined.left, &lined.right)
+                    .map_err(|error| format!("could not write {}: {error}", out.display()))?;
+                println!("rendering: {}", out.display());
+            }
+            if let Some(png) = &args.options.png {
+                for path in compare::pictures(&lined, &target, png)? {
+                    println!("spectrogram: {}", path.display());
+                }
+            }
+            Ok(())
+        }
         Action::Batch { file } => {
             let text = if file == Path::new("-") {
                 let mut text = String::new();
@@ -402,6 +442,7 @@ fn is_edit(action: &Action) -> bool {
             | Action::Describe { .. }
             | Action::Kinds { .. }
             | Action::Render(_)
+            | Action::Compare { .. }
             | Action::Analyze { .. }
     )
 }

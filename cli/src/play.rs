@@ -158,7 +158,8 @@ pub struct Rendered {
     pub rate: u32,
     pub left: Vec<f32>,
     pub right: Vec<f32>,
-    /// How many samples late the sound is, as the engine says.
+    /// How many samples late the engine is, which have been taken off the start, as a host
+    /// compensating for it would.
     pub latency: usize,
     pub readings: Vec<Reading>,
 }
@@ -245,11 +246,15 @@ pub fn render(
             }
         }
     }
+    // Late as a host would hear it after compensating: from the first sample that is on time.
+    let latency = engine.latency();
+    left.drain(..latency.min(left.len()));
+    right.drain(..latency.min(right.len()));
     Ok(Rendered {
         rate,
         left,
         right,
-        latency: engine.latency(),
+        latency,
         readings,
     })
 }
