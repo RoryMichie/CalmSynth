@@ -97,6 +97,10 @@ enum Action {
         output: String,
         to: String,
         input: String,
+        /// One side alone of an input that is stereo: its left and right can each be moved by a
+        /// modulator of its own.
+        #[arg(long)]
+        side: Option<SideArg>,
     },
     /// Modulates an input from an output, from a minimum to a maximum in the input's units.
     #[command(allow_negative_numbers = true)]
@@ -107,6 +111,9 @@ enum Action {
         input: String,
         minimum: f32,
         maximum: f32,
+        /// One side alone of an input that is stereo.
+        #[arg(long)]
+        side: Option<SideArg>,
     },
     /// Sets the minimum and maximum of the modulation a connection goes through.
     #[command(allow_negative_numbers = true)]
@@ -203,6 +210,20 @@ enum PlaceArg {
     Beside { module: String },
     /// Connected to nothing.
     Free,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum SideArg {
+    Left,
+    Right,
+}
+
+fn side(side: Option<SideArg>) -> protocol::Side {
+    match side {
+        None => protocol::Side::Both,
+        Some(SideArg::Left) => protocol::Side::Left,
+        Some(SideArg::Right) => protocol::Side::Right,
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -608,9 +629,11 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
             output,
             to,
             input,
+            side: to_side,
         } => Command::Connect {
             from: output_end(&patch, &from, &output)?,
             to: input_end(&patch, &to, &input)?,
+            side: side(to_side),
         },
         Action::Modulate {
             from,
@@ -619,9 +642,11 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
             input,
             minimum,
             maximum,
+            side: to_side,
         } => Command::Modulate {
             from: output_end(&patch, &from, &output)?,
             to: input_end(&patch, &to, &input)?,
+            side: side(to_side),
             minimum,
             maximum,
         },

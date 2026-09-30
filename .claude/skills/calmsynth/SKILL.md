@@ -22,7 +22,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
 2. `describe <module> [part]` gives what a module and its parts are. `kinds [category] --describe` lists the kinds by the keys that `insert` and `replace` take.
 3. Edit. Every edit prints what changed, as "was:" and "now:" lines, so read them.
    - `insert <kind> between <connection>`, `insert <kind> before <module> <input>`, `insert <kind> beside <module>`, `insert <kind> free`
-   - `connect <module> <output> <module> <input>`. Sound to sound is a plain connection; anything else becomes a modulation at the input's starting depth.
+   - `connect <module> <output> <module> <input>`. Sound to sound is a plain connection; anything else becomes a modulation at the input's starting depth. `--side left` or `--side right`, on `connect` and `modulate`, reaches one side alone of an input that `show` calls stereo, so a cutoff's or a pitch's two sides can each have a modulator of its own; the rest is still one number for both.
    - `modulate <from> <output> <to> <input> <min> <max>`, `depth <connection> <min> <max>`, `combines <connection> adds|multiplies`
    - `set <module> <input> <value>` sets a rest, in the input's units. `setting <module> <setting> <value>` takes a number, an option's words, or on and off.
    - `wavetable <module> <file.wav|.wt>`, `sample <module> <file.wav>` (a sampler; its root key and loop come from the file's `smpl` chunk where it has one, and it plays at its root key unchanged), `remove`, `disconnect`, `replace`, `rename`, `name`, `voicing`, `voices`, `mono`, `glide`, `held`, `release-hold`, `smart-glide`

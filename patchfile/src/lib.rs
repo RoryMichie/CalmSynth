@@ -22,7 +22,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::samples::{CarriedSample, SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
-use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Voicing};
+use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Side, Voicing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -163,8 +163,18 @@ pub struct SavedConnection {
     pub from: (String, String),
     /// The module's name, and the input's.
     pub to: (String, String),
+    /// The side of the input that hears it, or nothing for both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<SavedSide>,
     pub delayed: bool,
     pub combines: SavedCombines,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedSide {
+    Left,
+    Right,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -322,6 +332,11 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         .map(|(_, connection)| SavedConnection {
             from: (module_name(connection.from.module), port_name(connection.from, false)),
             to: (module_name(connection.to.module), port_name(connection.to, true)),
+            side: match connection.side {
+                Side::Both => None,
+                Side::Left => Some(SavedSide::Left),
+                Side::Right => Some(SavedSide::Right),
+            },
             delayed: connection.delayed,
             combines: match connection.combines {
                 Combines::Adds => SavedCombines::Adds,
@@ -636,7 +651,12 @@ pub fn load_finding(
         let what = |error: &dyn std::fmt::Display| {
             format!("{} {} to {} {}: {error}", connection.from.0, connection.from.1, connection.to.0, connection.to.1)
         };
-        let made = document.connect(from, to).map_err(|e| what(&e))?;
+        let side = match connection.side {
+            None => Side::Both,
+            Some(SavedSide::Left) => Side::Left,
+            Some(SavedSide::Right) => Side::Right,
+        };
+        let made = document.connect_side(from, to, side).map_err(|e| what(&e))?;
         // Set at once, so that every cycle is delayed where it was when the patch was saved.
         if made.delayed != connection.delayed {
             document.set_delayed(made.id, connection.delayed).map_err(|e| what(&e))?;

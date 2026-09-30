@@ -149,13 +149,25 @@ fn sample_patch() -> Patch {
                 }],
             },
         ],
-        connections: vec![Connection {
-            id: 0,
-            from: End { module: 1, port: 0 },
-            to: End { module: 0, port: 0 },
-            delayed: false,
-            combines: Combines::Adds,
-        }],
+        connections: vec![
+            Connection {
+                id: 0,
+                from: End { module: 1, port: 0 },
+                to: End { module: 0, port: 0 },
+                side: Side::Both,
+                delayed: false,
+                combines: Combines::Adds,
+            },
+            // The oscillator into the left of its own phase.
+            Connection {
+                id: 1,
+                from: End { module: 1, port: 0 },
+                to: End { module: 1, port: 1 },
+                side: Side::Left,
+                delayed: true,
+                combines: Combines::Adds,
+            },
+        ],
     }
 }
 
@@ -291,6 +303,18 @@ fn requests() {
             Command::Connect {
                 from: end(1, 0),
                 to: end(0, 0),
+                side: Side::Both,
+            },
+        ),
+    );
+    check(
+        "request-connect-side",
+        request(
+            1,
+            Command::Connect {
+                from: end(2, 0),
+                to: end(1, 0),
+                side: Side::Right,
             },
         ),
     );
@@ -301,6 +325,7 @@ fn requests() {
             Command::Modulate {
                 from: end(2, 0),
                 to: end(1, 0),
+                side: Side::Both,
                 minimum: -0.5,
                 maximum: 0.5,
             },

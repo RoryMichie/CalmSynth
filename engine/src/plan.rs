@@ -28,7 +28,8 @@
 //!
 //! 1. Channels. For each voice of the module the connection starts from: the same channel of
 //!    its output where both ends have as many; its one channel where it has one; and half the
-//!    sum of its two where the input has one.
+//!    sum of its two where the input has one. A connection to one [`Side`] of an input brings
+//!    this to that channel, and nothing to the other.
 //! 2. Voices. Where the connection starts from a signal for every voice and arrives at a module
 //!    with one, the sounding voices are added in the order of their numbers, starting from
 //!    nothing. Where it goes the other way, every voice hears the same.
@@ -57,7 +58,7 @@ use std::ops::Range;
 
 use calmsynth_dsp::delay::DelayRing;
 
-use crate::document::{ConnectionId, Document, End, ModuleId};
+use crate::document::{ConnectionId, Document, End, ModuleId, Side};
 use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map, Module, Note,
     Numbering, Outputs, Report, Rest, Voices, rest_glide_samples,
@@ -174,13 +175,17 @@ struct Source {
     ring: Option<usize>,
     across: Across,
     combines: Combines,
+    /// Which channels of the input hear it.
+    side: Side,
 }
 
 /// A connection with a delay on it, seen from the module it starts from.
 struct Feed {
     tap: Tap,
-    /// How many channels the input it arrives at has.
+    /// How many channels the input it arrives at has, and which of them hear it: the rings of
+    /// the rest are neither written nor read.
     channels: usize,
+    side: Side,
     ring: usize,
     across: Across,
 }
@@ -676,7 +681,7 @@ fn prepare(
                 continue;
             }
             let at = port.sources.start + index;
-            for channel in 0..port.channels {
+            for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
                 let ready = &mut prepared[2 * at + channel][from..to];
                 let channels = (channel, port.channels);
                 match (source.ring, source.across) {
@@ -708,7 +713,7 @@ fn finish(
         if feed.across == Across::Level {
             continue;
         }
-        for channel in 0..feed.channels {
+        for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             let channels = (channel, feed.channels);
             feed.tap
                 .sum_across(brought, one, shards, channels, playing, from);
@@ -758,6 +763,9 @@ fn step_voices(
                 if !mapped && at == port.multiplying {
                     port.take_through_map(inputs, first, sounding, notes, from..to, rest);
                     mapped = true;
+                }
+                if !source.side.reaches(channel) {
+                    continue;
                 }
                 if source.across != Across::Level {
                     let ready = &prepared[2 * at + channel][from..to];
@@ -812,7 +820,7 @@ fn step_voices(
         if feed.across != Across::Level {
             continue;
         }
-        for channel in 0..feed.channels {
+        for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             for &voice in sounding {
                 feed.tap
                     .voice(brought, outputs, (channel, feed.channels), voice, from);
@@ -860,6 +868,9 @@ fn step_global(
                     port.take_through_map(inputs, first, sounding, notes, from..to, rest);
                     mapped = true;
                 }
+                if !source.side.reaches(channel) {
+                    continue;
+                }
                 let channels = (channel, port.channels);
                 match (source.ring, source.across) {
                     (Some(ring), _) => ring_of(rings, ring + channel).read(brought),
@@ -898,7 +909,7 @@ fn step_global(
     );
 
     for feed in &plan.feeds[place.feeds.clone()] {
-        for channel in 0..feed.channels {
+        for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             let channels = (channel, feed.channels);
             match feed.across {
                 Across::Level | Across::Spread => {
@@ -1419,6 +1430,7 @@ impl Planner {
                 fed_by[slot_of[from]].push(Feed {
                     tap,
                     channels,
+                    side: connection.side,
                     ring: first,
                     across,
                 });
@@ -1430,6 +1442,7 @@ impl Planner {
                 ring,
                 across,
                 combines: connection.combines,
+                side: connection.side,
             });
         }
 

@@ -4,9 +4,12 @@
 
 use calmsynth_engine::modules::{Envelope, EnvelopeMode, Gain, Oscillator, Pan, Retrigger};
 use calmsynth_engine::modules::{Macro, Modulation};
-use calmsynth_engine::{Combines, Document, EngineConfig, Event, ModuleId, Played, Voicing};
+use calmsynth_engine::{
+    Combines, Document, EditError, EngineConfig, Event, ModuleId, Played, Side, Voicing,
+};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
+use calmsynth_testing::reference::render_one_sample_at_a_time;
 
 const CONFIG: EngineConfig = EngineConfig {
     sample_rate: 48_000.0,
@@ -509,6 +512,115 @@ fn each_side_of_a_pan_follows_its_own_channel_of_the_parameter() {
     let sound = alone(oscillator);
     assert_same_bits(&rendered.left, &sound);
     assert!(rendered.right == vec![0.0; SAMPLES]);
+}
+
+#[test]
+fn a_connection_to_one_side_is_heard_by_that_side_alone() {
+    // Two oscillators into the output, one to each side: each side is its own oscillator, as if
+    // the other were not there.
+    let mut patch = Document::new();
+    let low = patch.add(Oscillator::hertz(440.0));
+    let high = patch.add(Oscillator::hertz(880.0));
+    let output = patch.output();
+    patch
+        .connect_side(low.port(0), output.port(0), Side::Left)
+        .unwrap();
+    patch
+        .connect_side(high.port(0), output.port(0), Side::Right)
+        .unwrap();
+    let rendered = render(&patch, CONFIG, &[SAMPLES], &PLAYED);
+    let [low, _] = oscillator_at(440.0);
+    let [high, _] = oscillator_at(880.0);
+    assert_same_bits(&rendered.left, &low);
+    assert_same_bits(&rendered.right, &high);
+    let reference = render_one_sample_at_a_time(&patch, CONFIG, SAMPLES, &PLAYED);
+    assert_same_bits(&rendered.left, &reference[0]);
+    assert_same_bits(&rendered.right, &reference[1]);
+}
+
+#[test]
+fn a_parameter_s_sides_are_moved_apart_and_its_rest_is_heard_on_both() {
+    // A pan resting in the middle, its left side alone told to go to the right: the left of
+    // the sound is turned down to nothing, and the right, which hears the rest alone, is as it
+    // was.
+    let Bench {
+        mut patch,
+        oscillator,
+        envelope,
+        ..
+    } = bench();
+    let panned = patch.add(Pan { pan: 0.0 });
+    let output = patch.output();
+    patch
+        .connect(oscillator.port(0), panned.port(Pan::AUDIO))
+        .unwrap();
+    patch.connect(panned.port(0), output.port(0)).unwrap();
+    patch
+        .modulate_side(envelope.port(0), panned.port(Pan::PAN), Side::Left, 1.0, 1.0)
+        .unwrap();
+    let rendered = render(&patch, CONFIG, &[SAMPLES], &PLAYED);
+    let sound = alone(oscillator);
+    assert!(rendered.left == vec![0.0; SAMPLES]);
+    assert_same_bits(&rendered.right, &sound);
+}
+
+#[test]
+fn a_connection_to_both_sides_is_one_to_the_left_and_one_to_the_right() {
+    let sided = |sides: &[Side]| {
+        let Bench {
+            mut patch,
+            oscillator,
+            slower,
+            ..
+        } = bench();
+        let panned = patch.add(Pan { pan: 0.25 });
+        let output = patch.output();
+        patch
+            .connect(oscillator.port(0), panned.port(Pan::AUDIO))
+            .unwrap();
+        patch.connect(panned.port(0), output.port(0)).unwrap();
+        for &side in sides {
+            patch
+                .modulate_side(slower.port(0), panned.port(Pan::PAN), side, -0.5, 0.5)
+                .unwrap();
+        }
+        render(&patch, CONFIG, &[SAMPLES], &PLAYED)
+    };
+    let (both, apart) = (sided(&[Side::Both]), sided(&[Side::Left, Side::Right]));
+    assert!(both.left != both.right);
+    assert_same_bits(&both.left, &apart.left);
+    assert_same_bits(&both.right, &apart.right);
+}
+
+#[test]
+fn one_side_of_an_input_with_one_channel_is_refused_and_nothing_is_made() {
+    let Bench {
+        mut patch,
+        envelope,
+        gain,
+        ..
+    } = bench();
+    let modules = patch.modules().count();
+    assert_eq!(
+        patch.connect_side(envelope.port(0), gain.port(Gain::GAIN), Side::Left),
+        Err(EditError::OneChannel)
+    );
+    assert_eq!(
+        patch
+            .modulate_side(envelope.port(0), gain.port(Gain::GAIN), Side::Right, 0.0, 1.0)
+            .map(drop),
+        Err(EditError::OneChannel)
+    );
+    assert_eq!(patch.modules().count(), modules);
+    // The same two ports once to each side and once to both, and no more.
+    let output = patch.output();
+    for side in [Side::Both, Side::Left, Side::Right] {
+        patch.connect_side(envelope.port(0), output.port(0), side).unwrap();
+        assert_eq!(
+            patch.connect_side(envelope.port(0), output.port(0), side).map(drop),
+            Err(EditError::AlreadyConnected)
+        );
+    }
 }
 
 #[test]

@@ -13,7 +13,7 @@ use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
-use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, Signal, Voicing};
+use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, Side, Signal, Voicing};
 use calmsynth_protocol as protocol;
 
 /// The kinds of module a controller can insert, each category's together, the categories in
@@ -105,6 +105,11 @@ pub fn patch_message(
             id: id.number(),
             from: end(connection.from),
             to: end(connection.to),
+            side: match connection.side {
+                Side::Both => protocol::Side::Both,
+                Side::Left => protocol::Side::Left,
+                Side::Right => protocol::Side::Right,
+            },
             delayed: connection.delayed,
             combines: combines(connection.combines),
         })
@@ -165,6 +170,14 @@ fn end(end: End) -> protocol::End {
 
 fn engine_end(end: protocol::End) -> End {
     ModuleId::from_number(end.module).port(end.port as usize)
+}
+
+fn engine_side(side: protocol::Side) -> Side {
+    match side {
+        protocol::Side::Both => Side::Both,
+        protocol::Side::Left => Side::Left,
+        protocol::Side::Right => Side::Right,
+    }
 }
 
 /// A file's name, without its folders, as a sample is known by.
@@ -230,19 +243,27 @@ pub fn edit(
     let done =
         |result: Result<(), calmsynth_engine::EditError>| result.map(|()| None).map_err(words);
     match command {
-        Command::Connect { from, to } => done(gestures::connect(
+        Command::Connect { from, to, side } => done(gestures::connect_side(
             document,
             engine_end(from),
             engine_end(to),
+            engine_side(side),
         )),
         Command::Modulate {
             from,
             to,
+            side,
             minimum,
             maximum,
         } => done(
             document
-                .modulate(engine_end(from), engine_end(to), minimum, maximum)
+                .modulate_side(
+                    engine_end(from),
+                    engine_end(to),
+                    engine_side(side),
+                    minimum,
+                    maximum,
+                )
                 .map(drop),
         ),
         Command::RemoveConnection { connection } => done(gestures::remove_connection(

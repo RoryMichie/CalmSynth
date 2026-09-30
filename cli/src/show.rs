@@ -2,7 +2,8 @@
 //! about; and finding modules, ports, and connections by the names the lines give them.
 
 use calmsynth_protocol::{
-    Combines, Connection, GlideBy, Input, Mono, Module, Patch, SettingValue, SmartGlide, Voicing,
+    Combines, Connection, GlideBy, Input, Mono, Module, Patch, SettingValue, Side, SmartGlide,
+    Voicing,
 };
 
 /// A number as short as says it exactly.
@@ -86,6 +87,15 @@ fn input_of(patch: &Patch, module: u32, port: u32) -> Option<&Input> {
 
 fn input_name(patch: &Patch, module: u32, port: u32) -> String {
     input_of(patch, module, port).map_or_else(|| format!("input {port}"), |i| i.name.clone())
+}
+
+/// What follows an input's name where a connection reaches one side of it alone.
+fn side(side: Side) -> &'static str {
+    match side {
+        Side::Both => "",
+        Side::Left => " left",
+        Side::Right => " right",
+    }
 }
 
 fn combines(combines: Combines) -> &'static str {
@@ -251,12 +261,13 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             continue;
         }
         lines.push(format!(
-            "connection {}: \"{}\" {} to \"{}\" {}, {}{}",
+            "connection {}: \"{}\" {} to \"{}\" {}{}, {}{}",
             connection.id,
             name_of(patch, connection.from.module),
             output_name(patch, connection.from.module, connection.from.port),
             name_of(patch, connection.to.module),
             input_name(patch, connection.to.module, connection.to.port),
+            side(connection.side),
             combines(connection.combines),
             if connection.delayed { ", delayed" } else { "" },
         ));
@@ -276,13 +287,14 @@ fn modulation_line(patch: &Patch, through: &Through) -> String {
         .map_or("", |input| input.unit.as_str());
     let (into, out) = (through.into, through.out);
     format!(
-        "connection {} and {}: \"{}\" {} to \"{}\" {}, {} {} to {}, by \"{}\"{}",
+        "connection {} and {}: \"{}\" {} to \"{}\" {}{}, {} {} to {}, by \"{}\"{}",
         into.id,
         out.id,
         name_of(patch, into.from.module),
         output_name(patch, into.from.module, into.from.port),
         name_of(patch, out.to.module),
         input_name(patch, out.to.module, out.to.port),
+        side(out.side),
         combines(out.combines),
         number(rest(1)),
         amount(rest(2), unit),

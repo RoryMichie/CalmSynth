@@ -1,6 +1,6 @@
 {
   "type": "hello",
-  "protocol": 12,
+  "protocol": 13,
   "synth": "CalmSynth",
   "version": "0.1.0",
   "instance": "5f3a9c1e",

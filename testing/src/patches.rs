@@ -6,7 +6,7 @@ use calmsynth_engine::modules::{
     Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger,
     Shape, StageShape, SummedVoices, WavetableOscillator,
 };
-use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
+use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Side, Voicing};
 use proptest::prelude::*;
 
 use crate::TestOnlyDelay;
@@ -69,10 +69,12 @@ pub enum Edit {
     Remove {
         module: usize,
     },
+    /// To one side of the input or to both; one side of an input with one channel is refused.
     Connect {
         from: usize,
         to: usize,
         port: usize,
+        side: Side,
     },
     Disconnect {
         connection: usize,
@@ -85,6 +87,7 @@ pub enum Edit {
         from: usize,
         to: usize,
         port: usize,
+        side: Side,
         minimum: f32,
         maximum: f32,
     },
@@ -245,10 +248,10 @@ impl Edit {
             Self::Remove { module: position } => {
                 let _ = document.remove(module(position));
             }
-            Self::Connect { from, to, port } => {
+            Self::Connect { from, to, port, side } => {
                 let to = module(to);
                 let ports = document.module(to).map_or(0, |spec| spec.inputs().len());
-                let _ = document.connect(module(from).port(0), to.port(port % ports.max(1)));
+                let _ = document.connect_side(module(from).port(0), to.port(port % ports.max(1)), side);
             }
             Self::Disconnect {
                 connection: position,
@@ -269,13 +272,14 @@ impl Edit {
                 from,
                 to,
                 port,
+                side,
                 minimum,
                 maximum,
             } => {
                 let to = module(to);
                 let ports = document.module(to).map_or(0, |spec| spec.inputs().len());
                 let to = to.port(port % ports.max(1));
-                let _ = document.modulate(module(from).port(0), to, minimum, maximum);
+                let _ = document.modulate_side(module(from).port(0), to, side, minimum, maximum);
             }
             Self::SetCombines {
                 connection: position,
@@ -493,6 +497,15 @@ fn retrigger() -> impl Strategy<Value = Retrigger> {
     ]
 }
 
+/// Both sides of an input more often than one.
+fn side() -> impl Strategy<Value = Side> {
+    prop_oneof![
+        3 => Just(Side::Both),
+        1 => Just(Side::Left),
+        1 => Just(Side::Right),
+    ]
+}
+
 pub fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         2 => (20.0..4000.0, shape())
@@ -530,16 +543,17 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         3 => envelope().prop_map(|envelope| Edit::AddEnvelope { envelope }),
         2 => (0usize..80).prop_map(|samples| Edit::AddDelay { samples }),
         1 => any::<usize>().prop_map(|module| Edit::Remove { module }),
-        14 => any::<(usize, usize, usize)>()
-            .prop_map(|(from, to, port)| Edit::Connect { from, to, port }),
+        14 => (any::<(usize, usize, usize)>(), side())
+            .prop_map(|((from, to, port), side)| Edit::Connect { from, to, port, side }),
         1 => any::<usize>().prop_map(|connection| Edit::Disconnect { connection }),
         2 => any::<(usize, bool)>()
             .prop_map(|(connection, delayed)| Edit::SetDelayed { connection, delayed }),
-        4 => (any::<(usize, usize, usize)>(), -1.0f32..1.0, -1.0f32..1.0).prop_map(
-            |((from, to, port), minimum, maximum)| Edit::Modulate {
+        4 => (any::<(usize, usize, usize)>(), side(), -1.0f32..1.0, -1.0f32..1.0).prop_map(
+            |((from, to, port), side, minimum, maximum)| Edit::Modulate {
                 from,
                 to,
                 port,
+                side,
                 minimum,
                 maximum,
             }

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 12;
+pub const PROTOCOL: u32 = 13;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -353,11 +353,31 @@ pub struct End {
     pub port: u32,
 }
 
+/// Which channels of its input a connection arrives at: both, which is not written, or the
+/// left or the right alone, of an input with two.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    #[default]
+    Both,
+    Left,
+    Right,
+}
+
+impl Side {
+    fn is_both(&self) -> bool {
+        *self == Self::Both
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Connection {
     pub id: u32,
     pub from: End,
     pub to: End,
+    /// The side of the input that hears it.
+    #[serde(default, skip_serializing_if = "Side::is_both")]
+    pub side: Side,
     pub delayed: bool,
     pub combines: Combines,
 }
@@ -408,14 +428,19 @@ pub enum Place {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Command {
     /// Plain from sound to sound; anything else by way of a new modulation at the input's depth.
+    /// To one side of an input with two channels, or to both.
     Connect {
         from: End,
         to: End,
+        #[serde(default, skip_serializing_if = "Side::is_both")]
+        side: Side,
     },
     /// A modulation between an output and an input, with its minimum and maximum given.
     Modulate {
         from: End,
         to: End,
+        #[serde(default, skip_serializing_if = "Side::is_both")]
+        side: Side,
         minimum: f32,
         maximum: f32,
     },

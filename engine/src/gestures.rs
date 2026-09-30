@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use crate::document::{ConnectionId, Document, EditError, End, ModuleId};
+use crate::document::{ConnectionId, Document, EditError, End, ModuleId, Side};
 use crate::module::ModuleSpec;
 
 /// Where a new module goes.
@@ -37,6 +37,17 @@ fn spec(document: &Document, module: ModuleId) -> Result<&dyn ModuleSpec, EditEr
 /// otherwise by way of a new modulation, starting at the depth the input declares, and adding or multiplying as the input
 /// usually has it.
 pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditError> {
+    connect_side(document, from, to, Side::Both)
+}
+
+/// As [`connect`], to one side of an input with two channels, or to both: the left and right of
+/// a cutoff, say, each moved by a modulator of its own.
+pub fn connect_side(
+    document: &mut Document,
+    from: End,
+    to: End,
+    side: Side,
+) -> Result<(), EditError> {
     let output = *spec(document, from.module)?
         .outputs()
         .get(from.port)
@@ -46,10 +57,12 @@ pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditEr
         .get(to.port)
         .ok_or(EditError::NoSuchPort)?;
     if (output.audio && input.audio) || input.straight {
-        document.connect(from, to).map(drop)
+        document.connect_side(from, to, side).map(drop)
     } else {
         let (minimum, maximum) = input.depth;
-        document.modulate(from, to, minimum, maximum).map(drop)
+        document
+            .modulate_side(from, to, side, minimum, maximum)
+            .map(drop)
     }
 }
 
@@ -76,11 +89,11 @@ fn sound_through(
     Ok((arriving, leaving))
 }
 
-/// Joins `from` to where `leaving` went, each as it went there, adding or multiplying; a pair
-/// already joined is left as it is.
+/// Joins `from` to where `leaving` went, each as it went there, to the same side, adding or
+/// multiplying; a pair already joined is left as it is.
 fn join(document: &mut Document, from: End, leaving: &[crate::Connection]) {
     for went in leaving {
-        if let Ok(made) = document.connect(from, went.to) {
+        if let Ok(made) = document.connect_side(from, went.to, went.side) {
             let _ = document.set_combines(made.id, went.combines);
         }
     }
@@ -225,7 +238,7 @@ pub fn insert(
             let was = document.connection(connection).expect("checked");
             document.disconnect(connection)?;
             document.connect(was.from, added.port(input.expect("checked")))?;
-            let made = document.connect(added.port(0), was.to)?;
+            let made = document.connect_side(added.port(0), was.to, was.side)?;
             document.set_combines(made.id, was.combines)?;
         }
         Insert::Before(end) if parameter => connect(document, added.port(0), end)?,
@@ -250,7 +263,7 @@ pub fn insert(
                 .collect();
             for went in leaving {
                 let port = went.from.port.min(outputs - 1);
-                if let Ok(made) = document.connect(added.port(port), went.to) {
+                if let Ok(made) = document.connect_side(added.port(port), went.to, went.side) {
                     document.set_combines(made.id, went.combines)?;
                 }
             }
@@ -358,7 +371,11 @@ pub fn replace(
         let (Some(from), Some(to)) = (end(was.from, &outputs), end(was.to, &inputs)) else {
             continue;
         };
-        if let Ok(made) = document.connect(from, to) {
+        // To the side it was, or to both where the new input has one channel.
+        let made = document
+            .connect_side(from, to, was.side)
+            .or_else(|_| document.connect(from, to));
+        if let Ok(made) = made {
             document.set_combines(made.id, was.combines)?;
             if was.delayed && !made.delayed {
                 document.set_delayed(made.id, true)?;

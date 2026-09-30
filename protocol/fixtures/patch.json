@@ -178,6 +178,20 @@
         },
         "delayed": false,
         "combines": "adds"
+      },
+      {
+        "id": 1,
+        "from": {
+          "module": 1,
+          "port": 0
+        },
+        "to": {
+          "module": 1,
+          "port": 1
+        },
+        "side": "left",
+        "delayed": true,
+        "combines": "adds"
       }
     ]
   }

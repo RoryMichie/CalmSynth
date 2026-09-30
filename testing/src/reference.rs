@@ -24,12 +24,14 @@ use calmsynth_engine::polyphony::{
 };
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, MACROS, Map, Module,
-    Note, Numbering, Outputs, Played, Rest, Voices, rest_glide_samples,
+    Note, Numbering, Outputs, Played, Rest, Side, Voices, rest_glide_samples,
 };
 
 struct Wire {
     from: (usize, usize),
     to: (usize, usize),
+    /// Which channels of the input hear it; nothing goes along the wire for the rest.
+    side: Side,
     delayed: bool,
     delay: usize,
     combines: Combines,
@@ -128,6 +130,7 @@ pub fn render_one_sample_at_a_time(
             Wire {
                 from: (from, connection.from.port),
                 to: (to, connection.to.port),
+                side: connection.side,
                 delayed: connection.delayed,
                 delay: 0,
                 combines: connection.combines,
@@ -461,9 +464,11 @@ pub fn render_one_sample_at_a_time(
                                 here.maps[port].apply(sum, &heard[voice]);
                             }
                         }
-                        let arriving = wires
-                            .iter_mut()
-                            .filter(|wire| wire.to == (module, port) && wire.combines == combines);
+                        let arriving = wires.iter_mut().filter(|wire| {
+                            wire.to == (module, port)
+                                && wire.combines == combines
+                                && wire.side.reaches(channel)
+                        });
                         for wire in arriving {
                             let from = &placed[wire.from.0];
                             let made = &outputs[wire.from.0];
@@ -531,7 +536,7 @@ pub fn render_one_sample_at_a_time(
                     continue;
                 }
                 let channels = placed[wire.to.0].inputs[wire.to.1];
-                for channel in 0..channels {
+                for channel in (0..channels).filter(|&channel| wire.side.reaches(channel)) {
                     let of = (channel, channels);
                     if wire.voiced {
                         for &voice in advancing {

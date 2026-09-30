@@ -171,7 +171,20 @@ public enum Combines
 
 public sealed record End(uint Module, uint Port);
 
-public sealed record Connection(uint Id, End From, End To, bool Delayed, Combines Combines);
+/// <summary>Which channels of its input a connection arrives at: both,
+/// which is not written, or the left or the right alone, of an input with
+/// two.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Side>))]
+public enum Side
+{
+    [JsonStringEnumMemberName("both")] Both,
+    [JsonStringEnumMemberName("left")] Left,
+    [JsonStringEnumMemberName("right")] Right,
+}
+
+public sealed record Connection(
+    uint Id, End From, End To, bool Delayed, Combines Combines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Side Side = Side.Both);
 
 /// <summary>Everything a controller sends.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -223,8 +236,12 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(StopNotes), "stop_notes")]
 public abstract record Command;
 
-public sealed record Connect(End From, End To) : Command;
-public sealed record Modulate(End From, End To, float Minimum, float Maximum) : Command;
+public sealed record Connect(
+    End From, End To,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Side Side = Side.Both) : Command;
+public sealed record Modulate(
+    End From, End To, float Minimum, float Maximum,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Side Side = Side.Both) : Command;
 public sealed record RemoveConnection(uint Connection) : Command;
 public sealed record RemoveModule(uint Module) : Command;
 public sealed record Insert(Place Place, string ModuleKind) : Command;
@@ -310,7 +327,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 12;
+    public const uint Version = 13;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

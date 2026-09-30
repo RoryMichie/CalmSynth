@@ -23,7 +23,7 @@ pub mod samples;
 pub mod settings;
 
 pub use document::{
-    Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId,
+    Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId, Side,
 };
 pub use engine::{Engine, Event, MOST_READINGS, Played, Reading};
 pub use module::{

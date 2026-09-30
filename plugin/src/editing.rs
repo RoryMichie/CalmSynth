@@ -283,6 +283,58 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_to_one_side_is_made_by_a_modulation_and_the_patch_says_which_side() {
+        let (mut editing, _plans) = editing();
+        let lfo = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Free,
+                module_kind: "va".into(),
+            },
+        )
+        .made
+        .expect("the LFO");
+        let va = module_called(&editing.patch(), "VA 1").id;
+        let from = protocol::End { module: lfo, port: 0 };
+        // Its pitch has two channels: the LFO moves the left alone.
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Connect {
+                from,
+                to: protocol::End { module: va, port: 0 },
+                side: protocol::Side::Left,
+            },
+        );
+        assert_eq!(reply.error, None);
+        let patch = editing.patch();
+        let into_pitch = patch
+            .patch
+            .connections
+            .iter()
+            .find(|connection| connection.to == protocol::End { module: va, port: 0 })
+            .expect("a connection into the pitch");
+        assert_eq!(into_pitch.side, protocol::Side::Left);
+        assert!(module_called(&patch, "mod 1").modulation);
+        // A modulation's minimum has one channel, and no sides.
+        let modulation = module_called(&patch, "mod 1").id;
+        let refused = ask(
+            &mut editing,
+            protocol::Command::Connect {
+                from,
+                to: protocol::End {
+                    module: modulation,
+                    port: 1,
+                },
+                side: protocol::Side::Right,
+            },
+        );
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("that input has one channel, and no left or right")
+        );
+    }
+
+    #[test]
     fn a_shortcut_inserts_its_kind_with_its_choice_made() {
         let (mut editing, _plans) = editing();
         let reply = ask(

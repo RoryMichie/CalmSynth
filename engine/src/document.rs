@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{Combines, MOST_VOICES, ModuleSpec, Voicing};
+use crate::module::{Combines, MOST_VOICES, ModuleSpec, Signal, Voicing};
 use crate::polyphony::{Glide, PolyGlide, Polyphony};
 use crate::modules::{Modulation, Output};
 
@@ -53,12 +53,40 @@ pub struct End {
     pub port: usize,
 }
 
+/// Which channels of its input a connection arrives at. An input with two channels may hear a
+/// connection on one side alone, so that its two sides are moved by different signals; its rest
+/// is still one number, heard on both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Side {
+    /// Every channel the input has.
+    #[default]
+    Both,
+    /// The left alone: of a signal with two channels, its left.
+    Left,
+    /// The right alone: of a signal with two channels, its right.
+    Right,
+}
+
+impl Side {
+    /// Whether a connection to this side is heard by the input's channel of that number.
+    pub const fn reaches(self, channel: usize) -> bool {
+        match self {
+            Self::Both => true,
+            Self::Left => channel == 0,
+            Self::Right => channel == 1,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Connection {
     /// An output port.
     pub from: End,
     /// An input port.
     pub to: End,
+    /// Which channels of the input hear it. A connection to both is the same sound as one to the
+    /// left and one to the right.
+    pub side: Side,
     /// Whether the connection carries one sample of latency.
     pub delayed: bool,
     /// What the connection does to the input. It starts as the input usually has it.
@@ -109,6 +137,8 @@ pub enum EditError {
     WrongKindOfValue,
     /// A setting was given a value outside what it allows.
     OutOfRange,
+    /// A connection to one side was asked of an input with one channel.
+    OneChannel,
 }
 
 impl fmt::Display for EditError {
@@ -129,6 +159,7 @@ impl fmt::Display for EditError {
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
+            Self::OneChannel => "that input has one channel, and no left or right",
         })
     }
 }
@@ -504,6 +535,13 @@ impl Document {
     /// Connects an output port to an input port. A connection that would close a cycle is made
     /// delayed.
     pub fn connect(&mut self, from: End, to: End) -> Result<Connected, EditError> {
+        self.connect_side(from, to, Side::Both)
+    }
+
+    /// Connects an output port to one side of an input port, or to both. One side is refused
+    /// where the input has one channel. The same two ports may be connected once to each side
+    /// and once to both.
+    pub fn connect_side(&mut self, from: End, to: End, side: Side) -> Result<Connected, EditError> {
         let source = self
             .modules
             .get(&from.module)
@@ -517,11 +555,12 @@ impl Document {
         if from.port >= source.spec.outputs().len() {
             return Err(EditError::NoSuchPort);
         }
-        if self
-            .connections
-            .values()
-            .any(|connection| connection.from == from && connection.to == to)
-        {
+        if side != Side::Both && input.signal != Signal::Stereo {
+            return Err(EditError::OneChannel);
+        }
+        if self.connections.values().any(|connection| {
+            connection.from == from && connection.to == to && connection.side == side
+        }) {
             return Err(EditError::AlreadyConnected);
         }
         let delayed = self.reaches(to.module, from.module);
@@ -533,6 +572,7 @@ impl Document {
             Connection {
                 from,
                 to,
+                side,
                 delayed,
                 combines,
             },
@@ -551,6 +591,18 @@ impl Document {
         minimum: f32,
         maximum: f32,
     ) -> Result<Modulated, EditError> {
+        self.modulate_side(from, to, Side::Both, minimum, maximum)
+    }
+
+    /// As [`Document::modulate`], the modulation heard by one side of the input, or by both.
+    pub fn modulate_side(
+        &mut self,
+        from: End,
+        to: End,
+        side: Side,
+        minimum: f32,
+        maximum: f32,
+    ) -> Result<Modulated, EditError> {
         let source = self
             .modules
             .get(&from.module)
@@ -564,8 +616,14 @@ impl Document {
             .modules
             .get(&to.module)
             .ok_or(EditError::NoSuchModule)?;
-        if to.port >= destination.spec.inputs().len() {
-            return Err(EditError::NoSuchPort);
+        let input = *destination
+            .spec
+            .inputs()
+            .get(to.port)
+            .ok_or(EditError::NoSuchPort)?;
+        // Checked before the modulation is made, so that a refusal leaves the patch as it was.
+        if side != Side::Both && input.signal != Signal::Stereo {
+            return Err(EditError::OneChannel);
         }
         let modulation = self.add(Modulation {
             lowest: output.lowest,
@@ -574,7 +632,7 @@ impl Document {
             maximum,
         });
         let into = self.connect(from, modulation.port(Modulation::SIGNAL))?;
-        let out = self.connect(modulation.port(0), to)?;
+        let out = self.connect_side(modulation.port(0), to, side)?;
         Ok(Modulated {
             modulation,
             from: into,
