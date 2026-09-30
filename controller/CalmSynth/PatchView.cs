@@ -784,13 +784,19 @@ internal sealed class PatchView(
         });
     }
 
+    /// <summary>The changed samples already said, by module and name.</summary>
+    private readonly HashSet<(uint, string)> _changedSaid = [];
+
     /// <summary>Looks for each missing sample the patch has, once: in the
-    /// sample folder, then at its path, and says the ones found nowhere.</summary>
+    /// sample folder, then at its path, and says the ones found nowhere;
+    /// and says, once, each sample found changed since the patch was saved.</summary>
     private void SupplyMissing(Patch patch)
     {
         foreach (var module in patch.Modules)
             foreach (var setting in module.Settings)
             {
+                if (setting.Value is SampleValue { Changed: true } altered && _changedSaid.Add((module.Id, altered.Name)))
+                    app.Announce($"{altered.Name} in {module.Name} has changed since the patch was saved.");
                 if (setting.Value is not SampleValue { Missing: true } sample || !_sought.Add((module.Id, sample.Name)))
                     continue;
                 if (Samples.Find(sample, settings.SampleFolder) is { } path)

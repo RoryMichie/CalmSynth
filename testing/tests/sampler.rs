@@ -218,11 +218,42 @@ fn a_sample_not_embedded_is_found_at_its_path_or_left_missing() {
         SettingValue::Sample {
             name: "sine.wav".into(),
             missing: true,
+            changed: false,
             absolute: Some("C:\\nowhere\\sine.wav".into()),
             relative: Some("drums\\sine.wav".into()),
         }
     );
     let _ = module;
+}
+
+fn changed(patch: &Document, module: ModuleId) -> bool {
+    matches!(sample_setting(patch, module), SettingValue::Sample { changed: true, .. })
+}
+
+#[test]
+fn a_sample_found_again_but_different_is_marked_changed() {
+    let (patch, _) = patch_of(Sampler::playing(audio(sine(1000.0, 4800)), reference()));
+    let saved = calmsynth_patchfile::save(&patch, None);
+    let same = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| {
+        Some(audio(sine(1000.0, 4800)))
+    })
+    .unwrap();
+    let (id, _) = same.modules().find(|(_, s)| s.name() == "sampler").unwrap();
+    assert!(!changed(&same, id));
+    let other = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| {
+        Some(audio(sine(900.0, 4800)))
+    })
+    .unwrap();
+    let (id, _) = other.modules().find(|(_, s)| s.name() == "sampler").unwrap();
+    assert!(changed(&other, id));
+    // Saved again, the patch is made with what it found, and is not changed when loaded.
+    let resaved = calmsynth_patchfile::save(&other, None);
+    let again = calmsynth_patchfile::load_finding(&resaved, calmsynth_patchfile::blank, &|_| {
+        Some(audio(sine(900.0, 4800)))
+    })
+    .unwrap();
+    let (id, _) = again.modules().find(|(_, s)| s.name() == "sampler").unwrap();
+    assert!(!changed(&again, id));
 }
 
 #[test]

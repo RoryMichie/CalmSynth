@@ -203,11 +203,13 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
             SettingValue::Sample {
                 name,
                 missing,
+                changed,
                 absolute,
                 relative,
             } => protocol::SettingValue::Sample {
                 name,
                 missing,
+                changed,
                 absolute,
                 relative,
             },

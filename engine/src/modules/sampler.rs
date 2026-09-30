@@ -57,6 +57,8 @@ pub struct Sampler {
     pub embedded: bool,
     /// Where the start offset rests, in seconds.
     pub offset: f32,
+    /// Whether the sample found again is not the one the patch was made with, by its hash.
+    pub changed: bool,
     /// The sample as prepared for the points above, made when the module is first built.
     prepared: OnceLock<Option<Arc<Prepared>>>,
 }
@@ -93,6 +95,7 @@ impl Sampler {
             retrigger: Retrigger::EveryNote,
             embedded: false,
             offset: 0.0,
+            changed: false,
             prepared: OnceLock::new(),
         }
     }
@@ -108,11 +111,19 @@ impl Sampler {
     /// audio and where it was found; not found, where it was, and silence.
     fn take(&mut self, audio: Option<Arc<SampleAudio>>, reference: SampleReference, fresh: bool) {
         self.prepared = OnceLock::new();
+        self.changed = false;
         let Some(audio) = audio else {
             self.reference = reference;
             self.audio = None;
             return;
         };
+        if fresh {
+            self.changed = false;
+        } else if let Some(expected) = reference.hash.or(self.reference.hash) {
+            // Found again, but not the audio the patch was made with: its file has been
+            // changed since, which the player is told once.
+            self.changed = expected != audio.hash;
+        }
         if fresh {
             let seconds = audio.seconds();
             self.root = audio.root.unwrap_or(60);
@@ -187,6 +198,7 @@ impl ModuleSpec for Sampler {
                 value: SettingValue::Sample {
                     name: self.reference.name.clone(),
                     missing: self.audio.is_none() && self.reference.hash.is_some(),
+                    changed: self.changed,
                     absolute: self.reference.absolute.clone(),
                     relative: self.reference.relative.clone(),
                 },

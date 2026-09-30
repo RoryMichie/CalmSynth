@@ -32,11 +32,13 @@ pub enum SettingValue {
     /// A wavetable, by the name it was given.
     Table { name: String },
     /// A sample, by its file's name; whether its audio is missing, having been found neither
-    /// through the controller nor at its path; and its paths, absolute and within the
-    /// controller's sample folder, for the controller to find it by.
+    /// through the controller nor at its path; whether it was found changed since the patch was
+    /// saved, by its hash; and its paths, absolute and within the controller's sample folder,
+    /// for the controller to find it by.
     Sample {
         name: String,
         missing: bool,
+        changed: bool,
         absolute: Option<String>,
         relative: Option<String>,
     },

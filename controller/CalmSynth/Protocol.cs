@@ -134,11 +134,13 @@ public sealed record ChoiceValue(uint Chosen, IReadOnlyList<string> Options) : S
 public sealed record SwitchValue(bool On) : SettingValue;
 public sealed record TableValue(string Name) : SettingValue;
 /// <summary>A sample, by its file's name; whether the plugin found no audio
-/// for it, for the controller to find and send; and where it was found,
+/// for it, for the controller to find and send; whether what was found
+/// differs from what the patch was saved with; and where it was found,
 /// absolutely and within the controller's sample folder.</summary>
 public sealed record SampleValue(
     string Name,
     bool Missing,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Changed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Absolute = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Relative = null) : SettingValue;
 

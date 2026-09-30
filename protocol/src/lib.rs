@@ -314,6 +314,9 @@ pub enum SettingValue {
     Sample {
         name: String,
         missing: bool,
+        /// Found again, but changed since the patch was saved, by its hash.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        changed: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         absolute: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1217,7 +1217,7 @@ public sealed class SampleTests
             using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: _ => decoded));
             ui.Spawn(CalmSynthProgram.ProgramName);
             link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello()));
-            link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(new SampleValue("kick.wav", true, file, @"Drums\kick.wav"))));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(new SampleValue("kick.wav", true, Absolute: file, Relative: @"Drums\kick.wav"))));
             ui.Wait(50);
             ui.Until(() => link.Sent.Any(m => m is Request { Command: SupplySample }), "the sample sent");
             var supply = Assert.IsType<SupplySample>(link.Sent.OfType<Request>().Single().Command);
@@ -1239,7 +1239,7 @@ public sealed class SampleTests
         var link = new FakeLink();
         using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: _ => throw new InvalidOperationException()));
         ui.Spawn(CalmSynthProgram.ProgramName);
-        var lost = new SampleValue("kick.wav", true, @"C:\nowhere\kick.wav", @"Drums\kick.wav");
+        var lost = new SampleValue("kick.wav", true, Absolute: @"C:\nowhere\kick.wav", Relative: @"Drums\kick.wav");
         link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello()));
         link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(lost)));
         ui.Wait(50);
@@ -1248,6 +1248,22 @@ public sealed class SampleTests
         ui.Wait(50);
         ui.ExpectNoSpeech();
         Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void ASampleFoundChangedIsSaidOnce()
+    {
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: _ => throw new InvalidOperationException()));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        var altered = new SampleValue("kick.wav", false, Changed: true);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello()));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(altered)));
+        ui.Wait(50);
+        ui.Expect("kick.wav in sampler 1 has changed since the patch was saved.");
+        link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(altered) with { Revision = 1 }));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
     }
 
     [Fact]

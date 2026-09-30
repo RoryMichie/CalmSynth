@@ -137,6 +137,7 @@ fn sample_patch() -> Patch {
                     value: SettingValue::Sample {
                         name: "kick.wav".into(),
                         missing: true,
+                        changed: false,
                         absolute: Some(r"C:\Samples\Drums\kick.wav".into()),
                         relative: Some(r"Drums\kick.wav".into()),
                     },
