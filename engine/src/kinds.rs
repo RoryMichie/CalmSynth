@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger,
     SummedVoices, WavetableOscillator,
 };
 
@@ -35,6 +35,7 @@ pub struct Kind {
 
 const OSCILLATORS: &str = "oscillators";
 const FILTERS: &str = "filters";
+const EFFECTS: &str = "effects";
 const MIXING: &str = "mixing";
 const MODULATORS: &str = "modulators";
 const LOGIC: &str = "logic";
@@ -43,7 +44,7 @@ const DEBUGGING: &str = "debugging";
 const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
-pub const CATEGORIES: &[&str] = &[OSCILLATORS, FILTERS, MIXING, MODULATORS, LOGIC, DEBUGGING];
+pub const CATEGORIES: &[&str] = &[OSCILLATORS, FILTERS, EFFECTS, MIXING, MODULATORS, LOGIC, DEBUGGING];
 
 /// What a module the engine calls `name` is, for a player who asks: its kind's description, or
 /// the output's, which is not a kind.
@@ -145,6 +146,42 @@ pub fn kinds() -> &'static [Kind] {
             category: FILTERS,
             description: "Splits sound into bands by frequency, 2 to 8, each up to its top, the last up to the top of hearing. Exact, the bands add up to the sound, sloping 6 dB an octave and each 3 dB down at its crossover; Linkwitz-Riley, they slope 24 dB an octave, 6 dB down at the crossover, and add up to the sound in level with its phase turned.",
             make: || Arc::new(Splitter::new(3)),
+        },
+        Kind {
+            key: "delay",
+            name: "delay",
+            title: "delay",
+            insertable: true,
+            category: EFFECTS,
+            description: "The sound again, so many seconds later, and nothing more: for loops of your own in a cycle. Moving the time bends the pitch, as tape does. It keeps up to its longest, a setting, a second to begin with.",
+            make: || Arc::new(Delay { time: 0.25, longest: 1.0 }),
+        },
+        Kind {
+            key: "echo",
+            name: "echo",
+            title: "echo",
+            insertable: true,
+            category: EFFECTS,
+            description: "Echoes, each so many dB quieter than the one before, through a low cut and a high cut, crossing from side to side by the cross, 1 for ping pong, and mixed with the sound by the mix. Saturate lets the feedback past 0 dB, a tanh holding it down.",
+            make: || Arc::new(Echo::default()),
+        },
+        Kind {
+            key: "chorus",
+            name: "chorus",
+            title: "chorus",
+            insertable: true,
+            category: EFFECTS,
+            description: "Up to four copies of the sound, each delayed by a time swinging slowly about the delay by the depth, in milliseconds, the right side a quarter of a cycle behind the left, mixed with the sound.",
+            make: || Arc::new(Chorus::default()),
+        },
+        Kind {
+            key: "flanger",
+            name: "flanger",
+            title: "flanger",
+            insertable: true,
+            category: EFFECTS,
+            description: "One copy of the sound delayed by a few milliseconds swinging about the delay, fed back into itself by the feedback, from -0.95 to 0.95, and mixed with the sound: the sweeping comb of a jet.",
+            make: || Arc::new(Flanger::default()),
         },
         Kind {
             key: "noise",

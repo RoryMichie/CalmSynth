@@ -1,0 +1,627 @@
+//! Modules made of delay lines: a bare delay, an echo, a chorus, and a flanger.
+
+use std::sync::Arc;
+
+use calmsynth_dsp::line::Line;
+
+use crate::document::EditError;
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
+};
+use crate::settings::{Setting, SettingChange, SettingValue};
+
+/// The most seconds a delay or echo may be set to keep.
+pub const LONGEST_KEPT: f64 = 30.0;
+
+fn seconds_setting(name: &'static str, value: f64) -> Setting {
+    Setting {
+        name,
+        value: SettingValue::Number {
+            value,
+            unit: "seconds",
+        },
+    }
+}
+
+/// A setting of seconds a line keeps, from a millisecond to [`LONGEST_KEPT`].
+fn kept(change: &SettingChange) -> Result<f64, EditError> {
+    match change.number()? {
+        seconds if (0.001..=LONGEST_KEPT).contains(&seconds) => Ok(seconds),
+        _ => Err(EditError::OutOfRange),
+    }
+}
+
+/// Samples of `seconds` at the engine's rate, for a line's longest.
+fn samples(seconds: f64, config: &EngineConfig) -> usize {
+    (seconds * config.sample_rate).ceil().max(2.0) as usize
+}
+
+/// Bytes of two lines, one a channel, keeping `seconds`.
+fn lines_memory(seconds: f64, config: &EngineConfig) -> usize {
+    2 * Line::storage_len(samples(seconds, config)) * size_of::<f32>()
+}
+
+/// A sine of a phase in cycles, the same on every machine.
+#[inline(always)]
+fn sine(cycles: f64) -> f32 {
+    libm::sin(std::f64::consts::TAU * cycles) as f32
+}
+
+/// dB to a factor; at or below -120 dB, nothing.
+#[inline(always)]
+fn from_decibels(decibels: f32) -> f32 {
+    if decibels <= -120.0 || decibels.is_nan() {
+        0.0
+    } else {
+        libm::powf(10.0, decibels / 20.0)
+    }
+}
+
+// ── The delay ──
+
+/// Sound heard again, so many seconds later, and nothing more: no feedback, no mix. The time is
+/// an input, in seconds, two channels, read between samples by a cubic, so that moving it bends
+/// the pitch as tape does; it is held from one sample to the longest the delay keeps, a setting.
+/// For echoes, the echo; for loops of one's own, this in a cycle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Delay {
+    pub time: f32,
+    /// Seconds the delay keeps, and so the longest its time may be.
+    pub longest: f64,
+}
+
+impl Delay {
+    pub const AUDIO: usize = 0;
+    pub const TIME: usize = 1;
+}
+
+struct DelayVoice {
+    lines: [Line; 2],
+    rate: f32,
+}
+
+impl ModuleSpec for Delay {
+    fn name(&self) -> &'static str {
+        "delay"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![seconds_setting("longest", self.longest)]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match name {
+            "longest" => Ok(Arc::new(Self {
+                longest: kept(change)?,
+                ..*self
+            })),
+            _ => Err(EditError::NoSuchSetting),
+        }
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::stereo_parameter("time", self.time, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.01)
+                .nudged_by(0.01),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<DelayVoice>::memory(voices) + voices * lines_memory(self.longest, config)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let longest = samples(self.longest, config);
+        Each::build(numbering.count, || DelayVoice {
+            lines: [Line::new(longest), Line::new(longest)],
+            rate: config.sample_rate as f32,
+        })
+    }
+}
+
+impl Voice for DelayVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let sound = inputs.stereo(Delay::AUDIO);
+        let time = inputs.stereo(Delay::TIME);
+        let heard = outputs.stereo(0);
+        for (channel, heard) in heard.into_iter().enumerate() {
+            let line = &mut self.lines[channel];
+            for ((out, &x), &seconds) in heard.iter_mut().zip(sound[channel]).zip(time[channel]) {
+                line.push(x);
+                // Pushed first, a delay of one reads the sample before: so a time of nothing is
+                // one sample.
+                *out = line.read(seconds * self.rate);
+            }
+        }
+    }
+}
+
+// ── The echo ──
+
+/// Echoes: the sound, and again after the time, each repeat so many dB quieter than the one
+/// before (Rory: a flat dB a repeat, where a user thinks in repeats), through a low cut and a
+/// high cut in the loop, crossing from side to side by the cross (0 each side its own, 1 a ping
+/// pong), mixed with the sound as it was by the mix (0 dry, 1 only the echoes). Without
+/// saturation the feedback is held at 0 dB, every repeat as loud as the last at most; with it,
+/// a tanh in the loop lets it go to +6 dB and holds the loud repeats down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Echo {
+    pub time: f32,
+    /// dB each repeat is below the one before.
+    pub feedback: f32,
+    pub cross: f32,
+    pub low_cut: f32,
+    pub high_cut: f32,
+    pub mix: f32,
+    pub longest: f64,
+    pub saturate: bool,
+}
+
+impl Echo {
+    pub const AUDIO: usize = 0;
+    pub const TIME: usize = 1;
+    pub const FEEDBACK: usize = 2;
+    pub const CROSS: usize = 3;
+    pub const LOW_CUT: usize = 4;
+    pub const HIGH_CUT: usize = 5;
+    pub const MIX: usize = 6;
+}
+
+impl Default for Echo {
+    fn default() -> Self {
+        Self {
+            time: 0.375,
+            feedback: -6.0,
+            cross: 0.0,
+            low_cut: 20.0,
+            high_cut: 12_000.0,
+            mix: 0.3,
+            longest: 4.0,
+            saturate: false,
+        }
+    }
+}
+
+/// A one-pole filter's coefficient for a cutoff: g / (1 + g) of the trapezoidal integrator, with
+/// g = tan(pi f / rate).
+#[inline(always)]
+fn one_pole(hertz: f32, period: f32) -> f32 {
+    let g = calmsynth_dsp::crossover::warped(hertz, period);
+    g / (1.0 + g)
+}
+
+struct EchoVoice {
+    lines: [Line; 2],
+    /// The high cut's and the low cut's integrators, a channel each.
+    highs: [f32; 2],
+    lows: [f32; 2],
+    rate: f32,
+    period: f32,
+    saturate: bool,
+}
+
+impl ModuleSpec for Echo {
+    fn name(&self) -> &'static str {
+        "echo"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![
+            seconds_setting("longest", self.longest),
+            Setting {
+                name: "saturate",
+                value: SettingValue::Switch(self.saturate),
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "longest" => changed.longest = kept(change)?,
+            "saturate" => changed.saturate = change.switch()?,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::stereo_parameter("time", self.time, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.01)
+                .nudged_by(0.01),
+            Input::parameter("feedback", self.feedback, Combines::Adds)
+                .unit("dB")
+                .depth(-3.0, 3.0)
+                .nudged_by(1.0),
+            Input::parameter("cross", self.cross, Combines::Adds),
+            Input::parameter("low cut", self.low_cut, Combines::Adds)
+                .unit("Hz")
+                .depth(0.0, 200.0)
+                .nudged_by(10.0),
+            Input::parameter("high cut", self.high_cut, Combines::Adds)
+                .unit("Hz")
+                .depth(-2000.0, 0.0)
+                .nudged_by(500.0),
+            Input::parameter("mix", self.mix, Combines::Adds),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Global
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<EchoVoice>::memory(voices) + voices * lines_memory(self.longest, config)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let longest = samples(self.longest, config);
+        Each::build(numbering.count, || EchoVoice {
+            lines: [Line::new(longest), Line::new(longest)],
+            highs: [0.0; 2],
+            lows: [0.0; 2],
+            rate: config.sample_rate as f32,
+            period: (1.0 / config.sample_rate) as f32,
+            saturate: self.saturate,
+        })
+    }
+}
+
+impl Voice for EchoVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let sound = inputs.stereo(Echo::AUDIO);
+        let time = inputs.stereo(Echo::TIME);
+        let feedback = inputs.mono(Echo::FEEDBACK);
+        let cross = inputs.mono(Echo::CROSS);
+        let low_cut = inputs.mono(Echo::LOW_CUT);
+        let high_cut = inputs.mono(Echo::HIGH_CUT);
+        let mix = inputs.mono(Echo::MIX);
+        let [left, right] = outputs.stereo(0);
+        let most = if self.saturate { 6.0 } else { 0.0 };
+        for at in 0..sound[0].len() {
+            // Read before the sample goes in, so a time of one sample is the sample before.
+            let wet = [0, 1].map(|c| self.lines[c].read(time[c][at] * self.rate - 1.0));
+            let gain = from_decibels(feedback[at].min(most));
+            let c = cross[at].clamp(0.0, 1.0);
+            let crossed = [
+                (1.0 - c) * wet[0] + c * wet[1],
+                (1.0 - c) * wet[1] + c * wet[0],
+            ];
+            let (high, low) = (
+                one_pole(high_cut[at], self.period),
+                one_pole(low_cut[at], self.period),
+            );
+            for channel in 0..2 {
+                // The high cut, a one-pole low pass; then the low cut, its complement.
+                let v = (crossed[channel] - self.highs[channel]) * high;
+                let cut = v + self.highs[channel];
+                self.highs[channel] = cut + v;
+                let v = (cut - self.lows[channel]) * low;
+                let lows = v + self.lows[channel];
+                self.lows[channel] = lows + v;
+                let mut back = gain * (cut - lows);
+                if self.saturate {
+                    back = back.tanh();
+                }
+                self.lines[channel].push(sound[channel][at] + back);
+            }
+            let m = mix[at].clamp(0.0, 1.0);
+            left[at] = sound[0][at] * (1.0 - m) + wet[0] * m;
+            right[at] = sound[1][at] * (1.0 - m) + wet[1] * m;
+        }
+    }
+}
+
+// ── The chorus and the flanger ──
+
+/// Copies of the sound each delayed by a time swinging slowly about its delay, mixed with the
+/// sound: a chorus. Each copy's swing is a sine a share of a cycle apart from the next, and the
+/// right channel's a quarter of a cycle behind the left's, which is what widens it. The rate is in
+/// hertz, the delay and depth in milliseconds: each copy is delayed from delay - depth to delay +
+/// depth. The copies, 1 to 4, are a setting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Chorus {
+    pub rate: f32,
+    pub delay: f32,
+    pub depth: f32,
+    pub mix: f32,
+    pub copies: usize,
+}
+
+impl Chorus {
+    pub const AUDIO: usize = 0;
+    pub const RATE: usize = 1;
+    pub const DELAY: usize = 2;
+    pub const DEPTH: usize = 3;
+    pub const MIX: usize = 4;
+    /// The longest delay a chorus keeps: its delay and depth are held within it.
+    const LONGEST_MS: f32 = 50.0;
+}
+
+impl Default for Chorus {
+    fn default() -> Self {
+        Self {
+            rate: 0.5,
+            delay: 12.0,
+            depth: 3.0,
+            mix: 0.5,
+            copies: 2,
+        }
+    }
+}
+
+/// A flanger: one copy delayed by a short time swinging about its delay, fed back into itself by
+/// the feedback, a factor from -0.95 to 0.95 whose sign chooses which harmonics ring, and mixed
+/// with the sound. Its right channel's swing is a quarter of a cycle behind the left's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flanger {
+    pub rate: f32,
+    pub delay: f32,
+    pub depth: f32,
+    pub feedback: f32,
+    pub mix: f32,
+}
+
+impl Flanger {
+    pub const AUDIO: usize = 0;
+    pub const RATE: usize = 1;
+    pub const DELAY: usize = 2;
+    pub const DEPTH: usize = 3;
+    pub const FEEDBACK: usize = 4;
+    pub const MIX: usize = 5;
+    const LONGEST_MS: f32 = 25.0;
+    const MOST_FEEDBACK: f32 = 0.95;
+}
+
+impl Default for Flanger {
+    fn default() -> Self {
+        Self {
+            rate: 0.2,
+            delay: 2.0,
+            depth: 1.5,
+            feedback: 0.5,
+            mix: 0.5,
+        }
+    }
+}
+
+/// A chorus's or flanger's voice: a line a channel, the swing's phase, and what was fed back.
+struct SwingVoice {
+    lines: [Line; 2],
+    phase: f64,
+    period: f64,
+    rate: f32,
+    back: [f32; 2],
+    copies: usize,
+    flanger: bool,
+}
+
+impl SwingVoice {
+    fn new(longest_ms: f32, copies: usize, flanger: bool, config: &EngineConfig) -> Self {
+        let longest = samples(f64::from(longest_ms) / 1000.0, config);
+        Self {
+            lines: [Line::new(longest), Line::new(longest)],
+            phase: 0.0,
+            period: 1.0 / config.sample_rate,
+            rate: config.sample_rate as f32,
+            back: [0.0; 2],
+            copies,
+            flanger,
+        }
+    }
+
+    fn memory(longest_ms: f32, config: &EngineConfig) -> usize {
+        lines_memory(f64::from(longest_ms) / 1000.0, config)
+    }
+
+    /// One sample of both channels: `rate` in hertz, `delay` and `depth` in milliseconds.
+    #[inline]
+    fn next(&mut self, x: [f32; 2], rate: f32, delay: f32, depth: f32, feedback: f32, longest: f32) -> [f32; 2] {
+        let mut wet = [0.0; 2];
+        for channel in 0..2 {
+            let line = &mut self.lines[channel];
+            line.push(x[channel] + feedback * self.back[channel]);
+            let mut sum = 0.0;
+            for copy in 0..self.copies {
+                let at = self.phase + copy as f64 / self.copies as f64 - 0.25 * channel as f64;
+                let ms = (delay + depth * sine(at)).clamp(0.0, longest);
+                sum += line.read(ms * 0.001 * self.rate);
+            }
+            wet[channel] = sum / self.copies as f32;
+            self.back[channel] = if self.flanger { wet[channel] } else { 0.0 };
+        }
+        self.phase += f64::from(rate) * self.period;
+        self.phase -= self.phase.floor();
+        wet
+    }
+}
+
+fn swing_inputs(rate: f32, delay: f32, depth: f32) -> Vec<Input> {
+    vec![
+        Input::audio("audio"),
+        Input::parameter("rate", rate, Combines::Multiplies).unit("Hz"),
+        Input::parameter("delay", delay, Combines::Adds)
+            .unit("milliseconds")
+            .depth(-1.0, 1.0)
+            .nudged_by(0.5),
+        Input::parameter("depth", depth, Combines::Adds)
+            .unit("milliseconds")
+            .depth(0.0, 1.0)
+            .nudged_by(0.5),
+    ]
+}
+
+impl ModuleSpec for Chorus {
+    fn name(&self) -> &'static str {
+        "chorus"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting {
+            name: "copies",
+            value: SettingValue::Whole {
+                value: self.copies as i64,
+                least: 1,
+                most: 4,
+            },
+        }]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match name {
+            "copies" => Ok(Arc::new(Self {
+                copies: change.whole(1, 4)? as usize,
+                ..*self
+            })),
+            _ => Err(EditError::NoSuchSetting),
+        }
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        let mut inputs = swing_inputs(self.rate, self.delay, self.depth);
+        inputs.push(Input::parameter("mix", self.mix, Combines::Adds));
+        inputs
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<ChorusVoice>::memory(voices) + voices * SwingVoice::memory(Self::LONGEST_MS, config)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || {
+            ChorusVoice(SwingVoice::new(Self::LONGEST_MS, self.copies, false, config))
+        })
+    }
+}
+
+struct ChorusVoice(SwingVoice);
+
+impl Voice for ChorusVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let sound = inputs.stereo(Chorus::AUDIO);
+        let (rate, delay, depth, mix) = (
+            inputs.mono(Chorus::RATE),
+            inputs.mono(Chorus::DELAY),
+            inputs.mono(Chorus::DEPTH),
+            inputs.mono(Chorus::MIX),
+        );
+        let [left, right] = outputs.stereo(0);
+        for at in 0..sound[0].len() {
+            let x = [sound[0][at], sound[1][at]];
+            let wet = self.0.next(x, rate[at], delay[at], depth[at], 0.0, Chorus::LONGEST_MS);
+            let m = mix[at].clamp(0.0, 1.0);
+            left[at] = x[0] * (1.0 - m) + wet[0] * m;
+            right[at] = x[1] * (1.0 - m) + wet[1] * m;
+        }
+    }
+}
+
+impl ModuleSpec for Flanger {
+    fn name(&self) -> &'static str {
+        "flanger"
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        let mut inputs = swing_inputs(self.rate, self.delay, self.depth);
+        inputs.push(Input::parameter("feedback", self.feedback, Combines::Adds));
+        inputs.push(Input::parameter("mix", self.mix, Combines::Adds));
+        inputs
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<FlangerVoice>::memory(voices) + voices * SwingVoice::memory(Self::LONGEST_MS, config)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || {
+            FlangerVoice(SwingVoice::new(Self::LONGEST_MS, 1, true, config))
+        })
+    }
+}
+
+struct FlangerVoice(SwingVoice);
+
+impl Voice for FlangerVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let sound = inputs.stereo(Flanger::AUDIO);
+        let (rate, delay, depth, feedback, mix) = (
+            inputs.mono(Flanger::RATE),
+            inputs.mono(Flanger::DELAY),
+            inputs.mono(Flanger::DEPTH),
+            inputs.mono(Flanger::FEEDBACK),
+            inputs.mono(Flanger::MIX),
+        );
+        let [left, right] = outputs.stereo(0);
+        for at in 0..sound[0].len() {
+            let x = [sound[0][at], sound[1][at]];
+            let back = feedback[at].clamp(-Flanger::MOST_FEEDBACK, Flanger::MOST_FEEDBACK);
+            let wet = self.0.next(x, rate[at], delay[at], depth[at], back, Flanger::LONGEST_MS);
+            let m = mix[at].clamp(0.0, 1.0);
+            left[at] = x[0] * (1.0 - m) + wet[0] * m;
+            right[at] = x[1] * (1.0 - m) + wet[1] * m;
+        }
+    }
+}

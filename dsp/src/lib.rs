@@ -14,6 +14,7 @@ pub mod envelope;
 pub mod fft;
 pub mod files;
 pub mod ladder;
+pub mod line;
 pub mod oscillator;
 pub mod pitch;
 pub mod spectral;
