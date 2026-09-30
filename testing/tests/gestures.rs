@@ -189,6 +189,35 @@ fn insert_before_takes_every_connection_into_the_input() {
 }
 
 #[test]
+fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
+    // VA 1, per voice, into the voice sum: a second oscillator before the voice sum has
+    // nowhere to take VA 1's sound in, so it goes in beside it, and plays as it does.
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::ratio(1.0));
+    let sum = patch.add(SummedVoices { gain: 1.0 });
+    let output = patch.output();
+    patch.connect(osc.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    patch.set_voicing(osc, Voicing::Global).unwrap();
+    let second = gestures::insert(
+        &mut patch,
+        Insert::Before(sum.port(SummedVoices::AUDIO)),
+        Arc::new(Oscillator::ratio(2.0)),
+    )
+    .unwrap();
+    assert_eq!(patch.name(second), Some("VA 2"));
+    assert_eq!(patch.voicing(second), Some(Voicing::Global));
+    assert_eq!(
+        wiring(&patch),
+        [
+            (osc, 0, sum, SummedVoices::AUDIO),
+            (sum, 0, output, 0),
+            (second, 0, sum, SummedVoices::AUDIO)
+        ]
+    );
+}
+
+#[test]
 fn insert_beside_goes_where_the_module_goes() {
     let (mut patch, osc, gain) = chain();
     let second = gestures::insert(

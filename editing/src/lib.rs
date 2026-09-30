@@ -254,21 +254,15 @@ pub fn edit(
             let entry = calmsynth_engine::kinds::entry(&module_kind)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
             let (title, make) = (entry.title(), || entry.make());
-            // Between, and before an input for sound, the sound goes through it, so it must have
-            // an input for sound; before a parameter it modulates, and needs none.
-            let through = match place {
-                protocol::Place::Between { .. } => true,
-                protocol::Place::Before { module: id, port } => document
-                    .module(module(id))
-                    .and_then(|spec| spec.inputs().get(port as usize).map(|input| input.audio))
-                    .unwrap_or(true),
-                _ => false,
-            };
+            // Between, the sound goes through it, so it must have an input for sound; before an
+            // input it needs none, modulating a parameter and joining what an input for sound
+            // hears.
+            let through = matches!(place, protocol::Place::Between { .. });
             let made = make();
             let made = made.threaded().unwrap_or(made);
             if through && !made.inputs().iter().any(|input| input.audio && input.used) {
                 return Err(format!(
-                    "The {title} has no sound input; insert it beside or free instead."
+                    "The {title} has no sound input; insert it before an input, beside, or free instead."
                 ));
             }
             let how = match place {

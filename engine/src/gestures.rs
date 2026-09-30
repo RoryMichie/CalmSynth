@@ -16,10 +16,12 @@ pub enum Insert {
     /// Into a connection: a to b becomes a to it to b.
     Between(ConnectionId),
     /// Before an input. Before one for sound, everything connected to the input is connected to
-    /// it instead, and it to the input. Before a parameter, it is made as [`Insert::Free`] makes
-    /// it, an oscillator free running and for all voices, and connected to the parameter as a
-    /// player connects it, by a modulation or straight into a gate; what was connected there
-    /// stays (Rory, 29 September 2026).
+    /// it instead, and it to the input; one with no input for sound to take them up, an
+    /// oscillator say, is connected to the input beside what is there, which stays (Rory, 30
+    /// September 2026). Before a parameter, it is made as [`Insert::Free`] makes it, an
+    /// oscillator free running and for all voices, and connected to the parameter as a player
+    /// connects it, by a modulation or straight into a gate; what was connected there stays
+    /// (Rory, 29 September 2026).
     Before(End),
     /// Beside a module: it is connected to wherever that module is.
     Beside(ModuleId),
@@ -165,6 +167,8 @@ pub fn insert(
     // Everything is checked before the module is added, so that a refusal leaves the patch as
     // it was.
     let input = main_input(&*new);
+    // Before an input for sound, only an input for sound takes up what was connected there.
+    let sound_input = new.inputs().iter().position(|input| input.audio && input.used);
     let has_output = !new.outputs().is_empty();
     match how {
         Insert::Between(connection) => {
@@ -176,7 +180,7 @@ pub fn insert(
             }
         }
         Insert::Before(_) => {
-            if (input.is_none() && !parameter) || !has_output {
+            if !has_output {
                 return Err(EditError::NoSuchPort);
             }
         }
@@ -226,13 +230,15 @@ pub fn insert(
         }
         Insert::Before(end) if parameter => connect(document, added.port(0), end)?,
         Insert::Before(end) => {
-            let arriving: Vec<(ConnectionId, crate::Connection)> = document
-                .connections()
-                .filter(|(_, connection)| connection.to == end)
-                .collect();
-            for (id, came) in arriving {
-                document.disconnect(id)?;
-                document.connect(came.from, added.port(input.expect("checked")))?;
+            if let Some(input) = sound_input {
+                let arriving: Vec<(ConnectionId, crate::Connection)> = document
+                    .connections()
+                    .filter(|(_, connection)| connection.to == end)
+                    .collect();
+                for (id, came) in arriving {
+                    document.disconnect(id)?;
+                    document.connect(came.from, added.port(input))?;
+                }
             }
             document.connect(added.port(0), end)?;
         }

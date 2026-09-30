@@ -420,10 +420,33 @@ mod tests {
     }
 
     #[test]
-    fn what_has_no_sound_input_is_not_inserted_where_sound_would_go_through_it() {
+    fn what_has_no_sound_input_is_not_inserted_into_a_connection_and_joins_an_input() {
         let (mut editing, _plans) = editing();
-        let output = module_called(&editing.patch(), "output").id;
+        let patch = editing.patch();
+        let output = module_called(&patch, "output").id;
+        let into_output = patch
+            .patch
+            .connections
+            .iter()
+            .find(|connection| connection.to.module == output)
+            .expect("something feeds the output")
+            .id;
         let reply = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Between {
+                    connection: into_output,
+                },
+                module_kind: "va".into(),
+            },
+        );
+        assert_eq!(
+            reply.error.as_deref(),
+            Some("The VA oscillator has no sound input; insert it before an input, beside, or free instead.")
+        );
+        // Before the output's input, it joins what is there.
+        let before = editing.patch().patch.connections.len();
+        let joined = ask(
             &mut editing,
             protocol::Command::Insert {
                 place: protocol::Place::Before {
@@ -433,10 +456,12 @@ mod tests {
                 module_kind: "va".into(),
             },
         );
-        assert_eq!(
-            reply.error.as_deref(),
-            Some("The VA oscillator has no sound input; insert it beside or free instead.")
-        );
+        assert_eq!(joined.error, None);
+        let patch = editing.patch();
+        assert_eq!(patch.patch.connections.len(), before + 1);
+        assert!(patch.patch.connections.iter().any(|connection| {
+            Some(connection.from.module) == joined.made && connection.to.module == output
+        }));
         let gain = ask(
             &mut editing,
             protocol::Command::Insert {
