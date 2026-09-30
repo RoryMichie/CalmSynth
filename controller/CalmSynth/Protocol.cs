@@ -43,7 +43,12 @@ public sealed record Reply(ulong Id, ulong Revision, string? Error, uint? Made) 
 /// worst block's, 1 being all of it.</summary>
 public sealed record Info(
     string Host, double SampleRate, uint LargestBlock, uint Latency, bool ThreadPool, uint Tasks,
-    uint Voices, uint Sounding, ulong Memory, ulong Blocks, float Load, float WorstLoad) : FromPlugin;
+    uint Voices, uint Sounding, ulong Memory, ulong Blocks, float Load, float WorstLoad,
+    IReadOnlyList<MacroValue>? Macros = null) : FromPlugin;
+
+/// <summary>A macro not at 0: its number, from 1, and its value, from 0
+/// to 1.</summary>
+public sealed record MacroValue(uint Number, float Value);
 
 /// <summary>What a module told the player, such as a probe's reading:
 /// the voice it is about, from 0, or null for a global module; the sample
@@ -196,6 +201,8 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetHeld), "set_held")]
 [JsonDerivedType(typeof(SetReleaseHold), "set_release_hold")]
 [JsonDerivedType(typeof(SetPolyGlide), "set_poly_glide")]
+[JsonDerivedType(typeof(Play), "play")]
+[JsonDerivedType(typeof(StopNotes), "stop_notes")]
 public abstract record Command;
 
 public sealed record Connect(End From, End To) : Command;
@@ -224,10 +231,49 @@ public sealed record SetHeld(uint? Held) : Command;
 /// it.</summary>
 public sealed record SetReleaseHold(double Seconds) : Command;
 public sealed record SetPolyGlide(PolyGlide PolyGlide) : Command;
+/// <summary>Keys played on the instance, each so many seconds after the
+/// audio thread takes the request up; a velocity of null releases.</summary>
+public sealed record Play(IReadOnlyList<PlayedNote> Notes) : Command;
+public sealed record StopNotes : Command;
+public sealed record PlayedNote(double Seconds, byte Key, float? Velocity);
+
+/// <summary>What a client, such as the command line, sends on the
+/// controller's second socket.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(ClientHello), "client_hello")]
+[JsonDerivedType(typeof(ClientRequest), "request")]
+public abstract record FromClient;
+
+public sealed record ClientHello(uint Protocol) : FromClient;
+
+/// <summary>A request for one instance, named as its hello named it.</summary>
+public sealed record ClientRequest(string Instance, ulong Id, Command Command) : FromClient;
+
+/// <summary>What the controller sends a client.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(InstanceList), "instances")]
+[JsonDerivedType(typeof(ClientReply), "reply")]
+[JsonDerivedType(typeof(ClientRefused), "refused")]
+public abstract record ToClient;
+
+/// <summary>Every instance connected, in answer to a client's hello.</summary>
+public sealed record InstanceList(IReadOnlyList<ConnectedInstance> Instances) : ToClient;
+
+/// <summary>An instance as a client sees it: the name its hello gave it,
+/// what the controller calls it, its patch, and how it last said it was
+/// running.</summary>
+public sealed record ConnectedInstance(string Instance, string Name, PatchMessage Patch, Info? Info);
+
+/// <summary>What became of a client's request, with the patch after it.</summary>
+public sealed record ClientReply(string Instance, Reply Reply, PatchMessage Patch) : ToClient;
+
+public sealed record ClientRefused(string Error) : ToClient;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(FromPlugin))]
 [JsonSerializable(typeof(FromController))]
+[JsonSerializable(typeof(FromClient))]
+[JsonSerializable(typeof(ToClient))]
 public sealed partial class ProtocolJsonContext : JsonSerializerContext
 {
 }
@@ -236,7 +282,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 10;
+    public const uint Version = 11;
 
     /// <summary>The longest frame either side sends.</summary>
     public const int MostFrame = 16 * 1024 * 1024;
@@ -246,14 +292,25 @@ public static class Framing
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CalmSynth", "controller.sock");
 
-    public static byte[] Frame(FromController message)
+    /// <summary>Where the controller listens for clients, such as the
+    /// command line.</summary>
+    public static string ClientSocketPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "CalmSynth", "client.sock");
+
+    public static byte[] Frame(ToClient message) =>
+        Framed(JsonSerializer.SerializeToUtf8Bytes(message, ProtocolJsonContext.Default.ToClient));
+
+    private static byte[] Framed(byte[] json)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(message, ProtocolJsonContext.Default.FromController);
         var framed = new byte[4 + json.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(framed, (uint)json.Length);
         json.CopyTo(framed, 4);
         return framed;
     }
+
+    public static byte[] Frame(FromController message) =>
+        Framed(JsonSerializer.SerializeToUtf8Bytes(message, ProtocolJsonContext.Default.FromController));
 }
 
 /// <summary>Takes bytes as they arrive, in pieces of any size, and gives
@@ -270,7 +327,20 @@ public sealed class Frames
 
     /// <summary>The next whole message, if one has arrived. Throws on a
     /// frame too long, or one that is not a message.</summary>
-    public FromPlugin? Next()
+    public FromPlugin? Next() =>
+        Body() is { } body
+            ? JsonSerializer.Deserialize(body, ProtocolJsonContext.Default.FromPlugin)
+              ?? throw new InvalidDataException("a frame is not a message")
+            : null;
+
+    /// <summary>The next whole message from a client, as <see cref="Next"/>.</summary>
+    public FromClient? NextFromClient() =>
+        Body() is { } body
+            ? JsonSerializer.Deserialize(body, ProtocolJsonContext.Default.FromClient)
+              ?? throw new InvalidDataException("a frame is not a message")
+            : null;
+
+    private byte[]? Body()
     {
         if (_buffer.Count < 4)
             return null;
@@ -284,7 +354,6 @@ public sealed class Frames
             return null;
         var body = _buffer.GetRange(4, (int)length).ToArray();
         _buffer.RemoveRange(0, 4 + (int)length);
-        return JsonSerializer.Deserialize(body, ProtocolJsonContext.Default.FromPlugin)
-            ?? throw new InvalidDataException("a frame is not a message");
+        return body;
     }
 }

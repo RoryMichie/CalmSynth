@@ -1,0 +1,19 @@
+{
+  "type": "request",
+  "id": 19,
+  "command": {
+    "kind": "play",
+    "notes": [
+      {
+        "seconds": 0.0,
+        "key": 57,
+        "velocity": 0.8
+      },
+      {
+        "seconds": 1.5,
+        "key": 57,
+        "velocity": null
+      }
+    ]
+  }
+}

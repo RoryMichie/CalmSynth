@@ -27,12 +27,21 @@ use session::{FileSession, Session};
     long_about = "Builds, plays, and measures CalmSynth patches.\n\n\
         Modules, inputs, outputs, and settings are named as `show` names them; a module may \
         also be named by # and its number. Connections are named by the numbers `show` gives \
-        them. After an edit, what changed is printed: lines that were, then lines that are now."
+        them. After an edit, what changed is printed: lines that were, then lines that are now.\n\n\
+        A patch is a file, given by --patch, or an instance running in a host, given by --live or \
+        --instance and reached through the controller, which must be open."
 )]
 struct Cli {
     /// The patch file to work on; CALMSYNTH_PATCH if not given.
     #[arg(long, short, global = true, env = "CALMSYNTH_PATCH")]
     patch: Option<PathBuf>,
+    /// Works on the instance running in a host, through the controller, where only one is
+    /// connected.
+    #[arg(long, short, global = true, conflicts_with = "patch")]
+    live: bool,
+    /// Works on this instance, by the controller's name for it or its patch's.
+    #[arg(long, short, global = true, conflicts_with = "patch")]
+    instance: Option<String>,
     #[command(subcommand)]
     action: Action,
 }
@@ -55,6 +64,19 @@ enum Action {
         #[arg(long)]
         force: bool,
     },
+    /// Lists the instances connected to the controller.
+    Instances,
+    /// Plays notes or a MIDI file on a live instance, for whoever is listening to the host.
+    Play {
+        #[command(flatten)]
+        playing: Playing,
+    },
+    /// Releases every key `play` holds on a live instance, and forgets what it has yet to play.
+    Stop,
+    /// Writes the patch to a file, wavetables and all.
+    Save { file: PathBuf },
+    /// Replaces the patch with one from a file; the instance keeps its name.
+    Load { file: PathBuf },
     /// Prints the patch, or one module and its connections, a line for each thing.
     Show { module: Option<String> },
     /// Lists the kinds of module there are, by the keys `insert` and `replace` take.
@@ -250,9 +272,9 @@ pub struct Playing {
     /// 30 seconds.
     #[arg(long)]
     tail: Option<f64>,
-    /// Samples a second; compare plays at the target's.
-    #[arg(long, default_value_t = 48_000)]
-    rate: u32,
+    /// Samples a second: by default a live instance's, or 48000; compare plays at the target's.
+    #[arg(long)]
+    rate: Option<u32>,
     /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
     #[arg(long = "macro", value_parser = parse_macro)]
     macros: Vec<(usize, f32)>,
@@ -282,9 +304,17 @@ impl Playing {
             .map_or(play::Tail::UntilSilent { most: 30.0 }, play::Tail::Seconds)
     }
 
+    /// Plays the patch offline, with the macros a live instance has, and any given over them.
     fn render(&self, session: &mut dyn Session, rate: u32) -> Result<play::Rendered, String> {
         let document = session.document()?;
-        play::render(&document, rate, &self.played()?, &self.macros, self.tail())
+        let mut macros = session.macros();
+        macros.retain(|(number, _)| !self.macros.iter().any(|(given, _)| given == number));
+        macros.extend_from_slice(&self.macros);
+        play::render(&document, rate, &self.played()?, &macros, self.tail())
+    }
+
+    fn rate(&self, session: &dyn Session) -> u32 {
+        self.rate.or(session.rate()).unwrap_or(48_000)
     }
 }
 
@@ -321,6 +351,41 @@ fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
+        Action::Instances => {
+            let (_, _, instances) = session::LiveSession::instances()?;
+            if instances.is_empty() {
+                println!("No instance is connected.");
+            }
+            for connected in instances {
+                let mut line = format!("instance \"{}\"", connected.name);
+                if let Some(name) = &connected.patch.patch.name {
+                    line += &format!(", patch \"{name}\"");
+                }
+                if let Some(info) = &connected.info {
+                    line += &format!(
+                        ", {} Hz, {} of {} voices sounding, in {}",
+                        info.sample_rate, info.sounding, info.voices, info.host
+                    );
+                    if !info.macros.is_empty() {
+                        let macros: Vec<_> = info
+                            .macros
+                            .iter()
+                            .map(|m| format!("{} at {}", m.number, m.value))
+                            .collect();
+                        line += &format!(", macros {}", macros.join(", "));
+                    }
+                }
+                println!("{line}");
+            }
+            Ok(())
+        }
+        action if cli.live || cli.instance.is_some() => {
+            let mut session = session::LiveSession::connect(cli.instance.as_deref())?;
+            on_session(&mut session, action)
+        }
+        Action::Play { .. } | Action::Stop => {
+            Err("keys are played on a live instance, with --live or --instance; render a file instead".into())
+        }
         action => {
             let path = cli
                 .patch
@@ -346,7 +411,8 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
         }
         Action::Describe { module, part } => describe(&session.patch(), &module, part.as_deref()),
         Action::Render(args) => {
-            let rendered = args.playing.render(session, args.playing.rate)?;
+            let rate = args.playing.rate(session);
+            let rendered = args.playing.render(session, rate)?;
             calmsynth_render::wav::write(&args.out, rendered.rate, &rendered.left, &rendered.right)
                 .map_err(|error| format!("could not write {}: {error}", args.out.display()))?;
             println!(
@@ -389,6 +455,41 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             }
             Ok(())
         }
+        Action::Play { playing } => {
+            let notes: Vec<protocol::PlayedNote> = playing
+                .played()?
+                .into_iter()
+                .filter_map(|timed| match timed.played {
+                    calmsynth_engine::Played::Pressed { key, velocity } => Some(protocol::PlayedNote {
+                        seconds: timed.seconds,
+                        key,
+                        velocity: Some(velocity),
+                    }),
+                    calmsynth_engine::Played::Released { key } => Some(protocol::PlayedNote {
+                        seconds: timed.seconds,
+                        key,
+                        velocity: None,
+                    }),
+                    _ => None,
+                })
+                .collect();
+            let last = notes.iter().map(|n| n.seconds).fold(0.0, f64::max);
+            session.apply(Command::Play { notes })?;
+            println!("Playing, {last:.2} seconds.");
+            Ok(())
+        }
+        Action::Stop => {
+            session.apply(Command::StopNotes)?;
+            println!("Stopped.");
+            Ok(())
+        }
+        Action::Save { file } => {
+            session.apply(Command::SavePatch {
+                path: absolute(&file),
+            })?;
+            println!("Saved {}.", file.display());
+            Ok(())
+        }
         Action::Batch { file } => {
             let text = if file == Path::new("-") {
                 let mut text = String::new();
@@ -410,7 +511,10 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     .map_err(|error| format!("line {}: {error}", number + 1))?;
                 let parsed = Line::try_parse_from(words)
                     .map_err(|error| format!("line {}: {}", number + 1, error.render()))?;
-                if matches!(parsed.action, Action::Batch { .. } | Action::New { .. }) {
+                if matches!(
+                    parsed.action,
+                    Action::Batch { .. } | Action::New { .. } | Action::Instances
+                ) {
                     return Err(format!("line {}: not inside a batch", number + 1));
                 }
                 if is_edit(&parsed.action) {
@@ -443,6 +547,10 @@ fn is_edit(action: &Action) -> bool {
             | Action::Kinds { .. }
             | Action::Render(_)
             | Action::Compare { .. }
+            | Action::Play { .. }
+            | Action::Stop
+            | Action::Save { .. }
+            | Action::Instances
             | Action::Analyze { .. }
     )
 }
@@ -606,10 +714,10 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
         }
         Action::Wavetable { module: name, file } => Command::LoadWavetable {
             module: module(&name)?.id,
-            path: std::path::absolute(&file)
-                .unwrap_or(file)
-                .to_string_lossy()
-                .into_owned(),
+            path: absolute(&file),
+        },
+        Action::Load { file } => Command::LoadPatch {
+            path: absolute(&file),
         },
         Action::Combines { connection, how } => {
             show::find_connection(&patch, connection)?;
@@ -692,6 +800,14 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// A path as the plugin, running elsewhere, can find it.
+fn absolute(file: &Path) -> String {
+    std::path::absolute(file)
+        .unwrap_or_else(|_| file.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn output_end(patch: &Patch, module: &str, output: &str) -> Result<End, String> {

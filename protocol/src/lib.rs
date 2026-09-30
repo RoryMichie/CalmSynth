@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 10;
+pub const PROTOCOL: u32 = 11;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -24,6 +24,12 @@ pub fn socket_path() -> Option<std::path::PathBuf> {
             .join("CalmSynth")
             .join("controller.sock"),
     )
+}
+
+/// Where the controller listens for clients, such as the command line:
+/// `%LOCALAPPDATA%\\CalmSynth\\client.sock`.
+pub fn client_socket_path() -> Option<std::path::PathBuf> {
+    socket_path().map(|path| path.with_file_name("client.sock"))
 }
 
 /// Everything a plugin sends.
@@ -79,6 +85,25 @@ pub struct Info {
     pub blocks: u64,
     pub load: f32,
     pub worst_load: f32,
+    /// Every macro not at 0, as the host has it now.
+    #[serde(default)]
+    pub macros: Vec<MacroValue>,
+}
+
+/// A macro's value: its number, from 1, and where it is, from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MacroValue {
+    pub number: u32,
+    pub value: f32,
+}
+
+/// A key played by a `play` request: pressed with a velocity from 0 to 1, or released where
+/// the velocity is none; `seconds` after the audio thread takes the request up.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlayedNote {
+    pub seconds: f64,
+    pub key: u8,
+    pub velocity: Option<f32>,
 }
 
 /// The first message a plugin sends.
@@ -456,6 +481,55 @@ pub enum Command {
     SetPolyGlide {
         poly_glide: PolyGlide,
     },
+    /// Plays keys on the instance, each at its time after the request reaches the audio thread,
+    /// as the host's notes are played; changes nothing in the patch.
+    Play {
+        notes: Vec<PlayedNote>,
+    },
+    /// Forgets what `play` has yet to play, and releases every key it holds down.
+    StopNotes,
+}
+
+/// What a client, such as the command line, sends the controller on its own socket.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FromClient {
+    /// First and once.
+    ClientHello { protocol: u32 },
+    /// A request for one instance, by the name its hello gave it.
+    Request {
+        instance: String,
+        id: u64,
+        command: Command,
+    },
+}
+
+/// What the controller sends a client.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ToClient {
+    /// In answer to the hello: every instance connected.
+    Instances { instances: Vec<Connected> },
+    /// What became of a request, with the patch after it.
+    Reply {
+        instance: String,
+        reply: Reply,
+        patch: PatchMessage,
+    },
+    /// The hello was refused, or a request named no instance, and why.
+    Refused { error: String },
+}
+
+/// An instance connected to the controller, as a client sees it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Connected {
+    /// The name its hello gave it, which a request names it by.
+    pub instance: String,
+    /// What the controller calls it: the host's name for it, or "Instance 1" and so on.
+    pub name: String,
+    pub patch: PatchMessage,
+    /// How it was running when it last said, or none before it has.
+    pub info: Option<Info>,
 }
 
 /// Why a frame could not be read.

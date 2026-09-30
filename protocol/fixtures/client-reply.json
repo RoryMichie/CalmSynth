@@ -1,0 +1,148 @@
+{
+  "type": "reply",
+  "instance": "4f3a9c2e1b7d6a58",
+  "reply": {
+    "id": 7,
+    "revision": 4,
+    "error": null,
+    "made": null
+  },
+  "patch": {
+    "revision": 4,
+    "patch": {
+      "name": "Bass",
+      "voices": 1,
+      "mono": "glide",
+      "glide": {
+        "by": "time",
+        "time": 0.1,
+        "rate": 24.0
+      },
+      "held": 1,
+      "release_hold": 0.05,
+      "poly_glide": {
+        "mode": "retarget",
+        "window": 0.05
+      },
+      "modules": [
+        {
+          "id": 0,
+          "name": "output",
+          "kind": "output",
+          "description": "What the host hears.",
+          "core": true,
+          "modulation": false,
+          "voicing": "global",
+          "voicing_fixed": true,
+          "inputs": [
+            {
+              "name": "audio",
+              "stereo": true,
+              "audio": true,
+              "rest": 0.0,
+              "unit": "",
+              "nudge": 0.0,
+              "used": true,
+              "usually": "adds",
+              "description": "What the audio is."
+            }
+          ],
+          "outputs": [],
+          "settings": []
+        },
+        {
+          "id": 1,
+          "name": "VA 1",
+          "kind": "VA oscillator",
+          "description": "A virtual analogue oscillator.",
+          "core": false,
+          "modulation": false,
+          "voicing": "per_voice",
+          "voicing_fixed": false,
+          "inputs": [
+            {
+              "name": "pitch",
+              "stereo": true,
+              "audio": false,
+              "rest": 0.0,
+              "unit": "semitones",
+              "nudge": 1.0,
+              "used": true,
+              "usually": "adds",
+              "description": "What the pitch is."
+            },
+            {
+              "name": "phase",
+              "stereo": true,
+              "audio": false,
+              "rest": 0.0,
+              "unit": "semitones",
+              "nudge": 1.0,
+              "used": true,
+              "usually": "adds",
+              "description": "What the phase is."
+            }
+          ],
+          "outputs": [
+            {
+              "name": "audio",
+              "stereo": true,
+              "audio": true,
+              "lowest": -1.0,
+              "highest": 1.0,
+              "description": "The oscillator's sound."
+            }
+          ],
+          "settings": [
+            {
+              "name": "shape",
+              "value": {
+                "kind": "choice",
+                "chosen": 2,
+                "options": [
+                  "sine",
+                  "triangle",
+                  "saw",
+                  "square"
+                ]
+              },
+              "description": "Which wave it plays."
+            },
+            {
+              "name": "key tracking",
+              "value": {
+                "kind": "number",
+                "value": 1.0,
+                "unit": ""
+              },
+              "description": "How far the pitch follows the keyboard."
+            },
+            {
+              "name": "runs free",
+              "value": {
+                "kind": "switch",
+                "on": false
+              },
+              "description": ""
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": 0,
+          "from": {
+            "module": 1,
+            "port": 0
+          },
+          "to": {
+            "module": 0,
+            "port": 0
+          },
+          "delayed": false,
+          "combines": "adds"
+        }
+      ]
+    }
+  }
+}

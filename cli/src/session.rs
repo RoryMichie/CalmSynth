@@ -14,6 +14,14 @@ pub trait Session {
     fn apply(&mut self, command: Command) -> Result<Option<u32>, String>;
     /// The patch as the engine plays it, wavetables and all.
     fn document(&mut self) -> Result<Document, String>;
+    /// The rate the patch is played at, where it is played somewhere.
+    fn rate(&self) -> Option<u32> {
+        None
+    }
+    /// The macros not at 0, numbered from 1, where the patch is played somewhere.
+    fn macros(&self) -> Vec<(usize, f32)> {
+        Vec::new()
+    }
     /// Keeps what was done.
     fn finish(&mut self) -> Result<(), String>;
 }
@@ -103,5 +111,273 @@ impl Session for FileSession {
             self.changed = false;
         }
         Ok(())
+    }
+}
+
+/// An instance running in a host, reached through the controller's socket for clients. Each
+/// edit is a request, answered with the patch after it.
+pub struct LiveSession {
+    stream: uds_windows::UnixStream,
+    frames: calmsynth_protocol::Frames,
+    pub connected: calmsynth_protocol::Connected,
+    next: u64,
+}
+
+impl LiveSession {
+    /// Connects, and takes the instance named, by the controller's name for it, its patch's
+    /// name, or its hello's; or the only one.
+    pub fn connect(name: Option<&str>) -> Result<Self, String> {
+        let path = calmsynth_protocol::client_socket_path()
+            .ok_or("there is no local application data to find the controller in")?;
+        Self::connect_at(&path, name)
+    }
+
+    fn connect_at(path: &Path, name: Option<&str>) -> Result<Self, String> {
+        let (stream, frames, instances) = Self::instances_at(path)?;
+        let chosen = match name {
+            Some(name) => instances.into_iter().find(|c| {
+                let name = name.trim();
+                c.name.eq_ignore_ascii_case(name)
+                    || c.instance == name
+                    || c.patch.patch.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name))
+            }),
+            None if instances.len() == 1 => instances.into_iter().next(),
+            None if instances.is_empty() => {
+                return Err("no instance is connected to the controller".into());
+            }
+            None => {
+                let names: Vec<_> = instances.iter().map(|c| format!("\"{}\"", c.name)).collect();
+                return Err(format!(
+                    "say which instance with --instance; there are {}",
+                    names.join(", ")
+                ));
+            }
+        }
+        .ok_or_else(|| format!("no instance is called \"{}\"", name.unwrap_or_default()))?;
+        Ok(Self {
+            stream,
+            frames,
+            connected: chosen,
+            next: 1,
+        })
+    }
+
+    /// Every instance connected to the controller, and the connection that asked.
+    #[allow(clippy::type_complexity)]
+    pub fn instances() -> Result<
+        (
+            uds_windows::UnixStream,
+            calmsynth_protocol::Frames,
+            Vec<calmsynth_protocol::Connected>,
+        ),
+        String,
+    > {
+        let path = calmsynth_protocol::client_socket_path()
+            .ok_or("there is no local application data to find the controller in")?;
+        Self::instances_at(&path)
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn instances_at(
+        path: &Path,
+    ) -> Result<
+        (
+            uds_windows::UnixStream,
+            calmsynth_protocol::Frames,
+            Vec<calmsynth_protocol::Connected>,
+        ),
+        String,
+    > {
+        use calmsynth_protocol::{FromClient, PROTOCOL, ToClient};
+        let mut stream = uds_windows::UnixStream::connect(path).map_err(|_| {
+            "the controller is not listening; open CalmSynth in Lightspeed, or use --patch for a file"
+                .to_string()
+        })?;
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .map_err(|e| e.to_string())?;
+        let mut frames = calmsynth_protocol::Frames::new();
+        send(&mut stream, &FromClient::ClientHello { protocol: PROTOCOL })?;
+        match receive(&mut stream, &mut frames)? {
+            ToClient::Instances { instances } => Ok((stream, frames, instances)),
+            ToClient::Refused { error } => Err(error),
+            ToClient::Reply { .. } => Err("the controller answered what was not asked".into()),
+        }
+    }
+}
+
+fn send(stream: &mut uds_windows::UnixStream, message: &calmsynth_protocol::FromClient) -> Result<(), String> {
+    use std::io::Write;
+    stream
+        .write_all(&calmsynth_protocol::frame(message))
+        .map_err(|error| format!("the controller went: {error}"))
+}
+
+fn receive(
+    stream: &mut uds_windows::UnixStream,
+    frames: &mut calmsynth_protocol::Frames,
+) -> Result<calmsynth_protocol::ToClient, String> {
+    use std::io::Read;
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        if let Some(message) = frames.next::<calmsynth_protocol::ToClient>() {
+            return message.map_err(|error| error.to_string());
+        }
+        let read = stream.read(&mut buffer).map_err(|error| {
+            format!("the controller did not answer: {error}")
+        })?;
+        if read == 0 {
+            return Err("the controller went".into());
+        }
+        frames.push(&buffer[..read]);
+    }
+}
+
+impl Session for LiveSession {
+    fn patch(&self) -> Patch {
+        self.connected.patch.patch.clone()
+    }
+
+    fn apply(&mut self, command: Command) -> Result<Option<u32>, String> {
+        use calmsynth_protocol::{FromClient, ToClient};
+        let id = self.next;
+        self.next += 1;
+        send(
+            &mut self.stream,
+            &FromClient::Request {
+                instance: self.connected.instance.clone(),
+                id,
+                command,
+            },
+        )?;
+        loop {
+            match receive(&mut self.stream, &mut self.frames)? {
+                ToClient::Reply { reply, patch, .. } if reply.id == id => {
+                    self.connected.patch = patch;
+                    return match reply.error {
+                        Some(error) => Err(error),
+                        None => Ok(reply.made),
+                    };
+                }
+                ToClient::Refused { error } => return Err(error),
+                _ => {}
+            }
+        }
+    }
+
+    fn document(&mut self) -> Result<Document, String> {
+        let path = std::env::temp_dir().join(format!("calmsynth-live-{}.calmsynth", std::process::id()));
+        self.apply(Command::SavePatch {
+            path: path.to_string_lossy().into_owned(),
+        })?;
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("could not read what the instance saved: {error}"));
+        let _ = std::fs::remove_file(&path);
+        calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text?)?)
+    }
+
+    fn rate(&self) -> Option<u32> {
+        self.connected
+            .info
+            .as_ref()
+            .map(|info| info.sample_rate.round() as u32)
+            .filter(|&rate| rate > 0)
+    }
+
+    fn macros(&self) -> Vec<(usize, f32)> {
+        self.connected.info.as_ref().map_or_else(Vec::new, |info| {
+            info.macros
+                .iter()
+                .map(|m| (m.number as usize, m.value))
+                .collect()
+        })
+    }
+
+    fn finish(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+
+    use calmsynth_protocol::{FromClient, ToClient};
+
+    use super::*;
+
+    /// A controller played by the test: it answers the hello with one instance whose patch is
+    /// the starting patch, and each request with a reply and that patch at the next revision.
+    fn controller(path: PathBuf) -> std::thread::JoinHandle<Vec<FromClient>> {
+        let listener = uds_windows::UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut frames = calmsynth_protocol::Frames::new();
+            let mut heard = Vec::new();
+            let mut patch = calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0);
+            let mut buffer = [0u8; 4096];
+            loop {
+                while let Some(message) = frames.next::<FromClient>() {
+                    let message = message.unwrap();
+                    let answer = match &message {
+                        FromClient::ClientHello { .. } => ToClient::Instances {
+                            instances: vec![calmsynth_protocol::Connected {
+                                instance: "a".into(),
+                                name: "Bass".into(),
+                                patch: patch.clone(),
+                                info: None,
+                            }],
+                        },
+                        FromClient::Request { id, .. } => {
+                            patch.revision += 1;
+                            ToClient::Reply {
+                                instance: "a".into(),
+                                reply: calmsynth_protocol::Reply {
+                                    id: *id,
+                                    revision: patch.revision,
+                                    error: (*id == 2).then(|| "refused".to_string()),
+                                    made: None,
+                                },
+                                patch: patch.clone(),
+                            }
+                        }
+                    };
+                    heard.push(message);
+                    stream.write_all(&calmsynth_protocol::frame(&answer)).unwrap();
+                }
+                match stream.read(&mut buffer) {
+                    Ok(0) | Err(_) => return heard,
+                    Ok(read) => frames.push(&buffer[..read]),
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn a_live_instance_is_found_by_name_and_answers_each_request() {
+        let path = std::env::temp_dir().join(format!("calmsynth-cli-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let controller = controller(path.clone());
+        let mut session = LiveSession::connect_at(&path, Some("bass")).unwrap();
+        assert_eq!(session.connected.name, "Bass");
+        let command = Command::SetRest {
+            module: 2,
+            port: 0,
+            value: 12.0,
+        };
+        assert_eq!(session.apply(command.clone()), Ok(None));
+        assert_eq!(session.connected.patch.revision, 1);
+        assert_eq!(session.apply(Command::StopNotes), Err("refused".into()));
+        drop(session);
+        let heard = controller.join().unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(
+            heard[1],
+            FromClient::Request {
+                instance: "a".into(),
+                id: 1,
+                command
+            }
+        );
     }
 }

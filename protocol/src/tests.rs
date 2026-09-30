@@ -177,6 +177,10 @@ fn info() {
             blocks: 750,
             load: 0.125,
             worst_load: 0.5,
+            macros: vec![MacroValue {
+                number: 3,
+                value: 0.5,
+            }],
         }),
     );
 }
@@ -456,6 +460,79 @@ fn requests() {
                 },
             },
         ),
+    );
+    check(
+        "request-play",
+        request(
+            19,
+            Command::Play {
+                notes: vec![
+                    PlayedNote {
+                        seconds: 0.0,
+                        key: 57,
+                        velocity: Some(0.8),
+                    },
+                    PlayedNote {
+                        seconds: 1.5,
+                        key: 57,
+                        velocity: None,
+                    },
+                ],
+            },
+        ),
+    );
+    check("request-stop-notes", request(20, Command::StopNotes));
+}
+
+/// What passes between the controller and a client, which the controller's tests read too.
+#[test]
+fn clients() {
+    check("client-hello", FromClient::ClientHello { protocol: PROTOCOL });
+    check(
+        "client-request",
+        FromClient::Request {
+            instance: "4f3a9c2e1b7d6a58".into(),
+            id: 7,
+            command: Command::SetRest {
+                module: 1,
+                port: 0,
+                value: 12.0,
+            },
+        },
+    );
+    let patch = PatchMessage {
+        revision: 4,
+        patch: sample_patch(),
+    };
+    check(
+        "client-instances",
+        ToClient::Instances {
+            instances: vec![Connected {
+                instance: "4f3a9c2e1b7d6a58".into(),
+                name: "Bass".into(),
+                patch: patch.clone(),
+                info: None,
+            }],
+        },
+    );
+    check(
+        "client-reply",
+        ToClient::Reply {
+            instance: "4f3a9c2e1b7d6a58".into(),
+            reply: Reply {
+                id: 7,
+                revision: 4,
+                error: None,
+                made: None,
+            },
+            patch,
+        },
+    );
+    check(
+        "client-refused",
+        ToClient::Refused {
+            error: "no instance is called Lead".into(),
+        },
     );
 }
 

@@ -113,6 +113,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "uds_windows",
 ]
 
 [[package]]

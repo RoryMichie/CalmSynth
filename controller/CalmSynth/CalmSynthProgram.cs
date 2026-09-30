@@ -26,25 +26,44 @@ public static class CalmSynthProgram
     /// shell builds an instance from. Tests call the overload with a link
     /// of their own and hand the result to <c>ShellTestUi</c>.</summary>
     public static ProgramDefinition Create(FileIndexService index) =>
-        Create(() => new Link(Framing.SocketPath), index);
+        Create(() => new Link(Framing.SocketPath), index, () => new ClientLink(Framing.ClientSocketPath));
 
-    internal static ProgramDefinition Create(Func<ILink> link, FileIndexService? index = null) => new()
+    internal static ProgramDefinition Create(
+        Func<ILink> link, FileIndexService? index = null, Func<IClientLink>? clients = null) => new()
     {
         Name = ProgramName,
         Tagline = "The interface to CalmSynth, a patch tree for every instance that connects",
         SettingsKey = "calmsynth",
         // One controller: it owns the socket every plugin connects to.
         SingleInstance = true,
-        Build = context => _ = new Instance(context, link(), index),
+        Build = context => _ = new Instance(context, link(), index, clients?.Invoke()),
     };
 
     /// <summary>An instance of CalmSynth connected to this controller: its
     /// connection, what it is called, and its patch.</summary>
-    private sealed class Connected(int connection, string name, PatchView view)
+    private sealed class Connected(int connection, string instance, string name, PatchView view)
     {
         public int Connection { get; } = connection;
+        /// <summary>The name its hello gave it, which a client's requests
+        /// name it by.</summary>
+        public string Instance { get; } = instance;
         public string Name { get; } = name;
         public PatchView View { get; } = view;
+        /// <summary>The patch as it last came, and how the instance last
+        /// said it was running, for clients.</summary>
+        public PatchMessage? Latest { get; set; }
+        public Info? Info { get; set; }
+    }
+
+    /// <summary>A client's request passed on to an instance: whose it was,
+    /// its number there, and the reply once it has come, held until the
+    /// patch after it has.</summary>
+    private sealed class Relayed(int client, ulong id, Connected instance)
+    {
+        public int Client { get; } = client;
+        public ulong Id { get; } = id;
+        public Connected Instance { get; } = instance;
+        public Reply? Reply { get; set; }
     }
 
     /// <summary>The controller while its task is open: it listens for as
@@ -61,12 +80,21 @@ public static class CalmSynthProgram
         private readonly List<Connected> _instances = [];
         private readonly Label _status;
         private int _unnamed;
+        private readonly IClientLink? _clients;
+        /// <summary>Clients' requests on their way, by the number they were
+        /// sent to the instance with: far above any the trees send, so the
+        /// two never meet.</summary>
+        private readonly Dictionary<ulong, Relayed> _relayed = [];
+        private ulong _nextRelayed = 1UL << 48;
 
-        public Instance(ProgramContext context, ILink link, FileIndexService? index)
+        public Instance(ProgramContext context, ILink link, FileIndexService? index, IClientLink? clients)
         {
             _context = context;
             _app = context.App;
             _link = link;
+            _clients = clients;
+            if (clients is not null)
+                context.Hosted.Closed += clients.Dispose;
             _files = index is null ? null : new FileDialogs(_app, index, context.Shell.Bindings);
             _status = new Label(_app, "No instances connected");
             _app.StartTicker(20).Tick += Drain;
@@ -92,21 +120,33 @@ public static class CalmSynthProgram
                             _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
                             _files, _context.Shell.Bindings,
                             _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings));
-                        _instances.Add(new Connected(connection, name, view));
+                        _instances.Add(new Connected(connection, arrived.Hello.Instance, name, view));
                         view.MakeTree(_app, name);
                         _status.Hidden = true;
                         _status.Name = "No instances connected";
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
+                        instance.Latest = patched.Patch;
                         instance.View.Apply(patched.Patch.Patch);
+                        AnswerClients(instance);
+                        break;
+                    case LinkEvent.Replied replied when _relayed.TryGetValue(replied.Reply.Id, out var relayed):
+                        relayed.Reply = replied.Reply;
+                        AnswerClients(relayed.Instance);
                         break;
                     case LinkEvent.Replied replied when Find(replied.Connection) is { } instance:
                         instance.View.Replied(replied.Reply);
                         break;
                     case LinkEvent.Informed informed when Find(informed.Connection) is { } instance:
+                        instance.Info = informed.Info;
                         instance.View.Inform(informed.Info);
                         break;
                     case LinkEvent.Left left when Find(left.Connection) is { } gone:
+                        foreach (var (id, relayed) in _relayed.Where(r => r.Value.Instance == gone).ToList())
+                        {
+                            _relayed.Remove(id);
+                            _clients?.Send(relayed.Client, new ClientRefused($"{gone.Name} went before it replied"));
+                        }
                         _instances.Remove(gone);
                         gone.View.RemoveTree();
                         _status.Hidden = _instances.Count > 0;
@@ -121,6 +161,66 @@ public static class CalmSynthProgram
                 }
             }
             Say(readings);
+            for (var i = 0; _clients is not null && i < 32 && _clients.TryRead(out var asked); i++)
+                Serve(asked!);
+        }
+
+        /// <summary>A client's hello or request. A client's edits are not
+        /// announced: the tree shows them as it shows any patch that
+        /// arrives, and the player's cursor stays where it is.</summary>
+        private void Serve(ClientEvent heard)
+        {
+            switch (heard)
+            {
+                case ClientEvent.Greeted greeted when greeted.Protocol != Framing.Version:
+                    _clients!.Send(greeted.Client, new ClientRefused(
+                        $"the client speaks protocol {greeted.Protocol}, and this controller {Framing.Version}"));
+                    break;
+                case ClientEvent.Greeted greeted:
+                    _clients!.Send(greeted.Client, new InstanceList(_instances
+                        .Where(instance => instance.Latest is not null)
+                        .Select(instance => new ConnectedInstance(
+                            instance.Instance, instance.Name, instance.Latest!, instance.Info))
+                        .ToList()));
+                    break;
+                case ClientEvent.Asked asked:
+                    var to = _instances.FirstOrDefault(i => i.Instance == asked.Request.Instance);
+                    if (to is null)
+                    {
+                        _clients!.Send(asked.Client, new ClientRefused("that instance is no longer connected"));
+                        break;
+                    }
+                    var id = _nextRelayed++;
+                    _relayed[id] = new Relayed(asked.Client, asked.Request.Id, to);
+                    if (!_link.Send(to.Connection, new Request(id, asked.Request.Command)))
+                    {
+                        _relayed.Remove(id);
+                        _clients!.Send(asked.Client, new ClientRefused("the instance could not be reached"));
+                    }
+                    break;
+                case ClientEvent.Left left:
+                    foreach (var gone in _relayed.Where(r => r.Value.Client == left.Client).Select(r => r.Key).ToList())
+                        _relayed.Remove(gone);
+                    break;
+            }
+        }
+
+        /// <summary>Sends clients the replies an instance has given them
+        /// once the patch after each has come: a plugin replies before it
+        /// sends the patch its request made.</summary>
+        private void AnswerClients(Connected instance)
+        {
+            if (instance.Latest is not { } latest)
+                return;
+            foreach (var (id, relayed) in _relayed
+                         .Where(r => r.Value.Instance == instance && r.Value.Reply is { } reply
+                                     && reply.Revision <= latest.Revision)
+                         .ToList())
+            {
+                _relayed.Remove(id);
+                _clients?.Send(relayed.Client, new ClientReply(
+                    instance.Instance, relayed.Reply! with { Id = relayed.Id }, latest));
+            }
         }
 
         /// <summary>Says what probes read in one pass: a line for each

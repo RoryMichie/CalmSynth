@@ -12,7 +12,7 @@ namespace CalmSynth.Tests;
 /// sample message reads as a message and writes back as the same JSON.</summary>
 public sealed class ProtocolTests
 {
-    private static string Fixtures([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+    internal static string Fixtures([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "protocol", "fixtures"));
 
     public static IEnumerable<object[]> Names() =>
@@ -36,7 +36,19 @@ public sealed class ProtocolTests
     {
         var text = File.ReadAllText(Path.Combine(Fixtures(), name + ".json"));
         string again;
-        if (name.StartsWith("request", StringComparison.Ordinal))
+        if (name is "client-hello" or "client-request")
+        {
+            var message = JsonSerializer.Deserialize(text, ProtocolJsonContext.Default.FromClient);
+            Assert.NotNull(message);
+            again = JsonSerializer.Serialize(message, ProtocolJsonContext.Default.FromClient);
+        }
+        else if (name.StartsWith("client", StringComparison.Ordinal))
+        {
+            var message = JsonSerializer.Deserialize(text, ProtocolJsonContext.Default.ToClient);
+            Assert.NotNull(message);
+            again = JsonSerializer.Serialize(message, ProtocolJsonContext.Default.ToClient);
+        }
+        else if (name.StartsWith("request", StringComparison.Ordinal))
         {
             var message = JsonSerializer.Deserialize(text, ProtocolJsonContext.Default.FromController);
             Assert.NotNull(message);
@@ -133,6 +145,51 @@ public sealed class LinkTests
     }
 
     [Fact]
+    public void AClientSaysHelloAsksAndHearsWhatItIsSent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"calmsynth-client-{Environment.ProcessId}.sock");
+        using var link = new ClientLink(path);
+        using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try { client.Connect(new UnixDomainSocketEndPoint(path)); break; }
+            catch (SocketException) when (DateTime.UtcNow < until) { Thread.Sleep(10); }
+        }
+        client.Send(Frame(File.ReadAllText(Path.Combine(ProtocolTests.Fixtures(), "client-hello.json"))));
+        client.Send(Frame(File.ReadAllText(Path.Combine(ProtocolTests.Fixtures(), "client-request.json"))));
+        ClientEvent NextEvent()
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (link.TryRead(out var heard) && heard is not null)
+                    return heard;
+                Thread.Sleep(5);
+            }
+            throw new TimeoutException("the client link heard nothing");
+        }
+        var greeted = Assert.IsType<ClientEvent.Greeted>(NextEvent());
+        Assert.Equal(Framing.Version, greeted.Protocol);
+        var asked = Assert.IsType<ClientEvent.Asked>(NextEvent());
+        Assert.Equal(("4f3a9c2e1b7d6a58", 7UL, (Command)new SetRest(1, 0, 12)),
+            (asked.Request.Instance, asked.Request.Id, asked.Request.Command));
+
+        Assert.True(link.Send(greeted.Client, new ClientRefused("no")));
+        var header = new byte[4];
+        var got = 0;
+        while (got < 4) got += client.Receive(header, got, 4 - got, SocketFlags.None);
+        var body = new byte[BinaryPrimitives.ReadUInt32LittleEndian(header)];
+        got = 0;
+        while (got < body.Length) got += client.Receive(body, got, body.Length - got, SocketFlags.None);
+        var json = JsonNode.Parse(body)!;
+        Assert.Equal(("refused", "no"), ((string?)json["type"], (string?)json["error"]));
+
+        client.Close();
+        Assert.IsType<ClientEvent.Left>(NextEvent());
+    }
+
+    [Fact]
     public void APluginOfAnotherProtocolIsRefusedAndSaysWhy()
     {
         var path = Path.Combine(Path.GetTempPath(), $"calmsynth-refused-{Environment.ProcessId}.sock");
@@ -172,8 +229,63 @@ public sealed class ControllerTests
         return (ui, link);
     }
 
+    private sealed class FakeClients : IClientLink
+    {
+        public Queue<ClientEvent> Heard { get; } = new();
+        public List<(int, ToClient)> Sent { get; } = [];
+        public bool TryRead(out ClientEvent? item) => Heard.TryDequeue(out item);
+        public bool Send(int client, ToClient message) { Sent.Add((client, message)); return true; }
+        public void Dispose() { }
+    }
+
     private static Hello Hello(string instance, string name) =>
         new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", "modulators", "An LFO.")]);
+
+    /// <summary>A client is told the instances, and its request goes to
+    /// the one it names under a number of the controller's, and comes back
+    /// under its own with the patch after it, once that patch has come;
+    /// the reader hears nothing of it.</summary>
+    [Fact]
+    public void AClientsRequestIsPassedOnAndAnsweredWithThePatchAfterIt()
+    {
+        var link = new FakeLink();
+        var clients = new FakeClients();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, null, () => clients));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        ui.Expect("CalmSynth");
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
+        clients.Heard.Enqueue(new ClientEvent.Greeted(5, Framing.Version));
+        ui.Wait(50);
+        var (to, listed) = Assert.Single(clients.Sent);
+        Assert.Equal(5, to);
+        var instance = Assert.Single(Assert.IsType<InstanceList>(listed).Instances);
+        Assert.Equal(("a", "Bass", 0UL), (instance.Instance, instance.Name, instance.Patch.Revision));
+        clients.Sent.Clear();
+
+        var command = new SetRest(1, 0, 12);
+        clients.Heard.Enqueue(new ClientEvent.Asked(5, new ClientRequest("a", 7, command)));
+        ui.Wait(50);
+        var (connection, sent) = Assert.Single(link.Sent);
+        var request = Assert.IsType<Request>(sent);
+        Assert.Equal((1, command), (connection, request.Command));
+        Assert.True(request.Id >= 1UL << 48);
+
+        // The reply comes before the patch it made; the client waits for both.
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(request.Id, 1, null, null)));
+        ui.Wait(50);
+        Assert.Empty(clients.Sent);
+        link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch() with { Revision = 1 }));
+        ui.Wait(50);
+        var (_, answered) = Assert.Single(clients.Sent);
+        var reply = Assert.IsType<ClientReply>(answered);
+        Assert.Equal((7UL, 1UL, 1UL), (reply.Reply.Id, reply.Reply.Revision, reply.Patch.Revision));
+        ui.ExpectNoSpeech();
+
+        clients.Heard.Enqueue(new ClientEvent.Asked(5, new ClientRequest("gone", 8, command)));
+        ui.Wait(50);
+        Assert.IsType<ClientRefused>(clients.Sent[^1].Item2);
+    }
 
     private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
         [

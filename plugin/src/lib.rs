@@ -49,6 +49,7 @@ use clack_plugin::stream::{InputStream, OutputStream};
 mod editing;
 mod link;
 mod patch;
+mod playing;
 
 use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
@@ -101,8 +102,6 @@ struct Job {
 /// host's threads are running, if any.
 pub struct Instance {
     link: Arc<Shared>,
-    /// Each macro's value, from 0 to 1, as the bits of an f32.
-    macros: Box<[AtomicU32]>,
     /// The macro each parameter ID sets.
     macro_of: HashMap<u32, usize>,
     /// The present job, set only while the audio thread waits on the host's thread pool.
@@ -114,11 +113,11 @@ pub struct Instance {
 
 impl Instance {
     fn macro_value(&self, index: usize) -> f32 {
-        f32::from_bits(self.macros[index].load(Ordering::Relaxed))
+        f32::from_bits(self.link.macros[index].load(Ordering::Relaxed))
     }
 
     fn set_macro(&self, index: usize, value: f32) {
-        self.macros[index].store(value.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.link.macros[index].store(value.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
     /// Takes up a parameter's new value, and says which macro it was for.
@@ -217,8 +216,8 @@ impl DefaultPluginFactory for CalmSynth {
                 loaded: Mutex::new(None),
                 running: Running::default(),
                 readings: Mutex::new(None),
+                macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
             }),
-            macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
             thread_pool: host.get_extension::<HostThreadPool>(),
@@ -290,6 +289,9 @@ pub struct Processor<'a> {
     finished: rtrb::Producer<Box<Handover>>,
     /// What the patch's probes said, on its way to the link.
     readings: rtrb::Producer<Reading>,
+    /// Keys a client of the controller plays, and when.
+    to_play: rtrb::Consumer<playing::ToPlay>,
+    schedule: playing::Schedule,
 }
 
 impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
@@ -350,6 +352,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let (to_audio, plans) = rtrb::RingBuffer::new(TO_AUDIO_WAITING);
         let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         let (readings, to_send) = rtrb::RingBuffer::new(READINGS_WAITING);
+        let (sends_to_play, to_play) = rtrb::RingBuffer::new(playing::MOST_WAITING);
         *shared.readings.lock().expect("never poisoned") = Some(to_send);
         *editing = Some(Editing {
             document,
@@ -358,6 +361,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             name,
             to_audio,
             returned,
+            to_play: sends_to_play,
         });
         drop(editing);
         if main_thread.link.is_none() {
@@ -379,6 +383,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             plans,
             finished,
             readings,
+            to_play,
+            schedule: playing::Schedule::default(),
         })
     }
 
@@ -462,7 +468,14 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 self.played.push(Event { at, played });
             }
         }
-        // The host's events come in order of time; the macros set beforehand are at 0.
+        // Keys a client plays, at their samples.
+        while let Ok(sent) = self.to_play.pop() {
+            self.schedule
+                .take(sent, self.sample_rate, &mut self.played, MOST_EVENTS);
+        }
+        self.schedule.due(block, &mut self.played, MOST_EVENTS);
+        // The host's events come in order of time, and a client's in theirs; the macros set
+        // beforehand are at 0.
         self.played.sort_by_key(|event| event.at);
 
         let mut port = audio

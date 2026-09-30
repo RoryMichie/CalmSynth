@@ -2,7 +2,7 @@
 //! new plan for the audio thread, and a reply. It lives behind a lock that only the host's main
 //! thread and the link to the controller take; the audio thread never does.
 
-use calmsynth_engine::{Document, End, Handover, ModuleId, Planner};
+use calmsynth_engine::{Document, End, Handover, ModuleId, Planner, Played};
 use calmsynth_protocol as protocol;
 
 pub use calmsynth_editing::catalogue;
@@ -28,6 +28,8 @@ pub struct Editing {
     pub to_audio: rtrb::Producer<ToAudio>,
     /// Plans the audio thread has finished with, to be dropped here.
     pub returned: rtrb::Consumer<Box<Handover>>,
+    /// Keys a client plays, to the audio thread.
+    pub to_play: rtrb::Producer<crate::playing::ToPlay>,
 }
 
 impl Editing {
@@ -44,6 +46,51 @@ impl Editing {
             let error = std::fs::write(path, calmsynth_patchfile::to_text(&saved))
                 .err()
                 .map(|error| format!("could not write the file: {error}"));
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+            };
+        }
+        // Playing changes nothing in the patch.
+        if let protocol::Command::Play { notes } = &request.command {
+            let error = if notes.len() > self.to_play.slots() {
+                Some(format!(
+                    "{} keys are too many to play at once; {} can wait",
+                    notes.len(),
+                    self.to_play.slots()
+                ))
+            } else {
+                for note in notes {
+                    let key = note.key & 0x7F;
+                    let played = match note.velocity {
+                        Some(velocity) => Played::Pressed {
+                            key,
+                            velocity: velocity.clamp(0.0, 1.0),
+                        },
+                        None => Played::Released { key },
+                    };
+                    let _ = self.to_play.push(crate::playing::ToPlay::Note {
+                        seconds: note.seconds,
+                        played,
+                    });
+                }
+                None
+            };
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+            };
+        }
+        if let protocol::Command::StopNotes = &request.command {
+            let error = self
+                .to_play
+                .push(crate::playing::ToPlay::Stop)
+                .err()
+                .map(|_| "the synthesizer is busy; try again".to_string());
             return protocol::Reply {
                 id: request.id,
                 revision: self.revision,
@@ -158,8 +205,51 @@ mod tests {
             name: None,
             to_audio,
             returned,
+            to_play: rtrb::RingBuffer::new(16).0,
         };
         (editing, plans)
+    }
+
+    #[test]
+    fn keys_played_go_to_the_audio_thread_and_change_nothing() {
+        let (mut editing, mut plans) = editing();
+        let (to_play, mut played) = rtrb::RingBuffer::new(4);
+        editing.to_play = to_play;
+        let note = |seconds, velocity| protocol::PlayedNote {
+            seconds,
+            key: 60,
+            velocity,
+        };
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Play {
+                notes: vec![note(0.0, Some(0.5)), note(1.0, None)],
+            },
+        );
+        assert_eq!((reply.error, reply.revision), (None, 0));
+        assert!(plans.pop().is_err(), "playing builds no plan");
+        assert_eq!(
+            played.pop(),
+            Ok(crate::playing::ToPlay::Note {
+                seconds: 0.0,
+                played: Played::Pressed {
+                    key: 60,
+                    velocity: 0.5
+                }
+            })
+        );
+        assert!(played.pop().is_ok());
+        let too_many = ask(
+            &mut editing,
+            protocol::Command::Play {
+                notes: vec![note(0.0, None); 5],
+            },
+        );
+        assert!(too_many.error.is_some());
+        assert!(played.pop().is_err(), "a refusal sends nothing");
+        let stopped = ask(&mut editing, protocol::Command::StopNotes);
+        assert_eq!(stopped.error, None);
+        assert_eq!(played.pop(), Ok(crate::playing::ToPlay::Stop));
     }
 
     fn ask(editing: &mut Editing, command: protocol::Command) -> protocol::Reply {

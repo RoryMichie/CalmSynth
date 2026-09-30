@@ -317,6 +317,9 @@ pub fn edit(
             Ok(None)
         }
         Command::SavePatch { .. } => Err("the patch is saved elsewhere".into()),
+        Command::Play { .. } | Command::StopNotes => {
+            Err("keys are played on an instance, not a patch".into())
+        }
         Command::SetCombines {
             connection,
             combines,

@@ -1,0 +1,7 @@
+{
+  "type": "request",
+  "id": 20,
+  "command": {
+    "kind": "stop_notes"
+  }
+}

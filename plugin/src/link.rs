@@ -28,6 +28,24 @@ pub struct Shared {
     pub running: Running,
     /// What the patch's probes said, from the audio thread, for as long as it is active.
     pub readings: Mutex<Option<rtrb::Consumer<Reading>>>,
+    /// Each macro's value, from 0 to 1, as the bits of an f32.
+    pub macros: Box<[AtomicU32]>,
+}
+
+impl Shared {
+    /// Every macro not at 0, numbered from 1.
+    pub fn macros_set(&self) -> Vec<protocol::MacroValue> {
+        self.macros
+            .iter()
+            .enumerate()
+            .map(|(index, bits)| (index, f32::from_bits(bits.load(Ordering::Relaxed))))
+            .filter(|&(_, value)| value != 0.0)
+            .map(|(index, value)| protocol::MacroValue {
+                number: index as u32 + 1,
+                value,
+            })
+            .collect()
+    }
 }
 
 /// How the instance is running: set up by the main thread when the host activates it, counted
@@ -93,6 +111,7 @@ impl Running {
                 (load as f64 / blocks as f64 / 1e6) as f32
             },
             worst_load: worst as f32 / 1e6,
+            macros: Vec::new(),
         }
     }
 }
@@ -233,7 +252,10 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         }
         if informed.elapsed() >= INFO_EVERY {
             informed = Instant::now();
-            let info = FromPlugin::Info(shared.running.info());
+            let info = FromPlugin::Info(protocol::Info {
+                macros: shared.macros_set(),
+                ..shared.running.info()
+            });
             if stream.write_all(&protocol::frame(&info)).is_err() {
                 return;
             }
@@ -320,12 +342,16 @@ mod tests {
                 name: None,
                 to_audio,
                 returned,
+                to_play: rtrb::RingBuffer::new(4).0,
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),
             loaded: Mutex::new(None),
             running: Running::default(),
             readings: Mutex::new(None),
+            macros: (0..calmsynth_engine::MACROS)
+                .map(|_| AtomicU32::new(0))
+                .collect(),
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);
