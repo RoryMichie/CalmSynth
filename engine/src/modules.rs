@@ -400,7 +400,7 @@ impl Voice for ModulationVoice {
 }
 
 /// Whether two runs of samples are alike in every bit.
-fn same(a: &[f32], b: &[f32]) -> bool {
+pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
     a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
 }
 

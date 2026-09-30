@@ -37,6 +37,13 @@ impl Line {
         (self.storage.len() - 4) as f32
     }
 
+    /// Becomes what `other` is, sample for sample, allocating nothing: `other` must keep as
+    /// much as this.
+    pub fn copy_from(&mut self, other: &Self) {
+        self.storage.copy_from_slice(&other.storage);
+        self.newest = other.newest;
+    }
+
     /// Silence, as when it was made.
     pub fn clear(&mut self) {
         self.storage.fill(0.0);

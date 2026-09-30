@@ -116,6 +116,22 @@ impl KarplusStrong {
         }
     }
 
+    /// Becomes what `other` is, line and all, allocating nothing: `other` must have been made
+    /// for the same lowest note and rate.
+    pub fn copy_from(&mut self, other: &Self) {
+        self.line.copy_from(&other.line);
+        self.heard = other.heard;
+        self.fitted = other.fitted;
+        self.a = other.a;
+        self.used = other.used;
+        self.stages = other.stages;
+        self.c = other.c;
+        self.b = other.b;
+        self.loss = other.loss;
+        self.delay = other.delay;
+        self.dc = other.dc;
+    }
+
     /// The samples its line keeps, for its lowest note.
     pub fn longest(lowest: f32, rate: f32) -> usize {
         (rate / lowest.max(1.0)).ceil() as usize + 4

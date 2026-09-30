@@ -61,6 +61,9 @@ impl Default for StringResonator {
 
 struct StringVoice {
     strings: [KarplusStrong; 2],
+    /// Whether the right string is the left, having heard the same in every bit since it was
+    /// built; while it is, only the left is run, and its sound copied.
+    alike: bool,
 }
 
 impl ModuleSpec for StringResonator {
@@ -138,6 +141,7 @@ impl ModuleSpec for StringResonator {
                 KarplusStrong::new(self.lowest, rate),
                 KarplusStrong::new(self.lowest, rate),
             ],
+            alike: true,
         })
     }
 }
@@ -150,8 +154,17 @@ impl Voice for StringVoice {
         let decay = inputs.mono(StringResonator::DECAY);
         let top = inputs.mono(StringResonator::TOP_DECAY);
         let inharmonicity = inputs.mono(StringResonator::INHARMONICITY);
+        // The two sides alike, as a mono pluck makes them, the left is run and copied; the
+        // first time they differ, the right takes up the left's state and goes its own way.
+        let alike = crate::modules::same(sound[0], sound[1]) && crate::modules::same(pitch[0], pitch[1]);
+        if self.alike && !alike {
+            let [left, right] = &mut self.strings;
+            right.copy_from(left);
+            self.alike = false;
+        }
+        let channels = if self.alike { 1 } else { 2 };
         let heard = outputs.stereo(0);
-        for (channel, heard) in heard.into_iter().enumerate() {
+        for (channel, heard) in heard.into_iter().enumerate().take(channels) {
             let string = &mut self.strings[channel];
             for (at, out) in heard.iter_mut().enumerate() {
                 *out = string.next(
@@ -162,6 +175,10 @@ impl Voice for StringVoice {
                     inharmonicity[at],
                 );
             }
+        }
+        if self.alike {
+            let [left, right] = outputs.stereo(0);
+            right.copy_from_slice(left);
         }
     }
 }
