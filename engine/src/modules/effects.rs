@@ -235,8 +235,8 @@ impl ModuleSpec for Phaser {
         vec![
             Input::audio("audio"),
             hertz("rate", self.rate),
-            hertz("low", self.low),
-            hertz("high", self.high),
+            hertz("low", self.low).nudged_by(10.0),
+            hertz("high", self.high).nudged_by(100.0),
             Input::parameter("feedback", self.feedback, Combines::Adds),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]

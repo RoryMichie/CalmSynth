@@ -427,8 +427,8 @@ impl ModuleSpec for Vocoder {
         vec![
             Input::audio("carrier"),
             Input::audio("modulator"),
-            Input::parameter("low", self.low, Combines::Multiplies).unit("Hz"),
-            Input::parameter("high", self.high, Combines::Multiplies).unit("Hz"),
+            Input::parameter("low", self.low, Combines::Multiplies).unit("Hz").nudged_by(10.0),
+            Input::parameter("high", self.high, Combines::Multiplies).unit("Hz").nudged_by(100.0),
             seconds("attack", self.attack),
             seconds("release", self.release),
         ]

@@ -1,5 +1,5 @@
-//! Every kind that is described is described whole: every input, output, and setting of it has
-//! words of its own, and nothing is described that the kind does not have.
+//! Every kind is described whole: every input, output, and setting of it has words of its own,
+//! and nothing is described that the kind does not have.
 
 use calmsynth_engine::about::{self, Part};
 use calmsynth_engine::kinds::kinds;
@@ -25,10 +25,9 @@ fn print_parts() {
 #[test]
 fn every_part_of_a_described_kind_is_described() {
     let mut missing = Vec::new();
-    let mut pending = Vec::new();
     for kind in kinds() {
         let Some(described) = about::of(kind.name) else {
-            pending.push(kind.name);
+            missing.push(format!("{}, the kind itself", kind.name));
             continue;
         };
         assert!(!described.text.is_empty(), "{} has no description", kind.name);
@@ -60,5 +59,4 @@ fn every_part_of_a_described_kind_is_described() {
         }
     }
     assert!(missing.is_empty(), "not described:\n{}", missing.join("\n"));
-    println!("{} kinds not yet described: {}", pending.len(), pending.join(", "));
 }

@@ -71,7 +71,213 @@ const LOWEST_NOTE: &str = "The lowest frequency it can play, in hertz. It sets h
 const LONGEST: &str = "The longest time it can hold, in seconds. It sets how much memory is set aside, and changing it rebuilds the module, which cuts off anything it holds.";
 const SWEEP_RATE: &str = "How fast the sweep swings back and forth, in hertz: the number of full swings each second.";
 
+const TRIGGER: &str = "The gate it listens to. It opens when its signal rises to 0.5, and closes when it falls below 0.45, so a signal wavering at the line does not flutter.";
+const GATE_A: &str = "The first gate. It is open at 0.5 and above.";
+const GATE_B: &str = "The second gate. It is open at 0.5 and above.";
+
 static ABOUT: &[About] = &[
+    About {
+        name: "envelope",
+        text: "An ADSR envelope: attack, decay, sustain, and release. It rises in a straight line during its attack, then falls in a smooth curve to its sustain level, holds there while the key is down, and dies away when the key is released. It can also play through once regardless of the key, or loop for as long as it is held. You can use it to shape the loudness of a note, sweep a filter, or move anything else once per note.",
+        inputs: &[
+            ("gate", "Opens and closes the envelope, together with the key. With nothing connected, it follows the key alone. With a gate connected, such as a square LFO, the envelope opens only when the key is held and the gate is open, so rhythms play while the note is held and stop when it is released."),
+            ("attack", "How long the envelope takes to rise from nothing to full, in seconds. It rises in a straight line."),
+            ("decay", "How long it takes to fall from full to the sustain level, in seconds, measured as 60 dB of the way there."),
+            ("sustain", "The level it holds while the key is down, from 0 to 1."),
+            ("release", "How long it takes to die away once the key is released, in seconds, measured as a fall of 60 dB."),
+        ],
+        outputs: &[
+            ("level", "The envelope's level, from 0 to 1."),
+            ("end", "A gate that is 1 for the single sample at which the release comes to rest. It can start another envelope, so envelopes can play one after another."),
+        ],
+        settings: &[
+            ("mode", "What happens after the decay. Gated holds at the sustain level until the key is released. One-shot plays attack, decay, and release straight through, whatever the key does. Looping goes back to the attack after each decay, for as long as the key is held."),
+            ("retrigger", "When a new note starts the envelope again. Every note restarts it for each note. First note restarts it only for a note played after silence, so legato notes carry on from where it is."),
+            ("retrigger on glide", "When on, the envelope starts again whenever the note glides to a new key, as if the new key were a fresh note."),
+        ],
+    },
+    About {
+        name: "gain",
+        text: "A gain, which turns a sound up or down by multiplying it. At 1 the sound is unchanged, and at 0 it is silent. You can use it as a volume control, as a VCA with an envelope connected to its gain, or for tremolo with an LFO.",
+        inputs: &[
+            ("audio", "The sound to be turned up or down."),
+            ("gain", "What the sound is multiplied by. At 1 it is unchanged, at 0.5 it is 6 dB quieter, and at 0 it is silent."),
+        ],
+        outputs: &[("audio", "The sound, turned up or down.")],
+        settings: &[],
+    },
+    About {
+        name: "pan",
+        text: "A pan, which places a sound between the left and right. You can use it to position a sound in the stereo field, or to make it move from side to side with an LFO.",
+        inputs: &[
+            ("audio", "The sound to be placed."),
+            ("pan", "Where the sound sits, from -1 for fully left, through 0 for the centre, to 1 for fully right."),
+        ],
+        outputs: &[("audio", "The placed sound.")],
+        settings: &[],
+    },
+    About {
+        name: "level follower",
+        text: "A peak envelope follower. It measures how loud a sound is and gives that out as a value from 0 to 1. It follows the peaks of the sound rather than its average loudness, so with fast settings it traces the waveform itself. You can use it to duck one sound under another, open a filter on each drum hit, make an auto-wah, or turn the dynamics of any sound into a modulator.",
+        inputs: &[
+            ("audio", "The sound whose loudness is measured. It is not passed through."),
+            ("attack", "How quickly the level rises when the sound gets louder, in seconds to go 60 dB of the way."),
+            ("release", "How quickly the level falls when the sound gets quieter, in seconds to go 60 dB of the way. Shorter than about 50 milliseconds, the level starts to follow the waves of low notes, rather than their loudness."),
+        ],
+        outputs: &[("level", "How loud the sound is, from 0 to 1.")],
+        settings: &[],
+    },
+    About {
+        name: "macro",
+        text: "A macro: one of the 1024 controls the host can see and automate. It gives out the value the host has set, from 0 to 1, gliding to each new value over 5 milliseconds so that nothing clicks. You can use it to put the important controls of a patch within reach of the host's automation, or of a hardware controller.",
+        inputs: &[],
+        outputs: &[("value", "The macro's value, from 0 to 1.")],
+        settings: &[("macro", "Which of the host's 1024 macros this one follows. Two macro modules on the same number move together.")],
+    },
+    About {
+        name: "alternator",
+        text: "A note alternator. It counts the notes played on the whole instrument, and gives each note a step of its own, in turn or at random. With two steps, alternate notes are 0 and 1. You can use it to vary each note, such as alternating between two timbres, or panning notes left and right in turn.",
+        inputs: &[],
+        outputs: &[("step", "The step of this voice's note, from 0 for the first to 1 for the last, evenly spaced between.")],
+        settings: &[
+            ("steps", "How many steps it counts through, from 2 to 128."),
+            ("order", "How each note's step is chosen. In turn counts through the steps and starts again. At random picks any step for each note."),
+        ],
+    },
+    About {
+        name: "flip-flop",
+        text: "A flip-flop, which jumps between -1 and 1 each time its trigger opens. It gives out sound, smoothed at each jump so it does not alias. Fed with a square wave, it gives a square an octave lower, which is how the sub-oscillators of classic synthesizers were made. You can use it for sub-oscillators, or to halve the rate of any rhythm or gate.",
+        inputs: &[("trigger", TRIGGER)],
+        outputs: &[("audio", "The flip-flop's output, jumping between -1 and 1. It is one sample late, which lets it smooth each jump.")],
+        settings: &[("retrigger", "When a note sends it back to -1. Every note does so for each note. First note does so only for a note played after silence. Free running never does.")],
+    },
+    About {
+        name: "Lorenz",
+        text: "A Lorenz attractor, the classic system of chaos theory, run in real time. Its three outputs wander endlessly and smoothly, never repeating yet never running away. You can use it as an LFO that never loops, for slow organic drift, or at high speeds for a chaotic, buzzing tone.",
+        inputs: &[("speed", "How fast the system runs. At 1 it swings from one side to the other about once a second. It multiplies, so doubling it doubles the pace.")],
+        outputs: &[
+            ("x", "The system's first value, from about -1 to 1. It swings between two sides, lingering on each before jumping across."),
+            ("y", "The system's second value, from about -1 to 1. It moves much like x, a little ahead of it, since x is always chasing y."),
+            ("z", "The system's third value, from about -1 to 1. It rises and falls in loops, without crossing sides."),
+        ],
+        settings: &[],
+    },
+    About {
+        name: "comparator",
+        text: "A comparator. It gives out 1 while one signal is at or above another, and 0 once it falls clearly below, with hysteresis so it does not chatter when they are close. You can use it to turn any signal into a gate, such as opening a gate whenever an LFO is above a level, or whenever one sound is louder than another.",
+        inputs: &[
+            ("a", "The signal being compared."),
+            ("b", "The level it is compared against."),
+        ],
+        outputs: &[("out", "1 while a is at or above b, and 0 once a falls more than the hysteresis below b.")],
+        settings: &[("hysteresis", "How far a must fall below b before the output turns off again. A little keeps a noisy signal near b from flickering on and off.")],
+    },
+    About {
+        name: "logic",
+        text: "A logic gate, which combines two gates. It can be and, or, xor, or simply pass on the first, and each of these can be inverted. It gives out 1 or 0. You can use it to build rhythms from simpler ones, or to open something only when two conditions are both met.",
+        inputs: &[("a", GATE_A), ("b", GATE_B)],
+        outputs: &[("out", "The result, 1 or 0.")],
+        settings: &[
+            ("operator", "How the two gates are combined. And is 1 when both are open, or when either is, and xor when exactly one is. A passes on the first gate alone, which is useful with invert."),
+            ("invert", "When on, the output is turned over, so and becomes nand, or becomes nor, xor becomes xnor, and a becomes not a."),
+        ],
+    },
+    About {
+        name: "math",
+        text: "A math module, which combines or changes signals: the smaller or larger of two, their difference, the absolute value of one, or a crossfade between two. You can use it to limit a modulation, combine two modulators, or crossfade between two sounds. On sound, the absolute value doubles the pitch, an octave up.",
+        inputs: &[
+            ("a", "The first signal."),
+            ("b", "The second signal. The absolute value does not use it."),
+            ("mix", "How far the crossfade has gone from a to b, from 0 for only a to 1 for only b. Only the crossfade uses it."),
+        ],
+        outputs: &[("out", "The result.")],
+        settings: &[("operator", "What is done. Min gives the smaller of a and b, and max the larger. On signals from 0 to 1, min works like a soft and, and max like a soft or. Difference gives a minus b. Absolute value gives a without its sign. Crossfade blends from a to b by the mix.")],
+    },
+    About {
+        name: "counter",
+        text: "A counter, or clock divider. It counts the times its trigger opens, and lets through one in every so many. It also gives out where it is in the count. You can use it to make slower rhythms from faster ones, or to step through a sequence of values.",
+        inputs: &[
+            ("trigger", TRIGGER),
+            ("reset", "When this gate opens, the count starts again, so the next opening of the trigger is let through."),
+        ],
+        outputs: &[
+            ("out", "The trigger itself, for every opening that is let through: the first after a reset, then one in every count after it."),
+            ("step", "Where in the count the latest opening fell, from 0 for the first to 1 for the last."),
+        ],
+        settings: &[("count", "How many openings of the trigger it counts before letting one through again, from 1 to 128. At 1 it lets every opening through.")],
+    },
+    About {
+        name: "probability gate",
+        text: "A probability gate, often called a Bernoulli gate. Each time its trigger opens, it sends the gate to one output or the other, by chance. You can use it to make rhythms that vary, with some hits skipped or moved at random, or to choose between two sounds at random.",
+        inputs: &[
+            ("trigger", TRIGGER),
+            ("probability", "The chance that an opening goes to a rather than b, from 0 to 1. At 0.5 it is a coin toss."),
+        ],
+        outputs: &[
+            ("a", "The trigger, for the openings sent this way."),
+            ("b", "The trigger, for the openings not sent to a."),
+        ],
+        settings: &[],
+    },
+    About {
+        name: "probe",
+        text: "A probe, which listens to a signal and tells you what it hears. It passes its sound through untouched, and speaks a reading such as the level, peak, pitch, or frequency, once, at regular intervals, or whenever its trigger opens. You can use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
+        inputs: &[
+            ("audio", "The signal to be measured, passed through untouched."),
+            ("trigger", "When its reads are set to at trigger, it speaks a reading each time this gate opens, summing up everything since the last."),
+        ],
+        outputs: &[("audio", "The signal, untouched.")],
+        settings: &[
+            ("reads", "What it measures. Value is the latest value. Mean is the average. Range is the lowest and highest. Peak is the loudest point, and RMS the average loudness, both in decibels. Note is the nearest note and how many cents off it is, and frequency is in hertz."),
+            ("when", "When it speaks. Once speaks one reading after its windup. Every interval speaks again and again. At trigger speaks whenever its trigger opens."),
+            ("windup", "How long it waits after a note starts before its first reading, in seconds, so the attack of the note does not colour the reading."),
+            ("interval", "How long each reading covers, and how often it speaks when set to every interval, in seconds."),
+            ("voices", "Which voices it reports. Latest note reports only the note played most recently. Every voice reports each voice that is sounding."),
+        ],
+    },
+    About {
+        name: "note",
+        text: "The note being played, given out as signals. Every patch has one, and it cannot be removed. You can use it to send velocity, the gate, or the pitch anywhere, such as velocity to a filter's cutoff or the pitch to an effect's time.",
+        inputs: &[],
+        outputs: &[
+            ("velocity", "How hard the key was struck, from 0 to 1."),
+            ("gate", "1 while the key is held, and 0 once it is released."),
+            ("key", "The key played, in whole semitones counted from the A at 440 Hz. It jumps straight to each new key, even while the pitch glides."),
+            ("pitch", "The pitch of the note, in semitones counted from the A at 440 Hz. It glides smoothly between keys when glide is on."),
+        ],
+        settings: &[],
+    },
+    About {
+        name: "summed voices",
+        text: "Where each voice ends and all the voices are added together. Every patch has one, and it cannot be removed. Everything before it runs once for each note, and everything after it runs once for the whole instrument. Put shared effects, such as a reverb, after it, so that one room serves every note.",
+        inputs: &[
+            ("audio", "The sound of each voice."),
+            ("gain", "What each voice is multiplied by before they are added. It keeps a chord from growing too loud."),
+        ],
+        outputs: &[("audio", "All the voices, added together.")],
+        settings: &[],
+    },
+    About {
+        name: "modulation",
+        text: "A modulation, which maps a modulator onto an input along a straight line. Where the modulator is at its lowest, the modulation gives out its minimum, and where the modulator is at its highest, its maximum. It is made for you whenever you connect a modulator to a parameter.",
+        inputs: &[
+            ("signal", "The modulator."),
+            ("minimum", "What the modulation gives out when the modulator is at its lowest, in the units of the input it modulates."),
+            ("maximum", "What the modulation gives out when the modulator is at its highest, in the units of the input it modulates."),
+        ],
+        outputs: &[("modulation", "The mapped value, which goes on to the input being modulated.")],
+        settings: &[
+            ("lowest", "The lowest value the modulator usually reaches, taken from the modulator when the modulation was made."),
+            ("highest", "The highest value the modulator usually reaches, taken from the modulator when the modulation was made."),
+        ],
+    },
+    About {
+        name: "output",
+        text: "The output, what the host hears. Every patch has exactly one, and it cannot be removed.",
+        inputs: &[("audio", "The sound that is sent to the host.")],
+        outputs: &[],
+        settings: &[],
+    },
     About {
         name: "delay",
         text: "A plain delay line: the sound again, a set time later, and nothing more. It reads between samples with a cubic curve, so any time is exact, and moving the time bends the pitch the way tape does. It is a building block rather than a finished effect. You can use it to make feedback loops of your own design, to offset one sound against another, or for flanging and vibrato when its time is modulated.",
