@@ -34,10 +34,11 @@ fn straight_and_split(splitter: Splitter) -> (Vec<f32>, Vec<f32>, usize) {
 
     let mut split = Document::new();
     let saw = split.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let how_many = splitter.bands;
     let bands = split.add(splitter);
     let output = split.output();
     split.connect(saw.port(0), bands.port(Splitter::AUDIO)).unwrap();
-    for band in 0..splitter.bands {
+    for band in 0..how_many {
         split.connect(bands.port(band), output.port(0)).unwrap();
     }
     let split = render(&split, CONFIG, &[9600], &played);
@@ -68,7 +69,8 @@ fn moving_linear_phase(bands: usize) -> Document {
 
 #[test]
 fn exact_bands_added_together_are_the_sound() {
-    for bands in 2..=8 {
+    // Up to 8, and then 40, more than the fixed arrays that once bounded the bands allowed.
+    for bands in (2..=8).chain([40]) {
         let (straight, split, latency) = straight_and_split(Splitter::new(bands));
         assert_eq!(latency, 0);
         let worst = straight
@@ -82,13 +84,15 @@ fn exact_bands_added_together_are_the_sound() {
 
 #[test]
 fn linkwitz_riley_bands_added_together_are_as_loud_as_the_sound() {
-    let (straight, split, latency) = straight_and_split(Splitter::new(4).summed(Split::LinkwitzRiley));
-    assert_eq!(latency, 0);
-    let power = |samples: &[f32]| samples.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
-    // The phase is turned, so the samples differ, but the power of a steady saw is the same to
-    // within a few hundredths of a decibel.
-    let ratio = 10.0 * (power(&split[4800..9600]) / power(&straight[4800..9600])).log10();
-    assert!(ratio.abs() < 0.05, "{ratio} dB");
+    for bands in [4, 24] {
+        let (straight, split, latency) = straight_and_split(Splitter::new(bands).summed(Split::LinkwitzRiley));
+        assert_eq!(latency, 0);
+        let power = |samples: &[f32]| samples.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
+        // The phase is turned, so the samples differ, but the power of a steady saw is the same
+        // to within a few hundredths of a decibel.
+        let ratio = 10.0 * (power(&split[4800..9600]) / power(&straight[4800..9600])).log10();
+        assert!(ratio.abs() < 0.05, "{bands} bands: {ratio} dB");
+    }
 }
 
 #[test]
@@ -116,8 +120,8 @@ fn the_latency_is_the_setting_in_samples_and_is_offered_by_linear_phase_alone() 
     let splitter = Splitter::new(3);
     let offered = |spec: &dyn ModuleSpec| spec.settings().iter().any(|s| s.name == "latency");
     assert!(!offered(&splitter));
-    assert!(!offered(&splitter.summed(Split::LinkwitzRiley)));
-    let linear = splitter.summed(Split::LinearPhase);
+    assert!(!offered(&splitter.clone().summed(Split::LinkwitzRiley)));
+    let linear = splitter.clone().summed(Split::LinearPhase);
     assert!(offered(&linear));
     assert_eq!(linear.latency(&CONFIG), 960);
     let longer = linear.with_setting("latency", &SettingChange::Number(0.05)).unwrap();
@@ -216,4 +220,17 @@ fn the_bands_may_change_while_nothing_uses_a_band_that_would_go() {
         .collect();
     assert_eq!(tops[3], (tops[2] * 4.0).min(20_000.0));
     let _: Arc<dyn ModuleSpec> = fewer;
+    // There is no most of the splitter's own, only a guard against a slip of the keyboard.
+    let spec = patch.module(splitter).unwrap();
+    let many = spec.with_setting("bands", &SettingChange::Whole(100)).unwrap();
+    assert_eq!(many.outputs().len(), 100);
+    assert_eq!(many.inputs().len(), 100);
+    assert_eq!(many.outputs()[99].name, "band 100");
+    assert_eq!(many.inputs()[99].name, "band 99 up to");
+    assert_eq!(
+        spec.with_setting("bands", &SettingChange::Whole(1025)).err(),
+        Some(EditError::OutOfRange)
+    );
+    patch.replace(splitter, many).unwrap();
+    assert_eq!(patch.module(splitter).unwrap().outputs().len(), 100);
 }

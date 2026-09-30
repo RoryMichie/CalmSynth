@@ -103,6 +103,25 @@ impl Map {
     }
 }
 
+/// A name made at run time and kept for good, so that a module whose ports are numbered by a
+/// setting may have as many as it likes: the same text gives the same `'static` name every
+/// time, and a name is leaked once. For the editing side; never called on the audio thread.
+pub fn lasting(text: &str) -> &'static str {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let mut names = NAMES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(name) = names.get(text) {
+        return name;
+    }
+    let name: &'static str = Box::leak(text.to_owned().into_boxed_str());
+    names.insert(name);
+    name
+}
+
 /// An input port.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
@@ -686,6 +705,11 @@ impl<'a> VoiceInputs<'a> {
         [0, 1].map(|channel| {
             &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
         })
+    }
+
+    /// What one channel of a stereo input hears.
+    pub fn channel(&self, port: usize, channel: usize) -> &'a [f32] {
+        &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
     }
 }
 

@@ -57,7 +57,8 @@ fn a_module_takes_the_memory_it_declares() {
     let unison = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0).copies(7);
     let a_macro = Macro { index: 2 };
     let linear_phase = Splitter::new(5).summed(Split::LinearPhase);
-    let specs: [&dyn ModuleSpec; 17] = [
+    let linkwitz_riley = Splitter::new(12).summed(Split::LinkwitzRiley);
+    let specs: [&dyn ModuleSpec; 18] = [
         &NoteSignals,
         &a_macro,
         &modulation,
@@ -73,6 +74,7 @@ fn a_module_takes_the_memory_it_declares() {
         &TestOnlyDelay { samples: 33 },
         &TestOnlyDelay { samples: 5000 },
         &linear_phase,
+        &linkwitz_riley,
         empty.module(empty.output()).unwrap(),
         empty.module(empty.output()).unwrap(),
     ];

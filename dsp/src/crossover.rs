@@ -55,11 +55,6 @@
 
 use crate::svf::fast_tan;
 
-/// The most bands a splitter makes.
-pub const MOST_BANDS: usize = 8;
-/// The most crossovers, one fewer than the bands.
-pub const MOST_CROSSOVERS: usize = MOST_BANDS - 1;
-
 /// How the bands are made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Split {
@@ -122,21 +117,27 @@ impl Section {
 }
 
 /// One channel of a splitter: the filters of every crossover, and the allpasses that line the
-/// lower bands up with the higher.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// lower bands up with the higher, in storage supplied by the caller, so that there is no most
+/// number of bands.
 pub struct Splitter {
-    /// A one-pole low pass for each crossover, in the exact split: its state.
-    poles: [f32; MOST_CROSSOVERS],
-    /// Two low-pass and two high-pass sections for each crossover, Linkwitz-Riley.
-    lows: [[Section; 2]; MOST_CROSSOVERS],
-    highs: [[Section; 2]; MOST_CROSSOVERS],
-    /// For band i, the allpass of crossover j above it.
-    passes: [[Section; MOST_CROSSOVERS]; MOST_CROSSOVERS],
+    crossovers: usize,
+    /// For each crossover j, five sections from 5 j: the exact split's one-pole low pass, whose
+    /// state is the section's second integrator alone; then two low-pass and two high-pass
+    /// sections, Linkwitz-Riley. After them, for each crossover j, the allpasses of the bands
+    /// below it, band i's at 5 crossovers + j (j - 1) / 2 + i.
+    storage: Box<[Section]>,
 }
 
 impl Splitter {
-    pub fn new() -> Self {
-        Self::default()
+    /// The storage one channel needs for so many crossovers.
+    pub fn storage_len(crossovers: usize) -> usize {
+        5 * crossovers + crossovers * crossovers.saturating_sub(1) / 2
+    }
+
+    /// Makes a channel over `storage`, whose length is [`Splitter::storage_len`].
+    pub fn new(storage: Box<[Section]>, crossovers: usize) -> Self {
+        assert_eq!(storage.len(), Self::storage_len(crossovers));
+        Self { crossovers, storage }
     }
 
     /// Splits one sample into `bands.len()` bands, lowest first, at the crossovers whose warped
@@ -144,30 +145,36 @@ impl Splitter {
     /// [`LinearPhase`]'s.
     #[inline]
     pub fn split(&mut self, split: Split, x: f32, g: &[f32], bands: &mut [f32]) {
-        let crossovers = bands.len() - 1;
+        let crossovers = self.crossovers;
         debug_assert_eq!(g.len(), crossovers);
+        debug_assert_eq!(bands.len(), crossovers + 1);
         match split {
             Split::Exact => {
                 let mut left = x;
                 for (j, (&g, band)) in g.iter().zip(bands.iter_mut()).enumerate() {
                     // A one-pole low pass by trapezoidal integration, as a zero-delay filter.
-                    let v = (left - self.poles[j]) * (g / (1.0 + g));
-                    let low = v + self.poles[j];
-                    self.poles[j] = low + v;
+                    let pole = &mut self.storage[5 * j].ic2;
+                    let v = (left - *pole) * (g / (1.0 + g));
+                    let low = v + *pole;
+                    *pole = low + v;
                     *band = low;
                     left -= low;
                 }
                 bands[crossovers] = left;
             }
             Split::LinkwitzRiley => {
+                let (filters, passes) = self.storage.split_at_mut(5 * crossovers);
                 let mut high = x;
                 for (j, &g) in g.iter().enumerate() {
-                    let [low_a, low_b] = &mut self.lows[j];
+                    let [_, low_a, low_b, high_a, high_b] = &mut filters[5 * j..5 * j + 5] else {
+                        unreachable!("five sections a crossover")
+                    };
                     let low = low_b.low_pass(low_a.low_pass(high, g), g);
-                    let [high_a, high_b] = &mut self.highs[j];
                     high = high_b.high_pass(high_a.high_pass(high, g), g);
-                    for (i, band) in bands[..j].iter_mut().enumerate() {
-                        *band = self.passes[i][j].all_pass(*band, g);
+                    let first = j * j.saturating_sub(1) / 2;
+                    let below = &mut passes[first..first + j];
+                    for (band, pass) in bands[..j].iter_mut().zip(below) {
+                        *band = pass.all_pass(*band, g);
                     }
                     bands[j] = low;
                 }
@@ -191,21 +198,19 @@ pub struct LinearPhase {
     crossovers: usize,
     rate: f32,
     /// The window over pi k for k from 0 to m, then the history twice over, 2 (2m + 1), then
-    /// the kernels, 2m + 1 each.
+    /// the kernels, 2m + 1 each, then the top each kernel was built for.
     storage: Box<[f32]>,
     /// Where the next sample goes in the history, from 0 to 2m.
     write: usize,
     /// Samples split since made.
     count: u32,
-    /// The top each kernel was built for.
-    built_for: [f32; MOST_CROSSOVERS],
 }
 
 impl LinearPhase {
     /// The storage one channel needs for a latency of `m` samples and so many crossovers.
     pub fn storage_len(m: usize, crossovers: usize) -> usize {
         let taps = 2 * m + 1;
-        (m + 1) + 2 * taps + crossovers * taps
+        (m + 1) + 2 * taps + crossovers * taps + crossovers
     }
 
     /// Makes a channel over `storage`, whose length is [`LinearPhase::storage_len`], with a
@@ -230,7 +235,6 @@ impl LinearPhase {
             storage,
             write: 0,
             count: 0,
-            built_for: [0.0; MOST_CROSSOVERS],
         };
         for (j, &top) in tops.iter().enumerate().take(crossovers) {
             made.build(j, top);
@@ -261,7 +265,8 @@ impl LinearPhase {
             kernel[m - k] = tap;
             kernel[m + k] = tap;
         }
-        self.built_for[j] = hertz;
+        let tops = self.storage.len() - self.crossovers;
+        self.storage[tops + j] = hertz;
     }
 
     /// Splits one sample into `bands.len()` bands, lowest first, at the crossovers whose tops
@@ -272,8 +277,9 @@ impl LinearPhase {
         debug_assert_eq!(tops.len(), crossovers);
         debug_assert_eq!(bands.len(), crossovers + 1);
         if self.count % REFRESH == 0 {
+            let built_for = self.storage.len() - crossovers;
             for j in 0..crossovers {
-                if tops[j] != self.built_for[j] {
+                if tops[j] != self.storage[built_for + j] {
                     self.build(j, tops[j]);
                 }
             }
@@ -282,6 +288,7 @@ impl LinearPhase {
         let (m, taps) = (self.m, 2 * self.m + 1);
         let (_, rest) = self.storage.split_at_mut(m + 1);
         let (history, kernels) = rest.split_at_mut(2 * taps);
+        let kernels = &kernels[..crossovers * taps];
         history[self.write] = x;
         history[self.write + taps] = x;
         let window = &history[self.write + 1..self.write + 1 + taps];
@@ -335,7 +342,8 @@ mod tests {
     fn split(how: Split, crossovers: &[f32], input: &[f32]) -> (Vec<Vec<f32>>, Vec<f32>) {
         let period = (1.0 / RATE) as f32;
         let g: Vec<f32> = crossovers.iter().map(|&f| warped(f, period)).collect();
-        let mut splitter = Splitter::new();
+        let storage = vec![Section::default(); Splitter::storage_len(crossovers.len())];
+        let mut splitter = Splitter::new(storage.into_boxed_slice(), crossovers.len());
         let mut bands = vec![Vec::new(); crossovers.len() + 1];
         let mut sum = Vec::new();
         let mut here = vec![0.0; crossovers.len() + 1];
