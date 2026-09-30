@@ -59,6 +59,15 @@ pub struct Sampler {
     pub offset: f32,
     /// Whether the sample found again is not the one the patch was made with, by its hash.
     pub changed: bool,
+    /// How many copies play, from 1 to [`MOST_COPIES`], detuned and spread as the wavetable
+    /// oscillator's are.
+    pub unison: usize,
+    /// How the copies between are spaced out towards the outermost; Vital's is 1.5.
+    pub detune_power: f64,
+    /// Where the detune, blend, and spread rest.
+    pub detune: f32,
+    pub blend: f32,
+    pub spread: f32,
     /// The sample as prepared for the points above, made when the module is first built.
     prepared: OnceLock<Option<Arc<Prepared>>>,
 }
@@ -68,6 +77,12 @@ impl Sampler {
     pub const PITCH: usize = 0;
     /// The start offset, in seconds after the start point.
     pub const OFFSET: usize = 1;
+    /// How far the outermost copies are detuned, in semitones.
+    pub const DETUNE: usize = 2;
+    /// How much of the middle pair against the rest.
+    pub const BLEND: usize = 3;
+    /// How far the copies are spread between the channels.
+    pub const SPREAD: usize = 4;
     /// The sound.
     pub const AUDIO: usize = 0;
     /// The seconds left.
@@ -96,6 +111,11 @@ impl Sampler {
             embedded: false,
             offset: 0.0,
             changed: false,
+            unison: 1,
+            detune_power: 1.5,
+            detune: 0.2,
+            blend: 0.8,
+            spread: 1.0,
             prepared: OnceLock::new(),
         }
     }
@@ -253,6 +273,21 @@ impl ModuleSpec for Sampler {
                 value: seconds(self.crossfade),
             },
             Setting {
+                name: "unison",
+                value: SettingValue::Whole {
+                    value: self.unison as i64,
+                    least: 1,
+                    most: MOST_COPIES as i64,
+                },
+            },
+            Setting {
+                name: "detune curve",
+                value: SettingValue::Number {
+                    value: self.detune_power,
+                    unit: "",
+                },
+            },
+            Setting {
                 name: "embedded",
                 value: SettingValue::Switch(self.embedded),
             },
@@ -301,6 +336,8 @@ impl ModuleSpec for Sampler {
                         };
                     }
                     "embedded" => changed.embedded = change.switch()?,
+                    "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
+                    "detune curve" => changed.detune_power = change.number()?,
                     _ => return Err(EditError::NoSuchSetting),
                 }
             }
@@ -318,6 +355,11 @@ impl ModuleSpec for Sampler {
                 .unit("seconds")
                 .depth(0.0, 0.1)
                 .nudged_by(0.01),
+            Input::parameter("detune", self.detune, Combines::Adds)
+                .unit("semitones")
+                .used(self.unison > 1),
+            Input::parameter("blend", self.blend, Combines::Adds).used(self.unison > 2),
+            Input::parameter("spread", self.spread, Combines::Adds).used(self.unison > 1),
         ]
     }
 
@@ -348,68 +390,203 @@ impl ModuleSpec for Sampler {
         let per_hertz = prepared
             .as_ref()
             .map_or(0.0, |p| p.rate() / config.sample_rate / reference);
+        let copies = self.unison.clamp(1, MOST_COPIES);
+        let bump = if copies % 2 == 0 { 1.0 } else { 0.0 };
+        let power = self.detune_power;
+        // Each pair's share of the way out, bent by the curve, as the wavetable's are.
+        let outward = std::array::from_fn(|pair| {
+            let t = (2.0 * pair as f64 + bump) / (copies.max(2) - 1) as f64;
+            if power.abs() < 0.005 {
+                t
+            } else {
+                libm::expm1(power * t) / libm::expm1(power)
+            }
+        });
+        // Nothing is ever the NaN with every bit set, so every cache starts stale.
+        const STALE: u32 = u32::MAX;
         Each::build(numbering.count, || SamplerVoice {
             prepared: prepared.clone(),
             per_hertz,
             sample_rate: config.sample_rate,
             retrigger: self.retrigger,
-            position: 0.0,
+            copies,
+            outward,
+            positions: [0.0; MOST_COPIES],
+            running: [false; MOST_COPIES],
+            ratios: [1.0; MOST_COPIES],
+            detune_was: STALE,
+            gains: [1.0; MOST_COPIES],
+            blend_was: STALE,
+            spreading: (1.0, 0.0),
+            spread_was: STALE,
             playing: false,
             begin: false,
         })
     }
 }
 
+/// The most copies a sampler plays at once.
+pub const MOST_COPIES: usize = 16;
+
+/// One voice: a lane for each copy, pair by pair, left then right. With an odd number of copies
+/// the first pair is the copy in the middle, one lane read once and heard in both channels.
 struct SamplerVoice {
     prepared: Option<Arc<Prepared>>,
     /// The speed, in frames of the sample a sample, for each hertz the pitch gives.
     per_hertz: f64,
     sample_rate: f64,
     retrigger: Retrigger,
-    /// Where it is, in frames of the sample from its start point.
-    position: f64,
+    copies: usize,
+    outward: [f64; MOST_COPIES / 2],
+    /// Where each lane is, in frames of the sample from its start point, and whether it plays.
+    positions: [f64; MOST_COPIES],
+    running: [bool; MOST_COPIES],
+    /// Each lane's ratio to the voice's speed, and the detune it is for.
+    ratios: [f64; MOST_COPIES],
+    detune_was: u32,
+    /// Each lane's gain, and the blend it is for.
+    gains: [f32; MOST_COPIES],
+    blend_was: u32,
+    /// How much of each channel stays and how much of the other joins it, and the spread.
+    spreading: (f32, f32),
+    spread_was: u32,
+    /// Whether any lane plays.
     playing: bool,
     /// Set by a note that begins the sample, which it does at the next sample it makes.
     begin: bool,
 }
 
+impl SamplerVoice {
+    fn lanes(&self) -> usize {
+        2 * self.copies.div_ceil(2)
+    }
+
+    /// Works the ratios, gains, and spread out again where what they come from has changed:
+    /// Vital's formulas, as the wavetable oscillator has them.
+    fn keep_up(&mut self, detune: f32, blend: f32, spread: f32) {
+        let odd = self.copies % 2 == 1;
+        let pairs = self.copies.div_ceil(2);
+        if detune.to_bits() != self.detune_was {
+            self.detune_was = detune.to_bits();
+            let detune = if detune.is_finite() { f64::from(detune) } else { 0.0 };
+            for pair in 0..pairs {
+                let ratio = pitch::semitones_from(1.0, self.outward[pair] * detune);
+                // Outward pairs alternate which side is flat.
+                let (left, right) = if odd && pair == 0 {
+                    (1.0, 1.0)
+                } else if (pair - usize::from(odd)) % 2 == 1 {
+                    (ratio, 1.0 / ratio)
+                } else {
+                    (1.0 / ratio, ratio)
+                };
+                self.ratios[2 * pair] = left;
+                self.ratios[2 * pair + 1] = right;
+            }
+        }
+        if blend.to_bits() != self.blend_was {
+            self.blend_was = blend.to_bits();
+            let lanes = self.lanes();
+            if self.copies > 2 {
+                let b = if blend.is_finite() { blend.clamp(0.0, 1.0) } else { 0.0 };
+                let middle = 1.0 - 0.6 * b;
+                let rest = 0.6 * (1.0 - (1.0 - b) * (1.0 - b));
+                let g = 1.0 / (middle * middle + rest * rest * (pairs - 1) as f32).sqrt();
+                for lane in 0..lanes {
+                    self.gains[lane] = g * if lane < 2 { middle } else { rest };
+                }
+            } else {
+                self.gains[..lanes].fill(1.0);
+            }
+        }
+        if spread.to_bits() != self.spread_was {
+            self.spread_was = spread.to_bits();
+            let s = if spread.is_finite() { spread.clamp(0.0, 1.0) } else { 1.0 };
+            // A full spread leaves the channels exactly as they are, where cos(pi / 2) in
+            // floating point is not quite nothing.
+            self.spreading = if s == 1.0 {
+                (1.0, 0.0)
+            } else {
+                let angle = core::f64::consts::FRAC_PI_2 * f64::from(1.0 + s) / 2.0;
+                (libm::sin(angle) as f32, libm::cos(angle) as f32)
+            };
+        }
+    }
+}
+
 impl Voice for SamplerVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let [hertz, _] = inputs.stereo(Sampler::PITCH);
+        let hertz = inputs.stereo(Sampler::PITCH);
         let offset = inputs.mono(Sampler::OFFSET);
+        let detune = inputs.mono(Sampler::DETUNE);
+        let blend = inputs.mono(Sampler::BLEND);
+        let spread = inputs.mono(Sampler::SPREAD);
         let [left, right] = outputs.stereo(Sampler::AUDIO);
-        let Some(prepared) = self.prepared.as_deref() else {
+        let Some(prepared) = self.prepared.clone() else {
             left.fill(0.0);
             right.fill(0.0);
             outputs.mono(Sampler::REMAINING).fill(0.0);
             return;
         };
+        let lanes = self.lanes();
+        let odd = self.copies % 2 == 1;
         let mut remaining = [0.0f32; crate::module::CHUNK];
         for n in 0..left.len() {
+            self.keep_up(detune[n], blend[n], spread[n]);
             if self.begin {
                 self.begin = false;
                 let seconds = f64::from(offset[n]);
-                self.position = if seconds.is_finite() {
+                let start = if seconds.is_finite() {
                     (seconds * prepared.rate()).max(0.0)
                 } else {
                     0.0
                 };
-                self.playing = self.position < prepared.length();
+                let running = start < prepared.length();
+                self.positions[..lanes].fill(start);
+                self.running[..lanes].fill(running);
+                self.playing = running;
             }
-            if self.playing {
-                let speed = f64::from(hertz[n]) * self.per_hertz;
-                let speed = if speed.is_finite() { speed } else { 0.0 };
-                [left[n], right[n]] = prepared.read(self.position, speed);
-                self.playing = !prepared.advance(&mut self.position, speed);
-                remaining[n] = match prepared.remaining(self.position, speed, self.sample_rate) {
-                    Some(seconds) if self.playing => (seconds as f32).min(Sampler::LONGEST),
-                    _ => 0.0,
-                };
-            } else {
+            if !self.playing {
                 left[n] = 0.0;
                 right[n] = 0.0;
                 remaining[n] = 0.0;
+                continue;
             }
+            let mut sides = [0.0f32; 2];
+            let mut longest = 0.0f64;
+            let mut any = false;
+            for lane in 0..lanes {
+                // The copy in the middle is read once, by its left lane, for both channels.
+                if odd && lane == 1 {
+                    continue;
+                }
+                if !self.running[lane] {
+                    continue;
+                }
+                let side = lane % 2;
+                let speed = f64::from(hertz[side][n]) * self.per_hertz * self.ratios[lane];
+                let speed = if speed.is_finite() { speed } else { 0.0 };
+                let [l, r] = prepared.read(self.positions[lane], speed);
+                let gain = self.gains[lane];
+                if odd && lane == 0 {
+                    sides[0] += gain * l;
+                    sides[1] += gain * r;
+                } else {
+                    sides[side] += gain * if side == 0 { l } else { r };
+                }
+                let ended = prepared.advance(&mut self.positions[lane], speed);
+                self.running[lane] = !ended;
+                if !ended {
+                    any = true;
+                    if let Some(seconds) = prepared.remaining(self.positions[lane], speed, self.sample_rate) {
+                        longest = longest.max(seconds);
+                    }
+                }
+            }
+            self.playing = any;
+            let (stay, cross) = self.spreading;
+            left[n] = sides[0] * stay + sides[1] * cross;
+            right[n] = sides[1] * stay + sides[0] * cross;
+            remaining[n] = (longest as f32).min(Sampler::LONGEST);
         }
         let span = left.len();
         outputs.mono(Sampler::REMAINING).copy_from_slice(&remaining[..span]);

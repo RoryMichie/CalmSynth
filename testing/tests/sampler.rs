@@ -152,6 +152,49 @@ fn the_samples_are_the_same_whatever_the_blocks() {
 }
 
 #[test]
+fn two_copies_undetuned_are_one_copy_to_the_bit() {
+    let (one, _) = patch_of(Sampler::playing(audio(sine(700.0, 20_000)), reference()));
+    let (mut two, module) = patch_of(Sampler::playing(audio(sine(700.0, 20_000)), reference()));
+    set(&mut two, module, "unison", SettingChange::Whole(2));
+    two.set_rest(module.port(Sampler::DETUNE), 0.0).unwrap();
+    let played = [pressed(0, 69)];
+    let (a, b) = (render(&one, CONFIG, &[10_000], &played), render(&two, CONFIG, &[10_000], &played));
+    assert_eq!((a.left, a.right), (b.left, b.right));
+}
+
+#[test]
+fn two_copies_an_octave_apart_are_an_octave_below_and_above_on_their_sides() {
+    let (mut patch, module) = patch_of(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
+    set(&mut patch, module, "unison", SettingChange::Whole(2));
+    patch.set_rest(module.port(Sampler::DETUNE), 12.0).unwrap();
+    let heard = render(&patch, CONFIG, &[20_000], &[pressed(0, 69)]);
+    let (left, right) = (frequency(&heard.left[200..19_000]), frequency(&heard.right[200..19_000]));
+    assert!((left / 500.0 - 1.0).abs() < 1e-4, "{left}");
+    assert!((right / 2000.0 - 1.0).abs() < 1e-4, "{right}");
+}
+
+#[test]
+fn unison_is_the_same_whatever_the_blocks() {
+    let (mut patch, module) = patch_of(Sampler::playing(audio(sine(700.0, 30_000)), reference()));
+    set(&mut patch, module, "unison", SettingChange::Whole(5));
+    patch.set_rest(module.port(Sampler::SPREAD), 0.6).unwrap();
+    let played = [
+        pressed(0, 64),
+        Event {
+            at: 1234,
+            played: Played::Rest {
+                input: module.port(Sampler::DETUNE),
+                value: 0.7,
+            },
+        },
+        pressed(3001, 71),
+    ];
+    let whole = render(&patch, CONFIG, &[20_000], &played);
+    let cut = render(&patch, CONFIG, &[1, 7, 31, 32, 100, 19_829], &played);
+    assert_eq!((whole.left, whole.right), (cut.left, cut.right));
+}
+
+#[test]
 fn a_sampler_with_no_sample_is_silent() {
     let (patch, _) = patch_of(Sampler::empty());
     let level = heard(&patch, &[pressed(0, 69)], 1000);

@@ -598,6 +598,9 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", "The pitch, in semitones. With key tracking at 1, each key plays a semitone higher, and the root key plays the recording as it was made."),
             ("start offset", "How far into the recording a note starts, in seconds after the start point. It is read when the note begins, so velocity or a random source connected here gives each note its own start."),
+            ("detune", "How far the outermost unison copies are from the note, in semitones, one flat and one sharp. Used with more than one copy."),
+            ("blend", "How loud the middle copies are against the rest, from 0, the middle alone, to 1, the rest alone. Used with more than two copies."),
+            ("spread", "How far the copies are spread between the channels, from 0, both channels the same, to 1, each copy on its own side. Used with more than one copy."),
         ],
         outputs: &[
             ("audio", "The sample, in stereo. A mono recording plays the same in both channels."),
@@ -614,6 +617,8 @@ static ABOUT: &[About] = &[
             ("loop start", "Where the loop goes back to, in seconds into the file."),
             ("loop end", "Where the loop goes back from, in seconds into the file."),
             ("crossfade", "How many seconds before the loop end it starts fading into what comes before the loop start, so the seam is smooth. The fade is shaped by how alike the two stretches are."),
+            ("unison", "How many copies of the recording play at once, from 1 to 16, detuned from one another and spread across the channels, as the wavetable oscillator's are. Each copy costs as much as the sampler alone."),
+            ("detune curve", "How the copies between are spaced towards the outermost: 0 evenly, and more bunches them towards the middle."),
             ("embedded", "When on, a saved patch carries the recording itself, so it plays wherever the patch goes. When off, the patch keeps only where the file is."),
         ],
     },
