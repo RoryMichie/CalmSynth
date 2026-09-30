@@ -936,6 +936,11 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Vec::new()
     }
 
+    /// The samples it plays, for a saved patch to carry.
+    fn samples(&self) -> Vec<crate::samples::CarriedSample> {
+        Vec::new()
+    }
+
     /// The same module with one setting changed.
     fn with_setting(
         &self,

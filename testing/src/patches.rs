@@ -220,7 +220,7 @@ impl Edit {
                         SettingChange::Choice(pick as usize % options.len())
                     }
                     SettingValue::Switch(_) => SettingChange::Switch(pick % 2 == 0),
-                    SettingValue::Table { .. } => return,
+                    SettingValue::Table { .. } | SettingValue::Sample { .. } => return,
                 };
                 if let Ok(changed) = spec.with_setting(chosen.name, &change) {
                     let _ = document.replace(module, changed);

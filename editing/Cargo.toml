@@ -10,3 +10,4 @@ calmsynth-dsp.workspace = true
 calmsynth-engine.workspace = true
 calmsynth-patchfile.workspace = true
 calmsynth-protocol.workspace = true
+base64 = "0.22"

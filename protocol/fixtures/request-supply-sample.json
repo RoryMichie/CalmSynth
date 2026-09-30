@@ -1,0 +1,17 @@
+{
+  "type": "request",
+  "id": 9,
+  "command": {
+    "kind": "supply_sample",
+    "module": 2,
+    "name": "kick.wav",
+    "absolute": "C:\\Samples\\Drums\\kick.flac",
+    "relative": "Drums\\kick.flac",
+    "fresh": true,
+    "rate": 44100.0,
+    "channels": 1,
+    "data": "AACAPwAAAL8=",
+    "root": 36,
+    "looped": null
+  }
+}

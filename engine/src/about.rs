@@ -593,6 +593,31 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "sampler",
+        text: "A sampler, which plays a recording. It plays once or loops, follows the keyboard from its root key, and trims the recording to its start and end points. A loop can crossfade into itself so that its seam does not click. It plays cleanly at any pitch, without aliasing. It does not keep a note sounding by itself: put an envelope after it, and to let a one-shot play out after the key is released, add its remaining output to the envelope's release. You can use it for drums, sampled instruments, vocal chops, and textures.",
+        inputs: &[
+            ("pitch", "The pitch, in semitones. With key tracking at 1, each key plays a semitone higher, and the root key plays the recording as it was made."),
+            ("start offset", "How far into the recording a note starts, in seconds after the start point. It is read when the note begins, so velocity or a random source connected here gives each note its own start."),
+        ],
+        outputs: &[
+            ("audio", "The sample, in stereo. A mono recording plays the same in both channels."),
+            ("remaining", "How many seconds of the recording are left at the speed it is playing. Nothing while it loops or is silent. Added to a timed release, it lets the voice end just as the recording does."),
+        ],
+        settings: &[
+            ("sample", "The recording. Press Enter to choose a file. If the recording cannot be found, the sampler is silent and says it is missing."),
+            ("mode", "One-shot plays from the start point to the end point and then stops. Loop plays to the loop end, then goes back to the loop start for as long as the note sounds."),
+            ("root key", "The key at which the recording plays as it was made, as a MIDI note number: 60 is middle C. Taken from the file when it says."),
+            ("key tracking", "How far the pitch follows the keyboard, from 0 to 1. At 0, every key plays the recording as it was made."),
+            ("retrigger", "When a note starts the recording again. Every note starts it for each note. First note starts it only after silence, so legato notes carry on."),
+            ("start point", "Where playing starts, in seconds into the file."),
+            ("end point", "Where a one-shot stops, in seconds into the file."),
+            ("loop start", "Where the loop goes back to, in seconds into the file."),
+            ("loop end", "Where the loop goes back from, in seconds into the file."),
+            ("crossfade", "How many seconds before the loop end it starts fading into what comes before the loop start, so the seam is smooth. The fade is shaped by how alike the two stretches are."),
+            ("embedded", "When on, a saved patch carries the recording itself, so it plays wherever the patch goes. When off, the patch keeps only where the file is."),
+        ],
+    },
+    About {
         name: "wavetable oscillator",
         text: "A wavetable oscillator, modelled on Vital's. It plays a table of single-cycle waves and can move smoothly from one wave to the next. It rebuilds each wave from its harmonics as it plays, and leaves out any harmonic that would alias. It can play up to 16 detuned copies in unison, and it has phase warps and spectral warps that reshape the wave. It loads tables from Serum and Surge files. You can use it for supersaws, evolving pads, growling basses, and almost anything else that needs a moving timbre.",
         inputs: &[

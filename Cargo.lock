@@ -127,6 +127,7 @@ dependencies = [
 name = "calmsynth-editing"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "calmsynth-dsp",
  "calmsynth-engine",
  "calmsynth-patchfile",
@@ -191,9 +192,12 @@ dependencies = [
 name = "calmsynth-testing"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "calmsynth-dsp",
+ "calmsynth-editing",
  "calmsynth-engine",
  "calmsynth-patchfile",
+ "calmsynth-protocol",
  "calmsynth-render",
  "libm",
  "proptest",

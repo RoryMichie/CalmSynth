@@ -11,6 +11,7 @@ use calmsynth_engine::about::Part;
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
+use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, Signal, Voicing};
 use calmsynth_protocol as protocol;
@@ -166,6 +167,14 @@ fn engine_end(end: protocol::End) -> End {
     ModuleId::from_number(end.module).port(end.port as usize)
 }
 
+/// A file's name, without its folders, as a sample is known by.
+fn file_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().map_or_else(
+        || "sample".to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
 /// What one part of a module of the kind `kind` is, or nothing where it is not yet written.
 fn about(kind: &str, which: Part, part: &str) -> String {
     calmsynth_engine::about::part(kind, which, part)
@@ -191,6 +200,17 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
             },
             SettingValue::Switch(on) => protocol::SettingValue::Switch { on },
             SettingValue::Table { name } => protocol::SettingValue::Table { name },
+            SettingValue::Sample {
+                name,
+                missing,
+                absolute,
+                relative,
+            } => protocol::SettingValue::Sample {
+                name,
+                missing,
+                absolute,
+                relative,
+            },
         },
     }
 }
@@ -308,6 +328,77 @@ pub fn edit(
                 module(id),
                 "table",
                 &SettingChange::Table(Arc::new(table), name),
+            )
+        }
+        Command::LoadSample { module: id, path } => {
+            let bytes = std::fs::read(&path)
+                .map_err(|error| format!("could not read the file: {error}"))?;
+            let wav = calmsynth_dsp::files::read_wav_sample(&bytes)
+                .map_err(|error| error.to_string())?;
+            let audio = SampleAudio::new(wav.channels, wav.rate, wav.root, wav.looped);
+            let reference = SampleReference {
+                name: file_name(&path),
+                absolute: Some(path),
+                relative: None,
+                hash: None,
+            };
+            change_setting(
+                document,
+                module(id),
+                "sample",
+                &SettingChange::Sample(SampleChange {
+                    audio: Some(Arc::new(audio)),
+                    reference,
+                    fresh: true,
+                }),
+            )
+        }
+        Command::SupplySample {
+            module: id,
+            name,
+            absolute,
+            relative,
+            fresh,
+            rate,
+            channels,
+            data,
+            root,
+            looped,
+        } => {
+            use base64::Engine as _;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&data)
+                .map_err(|_| "the sample's audio is not base64".to_string())?;
+            let floats: Vec<f32> = bytes
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
+            let count = channels as usize;
+            if count == 0 || floats.is_empty() || floats.len() % count != 0 || !(rate > 0.0) {
+                return Err("the sample's audio is not whole".into());
+            }
+            let frames = floats.len() / count;
+            let audio = SampleAudio::new(
+                floats.chunks_exact(frames).map(<[f32]>::to_vec).collect(),
+                rate,
+                root,
+                looped.map(|(start, end)| (start as usize, end as usize)),
+            );
+            let reference = SampleReference {
+                name,
+                absolute,
+                relative,
+                hash: None,
+            };
+            change_setting(
+                document,
+                module(id),
+                "sample",
+                &SettingChange::Sample(SampleChange {
+                    audio: Some(Arc::new(audio)),
+                    reference,
+                    fresh,
+                }),
             )
         }
         Command::LoadPatch { path } => {

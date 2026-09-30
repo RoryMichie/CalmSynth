@@ -20,6 +20,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use calmsynth_dsp::wavetable::Wavetable;
+use calmsynth_engine::samples::{CarriedSample, SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Voicing};
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,33 @@ pub struct SavedPatch {
     pub connections: Vec<SavedConnection>,
     #[serde(default)]
     pub tables: Vec<SavedTable>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<SavedSample>,
+}
+
+/// A sample, kept by where it was found (Rory, 30 September 2026): its file's absolute path, its
+/// path within the controller's sample folder, and the hash of its audio, in 16 hexadecimal
+/// digits; and the audio itself where a module embeds it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedSample {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absolute: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relative: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<SavedAudio>,
+}
+
+/// A sample's audio: its rate, its channels, and its frames, each channel's 32-bit floats in
+/// turn, little-endian, compressed with zlib, in base64.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedAudio {
+    pub rate: f64,
+    pub channels: usize,
+    pub data: String,
 }
 
 /// Smart poly glide: "retarget" or "nearest", and the chord window in seconds.
@@ -196,11 +224,35 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
             tables.len() - 1
         }
     };
+    // A sample is saved once for all the modules that play it, known by its hash where it has
+    // one, and embedded where any of them embeds it.
+    let mut samples: Vec<(SampleReference, Option<Arc<SampleAudio>>, bool)> = Vec::new();
+    let mut sample_index = |carried: &CarriedSample| {
+        let same = |(reference, _, _): &(SampleReference, _, _)| match (reference.hash, carried.reference.hash) {
+            (Some(a), Some(b)) => a == b,
+            _ => *reference == carried.reference,
+        };
+        match samples.iter().position(same) {
+            Some(index) => {
+                let entry = &mut samples[index];
+                entry.2 |= carried.embedded;
+                if entry.1.is_none() {
+                    entry.1 = carried.audio.clone();
+                }
+                index
+            }
+            None => {
+                samples.push((carried.reference.clone(), carried.audio.clone(), carried.embedded));
+                samples.len() - 1
+            }
+        }
+    };
     let module_name = |id: ModuleId| document.name(id).unwrap_or_default().to_string();
     let modules = document
         .modules()
         .map(|(id, spec)| {
             let spec_tables = spec.tables();
+            let spec_samples = spec.samples();
             let mut settings = Map::new();
             for setting in spec.settings() {
                 let value = match setting.value {
@@ -216,6 +268,19 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                         let mut object = Map::new();
                         object.insert("name".into(), Value::from(name));
                         object.insert("table".into(), Value::from(table_index(table)));
+                        Value::Object(object)
+                    }
+                    SettingValue::Sample { name, .. } => {
+                        let Some(carried) = spec_samples.iter().find(|c| c.setting == setting.name)
+                        else {
+                            continue;
+                        };
+                        // A module with no sample yet saves only its name.
+                        let mut object = Map::new();
+                        object.insert("name".into(), Value::from(name));
+                        if carried.audio.is_some() || carried.reference.hash.is_some() {
+                            object.insert("sample".into(), Value::from(sample_index(carried)));
+                        }
                         Value::Object(object)
                     }
                 };
@@ -302,19 +367,100 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 data: BASE64.encode(compress(&table.to_saved())),
             })
             .collect(),
+        samples: samples
+            .iter()
+            .map(|(reference, audio, embedded)| SavedSample {
+                name: reference.name.clone(),
+                absolute: reference.absolute.clone(),
+                relative: reference.relative.clone(),
+                hash: reference.hash.map(|hash| format!("{hash:016x}")),
+                audio: audio.as_ref().filter(|_| *embedded).map(|audio| {
+                    let bytes: Vec<u8> = audio
+                        .channels
+                        .iter()
+                        .flat_map(|channel| channel.iter().flat_map(|s| s.to_le_bytes()))
+                        .collect();
+                    SavedAudio {
+                        rate: audio.rate,
+                        channels: audio.channels.len(),
+                        data: BASE64.encode(compress(&bytes)),
+                    }
+                }),
+            })
+            .collect(),
     }
 }
 
-/// A patch from a file, with [`blank`] for its kinds of module. Where it cannot be read, why,
-/// in words to be spoken.
+/// Finds a sample's audio at its absolute path, as a WAV file, as the plugin and the command line
+/// find one without the controller; none where there is no file there or it cannot be read.
+pub fn sample_at_path(reference: &SampleReference) -> Option<Arc<SampleAudio>> {
+    let bytes = std::fs::read(reference.absolute.as_ref()?).ok()?;
+    let wav = calmsynth_dsp::files::read_wav_sample(&bytes).ok()?;
+    Some(Arc::new(SampleAudio::new(wav.channels, wav.rate, wav.root, wav.looped)))
+}
+
+/// A saved sample as a reference and, where the patch embeds it or `find` finds it, its audio.
+fn loaded_sample(
+    n: usize,
+    saved: &SavedSample,
+    find: &dyn Fn(&SampleReference) -> Option<Arc<SampleAudio>>,
+) -> Result<(SampleReference, Option<Arc<SampleAudio>>), String> {
+    let hash = match &saved.hash {
+        Some(digits) => Some(
+            u64::from_str_radix(digits, 16).map_err(|_| format!("sample {n}'s hash is not hexadecimal"))?,
+        ),
+        None => None,
+    };
+    let reference = SampleReference {
+        name: saved.name.clone(),
+        absolute: saved.absolute.clone(),
+        relative: saved.relative.clone(),
+        hash,
+    };
+    let audio = match &saved.audio {
+        Some(audio) => {
+            let bytes = BASE64
+                .decode(&audio.data)
+                .map_err(|_| format!("sample {n} is not base64"))?;
+            let bytes = decompress(&bytes).map_err(|_| format!("sample {n} is damaged"))?;
+            let floats: Vec<f32> = bytes
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
+            if audio.channels == 0 || floats.len() % audio.channels != 0 {
+                return Err(format!("sample {n} is damaged"));
+            }
+            let frames = floats.len() / audio.channels;
+            let channels = floats.chunks_exact(frames.max(1)).map(<[f32]>::to_vec).collect();
+            Some(Arc::new(SampleAudio::new(channels, audio.rate, None, None)))
+        }
+        None => find(&reference),
+    };
+    Ok((reference, audio))
+}
+
+/// A patch from a file, with [`blank`] for its kinds of module, and samples not embedded found
+/// at their absolute paths ([`sample_at_path`]). Where it cannot be read, why, in words to be
+/// spoken.
 pub fn load(saved: &SavedPatch) -> Result<Document, String> {
-    load_with(saved, blank)
+    load_finding(saved, blank, &sample_at_path)
 }
 
 /// A patch from a file, with `blank` for its kinds of module; tests add kinds of their own.
 pub fn load_with(
     saved: &SavedPatch,
     blank: impl Fn(&str) -> Option<Arc<dyn ModuleSpec>>,
+) -> Result<Document, String> {
+    load_finding(saved, blank, &sample_at_path)
+}
+
+/// A patch from a file, with `blank` for its kinds of module and `find` for the audio of its
+/// samples that are not embedded. A sample not found leaves its module silent, knowing where the
+/// sample was, for the controller to supply.
+pub fn load_finding(
+    saved: &SavedPatch,
+    blank: impl Fn(&str) -> Option<Arc<dyn ModuleSpec>>,
+    find: &dyn Fn(&SampleReference) -> Option<Arc<SampleAudio>>,
 ) -> Result<Document, String> {
     if saved.calmsynth > FORMAT {
         return Err(format!(
@@ -335,6 +481,12 @@ pub fn load_with(
                 .map(Arc::new)
                 .map_err(|error| format!("wavetable {n}: {error}"))
         })
+        .collect::<Result<Vec<_>, String>>()?;
+    let samples = saved
+        .samples
+        .iter()
+        .enumerate()
+        .map(|(n, sample)| loaded_sample(n, sample, find))
         .collect::<Result<Vec<_>, String>>()?;
 
     let mut document = Document::new();
@@ -409,7 +561,11 @@ pub fn load_with(
                 let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
                     return Err(what(&format!("there is no setting called {name}")));
                 };
-                let change = change(name, value, &setting.value, &tables).map_err(|e| what(&e))?;
+                let change =
+                    change(name, value, &setting.value, &tables, &samples).map_err(|e| what(&e))?;
+                let Some(change) = change else {
+                    continue;
+                };
                 spec = spec
                     .with_setting(name, &change)
                     .map_err(|e| what(&format!("{name}, {e}")))?;
@@ -533,15 +689,17 @@ fn renamed(name: &str, value: &Value) -> (String, Value) {
     }
 }
 
-/// A saved setting's value as the change that puts it on a module whose setting is `now`.
+/// A saved setting's value as the change that puts it on a module whose setting is `now`, or
+/// none where the setting is to stay as the module is made: a sampler saved with no sample.
 fn change(
     name: &str,
     value: &Value,
     now: &SettingValue,
     tables: &[Arc<Wavetable>],
-) -> Result<SettingChange, String> {
+    samples: &[(SampleReference, Option<Arc<SampleAudio>>)],
+) -> Result<Option<SettingChange>, String> {
     let wrong = || format!("{name} is not what it should be");
-    Ok(match now {
+    Ok(Some(match now {
         SettingValue::Number { .. } => SettingChange::Number(value.as_f64().ok_or_else(wrong)?),
         SettingValue::Whole { .. } => SettingChange::Whole(value.as_i64().ok_or_else(wrong)?),
         SettingValue::Choice { options, .. } => {
@@ -562,7 +720,21 @@ fn change(
             let called = value.get("name").and_then(Value::as_str).unwrap_or_default();
             SettingChange::Table(Arc::clone(table), called.to_string())
         }
-    })
+        SettingValue::Sample { .. } => {
+            let Some(index) = value.get("sample") else {
+                return Ok(None);
+            };
+            let (reference, audio) = index
+                .as_u64()
+                .and_then(|n| samples.get(n as usize))
+                .ok_or_else(|| format!("{name} names a sample the patch does not have"))?;
+            SettingChange::Sample(SampleChange {
+                audio: audio.clone(),
+                reference: reference.clone(),
+                fresh: false,
+            })
+        }
+    }))
 }
 
 /// The patch as the text of a file.

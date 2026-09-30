@@ -55,6 +55,7 @@ pub use calmsynth_dsp::shaper::Shape as DistortionShape;
 pub use calmsynth_dsp::oversample::Factor as Oversampling;
 pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
+pub use sampler::Sampler;
 
 mod chaos;
 mod delays;
@@ -68,6 +69,7 @@ mod splitter;
 mod tone;
 mod random;
 mod reverb;
+mod sampler;
 mod wavetable;
 
 impl Oscillator {

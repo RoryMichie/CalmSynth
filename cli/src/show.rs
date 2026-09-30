@@ -115,6 +115,13 @@ pub fn setting_value(value: &SettingValue) -> String {
         ),
         SettingValue::Switch { on } => (if *on { "on" } else { "off" }).into(),
         SettingValue::Table { name } => format!("wavetable {name}"),
+        SettingValue::Sample { name, missing, .. } => {
+            if *missing {
+                format!("sample {name}, missing")
+            } else {
+                format!("sample {name}")
+            }
+        }
     }
 }
 

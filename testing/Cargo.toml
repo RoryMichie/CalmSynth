@@ -12,3 +12,8 @@ calmsynth-patchfile.workspace = true
 calmsynth-render.workspace = true
 libm.workspace = true
 proptest.workspace = true
+
+[dev-dependencies]
+base64 = "0.22"
+calmsynth-editing.workspace = true
+calmsynth-protocol.workspace = true

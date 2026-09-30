@@ -31,6 +31,15 @@ pub enum SettingValue {
     Switch(bool),
     /// A wavetable, by the name it was given.
     Table { name: String },
+    /// A sample, by its file's name; whether its audio is missing, having been found neither
+    /// through the controller nor at its path; and its paths, absolute and within the
+    /// controller's sample folder, for the controller to find it by.
+    Sample {
+        name: String,
+        missing: bool,
+        absolute: Option<String>,
+        relative: Option<String>,
+    },
 }
 
 /// A new value for a setting.
@@ -42,6 +51,8 @@ pub enum SettingChange {
     Switch(bool),
     /// A wavetable and the name to call it by.
     Table(Arc<Wavetable>, String),
+    /// A sample.
+    Sample(crate::samples::SampleChange),
 }
 
 impl SettingChange {
@@ -88,6 +99,8 @@ pub(crate) mod options {
     pub const ENVELOPE_MODES: &[&str] = &["gated", "one-shot", "looping"];
     /// Whether an envelope's decay or release is timed as a fall of 60 dB or as all of it.
     pub const STAGE_SHAPES: &[&str] = &["exponential", "timed"];
+    /// Whether a sampler plays its sample once or loops it.
+    pub const SAMPLE_MODES: &[&str] = &["one-shot", "loop"];
     pub const MATH_OPERATORS: &[&str] =
         &["min", "max", "difference", "absolute value", "crossfade"];
     pub const LOGIC_OPERATORS: &[&str] = &["and", "or", "xor", "a"];

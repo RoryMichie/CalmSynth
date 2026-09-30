@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 9,
+  "command": {
+    "kind": "load_sample",
+    "module": 2,
+    "path": "C:\\Samples\\Drums\\kick.wav"
+  }
+}

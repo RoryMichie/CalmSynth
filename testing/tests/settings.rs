@@ -32,7 +32,7 @@ fn same(value: &SettingValue) -> Option<SettingChange> {
         SettingValue::Whole { value, .. } => SettingChange::Whole(*value),
         SettingValue::Choice { chosen, .. } => SettingChange::Choice(*chosen),
         SettingValue::Switch(on) => SettingChange::Switch(*on),
-        SettingValue::Table { .. } => return None,
+        SettingValue::Table { .. } | SettingValue::Sample { .. } => return None,
     })
 }
 

@@ -121,6 +121,28 @@ fn sample_patch() -> Patch {
                     },
                 ],
             },
+            Module {
+                id: 2,
+                name: "sampler 1".into(),
+                kind: "sampler".into(),
+                description: "A sampler.".into(),
+                core: false,
+                modulation: false,
+                voicing: Voicing::PerVoice,
+                voicing_fixed: false,
+                inputs: vec![input("pitch", false, Combines::Adds)],
+                outputs: vec![],
+                settings: vec![Setting {
+                    name: "sample".into(),
+                    value: SettingValue::Sample {
+                        name: "kick.wav".into(),
+                        missing: true,
+                        absolute: Some(r"C:\Samples\Drums\kick.wav".into()),
+                        relative: Some(r"Drums\kick.wav".into()),
+                    },
+                    description: "The recording.".into(),
+                }],
+            },
         ],
         connections: vec![Connection {
             id: 0,
@@ -369,6 +391,35 @@ fn requests() {
             Command::LoadWavetable {
                 module: 3,
                 path: r"C:\Tables\Harmonic 11.wav".into(),
+            },
+        ),
+    );
+    check(
+        "request-load-sample",
+        request(
+            9,
+            Command::LoadSample {
+                module: 2,
+                path: r"C:\Samples\Drums\kick.wav".into(),
+            },
+        ),
+    );
+    check(
+        "request-supply-sample",
+        request(
+            9,
+            Command::SupplySample {
+                module: 2,
+                name: "kick.wav".into(),
+                absolute: Some(r"C:\Samples\Drums\kick.flac".into()),
+                relative: Some(r"Drums\kick.flac".into()),
+                fresh: true,
+                rate: 44_100.0,
+                channels: 1,
+                // 1.0, -0.5, as 32-bit floats, little-endian.
+                data: "AACAPwAAAL8=".into(),
+                root: Some(36),
+                looped: None,
             },
         ),
     );

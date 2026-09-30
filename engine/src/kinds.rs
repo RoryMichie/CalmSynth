@@ -79,6 +79,14 @@ pub fn kinds() -> &'static [Kind] {
             },
         },
         Kind {
+            key: "sampler",
+            name: "sampler",
+            title: "sampler",
+            insertable: true,
+            category: OSCILLATORS,
+            make: || Arc::new(crate::modules::Sampler::empty()),
+        },
+        Kind {
             key: "envelope",
             name: "envelope",
             title: "envelope",

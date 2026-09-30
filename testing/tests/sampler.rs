@@ -1,0 +1,258 @@
+//! The sampler: it plays its sample at the pitch the keys ask for, once or looping, from its
+//! start offset; it tells the seconds left; it is the same whatever the host's blocks; and a
+//! saved patch finds its sample again, embedded, at its path, or through the controller.
+
+use std::sync::Arc;
+
+use calmsynth_engine::modules::Sampler;
+use calmsynth_engine::samples::{SampleAudio, SampleReference};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played};
+use calmsynth_render::render;
+
+const CONFIG: EngineConfig = EngineConfig {
+    sample_rate: 48_000.0,
+};
+
+fn sine(hz: f64, frames: usize) -> Vec<f32> {
+    (0..frames)
+        .map(|n| libm::sin(2.0 * core::f64::consts::PI * hz * n as f64 / 48_000.0) as f32)
+        .collect()
+}
+
+fn audio(channel: Vec<f32>) -> Arc<SampleAudio> {
+    Arc::new(SampleAudio::new(vec![channel], 48_000.0, Some(69), None))
+}
+
+fn reference() -> SampleReference {
+    SampleReference {
+        name: "sine.wav".into(),
+        ..SampleReference::default()
+    }
+}
+
+fn pressed(at: usize, key: u8) -> Event {
+    Event {
+        at,
+        played: Played::Pressed { key, velocity: 1.0 },
+    }
+}
+
+/// A patch of one sampler into the output, and the sampler.
+fn patch_of(sampler: Sampler) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let module = patch.add(sampler);
+    let output = patch.output();
+    patch.connect(module.port(Sampler::AUDIO), output.port(0)).unwrap();
+    (patch, module)
+}
+
+fn set(patch: &mut Document, module: ModuleId, name: &str, change: SettingChange) {
+    let changed = patch.module(module).unwrap().with_setting(name, &change).unwrap();
+    patch.replace(module, changed).unwrap();
+}
+
+fn heard(patch: &Document, played: &[Event], samples: usize) -> Vec<f32> {
+    render(patch, CONFIG, &[samples], played).left
+}
+
+/// The frequency of a sine, by its rising crossings of nothing, in hertz.
+fn frequency(samples: &[f32]) -> f64 {
+    let crossings: Vec<f64> = samples
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0] < 0.0 && pair[1] >= 0.0)
+        .map(|(at, pair)| at as f64 + f64::from(pair[0] / (pair[0] - pair[1])))
+        .collect();
+    (crossings.len() - 1) as f64 / (crossings[crossings.len() - 1] - crossings[0]) * 48_000.0
+}
+
+#[test]
+fn at_its_root_key_it_plays_the_sample_as_it_is() {
+    let source = sine(1000.0, 24_000);
+    let (patch, _) = patch_of(Sampler::playing(audio(source.clone()), reference()));
+    let level = heard(&patch, &[pressed(0, 69)], 20_000);
+    for at in 100..19_000 {
+        assert!((level[at] - source[at]).abs() < 2e-3, "{} at {at}", level[at]);
+    }
+}
+
+#[test]
+fn a_key_an_octave_up_plays_it_twice_as_fast() {
+    let (patch, _) = patch_of(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
+    let level = heard(&patch, &[pressed(0, 81)], 20_000);
+    let hz = frequency(&level[200..19_000]);
+    assert!((hz / 2000.0 - 1.0).abs() < 1e-4, "{hz}");
+}
+
+#[test]
+fn without_key_tracking_every_key_plays_it_as_it_is() {
+    let (mut patch, module) =
+        patch_of(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
+    set(&mut patch, module, "key tracking", SettingChange::Number(0.0));
+    let level = heard(&patch, &[pressed(0, 40)], 20_000);
+    let hz = frequency(&level[200..19_000]);
+    assert!((hz / 1000.0 - 1.0).abs() < 1e-4, "{hz}");
+}
+
+#[test]
+fn a_one_shot_is_silent_once_it_runs_out_though_the_key_is_held() {
+    let (patch, _) = patch_of(Sampler::playing(audio(sine(1000.0, 4800)), reference()));
+    let level = heard(&patch, &[pressed(0, 69)], 9600);
+    assert!(level[4000].abs() > 0.0);
+    assert!(level[4900..].iter().all(|&l| l == 0.0));
+}
+
+#[test]
+fn a_loop_plays_on_past_its_end() {
+    let (mut patch, module) = patch_of(Sampler::playing(audio(sine(1000.0, 4800)), reference()));
+    set(&mut patch, module, "mode", SettingChange::Choice(1));
+    set(&mut patch, module, "loop start", SettingChange::Number(0.05));
+    set(&mut patch, module, "loop end", SettingChange::Number(0.1));
+    let level = heard(&patch, &[pressed(0, 69)], 48_000);
+    let hz = frequency(&level[10_000..47_000]);
+    assert!((hz / 1000.0 - 1.0).abs() < 1e-3, "{hz}");
+}
+
+#[test]
+fn the_remaining_output_tells_the_seconds_left_at_its_speed() {
+    let mut patch = Document::new();
+    let module = patch.add(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
+    let output = patch.output();
+    patch.connect(module.port(Sampler::REMAINING), output.port(0)).unwrap();
+    // An octave up, the second of sample lasts half a second.
+    let left = heard(&patch, &[pressed(0, 81)], 24_100);
+    assert!((left[0] - (0.5 - 1.0 / 48_000.0)).abs() < 1e-4, "{}", left[0]);
+    assert!((left[12_000] - 0.25).abs() < 1e-3, "{}", left[12_000]);
+    assert_eq!(left[24_050], 0.0);
+}
+
+#[test]
+fn a_note_begins_at_its_start_offset() {
+    let source = sine(1000.0, 48_000);
+    let (mut patch, module) = patch_of(Sampler::playing(audio(source.clone()), reference()));
+    patch.set_rest(module.port(Sampler::OFFSET), 0.25).unwrap();
+    let level = heard(&patch, &[pressed(0, 69)], 1000);
+    for at in 0..900 {
+        assert!((level[at] - source[12_000 + at]).abs() < 2e-3, "{} at {at}", level[at]);
+    }
+}
+
+#[test]
+fn the_samples_are_the_same_whatever_the_blocks() {
+    let (mut patch, module) = patch_of(Sampler::playing(audio(sine(700.0, 30_000)), reference()));
+    set(&mut patch, module, "mode", SettingChange::Choice(1));
+    set(&mut patch, module, "loop start", SettingChange::Number(0.1));
+    set(&mut patch, module, "loop end", SettingChange::Number(0.3));
+    set(&mut patch, module, "crossfade", SettingChange::Number(0.02));
+    let played = [pressed(0, 64), pressed(3001, 71)];
+    let whole = render(&patch, CONFIG, &[20_000], &played).left;
+    let cut = render(&patch, CONFIG, &[1, 7, 31, 32, 100, 19_829], &played).left;
+    assert_eq!(whole, cut);
+}
+
+#[test]
+fn a_sampler_with_no_sample_is_silent() {
+    let (patch, _) = patch_of(Sampler::empty());
+    let level = heard(&patch, &[pressed(0, 69)], 1000);
+    assert!(level.iter().all(|&l| l == 0.0));
+}
+
+fn sample_setting(patch: &Document, module: ModuleId) -> SettingValue {
+    patch
+        .module(module)
+        .unwrap()
+        .settings()
+        .into_iter()
+        .find(|s| s.name == "sample")
+        .unwrap()
+        .value
+}
+
+#[test]
+fn an_embedded_sample_is_saved_and_loaded_whole() {
+    let source = sine(1000.0, 24_000);
+    let (mut patch, module) = patch_of(Sampler::playing(audio(source), reference()));
+    set(&mut patch, module, "embedded", SettingChange::Switch(true));
+    set(&mut patch, module, "start point", SettingChange::Number(0.1));
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let loaded = calmsynth_patchfile::load_finding(
+        &calmsynth_patchfile::from_text(&text).unwrap(),
+        calmsynth_patchfile::blank,
+        &|_| None,
+    )
+    .unwrap();
+    let played = [pressed(0, 69)];
+    assert_eq!(heard(&patch, &played, 5000), heard(&loaded, &played, 5000));
+}
+
+#[test]
+fn a_sample_not_embedded_is_found_at_its_path_or_left_missing() {
+    let source = sine(1000.0, 24_000);
+    let (patch, module) = patch_of(Sampler::playing(
+        audio(source.clone()),
+        SampleReference {
+            name: "sine.wav".into(),
+            absolute: Some("C:\\nowhere\\sine.wav".into()),
+            relative: Some("drums\\sine.wav".into()),
+            hash: None,
+        },
+    ));
+    let saved = calmsynth_patchfile::save(&patch, None);
+    assert!(saved.samples[0].audio.is_none());
+    // Found by whatever looks for it.
+    let found = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|r| {
+        assert_eq!(r.relative.as_deref(), Some("drums\\sine.wav"));
+        Some(audio(source.clone()))
+    })
+    .unwrap();
+    let played = [pressed(0, 69)];
+    assert_eq!(heard(&patch, &played, 5000), heard(&found, &played, 5000));
+    // Found nowhere: silent, and missing, with its paths kept for the controller.
+    let lost = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None)
+        .unwrap();
+    assert!(heard(&lost, &played, 5000).iter().all(|&l| l == 0.0));
+    let (lost_module, _) = lost.modules().find(|(_, s)| s.name() == "sampler").unwrap();
+    assert_eq!(
+        sample_setting(&lost, lost_module),
+        SettingValue::Sample {
+            name: "sine.wav".into(),
+            missing: true,
+            absolute: Some("C:\\nowhere\\sine.wav".into()),
+            relative: Some("drums\\sine.wav".into()),
+        }
+    );
+    let _ = module;
+}
+
+#[test]
+fn a_missing_sample_supplied_by_the_controller_keeps_its_settings() {
+    let source = sine(1000.0, 24_000);
+    let (mut patch, module) = patch_of(Sampler::playing(audio(source.clone()), reference()));
+    set(&mut patch, module, "start point", SettingChange::Number(0.1));
+    let saved = calmsynth_patchfile::save(&patch, None);
+    let mut lost =
+        calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None).unwrap();
+    let (id, _) = lost.modules().find(|(_, s)| s.name() == "sampler").unwrap();
+    use base64::Engine as _;
+    let data = base64::engine::general_purpose::STANDARD
+        .encode(source.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>());
+    calmsynth_editing::edit(
+        &mut lost,
+        calmsynth_protocol::Command::SupplySample {
+            module: id.number(),
+            name: "sine.wav".into(),
+            absolute: None,
+            relative: None,
+            fresh: false,
+            rate: 48_000.0,
+            channels: 1,
+            data,
+            root: None,
+            looped: None,
+        },
+    )
+    .unwrap();
+    let played = [pressed(0, 69)];
+    assert_eq!(heard(&patch, &played, 5000), heard(&lost, &played, 5000));
+}

@@ -9,11 +9,12 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 11;
+pub const PROTOCOL: u32 = 12;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
-/// connection.
-pub const MOST_FRAME: usize = 16 * 1024 * 1024;
+/// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
+/// stereo at 48 kHz in base64.
+pub const MOST_FRAME: usize = 256 * 1024 * 1024;
 
 /// Where the controller listens: `%LOCALAPPDATA%\\CalmSynth\\controller.sock`, or nothing where
 /// there is no local application data to put it in.
@@ -307,9 +308,21 @@ pub enum SettingValue {
     Table {
         name: String,
     },
+    /// A sample, by its file's name; whether its audio is missing, for the controller to find
+    /// and send with [`Command::SupplySample`]; and where it was found, absolutely and within
+    /// the controller's sample folder.
+    Sample {
+        name: String,
+        missing: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        absolute: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relative: Option<String>,
+    },
 }
 
-/// A new value for a setting; a wavetable is loaded by [`Command::LoadWavetable`] instead.
+/// A new value for a setting; a wavetable is loaded by [`Command::LoadWavetable`] instead, and
+/// a sample by [`Command::LoadSample`] or [`Command::SupplySample`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SettingChange {
@@ -446,6 +459,34 @@ pub enum Command {
     LoadWavetable {
         module: u32,
         path: String,
+    },
+    /// Reads a sample from a WAV file into a sampler, newly chosen: its root key and loop from
+    /// the file, played whole. The command line's way; the controller sends the audio itself.
+    LoadSample {
+        module: u32,
+        path: String,
+    },
+    /// A sample's audio, decoded by the controller from a file of any format Lightspeed reads,
+    /// for a sampler: newly chosen, where `fresh`, its root key and loop from `root` and
+    /// `looped` and played whole; or the sample the module already has, found again, its
+    /// settings kept. `data` is the channels in turn, each its frames as 32-bit floats,
+    /// little-endian, in base64.
+    SupplySample {
+        module: u32,
+        name: String,
+        #[serde(default)]
+        absolute: Option<String>,
+        #[serde(default)]
+        relative: Option<String>,
+        fresh: bool,
+        rate: f64,
+        channels: u32,
+        data: String,
+        #[serde(default)]
+        root: Option<u8>,
+        /// From the loop's first frame to the frame after its last.
+        #[serde(default)]
+        looped: Option<(u64, u64)>,
     },
     SetCombines {
         connection: u32,

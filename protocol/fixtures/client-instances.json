@@ -123,6 +123,43 @@
                   "description": ""
                 }
               ]
+            },
+            {
+              "id": 2,
+              "name": "sampler 1",
+              "kind": "sampler",
+              "description": "A sampler.",
+              "core": false,
+              "modulation": false,
+              "voicing": "per_voice",
+              "voicing_fixed": false,
+              "inputs": [
+                {
+                  "name": "pitch",
+                  "stereo": true,
+                  "audio": false,
+                  "rest": 0.0,
+                  "unit": "semitones",
+                  "nudge": 1.0,
+                  "used": true,
+                  "usually": "adds",
+                  "description": "What the pitch is."
+                }
+              ],
+              "outputs": [],
+              "settings": [
+                {
+                  "name": "sample",
+                  "value": {
+                    "kind": "sample",
+                    "name": "kick.wav",
+                    "missing": true,
+                    "absolute": "C:\\Samples\\Drums\\kick.wav",
+                    "relative": "Drums\\kick.wav"
+                  },
+                  "description": "The recording."
+                }
+              ]
             }
           ],
           "connections": [

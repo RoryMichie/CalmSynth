@@ -120,7 +120,6 @@ impl Copy {
 }
 
 /// A sample prepared for playing.
-#[derive(Debug)]
 pub struct Prepared {
     /// The sample itself and its octave copies, the sample first.
     copies: Box<[Copy]>,
@@ -130,6 +129,17 @@ pub struct Prepared {
     /// The loop's start and end in frames from the region's start.
     looped: Option<(f64, f64)>,
     rate: f64,
+}
+
+impl core::fmt::Debug for Prepared {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Prepared")
+            .field("length", &self.length)
+            .field("looped", &self.looped)
+            .field("rate", &self.rate)
+            .field("copies", &self.copies.len())
+            .finish()
+    }
 }
 
 impl Prepared {

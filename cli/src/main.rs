@@ -148,6 +148,8 @@ enum Action {
     },
     /// Loads a wavetable into a module from a WAV or .wt file, as Serum or Surge writes them.
     Wavetable { module: String, file: PathBuf },
+    /// Loads a sample into a sampler from a WAV file, its root key and loop from the file.
+    Sample { module: String, file: PathBuf },
     /// Whether a connection adds or multiplies.
     Combines { connection: u32, how: CombinesArg },
     /// Whether a connection carries a sample of latency.
@@ -717,6 +719,10 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
             module: module(&name)?.id,
             path: absolute(&file),
         },
+        Action::Sample { module: name, file } => Command::LoadSample {
+            module: module(&name)?.id,
+            path: absolute(&file),
+        },
         Action::Load { file } => Command::LoadPatch {
             path: absolute(&file),
         },
@@ -867,6 +873,7 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
             _ => Err(format!("\"{text}\" is not on or off")),
         },
         SettingValue::Table { .. } => Err("a wavetable is loaded with `wavetable`".into()),
+        SettingValue::Sample { .. } => Err("a sample is loaded with `sample`".into()),
     }
 }
 
