@@ -1048,6 +1048,253 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void ShiftWhereNothingCanBeConnectedSaysSo()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // osc 1's shape, a setting: said as Shift goes down, and not again as it comes up.
+        ui.Press("right");
+        ui.Press("end");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Expect("Settings can't be modulated.");
+        ui.Press("shift+up");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.ExpectNoSpeech();
+        // A connection of sound.
+        ui.Press("home");
+        ui.Press("right");
+        ui.Expect("gain 1 audio");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Expect("A plain connection can't be modulated.");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        // A module: nothing as Shift goes down, as it does for Shift and Tab too, but said once
+        // the player has gone elsewhere with it held.
+        ui.Press("left");
+        ui.Press("left");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.ExpectNoSpeech();
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.ExpectNoSpeech();
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+right");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Can only connect from an input, an output, or a modulation.");
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void TypedLettersPassOverConnections()
+    {
+        var (ui, _) = Start();
+        using var _ui = ui;
+        // osc 1's output, with its connection to gain 1 open beneath it: g is the module.
+        ui.Press("right");
+        ui.Press("right");
+        ui.Expect("gain 1 audio");
+        ui.Press("left");
+        ui.Type("g");
+        ui.Expect("gain 1 (4)");
+        // And from the connection itself.
+        ui.Press("home");
+        ui.Press("right");
+        ui.Press("right");
+        ui.Type("g");
+        ui.Expect("gain 1 (4)");
+    }
+
+    /// <summary>The patch with a second modulation, osc 1 moving the
+    /// maximum of lfo 1's modulation of its own pitch.</summary>
+    private static Patch WithTheMaximumMoved()
+    {
+        var patch = ThePatch();
+        var modulation = new Module(7, "mod 2", "modulation", "", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", -0.1f), Parameter("maximum", 0.1f)], [Out("out", audio: false)], []);
+        return patch with
+        {
+            Modules = [.. patch.Modules, modulation],
+            Connections = [.. patch.Connections,
+                new Connection(15, new End(1, 0), new End(7, 0), false, Combines.Adds),
+                new Connection(16, new End(7, 0), new End(3, 2), false, Combines.Adds)],
+        };
+    }
+
+    [Fact]
+    public void ShiftOntoAModulationAsksWhichEndAndThenItsRange()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // From osc 1's output to lfo 1's modulation of its pitch.
+        ui.Press("right");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+down");
+        ui.Press("shift+right");
+        ui.Expect("lfo 1, adds -1 to 1 semitones");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Modulate list maximum");
+        ui.Press("enter");
+        Assert.Equal(new Connect(new End(1, 0), new End(3, 2)), Assert.Single(link.Sent));
+        // Nothing of the tree between the two dialogs.
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, WithTheMaximumMoved())));
+        ui.Wait(50);
+        ui.Expect("minimum edit selected -0.1");
+        ui.Press("escape");
+        // Still one connection, with the one that moves its maximum after it, in its units.
+        ui.Expect("Bass tree view lfo 1, adds -1 to 1 semitones");
+        ui.Press("down");
+        ui.Expect("osc 1 to lfo 1 maximum, adds -0.1 to 0.1 semitones");
+        // Into it is to where it comes from; and from there, it leads to the modulation it moves.
+        ui.Press("right");
+        ui.Expect("audio out (2)");
+        ui.Press("right");
+        ui.Expect("maximum of lfo 1 to osc 1 pitch, adds -0.1 to 0.1 semitones");
+        ui.Press("right");
+        ui.Expect("lfo 1, adds -1 to 1 semitones");
+        // Its range, and deleting it, are its own.
+        ui.Press("down");
+        ui.Press("enter");
+        ui.Expect("minimum edit selected -0.1");
+        ui.Press("escape");
+        ui.Press("delete");
+        Assert.Equal(new RemoveConnection(16), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void ShiftFromAModulationToAnOutputAsksTheSame()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Expect("lfo 1, adds -1 to 1 semitones");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.ExpectNoSpeech();
+        // To an input: neither end gives a signal.
+        ui.Press("shift+left");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Neither is an output; nothing connected.");
+        // To gain 1's output, and its minimum.
+        ui.Press("right");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+left");
+        ui.Press("shift+left");
+        ui.Type("G");
+        ui.Press("shift+right");
+        ui.Expect("audio out (1)");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Modulate list maximum");
+        ui.Press("up");
+        ui.Press("enter");
+        Assert.Equal(new Connect(new End(4, 0), new End(3, 1)), Assert.Single(link.Sent));
+    }
+
+    [Fact]
+    public void ModulationsThatMoveOneAnotherInARingAreModulesAndTheTreeStillStands()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // Two modulations from gain 1, each moving the other's maximum: neither has an input to
+        // be listed under but the other's.
+        var patch = ThePatch();
+        var second = new Module(7, "mod 2", "modulation", "", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 1)], [Out("out", audio: false)], []);
+        var third = new Module(8, "mod 3", "modulation", "", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 1)], [Out("out", audio: false)], []);
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, patch with
+        {
+            Modules = [.. patch.Modules, second, third],
+            Connections = [.. patch.Connections,
+                new Connection(15, new End(4, 0), new End(7, 0), false, Combines.Adds),
+                new Connection(16, new End(7, 0), new End(8, 2), false, Combines.Adds),
+                new Connection(17, new End(4, 0), new End(8, 0), false, Combines.Adds),
+                new Connection(18, new End(8, 0), new End(7, 2), true, Combines.Adds)],
+        })));
+        ui.Wait(50);
+        // One of the two is a module, with the other listed under its maximum.
+        ui.Type("m");
+        ui.Expect("mod 2 (5)");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("maximum 1 (2)");
+        ui.Press("right");
+        ui.Expect("gain 1, adds 0 to 1, delayed");
+        // And after it, what moves its own maximum: the module, straight.
+        ui.Press("down");
+        ui.Expect("mod 2 to gain 1 maximum");
+    }
+
+    private static Input Stereo(string name, float rest, string unit, float nudge) =>
+        new(name, true, false, rest, unit, nudge, true, Combines.Adds, "Where it turns over.");
+
+    private static Module Filter(uint id, string name) => new(id, name, "filter", "A filter.", false, false, Voicing.Follow, false,
+        [Sound("audio"), Stereo("cutoff", 800, "Hz", 100)], [Out("audio")], []);
+
+    [Fact]
+    public void AParameterWithTwoChannelsHasItsLeftAndRightInsideIt()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Filter(8, "filter 1")))));
+        ui.Wait(50);
+        // lfo 1's output, then with Shift held to the left of filter 1's cutoff.
+        ui.Press("down");
+        ui.Press("right");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+left");
+        ui.Type("F");
+        ui.Expect("filter 1 (4)");
+        ui.Press("shift+right");
+        ui.Press("shift+down");
+        ui.Press("shift+down");
+        ui.Expect("cutoff 800 Hz (2)");
+        // The rest is the cutoff's own, for both sides.
+        ui.Press("shift+right");
+        ui.Expect("left");
+        ui.Press("alt+space");
+        ui.Expect("Where it turns over.");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new Connect(new End(2, 0), new End(8, 1), Side.Left), Assert.Single(link.Sent));
+        // The plugin makes a modulation to that side, and its range is asked for.
+        var patch = ThePatch(Filter(8, "filter 1"));
+        var modulation = new Module(9, "mod 2", "modulation", "", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 5000)], [Out("out", audio: false)], []);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 2, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, patch with
+        {
+            Modules = [.. patch.Modules, modulation],
+            Connections = [.. patch.Connections,
+                new Connection(15, new End(2, 0), new End(9, 0), false, Combines.Adds),
+                new Connection(16, new End(9, 0), new End(8, 1), false, Combines.Adds, Side.Left)],
+        })));
+        ui.Wait(50);
+        ui.Expect("minimum edit selected 0");
+        ui.Press("escape");
+        ui.Expect("Bass tree view left (1)");
+        ui.Press("right");
+        ui.Expect("lfo 1, adds 0 to 5000 Hz");
+        // Into it is to lfo 1's output, where it is named with its side, and leads back to the side.
+        ui.Press("right");
+        ui.Expect("audio out (2)");
+        ui.Press("right");
+        ui.Expect("filter 1 cutoff left, adds 0 to 5000 Hz");
+        ui.Press("right");
+        ui.Expect("left (1)");
+        // Out of a side is to its input, and out of that to the module.
+        ui.Press("down");
+        ui.Expect("right");
+        ui.Press("left");
+        ui.Expect("cutoff 800 Hz (2)");
+        // The rest is set and nudged on the input, for both sides.
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetRest(8, 1, 900), link.Sent[^1]);
+        ui.Press("left");
+        ui.Expect("filter 1 (4)");
+    }
+
+    [Fact]
     public void F2Renames()
     {
         var (ui, link) = Start();
@@ -1231,6 +1478,79 @@ public sealed class SampleTests
         {
             File.Delete(file);
         }
+    }
+
+    /// <summary>The controller over a folder with kick.wav in it, where
+    /// sample dialogs open, with one sampler that has no sample yet and
+    /// the cursor on its sample.</summary>
+    private static (ShellTestUi, FakeLink) OnTheSample(IndexSandbox sandbox, Func<string, Srui.Audio.DecodedAudio> decode)
+    {
+        sandbox.File("kick.wav", "x");
+        var link = new FakeLink();
+        var ui = new ShellTestUi(null, sandbox.Drives, CalmSynthProgram.Create(() => link, sandbox.Index, decode: decode));
+        var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+        settings.SampleOpenFolder = sandbox.Root;
+        settings.SampleFolder = sandbox.Root;
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello()));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(new SampleValue("none", false))));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("sample none");
+        return (ui, link);
+    }
+
+    [Fact]
+    public void AChosenSampleIsReadOnceWhenItHasArrivedAndNotAsNoneOnTheWay()
+    {
+        using var sandbox = new IndexSandbox();
+        var (ui, link) = OnTheSample(sandbox, _ => new Srui.Audio.DecodedAudio([1, -1], 2, 44_100));
+        using var _ui = ui;
+        ui.Press("enter");
+        ui.Press("enter");
+        // The dialog has closed and the file is decoding: the tree is not read as it still is.
+        ui.ExpectNoSpeech();
+        ui.Until(() => link.Sent.Any(m => m is Request { Command: SupplySample }), "the sample sent");
+        var request = link.Sent.OfType<Request>().Single();
+        Assert.True(Assert.IsType<SupplySample>(request.Command).Fresh);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(request.Id, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(new SampleValue("kick.wav", false)) with { Revision = 1 }));
+        ui.Wait(50);
+        ui.Expect("Drums tree view sample kick.wav");
+    }
+
+    [Fact]
+    public void EscapeFromTheOfferOfASampleFolderStillLoadsTheSample()
+    {
+        using var sandbox = new IndexSandbox();
+        var (ui, link) = OnTheSample(sandbox, _ => new Srui.Audio.DecodedAudio([1, -1], 2, 44_100));
+        using var _ui = ui;
+        ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings).SampleFolder = null;
+        ui.Press("enter");
+        ui.Press("enter");
+        ui.Expect($"Sample folder list Use {sandbox.Root}");
+        ui.Press("escape");
+        ui.ExpectNoSpeech();
+        ui.Until(() => link.Sent.Any(m => m is Request { Command: SupplySample }), "the sample sent");
+        var supply = Assert.IsType<SupplySample>(link.Sent.OfType<Request>().Single().Command);
+        Assert.Null(supply.Relative);
+    }
+
+    [Fact]
+    public void AChosenSampleThatCannotBeReadSaysSoAndThenWhereThePlayerIs()
+    {
+        using var sandbox = new IndexSandbox();
+        var (ui, link) = OnTheSample(sandbox, _ => throw new IOException("unreadable"));
+        using var _ui = ui;
+        ui.Press("enter");
+        ui.Press("enter");
+        ui.ExpectNoSpeech();
+        ui.UntilHeard(heard => heard.StartsWith("Drums tree view", StringComparison.Ordinal), "the tree read");
+        ui.Expect("kick.wav could not be read.", "Drums tree view sample none");
+        Assert.Empty(link.Sent);
     }
 
     [Fact]

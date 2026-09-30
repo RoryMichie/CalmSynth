@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeMode, Gain, Oscillator, Pan, Retrigger, SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeMode, Gain, Modulation, Oscillator, Pan, Retrigger, SummedVoices,
+    WavetableOscillator,
 };
 use calmsynth_testing::test_table;
 use calmsynth_engine::{Combines, Document, EditError, End, ModuleId, Voicing};
@@ -142,6 +143,76 @@ fn deleting_a_connection_through_a_modulation_deletes_the_modulation() {
     gestures::remove_connection(&mut patch, into_pitch).unwrap();
     assert!(patch.connections().next().is_none());
     assert!(!patch.modules().any(|(_, spec)| spec.is_modulation()));
+}
+
+/// VA 1 into gain 1 into the output; an envelope opening gain 1's gain through a modulation; and
+/// an LFO moving that modulation's maximum through a modulation of its own. Gives the patch, the
+/// oscillator, the gain, the envelope, and the LFO.
+fn depth_modulated() -> (Document, ModuleId, ModuleId, ModuleId, ModuleId) {
+    let (mut patch, osc, gain) = chain();
+    let env = patch.add(envelope());
+    gestures::connect(&mut patch, env.port(0), gain.port(Gain::GAIN)).unwrap();
+    let opening = modulation(&patch).expect("the envelope's modulation");
+    let lfo = patch.add(Oscillator::hertz(2.0));
+    gestures::connect(&mut patch, lfo.port(0), opening.port(Modulation::MAXIMUM)).unwrap();
+    assert_eq!(modulations(&patch), 2);
+    (patch, osc, gain, env, lfo)
+}
+
+fn modulations(patch: &Document) -> usize {
+    patch.modules().filter(|(_, spec)| spec.is_modulation()).count()
+}
+
+#[test]
+fn a_modulation_s_maximum_is_modulated_as_any_parameter_is_and_goes_with_it() {
+    // Deleting the envelope's connection into the gain deletes its modulation, and with it the
+    // modulation of its maximum, which would move nothing.
+    let (mut patch, osc, gain, ..) = depth_modulated();
+    let into_gain = patch
+        .connections()
+        .find(|(_, c)| c.to == gain.port(Gain::GAIN))
+        .unwrap()
+        .0;
+    gestures::remove_connection(&mut patch, into_gain).unwrap();
+    assert_eq!(modulations(&patch), 0);
+    let output = patch.output();
+    assert_eq!(wiring(&patch), [(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]);
+
+    // Deleting the connection into the maximum deletes only the modulation of the maximum.
+    let (mut patch, _, gain, env, _) = depth_modulated();
+    let opening = modulation(&patch).unwrap();
+    let into_maximum = patch
+        .connections()
+        .find(|(_, c)| c.to == opening.port(Modulation::MAXIMUM))
+        .unwrap()
+        .0;
+    gestures::remove_connection(&mut patch, into_maximum).unwrap();
+    assert_eq!(modulations(&patch), 1);
+    assert!(wiring(&patch).contains(&(env, 0, opening, Modulation::SIGNAL)));
+    assert!(wiring(&patch).contains(&(opening, 0, gain, Gain::GAIN)));
+}
+
+#[test]
+fn deleting_a_module_deletes_the_modulations_through_which_it_moved_or_was_moved() {
+    // The envelope gone, its modulation of the gain has nothing to hear, and goes, with the
+    // LFO's modulation of its maximum.
+    let (mut patch, osc, gain, env, lfo) = depth_modulated();
+    gestures::remove_module(&mut patch, env).unwrap();
+    assert_eq!(modulations(&patch), 0);
+    assert!(patch.module(lfo).is_some());
+    let output = patch.output();
+    assert_eq!(wiring(&patch), [(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]);
+
+    // The gain gone, the modulation has nothing to move; the oscillator is joined on.
+    let (mut patch, osc, gain, ..) = depth_modulated();
+    gestures::remove_module(&mut patch, gain).unwrap();
+    assert_eq!(modulations(&patch), 0);
+    assert_eq!(wiring(&patch), [(osc, 0, patch.output(), 0)]);
+
+    // The LFO gone, only its own modulation goes.
+    let (mut patch, _, _, _, lfo) = depth_modulated();
+    gestures::remove_module(&mut patch, lfo).unwrap();
+    assert_eq!(modulations(&patch), 1);
 }
 
 #[test]

@@ -99,34 +99,85 @@ fn join(document: &mut Document, from: End, leaving: &[crate::Connection]) {
     }
 }
 
+/// Deletes a modulation, and with it the modulations it leaves moving nothing: those of its
+/// minimum and maximum, and those of theirs in their turn.
+fn remove_modulation(document: &mut Document, modulation: ModuleId) -> Result<(), EditError> {
+    let feeding: Vec<ModuleId> = document
+        .connections()
+        .filter(|(_, connection)| connection.to.module == modulation)
+        .map(|(_, connection)| connection.from.module)
+        .collect();
+    document.remove(modulation)?;
+    for module in feeding {
+        if is_idle_modulation(document, module) {
+            remove_modulation(document, module)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the module is a modulation with no modulator to hear or nothing to move: what is
+/// left of a connection made through it once the module at either end has gone.
+fn is_idle_modulation(document: &Document, module: ModuleId) -> bool {
+    document.module(module).is_some_and(|spec| spec.is_modulation())
+        && (!document.connections().any(|(_, c)| c.to == module.port(0))
+            || !document.connections().any(|(_, c)| c.from.module == module))
+}
+
 /// Deletes a module, and puts its sound's path back together: whatever fed its sound is joined
-/// to wherever its sound went, so that osc to filter to out becomes osc to out. A modulation is
-/// deleted with nothing put back; one of the kinds every patch has is not deleted at all.
+/// to wherever its sound went, so that osc to filter to out becomes osc to out. The modulations
+/// it moved things through, or was moved through, go with it, as connections do. A modulation
+/// is deleted with nothing put back, and the modulations of its minimum and maximum with it;
+/// one of the kinds every patch has is not deleted at all.
 pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), EditError> {
     let spec = spec(document, module)?;
     if spec.is_core() {
         return Err(EditError::Core);
     }
     if spec.is_modulation() {
-        return document.remove(module);
+        return remove_modulation(document, module);
     }
     let (arriving, leaving) = sound_through(document, module)?;
+    let mut neighbours = Vec::new();
+    for (_, connection) in document.connections() {
+        for end in [connection.from.module, connection.to.module] {
+            if (connection.from.module == module || connection.to.module == module)
+                && end != module
+                && !neighbours.contains(&end)
+            {
+                neighbours.push(end);
+            }
+        }
+    }
     document.remove(module)?;
     for came in arriving {
         join(document, came.from, &leaving);
     }
+    for neighbour in neighbours {
+        if is_idle_modulation(document, neighbour) {
+            remove_modulation(document, neighbour)?;
+        }
+    }
     Ok(())
 }
 
-/// Deletes a connection. One to or from a modulation deletes the modulation, and nothing is put
-/// back. One of sound that leaves its source feeding nothing joins the source to wherever the
+/// Deletes a connection. One to or from a modulation deletes the modulation, with the
+/// modulations of its minimum and maximum, and nothing is put back; but one made straight into
+/// a modulation's minimum or maximum, by no modulation of its own, is only taken away. One of
+/// sound that leaves its source feeding nothing joins the source to wherever the
 /// module it fed sent its sound, so that an oscillator unthreaded from a filter is not left
 /// alone.
 pub fn remove_connection(document: &mut Document, id: ConnectionId) -> Result<(), EditError> {
     let connection = document.connection(id).ok_or(EditError::NoSuchConnection)?;
+    let straight_into_an_end = connection.to.port != crate::modules::Modulation::SIGNAL
+        && spec(document, connection.to.module)?.is_modulation()
+        && !spec(document, connection.from.module)?.is_modulation();
+    if straight_into_an_end {
+        return document.disconnect(id);
+    }
     for end in [connection.from.module, connection.to.module] {
         if spec(document, end)?.is_modulation() {
-            return document.remove(end);
+            return remove_modulation(document, end);
         }
     }
     let (_, leaving) = sound_through(document, connection.to.module)?;

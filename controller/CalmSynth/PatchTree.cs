@@ -15,6 +15,9 @@ internal enum Part
     /// settle it.</summary>
     Voicing,
     Connection,
+    /// <summary>One side of an input with two channels, inside the
+    /// input: what is connected to it moves that side alone.</summary>
+    Side,
     /// <summary>The patch's polyphony, last of the roots: poly with so many
     /// voices, or mono, with glide or retriggering.</summary>
     Polyphony,
@@ -49,6 +52,9 @@ internal sealed class PatchNode(string key) : TreeNode<PatchNode>("")
     /// for a connection, that of the port it is listed under.</summary>
     public uint Port { get; set; }
 
+    /// <summary>Which side of its input a side's node is.</summary>
+    public Side Side { get; set; }
+
     public string? Setting { get; set; }
 
     /// <summary>A connection's link.</summary>
@@ -76,17 +82,19 @@ internal sealed class KindNode : TreeNode<KindNode>
 }
 
 /// <summary>A connection as the tree shows it: a plain connection, or a
-/// modulation and the two connections through it, as one.</summary>
+/// modulation and the two connections through it, as one; and the side
+/// of the input it arrives at.</summary>
 internal sealed record PatchLink(
     uint Connection, End From, End To, Combines Combines, bool Delayed,
-    uint? Modulation, float Minimum, float Maximum);
+    uint? Modulation, float Minimum, float Maximum, Side Side = Side.Both);
 
 /// <summary>The patch as a tree: modules, then their ports, outputs
-/// first, and their settings, then each port's connections. Going into a
-/// connection goes to the port at its other end, and going out of a port
-/// goes to its module, so the tree is walked as a staircase through the
-/// patch. A physical Shift held from one port to another connects them;
-/// Delete deletes; Enter edits.</summary>
+/// first, and their settings, then each port's connections, and in a
+/// parameter with two channels its left and right, each with its own.
+/// Going into a connection goes to the port at its other end, and going
+/// out of a port goes to its module, so the tree is walked as a staircase
+/// through the patch. A physical Shift held from one port to another
+/// connects them; Delete deletes; Enter edits.</summary>
 internal sealed class PatchTree : TreeView<PatchNode>, ICommandOwner
 {
     private readonly PatchView _view;

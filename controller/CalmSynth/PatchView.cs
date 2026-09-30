@@ -35,10 +35,10 @@ internal sealed class PatchView(
     /// reply has come: the patch after that reply releases it.</summary>
     private ulong? _heldFor;
     private bool _answered;
-    /// <summary>The ends of a connection just asked for, and the links
-    /// there were before it: when a modulation appears between them, its
-    /// dialog opens.</summary>
-    private (End From, End To, HashSet<uint> Before)? _asking;
+    /// <summary>The ends of a connection just asked for, the side of its
+    /// input, and the links there were before it: when a modulation
+    /// appears between them, its dialog opens.</summary>
+    private (End From, End To, Side Side, HashSet<uint> Before)? _asking;
     /// <summary>The links as last built.</summary>
     private List<PatchLink> _links = [];
     private Patch? _patch;
@@ -51,6 +51,11 @@ internal sealed class PatchView(
     private readonly Dictionary<string, double> _nudged = [];
     /// <summary>The port a Shift press started a connection from.</summary>
     private PatchNode? _from;
+    /// <summary>The module a Shift press was on, where it started nothing:
+    /// said only if the player then goes elsewhere with Shift held, as
+    /// Shift on a module is pressed for other things, Shift and Tab
+    /// among them.</summary>
+    private PatchNode? _pressedOn;
 
     public IReadOnlyList<PatchNode> Roots => _roots;
 
@@ -147,10 +152,10 @@ internal sealed class PatchView(
         _fresh = false;
         if (_answered)
             Release();
-        if (_asking is var (from, to, existed))
+        if (_asking is var (from, to, side, existed))
         {
             _asking = null;
-            if (_links.FirstOrDefault(l => l.From == from && l.To == to && l.Modulation is not null
+            if (_links.FirstOrDefault(l => l.From == from && l.To == to && l.Side == side && l.Modulation is not null
                                            && !existed.Contains(l.Connection)) is { Modulation: { } made } link)
                 AskRange(link, made);
         }
@@ -210,26 +215,46 @@ internal sealed class PatchView(
         var outOf = patch.Connections.ToLookup(c => (c.From.Module, c.From.Port));
 
         // A modulation between one source and one input is shown as one
-        // connection between them; any other is a module like the rest.
+        // connection between them; any other is a module like the rest. One
+        // that hears another modulation, or is heard by one as its signal,
+        // is a module too: each end of a connection shown is a port shown.
+        bool Modulates(uint id) => modules.TryGetValue(id, out var module) && module.Modulation;
         var links = new List<PatchLink>();
-        var through = new HashSet<uint>();
+        var through = new Dictionary<uint, PatchLink>();
         foreach (var module in patch.Modules.Where(m => m.Modulation))
         {
             var signal = into[(module.Id, 0u)].ToList();
             var onward = outOf[(module.Id, 0u)].ToList();
-            if (signal.Count != 1 || onward.Count != 1
-                || into[(module.Id, 1u)].Any() || into[(module.Id, 2u)].Any()
-                || module.Inputs.Count < 3)
+            if (signal.Count != 1 || onward.Count != 1 || module.Inputs.Count < 3
+                || Modulates(signal[0].From.Module)
+                || (Modulates(onward[0].To.Module) && onward[0].To.Port == 0))
                 continue;
-            through.Add(module.Id);
-            links.Add(new PatchLink(
+            var link = new PatchLink(
                 onward[0].Id, signal[0].From, onward[0].To, onward[0].Combines, onward[0].Delayed,
-                module.Id, module.Inputs[1].Rest, module.Inputs[2].Rest));
+                module.Id, module.Inputs[1].Rest, module.Inputs[2].Rest, onward[0].Side);
+            through[module.Id] = link;
+            links.Add(link);
+        }
+        // Modulations that move one another's ends round in a ring have no
+        // input to be listed under: the first found on the way to one is
+        // a module, and the rest are then listed under it.
+        foreach (var id in through.Keys.ToList())
+        {
+            var (at, steps) = (id, 0);
+            while (through.TryGetValue(at, out var next) && steps <= through.Count)
+                (at, steps) = (next.To.Module, steps + 1);
+            if (steps > through.Count)
+            {
+                links.Remove(through[id]);
+                through.Remove(id);
+            }
         }
         _links = links;
+        // The rest are as they are. One into a minimum or maximum of a
+        // modulation shown as a connection is kept, as that modulation's.
         links.InsertRange(0, patch.Connections
-            .Where(c => !through.Contains(c.From.Module) && !through.Contains(c.To.Module))
-            .Select(c => new PatchLink(c.Id, c.From, c.To, c.Combines, c.Delayed, null, 0, 0)));
+            .Where(c => !through.ContainsKey(c.From.Module) && (!through.ContainsKey(c.To.Module) || c.To.Port != 0))
+            .Select(c => new PatchLink(c.Id, c.From, c.To, c.Combines, c.Delayed, null, 0, 0, c.Side)));
 
         string Called(End end, bool input)
         {
@@ -239,14 +264,58 @@ internal sealed class PatchView(
             return ports.Count > 1 && end.Port < ports.Count ? $"{module.Name} {ports[(int)end.Port]}" : module.Name;
         }
 
+        // The minimum or maximum of a modulation shown as a connection.
+        string EndName(End end) => end.Port == 1 ? "minimum" : "maximum";
+
+        // What a connection arrives at, from its output's side: an input, a
+        // side of one, or an end of the modulation between two others.
+        string Target(PatchLink link)
+        {
+            if (through.TryGetValue(link.To.Module, out var moved))
+                return $"{EndName(link.To)} of {Called(moved.From, input: false)} to {Target(moved)}";
+            var text = Called(link.To, input: true);
+            return link.Side switch
+            {
+                Side.Left => text + " left",
+                Side.Right => text + " right",
+                _ => text,
+            };
+        }
+
+        // The units a connection's numbers are in: its input's, or for one
+        // into a modulation's minimum or maximum, those of what that moves.
+        string UnitOf(End to) =>
+            through.TryGetValue(to.Module, out var moved) ? UnitOf(moved.To)
+            : modules.TryGetValue(to.Module, out var target) && to.Port < target.Inputs.Count
+                ? target.Inputs[(int)to.Port].Unit
+            : "";
+
+        // The key of the node a connection is listed under at its input:
+        // the input's, or its side's; and for one into a modulation's
+        // minimum or maximum, where that modulation is listed.
+        string HomeKey(PatchLink link)
+        {
+            if (through.TryGetValue(link.To.Module, out var moved))
+                return HomeKey(moved);
+            var key = $"m{link.To.Module}i{link.To.Port}";
+            return link.Side switch
+            {
+                Side.Left => key + "L",
+                Side.Right => key + "R",
+                _ => key,
+            };
+        }
+
         string Describe(PatchLink link, bool underOutput)
         {
-            var text = underOutput ? Called(link.To, input: true) : Called(link.From, input: false);
+            var text = underOutput ? Target(link) : Called(link.From, input: false);
+            // Beside the input of the modulation it moves, it says which, by
+            // that one's modulator, and which end.
+            if (!underOutput && through.TryGetValue(link.To.Module, out var moves))
+                text += $" to {Called(moves.From, input: false)} {EndName(link.To)}";
             if (link.Modulation is not null)
             {
-                var unit = modules.TryGetValue(link.To.Module, out var target) && link.To.Port < target.Inputs.Count
-                    ? target.Inputs[(int)link.To.Port].Unit
-                    : "";
+                var unit = UnitOf(link.To);
                 var how = link.Combines == Combines.Adds ? "adds" : "times";
                 // A range: its unit is plural whatever its ends.
                 var range = $"{Number(link.Minimum)} to {Number(link.Maximum)}";
@@ -272,6 +341,10 @@ internal sealed class PatchView(
                 node = new PatchNode(key);
             node.Part = part;
             node.Module = module;
+            // Typed letters find modules, ports, and settings: a connection
+            // carries the name of the module it leads to, and landing on it
+            // was taken for landing on the module (Rory, 30 September 2026).
+            node.SkipsTypeahead = part is Part.Connection or Part.Side;
             if (node.Value != text)
                 node.Value = text;
             node.Children.Clear();
@@ -279,30 +352,42 @@ internal sealed class PatchView(
             return node;
         }
 
-        List<PatchNode> Connections(string portKey, Module module, uint port, bool output)
+        // The connections of an output, or of one side of an input or both,
+        // those most lately followed first. After a modulation at an input
+        // come the connections that move its minimum and maximum, and after
+        // each of those its own.
+        List<PatchNode> Connections(string portKey, Module module, uint port, bool output, Side side = Side.Both)
         {
             var mine = links
                 .Where(l => output
                     ? l.From.Module == module.Id && l.From.Port == port
-                    : l.To.Module == module.Id && l.To.Port == port)
+                    : l.To.Module == module.Id && l.To.Port == port && l.Side == side)
                 .Select((link, order) => (link, order))
                 .OrderByDescending(pair => _followed.GetValueOrDefault(pair.link.Connection))
-                .ThenBy(pair => pair.order);
+                .ThenBy(pair => pair.order)
+                .Select(pair => pair.link);
             var nodes = new List<PatchNode>();
-            foreach (var (link, _) in mine)
+            void Add(PatchLink link)
             {
-                var far = output ? link.To : link.From;
                 var node = Node($"{portKey}c{link.Connection}", Part.Connection, module.Id, Describe(link, output));
                 node.Port = port;
                 node.Link = link;
-                node.Far = output ? $"m{far.Module}i{far.Port}" : $"m{far.Module}o{far.Port}";
+                node.Far = output
+                    ? through.ContainsKey(link.To.Module) ? $"{HomeKey(link)}c{through[link.To.Module].Connection}" : HomeKey(link)
+                    : $"m{link.From.Module}o{link.From.Port}";
                 nodes.Add(node);
+                if (output || link.Modulation is not { } modulation)
+                    return;
+                foreach (var moving in links.Where(l => l.To.Module == modulation).OrderBy(l => l.To.Port))
+                    Add(moving);
             }
+            foreach (var link in mine)
+                Add(link);
             return nodes;
         }
 
         _roots.Clear();
-        foreach (var module in patch.Modules.Where(m => !through.Contains(m.Id)))
+        foreach (var module in patch.Modules.Where(m => !through.ContainsKey(m.Id)))
         {
             var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name);
             for (var i = 0; i < module.Outputs.Count; i++)
@@ -327,6 +412,21 @@ internal sealed class PatchView(
                 node.Said = input.Audio ? null : WithUnit(input.Rest, input.Unit);
                 Arrived(key, input.Rest);
                 node.Children.AddRange(Connections(key, module, (uint)i, output: false));
+                // A parameter with two channels has its left and right inside
+                // it, each a place to connect to that side alone (Rory, 30
+                // September 2026); the rest is the input's, for both. An input
+                // for sound shows them only where something is so connected.
+                var sided = links.Any(l => l.To.Module == module.Id && l.To.Port == i && l.Side != Side.Both);
+                if (input.Stereo && (!input.Audio || sided))
+                    foreach (var side in new[] { Side.Left, Side.Right })
+                    {
+                        var sideKey = key + (side == Side.Left ? "L" : "R");
+                        var branch = Node(sideKey, Part.Side, module.Id, side == Side.Left ? "left" : "right");
+                        branch.Port = (uint)i;
+                        branch.Side = side;
+                        branch.Children.AddRange(Connections(sideKey, module, (uint)i, output: false, side));
+                        node.Children.Add(branch);
+                    }
                 root.Children.Add(node);
             }
             if (!module.VoicingFixed)
@@ -445,7 +545,7 @@ internal sealed class PatchView(
             return "";
         var part = node.Part switch
         {
-            Part.Input when node.Port < module.Inputs.Count => module.Inputs[(int)node.Port].Description,
+            Part.Input or Part.Side when node.Port < module.Inputs.Count => module.Inputs[(int)node.Port].Description,
             Part.Output when node.Port < module.Outputs.Count => module.Outputs[(int)node.Port].Description,
             Part.Setting => module.Settings.FirstOrDefault(s => s.Name == node.Setting)?.Description ?? "",
             _ => "",
@@ -508,32 +608,78 @@ internal sealed class PatchView(
         _tree?.SelectNode(port);
     }
 
-    public void StartConnection(PatchNode? node) =>
-        _from = node is { Part: Part.Output or Part.Input } ? node : null;
+    /// <summary>Whether a connection can start or end on the node: an
+    /// output, an input or one side of it, or a modulation, whose minimum
+    /// and maximum are inputs as any other.</summary>
+    private static bool Connects(PatchNode node) =>
+        node.Part is Part.Output or Part.Input or Part.Side
+        || node is { Part: Part.Connection, Link.Modulation: not null };
+
+    /// <summary>Shift pressed. Where nothing can be connected, it says so
+    /// at once (Rory, 30 September 2026), but on a module only once the
+    /// player has gone elsewhere with Shift held.</summary>
+    public void StartConnection(PatchNode? node)
+    {
+        _from = null;
+        _pressedOn = null;
+        if (node is null)
+            return;
+        if (Connects(node))
+            _from = node;
+        else if (node.Part == Part.Module)
+            _pressedOn = node;
+        else
+            app.Announce(node.Part == Part.Connection
+                ? "A plain connection can't be modulated."
+                : "Settings can't be modulated.");
+    }
 
     public void FinishConnection(PatchNode? node)
     {
-        var from = _from;
+        var (from, pressedOn) = (_from, _pressedOn);
         _from = null;
+        _pressedOn = null;
+        if (pressedOn is not null && node is not null && !ReferenceEquals(pressedOn, node))
+            app.Announce("Can only connect from an input, an output, or a modulation.");
         if (from is null || node is null || ReferenceEquals(from, node) || !_nodes.ContainsKey(from.Key))
             return;
-        if (node.Part is not (Part.Output or Part.Input))
+        if (!Connects(node))
         {
             app.Announce("Not a port; nothing connected.");
             return;
         }
-        if (node.Part == from.Part)
+        if (from.Part == Part.Output && node.Part == Part.Output)
         {
-            app.Announce(node.Part == Part.Output
-                ? "Both are outputs; nothing connected."
+            app.Announce("Both are outputs; nothing connected.");
+            return;
+        }
+        if (from.Part != Part.Output && node.Part != Part.Output)
+        {
+            app.Announce(from.Part == Part.Connection || node.Part == Part.Connection
+                ? "Neither is an output; nothing connected."
                 : "Both are inputs; nothing connected.");
             return;
         }
         var (output, input) = from.Part == Part.Output ? (from, node) : (node, from);
-        var ends = (new End(output.Module, output.Port), new End(input.Module, input.Port));
-        // A modulation made by this is asked about as soon as it is there.
-        if (Send(new Connect(ends.Item1, ends.Item2)))
-            _asking = (ends.Item1, ends.Item2, [.. _links.Select(l => l.Connection)]);
+        var source = new End(output.Module, output.Port);
+        // A modulation: which of its two inputs, its minimum or its maximum.
+        if (input is { Part: Part.Connection, Link.Modulation: { } modulation })
+        {
+            AskChoice("Modulate", ["minimum", "maximum"], 1, picked =>
+                Connect(source, new End(modulation, picked == 0 ? 1u : 2u), Side.Both, afterDialog: true));
+            return;
+        }
+        Connect(source, new End(input.Module, input.Port), input.Part == Part.Side ? input.Side : Side.Both, afterDialog: false);
+    }
+
+    /// <summary>Asks for a connection. A modulation made by it is asked
+    /// about as soon as it is there. After a dialog, the reading is held
+    /// until then, so the tree is not read between the two dialogs.</summary>
+    private void Connect(End from, End to, Side side, bool afterDialog)
+    {
+        var command = new Connect(from, to, side);
+        if (afterDialog ? SendAndGo(command) : Send(command))
+            _asking = (from, to, side, [.. _links.Select(l => l.Connection)]);
     }
 
     public void Delete(PatchNode node)
@@ -730,7 +876,7 @@ internal sealed class PatchView(
                     settings.SampleOpenFolder = Path.GetDirectoryName(path);
                     // A missing sample found by hand keeps its settings; any other is
                     // newly chosen, and plays whole from what its file says.
-                    AfterClosing(() => OfferSampleFolder(path, () => Decode(module.Id, path, fresh: !sample.Missing)));
+                    AfterClosing(() => OfferSampleFolder(path, () => Decode(module.Id, path, fresh: !sample.Missing, asked: true)));
                 });
                 break;
         }
@@ -751,9 +897,20 @@ internal sealed class PatchView(
     private bool _offered;
 
     /// <summary>A file decoded off the ticker's thread and sent to the
-    /// module, or why it could not be.</summary>
-    private void Decode(uint module, string path, bool fresh)
+    /// module, or why it could not be. Where the player asked for it, the
+    /// reading is held from now, the dialog that chose the file having
+    /// closed, until the patch with the sample in it: read while the file
+    /// was decoding, the tree said the sample it was about to lose, "none"
+    /// for a sampler's first (Rory, 30 September 2026).</summary>
+    private void Decode(uint module, string path, bool fresh, bool asked = false)
     {
+        if (asked)
+        {
+            app.HoldReading();
+            _held = true;
+            _heldFor = null;
+            _answered = false;
+        }
         var folder = settings.SampleFolder;
         Task.Run(() =>
         {
@@ -764,7 +921,12 @@ internal sealed class PatchView(
             }
             catch (Exception error) when (error is Srui.Audio.AudioException or IOException or UnauthorizedAccessException)
             {
-                _decoded.Enqueue(() => app.Announce($"{Path.GetFileName(path)} could not be read."));
+                _decoded.Enqueue(() =>
+                {
+                    if (asked)
+                        Release();
+                    app.Announce($"{Path.GetFileName(path)} could not be read.");
+                });
             }
         });
     }
@@ -777,7 +939,7 @@ internal sealed class PatchView(
     }
 
     /// <summary>With no sample folder yet, offers the chosen file's own,
-    /// once a session, before going on.</summary>
+    /// once a session, before going on; Escape goes on as Not now does.</summary>
     private void OfferSampleFolder(string path, Action then)
     {
         if (settings.SampleFolder is not null || _offered || Path.GetDirectoryName(path) is not { } folder)
@@ -791,7 +953,7 @@ internal sealed class PatchView(
             if (picked == 0)
                 settings.SampleFolder = folder;
             then();
-        });
+        }, dismissed: then);
     }
 
     /// <summary>The changed samples already said, by module and name.</summary>
@@ -920,13 +1082,17 @@ internal sealed class PatchView(
     }
 
     /// <summary>One of a list. It is unnamed where the node Enter was
-    /// pressed on names it, and named where a key opened it.</summary>
-    private void AskChoice(string name, IReadOnlyList<string> options, int chosen, Action<int> done)
+    /// pressed on names it, and named where a key opened it. <paramref
+    /// name="dismissed"/> is what Escape does, where it does anything.</summary>
+    private void AskChoice(
+        string name, IReadOnlyList<string> options, int chosen, Action<int> done, Action? dismissed = null)
     {
         var dialog = app.OpenDialog();
         var list = new ListBox(dialog, name, options, activateItems: true);
         if (chosen >= 0 && chosen < options.Count)
             list.SelectedIndex = chosen;
+        if (dismissed is not null)
+            dialog.Dismissed += () => app.Post(dismissed);
         list.Activated += () =>
         {
             var picked = list.SelectedIndex;
