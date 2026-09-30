@@ -58,10 +58,11 @@ pub fn warped(hertz: f32, period: f32) -> f32 {
     fast_tan(std::f32::consts::PI * (hertz * period).clamp(0.0, 0.499))
 }
 
-/// A two-pole state-variable section in Simper's form, as calmsynth's filter is: its two
-/// integrators, advanced by one sample, giving the band pass before its damping and the low pass.
+/// A two-pole state-variable section of Butterworth's Q in Simper's form, as calmsynth's filter
+/// is: its two integrators, advanced by one sample by a warped cutoff g, giving the band pass
+/// before its damping and the low pass.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Section {
+pub struct Section {
     ic1: f32,
     ic2: f32,
 }
@@ -80,18 +81,18 @@ impl Section {
     }
 
     #[inline(always)]
-    fn low_pass(&mut self, x: f32, g: f32) -> f32 {
+    pub fn low_pass(&mut self, x: f32, g: f32) -> f32 {
         self.tick(x, g).1
     }
 
     #[inline(always)]
-    fn high_pass(&mut self, x: f32, g: f32) -> f32 {
+    pub fn high_pass(&mut self, x: f32, g: f32) -> f32 {
         let (v1, v2) = self.tick(x, g);
         x - BUTTERWORTH * v1 - v2
     }
 
     #[inline(always)]
-    fn all_pass(&mut self, x: f32, g: f32) -> f32 {
+    pub fn all_pass(&mut self, x: f32, g: f32) -> f32 {
         let (v1, _) = self.tick(x, g);
         x - 2.0 * BUTTERWORTH * v1
     }

@@ -207,3 +207,113 @@ fn a_chorus_with_no_depth_is_its_delay_late() {
         assert!((chorus[n] - saw[n - 48]).abs() < 1e-5, "sample {n}");
     }
 }
+
+use calmsynth_engine::modules::{Crusher, Distortion, DistortionShape, Phaser, StringResonator, Width};
+
+#[test]
+fn a_string_plays_the_note() {
+    // Plucked by the impulse at A 440, dark, so that its zero crossings are its fundamental's.
+    let (mut patch, impulse) = with_impulse();
+    let string = patch.add(StringResonator {
+        brightness: 2.0,
+        decay: 4.0,
+        ..StringResonator::default()
+    });
+    let output = patch.output();
+    patch.connect(impulse.port(0), string.port(StringResonator::AUDIO)).unwrap();
+    patch.connect(string.port(0), output.port(0)).unwrap();
+    let played = [Event {
+        at: 0,
+        played: Played::Pressed { key: 69, velocity: 1.0 },
+    }];
+    let left = render(&patch, CONFIG, &[48_000], &played).left;
+    let mut crossings = Vec::new();
+    for n in 12_000..48_000 {
+        let (a, b) = (left[n - 1], left[n]);
+        if a < 0.0 && b >= 0.0 {
+            crossings.push((n - 1) as f64 + f64::from(a / (a - b)));
+        }
+    }
+    let hertz = 48_000.0 * (crossings.len() - 1) as f64 / (crossings.last().unwrap() - crossings[0]);
+    let cents = 1200.0 * (hertz / 440.0).log2();
+    assert!(cents.abs() < 0.5, "{hertz} Hz");
+}
+
+/// Two saws a fifth apart, one on each side, and where they meet: the sides differ, so that
+/// there is width to take away.
+fn two_sides() -> (Document, [ModuleId; 2]) {
+    let mut patch = Document::new();
+    let left = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let right = patch.add(Oscillator::ratio(1.5).shaped(Shape::Saw));
+    let (l, r) = (patch.add(Pan { pan: -1.0 }), patch.add(Pan { pan: 1.0 }));
+    patch.connect(left.port(0), l.port(Pan::AUDIO)).unwrap();
+    patch.connect(right.port(0), r.port(Pan::AUDIO)).unwrap();
+    (patch, [l, r])
+}
+
+/// The two sides through `module`, and alone.
+fn wide_through(module: impl calmsynth_engine::ModuleSpec + 'static) -> ([Vec<f32>; 2], [Vec<f32>; 2]) {
+    let played = [pressed(0)];
+    let (mut through, [l, r]) = two_sides();
+    let effect = through.add(module);
+    let output = through.output();
+    through.connect(l.port(0), effect.port(0)).unwrap();
+    through.connect(r.port(0), effect.port(0)).unwrap();
+    through.connect(effect.port(0), output.port(0)).unwrap();
+    let (mut plain, [l, r]) = two_sides();
+    let output = plain.output();
+    plain.connect(l.port(0), output.port(0)).unwrap();
+    plain.connect(r.port(0), output.port(0)).unwrap();
+    let a = render(&through, CONFIG, &[4800], &played);
+    let b = render(&plain, CONFIG, &[4800], &played);
+    ([a.left, a.right], [b.left, b.right])
+}
+
+#[test]
+fn width_of_nothing_is_mono_and_of_one_is_as_it_was() {
+    let ([l, r], _) = wide_through(Width { width: 0.0, mono_below: 0.0 });
+    assert!(l.iter().zip(&r).all(|(a, b)| a == b));
+    let ([l, r], [pl, pr]) = wide_through(Width { width: 1.0, mono_below: 0.0 });
+    assert!(l.iter().zip(&pl).all(|(a, b)| (a - b).abs() < 1e-6));
+    assert!(r.iter().zip(&pr).all(|(a, b)| (a - b).abs() < 1e-6));
+}
+
+#[test]
+fn below_its_frequency_the_bass_is_mono() {
+    // A mono below far above the saws: the sides differ by little.
+    let ([l, r], [pl, pr]) = wide_through(Width { width: 1.0, mono_below: 20_000.0 });
+    let side = |a: &[f32], b: &[f32]| a[2400..].iter().zip(&b[2400..]).map(|(x, y)| f64::from(x - y).powi(2)).sum::<f64>();
+    assert!(side(&l, &r) < side(&pl, &pr) * 0.05);
+}
+
+#[test]
+fn one_bit_is_three_steps_and_nothing_mixed_is_the_sound() {
+    let (crushed, _) = through(Crusher { bits: 1.0, mix: 1.0 });
+    assert!(crushed.iter().all(|&s| s == -1.0 || s == 0.0 || s == 1.0));
+    let (dry, saw) = through(Crusher { bits: 1.0, mix: 0.0 });
+    assert_eq!(dry, saw);
+    let (dry, saw) = through(Distortion {
+        shape: DistortionShape::Fold,
+        drive: 5.0,
+        bias: 0.0,
+        mix: 0.0,
+    });
+    assert_eq!(dry, saw);
+    let (dry, saw) = through(Phaser {
+        mix: 0.0,
+        ..Phaser::default()
+    });
+    assert_eq!(dry, saw);
+}
+
+#[test]
+fn a_phaser_fed_back_hard_stays_finite_and_moves() {
+    let (phased, saw) = through(Phaser {
+        feedback: 0.95,
+        stages: 12,
+        rate: 5.0,
+        ..Phaser::default()
+    });
+    assert!(phased.iter().all(|s| s.is_finite() && s.abs() < 20.0));
+    assert!(phased.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
+}

@@ -47,11 +47,14 @@ pub use probe::{Probe, ProbeReads, ProbeWhen};
 pub use splitter::Splitter;
 pub use delays::{Chorus, Delay, Echo, Flanger};
 pub use reverb::Reverb;
+pub use effects::{Crusher, Distortion, Phaser, StringResonator, Width};
+pub use calmsynth_dsp::shaper::Shape as DistortionShape;
 pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
 
 mod chaos;
 mod delays;
+mod effects;
 mod filter;
 mod logic;
 mod noise;
