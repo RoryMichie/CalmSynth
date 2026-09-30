@@ -45,9 +45,9 @@ pub use logic::{
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use probe::{Probe, ProbeReads, ProbeWhen};
 pub use splitter::Splitter;
-pub use delays::{Chorus, Delay, Echo, Flanger};
+pub use delays::{Chorus, Comb, Delay, Echo, Flanger, PitchShifter};
 pub use reverb::Reverb;
-pub use tone::{EqBand, Formant, FrequencyShifter};
+pub use tone::{EqBand, Formant, FrequencyShifter, Vocoder};
 pub use dynamics::{Compressor, Follower, compressed};
 pub use calmsynth_dsp::eq::Band as EqResponse;
 pub use effects::{Crusher, Distortion, Phaser, StringResonator, Width};

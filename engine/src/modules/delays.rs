@@ -625,3 +625,256 @@ impl Voice for FlangerVoice {
         }
     }
 }
+
+// ── The comb ──
+
+/// A comb filter: the sound fed back through a delay of one period of its pitch, which follows
+/// the note in semitones, each trip losing what makes it fall 60 dB in its decay (Rory's T60 for
+/// what resonates). Positive, it rings at the pitch and every harmonic; negative, the feedback
+/// turned over, at the odd harmonics of half the pitch, an octave down and hollow. Mixed with
+/// the sound. Its lowest note is a setting, as it sets its line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Comb {
+    pub pitch: f32,
+    pub decay: f32,
+    pub mix: f32,
+    pub negative: bool,
+    pub lowest: f32,
+}
+
+impl Comb {
+    pub const AUDIO: usize = 0;
+    pub const PITCH: usize = 1;
+    pub const DECAY: usize = 2;
+    pub const MIX: usize = 3;
+}
+
+impl Default for Comb {
+    fn default() -> Self {
+        Self {
+            pitch: 0.0,
+            decay: 0.5,
+            mix: 0.5,
+            negative: false,
+            lowest: 20.0,
+        }
+    }
+}
+
+struct CombVoice {
+    lines: [Line; 2],
+    rate: f32,
+    negative: bool,
+}
+
+impl ModuleSpec for Comb {
+    fn name(&self) -> &'static str {
+        "comb"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![
+            Setting {
+                name: "negative",
+                value: SettingValue::Switch(self.negative),
+            },
+            Setting {
+                name: "lowest",
+                value: SettingValue::Number {
+                    value: f64::from(self.lowest),
+                    unit: "Hz",
+                },
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "negative" => changed.negative = change.switch()?,
+            "lowest" => match change.number()? {
+                hertz if (5.0..=1000.0).contains(&hertz) => changed.lowest = hertz as f32,
+                _ => return Err(EditError::OutOfRange),
+            },
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::pitch("pitch", self.pitch, 1.0),
+            Input::parameter("decay", self.decay, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.5)
+                .nudged_by(0.05),
+            Input::parameter("mix", self.mix, Combines::Adds),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<CombVoice>::memory(voices)
+            + voices * lines_memory(1.0 / f64::from(self.lowest), config)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let longest = samples(1.0 / f64::from(self.lowest), config);
+        Each::build(numbering.count, || CombVoice {
+            lines: [Line::new(longest), Line::new(longest)],
+            rate: config.sample_rate as f32,
+            negative: self.negative,
+        })
+    }
+}
+
+impl Voice for CombVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let sound = inputs.stereo(Comb::AUDIO);
+        // In hertz, the map having taken it from semitones.
+        let pitch = inputs.stereo(Comb::PITCH);
+        let decay = inputs.mono(Comb::DECAY);
+        let mix = inputs.mono(Comb::MIX);
+        let heard = outputs.stereo(0);
+        for (channel, heard) in heard.into_iter().enumerate() {
+            let line = &mut self.lines[channel];
+            for (at, out) in heard.iter_mut().enumerate() {
+                let period = (self.rate / pitch[channel][at].max(1.0)).clamp(2.0, line.longest());
+                let seconds = decay[at].clamp(0.001, 1000.0);
+                let mut gain = libm::powf(10.0, -3.0 * period / (self.rate * seconds));
+                if self.negative {
+                    gain = -gain;
+                }
+                let wet = line.read(period - 1.0);
+                let x = sound[channel][at];
+                line.push(x + gain * wet);
+                let m = mix[at].clamp(0.0, 1.0);
+                *out = x * (1.0 - m) + wet * m;
+            }
+        }
+    }
+}
+
+// ── The pitch shifter ──
+
+/// A pitch shifter: two taps reading the sound from a line, their delays sweeping across the
+/// window so that each reads faster or slower than the sound goes in, which moves its pitch by the
+/// shift, in semitones; each faded in and out by sin^2 and cos^2 of its place in the window, so
+/// that the two add up to the sound's level wherever they are. A longer window, in milliseconds,
+/// smears less and echoes more. Mixed with the sound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PitchShifter {
+    pub shift: f32,
+    pub window: f32,
+    pub mix: f32,
+}
+
+impl PitchShifter {
+    pub const AUDIO: usize = 0;
+    pub const SHIFT: usize = 1;
+    pub const WINDOW: usize = 2;
+    pub const MIX: usize = 3;
+    const LONGEST_MS: f32 = 200.0;
+}
+
+struct PitchShifterVoice {
+    lines: [Line; 2],
+    /// Where the first tap is in the window, from 0 to 1, a channel each.
+    places: [f64; 2],
+    rate: f32,
+}
+
+impl ModuleSpec for PitchShifter {
+    fn name(&self) -> &'static str {
+        "pitch shifter"
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::stereo_parameter("shift", self.shift, Combines::Adds)
+                .unit("semitones")
+                .depth(-1.0, 1.0)
+                .nudged_by(1.0),
+            Input::parameter("window", self.window, Combines::Adds)
+                .unit("milliseconds")
+                .depth(0.0, 10.0)
+                .nudged_by(5.0),
+            Input::parameter("mix", self.mix, Combines::Adds),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<PitchShifterVoice>::memory(voices)
+            + voices * lines_memory(f64::from(Self::LONGEST_MS) / 1000.0, config)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let longest = samples(f64::from(Self::LONGEST_MS) / 1000.0, config);
+        Each::build(numbering.count, || PitchShifterVoice {
+            lines: [Line::new(longest), Line::new(longest)],
+            places: [0.0; 2],
+            rate: config.sample_rate as f32,
+        })
+    }
+}
+
+impl Voice for PitchShifterVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let sound = inputs.stereo(PitchShifter::AUDIO);
+        let shift = inputs.stereo(PitchShifter::SHIFT);
+        let window = inputs.mono(PitchShifter::WINDOW);
+        let mix = inputs.mono(PitchShifter::MIX);
+        let heard = outputs.stereo(0);
+        for (channel, heard) in heard.into_iter().enumerate() {
+            let line = &mut self.lines[channel];
+            let place = &mut self.places[channel];
+            for (at, out) in heard.iter_mut().enumerate() {
+                let x = sound[channel][at];
+                line.push(x);
+                let width = (window[at].clamp(5.0, PitchShifter::LONGEST_MS - 5.0) * 0.001
+                    * self.rate) as f64;
+                // Reading at the ratio, the delay grows by 1 - ratio a sample.
+                let ratio = f64::from(libm::exp2f(shift[channel][at].clamp(-36.0, 36.0) / 12.0));
+                *place = (*place + (1.0 - ratio) / width).rem_euclid(1.0);
+                let other = (*place + 0.5).rem_euclid(1.0);
+                let tap = |p: f64| line.read((1.0 + p * width) as f32);
+                let fade = |p: f64| {
+                    let s = (std::f64::consts::PI * p).sin();
+                    (s * s) as f32
+                };
+                let wet = tap(*place) * fade(*place) + tap(other) * fade(other);
+                let m = mix[at].clamp(0.0, 1.0);
+                *out = x * (1.0 - m) + wet * m;
+            }
+        }
+    }
+}

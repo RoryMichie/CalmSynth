@@ -392,3 +392,90 @@ fn a_formant_filter_is_loudest_at_its_first_formant() {
     assert!((at - 1.0).abs() < 0.05, "{at}");
     assert!(between < at * 0.1, "{between}");
 }
+
+use calmsynth_engine::modules::{Comb, PitchShifter, Vocoder};
+
+#[test]
+fn a_comb_repeats_a_period_apart_falling_as_its_decay_says() {
+    // At A 440, a period is 48000 / 440 samples; an impulse through a comb all wet.
+    for negative in [false, true] {
+        let (mut patch, impulse) = with_impulse();
+        let comb = patch.add(Comb {
+            decay: 0.1,
+            mix: 1.0,
+            negative,
+            ..Comb::default()
+        });
+        let output = patch.output();
+        patch.connect(impulse.port(0), comb.port(Comb::AUDIO)).unwrap();
+        patch.connect(comb.port(0), output.port(0)).unwrap();
+        let played = [Event {
+            at: 0,
+            played: Played::Pressed { key: 69, velocity: 1.0 },
+        }];
+        let left = render(&patch, CONFIG, &[2000], &played).left;
+        let period = 48_000.0 / 440.0;
+        let repeat = |k: usize| -> f32 {
+            let centre = (k as f64 * period).round() as usize;
+            left[centre - 20..centre + 20].iter().sum()
+        };
+        let gain = 10f32.powf(-3.0 * period as f32 / (48_000.0 * 0.1));
+        let expected = if negative { -gain } else { gain };
+        for k in 1..6 {
+            let ratio = repeat(k + 1) / repeat(k);
+            assert!((ratio - expected).abs() < 0.01, "negative {negative}: {ratio} against {expected}");
+        }
+        assert!((repeat(1) - 1.0).abs() < 1e-3, "{}", repeat(1));
+    }
+}
+
+#[test]
+fn a_pitch_shifter_an_octave_up_is_mostly_the_octave() {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(440.0).shaped(Shape::Sine));
+    let shifter = patch.add(PitchShifter {
+        shift: 12.0,
+        window: 40.0,
+        mix: 1.0,
+    });
+    let output = patch.output();
+    patch.connect(sine.port(0), shifter.port(0)).unwrap();
+    patch.connect(shifter.port(0), output.port(0)).unwrap();
+    let left = render(&patch, CONFIG, &[48_000], &[pressed(0)]).left;
+    let bin = |f: f64| {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (k, &s) in left[24_000..].iter().enumerate() {
+            let w = std::f64::consts::TAU * f * k as f64 / 48_000.0;
+            re += f64::from(s) * w.cos();
+            im += f64::from(s) * w.sin();
+        }
+        (re * re + im * im).sqrt()
+    };
+    // The crossfade between taps spreads a steady tone into sidebands the window's rate apart,
+    // so the energy of a band about each frequency, in bins 2 Hz apart over the half second.
+    let band = |centre: f64| (-40..=40).map(|k| bin(centre + 2.0 * f64::from(k)).powi(2)).sum::<f64>();
+    let (octave, unison) = (band(880.0), band(440.0));
+    assert!(octave > 100.0 * unison, "{octave} {unison}");
+}
+
+#[test]
+fn a_vocoder_is_silent_where_its_modulator_is() {
+    let render_with = |modulated: bool| {
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let vocoder = patch.add(Vocoder::default());
+        let output = patch.output();
+        patch.connect(saw.port(0), vocoder.port(Vocoder::CARRIER)).unwrap();
+        if modulated {
+            let noise = patch.add(Oscillator::ratio(1.5).shaped(Shape::Square));
+            patch.connect(noise.port(0), vocoder.port(Vocoder::MODULATOR)).unwrap();
+        }
+        patch.connect(vocoder.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[9600], &[pressed(0)]).left
+    };
+    let silent = render_with(false);
+    assert!(silent.iter().all(|&s| s == 0.0));
+    let spoken = render_with(true);
+    let loudest = spoken[4800..].iter().fold(0.0f32, |most, s| most.max(s.abs()));
+    assert!(loudest > 0.05 && loudest < 2.0, "{loudest}");
+}

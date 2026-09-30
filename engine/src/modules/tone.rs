@@ -338,3 +338,172 @@ impl Voice for ShifterVoice {
         }
     }
 }
+
+// ── The vocoder ──
+
+/// A vocoder: the modulator, a voice or a drum, split into bands spread evenly in octaves from
+/// low to high, how loud each band is followed as a follower follows, with an attack and release
+/// in seconds to go 60 dB of the way; and the carrier, a saw or a chord, split into the same
+/// bands, each turned up and down by the modulator's. The bands, 4 to 32, are a setting; each is
+/// as wide as the spacing, so they meet at their -3 dB points. The modulator is heard as one
+/// channel, the carrier in two.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Vocoder {
+    pub bands: usize,
+    pub low: f32,
+    pub high: f32,
+    pub attack: f32,
+    pub release: f32,
+}
+
+impl Vocoder {
+    pub const CARRIER: usize = 0;
+    pub const MODULATOR: usize = 1;
+    pub const LOW: usize = 2;
+    pub const HIGH: usize = 3;
+    pub const ATTACK: usize = 4;
+    pub const RELEASE: usize = 5;
+    pub const MOST_BANDS: usize = 32;
+}
+
+impl Default for Vocoder {
+    fn default() -> Self {
+        Self {
+            bands: 16,
+            low: 100.0,
+            high: 8000.0,
+            attack: 0.01,
+            release: 0.1,
+        }
+    }
+}
+
+struct VocoderVoice {
+    bands: usize,
+    modulators: [Svf; Vocoder::MOST_BANDS],
+    carriers: [[Svf; Vocoder::MOST_BANDS]; 2],
+    levels: [f32; Vocoder::MOST_BANDS],
+    period: f32,
+    rate: f32,
+}
+
+impl ModuleSpec for Vocoder {
+    fn name(&self) -> &'static str {
+        "vocoder"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting {
+            name: "bands",
+            value: SettingValue::Whole {
+                value: self.bands as i64,
+                least: 4,
+                most: Self::MOST_BANDS as i64,
+            },
+        }]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match name {
+            "bands" => Ok(Arc::new(Self {
+                bands: change.whole(4, Self::MOST_BANDS as i64)? as usize,
+                ..*self
+            })),
+            _ => Err(EditError::NoSuchSetting),
+        }
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        let seconds = |name, rest| {
+            Input::parameter(name, rest, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.1)
+                .nudged_by(0.005)
+        };
+        vec![
+            Input::audio("carrier"),
+            Input::audio("modulator"),
+            Input::parameter("low", self.low, Combines::Multiplies).unit("Hz"),
+            Input::parameter("high", self.high, Combines::Multiplies).unit("Hz"),
+            seconds("attack", self.attack),
+            seconds("release", self.release),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        Each::<VocoderVoice>::memory(voices)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || VocoderVoice {
+            bands: self.bands,
+            modulators: [Svf::new(); Vocoder::MOST_BANDS],
+            carriers: [[Svf::new(); Vocoder::MOST_BANDS]; 2],
+            levels: [0.0; Vocoder::MOST_BANDS],
+            period: (1.0 / config.sample_rate) as f32,
+            rate: config.sample_rate as f32,
+        })
+    }
+}
+
+impl Voice for VocoderVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let carrier = inputs.stereo(Vocoder::CARRIER);
+        let [ml, mr] = inputs.stereo(Vocoder::MODULATOR);
+        let [low, high, attack, release] =
+            [Vocoder::LOW, Vocoder::HIGH, Vocoder::ATTACK, Vocoder::RELEASE]
+                .map(|port| inputs.mono(port));
+        let [left, right] = outputs.stereo(0);
+        let bands = self.bands;
+        let left_each = |seconds: f32| {
+            if seconds.is_nan() || seconds <= 0.0 {
+                0.0
+            } else {
+                libm::powf(10.0, -3.0 / (seconds * self.rate))
+            }
+        };
+        for at in 0..carrier[0].len() {
+            let (lo, hi) = (low[at].max(10.0), high[at].max(20.0));
+            let step = libm::powf(hi / lo, 1.0 / (bands - 1) as f32);
+            // A band as wide as the spacing: its edges half a step either side, in octaves.
+            let k = step.sqrt() - 1.0 / step.sqrt();
+            let (rise, fall) = (left_each(attack[at]), left_each(release[at]));
+            let modulator = 0.5 * (ml[at] + mr[at]);
+            let mut out = [0.0f32; 2];
+            let mut hertz = lo;
+            for band in 0..bands {
+                let g = fast_tan(std::f32::consts::PI * (hertz * self.period).clamp(0.0, 0.499));
+                let (v1, _) = self.modulators[band].tick(modulator, g, k);
+                let size = (k * v1).abs();
+                let level = &mut self.levels[band];
+                let left = if size > *level { rise } else { fall };
+                *level = size + (*level - size) * left;
+                for (channel, out) in out.iter_mut().enumerate() {
+                    let (c1, _) = self.carriers[channel][band].tick(carrier[channel][at], g, k);
+                    *out += k * c1 * *level;
+                }
+                hertz *= step;
+            }
+            // Each band's level is a mean size, about 2 / pi of its peak: brought back up.
+            let scale = std::f32::consts::FRAC_PI_2;
+            left[at] = out[0] * scale;
+            right[at] = out[1] * scale;
+        }
+    }
+}

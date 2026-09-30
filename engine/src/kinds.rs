@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator,
 };
 
@@ -299,6 +299,33 @@ pub fn kinds() -> &'static [Kind] {
             category: FILTERS,
             description: "The TB-303's filter, from Surge XT: four poles coupled as diodes couple them, taken after one to four for 6 to 24 dB an octave; its resonance from 0 to 1.",
             make: || Arc::new(DiodeLadder { poles: 4, cutoff: 1000.0, resonance: 0.3, tracking: 0.0 }),
+        },
+        Kind {
+            key: "comb",
+            name: "comb",
+            title: "comb",
+            insertable: true,
+            category: FILTERS,
+            description: "The sound fed back through a delay of one period of the note, falling 60 dB in its decay: ringing at the pitch and every harmonic, or, negative, at the odd harmonics an octave down. Mixed with the sound.",
+            make: || Arc::new(Comb::default()),
+        },
+        Kind {
+            key: "pitch shifter",
+            name: "pitch shifter",
+            title: "pitch shifter",
+            insertable: true,
+            category: EFFECTS,
+            description: "Moves the sound's pitch by the shift in semitones, by two taps sweeping a window of milliseconds and crossfading; a longer window smears less and echoes more. Mixed with the sound.",
+            make: || Arc::new(PitchShifter { shift: 12.0, window: 40.0, mix: 0.5 }),
+        },
+        Kind {
+            key: "vocoder",
+            name: "vocoder",
+            title: "vocoder",
+            insertable: true,
+            category: EFFECTS,
+            description: "The carrier, a saw or a chord, split into 4 to 32 bands from low to high, each turned up and down by how loud the modulator, a voice or a drum, is in the same band, with an attack and release.",
+            make: || Arc::new(Vocoder::default()),
         },
         Kind {
             key: "noise",
