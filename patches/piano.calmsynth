@@ -41,24 +41,11 @@
         "retrigger on glide": false
       },
       "rests": {
-        "attack": 0.00019999999494757503,
-        "decay": 0.0010000000474974513,
+        "attack": 0.0005000000237487257,
+        "decay": 0.0020000000949949026,
         "gate": 1.0,
         "release": 0.0020000000949949026,
         "sustain": 0.0
-      }
-    },
-    {
-      "kind": "filter",
-      "name": "felt",
-      "voicing": "follow",
-      "settings": {
-        "key tracking": 0.0,
-        "response": "low pass"
-      },
-      "rests": {
-        "Q": 0.7071067690849304,
-        "cutoff": 600.0
       }
     },
     {
@@ -70,7 +57,7 @@
         "lowest": 0.0
       },
       "rests": {
-        "maximum": 7000.0,
+        "maximum": 3500.0,
         "minimum": 0.0
       }
     },
@@ -107,7 +94,7 @@
         "decay": 0.25,
         "inharmonicity": 0.02199999988079071,
         "pitch": 0.004999999888241291,
-        "top decay": 0.800000011920929
+        "top decay": 0.4000000059604645
       }
     },
     {
@@ -121,7 +108,7 @@
         "decay": 0.25,
         "inharmonicity": 0.02199999988079071,
         "pitch": -0.004999999888241291,
-        "top decay": 0.800000011920929
+        "top decay": 0.4000000059604645
       }
     },
     {
@@ -133,7 +120,7 @@
         "lowest": 0.0
       },
       "rests": {
-        "maximum": 8.0,
+        "maximum": 5.5,
         "minimum": 0.0
       }
     },
@@ -146,7 +133,7 @@
         "lowest": 0.0
       },
       "rests": {
-        "maximum": 8.0,
+        "maximum": 5.5,
         "minimum": 0.0
       }
     },
@@ -333,8 +320,8 @@
         "lowest": -69.0
       },
       "rests": {
-        "maximum": 0.4000000059604645,
-        "minimum": -0.4000000059604645
+        "maximum": 0.699999988079071,
+        "minimum": -0.699999988079071
       }
     },
     {
@@ -396,21 +383,75 @@
         "pre-delay": 0.019999999552965164,
         "top decay": 0.800000011920929
       }
+    },
+    {
+      "kind": "ladder filter",
+      "name": "felt",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.5,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 200.0,
+        "drive": 1.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "no offset",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "high pass"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 40.0
+      }
+    },
+    {
+      "kind": "EQ band",
+      "name": "board low",
+      "voicing": "follow",
+      "settings": {
+        "band": "low shelf"
+      },
+      "rests": {
+        "Q": 1.0,
+        "frequency": 200.0,
+        "gain": 6.0
+      }
+    },
+    {
+      "kind": "EQ band",
+      "name": "board mid",
+      "voicing": "follow",
+      "settings": {
+        "band": "bell"
+      },
+      "rests": {
+        "Q": 1.0,
+        "frequency": 1000.0,
+        "gain": -9.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "rumble",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "high pass"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 45.0
+      }
     }
   ],
   "connections": [
-    {
-      "from": [
-        "hammer",
-        "level"
-      ],
-      "to": [
-        "felt",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
     {
       "from": [
         "note",
@@ -419,30 +460,6 @@
       "to": [
         "mod 1",
         "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod 1",
-        "modulation"
-      ],
-      "to": [
-        "felt",
-        "cutoff"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "felt",
-        "audio"
-      ],
-      "to": [
-        "strike",
-        "audio"
       ],
       "delayed": false,
       "combines": "adds"
@@ -929,18 +946,6 @@
     },
     {
       "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "soundboard",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
         "soundboard",
         "audio"
       ],
@@ -958,6 +963,102 @@
       ],
       "to": [
         "output",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "hammer",
+        "level"
+      ],
+      "to": [
+        "felt",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 1",
+        "modulation"
+      ],
+      "to": [
+        "felt",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "felt",
+        "audio"
+      ],
+      "to": [
+        "no offset",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "no offset",
+        "audio"
+      ],
+      "to": [
+        "strike",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "board low",
+        "audio"
+      ],
+      "to": [
+        "board mid",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "board mid",
+        "audio"
+      ],
+      "to": [
+        "soundboard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "rumble",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "rumble",
+        "audio"
+      ],
+      "to": [
+        "board low",
         "audio"
       ],
       "delayed": false,
