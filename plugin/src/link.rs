@@ -196,7 +196,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 key: kind.key.into(),
                 title: kind.title.into(),
                 category: kind.category.into(),
-                description: kind.description.into(),
+                description: calmsynth_engine::kinds::description_of(kind.name).into(),
             })
             .collect(),
     });

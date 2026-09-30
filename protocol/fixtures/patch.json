@@ -35,7 +35,8 @@
             "unit": "",
             "nudge": 0.0,
             "used": true,
-            "usually": "adds"
+            "usually": "adds",
+            "description": "What the audio is."
           }
         ],
         "outputs": [],
@@ -59,7 +60,8 @@
             "unit": "semitones",
             "nudge": 1.0,
             "used": true,
-            "usually": "adds"
+            "usually": "adds",
+            "description": "What the pitch is."
           },
           {
             "name": "phase",
@@ -69,7 +71,8 @@
             "unit": "semitones",
             "nudge": 1.0,
             "used": true,
-            "usually": "adds"
+            "usually": "adds",
+            "description": "What the phase is."
           }
         ],
         "outputs": [
@@ -78,7 +81,8 @@
             "stereo": true,
             "audio": true,
             "lowest": -1.0,
-            "highest": 1.0
+            "highest": 1.0,
+            "description": "The oscillator's sound."
           }
         ],
         "settings": [
@@ -93,7 +97,8 @@
                 "saw",
                 "square"
               ]
-            }
+            },
+            "description": "Which wave it plays."
           },
           {
             "name": "key tracking",
@@ -101,14 +106,16 @@
               "kind": "number",
               "value": 1.0,
               "unit": ""
-            }
+            },
+            "description": "How far the pitch follows the keyboard."
           },
           {
             "name": "runs free",
             "value": {
               "kind": "switch",
               "on": false
-            }
+            },
+            "description": ""
           }
         ]
       }

@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::wavetable::Wavetable;
+use calmsynth_engine::about::Part;
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
@@ -159,7 +160,7 @@ impl Editing {
                 core: spec.is_core(),
                 modulation: spec.is_modulation(),
                 voicing_fixed: spec.voicing_is_fixed(),
-                settings: spec.settings().into_iter().map(setting).collect(),
+                settings: spec.settings().into_iter().map(|each| setting(spec.name(), each)).collect(),
                 voicing: match document.voicing(id).expect("the document's own module") {
                     Voicing::PerVoice => protocol::Voicing::PerVoice,
                     Voicing::Global => protocol::Voicing::Global,
@@ -178,6 +179,7 @@ impl Editing {
                         used: input.used,
                         nudge: input.nudge(),
                         usually: combines(input.usually),
+                        description: about(spec.name(), Part::Input, input.name),
                     })
                     .collect(),
                 outputs: spec
@@ -189,6 +191,7 @@ impl Editing {
                         audio: output.audio,
                         lowest: output.lowest,
                         highest: output.highest,
+                        description: about(spec.name(), Part::Output, output.name),
                     })
                     .collect(),
             })
@@ -262,9 +265,15 @@ fn engine_end(end: protocol::End) -> End {
     ModuleId::from_number(end.module).port(end.port as usize)
 }
 
-fn setting(setting: calmsynth_engine::settings::Setting) -> protocol::Setting {
+/// What one part of a module of the kind `kind` is, or nothing where it is not yet written.
+fn about(kind: &str, which: Part, part: &str) -> String {
+    calmsynth_engine::about::part(kind, which, part).unwrap_or_default().to_string()
+}
+
+fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol::Setting {
     protocol::Setting {
         name: setting.name.to_string(),
+        description: about(kind, Part::Setting, setting.name),
         value: match setting.value {
             SettingValue::Number { value, unit } => protocol::SettingValue::Number {
                 value,

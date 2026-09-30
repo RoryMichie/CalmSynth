@@ -43,6 +43,7 @@ fn sample_patch() -> Patch {
         nudge: if audio { 0.0 } else { 1.0 },
         used: true,
         usually,
+        description: format!("What the {name} is."),
     };
     Patch {
         name: Some("Bass".into()),
@@ -92,6 +93,7 @@ fn sample_patch() -> Patch {
                     audio: true,
                     lowest: -1.0,
                     highest: 1.0,
+                    description: "The oscillator's sound.".into(),
                 }],
                 settings: vec![
                     Setting {
@@ -102,6 +104,7 @@ fn sample_patch() -> Patch {
                                 .map(String::from)
                                 .to_vec(),
                         },
+                        description: "Which wave it plays.".into(),
                     },
                     Setting {
                         name: "key tracking".into(),
@@ -109,10 +112,12 @@ fn sample_patch() -> Patch {
                             value: 1.0,
                             unit: String::new(),
                         },
+                        description: "How far the pitch follows the keyboard.".into(),
                     },
                     Setting {
                         name: "runs free".into(),
                         value: SettingValue::Switch { on: false },
+                        description: String::new(),
                     },
                 ],
             },

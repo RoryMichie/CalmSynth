@@ -47,8 +47,12 @@ const CORE: &str = "core";
 pub const CATEGORIES: &[&str] = &[OSCILLATORS, FILTERS, EFFECTS, MIXING, MODULATORS, LOGIC, DEBUGGING];
 
 /// What a module the engine calls `name` is, for a player who asks: its kind's description, or
-/// the output's, which is not a kind.
+/// the output's, which is not a kind. A kind described in [`about`](crate::about) is told from
+/// there; the rest still have their first descriptions, here.
 pub fn description_of(name: &str) -> &'static str {
+    if let Some(about) = crate::about::of(name) {
+        return about.text;
+    }
     match by_name(name) {
         Some(kind) => kind.description,
         None if name == "output" => "What the host hears.",

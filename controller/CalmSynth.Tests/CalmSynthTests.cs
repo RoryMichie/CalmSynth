@@ -283,8 +283,8 @@ public sealed class PatchTreeTests
     private static Output Out(string name, bool audio = true) => new(name, true, audio, -1, 1);
 
     private static Module Osc(uint id, string name, float pitch = 0) => new(id, name, "oscillator", "An oscillator.", false, false, Voicing.PerVoice, false,
-        [Parameter("pitch", pitch, "semitones", 1), Parameter("phase", 0, "cycles")], [Out("audio")],
-        [new Setting("shape", new ChoiceValue(0, ["sine", "saw"]))]);
+        [Parameter("pitch", pitch, "semitones", 1), Parameter("phase", 0, "cycles")], [Out("audio") with { Description = "Its sound." }],
+        [new Setting("shape", new ChoiceValue(0, ["sine", "saw"]), "Which wave it plays.")]);
 
     /// <summary>osc 1 into gain 1 into the voice sum into the output, and
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
@@ -483,8 +483,15 @@ public sealed class PatchTreeTests
         using var _ui = ui;
         ui.Press("alt+space");
         ui.Expect("An oscillator.");
-        // From anywhere inside it.
+        // A part with a description of its own says that.
         ui.Press("right");
+        ui.Press("alt+space");
+        ui.Expect("Its sound.");
+        ui.Press("end");
+        ui.Press("alt+space");
+        ui.Expect("Which wave it plays.");
+        // One without says what its module is.
+        ui.Press("home");
         ui.Press("down");
         ui.Press("alt+space");
         ui.Expect("An oscillator.");

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 9;
+pub const PROTOCOL: u32 = 10;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -229,6 +229,9 @@ pub struct Input {
     pub used: bool,
     /// What a new connection to it does.
     pub usually: Combines,
+    /// What it is, for a player who asks; empty where it is not yet written.
+    #[serde(default)]
+    pub description: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -240,6 +243,9 @@ pub struct Output {
     /// Where its signal usually lies.
     pub lowest: f32,
     pub highest: f32,
+    /// What it is, for a player who asks; empty where it is not yet written.
+    #[serde(default)]
+    pub description: String,
 }
 
 /// One of a module's settings, as it stands.
@@ -247,6 +253,9 @@ pub struct Output {
 pub struct Setting {
     pub name: String,
     pub value: SettingValue,
+    /// What it is, for a player who asks; empty where it is not yet written.
+    #[serde(default)]
+    pub description: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

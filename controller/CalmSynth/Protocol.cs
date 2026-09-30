@@ -105,11 +105,13 @@ public enum Voicing
     [JsonStringEnumMemberName("follow")] Follow,
 }
 
-public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually);
+// Each part's description is what it is, for a player who asks; empty where
+// it is not yet written.
+public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "");
 
-public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest);
+public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "");
 
-public sealed record Setting(string Name, SettingValue Value);
+public sealed record Setting(string Name, SettingValue Value, string Description = "");
 
 /// <summary>A setting's value, and what else it can be.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
@@ -234,7 +236,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 9;
+    public const uint Version = 10;
 
     /// <summary>The longest frame either side sends.</summary>
     public const int MostFrame = 16 * 1024 * 1024;

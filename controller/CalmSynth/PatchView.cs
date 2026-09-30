@@ -432,6 +432,23 @@ internal sealed class PatchView(
 
     private Module? ModuleOf(PatchNode node) => _patch?.Modules.FirstOrDefault(m => m.Id == node.Module);
 
+    /// <summary>What Describe says on a node: an input, output, or setting's
+    /// own description, or its module's where the part has none; nothing
+    /// outside a module.</summary>
+    internal string Description(PatchNode node)
+    {
+        if (ModuleOf(node) is not { } module)
+            return "";
+        var part = node.Part switch
+        {
+            Part.Input when node.Port < module.Inputs.Count => module.Inputs[(int)node.Port].Description,
+            Part.Output when node.Port < module.Outputs.Count => module.Outputs[(int)node.Port].Description,
+            Part.Setting => module.Settings.FirstOrDefault(s => s.Name == node.Setting)?.Description ?? "",
+            _ => "",
+        };
+        return part.Length > 0 ? part : module.Description;
+    }
+
     // ── Gestures ──
 
     /// <summary>A request sent as its dialog closes, whose answer changes
@@ -942,8 +959,8 @@ internal sealed class PatchView(
             Binding = KeyCombo.WithAlt(Key.Space),
             Execute = () =>
             {
-                if (Cursor is { } node && ModuleOf(node) is { Description: not "" } module)
-                    app.Announce(module.Description);
+                if (Cursor is { } node && Description(node) is { Length: > 0 } text)
+                    app.Announce(text);
             },
         });
         commands.Add(new Lightspeed.Core.Command
