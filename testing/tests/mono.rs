@@ -106,6 +106,7 @@ fn envelope_under(polyphony: Polyphony, played: &[Event]) -> Vec<f32> {
         release: 0.01,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
     });
     heard(&mut patch, envelope.port(Envelope::LEVEL), played, 3000)
 }

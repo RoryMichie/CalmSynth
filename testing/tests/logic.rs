@@ -37,6 +37,7 @@ fn square_envelope() -> Envelope {
         release: 0.0,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
     }
 }
 

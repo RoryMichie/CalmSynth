@@ -688,6 +688,13 @@ pub trait Module: Send {
         let _ = (voice, first);
     }
 
+    /// The voice's note has moved to another key without a new note beginning: a glide, legato.
+    /// For a global module the voice is always 0. Most modules do nothing; an envelope told to
+    /// may begin again.
+    fn note_moved(&mut self, voice: usize) {
+        let _ = voice;
+    }
+
     /// Whether the voice has more to say after its key is released. A voice is kept sounding
     /// while its key is held or any of its modules holds it, and an envelope holds it until its
     /// release has run out. A global module is never asked.
@@ -706,6 +713,9 @@ pub trait Voice: Send {
     fn note_on(&mut self, first: bool) {
         let _ = first;
     }
+
+    /// As [`Module::note_moved`].
+    fn note_moved(&mut self) {}
 
     /// As [`Module::holds`].
     fn holds(&self) -> bool {
@@ -744,6 +754,10 @@ impl<V: Voice> Module for Each<V> {
 
     fn note_on(&mut self, voice: usize, first: bool) {
         self.voices[voice].note_on(first);
+    }
+
+    fn note_moved(&mut self, voice: usize) {
+        self.voices[voice].note_moved();
     }
 
     fn holds(&self, voice: usize) -> bool {

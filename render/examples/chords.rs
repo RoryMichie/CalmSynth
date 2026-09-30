@@ -28,6 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         release: 0.25,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
     });
     let end_of_voice = patch.add(SummedVoices { gain: 0.15 });
     for bent in [oscillator, octave] {

@@ -414,6 +414,19 @@ impl Handover {
         }
     }
 
+    /// The voice's note has moved to another key, legato, without a new note.
+    pub(crate) fn note_moved(&mut self, voice: usize) {
+        let shards = self.plan.shards;
+        let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
+        for (place, slot) in self.plan.slots.iter().enumerate() {
+            if slot.per_voice {
+                installed(&mut shard.modules[place]).note_moved(own);
+            } else {
+                installed(&mut self.main.modules[place]).note_moved(0);
+            }
+        }
+    }
+
     /// Whether any module has more to say for the voice.
     pub(crate) fn holds(&self, voice: usize) -> bool {
         let shards = self.plan.shards;

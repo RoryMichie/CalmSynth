@@ -43,6 +43,7 @@ fn bench() -> Bench {
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
     });
     let gain = patch.add(Gain { gain: 0.5 });
     let output = patch.output();
@@ -370,6 +371,7 @@ fn moved(frequency: f64, port: usize, constant: f32, combines: Combines) -> Docu
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
     });
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
@@ -460,6 +462,7 @@ fn each_channel_of_an_oscillator_follows_its_own_pitch() {
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
     });
     let right_only = patch.add(Pan { pan: 1.0 });
     let output = patch.output();

@@ -33,6 +33,7 @@ fn envelope(retrigger: Retrigger) -> Envelope {
         release: 0.01,
         retrigger,
         mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
     }
 }
 
@@ -446,4 +447,28 @@ fn in_a_mono_patch_a_key_pressed_within_the_hold_is_legato() {
     let overlapping = [pressed(0, 57), pressed(1500, 60), released(1500, 57), released(5400, 60)];
     let held = render(&holding, CONFIG, &[6000], &detached).both();
     assert_same_bits(&held, &render(&plain, CONFIG, &[6000], &overlapping).both());
+}
+
+#[test]
+fn an_envelope_told_to_begins_again_when_its_note_glides() {
+    use calmsynth_engine::polyphony::Polyphony;
+    // An envelope straight to the output, attack 48 samples, decay 480 to half, in a mono patch
+    // with glide; the second key pressed while the first is held, legato.
+    let level = |on_glide: bool| {
+        let mut patch = Document::new();
+        patch.set_polyphony(Polyphony::MonoGlide).unwrap();
+        let shape = Envelope {
+            attack: 0.001,
+            retrigger_on_glide: on_glide,
+            ..envelope(Retrigger::EveryNote)
+        };
+        let envelope = patch.add(shape);
+        let output = patch.output();
+        patch.connect(envelope.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[4000], &[pressed(0, 57), pressed(2000, 60)]).left
+    };
+    let (carries_on, begins_again) = (level(false), level(true));
+    assert_same_bits(&carries_on[..2000], &begins_again[..2000]);
+    assert!(carries_on[2000..2200].iter().all(|&level| (level - 0.5).abs() < 0.01));
+    assert!(begins_again[2000..2200].iter().any(|&level| level > 0.99));
 }

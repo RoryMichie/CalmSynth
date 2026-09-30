@@ -96,6 +96,7 @@ pub fn kinds() -> &'static [Kind] {
                     release: 0.3,
                     retrigger: Retrigger::EveryNote,
                     mode: EnvelopeMode::Gated,
+                    retrigger_on_glide: false,
                 })
             },
         },

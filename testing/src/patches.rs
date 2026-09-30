@@ -329,8 +329,9 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         0.0..0.003,
         any::<bool>(),
         0usize..3,
+        any::<bool>(),
     )
-        .prop_map(|(attack, decay, sustain, release, every, mode)| Envelope {
+        .prop_map(|(attack, decay, sustain, release, every, mode, on_glide)| Envelope {
             attack,
             decay,
             sustain,
@@ -341,6 +342,7 @@ fn envelope() -> impl Strategy<Value = Envelope> {
                 Retrigger::FirstNote
             },
             mode: [EnvelopeMode::Gated, EnvelopeMode::OneShot, EnvelopeMode::Looping][mode],
+            retrigger_on_glide: on_glide,
         })
 }
 

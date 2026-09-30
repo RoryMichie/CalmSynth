@@ -468,6 +468,8 @@ fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange
                 voices.notes[0].velocity = velocity;
                 voices.notes[0].gate = true;
                 running.note_on(0, false);
+            } else {
+                running.note_moved(0);
             }
             voices.global[0] = voices.notes[0];
         }

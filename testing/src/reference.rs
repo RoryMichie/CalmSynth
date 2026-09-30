@@ -250,6 +250,11 @@ pub fn render_one_sample_at_a_time(
                 }) => {
                     keys[0] = key;
                     notes[0].frequency = mono.frequency();
+                    if !retrigger {
+                        for module in &mut modules {
+                            module.note_moved(0);
+                        }
+                    }
                     if retrigger {
                         notes[0].velocity = velocity;
                         notes[0].gate = true;
@@ -519,7 +524,7 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
     }
     let mut heard = Vec::new();
     let mut pending: Vec<(usize, u8)> = Vec::new();
-    let mut due_by = |time: usize, pending: &mut Vec<(usize, u8)>, heard: &mut Vec<Event>| {
+    let due_by = |time: usize, pending: &mut Vec<(usize, u8)>, heard: &mut Vec<Event>| {
         pending.sort_unstable();
         while let Some(&(due, key)) = pending.first().filter(|&&(due, _)| due <= time) {
             pending.remove(0);

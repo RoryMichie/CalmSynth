@@ -36,6 +36,7 @@ fn envelope(mode: EnvelopeMode, sustain: f32) -> Envelope {
         release: 0.01,
         retrigger: Retrigger::EveryNote,
         mode,
+        retrigger_on_glide: false,
     }
 }
 

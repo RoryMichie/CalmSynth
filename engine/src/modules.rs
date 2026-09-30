@@ -655,6 +655,9 @@ pub struct Envelope {
     pub release: f64,
     pub retrigger: Retrigger,
     pub mode: EnvelopeMode,
+    /// Whether it begins again when its note glides to another key, legato, as it would for a
+    /// new note, whatever `retrigger` says (Rory, 30 September 2026).
+    pub retrigger_on_glide: bool,
 }
 
 pub use calmsynth_dsp::envelope::Mode as EnvelopeMode;
@@ -685,6 +688,7 @@ struct EnvelopeVoice {
     /// Set by a note that is to begin the envelope again though the gate never closed.
     again: bool,
     retrigger: Retrigger,
+    on_glide: bool,
     /// Whether closing the gate is ignored, as a one-shot envelope ignores it.
     one_shot: bool,
 }
@@ -745,6 +749,10 @@ impl ModuleSpec for Envelope {
                     options: options::RETRIGGERS,
                 },
             },
+            Setting {
+                name: "retrigger on glide",
+                value: SettingValue::Switch(self.retrigger_on_glide),
+            },
         ]
     }
 
@@ -780,6 +788,7 @@ impl ModuleSpec for Envelope {
                     _ => Retrigger::FirstNote,
                 };
             }
+            "retrigger on glide" => changed.retrigger_on_glide = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -825,6 +834,7 @@ impl ModuleSpec for Envelope {
             gate_was: false,
             again: false,
             retrigger: self.retrigger,
+            on_glide: self.retrigger_on_glide,
             one_shot: self.mode == EnvelopeMode::OneShot,
         })
     }
@@ -854,6 +864,10 @@ impl Voice for EnvelopeVoice {
 
     fn note_on(&mut self, first: bool) {
         self.again = first || self.retrigger == Retrigger::EveryNote;
+    }
+
+    fn note_moved(&mut self) {
+        self.again |= self.on_glide;
     }
 
     fn holds(&self) -> bool {
