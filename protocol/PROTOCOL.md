@@ -43,7 +43,7 @@ A patch is `name`, what the player called the instance, which is saved with the 
   * `replace`: `module` and `module_kind`, a key from the catalogue: a new module of that kind in its place, with every connection kept where the new one has a port of the same name, and failing a name, sound kept to sound; the rests of inputs of the same name; and the voicing. A modulation left doing nothing is deleted. The name is kept where the player gave it, and made for the new kind where it was made for the old. A core module is refused. The reply's `made` is the new module.
   * `rename`: `module` and `name`, which must have something in it and be no other module's.
   * `rename_instance`: `name`, which must have something in it: what the instance is called, saved with its patch.
-  * `set_rest`: `module`, `port`, an input, and `value`, in the input's units. Nothing is built anew; a note sounding goes on sounding.
+  * `set_rest`: `module`, `port`, an input, and `value`, in the input's units. Nothing is built anew and no new plan is made: the input moves to the value in a straight line over 5 ms from the audio thread's next block, and a note sounding goes on sounding.
   * `set_setting`: `module`, `setting`, its name, and `value`, an object whose `kind` says which: `number` with `value`, `whole` with `value`, `choice` with `chosen`, or `switch` with `on`. The module is built anew.
   * `load_wavetable`: `module` and `path`, a WAV or .wt file as Serum or Surge writes it, read into the module's table, which is named after the file.
   * `save_patch`: `path`, where the patch is written, wavetables and all, as calmsynth-patchfile has it; nothing in the patch changes.

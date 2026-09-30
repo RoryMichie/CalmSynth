@@ -296,6 +296,76 @@ impl Gate {
     }
 }
 
+/// How long a resting value set while the patch plays takes to arrive, in seconds: as long as a
+/// macro's glide, so that turning a knob does not click.
+pub const REST_GLIDE_SECONDS: f64 = 0.005;
+
+/// How many samples a resting value takes to arrive, at `sample_rate`; at least one.
+pub fn rest_glide_samples(sample_rate: f64) -> u32 {
+    (REST_GLIDE_SECONDS * sample_rate).round().max(1.0) as u32
+}
+
+/// Where an input rests, on its way in a straight line to where it was last set. The `k`th
+/// sample after it was set hears `from + (to - from) * k / length`, and from the `length`th on,
+/// `to` exactly; the engine and the reference both hear it by [`Rest::ahead`], so that they
+/// agree to the bit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rest {
+    from: f32,
+    to: f32,
+    /// Samples heard since it was set, never more than `length`.
+    done: u32,
+    length: u32,
+}
+
+impl Rest {
+    /// Resting at `value`, and not moving.
+    pub const fn at(value: f32) -> Self {
+        Self {
+            from: value,
+            to: value,
+            done: 1,
+            length: 1,
+        }
+    }
+
+    /// Where it is going, or is.
+    pub fn target(&self) -> f32 {
+        self.to
+    }
+
+    pub fn moving(&self) -> bool {
+        self.done < self.length
+    }
+
+    /// What the sample `ahead` samples from now hears; 0 is the next sample.
+    #[inline]
+    pub fn ahead(&self, ahead: usize) -> f32 {
+        self.heard_at(self.done as u64 + ahead as u64 + 1)
+    }
+
+    fn heard_at(&self, k: u64) -> f32 {
+        if k >= u64::from(self.length) {
+            self.to
+        } else {
+            self.from + (self.to - self.from) * (k as f32 / self.length as f32)
+        }
+    }
+
+    /// Sets off towards `value` from where it is, to arrive in `length` samples.
+    pub fn set(&mut self, value: f32, length: u32) {
+        self.from = self.heard_at(u64::from(self.done));
+        self.to = value;
+        self.done = 0;
+        self.length = length.max(1);
+    }
+
+    /// Moves on by so many samples heard.
+    pub fn advance(&mut self, samples: usize) {
+        self.done = (u64::from(self.done) + samples as u64).min(u64::from(self.length)) as u32;
+    }
+}
+
 /// An output port.
 ///
 /// Every output says where its signal usually lies, from its lowest to its highest, so that a

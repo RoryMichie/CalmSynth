@@ -57,10 +57,10 @@ use std::ops::Range;
 
 use calmsynth_dsp::delay::DelayRing;
 
-use crate::document::{ConnectionId, Document, ModuleId};
+use crate::document::{ConnectionId, Document, End, ModuleId};
 use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map, Module, Note,
-    Numbering, Outputs, Report, Voices,
+    Numbering, Outputs, Report, Rest, Voices, rest_glide_samples,
 };
 use crate::polyphony::{Glide, PolyGlide, Polyphony, fade_gain};
 
@@ -354,6 +354,13 @@ pub struct Handover {
     main: Main,
     shards: Vec<Shard>,
     carried: Carried,
+    /// Where each input port rests, place for place with the plan's ports: state, set while the
+    /// patch plays, and carried from handover to handover.
+    rests: Vec<Rest>,
+    /// The ports whose rests have moved since their buffers, if they hear nothing else, were
+    /// last filled; and how many there are.
+    unsettled: Vec<bool>,
+    settling: usize,
 }
 
 fn installed<T: ?Sized>(place: &mut Option<Box<T>>) -> &mut T {
@@ -386,6 +393,19 @@ impl Handover {
                 }
             }
         }
+        // A rest goes on as it was, moving or not, unless the edit set it elsewhere.
+        for (place, &from) in self.carried.modules.iter().enumerate() {
+            let Some(from) = from else { continue };
+            let now = self.plan.slots[place].ports.clone();
+            let was = before.plan.slots[from].ports.clone();
+            for (port, old) in now.zip(was) {
+                if before.rests[old].target() == self.rests[port].target() {
+                    self.rests[port] = before.rests[old];
+                    self.unsettled[port] = before.unsettled[old];
+                }
+            }
+        }
+        self.settling = self.unsettled.iter().filter(|&&unsettled| unsettled).count();
         for (place, &from) in self.carried.rings.iter().enumerate() {
             if let Some(from) = from {
                 self.main.rings[place] = before.main.rings[from].take();
@@ -437,6 +457,81 @@ impl Handover {
         }
     }
 
+    /// Sets where an input rests, from the next sample: it moves there in a straight line over
+    /// [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). Says whether the patch has the
+    /// input.
+    pub(crate) fn set_rest(&mut self, input: End, value: f32) -> bool {
+        let Some(slot) = self.plan.slots.iter().find(|slot| slot.module == input.module) else {
+            return false;
+        };
+        if input.port >= slot.ports.len() {
+            return false;
+        }
+        let port = slot.ports.start + input.port;
+        self.rests[port].set(value, rest_glide_samples(self.plan.sample_rate));
+        if !std::mem::replace(&mut self.unsettled[port], true) {
+            self.settling += 1;
+        }
+        true
+    }
+
+    /// Fills the buffers of every input that hears its rest and nothing else, where its rest has
+    /// moved, for the whole chunk from the span beginning now: the one after it arrives fills
+    /// them with where it arrived, and they are left alone again.
+    fn settle(&mut self) {
+        if self.settling == 0 {
+            return;
+        }
+        let Self {
+            plan,
+            main,
+            shards,
+            rests,
+            unsettled,
+            settling,
+            ..
+        } = self;
+        for slot in &plan.slots {
+            for index in slot.ports.clone() {
+                if !unsettled[index] {
+                    continue;
+                }
+                let (port, rest) = (&plan.ports[index], &rests[index]);
+                if port.is_constant() {
+                    let buffers = port.channels * slot.voices;
+                    let fill = |inputs: &mut [Buffer]| {
+                        for buffer in &mut inputs[port.first..port.first + buffers] {
+                            for (at, sample) in buffer.iter_mut().enumerate() {
+                                *sample = rest.ahead(at);
+                            }
+                        }
+                    };
+                    if slot.per_voice {
+                        shards.iter_mut().for_each(|shard| fill(&mut shard.inputs));
+                    } else {
+                        fill(&mut main.inputs);
+                    }
+                }
+                if !rest.moving() {
+                    unsettled[index] = false;
+                    *settling -= 1;
+                }
+            }
+        }
+    }
+
+    /// Moves every moving rest on by a span.
+    fn advance_rests(&mut self, span: usize) {
+        if self.settling == 0 {
+            return;
+        }
+        for (rest, &unsettled) in self.rests.iter_mut().zip(&self.unsettled) {
+            if unsettled {
+                rest.advance(span);
+            }
+        }
+    }
+
     /// Hands every module's reports to `out`, with the module each is from and whether it is per
     /// voice; a per-voice module's are asked for shard by shard.
     pub(crate) fn report(&mut self, out: &mut dyn FnMut(ModuleId, bool, Report)) {
@@ -471,9 +566,15 @@ impl Handover {
     /// Advances every module by one span of between 1 and [`CHUNK`] samples, the phases that
     /// may be run side by side by `parallel`.
     pub(crate) fn run(&mut self, span: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
+        self.settle();
         let Self {
-            plan, main, shards, ..
+            plan,
+            main,
+            shards,
+            rests,
+            ..
         } = self;
+        let rests = &rests[..];
         for shard in shards.iter_mut() {
             shard.hear(playing, plan.shards);
         }
@@ -483,12 +584,12 @@ impl Handover {
                     if group.one_sample_at_a_time {
                         for sample in 0..span {
                             for slot in group.slots.clone() {
-                                step_here(plan, slot, sample, sample + 1, main, shards, playing);
+                                step_here(plan, slot, sample, sample + 1, main, shards, playing, rests);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_here(plan, slot, 0, span, main, shards, playing);
+                            step_here(plan, slot, 0, span, main, shards, playing, rests);
                         }
                     }
                 }
@@ -505,12 +606,12 @@ impl Handover {
                     if group.one_sample_at_a_time {
                         for sample in 0..span {
                             for slot in group.slots.clone() {
-                                step_voices(plan, slot, sample, sample + 1, shard, prepared, macros);
+                                step_voices(plan, slot, sample, sample + 1, shard, prepared, macros, rests);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, macros);
+                            step_voices(plan, slot, 0, span, shard, prepared, macros, rests);
                         }
                     }
                 }
@@ -519,6 +620,7 @@ impl Handover {
                 finish(plan, slot, 0, span, main, shards, playing);
             }
         }
+        self.advance_rests(span);
     }
 }
 
@@ -533,15 +635,16 @@ fn step_here(
     main: &mut Main,
     shards: &mut [Shard],
     playing: &Playing<'_>,
+    rests: &[Rest],
 ) {
     if plan.slots[slot].per_voice {
         prepare(plan, slot, from, to, main, shards, playing);
         for shard in shards.iter_mut() {
-            step_voices(plan, slot, from, to, shard, &main.prepared, playing.macros);
+            step_voices(plan, slot, from, to, shard, &main.prepared, playing.macros, rests);
         }
         finish(plan, slot, from, to, main, shards, playing);
     } else {
-        step_global(plan, slot, from, to, main, shards, playing);
+        step_global(plan, slot, from, to, main, shards, playing, rests);
     }
 }
 
@@ -624,6 +727,7 @@ fn step_voices(
     shard: &mut Shard,
     prepared: &[Buffer],
     macros: &[f32; MACROS],
+    rests: &[Rest],
 ) {
     let Shard {
         modules,
@@ -639,20 +743,20 @@ fn step_voices(
     let (sounding, brought) = (&sounding[..*count], &mut brought[from..to]);
     let place = &plan.slots[slot];
 
-    for port in &plan.ports[place.ports.clone()] {
+    for (port, rest) in plan.ports[place.ports.clone()].iter().zip(&rests[place.ports.clone()]) {
         if port.is_constant() {
             continue;
         }
         for channel in 0..port.channels {
             let first = port.first + channel * place.voices;
             for &voice in sounding {
-                inputs[first + voice][from..to].fill(port.rest);
+                fill_rest(&mut inputs[first + voice][from..to], rest, from);
             }
             let mut mapped = false;
             for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
                 let at = port.sources.start + index;
                 if !mapped && at == port.multiplying {
-                    port.take_through_map(inputs, first, sounding, notes, from..to);
+                    port.take_through_map(inputs, first, sounding, notes, from..to, rest);
                     mapped = true;
                 }
                 if source.across != Across::Level {
@@ -683,7 +787,7 @@ fn step_voices(
                 }
             }
             if !mapped {
-                port.take_through_map(inputs, first, sounding, notes, from..to);
+                port.take_through_map(inputs, first, sounding, notes, from..to, rest);
             }
         }
     }
@@ -728,6 +832,7 @@ fn step_global(
     main: &mut Main,
     shards: &[Shard],
     playing: &Playing<'_>,
+    rests: &[Rest],
 ) {
     let Main {
         modules,
@@ -742,17 +847,17 @@ fn step_global(
     let place = &plan.slots[slot];
     let (sounding, notes): (&[usize], &[Note]) = (&[0], playing.global);
 
-    for port in &plan.ports[place.ports.clone()] {
+    for (port, rest) in plan.ports[place.ports.clone()].iter().zip(&rests[place.ports.clone()]) {
         if port.is_constant() {
             continue;
         }
         for channel in 0..port.channels {
             let first = port.first + channel;
-            inputs[first][from..to].fill(port.rest);
+            fill_rest(&mut inputs[first][from..to], rest, from);
             let mut mapped = false;
             for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
                 if !mapped && port.sources.start + index == port.multiplying {
-                    port.take_through_map(inputs, first, sounding, notes, from..to);
+                    port.take_through_map(inputs, first, sounding, notes, from..to, rest);
                     mapped = true;
                 }
                 let channels = (channel, port.channels);
@@ -771,7 +876,7 @@ fn step_global(
                 source.take_up(&mut inputs[first][from..to], brought);
             }
             if !mapped {
-                port.take_through_map(inputs, first, sounding, notes, from..to);
+                port.take_through_map(inputs, first, sounding, notes, from..to, rest);
             }
         }
     }
@@ -931,15 +1036,17 @@ impl Port {
         sounding: &[usize],
         notes: &[Note],
         span: Range<usize>,
+        rest: &Rest,
     ) {
         if self.map == Map::Nothing {
             return;
         }
-        let at_rest = self.multiplying == self.sources.start;
+        // Where nothing adds and the rest is still, the map is taken once.
+        let at_rest = self.multiplying == self.sources.start && !rest.moving();
         for &voice in sounding {
             let heard = &mut inputs[first + voice][span.clone()];
             if at_rest {
-                let mut rest = [self.rest];
+                let mut rest = [rest.target()];
                 self.map.apply(&mut rest, &notes[voice]);
                 heard.fill(rest[0]);
             } else {
@@ -964,6 +1071,18 @@ impl Source {
                 }
             }
         }
+    }
+}
+
+/// Fills what an input hears, over the samples of the span from `from`, with its rest.
+#[inline]
+fn fill_rest(heard: &mut [f32], rest: &Rest, from: usize) {
+    if rest.moving() {
+        for (at, sample) in heard.iter_mut().enumerate() {
+            *sample = rest.ahead(from + at);
+        }
+    } else {
+        heard.fill(rest.target());
     }
 }
 
@@ -1409,6 +1528,7 @@ impl Planner {
             })
             .collect();
 
+        let rests: Vec<Rest> = ports.iter().map(|port| Rest::at(port.rest)).collect();
         let output = &slots[slot_of[index_of[&document.output()]]];
         Box::new(Handover {
             plan: Plan {
@@ -1449,6 +1569,9 @@ impl Planner {
                 rings: carried_rings,
                 voiced: carried_voiced,
             },
+            unsettled: vec![false; rests.len()],
+            rests,
+            settling: 0,
         })
     }
 }

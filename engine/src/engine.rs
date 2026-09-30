@@ -2,7 +2,7 @@
 
 use calmsynth_dsp::pitch::frequency_of_key;
 
-use crate::document::ModuleId;
+use crate::document::{End, ModuleId};
 use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note, Report};
 use crate::plan::{Handover, Parallel, Playing, Serial};
 use crate::polyphony::{
@@ -19,6 +19,10 @@ pub enum Played {
     Released { key: u8 },
     /// The host set a macro, one of [`MACROS`], to a value from 0 to 1.
     Macro { index: usize, value: f32 },
+    /// Where an input rests was set, in the input's units: it moves there in a straight line
+    /// over [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). An input the patch does not
+    /// have is left alone.
+    Rest { input: End, value: f32 },
 }
 
 /// Something a player did, and when.
@@ -378,6 +382,15 @@ impl Engine {
         self.running.replace(handover)
     }
 
+    /// Sets where an input rests, from the next sample made, as [`Played::Rest`] does: a knob
+    /// turned while the patch plays, with no new plan. Says whether the patch has the input; a
+    /// plan built after the setting has the value from the document, which is the same.
+    pub fn set_rest(&mut self, input: End, value: f32) -> bool {
+        self.running
+            .as_mut()
+            .is_some_and(|running| running.set_rest(input, value))
+    }
+
     /// How many samples late the output is.
     pub fn latency(&self) -> usize {
         self.running
@@ -582,6 +595,9 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
             if let Some(macro_value) = voices.macros.get_mut(index) {
                 *macro_value = value.clamp(0.0, 1.0);
             }
+        }
+        Played::Rest { input, value } => {
+            running.set_rest(input, value);
         }
     }
 }

@@ -378,7 +378,10 @@ mod tests {
             unreachable!()
         };
         assert_eq!((changed.revision, changed.patch.voices), (1, 8));
-        assert!(plans.pop().is_ok(), "a new plan went to the audio thread");
+        assert!(
+            matches!(plans.pop(), Ok(crate::editing::ToAudio::Plan(_))),
+            "a new plan went to the audio thread"
+        );
 
         ask(&mut stream, 2, Command::RemoveModule { module: 999 });
         let refused = until(&mut stream, &mut frames, |m| {

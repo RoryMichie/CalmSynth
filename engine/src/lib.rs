@@ -25,8 +25,9 @@ pub use document::{
 };
 pub use engine::{Engine, Event, MOST_READINGS, Played, Reading};
 pub use module::{
+    rest_glide_samples,
     Buffer, CHUNK, Combines, Each, EngineConfig, Input, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, MOST_VOICES, Map, SPARE_VOICES,
-    Module, ModuleSpec, Note, Numbering, Output, Outputs, Report, Signal, Voice, VoiceInputs, VoiceOutputs,
+    Module, ModuleSpec, Note, Numbering, Output, Outputs, REST_GLIDE_SECONDS, Report, Rest, Signal, Voice, VoiceInputs, VoiceOutputs,
     Voices, Voicing,
 };
 pub use plan::{Handover, Parallel, Plan, Planner, Serial, Shard};

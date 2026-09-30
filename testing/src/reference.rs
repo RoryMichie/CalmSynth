@@ -24,7 +24,7 @@ use calmsynth_engine::polyphony::{
 };
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, MACROS, Map, Module,
-    Note, Numbering, Outputs, Played, Voices,
+    Note, Numbering, Outputs, Played, Rest, Voices, rest_glide_samples,
 };
 
 struct Wire {
@@ -49,7 +49,8 @@ struct Placed {
     /// For each port, how many channels it has.
     inputs: Vec<usize>,
     outputs: Vec<usize>,
-    rests: Vec<f32>,
+    /// Where each input rests, moving where a rest was set while playing.
+    rests: Vec<Rest>,
     maps: Vec<Map>,
     input_firsts: Vec<usize>,
     output_firsts: Vec<usize>,
@@ -81,7 +82,7 @@ pub fn render_one_sample_at_a_time(
         _ => 1,
     };
     let fade_length = ((config.sample_rate * 0.005).round() as u32).max(1);
-    let placed: Vec<Placed> = ids
+    let mut placed: Vec<Placed> = ids
         .iter()
         .zip(&specs)
         .map(|(id, spec)| {
@@ -103,9 +104,11 @@ pub fn render_one_sample_at_a_time(
                 voices,
                 rests: (0..spec.inputs().len())
                     .map(|port| {
-                        document
-                            .rest(id.port(port))
-                            .expect("the document's own input")
+                        Rest::at(
+                            document
+                                .rest(id.port(port))
+                                .expect("the document's own input"),
+                        )
                     })
                     .collect(),
                 maps: spec.inputs().iter().map(|input| input.map).collect(),
@@ -298,7 +301,7 @@ pub fn render_one_sample_at_a_time(
                         continue;
                     }
                     Played::Released { key } => chords.release(key),
-                    Played::Macro { .. } => {}
+                    Played::Macro { .. } | Played::Rest { .. } => {}
                 }
             }
             let event = Event { at: time, played };
@@ -428,6 +431,13 @@ pub fn render_one_sample_at_a_time(
                         macros[index] = value.clamp(0.0, 1.0);
                     }
                 }
+                Played::Rest { input, value } => {
+                    if let Some(module) = ids.iter().position(|&id| id == input.module) {
+                        if let Some(rest) = placed[module].rests.get_mut(input.port) {
+                            rest.set(value, rest_glide_samples(config.sample_rate));
+                        }
+                    }
+                }
             }
             global[0].gate = sounding.iter().any(|&voice| notes[voice].gate);
         }
@@ -440,7 +450,7 @@ pub fn render_one_sample_at_a_time(
                 for channel in 0..channels {
                     let first = here.input_firsts[port] + channel * here.voices;
                     for &voice in advancing {
-                        inputs[module][first + voice][0] = here.rests[port];
+                        inputs[module][first + voice][0] = here.rests[port].ahead(0);
                     }
                     // Those that add, in the order they were made, then the map, and then those that
                     // multiply.
@@ -546,6 +556,9 @@ pub fn render_one_sample_at_a_time(
                 *done += 1;
             }
         }
+        for rest in placed.iter_mut().flat_map(|here| &mut here.rests) {
+            rest.advance(1);
+        }
     }
     rendered
 }
@@ -630,7 +643,7 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
                 }
                 heard.push(*event);
             }
-            Played::Macro { .. } => heard.push(*event),
+            Played::Macro { .. } | Played::Rest { .. } => heard.push(*event),
         }
     }
     due_by(usize::MAX, &mut pending, &mut heard);

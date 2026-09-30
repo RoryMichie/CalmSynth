@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::{EngineConfig, ModuleSpec};
+use calmsynth_engine::{EngineConfig, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load_with, save, to_text};
 use calmsynth_render::render;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits, patches};
@@ -26,6 +26,11 @@ proptest! {
         patch in patches::patch(),
         played in patches::playing(400),
     ) {
+        // A loaded patch numbers its modules afresh, so a rest set names another module there.
+        let played: Vec<_> = played
+            .into_iter()
+            .filter(|event| !matches!(event.played, Played::Rest { .. }))
+            .collect();
         let saved = save(&patch, Some("Bass"));
         let loaded = load_with(&from_text(&to_text(&saved)).unwrap(), blank).unwrap();
         prop_assert_eq!(&save(&loaded, Some("Bass")), &saved);

@@ -23,6 +23,13 @@ pub fn catalogue() -> Vec<&'static calmsynth_engine::kinds::Kind> {
     insertable
 }
 
+/// What the editing side sends the audio thread, in the order it was done: a new plan, or a
+/// rest set, which needs none.
+pub enum ToAudio {
+    Plan(Box<Handover>),
+    Rest { input: End, value: f32 },
+}
+
 /// The patch and what builds its plans, with the ends of the two queues to and from the audio
 /// thread.
 pub struct Editing {
@@ -32,8 +39,9 @@ pub struct Editing {
     pub revision: u64,
     /// What the player called the instance, saved with the patch.
     pub name: Option<String>,
-    /// New plans, to the audio thread.
-    pub to_audio: rtrb::Producer<Box<Handover>>,
+    /// New plans and rests set, to the audio thread, in order: a plan carries every rest set
+    /// before it was built, and a rest set after it reaches the audio thread after it.
+    pub to_audio: rtrb::Producer<ToAudio>,
     /// Plans the audio thread has finished with, to be dropped here.
     pub returned: rtrb::Consumer<Box<Handover>>,
 }
@@ -79,6 +87,23 @@ impl Editing {
         let (error, made) = if self.to_audio.slots() == 0 {
             // A plan built must be installed, so none is built that cannot be sent.
             (Some("the synthesizer is busy; try again".to_string()), None)
+        } else if let protocol::Command::SetRest {
+            module: id,
+            port,
+            value,
+        } = request.command
+        {
+            // A knob turned: the document takes it, and the audio thread moves to it from where
+            // it is, with no new plan and no note cut.
+            let input = ModuleId::from_number(id).port(port as usize);
+            match self.document.set_rest(input, value) {
+                Ok(()) => {
+                    self.revision += 1;
+                    self.send(ToAudio::Rest { input, value });
+                    (None, None)
+                }
+                Err(error) => (Some(error.to_string()), None),
+            }
         } else {
             let mut edited = self.document.clone();
             match edit(&mut edited, request.command) {
@@ -86,9 +111,7 @@ impl Editing {
                     self.document = edited;
                     self.revision += 1;
                     let handover = self.planner.plan(&self.document);
-                    if self.to_audio.push(handover).is_err() {
-                        unreachable!("a slot was free and only this side pushes");
-                    }
+                    self.send(ToAudio::Plan(handover));
                     (None, made.map(ModuleId::number))
                 }
                 Err(error) => (Some(error), None),
@@ -112,10 +135,15 @@ impl Editing {
         self.name = saved.name.clone();
         self.revision += 1;
         let handover = self.planner.plan(&self.document);
-        if self.to_audio.push(handover).is_err() {
+        self.send(ToAudio::Plan(handover));
+        Ok(())
+    }
+
+    /// Sends to the audio thread, where a slot has been seen to be free.
+    fn send(&mut self, item: ToAudio) {
+        if self.to_audio.push(item).is_err() {
             unreachable!("a slot was free and only this side pushes");
         }
-        Ok(())
     }
 
     /// The patch as the protocol has it.
@@ -452,7 +480,7 @@ mod tests {
 
     use super::*;
 
-    fn editing() -> (Editing, rtrb::Consumer<Box<Handover>>) {
+    fn editing() -> (Editing, rtrb::Consumer<ToAudio>) {
         let (to_audio, plans) = rtrb::RingBuffer::new(16);
         let (_finished, returned) = rtrb::RingBuffer::new(16);
         // The starting patch, and a wavetable oscillator for the settings.
@@ -548,6 +576,38 @@ mod tests {
         assert_eq!(calmsynth_patchfile::save(&editing.document, None), before);
         assert!(plans.pop().is_err(), "a refusal builds no plan");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_rest_set_builds_no_plan_and_goes_to_the_audio_thread_as_it_is() {
+        let (mut editing, mut plans) = editing();
+        let va = module_called(&editing.patch(), "VA 1").id;
+        let reply = ask(
+            &mut editing,
+            protocol::Command::SetRest {
+                module: va,
+                port: 0,
+                value: 7.0,
+            },
+        );
+        assert_eq!((reply.error, reply.revision), (None, 1));
+        let input = ModuleId::from_number(va).port(0);
+        assert_eq!(editing.document.rest(input), Some(7.0));
+        match plans.pop() {
+            Ok(ToAudio::Rest { input: sent, value }) => assert_eq!((sent, value), (input, 7.0)),
+            _ => panic!("the rest, and no plan"),
+        }
+        assert!(plans.pop().is_err());
+        let refused = ask(
+            &mut editing,
+            protocol::Command::SetRest {
+                module: va,
+                port: 99,
+                value: 1.0,
+            },
+        );
+        assert!(refused.error.is_some());
+        assert!(plans.pop().is_err(), "a refusal sends nothing");
     }
 
     #[test]

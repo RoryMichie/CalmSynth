@@ -50,11 +50,15 @@ mod editing;
 mod link;
 mod patch;
 
-use editing::Editing;
+use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
 
-/// How many plans may wait to reach the audio thread, and to come back from it.
+/// How many plans may wait to come back from the audio thread.
 const PLANS_IN_FLIGHT: usize = 64;
+
+/// How many plans and rests set may wait to reach the audio thread: a held nudge sends a rest
+/// many times a second.
+const TO_AUDIO_WAITING: usize = 256;
 
 /// How many events a block can carry; any beyond are dropped.
 const MOST_EVENTS: usize = 1024;
@@ -281,8 +285,8 @@ pub struct Processor<'a> {
     /// What each macro was last sent to the engine as, so that a value set off the audio thread
     /// is sent when it is next processed.
     sent: Box<[f32]>,
-    /// New plans from the editing side, and old ones back to it.
-    plans: rtrb::Consumer<Box<Handover>>,
+    /// New plans and rests set from the editing side, and old plans back to it.
+    plans: rtrb::Consumer<ToAudio>,
     finished: rtrb::Producer<Box<Handover>>,
     /// What the patch's probes said, on its way to the link.
     readings: rtrb::Producer<Reading>,
@@ -343,7 +347,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             latency: main_thread.latency,
             thread_pool: instance.thread_pool.is_some(),
         };
-        let (to_audio, plans) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
+        let (to_audio, plans) = rtrb::RingBuffer::new(TO_AUDIO_WAITING);
         let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         let (readings, to_send) = rtrb::RingBuffer::new(READINGS_WAITING);
         *shared.readings.lock().expect("never poisoned") = Some(to_send);
@@ -386,13 +390,21 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
     ) -> Result<ProcessStatus, PluginError> {
         let started = std::time::Instant::now();
         let _flushed = FlushDenormals::new();
-        // Plans the editing side has made, taken up in order; what each replaces goes back.
-        while let Ok(plan) = self.plans.pop() {
-            if let Some(before) = self.engine.install(plan) {
-                if let Err(rtrb::PushError::Full(before)) = self.finished.push(before) {
-                    // Only if the editing side has stopped emptying the queue; kept rather than
-                    // freed here.
-                    std::mem::forget(before);
+        // Plans the editing side has made, and rests set, taken up in order; what each plan
+        // replaces goes back. A rest moves from the block's first sample.
+        while let Ok(item) = self.plans.pop() {
+            match item {
+                ToAudio::Plan(plan) => {
+                    if let Some(before) = self.engine.install(plan) {
+                        if let Err(rtrb::PushError::Full(before)) = self.finished.push(before) {
+                            // Only if the editing side has stopped emptying the queue; kept
+                            // rather than freed here.
+                            std::mem::forget(before);
+                        }
+                    }
+                }
+                ToAudio::Rest { input, value } => {
+                    self.engine.set_rest(input, value);
                 }
             }
         }
