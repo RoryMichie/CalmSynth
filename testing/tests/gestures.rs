@@ -1,4 +1,4 @@
-//! The controller's gestures, each as Rory's design in CLAUDE.md section 1 has it.
+//! The controller's gestures, each as Rory's design in docs/decided.md has it.
 
 use std::sync::Arc;
 

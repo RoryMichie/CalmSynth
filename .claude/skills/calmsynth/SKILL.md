@@ -39,7 +39,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
 
 ## 4. How CalmSynth thinks
 
-Read the repository's CLAUDE.md, section 1, before designing anything. In brief:
+Read the repository's docs/decided.md before designing anything. In brief:
 
 - **Units are natural.** Pitch is in semitones and everything else is in its own unit: hertz, seconds, gains. An adding connection adds in those units; a multiplying one scales.
 - **Multipliers do not divide.** A modulation that multiplies should run from 1 upwards. Set the cutoff at its lowest and let the LFO multiply it up. An amplitude envelope *adds* to a gain that rests at 0; it does not multiply a gain that rests at 1. If an envelope multiplies a resting gain, the release only takes the gain down to its rest, and then the voice is cut off. `analyze` shows that as a fall of 60 dB in a few milliseconds.

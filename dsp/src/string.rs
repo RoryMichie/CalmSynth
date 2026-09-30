@@ -1,7 +1,7 @@
 //! A string after Karplus and Strong, made stiff: a delay line, a gentle loss filter, and a
 //! chain of allpasses for the stiffness, fed back; its fundamental tuned and damped exactly.
 //!
-//! The loss is set by two times to fall 60 dB (CLAUDE.md section 1, feedback is a decay time):
+//! The loss is set by two times to fall 60 dB (docs/decided.md, feedback is a decay time):
 //! the decay, at the fundamental, and the top decay, at 4 kHz, or twice the fundamental where
 //! that is higher, TOP_HERTZ. At half the rate, as the reverb has it, a one-pole filter hardly
 //! touched what can be heard: a partial at 1.1 kHz fell no faster than the fundamental

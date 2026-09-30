@@ -34,7 +34,7 @@ A patch is `name`, what the player called the instance, which is saved with the 
 
 ## 5. Messages from a controller
 
-* **`request`**: `id`, a number the controller chooses and the reply carries back, and `command`, an object whose `kind` says which. Most are the gestures of CalmSynth's CLAUDE.md section 1. A probe's settings are `reads`, a choice; `when`, "once", "every interval", or "at trigger"; `windup` and `interval`, numbers in seconds; and `voices`, "latest note" or "every voice".
+* **`request`**: `id`, a number the controller chooses and the reply carries back, and `command`, an object whose `kind` says which. Most are the gestures of CalmSynth's docs/decided.md. A probe's settings are `reads`, a choice; `when`, "once", "every interval", or "at trigger"; `windup` and `interval`, numbers in seconds; and `voices`, "latest note" or "every voice".
   * `connect`: `from` and `to`, each a module and a port. From sound to sound it is a plain connection; anything else is made by way of a new modulation, starting at the depth the input declares and adding or multiplying as the input usually has it. One that would close a cycle is made delayed.
   * `modulate`: `from` and `to`, and `minimum` and `maximum`: a new modulation between them, with its depth given.
   * `remove_connection`: `connection`. One to or from a modulation deletes the modulation. One of sound that leaves its source feeding nothing joins the source to wherever the module it fed sent its sound.

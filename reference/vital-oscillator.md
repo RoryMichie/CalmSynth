@@ -1,6 +1,6 @@
 # Vital's oscillator, as its code has it
 
-Read from Vital's source (GPL 3, github.com/mtytel/vital, cloned at C:\CalmComputersCentral\repos\vital) on 28 September 2026 by an agent of Claude's, for CalmSynth's wavetable oscillator. It is an account of what Vital's code does, with its uncertainties stated, not of what CalmSynth does; CalmSynth's CLAUDE.md says where it differs. Files are under src/synthesis unless said otherwise.
+Read from Vital's source (GPL 3, github.com/mtytel/vital, cloned at C:\CalmComputersCentral\repos\vital) on 28 September 2026 by an agent of Claude's, for CalmSynth's wavetable oscillator. It is an account of what Vital's code does, with its uncertainties stated, not of what CalmSynth does; CalmSynth's docs/proposed.md, under the wavetable oscillator, says where it differs. Files are under src/synthesis unless said otherwise.
 
 Notation: `u` is the unsigned phase in cycles, [0,1); `s = u - 0.5` is the signed phase, [-0.5,0.5); `X[h]` is the complex spectrum of harmonic h; `a` is the raw amount parameter, 0 to 1.
 
