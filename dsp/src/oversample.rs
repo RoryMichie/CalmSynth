@@ -1,0 +1,201 @@
+//! Oversampling for a module whose sound depends on it (Rory, 30 September 2026: none unless a
+//! player asks, but where an algorithm leans on it, it may have its own): the sound raised to 2,
+//! 4, or 8 times the rate by halfband filters, worked on there, and brought back down.
+//!
+//! Each halfband is Laurent de Soras's polyphase IIR, as Surge XT's HalfRateFilter has it, with
+//! Surge's steep coefficients of order 12: 104 dB of rejection, and a transition band of 0.01 of
+//! the higher rate. At the lower rate each path is a chain of first-order allpasses,
+//!
+//! ```text
+//! y[n] = c (x[n] - y[n-1]) + x[n-1]
+//! ```
+//!
+//! the even coefficients one path and the odd the other. Going up, both paths take the sample
+//! and give the two samples in turn; going down, each takes one of a pair, and the output is half
+//! their sum. Being IIR the halfbands are late by a few samples, by a delay that is not the same at
+//! every frequency, so it is not declared; which is why a module mixes its dry sound in at the
+//! higher rate too, so that dry and wet pass the same filters and do not comb when mixed.
+
+/// Surge's steep coefficients of order 12, interleaved: even ones path 0, odd ones path 1.
+const COEFFICIENTS: [f32; 12] = [
+    0.036_681_502,
+    0.136_547_62,
+    0.274_631_76,
+    0.423_138_62,
+    0.561_098_97,
+    0.677_540_05,
+    0.769_741_83,
+    0.839_889_6,
+    0.892_260_8,
+    0.931_541_96,
+    0.962_094_55,
+    0.987_816_37,
+];
+
+/// One halfband's state: each allpass's input and output before.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Halfband {
+    x: [f32; 12],
+    y: [f32; 12],
+}
+
+impl Halfband {
+    #[inline(always)]
+    fn paths(&mut self, mut path0: f32, mut path1: f32) -> (f32, f32) {
+        for (i, &c) in COEFFICIENTS.iter().enumerate() {
+            let s = if i % 2 == 0 { &mut path0 } else { &mut path1 };
+            let y = (*s - self.y[i]) * c + self.x[i];
+            self.x[i] = *s;
+            self.y[i] = y;
+            *s = y;
+        }
+        (path0, path1)
+    }
+
+    /// Two samples at twice the rate from one.
+    #[inline(always)]
+    fn up(&mut self, x: f32) -> [f32; 2] {
+        let (a, b) = self.paths(x, x);
+        [a, b]
+    }
+
+    /// One sample from two at twice the rate, the earlier first.
+    #[inline(always)]
+    fn down(&mut self, [earlier, later]: [f32; 2]) -> f32 {
+        let (a, b) = self.paths(later, earlier);
+        0.5 * (a + b)
+    }
+}
+
+/// How many times the rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Factor {
+    One,
+    Two,
+    Four,
+    Eight,
+}
+
+impl Factor {
+    pub fn times(self) -> usize {
+        match self {
+            Self::One => 1,
+            Self::Two => 2,
+            Self::Four => 4,
+            Self::Eight => 8,
+        }
+    }
+
+    fn stages(self) -> usize {
+        self.times().trailing_zeros() as usize
+    }
+}
+
+/// One channel's oversampling: up to three halfbands up and three down.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Oversampler {
+    ups: [Halfband; 3],
+    downs: [Halfband; 3],
+}
+
+impl Oversampler {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// One sample at the host's rate: raised by `factor`, each of the samples at the higher rate
+    /// made by `work`, and brought back down.
+    #[inline]
+    pub fn run(&mut self, factor: Factor, x: f32, mut work: impl FnMut(f32) -> f32) -> f32 {
+        let stages = factor.stages();
+        if stages == 0 {
+            return work(x);
+        }
+        let mut high = [0.0f32; 8];
+        high[0] = x;
+        let mut count = 1;
+        for stage in 0..stages {
+            // In the order they came: a halfband remembers.
+            let lower = high;
+            for k in 0..count {
+                let [a, b] = self.ups[stage].up(lower[k]);
+                high[2 * k] = a;
+                high[2 * k + 1] = b;
+            }
+            count *= 2;
+        }
+        for sample in &mut high[..count] {
+            *sample = work(*sample);
+        }
+        for stage in (0..stages).rev() {
+            count /= 2;
+            for k in 0..count {
+                high[k] = self.downs[stage].down([high[2 * k], high[2 * k + 1]]);
+            }
+        }
+        high[0]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RATE: f64 = 48_000.0;
+
+    fn sine(frequency: f64, rate: f64, n: usize) -> Vec<f32> {
+        (0..n)
+            .map(|k| (std::f64::consts::TAU * frequency * k as f64 / rate).sin() as f32)
+            .collect()
+    }
+
+    /// The level in dB of `frequency` in `samples` at `rate`, over their second half.
+    fn level(samples: &[f32], frequency: f64, rate: f64) -> f64 {
+        let half = &samples[samples.len() / 2..];
+        let (mut re, mut im) = (0.0, 0.0);
+        for (k, &s) in half.iter().enumerate() {
+            let w = std::f64::consts::TAU * frequency * k as f64 / rate;
+            re += f64::from(s) * w.cos();
+            im += f64::from(s) * w.sin();
+        }
+        20.0 * (2.0 * (re * re + im * im).sqrt() / half.len() as f64).log10()
+    }
+
+    #[test]
+    fn up_and_down_again_is_the_sound_in_level_below_20_khz() {
+        for factor in [Factor::Two, Factor::Four, Factor::Eight] {
+            for frequency in [100.0, 5000.0, 18_000.0] {
+                let mut oversampler = Oversampler::new();
+                let out: Vec<f32> = sine(frequency, RATE, 48_000)
+                    .into_iter()
+                    .map(|x| oversampler.run(factor, x, |s| s))
+                    .collect();
+                let gain = level(&out, frequency, RATE);
+                assert!(gain.abs() < 0.01, "{factor:?} at {frequency} Hz: {gain} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn going_up_leaves_no_image_worth_hearing() {
+        // A 5 kHz sine raised to 96 kHz: its image at 43 kHz is 100 dB down.
+        let mut halfband = Halfband::default();
+        let high: Vec<f32> = sine(5000.0, RATE, 48_000)
+            .into_iter()
+            .flat_map(|x| halfband.up(x))
+            .collect();
+        assert!(level(&high, 5000.0, 2.0 * RATE).abs() < 0.01);
+        let image = level(&high, 43_000.0, 2.0 * RATE);
+        assert!(image < -100.0, "{image} dB");
+    }
+
+    #[test]
+    fn going_down_keeps_what_would_fold_back_out() {
+        // 30 kHz at 96 kHz would fold to 18 kHz at 48: it is 100 dB down.
+        let mut halfband = Halfband::default();
+        let high = sine(30_000.0, 2.0 * RATE, 96_000);
+        let low: Vec<f32> = high.chunks(2).map(|pair| halfband.down([pair[0], pair[1]])).collect();
+        let folded = level(&low, 18_000.0, RATE);
+        assert!(folded < -100.0, "{folded} dB");
+    }
+}

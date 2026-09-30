@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator,
 };
 
@@ -225,8 +225,8 @@ pub fn kinds() -> &'static [Kind] {
             title: "distortion",
             insertable: true,
             category: EFFECTS,
-            description: "The sound times the drive through a shape: soft, hard, fold, or lopsided by the bias for even harmonics, antialiased, and mixed with the sound.",
-            make: || Arc::new(Distortion { shape: DistortionShape::Soft, drive: 2.0, bias: 0.2, mix: 1.0 }),
+            description: "The sound times the drive through a shape: soft, hard, fold, or lopsided by the bias for even harmonics, and mixed with the sound; oversampled 4 times to begin with, and antialiased, so that little folds back.",
+            make: || Arc::new(Distortion { shape: DistortionShape::Soft, drive: 2.0, bias: 0.2, mix: 1.0, oversampling: Oversampling::Four }),
         },
         Kind {
             key: "bit crusher",

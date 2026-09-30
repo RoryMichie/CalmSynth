@@ -208,7 +208,7 @@ fn a_chorus_with_no_depth_is_its_delay_late() {
     }
 }
 
-use calmsynth_engine::modules::{Crusher, Distortion, DistortionShape, Phaser, StringResonator, Width};
+use calmsynth_engine::modules::{Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width};
 
 #[test]
 fn a_string_plays_the_note() {
@@ -292,11 +292,13 @@ fn one_bit_is_three_steps_and_nothing_mixed_is_the_sound() {
     assert!(crushed.iter().all(|&s| s == -1.0 || s == 0.0 || s == 1.0));
     let (dry, saw) = through(Crusher { bits: 1.0, mix: 0.0 });
     assert_eq!(dry, saw);
+    // Without oversampling; with it, the dry sound passes the halfbands too.
     let (dry, saw) = through(Distortion {
         shape: DistortionShape::Fold,
         drive: 5.0,
         bias: 0.0,
         mix: 0.0,
+        oversampling: Oversampling::One,
     });
     assert_eq!(dry, saw);
     let (dry, saw) = through(Phaser {
@@ -478,4 +480,57 @@ fn a_vocoder_is_silent_where_its_modulator_is() {
     let spoken = render_with(true);
     let loudest = spoken[4800..].iter().fold(0.0f32, |most, s| most.max(s.abs()));
     assert!(loudest > 0.05 && loudest < 2.0, "{loudest}");
+}
+
+/// What of a 3700 Hz sine through a distortion driven four times over folds back: all its energy
+/// over the second half second but that of its harmonics and offset, by Parseval. 3700 Hz, as no
+/// harmonic of it falls within the halfbands' transition band, 23 to 25 kHz, where a little
+/// passes and folds to just below 24 kHz, unheard; the 8th harmonic of 3013 Hz, 24104 Hz, did,
+/// and made the lopsided shape, the one with even harmonics, look 60 dB worse than it is.
+fn folded_back(shape: DistortionShape, oversampling: Oversampling) -> f64 {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(3700.0).shaped(Shape::Sine));
+    let distortion = patch.add(Distortion {
+        shape,
+        drive: 4.0,
+        bias: 0.2,
+        mix: 1.0,
+        oversampling,
+    });
+    let output = patch.output();
+    patch.connect(sine.port(0), distortion.port(0)).unwrap();
+    patch.connect(distortion.port(0), output.port(0)).unwrap();
+    let left = render(&patch, CONFIG, &[96_000], &[pressed(0)]).left;
+    let second: Vec<f64> = left[48_000..].iter().map(|&s| f64::from(s)).collect();
+    let n = second.len() as f64;
+    let bin = |f: f64| {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (k, &s) in second.iter().enumerate() {
+            let w = std::f64::consts::TAU * f * k as f64 / 48_000.0;
+            re += s * w.cos();
+            im += s * w.sin();
+        }
+        re * re + im * im
+    };
+    let total: f64 = second.iter().map(|s| s * s).sum();
+    let mut harmonics = bin(0.0) / n;
+    let mut k = 1.0;
+    while k * 3700.0 < 24_000.0 {
+        harmonics += 2.0 * bin(k * 3700.0) / n;
+        k += 1.0;
+    }
+    (total - harmonics).max(1e-30)
+}
+
+#[test]
+fn oversampling_a_distortion_folds_back_far_less() {
+    for shape in [DistortionShape::Soft, DistortionShape::Hard, DistortionShape::Fold, DistortionShape::Lopsided] {
+        let plain = folded_back(shape, Oversampling::One);
+        let four = folded_back(shape, Oversampling::Four);
+        let decibels = 10.0 * (four / plain).log10();
+        // Measured 30 September 2026: soft 87.4 dB less, hard 48.9 (68.8 at 8 times), fold 86.3,
+        // lopsided 87.1.
+        let most = if shape == DistortionShape::Hard { -45.0 } else { -80.0 };
+        assert!(decibels < most, "{shape:?}: {decibels} dB");
+    }
 }

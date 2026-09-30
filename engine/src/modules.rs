@@ -52,6 +52,7 @@ pub use dynamics::{Compressor, Follower, compressed};
 pub use calmsynth_dsp::eq::Band as EqResponse;
 pub use effects::{Crusher, Distortion, Phaser, StringResonator, Width};
 pub use calmsynth_dsp::shaper::Shape as DistortionShape;
+pub use calmsynth_dsp::oversample::Factor as Oversampling;
 pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
 

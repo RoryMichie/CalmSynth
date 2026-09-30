@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::crossover::{Section, warped};
+use calmsynth_dsp::oversample::{Factor, Oversampler};
 use calmsynth_dsp::shaper::{self, Shaper};
 use calmsynth_dsp::string::KarplusStrong;
 
@@ -393,15 +394,21 @@ impl Voice for WidthVoice {
 
 /// A waveshaper: the sound times the drive, through a shape, soft (tanh), hard (held at 1),
 /// fold (sin, folding back past 1), or lopsided (tanh moved by the bias, for even harmonics),
-/// antialiased by its antiderivative, and mixed with the sound. It is half a sample late, which
-/// is not declared.
+/// antialiased by its antiderivative, and mixed with the sound. A shape makes harmonics far above
+/// half the rate, which fold back as tones that are no harmonic of anything, so it is oversampled,
+/// 4 times to begin with (Rory, 30 September 2026: an algorithm that leans on oversampling may
+/// have its own), a setting from none to 8 times; the sound is mixed in at the higher rate too,
+/// so that dry and wet pass the same filters. It is late by a few samples, not declared.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Distortion {
     pub shape: shaper::Shape,
     pub drive: f32,
     pub bias: f32,
     pub mix: f32,
+    pub oversampling: Factor,
 }
+
+const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 
 impl Distortion {
     pub const AUDIO: usize = 0;
@@ -419,7 +426,9 @@ const SHAPES: [shaper::Shape; 4] = [
 
 struct DistortionVoice {
     shape: shaper::Shape,
+    factor: Factor,
     channels: [Shaper; 2],
+    oversamplers: [Oversampler; 2],
 }
 
 impl ModuleSpec for Distortion {
@@ -428,13 +437,22 @@ impl ModuleSpec for Distortion {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            name: "shape",
-            value: SettingValue::Choice {
-                chosen: SHAPES.iter().position(|&s| s == self.shape).unwrap_or(0),
-                options: options::DISTORTIONS,
+        vec![
+            Setting {
+                name: "shape",
+                value: SettingValue::Choice {
+                    chosen: SHAPES.iter().position(|&s| s == self.shape).unwrap_or(0),
+                    options: options::DISTORTIONS,
+                },
             },
-        }]
+            Setting {
+                name: "oversampling",
+                value: SettingValue::Choice {
+                    chosen: FACTORS.iter().position(|&f| f == self.oversampling).unwrap_or(0),
+                    options: options::OVERSAMPLING,
+                },
+            },
+        ]
     }
 
     fn with_setting(
@@ -442,13 +460,15 @@ impl ModuleSpec for Distortion {
         name: &str,
         change: &SettingChange,
     ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
         match name {
-            "shape" => Ok(Arc::new(Self {
-                shape: SHAPES[change.choice(options::DISTORTIONS)?],
-                ..*self
-            })),
-            _ => Err(EditError::NoSuchSetting),
+            "shape" => changed.shape = SHAPES[change.choice(options::DISTORTIONS)?],
+            "oversampling" => {
+                changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?]
+            }
+            _ => return Err(EditError::NoSuchSetting),
         }
+        Ok(Arc::new(changed))
     }
 
     fn inputs(&self) -> Vec<Input> {
@@ -480,7 +500,9 @@ impl ModuleSpec for Distortion {
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || DistortionVoice {
             shape: self.shape,
+            factor: self.oversampling,
             channels: [Shaper::new(); 2],
+            oversamplers: [Oversampler::new(); 2],
         })
     }
 }
@@ -493,10 +515,12 @@ impl Voice for DistortionVoice {
         let heard = outputs.stereo(0);
         for (channel, heard) in heard.into_iter().enumerate() {
             let shaper = &mut self.channels[channel];
+            let oversampler = &mut self.oversamplers[channel];
             for (at, out) in heard.iter_mut().enumerate() {
-                let x = sound[channel][at];
-                let wet = shaper.next(self.shape, x * drive[at], bias[at]);
-                *out = mixed(x, wet, mix[at]);
+                let (drive, bias, mix, shape) = (drive[at], bias[at], mix[at], self.shape);
+                *out = oversampler.run(self.factor, sound[channel][at], |x| {
+                    mixed(x, shaper.next(shape, x * drive, bias), mix)
+                });
             }
         }
     }

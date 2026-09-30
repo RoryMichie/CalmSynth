@@ -19,6 +19,7 @@ pub mod files;
 pub mod ladder;
 pub mod line;
 pub mod oscillator;
+pub mod oversample;
 pub mod pitch;
 pub mod reverb;
 pub mod shaper;
