@@ -484,6 +484,11 @@ impl Document {
         Ok(())
     }
 
+    /// Forgets what the patch sets an input to rest at, so that it rests where its module says.
+    pub fn forget_rest(&mut self, input: End) {
+        self.rests.remove(&(input.module, input.port));
+    }
+
     /// Removes a module and every connection to or from it.
     pub fn remove(&mut self, id: ModuleId) -> Result<(), EditError> {
         if id == self.output {

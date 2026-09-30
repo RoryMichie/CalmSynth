@@ -201,6 +201,7 @@ dependencies = [
  "calmsynth-render",
  "libm",
  "proptest",
+ "serde_json",
 ]
 
 [[package]]

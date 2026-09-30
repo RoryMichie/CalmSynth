@@ -476,6 +476,10 @@ fn change_setting(
         .module(module)
         .ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
     let changed = spec.with_setting(name, change).map_err(words)?;
+    let forgotten = spec.forgets_rests(name, change);
     document.replace(module, changed).map_err(words)?;
+    for port in forgotten {
+        document.forget_rest(module.port(port));
+    }
     Ok(None)
 }

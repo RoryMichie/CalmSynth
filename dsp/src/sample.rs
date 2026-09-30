@@ -1,8 +1,8 @@
 //! A sample, prepared for playing at any pitch.
 //!
-//! Preparing it, which allocates and is done off the audio thread, trims it to its start and end
-//! points, bakes a loop's crossfade into it, and makes octave copies of it, each filtered and
-//! halved from the one above: twice the sample's memory in all. Reading it at a speed of s frames
+//! Preparing it, which allocates and is done off the audio thread, makes octave copies of it,
+//! each filtered and halved from the one above: twice the sample's memory in all. Where it starts,
+//! ends, and loops, and a loop's crossfade, are worked out as it plays, so that they may move. Reading it at a speed of s frames
 //! of the sample a sample takes the copy j that brings the speed to between 1 and 2, s / 2^j,
 //! and reads it through a windowed sinc whose cutoff is that speed's Nyquist, so that nothing
 //! folds back and the brightness moves smoothly as the speed does, across the copies too. A
@@ -130,26 +130,37 @@ fn bessel_i0(x: f64) -> f64 {
     sum
 }
 
-/// Where a sample plays, in frames of the sample as it was given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Region {
-    /// The first frame played.
-    pub start: usize,
-    /// The frame after the last played.
-    pub end: usize,
-    /// The loop, where it loops.
-    pub looped: Option<Loop>,
+/// A loop, in frames of the sample, held within it (see [`Loop::held`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loop {
+    /// Where the loop goes back to.
+    pub start: f64,
+    /// Where it goes back from.
+    pub end: f64,
+    /// Frames before its end over which it fades into what comes before its start.
+    pub crossfade: f64,
 }
 
-/// A loop, in frames of the sample as it was given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Loop {
-    /// The first frame of the loop.
-    pub start: usize,
-    /// The frame after its last, from which it goes back to its start.
-    pub end: usize,
-    /// Frames over which the loop's end fades into what came before its start.
-    pub crossfade: usize,
+impl Loop {
+    /// The loop between `start` and `end`, fading over `crossfade`, all in frames, held within a
+    /// sample of `frames` frames: its end from one frame to the last, its start at least a frame
+    /// before its end, and its crossfade within the frames there are before its start and within
+    /// its length. Nothing not a number is taken as 0.
+    pub fn held(start: f64, end: f64, crossfade: f64, frames: f64) -> Self {
+        let number = |x: f64| if x.is_nan() { 0.0 } else { x };
+        let end = number(end).min(frames).max(1.0);
+        let start = number(start).min(end - 1.0).max(0.0);
+        let crossfade = number(crossfade).min(start).min(end - start).max(0.0);
+        Self {
+            start,
+            end,
+            crossfade,
+        }
+    }
+
+    fn length(&self) -> f64 {
+        self.end - self.start
+    }
 }
 
 /// One copy: a channel or two, padded on each side.
@@ -159,7 +170,7 @@ struct Copy {
 }
 
 impl Copy {
-    /// The frame `at` of `channel`, counted from the region's start, silence beyond the padding.
+    /// The frame `at` of `channel`, silence beyond the padding.
     fn frame(&self, channel: usize, at: isize) -> f32 {
         let place = at + PAD as isize;
         let samples = &self.channels[channel];
@@ -175,18 +186,14 @@ impl Copy {
 pub struct Prepared {
     /// The sample itself and its octave copies, the sample first.
     copies: Box<[Copy]>,
-    /// Frames played, from the region's start to its end, or to the loop's end where it loops.
-    length: f64,
-    /// The loop's start and end in frames from the region's start.
-    looped: Option<(f64, f64)>,
+    frames: f64,
     rate: f64,
 }
 
 impl core::fmt::Debug for Prepared {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Prepared")
-            .field("length", &self.length)
-            .field("looped", &self.looped)
+            .field("frames", &self.frames)
             .field("rate", &self.rate)
             .field("copies", &self.copies.len())
             .finish()
@@ -194,56 +201,22 @@ impl core::fmt::Debug for Prepared {
 }
 
 impl Prepared {
-    /// Prepares `channels`, one or two of the same length, recorded at `rate`, to play `region`,
-    /// whose points are held within the sample and in order. A loop's crossfade is baked in:
-    /// its last `crossfade` frames fade from themselves into the frames before its start, with
-    /// gains chosen by how alike the two stretches are (see [`crossfade_gains`]); the crossfade
-    /// is held to the frames there are before the loop's start and to the loop's length.
-    pub fn new(channels: &[&[f32]], rate: f64, region: Region) -> Self {
+    /// Prepares `channels`, one or two of the same length, recorded at `rate`, whole: where it
+    /// starts, ends, and loops is the player's to say as it plays, and may move.
+    pub fn new(channels: &[&[f32]], rate: f64) -> Self {
         let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
-        let end = region.end.min(frames);
-        let start = region.start.min(end);
-        let looped = region.looped.and_then(|l| {
-            let loop_end = l.end.clamp(start, end);
-            let loop_start = l.start.clamp(start, loop_end);
-            (loop_end > loop_start).then_some((loop_start, loop_end, l.crossfade))
-        });
-        let played_end = looped.map_or(end, |(_, loop_end, _)| loop_end);
-        let played = played_end - start;
         let first: Box<[Box<[f32]>]> = channels
             .iter()
             .take(2)
             .map(|channel| {
-                let mut samples = vec![0.0; PAD + played + PAD];
-                let from = start.saturating_sub(PAD);
-                // What comes before the region's start, where the sample has it, so that the
-                // sinc reaches real frames and not silence at a trimmed start.
-                for (at, frame) in (from..start).enumerate() {
-                    samples[PAD - (start - from) + at] = channel[frame];
-                }
-                samples[PAD..PAD + played].copy_from_slice(&channel[start..played_end]);
-                if looped.is_none() {
-                    // What follows the end, where there is any, for the same reason; a loop's
-                    // end is followed by its start instead, when the loop is baked.
-                    for at in 0..PAD {
-                        if let Some(&frame) = channel.get(played_end + at) {
-                            samples[PAD + played + at] = frame;
-                        }
-                    }
-                }
+                let mut samples = vec![0.0; PAD + frames + PAD];
+                samples[PAD..PAD + frames].copy_from_slice(&channel[..frames]);
                 samples.into_boxed_slice()
             })
             .collect();
-        let mut first = first;
-        if let Some((loop_start, loop_end, crossfade)) = looped {
-            // The crossfade reads what comes before the loop's start, which may reach before the
-            // region's start into what the sample has there, but not before the sample's.
-            let fade = crossfade.min(loop_start).min(loop_end - loop_start);
-            bake_loop(&mut first, channels, loop_start, loop_end - start, fade, start);
-        }
         let mut copies = vec![Copy { channels: first }];
         let kernel = Kernel::new();
-        let mut length = played;
+        let mut length = frames;
         while copies.len() <= MOST_COPIES && length > 2 * PAD {
             let above = copies.last().unwrap();
             length = length.div_ceil(2);
@@ -251,9 +224,7 @@ impl Prepared {
         }
         Self {
             copies: copies.into_boxed_slice(),
-            length: played as f64,
-            looped: looped
-                .map(|(loop_start, loop_end, _)| ((loop_start - start) as f64, (loop_end - start) as f64)),
+            frames: frames as f64,
             rate,
         }
     }
@@ -263,14 +234,9 @@ impl Prepared {
         self.rate
     }
 
-    /// Frames played before the end, or the loop's end.
-    pub fn length(&self) -> f64 {
-        self.length
-    }
-
-    /// Whether it loops.
-    pub fn loops(&self) -> bool {
-        self.looped.is_some()
+    /// Frames in the sample.
+    pub fn frames(&self) -> f64 {
+        self.frames
     }
 
     /// The octave copies, the sample among them.
@@ -287,7 +253,7 @@ impl Prepared {
             .sum::<usize>()
     }
 
-    /// The frame at `position`, in frames from the region's start, read at `speed` frames a
+    /// The frame at `position`, in frames from the sample's start, read at `speed` frames a
     /// sample: left and right, the same where the sample has one channel.
     pub fn read(&self, position: f64, speed: f64) -> [f32; 2] {
         let speed = speed.abs();
@@ -345,30 +311,119 @@ impl Prepared {
         [left, right]
     }
 
-    /// Moves `position` on by `speed` frames: round to the loop's start where it passes the
-    /// loop's end, and to the end where it does not loop. Whether it has passed the end.
-    pub fn advance(&self, position: &mut f64, speed: f64) -> bool {
-        *position += speed.abs();
-        match self.looped {
-            Some((start, end)) => {
-                if *position >= end {
-                    let length = end - start;
-                    *position = start + (*position - start) % length;
-                }
-                false
-            }
-            None => *position >= self.length,
+    /// The frame at `position` as [`Prepared::read`] has it, but within the last `crossfade`
+    /// frames of `looped`, faded into the same place a loop's length back, before the loop's
+    /// start, so that at the loop's end the sound goes on as it did into the loop's start. The
+    /// gains are [`crossfade_gains`] for the two stretches' likeness `r`
+    /// ([`Prepared::likeness`]). The fade is worked out as it plays, and not kept in the
+    /// sample, so that the loop may move; it costs a second read within the fade.
+    pub fn read_looped(&self, position: f64, speed: f64, looped: &Loop, r: f64) -> [f32; 2] {
+        let fading_from = looped.end - looped.crossfade;
+        if looped.crossfade > 0.0 && position >= fading_from && position < looped.end {
+            let t = (position - fading_from) / looped.crossfade;
+            let (a, b) = crossfade_gains(t, r);
+            let [left, right] = self.read(position, speed);
+            let [bl, br] = self.read(position - looped.length(), speed);
+            let (a, b) = (a as f32, b as f32);
+            [a * left + b * bl, a * right + b * br]
+        } else {
+            self.read(position, speed)
         }
     }
 
-    /// Seconds left before the end at `speed` frames a sample and `sample_rate`, or none where
-    /// it loops.
-    pub fn remaining(&self, position: f64, speed: f64, sample_rate: f64) -> Option<f64> {
-        if self.looped.is_some() {
-            return None;
+    /// Moves `position` on by `speed` frames: round to the loop's start where it passes the
+    /// loop's end, and otherwise on towards `end`. Whether it has reached `end` with no loop.
+    pub fn advance(&self, position: &mut f64, speed: f64, end: f64, looped: Option<&Loop>) -> bool {
+        *position += speed.abs();
+        match looped {
+            Some(looped) => {
+                if *position >= looped.end {
+                    *position = looped.start + (*position - looped.start) % looped.length();
+                }
+                false
+            }
+            None => *position >= end,
         }
+    }
+
+    /// Seconds from `position` to `end` at `speed` frames a sample and `sample_rate`.
+    pub fn remaining(&self, position: f64, speed: f64, end: f64, sample_rate: f64) -> f64 {
         let speed = speed.abs().max(f64::MIN_POSITIVE);
-        Some(((self.length - position).max(0.0) / speed) / sample_rate)
+        ((end - position).max(0.0) / speed) / sample_rate
+    }
+
+    /// How alike the two stretches of a loop's crossfade are: its last `crossfade` frames and
+    /// the frames before its start, their correlation over every channel, or 1 where either is
+    /// silent. A fade of [`LIKENESS_FRAMES`] frames or fewer is measured frame by frame; a longer
+    /// one at that many places through it, spread by the golden ratio, so that it costs little
+    /// however long the fade and no spacing falls in step with a period of the sound.
+    pub fn likeness(&self, looped: &Loop) -> f64 {
+        if looped.crossfade <= 0.0 {
+            return 1.0;
+        }
+        let copy = &self.copies[0];
+        let whole = looped.crossfade <= LIKENESS_FRAMES as f64;
+        let count = if whole {
+            (libm::ceil(looped.crossfade) as usize).max(1)
+        } else {
+            LIKENESS_FRAMES
+        };
+        let (ending, before) = (looped.end - looped.crossfade, looped.start - looped.crossfade);
+        let (mut both, mut ends, mut befores) = (0.0f64, 0.0f64, 0.0f64);
+        for k in 0..count {
+            let into = if whole {
+                k as f64
+            } else {
+                let golden = (k as f64 + 0.5) * 0.618_033_988_749_894_9;
+                (golden - libm::floor(golden)) * looped.crossfade
+            };
+            for channel in 0..copy.channels.len() {
+                let at = |from: f64| libm::floor(from + into) as isize;
+                let e = f64::from(copy.frame(channel, at(ending)));
+                let b = f64::from(copy.frame(channel, at(before)));
+                both += e * b;
+                ends += e * e;
+                befores += b * b;
+            }
+        }
+        if ends > 0.0 && befores > 0.0 {
+            both / libm::sqrt(ends * befores)
+        } else {
+            1.0
+        }
+    }
+}
+
+/// The most places [`Prepared::likeness`] measures at.
+pub const LIKENESS_FRAMES: usize = 256;
+
+/// A loop's likeness, kept for the loop it was measured for and measured again when the loop
+/// moves.
+#[derive(Clone, Copy, Debug)]
+pub struct Likeness {
+    measured: [u64; 3],
+    r: f64,
+}
+
+impl Default for Likeness {
+    fn default() -> Self {
+        // No loop is ever the NaN with every bit set, so it starts stale.
+        Self {
+            measured: [u64::MAX; 3],
+            r: 1.0,
+        }
+    }
+}
+
+impl Likeness {
+    /// The likeness of `looped` in `sample`.
+    pub fn of(&mut self, sample: &Prepared, looped: &Loop) -> f64 {
+        let key = [looped.start.to_bits(), looped.end.to_bits(), looped.crossfade.to_bits()];
+        if key != self.measured {
+            self.measured = key;
+            self.r = sample.likeness(looped);
+        }
+        self.r
     }
 }
 
@@ -382,56 +437,6 @@ pub fn crossfade_gains(t: f64, r: f64) -> (f64, f64) {
     let (a, b) = (1.0 - t, t);
     let scale = 1.0 / libm::sqrt(a * a + b * b + 2.0 * a * b * r);
     (a * scale, b * scale)
-}
-
-/// Bakes a loop's crossfade into `copy`, whose frame 0 is `start` in `channels`: the loop's last
-/// `fade` frames fade into the frames before its start, `loop_start_in_sample` in `channels`,
-/// so that at the loop's end the sound goes on as it did into the loop's start; and after the
-/// loop's end, `loop_end` in the copy, the loop's start again, for the sinc to reach.
-fn bake_loop(
-    copy: &mut [Box<[f32]>],
-    channels: &[&[f32]],
-    loop_start_in_sample: usize,
-    loop_end: usize,
-    fade: usize,
-    start: usize,
-) {
-    let loop_start = loop_start_in_sample - start;
-    if fade > 0 {
-        // How alike the two stretches are, over every channel.
-        let (mut both, mut ends, mut befores) = (0.0f64, 0.0f64, 0.0f64);
-        for (at, channel) in copy.iter().enumerate() {
-            let source = channels[at];
-            for i in 0..fade {
-                let end = f64::from(channel[PAD + loop_end - fade + i]);
-                let before = f64::from(source[loop_start_in_sample - fade + i]);
-                both += end * before;
-                ends += end * end;
-                befores += before * before;
-            }
-        }
-        let r = if ends > 0.0 && befores > 0.0 {
-            both / libm::sqrt(ends * befores)
-        } else {
-            1.0
-        };
-        for (at, channel) in copy.iter_mut().enumerate() {
-            let source = channels[at];
-            for i in 0..fade {
-                let t = (i as f64 + 0.5) / fade as f64;
-                let (a, b) = crossfade_gains(t, r);
-                let place = PAD + loop_end - fade + i;
-                let end = f64::from(channel[place]);
-                let before = f64::from(source[loop_start_in_sample - fade + i]);
-                channel[place] = (a * end + b * before) as f32;
-            }
-        }
-    }
-    for channel in copy.iter_mut() {
-        for at in 0..PAD {
-            channel[PAD + loop_end + at] = channel[PAD + loop_start + at];
-        }
-    }
 }
 
 /// The copy an octave below `above`, `length` frames long, filtered to half its band.
@@ -471,20 +476,24 @@ mod tests {
             .collect()
     }
 
-    fn whole(frames: usize) -> Region {
-        Region {
-            start: 0,
-            end: frames,
-            looped: None,
-        }
-    }
-
-    /// Reads `count` samples at `speed` from `position`.
+    /// Reads `count` samples at `speed` from `position`, to the sample's end.
     fn played(sample: &Prepared, mut position: f64, speed: f64, count: usize) -> Vec<f32> {
         (0..count)
             .map(|_| {
                 let [left, _] = sample.read(position, speed);
-                sample.advance(&mut position, speed);
+                sample.advance(&mut position, speed, sample.frames(), None);
+                left
+            })
+            .collect()
+    }
+
+    /// Reads `count` samples at `speed` from `position`, round `looped`.
+    fn looping(sample: &Prepared, mut position: f64, looped: &Loop, count: usize) -> Vec<f32> {
+        let r = sample.likeness(looped);
+        (0..count)
+            .map(|_| {
+                let [left, _] = sample.read_looped(position, 1.0, looped, r);
+                sample.advance(&mut position, 1.0, sample.frames(), Some(looped));
                 left
             })
             .collect()
@@ -510,7 +519,7 @@ mod tests {
     #[test]
     fn read_at_its_own_speed_it_is_the_sample() {
         let source = sine(1000.0, 9600);
-        let sample = Prepared::new(&[&source], RATE, whole(source.len()));
+        let sample = Prepared::new(&[&source], RATE);
         let heard = played(&sample, 0.0, 1.0, 9600);
         for at in 100..9500 {
             assert!((heard[at] - source[at]).abs() < 1e-3, "{} at {at}", heard[at]);
@@ -520,7 +529,7 @@ mod tests {
     #[test]
     fn read_faster_its_pitch_rises_by_the_speed() {
         let source = sine(1000.0, 48_000);
-        let sample = Prepared::new(&[&source], RATE, whole(source.len()));
+        let sample = Prepared::new(&[&source], RATE);
         for semitones in [-12.0, -5.0, 7.0, 19.0, 31.0] {
             let speed = libm::pow(2.0, semitones / 12.0);
             // Within the sample's second, short of its end.
@@ -537,7 +546,7 @@ mod tests {
         // 15 kHz read twice as fast would be 30 kHz, folding to 18; three times, 45, folding to
         // 3. Each is gone, 60 dB down or more.
         let source = sine(15_000.0, 48_000);
-        let sample = Prepared::new(&[&source], RATE, whole(source.len()));
+        let sample = Prepared::new(&[&source], RATE);
         for speed in [2.0, 3.0, 5.5] {
             let heard = played(&sample, 1000.0, speed, 4000);
             assert!(rms(&heard) < 7e-4, "{} at {speed}", rms(&heard));
@@ -548,7 +557,7 @@ mod tests {
     fn read_faster_the_band_below_is_kept() {
         // 2 kHz read at 1.5, 3, and 6 times: in the sample, the first copy, and the second.
         let source = sine(2000.0, 96_000);
-        let sample = Prepared::new(&[&source], RATE, whole(source.len()));
+        let sample = Prepared::new(&[&source], RATE);
         for speed in [1.5, 3.0, 6.0] {
             let heard = played(&sample, 1000.0, speed, 2000);
             let level = rms(&heard) * core::f64::consts::SQRT_2;
@@ -559,52 +568,65 @@ mod tests {
     #[test]
     fn it_makes_octave_copies_in_twice_its_memory_or_less() {
         let source = sine(100.0, 480_000);
-        let sample = Prepared::new(&[&source], RATE, whole(source.len()));
+        let sample = Prepared::new(&[&source], RATE);
         assert_eq!(sample.copies(), MOST_COPIES + 1);
         let raw = source.len() * size_of::<f32>();
         assert!(sample.memory() < raw * 2 + 100_000, "{}", sample.memory());
     }
 
     #[test]
-    fn trimmed_it_begins_at_its_start_point() {
+    fn it_ends_at_its_end_point() {
         let source = sine(100.0, 48_000);
-        let region = Region {
-            start: 1234,
-            end: 20_000,
-            looped: None,
-        };
-        let sample = Prepared::new(&[&source], RATE, region);
-        let [first, _] = sample.read(0.0, 1.0);
-        assert!((first - source[1234]).abs() < 1e-3);
-        assert_eq!(sample.length(), (20_000 - 1234) as f64);
+        let sample = Prepared::new(&[&source], RATE);
         let mut position = 18_000.0;
-        assert!(!sample.advance(&mut position, 700.0));
-        assert!(sample.advance(&mut position, 100.0));
+        assert!(!sample.advance(&mut position, 700.0, 20_000.0, None));
+        assert!(sample.advance(&mut position, 1300.0, 20_000.0, None));
+        let [first, _] = sample.read(1234.0, 1.0);
+        assert!((first - source[1234]).abs() < 1e-3);
     }
 
     #[test]
     fn a_loop_of_whole_periods_goes_round_seamlessly() {
         let source = sine(1000.0, 20_000);
-        let region = Region {
-            start: 0,
-            end: 20_000,
-            looped: Some(Loop {
-                start: 4800,
-                end: 9600,
-                crossfade: 0,
-            }),
-        };
-        let sample = Prepared::new(&[&source], RATE, region);
-        let heard = played(&sample, 9000.0, 1.0, 1200);
+        let sample = Prepared::new(&[&source], RATE);
+        let looped = Loop::held(4800.0, 9600.0, 0.0, sample.frames());
+        let heard = looping(&sample, 9000.0, &looped, 1200);
         for (at, &level) in heard.iter().enumerate() {
             let expected = source[9000 + at - if 9000 + at >= 9600 { 4800 } else { 0 }];
             assert!((level - expected).abs() < 1e-3, "{level} at {at}");
         }
     }
 
+    #[test]
+    fn a_loop_moved_as_it_plays_goes_round_where_it_is_now() {
+        let source = sine(1000.0, 20_000);
+        let sample = Prepared::new(&[&source], RATE);
+        let mut position = 9000.0;
+        // The loop's end moved before where the sample is: it goes round at once.
+        let moved = Loop::held(4800.0, 8000.0, 0.0, sample.frames());
+        sample.advance(&mut position, 1.0, sample.frames(), Some(&moved));
+        assert_eq!(position, 4800.0 + (9001.0 - 4800.0) % 3200.0);
+        // Moved after it: it plays on.
+        let later = Loop::held(9500.0, 12_000.0, 0.0, sample.frames());
+        sample.advance(&mut position, 1.0, sample.frames(), Some(&later));
+        assert!(position < 9500.0);
+    }
+
+    #[test]
+    fn a_loop_is_held_within_the_sample() {
+        let held = Loop::held(-5.0, 1e9, 1e9, 1000.0);
+        assert_eq!((held.start, held.end, held.crossfade), (0.0, 1000.0, 0.0));
+        let held = Loop::held(900.0, 500.0, 300.0, 1000.0);
+        assert_eq!((held.start, held.end, held.crossfade), (499.0, 500.0, 1.0));
+        let held = Loop::held(f64::NAN, f64::NAN, f64::NAN, 1000.0);
+        assert_eq!((held.start, held.end, held.crossfade), (0.0, 1.0, 0.0));
+        let held = Loop::held(400.0, 600.0, 1000.0, 1000.0);
+        assert_eq!(held.crossfade, 200.0);
+    }
+
     /// The largest step from one sample to the next, round the loop's end.
-    fn step_round(sample: &Prepared) -> f32 {
-        let heard = played(sample, 9400.0, 1.0, 600);
+    fn step_round(sample: &Prepared, looped: &Loop) -> f32 {
+        let heard = looping(sample, 9400.0, looped, 600);
         heard
             .windows(2)
             .map(|pair| (pair[1] - pair[0]).abs())
@@ -616,19 +638,24 @@ mod tests {
         // 1 kHz steps by at most 2 pi 1000 / 48000 = 0.13 a sample; the loop's end is not a
         // whole period after its start, so without a crossfade it jumps.
         let source = sine(1000.0, 20_000);
-        let looped = |crossfade| Region {
-            start: 0,
-            end: 20_000,
-            looped: Some(Loop {
-                start: 4800,
-                end: 9670,
-                crossfade,
-            }),
-        };
-        let bare = Prepared::new(&[&source], RATE, looped(0));
-        let faded = Prepared::new(&[&source], RATE, looped(480));
-        assert!(step_round(&bare) > 0.3, "{}", step_round(&bare));
-        assert!(step_round(&faded) < 0.14, "{}", step_round(&faded));
+        let sample = Prepared::new(&[&source], RATE);
+        let looped = |crossfade| Loop::held(4800.0, 9670.0, crossfade, sample.frames());
+        assert!(step_round(&sample, &looped(0.0)) > 0.3, "{}", step_round(&sample, &looped(0.0)));
+        assert!(step_round(&sample, &looped(480.0)) < 0.14, "{}", step_round(&sample, &looped(480.0)));
+    }
+
+    #[test]
+    fn likeness_is_near_1_for_alike_stretches_and_near_0_for_unrelated_ones() {
+        let source = sine(1000.0, 48_000);
+        let sample = Prepared::new(&[&source], RATE);
+        // Whole periods apart, long and short: alike.
+        for crossfade in [48.0, 480.0, 9600.0] {
+            let r = sample.likeness(&Loop::held(12_000.0, 24_000.0, crossfade, 48_000.0));
+            assert!(r > 0.99, "{r} over {crossfade}");
+        }
+        // A quarter of a period apart: a sine against a cosine.
+        let r = sample.likeness(&Loop::held(12_000.0, 24_012.0, 4800.0, 48_000.0));
+        assert!(r.abs() < 0.05, "{r}");
     }
 
     #[test]
@@ -646,8 +673,8 @@ mod tests {
     #[test]
     fn it_tells_the_seconds_left_at_its_speed() {
         let source = sine(100.0, 48_000);
-        let sample = Prepared::new(&[&source], RATE, whole(source.len()));
-        let left = sample.remaining(24_000.0, 2.0, RATE).unwrap();
+        let sample = Prepared::new(&[&source], RATE);
+        let left = sample.remaining(24_000.0, 2.0, sample.frames(), RATE);
         assert!((left - 0.25).abs() < 1e-12);
     }
 
@@ -657,7 +684,7 @@ mod tests {
     fn reading_costs() {
         let left = sine(1000.0, 480_000);
         let right = sine(1500.0, 480_000);
-        let sample = Prepared::new(&[&left, &right], RATE, whole(left.len()));
+        let sample = Prepared::new(&[&left, &right], RATE);
         for speed in [0.5, 1.0, 1.4, 1.99, 3.0] {
             let count = 400_000usize;
             let started = std::time::Instant::now();
@@ -666,7 +693,7 @@ mod tests {
             for _ in 0..count {
                 let [l, r] = sample.read(position, speed);
                 sum += l + r;
-                if sample.advance(&mut position, speed) {
+                if sample.advance(&mut position, speed, sample.frames(), None) {
                     position = 0.0;
                 }
             }
@@ -679,7 +706,7 @@ mod tests {
     fn a_stereo_sample_keeps_its_sides() {
         let left = sine(1000.0, 9600);
         let right: Vec<f32> = left.iter().map(|s| -s).collect();
-        let sample = Prepared::new(&[&left, &right], RATE, whole(9600));
+        let sample = Prepared::new(&[&left, &right], RATE);
         let [l, r] = sample.read(1000.3, 1.0);
         assert!((l + r).abs() < 1e-6);
         assert!(l.abs() > 0.1);

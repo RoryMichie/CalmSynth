@@ -951,6 +951,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Err(crate::document::EditError::NoSuchSetting)
     }
 
+    /// The inputs whose rests a patch forgets when this setting is changed so, for the rests
+    /// the changed module gives them to be heard: a sampler's points, from a newly chosen sample.
+    fn forgets_rests(&self, name: &str, change: &crate::settings::SettingChange) -> Vec<usize> {
+        let _ = (name, change);
+        Vec::new()
+    }
+
     fn inputs(&self) -> Vec<Input>;
 
     fn outputs(&self) -> Vec<Output>;

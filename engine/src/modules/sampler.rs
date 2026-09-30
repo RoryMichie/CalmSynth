@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 use calmsynth_dsp::pitch;
-use calmsynth_dsp::sample::{Loop, Prepared, Region};
+use calmsynth_dsp::sample::{Likeness, Loop, Prepared};
 
 use super::Retrigger;
 use super::random::{draw, seed};
@@ -17,7 +17,7 @@ use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// An oscillator that plays a sample (Rory's idea, 30 September 2026): once, or looping, from
-/// its start point to its end point, a loop between its loop points with a crossfade baked in.
+/// its start point to its end point, a loop between its loop points with a crossfade.
 ///
 /// Its pitch is in semitones, as the other oscillators' is, and its speed follows it: at a key
 /// tracking of 1, the sample plays as it was recorded at its root key and a semitone faster for
@@ -26,7 +26,9 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// host's; where the pitch's two channels differ, the left sets the speed.
 ///
 /// It reads the sample through [`Prepared`], which keeps what would fold back out at any speed.
-/// The start offset, in seconds after the start point, is taken when a note begins it. A
+/// Its points are inputs, in seconds from the sample's start (Rory, 30 September 2026): the
+/// start point is taken when a note begins it, and the end point, the loop's, and the crossfade
+/// as it plays, so that they may move; the crossfade is worked out as it plays for that. A
 /// one-shot sample that runs out is silent until the next note begins it; it does not hold its
 /// voice, which is the envelopes' affair (Rory, 30 September 2026). Its remaining output gives
 /// the seconds left at the speed it is playing, for an envelope's release to add, and nothing
@@ -45,19 +47,17 @@ pub struct Sampler {
     /// Where the pitch rests, in semitones.
     pub pitch: f32,
     pub looping: bool,
-    /// Where it starts and ends, and where its loop does, in seconds from the sample's start;
-    /// each held within the sample, the loop within the start and end.
-    pub start: f64,
-    pub end: f64,
-    pub loop_start: f64,
-    pub loop_end: f64,
+    /// Where it starts and ends, and where its loop does, in seconds from the sample's start, as
+    /// the inputs rest, each held within the sample as it plays.
+    pub start: f32,
+    pub end: f32,
+    pub loop_start: f32,
+    pub loop_end: f32,
     /// Seconds over which the loop's end fades into what comes before its start.
-    pub crossfade: f64,
+    pub crossfade: f32,
     pub retrigger: Retrigger,
     /// Whether a saved patch carries the audio itself, not only where it was found.
     pub embedded: bool,
-    /// Where the start offset rests, in seconds.
-    pub offset: f32,
     /// Whether the sample found again is not the one the patch was made with, by its hash.
     pub changed: bool,
     /// How many copies play, from 1 to [`MOST_COPIES`], detuned and spread as the wavetable
@@ -69,25 +69,36 @@ pub struct Sampler {
     pub detune: f32,
     pub blend: f32,
     pub spread: f32,
-    /// Seconds within which each copy starts a note later than the start offset, at random:
+    /// Seconds within which each copy starts a note later than the start point, at random:
     /// the wavetable's random phase, for a sample. Each voice draws from a stream of its own,
     /// so the draws are the same whatever the host's blocks.
     pub random_start: f64,
-    /// The sample as prepared for the points above, made when the module is first built.
+    /// The sample as prepared, made when the module is first built.
     prepared: OnceLock<Option<Arc<Prepared>>>,
 }
 
 impl Sampler {
     /// The pitch.
     pub const PITCH: usize = 0;
-    /// The start offset, in seconds after the start point.
-    pub const OFFSET: usize = 1;
+    /// Where a note starts.
+    pub const START: usize = 1;
+    /// Where a one-shot ends.
+    pub const END: usize = 2;
+    /// Where the loop goes back to.
+    pub const LOOP_START: usize = 3;
+    /// Where the loop goes back from.
+    pub const LOOP_END: usize = 4;
+    /// Seconds over which the loop's end fades into what comes before its start.
+    pub const CROSSFADE: usize = 5;
     /// How far the outermost copies are detuned, in semitones.
-    pub const DETUNE: usize = 2;
+    pub const DETUNE: usize = 6;
     /// How much of the middle pair against the rest.
-    pub const BLEND: usize = 3;
+    pub const BLEND: usize = 7;
     /// How far the copies are spread between the channels.
-    pub const SPREAD: usize = 4;
+    pub const SPREAD: usize = 8;
+    /// The points' inputs, whose rests a newly chosen sample sets.
+    pub const POINTS: [usize; 5] =
+        [Self::START, Self::END, Self::LOOP_START, Self::LOOP_END, Self::CROSSFADE];
     /// The sound.
     pub const AUDIO: usize = 0;
     /// The seconds left.
@@ -114,7 +125,6 @@ impl Sampler {
             crossfade: 0.0,
             retrigger: Retrigger::EveryNote,
             embedded: false,
-            offset: 0.0,
             changed: false,
             unison: 1,
             detune_power: 1.5,
@@ -154,12 +164,13 @@ impl Sampler {
             let seconds = audio.seconds();
             self.root = audio.root.unwrap_or(60);
             self.start = 0.0;
-            self.end = seconds;
+            self.end = seconds as f32;
             let (loop_start, loop_end) = audio.looped.map_or((0.0, seconds), |(start, end)| {
                 (start as f64 / audio.rate, end as f64 / audio.rate)
             });
-            self.loop_start = loop_start;
-            self.loop_end = loop_end;
+            self.loop_start = loop_start as f32;
+            self.loop_end = loop_end as f32;
+            self.crossfade = 0.0;
             self.looping = audio.looped.is_some();
         }
         self.reference = SampleReference {
@@ -169,27 +180,13 @@ impl Sampler {
         self.audio = Some(audio);
     }
 
-    /// The sample prepared for its points, made once.
+    /// The sample prepared, made once.
     fn prepared(&self) -> Option<Arc<Prepared>> {
         self.prepared
             .get_or_init(|| {
                 let audio = self.audio.as_ref()?;
-                let frame = |seconds: f64| {
-                    let frames = (seconds.max(0.0) * audio.rate).round();
-                    (frames as usize).min(audio.frames())
-                };
-                let (start, end) = (frame(self.start), frame(self.end));
-                let region = Region {
-                    start,
-                    end,
-                    looped: self.looping.then(|| Loop {
-                        start: frame(self.loop_start),
-                        end: frame(self.loop_end),
-                        crossfade: frame(self.crossfade),
-                    }),
-                };
                 let channels: Vec<&[f32]> = audio.channels.iter().map(Vec::as_slice).collect();
-                Some(Arc::new(Prepared::new(&channels, audio.rate, region)))
+                Some(Arc::new(Prepared::new(&channels, audio.rate)))
             })
             .clone()
     }
@@ -255,26 +252,6 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
-                name: "start point",
-                value: seconds(self.start),
-            },
-            Setting {
-                name: "end point",
-                value: seconds(self.end),
-            },
-            Setting {
-                name: "loop start",
-                value: seconds(self.loop_start),
-            },
-            Setting {
-                name: "loop end",
-                value: seconds(self.loop_end),
-            },
-            Setting {
-                name: "crossfade",
-                value: seconds(self.crossfade),
-            },
-            Setting {
                 name: "unison",
                 value: SettingValue::Whole {
                     value: self.unison as i64,
@@ -314,7 +291,6 @@ impl ModuleSpec for Sampler {
                 Err(EditError::OutOfRange)
             }
         };
-        let mut moved = true;
         match name {
             "sample" => match change {
                 SettingChange::Sample(sample) => changed.take(
@@ -325,43 +301,59 @@ impl ModuleSpec for Sampler {
                 _ => return Err(EditError::WrongKindOfValue),
             },
             "mode" => changed.looping = change.choice(options::SAMPLE_MODES)? == 1,
-            "start point" => changed.start = seconds(change)?,
-            "end point" => changed.end = seconds(change)?,
-            "loop start" => changed.loop_start = seconds(change)?,
-            "loop end" => changed.loop_end = seconds(change)?,
-            "crossfade" => changed.crossfade = seconds(change)?,
-            _ => {
-                moved = false;
-                match name {
-                    "root key" => changed.root = change.whole(0, 127)? as u8,
-                    "key tracking" => changed.tracking = change.number()?,
-                    "retrigger" => {
-                        changed.retrigger = match change.choice(options::RETRIGGERS)? {
-                            0 => Retrigger::EveryNote,
-                            _ => Retrigger::FirstNote,
-                        };
-                    }
-                    "embedded" => changed.embedded = change.switch()?,
-                    "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
-                    "detune curve" => changed.detune_power = change.number()?,
-                    "random start" => changed.random_start = seconds(change)?,
-                    _ => return Err(EditError::NoSuchSetting),
-                }
+            "root key" => changed.root = change.whole(0, 127)? as u8,
+            "key tracking" => changed.tracking = change.number()?,
+            "retrigger" => {
+                changed.retrigger = match change.choice(options::RETRIGGERS)? {
+                    0 => Retrigger::EveryNote,
+                    _ => Retrigger::FirstNote,
+                };
             }
-        }
-        if moved {
-            changed.prepared = OnceLock::new();
+            "embedded" => changed.embedded = change.switch()?,
+            "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
+            "detune curve" => changed.detune_power = change.number()?,
+            "random start" => changed.random_start = seconds(change)?,
+            _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
+    }
+
+    fn forgets_rests(&self, name: &str, change: &SettingChange) -> Vec<usize> {
+        match (name, change) {
+            ("sample", SettingChange::Sample(sample)) if sample.fresh && sample.audio.is_some() => {
+                Self::POINTS.to_vec()
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
-            Input::parameter("start offset", self.offset, Combines::Adds)
+            Input::parameter("start point", self.start, Combines::Adds)
                 .unit("seconds")
                 .depth(0.0, 0.1)
                 .nudged_by(0.01),
+            Input::parameter("end point", self.end, Combines::Adds)
+                .unit("seconds")
+                .depth(-0.1, 0.0)
+                .nudged_by(0.01)
+                .used(!self.looping),
+            Input::parameter("loop start", self.loop_start, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.1)
+                .nudged_by(0.001)
+                .used(self.looping),
+            Input::parameter("loop end", self.loop_end, Combines::Adds)
+                .unit("seconds")
+                .depth(-0.1, 0.0)
+                .nudged_by(0.001)
+                .used(self.looping),
+            Input::parameter("crossfade", self.crossfade, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.05)
+                .nudged_by(0.001)
+                .used(self.looping),
             Input::parameter("detune", self.detune, Combines::Adds)
                 .unit("semitones")
                 .used(self.unison > 1),
@@ -419,6 +411,8 @@ impl ModuleSpec for Sampler {
             },
             random_frames: prepared.as_ref().map_or(0.0, |p| self.random_start * p.rate()),
             prepared: prepared.clone(),
+            looping: self.looping,
+            likeness: Likeness::default(),
             per_hertz,
             sample_rate: config.sample_rate,
             retrigger: self.retrigger,
@@ -445,13 +439,16 @@ pub const MOST_COPIES: usize = 16;
 /// the first pair is the copy in the middle, one lane read once and heard in both channels.
 struct SamplerVoice {
     prepared: Option<Arc<Prepared>>,
+    looping: bool,
+    /// How alike the two stretches of the loop's crossfade are, for the loop as it is now.
+    likeness: Likeness,
     /// The speed, in frames of the sample a sample, for each hertz the pitch gives.
     per_hertz: f64,
     sample_rate: f64,
     retrigger: Retrigger,
     copies: usize,
     outward: [f64; MOST_COPIES / 2],
-    /// Where each lane is, in frames of the sample from its start point, and whether it plays.
+    /// Where each lane is, in frames from the sample's start, and whether it plays.
     positions: [f64; MOST_COPIES],
     running: [bool; MOST_COPIES],
     /// Each lane's ratio to the voice's speed, and the detune it is for.
@@ -532,7 +529,11 @@ impl SamplerVoice {
 impl Voice for SamplerVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let hertz = inputs.stereo(Sampler::PITCH);
-        let offset = inputs.mono(Sampler::OFFSET);
+        let start = inputs.mono(Sampler::START);
+        let end = inputs.mono(Sampler::END);
+        let loop_start = inputs.mono(Sampler::LOOP_START);
+        let loop_end = inputs.mono(Sampler::LOOP_END);
+        let crossfade = inputs.mono(Sampler::CROSSFADE);
         let detune = inputs.mono(Sampler::DETUNE);
         let blend = inputs.mono(Sampler::BLEND);
         let spread = inputs.mono(Sampler::SPREAD);
@@ -546,16 +547,22 @@ impl Voice for SamplerVoice {
         let lanes = self.lanes();
         let odd = self.copies % 2 == 1;
         let mut remaining = [0.0f32; crate::module::CHUNK];
+        let (rate, frames) = (prepared.rate(), prepared.frames());
+        // Seconds as frames of the sample, held within it; nothing not a number is its start.
+        let frame = |seconds: f32| {
+            let at = f64::from(seconds) * rate;
+            if at.is_nan() { 0.0 } else { at.clamp(0.0, frames) }
+        };
         for n in 0..left.len() {
             self.keep_up(detune[n], blend[n], spread[n]);
+            let end = frame(end[n]);
+            let looped = self.looping.then(|| {
+                let crossfade = f64::from(crossfade[n]) * rate;
+                Loop::held(frame(loop_start[n]), frame(loop_end[n]), crossfade, frames)
+            });
             if self.begin {
                 self.begin = false;
-                let seconds = f64::from(offset[n]);
-                let start = if seconds.is_finite() {
-                    (seconds * prepared.rate()).max(0.0)
-                } else {
-                    0.0
-                };
+                let start = frame(start[n]);
                 self.playing = false;
                 for lane in 0..lanes {
                     let later = if self.random_frames > 0.0 {
@@ -564,7 +571,7 @@ impl Voice for SamplerVoice {
                         0.0
                     };
                     self.positions[lane] = start + later;
-                    self.running[lane] = self.positions[lane] < prepared.length();
+                    self.running[lane] = looped.is_some() || self.positions[lane] < end;
                     self.playing |= self.running[lane];
                 }
                 // The copy in the middle is one copy, read by its left lane.
@@ -578,6 +585,7 @@ impl Voice for SamplerVoice {
                 remaining[n] = 0.0;
                 continue;
             }
+            let likeness = looped.as_ref().map_or(1.0, |l| self.likeness.of(&prepared, l));
             let mut sides = [0.0f32; 2];
             let mut longest = 0.0f64;
             let mut any = false;
@@ -592,7 +600,10 @@ impl Voice for SamplerVoice {
                 let side = lane % 2;
                 let speed = f64::from(hertz[side][n]) * self.per_hertz * self.ratios[lane];
                 let speed = if speed.is_finite() { speed } else { 0.0 };
-                let [l, r] = prepared.read(self.positions[lane], speed);
+                let [l, r] = match &looped {
+                    Some(looped) => prepared.read_looped(self.positions[lane], speed, looped, likeness),
+                    None => prepared.read(self.positions[lane], speed),
+                };
                 let gain = self.gains[lane];
                 if odd && lane == 0 {
                     sides[0] += gain * l;
@@ -600,11 +611,14 @@ impl Voice for SamplerVoice {
                 } else {
                     sides[side] += gain * if side == 0 { l } else { r };
                 }
-                let ended = prepared.advance(&mut self.positions[lane], speed);
+                let ended =
+                    prepared.advance(&mut self.positions[lane], speed, end, looped.as_ref());
                 self.running[lane] = !ended;
                 if !ended {
                     any = true;
-                    if let Some(seconds) = prepared.remaining(self.positions[lane], speed, self.sample_rate) {
+                    if looped.is_none() {
+                        let seconds =
+                            prepared.remaining(self.positions[lane], speed, end, self.sample_rate);
                         longest = longest.max(seconds);
                     }
                 }

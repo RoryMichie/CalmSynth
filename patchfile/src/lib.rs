@@ -650,7 +650,8 @@ pub fn load_finding(
     Ok(document)
 }
 
-/// A module's rests as they are read now. An oscillator saved on 29 September 2026 before it had
+/// A module's rests as they are read now: those of inputs that were settings or are gone, and a
+/// sampler's start offset, as above and below. An oscillator saved on 29 September 2026 before it had
 /// a frequency played its pitch, in semitones from 440 Hz, with no key tracking; it has the
 /// frequency that pitch was, so that it sounds as it did.
 fn upgraded(module: &SavedModule) -> Map<String, Value> {
@@ -665,6 +666,13 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
             if let Some(value) = module.settings.get(name) {
                 rests.insert(name.into(), value.clone());
             }
+        }
+    }
+    // A sampler's start offset was seconds after its start point, which it has become.
+    if module.kind == "sampler" {
+        if let Some(offset) = rests.remove("start offset").and_then(|v| v.as_f64()) {
+            let start = rests.get("start point").and_then(Value::as_f64).unwrap_or(0.0);
+            rests.insert("start point".into(), Value::from(start + offset));
         }
     }
     let untracked = module.settings.get("key tracking").and_then(Value::as_f64) == Some(0.0);
@@ -751,8 +759,12 @@ pub fn from_text(text: &str) -> Result<SavedPatch, String> {
 }
 
 /// Ports renamed since patches were first saved: the kind, the old name, and the new. A sample
-/// and hold's output was "random" until it became an oscillator, on 29 September 2026.
-const RENAMED_PORTS: &[(&str, &str, &str)] = &[("sample and hold", "random", "audio")];
+/// and hold's output was "random" until it became an oscillator, on 29 September 2026; a
+/// sampler's start offset became its start point on 30 September 2026, its rest the two added.
+const RENAMED_PORTS: &[(&str, &str, &str)] = &[
+    ("sample and hold", "random", "audio"),
+    ("sampler", "start offset", "start point"),
+];
 
 /// Inputs there are no longer, the kind and the name, whose rests and connections a saved patch
 /// is loaded without. A string's brightness, in harmonics, gave way to its top decay on 30
@@ -760,10 +772,16 @@ const RENAMED_PORTS: &[(&str, &str, &str)] = &[("sample and hold", "random", "au
 const GONE_INPUTS: &[(&str, &str)] = &[("string", "brightness")];
 
 /// Settings that became inputs, the kind and the name, whose saved value is where the input
-/// rests. An envelope's times and sustain were settings until 30 September 2026.
+/// rests. An envelope's times and sustain were settings until 30 September 2026, and a
+/// sampler's points until later that day.
 const SETTINGS_NOW_INPUTS: &[(&str, &str)] = &[
     ("envelope", "attack"),
     ("envelope", "decay"),
     ("envelope", "sustain"),
     ("envelope", "release"),
+    ("sampler", "start point"),
+    ("sampler", "end point"),
+    ("sampler", "loop start"),
+    ("sampler", "loop end"),
+    ("sampler", "crossfade"),
 ];
