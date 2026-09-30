@@ -125,6 +125,7 @@ public sealed record Setting(string Name, SettingValue Value, string Description
 [JsonDerivedType(typeof(ChoiceValue), "choice")]
 [JsonDerivedType(typeof(SwitchValue), "switch")]
 [JsonDerivedType(typeof(TableValue), "table")]
+[JsonDerivedType(typeof(SampleValue), "sample")]
 public abstract record SettingValue;
 
 public sealed record NumberValue(double Value, string Unit) : SettingValue;
@@ -132,6 +133,14 @@ public sealed record WholeValue(long Value, long Least, long Most) : SettingValu
 public sealed record ChoiceValue(uint Chosen, IReadOnlyList<string> Options) : SettingValue;
 public sealed record SwitchValue(bool On) : SettingValue;
 public sealed record TableValue(string Name) : SettingValue;
+/// <summary>A sample, by its file's name; whether the plugin found no audio
+/// for it, for the controller to find and send; and where it was found,
+/// absolutely and within the controller's sample folder.</summary>
+public sealed record SampleValue(
+    string Name,
+    bool Missing,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Absolute = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Relative = null) : SettingValue;
 
 /// <summary>A new value for a setting; a table is changed by loading one.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
@@ -192,6 +201,8 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetRest), "set_rest")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
 [JsonDerivedType(typeof(LoadWavetable), "load_wavetable")]
+[JsonDerivedType(typeof(LoadSample), "load_sample")]
+[JsonDerivedType(typeof(SupplySample), "supply_sample")]
 [JsonDerivedType(typeof(SetCombines), "set_combines")]
 [JsonDerivedType(typeof(SetDelayed), "set_delayed")]
 [JsonDerivedType(typeof(SetVoicing), "set_voicing")]
@@ -218,6 +229,16 @@ public sealed record LoadPatch(string Path) : Command;
 public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
 public sealed record LoadWavetable(uint Module, string Path) : Command;
+/// <summary>A WAV file read by the plugin into a sampler, newly chosen.</summary>
+public sealed record LoadSample(uint Module, string Path) : Command;
+/// <summary>A sample's audio, decoded here, for a sampler: newly chosen
+/// where Fresh, taking its root key and loop from Root and Looped; or the
+/// sample the module has, found again, its settings kept. Data is the
+/// channels in turn, each its frames as 32-bit floats, little-endian, in
+/// base64; Looped is the loop's first frame and the frame after its last.</summary>
+public sealed record SupplySample(
+    uint Module, string Name, string? Absolute, string? Relative, bool Fresh,
+    double Rate, uint Channels, string Data, byte? Root, IReadOnlyList<ulong>? Looped) : Command;
 public sealed record SetCombines(uint Connection, Combines Combines) : Command;
 public sealed record SetDelayed(uint Connection, bool Delayed) : Command;
 public sealed record SetVoicing(uint Module, Voicing Voicing) : Command;
@@ -282,10 +303,11 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 11;
+    public const uint Version = 12;
 
-    /// <summary>The longest frame either side sends.</summary>
-    public const int MostFrame = 16 * 1024 * 1024;
+    /// <summary>The longest frame either side sends: a sample's audio goes
+    /// in one.</summary>
+    public const int MostFrame = 256 * 1024 * 1024;
 
     /// <summary>Where the controller listens.</summary>
     public static string SocketPath => Path.Combine(
