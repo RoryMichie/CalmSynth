@@ -41,6 +41,7 @@ How it was brought down, measured at each step with a timing program kept out of
 * **One sample goes the short way** through the oscillator, as a module on a cycle is asked for.
 * **An input that hears its rest and nothing else is filled once,** when the handover is built, and not every span; nothing else writes to it.
 * **A connection with no delay and no voices to sum is taken up straight** from the output it starts at into the input, with no buffer between; the same arithmetic in the same order.
+* **The sampler's sinc from tables** (30 September 2026), measured by dsp's ignored test reading_costs, a stereo sample read 400,000 times, in nanoseconds a stereo sample at speeds 0.5, 1, 1.4, 1.99, and 3: the sinc worked out tap by tap from one fine table, 211, 184, 217, 342, 297; from polyphase tables, one for each sixteenth of an octave of speed, 128 phases read between in a line, 47, 43, 75, 172, 96; and summed in eight lanes, the taps padded to a multiple of eight, 35, 30, 62, 66, 78. At 48 kHz the worst is 0.4 percent of a core a voice.
 
 Tried, measured, and taken out, so that nobody tries them again blind:
 

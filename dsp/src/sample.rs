@@ -21,6 +21,58 @@ const GUARD: f64 = 0.9;
 const PAD: usize = 2 * CROSSINGS * 2 + 4;
 /// The most octave copies below the sample: ten octaves above the sample are read clean.
 const MOST_COPIES: usize = 10;
+/// The sinc's cutoffs are kept in tables, one for each of so many steps in the octave of speed
+/// from 1 to 2, the cutoff rounded down to its step so that nothing folds back: a sixteenth of an
+/// octave is a step of 4 percent in the band kept, too small to hear move.
+const STEPS: usize = 16;
+/// Phases of each table, between two of which the sinc is read in a line.
+const PHASES: usize = 128;
+/// Taps of the widest table, at the lowest cutoff, GUARD / 2: twice 16 / 0.45, rounded up.
+const MOST_TAPS: usize = 72;
+
+/// The windowed sinc at one cutoff, for every phase: `taps` taps a phase, from `reach - 1`
+/// frames before the one read to `reach` after, each phase's taps summing to 1.
+struct Table {
+    reach: usize,
+    taps: usize,
+    values: Box<[f32]>,
+}
+
+/// The tables, one for each step of cutoff, made once and shared by every sample.
+fn tables() -> &'static [Table] {
+    static TABLES: std::sync::OnceLock<Box<[Table]>> = std::sync::OnceLock::new();
+    TABLES.get_or_init(|| {
+        let kernel = Kernel::new();
+        (0..=STEPS)
+            .map(|step| {
+                let cutoff = GUARD / libm::exp2(step as f64 / STEPS as f64);
+                let reach = libm::ceil(CROSSINGS as f64 / cutoff) as usize;
+                // Padded with nothing to a multiple of eight, for reading eight at a time.
+                let taps = (2 * reach).next_multiple_of(8);
+                let mut values = Vec::with_capacity((PHASES + 1) * taps);
+                for phase in 0..=PHASES {
+                    let part = phase as f64 / PHASES as f64;
+                    let row: Vec<f32> = (0..taps)
+                        .map(|tap| {
+                            if tap >= 2 * reach {
+                                return 0.0;
+                            }
+                            let offset = tap as f64 - reach as f64 + 1.0;
+                            kernel.at((offset - part) * cutoff)
+                        })
+                        .collect();
+                    let sum: f32 = row.iter().sum();
+                    values.extend(row.iter().map(|value| value / sum));
+                }
+                Table {
+                    reach,
+                    taps,
+                    values: values.into_boxed_slice(),
+                }
+            })
+            .collect()
+    })
+}
 
 /// The sinc, windowed, sampled finely from 0 to its last crossing: sinc(x) w(x / CROSSINGS).
 #[derive(Debug)]
@@ -123,7 +175,6 @@ impl Copy {
 pub struct Prepared {
     /// The sample itself and its octave copies, the sample first.
     copies: Box<[Copy]>,
-    kernel: Kernel,
     /// Frames played, from the region's start to its end, or to the loop's end where it loops.
     length: f64,
     /// The loop's start and end in frames from the region's start.
@@ -200,7 +251,6 @@ impl Prepared {
         }
         Self {
             copies: copies.into_boxed_slice(),
-            kernel,
             length: played as f64,
             looped: looped
                 .map(|(loop_start, loop_end, _)| ((loop_start - start) as f64, (loop_end - start) as f64)),
@@ -235,44 +285,64 @@ impl Prepared {
             .flat_map(|copy| copy.channels.iter())
             .map(|channel| channel.len() * size_of::<f32>())
             .sum::<usize>()
-            + self.kernel.table.len() * size_of::<f32>()
     }
 
     /// The frame at `position`, in frames from the region's start, read at `speed` frames a
     /// sample: left and right, the same where the sample has one channel.
     pub fn read(&self, position: f64, speed: f64) -> [f32; 2] {
-        let speed = speed.abs().max(f64::MIN_POSITIVE);
-        // The copy that brings the speed to between 1 and 2, or the sample itself below 1.
-        let octaves = if speed <= 1.0 {
-            0
+        let speed = speed.abs();
+        // The copy that brings the speed to between 1 and 2, or the sample itself below 1, and
+        // the step of cutoff for the speed within it, rounded up.
+        let (which, step) = if speed <= 1.0 || !speed.is_finite() {
+            (0, 0)
         } else {
-            (libm::ceil(libm::log2(speed)) as usize).saturating_sub(1)
+            let octaves = libm::log2(speed);
+            let whole = (libm::ceil(octaves) - 1.0).max(0.0);
+            let which = (whole as usize).min(self.copies.len() - 1);
+            let within = octaves - which as f64;
+            let step = libm::ceil(within * STEPS as f64).clamp(0.0, STEPS as f64) as usize;
+            (which, step)
         };
-        let which = octaves.min(self.copies.len() - 1);
         let copy = &self.copies[which];
-        let scale = (1u64 << which) as f64;
-        let at = position / scale;
-        let within = speed / scale;
-        // The sinc's cutoff, as a share of the copy's Nyquist, and so how far it reaches.
-        let cutoff = GUARD / within.max(1.0);
-        let reach = libm::ceil(CROSSINGS as f64 / cutoff) as isize;
-        let base = libm::floor(at);
-        let part = at - base;
-        let base = base as isize;
-        let mut sum = [0.0f32; 2];
-        let mut weights = 0.0f32;
-        let two = copy.channels.len() > 1;
-        for tap in -reach + 1..=reach {
-            let weight = self.kernel.at((tap as f64 - part) * cutoff);
-            weights += weight;
-            sum[0] += weight * copy.frame(0, base + tap);
-            if two {
-                sum[1] += weight * copy.frame(1, base + tap);
-            }
+        let table = &tables()[step];
+        let at = position / (1u64 << which) as f64;
+        if !(at >= 0.0) {
+            return [0.0; 2];
         }
-        let gain = if weights != 0.0 { 1.0 / weights } else { 0.0 };
-        let left = sum[0] * gain;
-        [left, if two { sum[1] * gain } else { left }]
+        let base = libm::floor(at);
+        let place = (at - base) * PHASES as f64;
+        let phase = (place as usize).min(PHASES - 1);
+        let share = (place - phase as f64) as f32;
+        // The sinc for this phase, between the table's two nearest in a line.
+        let taps = table.taps;
+        let (before, after) = (
+            &table.values[phase * taps..(phase + 1) * taps],
+            &table.values[(phase + 1) * taps..(phase + 2) * taps],
+        );
+        let mut kernel = [0.0f32; MOST_TAPS];
+        for ((k, &b), &a) in kernel.iter_mut().zip(before).zip(after) {
+            *k = b + (a - b) * share;
+        }
+        let kernel = &kernel[..taps];
+        let first = PAD + base as usize + 1 - table.reach;
+        // Summed in eight lanes, then the lanes in order: the same order on every machine, and
+        // one the compiler can do eight at a time. Every table's taps are a multiple of eight.
+        let dot = |channel: &[f32]| -> Option<f32> {
+            let frames = channel.get(first..first + taps)?;
+            let mut lanes = [0.0f32; 8];
+            for (f, k) in frames.chunks_exact(8).zip(kernel.chunks_exact(8)) {
+                for lane in 0..8 {
+                    lanes[lane] += f[lane] * k[lane];
+                }
+            }
+            Some(lanes.iter().sum())
+        };
+        let left = dot(&copy.channels[0]).unwrap_or(0.0);
+        let right = match copy.channels.get(1) {
+            Some(channel) => dot(channel).unwrap_or(0.0),
+            None => left,
+        };
+        [left, right]
     }
 
     /// Moves `position` on by `speed` frames: round to the loop's start where it passes the
@@ -579,6 +649,30 @@ mod tests {
         let sample = Prepared::new(&[&source], RATE, whole(source.len()));
         let left = sample.remaining(24_000.0, 2.0, RATE).unwrap();
         assert!((left - 0.25).abs() < 1e-12);
+    }
+
+    /// cargo test --release -p calmsynth-dsp -- --ignored reading_costs --nocapture
+    #[test]
+    #[ignore = "prints what reading costs"]
+    fn reading_costs() {
+        let left = sine(1000.0, 480_000);
+        let right = sine(1500.0, 480_000);
+        let sample = Prepared::new(&[&left, &right], RATE, whole(left.len()));
+        for speed in [0.5, 1.0, 1.4, 1.99, 3.0] {
+            let count = 400_000usize;
+            let started = std::time::Instant::now();
+            let mut position = 0.0;
+            let mut sum = 0.0f32;
+            for _ in 0..count {
+                let [l, r] = sample.read(position, speed);
+                sum += l + r;
+                if sample.advance(&mut position, speed) {
+                    position = 0.0;
+                }
+            }
+            let nanoseconds = started.elapsed().as_nanos() as f64 / count as f64;
+            println!("speed {speed}: {nanoseconds:.1} ns a stereo sample ({sum})");
+        }
     }
 
     #[test]
