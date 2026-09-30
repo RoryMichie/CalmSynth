@@ -313,13 +313,106 @@ fn loop_length(chunk: &[u8]) -> Option<usize> {
 
 /// The first channel of a WAV's samples, as floats.
 fn decode(data: &[u8], code: u16, channels: u16, bits: u16) -> Result<Vec<f32>, LoadError> {
+    decode_channel(data, code, channels, bits, 0)
+}
+
+/// A sample read from a WAV file, to be played as one: its first two channels, its rate, and
+/// what its `smpl` chunk says of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WavSample {
+    /// One channel or two, of the same length.
+    pub channels: Vec<Vec<f32>>,
+    /// Frames a second.
+    pub rate: f64,
+    /// The key it sounds at when played as it is, as MIDI numbers keys.
+    pub root: Option<u8>,
+    /// Its first loop, from its first frame to the frame after its last.
+    pub looped: Option<(usize, usize)>,
+}
+
+/// Reads a sample from the bytes of a WAV file, in any of the formats a wavetable may be in.
+/// Channels after the second are left out. A `smpl` chunk gives the root, its MIDI unity note at
+/// byte 12, and the loop, its first loop's start and end at bytes 44 and 48, the end inclusive.
+pub fn read_wav_sample(bytes: &[u8]) -> Result<WavSample, LoadError> {
+    let read = Bytes { bytes };
+    if bytes.get(..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WAVE") {
+        return Err(LoadError::NotAWavetable);
+    }
+    let (mut format, mut data, mut smpl) = (None, None, None);
+    let mut at = 12;
+    while at + 8 <= bytes.len() {
+        let id: [u8; 4] = read.take(at)?;
+        let size = read.u32(at + 4)? as usize;
+        let body = at + 8;
+        let chunk = &bytes[body..(body + size).min(bytes.len())];
+        match &id {
+            b"fmt " => {
+                let chunk = Bytes { bytes: chunk };
+                let mut code = chunk.u16(0)?;
+                let channels = chunk.u16(2)?;
+                let rate = chunk.u32(4)?;
+                let bits = chunk.u16(14)?;
+                if code == 0xFFFE {
+                    code = chunk.u16(24)?;
+                }
+                format = Some((code, channels.max(1), rate, bits));
+            }
+            b"data" => data = Some(chunk),
+            b"smpl" => smpl = Some(chunk),
+            _ => {}
+        }
+        at = body + size + (size & 1);
+    }
+    let (code, channels, rate, bits) = format.ok_or(LoadError::NotAWavetable)?;
+    let data = data.ok_or(LoadError::Empty)?;
+    let read_channels = (0..channels.min(2))
+        .map(|channel| decode_channel(data, code, channels, bits, channel))
+        .collect::<Result<Vec<_>, _>>()?;
+    let frames = read_channels[0].len();
+    if frames == 0 || rate == 0 {
+        return Err(LoadError::Empty);
+    }
+    let smpl = smpl.map(|chunk| Bytes { bytes: chunk });
+    let root = smpl
+        .as_ref()
+        .and_then(|chunk| chunk.u32(12).ok())
+        .and_then(|key| u8::try_from(key).ok())
+        .filter(|&key| key < 128);
+    let looped = smpl.as_ref().and_then(|chunk| {
+        let loops = chunk.u32(28).ok()?;
+        if loops == 0 {
+            return None;
+        }
+        let start = chunk.u32(36 + 8).ok()? as usize;
+        let end = chunk.u32(36 + 12).ok()? as usize + 1;
+        (start < end && end <= frames).then_some((start, end))
+    });
+    Ok(WavSample {
+        channels: read_channels,
+        rate: f64::from(rate),
+        root,
+        looped,
+    })
+}
+
+/// One channel of a WAV's samples, as floats.
+fn decode_channel(
+    data: &[u8],
+    code: u16,
+    channels: u16,
+    bits: u16,
+    channel: u16,
+) -> Result<Vec<f32>, LoadError> {
     let width = usize::from(bits / 8);
     let stride = width * usize::from(channels);
     let unreadable = || LoadError::UnreadableFormat { format: code, bits };
     if width == 0 || bits % 8 != 0 {
         return Err(unreadable());
     }
-    let frames = data.chunks_exact(stride).map(|frame| &frame[..width]);
+    let skip = width * usize::from(channel);
+    let frames = data
+        .chunks_exact(stride)
+        .map(|frame| &frame[skip..skip + width]);
     let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
     Ok(match (code, bits) {
         (1, 16) => frames
@@ -390,6 +483,65 @@ mod tests {
         file.extend((body.len() as u32).to_le_bytes());
         file.extend(body);
         file
+    }
+
+    /// A `smpl` chunk with a root key and one loop, its end inclusive.
+    fn smpl(root: u32, start: u32, end: u32) -> Vec<u8> {
+        let mut chunk = vec![0u8; 36 + 24];
+        chunk[12..16].copy_from_slice(&root.to_le_bytes());
+        chunk[28..32].copy_from_slice(&1u32.to_le_bytes());
+        chunk[44..48].copy_from_slice(&start.to_le_bytes());
+        chunk[48..52].copy_from_slice(&end.to_le_bytes());
+        chunk
+    }
+
+    #[test]
+    fn a_sample_is_read_with_its_rate_root_and_loop() {
+        let samples: Vec<f32> = (0..1000).map(|n| n as f32 / 1000.0).collect();
+        let file = wav(&samples, true, &[(b"smpl", smpl(60, 100, 899))]);
+        let read = read_wav_sample(&file).unwrap();
+        assert_eq!(read.channels, vec![samples]);
+        assert_eq!(read.rate, 48_000.0);
+        assert_eq!(read.root, Some(60));
+        assert_eq!(read.looped, Some((100, 900)));
+    }
+
+    #[test]
+    fn a_sample_without_a_smpl_chunk_has_no_root_or_loop() {
+        let file = wav(&[0.5; 10], false, &[]);
+        let read = read_wav_sample(&file).unwrap();
+        assert_eq!(read.root, None);
+        assert_eq!(read.looped, None);
+        assert!((read.channels[0][3] - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_sample_keeps_two_channels_of_more() {
+        // Three channels of 16 bits, each frame 1/4, -1/4, and 1/2.
+        let mut fmt = Vec::new();
+        fmt.extend(1u16.to_le_bytes());
+        fmt.extend(3u16.to_le_bytes());
+        fmt.extend(44_100u32.to_le_bytes());
+        fmt.extend((44_100 * 6u32).to_le_bytes());
+        fmt.extend(6u16.to_le_bytes());
+        fmt.extend(16u16.to_le_bytes());
+        let frame: Vec<u8> = [8192i16, -8192, 16384]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect();
+        let data = frame.repeat(4);
+        let mut body = b"WAVE".to_vec();
+        for (id, chunk) in [(b"fmt ", fmt), (b"data", data)] {
+            body.extend(id);
+            body.extend((chunk.len() as u32).to_le_bytes());
+            body.extend(chunk);
+        }
+        let mut file = b"RIFF".to_vec();
+        file.extend((body.len() as u32).to_le_bytes());
+        file.extend(body);
+        let read = read_wav_sample(&file).unwrap();
+        assert_eq!(read.rate, 44_100.0);
+        assert_eq!(read.channels, vec![vec![0.25; 4], vec![-0.25; 4]]);
     }
 
     /// Frames of so many samples, frame f a sine at harmonic f + 1 of amplitude a half.
