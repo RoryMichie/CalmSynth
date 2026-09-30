@@ -38,6 +38,7 @@ impl ModuleSpec for TestOnlyDelay {
     /// How late, so that a saved patch keeps it.
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "samples",
             value: SettingValue::Whole {
                 value: self.samples as i64,

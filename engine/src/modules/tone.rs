@@ -52,6 +52,7 @@ impl ModuleSpec for EqBand {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "band",
             value: SettingValue::Choice {
                 chosen: BANDS.iter().position(|&b| b == self.band).unwrap_or(0),
@@ -396,6 +397,7 @@ impl ModuleSpec for Vocoder {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "bands",
             value: SettingValue::Whole {
                 value: self.bands as i64,

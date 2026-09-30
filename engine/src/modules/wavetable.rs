@@ -367,12 +367,14 @@ impl ModuleSpec for WavetableOscillator {
         let choice = |chosen, options| SettingValue::Choice { chosen, options };
         vec![
             Setting {
+                category: "",
                 name: "table",
                 value: SettingValue::Table {
                     name: self.table_name.clone(),
                 },
             },
             Setting {
+                category: "",
                 name: "key tracking",
                 value: SettingValue::Number {
                     value: self.tracking,
@@ -380,6 +382,7 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
+                category: "",
                 name: "retrigger",
                 value: choice(
                     self.retrigger.oscillator_choice(),
@@ -387,6 +390,7 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
             Setting {
+                category: "",
                 name: "unison",
                 value: SettingValue::Whole {
                     value: self.unison as i64,
@@ -395,6 +399,7 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
+                category: "",
                 name: "detune curve",
                 value: SettingValue::Number {
                     value: self.detune_power,
@@ -402,6 +407,7 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
+                category: "",
                 name: "random phase",
                 value: SettingValue::Number {
                     value: f64::from(self.random_phase),
@@ -409,6 +415,7 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
+                category: "",
                 name: "warp",
                 value: choice(
                     PHASE_WARPS_IN_ORDER
@@ -419,6 +426,7 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
             Setting {
+                category: "",
                 name: "spectral warp",
                 value: choice(
                     SPECTRAL_WARPS_IN_ORDER
@@ -429,6 +437,7 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
             Setting {
+                category: "",
                 name: "quality",
                 value: choice(
                     QUALITIES_IN_ORDER

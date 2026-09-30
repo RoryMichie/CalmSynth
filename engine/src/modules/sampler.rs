@@ -217,6 +217,7 @@ impl ModuleSpec for Sampler {
         };
         vec![
             Setting {
+                category: "",
                 name: "sample",
                 value: SettingValue::Sample {
                     name: self.reference.name.clone(),
@@ -227,6 +228,7 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
+                category: "",
                 name: "mode",
                 value: SettingValue::Choice {
                     chosen: usize::from(self.looping),
@@ -234,10 +236,12 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
+                category: "",
                 name: "root key",
                 value: SettingValue::Key { value: self.root },
             },
             Setting {
+                category: "",
                 name: "key tracking",
                 value: SettingValue::Number {
                     value: self.tracking,
@@ -245,6 +249,7 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
+                category: "",
                 name: "retrigger",
                 value: SettingValue::Choice {
                     chosen: usize::from(self.retrigger == Retrigger::FirstNote),
@@ -252,6 +257,7 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
+                category: "",
                 name: "unison",
                 value: SettingValue::Whole {
                     value: self.unison as i64,
@@ -260,6 +266,7 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
+                category: "",
                 name: "detune curve",
                 value: SettingValue::Number {
                     value: self.detune_power,
@@ -267,10 +274,12 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
+                category: "",
                 name: "random start",
                 value: seconds(self.random_start),
             },
             Setting {
+                category: "",
                 name: "embedded",
                 value: SettingValue::Switch(self.embedded),
             },

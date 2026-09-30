@@ -107,6 +107,7 @@ impl ModuleSpec for Splitter {
     fn settings(&self) -> Vec<Setting> {
         let mut settings = vec![
             Setting {
+                category: "",
                 name: "bands",
                 value: SettingValue::Whole {
                     value: self.bands as i64,
@@ -115,6 +116,7 @@ impl ModuleSpec for Splitter {
                 },
             },
             Setting {
+                category: "",
                 name: "sum",
                 value: SettingValue::Choice {
                     chosen: SPLITS.iter().position(|&s| s == self.split).unwrap_or(0),
@@ -126,6 +128,7 @@ impl ModuleSpec for Splitter {
         // and may be set, whatever the split, so that a saved patch loads in any order.
         if self.split == Split::LinearPhase {
             settings.push(Setting {
+                category: "",
                 name: "latency",
                 value: SettingValue::Number {
                     value: self.latency,

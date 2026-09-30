@@ -121,12 +121,14 @@ public enum Voicing
 }
 
 // Each part's description is what it is, for a player who asks; empty where
-// it is not yet written.
-public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "");
+// it is not yet written. Its category is what the tree groups it under,
+// "operator 3", or empty for none; a name that begins with its category is
+// spoken without it inside the category.
+public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "", string Category = "");
 
-public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "");
+public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "");
 
-public sealed record Setting(string Name, SettingValue Value, string Description = "");
+public sealed record Setting(string Name, SettingValue Value, string Description = "", string Category = "");
 
 /// <summary>A setting's value, and what else it can be.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
@@ -344,7 +346,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 14;
+    public const uint Version = 15;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

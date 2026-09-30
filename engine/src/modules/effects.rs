@@ -73,6 +73,7 @@ impl ModuleSpec for StringResonator {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "lowest",
             value: SettingValue::Number {
                 value: f64::from(self.lowest),
@@ -239,6 +240,7 @@ impl ModuleSpec for Phaser {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "stages",
             value: SettingValue::Whole {
                 value: self.stages as i64,
@@ -473,6 +475,7 @@ impl ModuleSpec for Distortion {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "shape",
                 value: SettingValue::Choice {
                     chosen: SHAPES.iter().position(|&s| s == self.shape).unwrap_or(0),
@@ -480,6 +483,7 @@ impl ModuleSpec for Distortion {
                 },
             },
             Setting {
+                category: "",
                 name: "oversampling",
                 value: SettingValue::Choice {
                     chosen: FACTORS.iter().position(|&f| f == self.oversampling).unwrap_or(0),

@@ -63,6 +63,7 @@ impl ModuleSpec for Alternator {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "steps",
                 value: SettingValue::Whole {
                     value: i64::from(self.steps),
@@ -71,6 +72,7 @@ impl ModuleSpec for Alternator {
                 },
             },
             Setting {
+                category: "",
                 name: "order",
                 value: SettingValue::Choice {
                     chosen: ORDERS.iter().position(|&o| o == self.order).unwrap_or(0),
@@ -232,6 +234,7 @@ impl ModuleSpec for FlipFlop {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "retrigger",
             value: SettingValue::Choice {
                 chosen: self.retrigger.oscillator_choice(),
@@ -340,6 +343,7 @@ impl ModuleSpec for Comparator {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "hysteresis",
             value: SettingValue::Number {
                 value: f64::from(self.hysteresis),
@@ -462,6 +466,7 @@ impl ModuleSpec for Math {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "operator",
             value: SettingValue::Choice {
                 chosen: MATH_OPERATORS
@@ -591,6 +596,7 @@ impl ModuleSpec for Logic {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "operator",
                 value: SettingValue::Choice {
                     chosen: LOGIC_OPERATORS
@@ -601,6 +607,7 @@ impl ModuleSpec for Logic {
                 },
             },
             Setting {
+                category: "",
                 name: "invert",
                 value: SettingValue::Switch(self.invert),
             },
@@ -713,6 +720,7 @@ impl ModuleSpec for Counter {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "count",
             value: SettingValue::Whole {
                 value: i64::from(self.count),

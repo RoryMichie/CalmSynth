@@ -423,18 +423,86 @@ public sealed class PatchTreeTests
         ]);
 
     /// <summary>The controller with one instance connected, focus on the
-    /// patch tree's first module.</summary>
-    private static (ShellTestUi, FakeLink) Start()
+    /// patch tree's first module; `more` are modules after the usual.</summary>
+    private static (ShellTestUi, FakeLink) Start(params Module[] more)
     {
         var link = new FakeLink();
         var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
         ui.Spawn(CalmSynthProgram.ProgramName);
         link.Heard.Enqueue(new LinkEvent.Arrived(1,
             new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", "modulators", "An LFO."), new Kind("gain", "Gain", "mixing", "Multiplies sound by its gain.")])));
-        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch(more))));
         ui.Wait(50);
         ui.Press("tab");
         return (ui, link);
+    }
+
+    /// <summary>A kit of two operators: its pitch, output, and count at the
+    /// module's level, and each operator's ports and settings in a category
+    /// named for it, spoken without the category's name inside it.</summary>
+    private static Module Kit() => new(7, "fm 1", "classic FM kit", "", false, false, Voicing.PerVoice, false,
+        [
+            Parameter("pitch", 0, "semitones", 1),
+            Parameter("operator 1 ratio", 3, "times") with { Category = "operator 1" },
+            Parameter("operator 1 level", 0) with { Category = "operator 1" },
+            Parameter("operator 2 ratio", 2, "times") with { Category = "operator 2" },
+        ],
+        [Out("audio"), Out("operator 1") with { Category = "operator 1" }],
+        [
+            new Setting("operators", new WholeValue(2, 1, 64)),
+            new Setting("operator 1 shape", new ChoiceValue(0, ["sine", "saw"])) with { Category = "operator 1" },
+        ]);
+
+    [Fact]
+    public void PortsInACategoryAreUnderItAndSpokenWithoutItsName()
+    {
+        var (ui, _) = Start(Kit());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("fm 1 (6)");
+        ui.Press("right");
+        ui.Expect("audio out");
+        ui.Press("down");
+        ui.Expect("pitch 0 semitones");
+        ui.Press("down");
+        ui.Expect("voicing per voice");
+        ui.Press("down");
+        ui.Expect("operators 2");
+        ui.Press("down");
+        ui.Expect("operator 1 (4)");
+        ui.Press("right");
+        ui.Expect("operator 1 out");
+        ui.Press("down");
+        ui.Expect("ratio 3 times");
+        ui.Press("down");
+        ui.Expect("level 0");
+        ui.Press("down");
+        ui.Expect("shape sine");
+        ui.Press("left");
+        ui.Expect("operator 1 (4)");
+        ui.Press("down");
+        ui.Expect("operator 2 (1)");
+        ui.Press("left");
+        ui.Expect("fm 1 (6)");
+    }
+
+    [Fact]
+    public void ShiftOnACategorySaysItIsNotAPort()
+    {
+        var (ui, link) = Start(Kit());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("operator 1 (4)");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Expect("Not a port; the ports are inside.");
+        Assert.Empty(link.Sent);
     }
 
     [Fact]

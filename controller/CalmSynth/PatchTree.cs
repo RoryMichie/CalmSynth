@@ -10,6 +10,9 @@ internal enum Part
     Output,
     Input,
     Setting,
+    /// <summary>A category of a module's ports and settings, named by the
+    /// module, "operator 3", with them inside it.</summary>
+    Category,
     /// <summary>Whether the module plays for each voice, for all at
     /// once, or as its inputs do; for a module whose nature does not
     /// settle it.</summary>

@@ -83,6 +83,7 @@ pub fn patch_message(
                     nudge: input.nudge(),
                     usually: combines(input.usually),
                     description: about(spec.name(), Part::Input, input.name),
+                    category: input.category.to_string(),
                 })
                 .collect(),
             outputs: spec
@@ -95,6 +96,7 @@ pub fn patch_message(
                     lowest: output.lowest,
                     highest: output.highest,
                     description: about(spec.name(), Part::Output, output.name),
+                    category: output.category.to_string(),
                 })
                 .collect(),
         })
@@ -199,6 +201,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
     protocol::Setting {
         name: setting.name.to_string(),
         description: about(kind, Part::Setting, setting.name),
+        category: setting.category.to_string(),
         value: match setting.value {
             SettingValue::Number { value, unit } => protocol::SettingValue::Number {
                 value,

@@ -103,6 +103,7 @@ impl ModuleSpec for Noise {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "colour",
                 value: SettingValue::Choice {
                     chosen: COLOURS.iter().position(|&c| c == self.colour).unwrap_or(0),
@@ -110,6 +111,7 @@ impl ModuleSpec for Noise {
                 },
             },
             Setting {
+                category: "",
                 name: "stereo",
                 value: SettingValue::Switch(self.stereo),
             },
@@ -312,6 +314,7 @@ impl ModuleSpec for SampleAndHold {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "source",
                 value: SettingValue::Choice {
                     chosen: SOURCES.iter().position(|&s| s == self.source).unwrap_or(0),
@@ -319,6 +322,7 @@ impl ModuleSpec for SampleAndHold {
                 },
             },
             Setting {
+                category: "",
                 name: "key tracking",
                 value: SettingValue::Number {
                     value: self.tracking,
@@ -326,6 +330,7 @@ impl ModuleSpec for SampleAndHold {
                 },
             },
             Setting {
+                category: "",
                 name: "retrigger",
                 value: SettingValue::Choice {
                     chosen: self.retrigger.oscillator_choice(),
@@ -333,6 +338,7 @@ impl ModuleSpec for SampleAndHold {
                 },
             },
             Setting {
+                category: "",
                 name: "stereo",
                 value: SettingValue::Switch(self.stereo),
             },

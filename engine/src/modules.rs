@@ -143,6 +143,7 @@ impl ModuleSpec for Oscillator {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "shape",
                 value: SettingValue::Choice {
                     chosen: SHAPES_IN_ORDER
@@ -153,6 +154,7 @@ impl ModuleSpec for Oscillator {
                 },
             },
             Setting {
+                category: "",
                 name: "key tracking",
                 value: SettingValue::Number {
                     value: self.tracking,
@@ -160,6 +162,7 @@ impl ModuleSpec for Oscillator {
                 },
             },
             Setting {
+                category: "",
                 name: "retrigger",
                 value: SettingValue::Choice {
                     chosen: self.retrigger.oscillator_choice(),
@@ -313,10 +316,12 @@ impl ModuleSpec for Modulation {
         };
         vec![
             Setting {
+                category: "",
                 name: "lowest",
                 value: number(self.lowest),
             },
             Setting {
+                category: "",
                 name: "highest",
                 value: number(self.highest),
             },
@@ -787,6 +792,7 @@ impl ModuleSpec for Envelope {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "mode",
                 value: SettingValue::Choice {
                     chosen: ENVELOPE_MODES
@@ -797,6 +803,7 @@ impl ModuleSpec for Envelope {
                 },
             },
             Setting {
+                category: "",
                 name: "retrigger",
                 value: SettingValue::Choice {
                     chosen: match self.retrigger {
@@ -809,6 +816,7 @@ impl ModuleSpec for Envelope {
                 },
             },
             Setting {
+                category: "",
                 name: "retrigger on glide",
                 value: SettingValue::Switch(self.retrigger_on_glide),
             },
@@ -944,6 +952,7 @@ impl ModuleSpec for Envelope {
 
 fn stage_shape(name: &'static str, shape: StageShape) -> Setting {
     Setting {
+        category: "",
         name,
         value: SettingValue::Choice {
             chosen: STAGE_SHAPES.iter().position(|&s| s == shape).unwrap_or(0),
@@ -1158,6 +1167,7 @@ impl ModuleSpec for Macro {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "macro",
             value: SettingValue::Whole {
                 value: self.index as i64 + 1,

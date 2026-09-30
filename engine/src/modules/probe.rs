@@ -224,6 +224,7 @@ impl ProbeVoice {
 
 fn seconds_setting(name: &'static str, value: f64) -> Setting {
     Setting {
+        category: "",
         name,
         value: SettingValue::Number {
             value,
@@ -252,6 +253,7 @@ impl ModuleSpec for Probe {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "reads",
                 value: SettingValue::Choice {
                     chosen: READS.iter().position(|&r| r == self.reads).unwrap_or(0),
@@ -259,6 +261,7 @@ impl ModuleSpec for Probe {
                 },
             },
             Setting {
+                category: "",
                 name: "when",
                 value: SettingValue::Choice {
                     chosen: WHENS.iter().position(|&w| w == self.when).unwrap_or(0),
@@ -268,6 +271,7 @@ impl ModuleSpec for Probe {
             seconds_setting("windup", self.windup),
             seconds_setting("interval", self.interval),
             Setting {
+                category: "",
                 name: "voices",
                 value: SettingValue::Choice {
                     chosen: usize::from(self.every_voice),

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 14;
+pub const PROTOCOL: u32 = 15;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -274,6 +274,10 @@ pub struct Input {
     /// What it is, for a player who asks; empty where it is not yet written.
     #[serde(default)]
     pub description: String,
+    /// The category the controller's tree shows it under, "operator 3", or empty for none; a
+    /// port whose name begins with its category is spoken without it inside the category.
+    #[serde(default)]
+    pub category: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -288,6 +292,9 @@ pub struct Output {
     /// What it is, for a player who asks; empty where it is not yet written.
     #[serde(default)]
     pub description: String,
+    /// The category the controller's tree shows it under, or empty for none, as an input's.
+    #[serde(default)]
+    pub category: String,
 }
 
 /// One of a module's settings, as it stands.
@@ -298,6 +305,9 @@ pub struct Setting {
     /// What it is, for a player who asks; empty where it is not yet written.
     #[serde(default)]
     pub description: String,
+    /// The category the controller's tree shows it under, or empty for none, as an input's.
+    #[serde(default)]
+    pub category: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -158,6 +158,10 @@ pub struct Input {
     /// where the input says; otherwise [`Input::automation_range`] works it out from the unit.
     /// The rest may be set beyond it by hand; it is only how far a lane from 0 to 1 goes.
     pub range: Option<(f32, f32)>,
+    /// The category the controller's tree shows it under, "operator 3", or empty for none: a
+    /// module with many ports groups them. A port whose name begins with its category is spoken
+    /// without it inside the category.
+    pub category: &'static str,
 }
 
 impl Input {
@@ -176,6 +180,7 @@ impl Input {
             step: None,
             straight: false,
             range: None,
+            category: "",
         }
     }
 
@@ -199,6 +204,7 @@ impl Input {
             step: None,
             straight: false,
             range: None,
+            category: "",
         }
     }
 
@@ -285,6 +291,11 @@ impl Input {
     }
 
     /// The same input, used or not.
+    /// The same input, shown under a category in the controller's tree.
+    pub const fn in_category(self, category: &'static str) -> Self {
+        Self { category, ..self }
+    }
+
     pub const fn used(self, used: bool) -> Self {
         Self { used, ..self }
     }
@@ -435,6 +446,8 @@ pub struct Output {
     pub audio: bool,
     pub lowest: f32,
     pub highest: f32,
+    /// The category the controller's tree shows it under, or empty for none, as an input's.
+    pub category: &'static str,
 }
 
 impl Output {
@@ -454,7 +467,13 @@ impl Output {
             audio: false,
             lowest,
             highest,
+            category: "",
         }
+    }
+
+    /// The same output, shown under a category in the controller's tree.
+    pub const fn in_category(self, category: &'static str) -> Self {
+        Self { category, ..self }
     }
 
     /// The same output, given out as sound: connected to an input for sound it goes straight in,
@@ -476,6 +495,7 @@ impl Output {
             audio: false,
             lowest,
             highest,
+            category: "",
         }
     }
 }

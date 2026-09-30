@@ -16,6 +16,7 @@ pub const LONGEST_KEPT: f64 = 30.0;
 
 fn seconds_setting(name: &'static str, value: f64) -> Setting {
     Setting {
+        category: "",
         name,
         value: SettingValue::Number {
             value,
@@ -229,6 +230,7 @@ impl ModuleSpec for Echo {
         vec![
             seconds_setting("longest", self.longest),
             Setting {
+                category: "",
                 name: "saturate",
                 value: SettingValue::Switch(self.saturate),
             },
@@ -494,6 +496,7 @@ impl ModuleSpec for Chorus {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "copies",
             value: SettingValue::Whole {
                 value: self.copies as i64,
@@ -676,10 +679,12 @@ impl ModuleSpec for Comb {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "negative",
                 value: SettingValue::Switch(self.negative),
             },
             Setting {
+                category: "",
                 name: "lowest",
                 value: SettingValue::Number {
                     value: f64::from(self.lowest),

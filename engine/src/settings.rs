@@ -13,6 +13,15 @@ use crate::document::EditError;
 pub struct Setting {
     pub name: &'static str,
     pub value: SettingValue,
+    /// The category the controller's tree shows it under, or empty for none, as an input's.
+    pub category: &'static str,
+}
+
+impl Setting {
+    /// The same setting, shown under a category in the controller's tree.
+    pub fn in_category(self, category: &'static str) -> Self {
+        Self { category, ..self }
+    }
 }
 
 /// A setting's value, and what it may be.

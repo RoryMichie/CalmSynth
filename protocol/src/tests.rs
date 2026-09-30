@@ -44,6 +44,7 @@ fn sample_patch() -> Patch {
         used: true,
         usually,
         description: format!("What the {name} is."),
+        category: String::new(),
     };
     Patch {
         name: Some("Bass".into()),
@@ -86,6 +87,10 @@ fn sample_patch() -> Patch {
                 inputs: vec![
                     input("pitch", false, Combines::Adds),
                     input("phase", false, Combines::Adds),
+                    Input {
+                        category: "unison".into(),
+                        ..input("unison detune", false, Combines::Adds)
+                    },
                 ],
                 outputs: vec![Output {
                     name: "audio".into(),
@@ -94,6 +99,7 @@ fn sample_patch() -> Patch {
                     lowest: -1.0,
                     highest: 1.0,
                     description: "The oscillator's sound.".into(),
+                    category: String::new(),
                 }],
                 settings: vec![
                     Setting {
@@ -105,6 +111,7 @@ fn sample_patch() -> Patch {
                                 .to_vec(),
                         },
                         description: "Which wave it plays.".into(),
+                        category: String::new(),
                     },
                     Setting {
                         name: "key tracking".into(),
@@ -113,11 +120,19 @@ fn sample_patch() -> Patch {
                             unit: String::new(),
                         },
                         description: "How far the pitch follows the keyboard.".into(),
+                        category: String::new(),
                     },
                     Setting {
                         name: "runs free".into(),
                         value: SettingValue::Switch { on: false },
                         description: String::new(),
+                        category: String::new(),
+                    },
+                    Setting {
+                        name: "unison copies".into(),
+                        value: SettingValue::Whole { value: 1, least: 1, most: 16 },
+                        description: String::new(),
+                        category: "unison".into(),
                     },
                 ],
             },
@@ -133,6 +148,7 @@ fn sample_patch() -> Patch {
                 inputs: vec![input("pitch", false, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![Setting {
+                    category: String::new(),
                     name: "sample".into(),
                     value: SettingValue::Sample {
                         name: "kick.wav".into(),
@@ -143,6 +159,7 @@ fn sample_patch() -> Patch {
                     },
                     description: "The recording.".into(),
                 }, Setting {
+                    category: String::new(),
                     name: "root key".into(),
                     value: SettingValue::Key { value: 36 },
                     description: "The key it plays as recorded.".into(),

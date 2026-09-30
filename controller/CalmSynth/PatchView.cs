@@ -423,14 +423,36 @@ internal sealed class PatchView(
         foreach (var module in patch.Modules.Where(m => !through.ContainsKey(m.Id)))
         {
             var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name);
+            // Ports and settings in a category go under a node of it, after
+            // the module's own, in the order the categories first appear
+            // (Rory, 1 October 2026, for kits with many ports); inside it, a
+            // name that begins with the category is spoken without it.
+            var categories = new List<PatchNode>();
+            List<PatchNode> Under(string category)
+            {
+                if (category.Length == 0)
+                    return root.Children;
+                var branch = categories.FirstOrDefault(c => c.Value == category);
+                if (branch is null)
+                {
+                    branch = Node($"m{module.Id}g{category}", Part.Category, module.Id, category);
+                    categories.Add(branch);
+                }
+                return branch.Children;
+            }
+            static string Within(string category, string name) =>
+                category.Length > 0 && name.Length > category.Length + 1
+                && name.StartsWith(category + " ", StringComparison.Ordinal)
+                    ? name[(category.Length + 1)..]
+                    : name;
             for (var i = 0; i < module.Outputs.Count; i++)
             {
                 var output = module.Outputs[i];
                 var key = $"m{module.Id}o{i}";
-                var node = Node(key, Part.Output, module.Id, $"{output.Name} out");
+                var node = Node(key, Part.Output, module.Id, $"{Within(output.Category, output.Name)} out");
                 node.Port = (uint)i;
                 node.Children.AddRange(Connections(key, module, (uint)i, output: true));
-                root.Children.Add(node);
+                Under(output.Category).Add(node);
             }
             for (var i = 0; i < module.Inputs.Count; i++)
             {
@@ -439,7 +461,8 @@ internal sealed class PatchView(
                 if (!input.Used)
                     continue;
                 var key = $"m{module.Id}i{i}";
-                var text = input.Audio ? $"{input.Name} in" : $"{input.Name} {WithUnit(input.Rest, input.Unit)}";
+                var shown = Within(input.Category, input.Name);
+                var text = input.Audio ? $"{shown} in" : $"{shown} {WithUnit(input.Rest, input.Unit)}";
                 var node = Node(key, Part.Input, module.Id, text);
                 node.Port = (uint)i;
                 node.Said = input.Audio ? null : WithUnit(input.Rest, input.Unit);
@@ -460,20 +483,21 @@ internal sealed class PatchView(
                         branch.Children.AddRange(Connections(sideKey, module, (uint)i, output: false, side));
                         node.Children.Add(branch);
                     }
-                root.Children.Add(node);
+                Under(input.Category).Add(node);
             }
             if (!module.VoicingFixed)
                 root.Children.Add(Node($"m{module.Id}v", Part.Voicing, module.Id, $"voicing {Spoken(module.Voicing)}"));
             foreach (var setting in module.Settings)
             {
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
-                    $"{setting.Name} {Spoken(setting.Value)}");
+                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}");
                 node.Setting = setting.Name;
                 node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
                 if (setting.Value is WholeValue whole)
                     Arrived(node.Key, whole.Value);
-                root.Children.Add(node);
+                Under(setting.Category).Add(node);
             }
+            root.Children.AddRange(categories);
             _roots.Add(root);
         }
         // The polyphony, after the modules, and belonging to none of them.
@@ -662,9 +686,12 @@ internal sealed class PatchView(
         else if (node.Part == Part.Module)
             _pressedOn = node;
         else
-            app.Announce(node.Part == Part.Connection
-                ? "A plain connection can't be modulated."
-                : "Settings can't be modulated.");
+            app.Announce(node.Part switch
+            {
+                Part.Connection => "A plain connection can't be modulated.",
+                Part.Category => "Not a port; the ports are inside.",
+                _ => "Settings can't be modulated.",
+            });
     }
 
     public void FinishConnection(PatchNode? node)

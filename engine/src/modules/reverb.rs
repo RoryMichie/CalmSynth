@@ -56,6 +56,7 @@ impl ModuleSpec for Reverb {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "size",
             value: SettingValue::Number {
                 value: self.size,

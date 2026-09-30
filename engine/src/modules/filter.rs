@@ -74,6 +74,7 @@ impl ModuleSpec for Filter {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "response",
                 value: SettingValue::Choice {
                     chosen: RESPONSES
@@ -84,6 +85,7 @@ impl ModuleSpec for Filter {
                 },
             },
             Setting {
+                category: "",
                 name: "key tracking",
                 value: SettingValue::Number {
                     value: self.tracking,
@@ -232,6 +234,7 @@ impl ModuleSpec for Ladder {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "response",
                 value: SettingValue::Choice {
                     chosen: LADDER_RESPONSES
@@ -242,6 +245,7 @@ impl ModuleSpec for Ladder {
                 },
             },
             Setting {
+                category: "",
                 name: "key tracking",
                 value: SettingValue::Number {
                     value: self.tracking,
@@ -358,6 +362,7 @@ fn analog_inputs(cutoff: f32, resonance: f32) -> Vec<Input> {
 
 fn tracking_setting(tracking: f64) -> Setting {
     Setting {
+        category: "",
         name: "key tracking",
         value: SettingValue::Number {
             value: tracking,
@@ -404,6 +409,7 @@ impl ModuleSpec for Korg35 {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "response",
                 value: SettingValue::Choice {
                     chosen: usize::from(self.high_pass),
@@ -526,6 +532,7 @@ impl ModuleSpec for DiodeLadder {
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
+                category: "",
                 name: "response",
                 value: SettingValue::Choice {
                     chosen: self.poles.clamp(1, 4) - 1,

@@ -201,6 +201,7 @@ impl ModuleSpec for Compressor {
 
     fn settings(&self) -> Vec<Setting> {
         vec![Setting {
+            category: "",
             name: "sidechain",
             value: SettingValue::Switch(self.sidechain),
         }]

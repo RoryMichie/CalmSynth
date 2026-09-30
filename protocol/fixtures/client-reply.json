@@ -44,7 +44,8 @@
               "nudge": 0.0,
               "used": true,
               "usually": "adds",
-              "description": "What the audio is."
+              "description": "What the audio is.",
+              "category": ""
             }
           ],
           "outputs": [],
@@ -69,7 +70,8 @@
               "nudge": 1.0,
               "used": true,
               "usually": "adds",
-              "description": "What the pitch is."
+              "description": "What the pitch is.",
+              "category": ""
             },
             {
               "name": "phase",
@@ -80,7 +82,20 @@
               "nudge": 1.0,
               "used": true,
               "usually": "adds",
-              "description": "What the phase is."
+              "description": "What the phase is.",
+              "category": ""
+            },
+            {
+              "name": "unison detune",
+              "stereo": true,
+              "audio": false,
+              "rest": 0.0,
+              "unit": "semitones",
+              "nudge": 1.0,
+              "used": true,
+              "usually": "adds",
+              "description": "What the unison detune is.",
+              "category": "unison"
             }
           ],
           "outputs": [
@@ -90,7 +105,8 @@
               "audio": true,
               "lowest": -1.0,
               "highest": 1.0,
-              "description": "The oscillator's sound."
+              "description": "The oscillator's sound.",
+              "category": ""
             }
           ],
           "settings": [
@@ -106,7 +122,8 @@
                   "square"
                 ]
               },
-              "description": "Which wave it plays."
+              "description": "Which wave it plays.",
+              "category": ""
             },
             {
               "name": "key tracking",
@@ -115,7 +132,8 @@
                 "value": 1.0,
                 "unit": ""
               },
-              "description": "How far the pitch follows the keyboard."
+              "description": "How far the pitch follows the keyboard.",
+              "category": ""
             },
             {
               "name": "runs free",
@@ -123,7 +141,19 @@
                 "kind": "switch",
                 "on": false
               },
-              "description": ""
+              "description": "",
+              "category": ""
+            },
+            {
+              "name": "unison copies",
+              "value": {
+                "kind": "whole",
+                "value": 1,
+                "least": 1,
+                "most": 16
+              },
+              "description": "",
+              "category": "unison"
             }
           ]
         },
@@ -146,7 +176,8 @@
               "nudge": 1.0,
               "used": true,
               "usually": "adds",
-              "description": "What the pitch is."
+              "description": "What the pitch is.",
+              "category": ""
             }
           ],
           "outputs": [],
@@ -160,7 +191,8 @@
                 "absolute": "C:\\Samples\\Drums\\kick.wav",
                 "relative": "Drums\\kick.wav"
               },
-              "description": "The recording."
+              "description": "The recording.",
+              "category": ""
             },
             {
               "name": "root key",
@@ -168,7 +200,8 @@
                 "kind": "key",
                 "value": 36
               },
-              "description": "The key it plays as recorded."
+              "description": "The key it plays as recorded.",
+              "category": ""
             }
           ]
         }
