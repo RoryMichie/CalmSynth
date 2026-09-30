@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35,
     SummedVoices, WavetableOscillator,
 };
 
@@ -281,6 +281,24 @@ pub fn kinds() -> &'static [Kind] {
             category: MODULATORS,
             description: "How loud the sound is, from 0 to 1, rising in its attack and falling in its release, each in seconds to go 60 dB of the way: so a drum may open a filter, or a bass duck a pad.",
             make: || Arc::new(Follower { attack: 0.005, release: 0.1 }),
+        },
+        Kind {
+            key: "korg 35",
+            name: "Korg 35",
+            title: "Korg 35",
+            insertable: true,
+            category: FILTERS,
+            description: "The MS-20's filter, from Surge XT: low pass of 12 dB an octave, or high pass; its resonance from 0 to 1, where it sings; its saturation from 0 to 4 in the loop.",
+            make: || Arc::new(Korg35 { high_pass: false, cutoff: 1000.0, resonance: 0.3, saturation: 1.0, tracking: 0.0 }),
+        },
+        Kind {
+            key: "diode ladder",
+            name: "diode ladder",
+            title: "diode ladder",
+            insertable: true,
+            category: FILTERS,
+            description: "The TB-303's filter, from Surge XT: four poles coupled as diodes couple them, taken after one to four for 6 to 24 dB an octave; its resonance from 0 to 1.",
+            make: || Arc::new(DiodeLadder { poles: 4, cutoff: 1000.0, resonance: 0.3, tracking: 0.0 }),
         },
         Kind {
             key: "noise",
