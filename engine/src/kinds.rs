@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb,
     SummedVoices, WavetableOscillator,
 };
 
@@ -182,6 +182,15 @@ pub fn kinds() -> &'static [Kind] {
             category: EFFECTS,
             description: "One copy of the sound delayed by a few milliseconds swinging about the delay, fed back into itself by the feedback, from -0.95 to 0.95, and mixed with the sound: the sweeping comb of a jet.",
             make: || Arc::new(Flanger::default()),
+        },
+        Kind {
+            key: "reverb",
+            name: "reverb",
+            title: "reverb",
+            insertable: true,
+            category: EFFECTS,
+            description: "A room of eight lines feeding one another. Its decay is the seconds it takes to fall 60 dB, and the top decay the same for the highest frequencies; a pre-delay before it begins; motion, 0 to 1, keeps its tail from ringing; the mix sets how much is heard. Its size, a setting, from 0.25 to 2.",
+            make: || Arc::new(Reverb::default()),
         },
         Kind {
             key: "noise",

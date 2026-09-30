@@ -46,6 +46,7 @@ pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use probe::{Probe, ProbeReads, ProbeWhen};
 pub use splitter::Splitter;
 pub use delays::{Chorus, Delay, Echo, Flanger};
+pub use reverb::Reverb;
 pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
 
@@ -57,6 +58,7 @@ mod noise;
 mod probe;
 mod splitter;
 mod random;
+mod reverb;
 mod wavetable;
 
 impl Oscillator {

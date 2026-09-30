@@ -17,6 +17,7 @@ pub mod ladder;
 pub mod line;
 pub mod oscillator;
 pub mod pitch;
+pub mod reverb;
 pub mod spectral;
 pub mod svf;
 pub mod warp;
