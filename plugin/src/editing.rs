@@ -246,11 +246,14 @@ impl Editing {
             return Heard::Rest;
         }
         let Some(change) = self.params.host_change(slot, x) else {
+            crate::log(&format!("the host set slot {slot} to {x}, which nothing has"));
             return Heard::Nothing;
         };
         if self.to_audio.slots() == 0 {
+            crate::log(&format!("the host set slot {slot} to {x}, but the audio thread is behind"));
             return Heard::Nothing;
         }
+        crate::log(&format!("the host set slot {slot} to {x}: {change:?}"));
         let mut edited = self.document.clone();
         match calmsynth_editing::edit(&mut edited, change.command()) {
             Ok(_) => {

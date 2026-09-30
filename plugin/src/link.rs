@@ -72,6 +72,13 @@ impl Shared {
                 host.request_callback();
             }
         }
+        // A macro module came or went: the order changes, which only a restart can do.
+        if params.restart_wanted.swap(false, Ordering::Relaxed) {
+            if let Some(host) = &self.host {
+                crate::log("a macro module came or went: asking for a restart to reorder the parameters");
+                host.request_restart();
+            }
+        }
     }
 
     /// Asks the host to deactivate and activate the plugin again where the patch's latency is

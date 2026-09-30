@@ -56,7 +56,7 @@ mod playing;
 
 use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
-use params::{POOL, Params, SavedSlot, slot_id, slot_of_id};
+use params::{Entry, POOL, Params, SavedSlot, slot_id, slot_of_id};
 
 /// How many values set by the host may wait for the link to put them into the patch; more are
 /// dropped, and the lane sends them again as it moves.
@@ -286,6 +286,7 @@ impl<'a> PluginMainThread<'a, Instance> for MainThread<'a> {
         if flags.is_empty() {
             return;
         }
+        log(&format!("the host rescans the parameters: {flags:?}"));
         if let Some(host_params) = self.host.get_extension::<HostParams>() {
             host_params.rescan(&mut self.host, flags);
         }
@@ -465,6 +466,18 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             schedule: playing::Schedule::default(),
             from_host,
         })
+    }
+
+    /// The one moment CLAP allows the parameters' order to change: named macros go to the top
+    /// of the host's list, by a full rescan.
+    fn deactivate(self, main_thread: &mut MainThread<'a>) {
+        let params = &self.instance.link.params;
+        if params.reorder(None) {
+            log("deactivated: the parameters' order changed, and the host rescans them all");
+            if let Some(host_params) = main_thread.host.get_extension::<HostParams>() {
+                host_params.rescan(&mut main_thread.host, ParamRescanFlags::ALL);
+            }
+        }
     }
 
     fn process(
@@ -667,9 +680,12 @@ impl PluginMainThreadParams for MainThread<'_> {
     fn get_info(&mut self, index: u32, info: &mut ParamInfoWriter) {
         let index = index as usize;
         let params = &self.instance.link.params;
-        if index < MACROS {
+        let table = params.table.lock().expect("never poisoned");
+        let Some(&entry) = table.order.get(index) else {
+            return;
+        };
+        if let Entry::Macro(index) = entry {
             // A macro is shown while a module reads it, by that module's name.
-            let table = params.table.lock().expect("never poisoned");
             let (name, flags) = match &table.macro_names[index] {
                 Some(name) => (name.clone(), ParamInfoFlags::IS_AUTOMATABLE),
                 None => (
@@ -689,11 +705,7 @@ impl PluginMainThreadParams for MainThread<'_> {
             });
             return;
         }
-        let slot = index - MACROS;
-        if slot >= POOL {
-            return;
-        }
-        let table = params.table.lock().expect("never poisoned");
+        let Entry::Slot(slot) = entry else { return };
         let (name, flags, default) = match &table.slots[slot] {
             Some(entry) => (
                 entry.name.clone(),
@@ -858,11 +870,26 @@ impl PluginStateImpl for MainThread<'_> {
         let params = &self.instance.link.params;
         params.info_changed.store(false, Ordering::Relaxed);
         params.values_changed.store(false, Ordering::Relaxed);
+        // Inactive, the order may be set now, from the patch as saved; active, a restart is
+        // asked for where it must change, and the plugin being deactivated sets it.
+        let inactive = self.instance.link.editing.lock().expect("never poisoned").is_none();
+        let reordered = inactive
+            && self
+                .instance
+                .link
+                .loaded
+                .lock()
+                .expect("never poisoned")
+                .as_ref()
+                .is_some_and(|(saved, _)| params.reorder(Some(&Params::named_in(saved))));
+        let flags = if reordered {
+            ParamRescanFlags::ALL
+        } else {
+            ParamRescanFlags::INFO | ParamRescanFlags::VALUES
+        };
+        log(&format!("state loaded, {}: the host rescans the parameters: {flags:?}", if inactive { "inactive" } else { "active" }));
         if let Some(host_params) = self.host.get_extension::<HostParams>() {
-            host_params.rescan(
-                &mut self.host,
-                ParamRescanFlags::INFO | ParamRescanFlags::VALUES,
-            );
+            host_params.rescan(&mut self.host, flags);
         }
         Ok(())
     }

@@ -16,6 +16,13 @@
 //! slot runs over the files in the folder, its text the file's name, and moving it loads that
 //! file; at 0 it is whatever the module has, by the name it was given.
 //!
+//! The host lists every parameter, hidden or not, so the order they are declared in is the
+//! order a player browses: named macros first, then the slots from 0, which parts take from
+//! the bottom up, and the macros no module reads last. CLAP lets the order change only by a
+//! full rescan while the plugin is deactivated, so it is set as the plugin is deactivated, and
+//! a macro module added or taken away asks the host for a restart to bring it about; a state
+//! loaded while the plugin is inactive sets it there and then.
+//!
 //! The table is behind a lock the main thread and the link take; the audio thread reads each
 //! slot's target and range from atomics, and every thread reads and writes the values as
 //! atomics, as the macros are.
@@ -238,7 +245,15 @@ pub struct SavedSlot {
     pub setting: Option<String>,
 }
 
-/// The table: which part each slot has, and each macro's name.
+/// One parameter as the host counts them: a macro, or a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Macro(usize),
+    Slot(usize),
+}
+
+/// The table: which part each slot has, each macro's name, and the order the host counts
+/// them in.
 #[derive(Default)]
 pub struct Table {
     pub slots: Vec<Option<Slot>>,
@@ -246,6 +261,17 @@ pub struct Table {
     next: usize,
     /// Each macro's module's name, where a macro module reads it.
     pub macro_names: Vec<Option<String>>,
+    /// The parameters in the host's order: every slot and every macro once.
+    pub order: Vec<Entry>,
+}
+
+/// The order for the macros `named`: those first, then every slot, then the rest of the macros.
+fn ordered(named: &[bool]) -> Vec<Entry> {
+    let mut order = Vec::with_capacity(POOL + MACROS);
+    order.extend((0..MACROS).filter(|&i| named[i]).map(Entry::Macro));
+    order.extend((0..POOL).map(Entry::Slot));
+    order.extend((0..MACROS).filter(|&i| !named[i]).map(Entry::Macro));
+    order
 }
 
 /// The parameters as every thread shares them.
@@ -264,6 +290,8 @@ pub struct Params {
     /// than by its own hand.
     pub info_changed: AtomicBool,
     pub values_changed: AtomicBool,
+    /// Whether the order must change, which takes a restart: a macro module came or went.
+    pub restart_wanted: AtomicBool,
 }
 
 impl Default for Params {
@@ -273,6 +301,7 @@ impl Default for Params {
                 slots: (0..POOL).map(|_| None).collect(),
                 next: 0,
                 macro_names: (0..MACROS).map(|_| None).collect(),
+                order: ordered(&vec![false; MACROS]),
             }),
             folders: Mutex::new(Folders::default()),
             values: (0..POOL).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
@@ -280,6 +309,7 @@ impl Default for Params {
             ranges: (0..POOL).map(|_| AtomicU64::new(0)).collect(),
             info_changed: AtomicBool::new(false),
             values_changed: AtomicBool::new(false),
+            restart_wanted: AtomicBool::new(false),
         }
     }
 }
@@ -439,13 +469,52 @@ impl Params {
             }
         }
         if names != table.macro_names {
+            let named_before: Vec<bool> = table.macro_names.iter().map(Option::is_some).collect();
+            let named_now: Vec<bool> = names.iter().map(Option::is_some).collect();
             table.macro_names = names;
             changed = true;
+            // A macro named or unnamed goes to the top of the host's list or leaves it, which
+            // only a restart can do; a macro renamed keeps its place.
+            if named_before != named_now {
+                self.restart_wanted.store(true, Ordering::Relaxed);
+            }
         }
         if changed {
             self.info_changed.store(true, Ordering::Relaxed);
         }
         changed
+    }
+
+    /// Puts the parameters in the order the host should list them, named macros first and the
+    /// rest last, as the table names them now, or as `named` says where given: for the plugin
+    /// being deactivated, or a state loaded while it is inactive, the two moments CLAP allows
+    /// a full rescan. Says whether the order changed, and so whether the host must rescan.
+    pub fn reorder(&self, named: Option<&[bool]>) -> bool {
+        let mut table = self.table.lock().expect("never poisoned");
+        let from_table: Vec<bool> = table.macro_names.iter().map(Option::is_some).collect();
+        let order = ordered(named.unwrap_or(&from_table));
+        if order == table.order {
+            return false;
+        }
+        table.order = order;
+        self.restart_wanted.store(false, Ordering::Relaxed);
+        true
+    }
+
+    /// Which macros a saved patch's modules read, for the order before it is loaded.
+    pub fn named_in(saved: &calmsynth_patchfile::SavedPatch) -> Vec<bool> {
+        let mut named = vec![false; MACROS];
+        for module in &saved.modules {
+            if module.kind != "macro" {
+                continue;
+            }
+            if let Some(number) = module.settings.get("macro").and_then(|v| v.as_u64()) {
+                if let Some(index) = (number as usize).checked_sub(1).filter(|&i| i < MACROS) {
+                    named[index] = true;
+                }
+            }
+        }
+        named
     }
 
     /// Puts back the slots the host's state saved, by their modules' names in `document`, before
@@ -908,6 +977,42 @@ mod tests {
         let (_, minimum) = named(&table, "mod 1 minimum");
         assert_eq!((minimum.lowest, minimum.highest), (0.0, 20_000.0));
         let _ = saw;
+    }
+
+    #[test]
+    fn the_host_lists_named_macros_first_then_the_slots_then_the_rest() {
+        let (mut document, _, _) = patch();
+        let params = Params::default();
+        params.reconcile(&document);
+        assert!(!params.restart_wanted.load(Ordering::Relaxed));
+        {
+            let table = params.table.lock().unwrap();
+            assert_eq!(table.order[0], Entry::Slot(0));
+            assert_eq!(table.order[POOL], Entry::Macro(0));
+            assert_eq!(table.order.len(), POOL + MACROS);
+        }
+        let timbre = document.add(Macro { index: 4 });
+        document.rename(timbre, "Timbre").unwrap();
+        params.reconcile(&document);
+        assert!(params.restart_wanted.load(Ordering::Relaxed), "a macro named asks for a restart");
+        // Renamed, it keeps its place.
+        params.restart_wanted.store(false, Ordering::Relaxed);
+        document.rename(timbre, "Tone").unwrap();
+        params.reconcile(&document);
+        assert!(!params.restart_wanted.load(Ordering::Relaxed));
+        assert!(params.reorder(None));
+        assert!(!params.reorder(None), "the same order the second time");
+        let table = params.table.lock().unwrap();
+        assert_eq!(table.order[0], Entry::Macro(4));
+        assert_eq!(table.order[1], Entry::Slot(0));
+        assert_eq!(table.order[POOL + 1], Entry::Macro(0));
+        assert_eq!(table.order.iter().filter(|e| matches!(e, Entry::Macro(4))).count(), 1);
+        drop(table);
+        // The same order from the patch as it is saved, before it is loaded.
+        let saved = calmsynth_patchfile::save(&document, None);
+        let named = Params::named_in(&saved);
+        assert!(named[4] && !named[3]);
+        assert_eq!(ordered(&named), params.table.lock().unwrap().order);
     }
 
     #[test]
