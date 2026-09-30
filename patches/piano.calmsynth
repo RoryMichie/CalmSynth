@@ -1,0 +1,670 @@
+{
+  "calmsynth": 1,
+  "name": "Piano",
+  "voices": 32,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "output",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "gain": 0.0
+      }
+    },
+    {
+      "kind": "envelope",
+      "name": "hammer",
+      "voicing": "per_voice",
+      "settings": {
+        "mode": "one-shot",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.00019999999494757503,
+        "decay": 0.0010000000474974513,
+        "gate": 1.0,
+        "release": 0.0020000000949949026,
+        "sustain": 0.0
+      }
+    },
+    {
+      "kind": "filter",
+      "name": "felt",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 600.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 1",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 7000.0,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "gain",
+      "name": "strike",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "gain": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 2",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.15000000596046448
+      }
+    },
+    {
+      "kind": "string",
+      "name": "string A",
+      "voicing": "per_voice",
+      "settings": {
+        "lowest": 20.0
+      },
+      "rests": {
+        "brightness": 10.0,
+        "decay": 0.25,
+        "pitch": 0.004999999888241291
+      }
+    },
+    {
+      "kind": "string",
+      "name": "string B",
+      "voicing": "per_voice",
+      "settings": {
+        "lowest": 20.0
+      },
+      "rests": {
+        "brightness": 10.0,
+        "decay": 0.25,
+        "pitch": -0.004999999888241291
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 3",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 8.0,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 4",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 8.0,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 5",
+      "voicing": "follow",
+      "settings": {
+        "highest": 58.0,
+        "lowest": -69.0
+      },
+      "rests": {
+        "maximum": 0.25,
+        "minimum": 2.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 6",
+      "voicing": "follow",
+      "settings": {
+        "highest": 58.0,
+        "lowest": -69.0
+      },
+      "rests": {
+        "maximum": 0.25,
+        "minimum": 2.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 7",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 1.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 8",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 1.0
+      }
+    },
+    {
+      "kind": "pan",
+      "name": "spread",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "pan": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 9",
+      "voicing": "follow",
+      "settings": {
+        "highest": 58.0,
+        "lowest": -69.0
+      },
+      "rests": {
+        "maximum": 0.4000000059604645,
+        "minimum": -0.4000000059604645
+      }
+    },
+    {
+      "kind": "envelope",
+      "name": "damper",
+      "voicing": "per_voice",
+      "settings": {
+        "mode": "gated",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "decay": 0.0,
+        "gate": 1.0,
+        "release": 0.3499999940395355,
+        "sustain": 1.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod 10",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.699999988079071,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "reverb",
+      "name": "soundboard",
+      "voicing": "global",
+      "settings": {
+        "size": 0.25
+      },
+      "rests": {
+        "decay": 0.3499999940395355,
+        "mix": 0.30000001192092896,
+        "motion": 0.0,
+        "pre-delay": 0.0,
+        "top decay": 0.11999999731779099
+      }
+    },
+    {
+      "kind": "reverb",
+      "name": "room",
+      "voicing": "global",
+      "settings": {
+        "size": 1.0
+      },
+      "rests": {
+        "decay": 1.7999999523162842,
+        "mix": 0.18000000715255737,
+        "motion": 0.30000001192092896,
+        "pre-delay": 0.019999999552965164,
+        "top decay": 0.800000011920929
+      }
+    },
+    {
+      "kind": "gain",
+      "name": "string B level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "gain": 0.6000000238418579
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "hammer",
+        "level"
+      ],
+      "to": [
+        "felt",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "velocity"
+      ],
+      "to": [
+        "mod 1",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 1",
+        "modulation"
+      ],
+      "to": [
+        "felt",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "felt",
+        "audio"
+      ],
+      "to": [
+        "strike",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "velocity"
+      ],
+      "to": [
+        "mod 2",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 2",
+        "modulation"
+      ],
+      "to": [
+        "strike",
+        "gain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "strike",
+        "audio"
+      ],
+      "to": [
+        "string A",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "strike",
+        "audio"
+      ],
+      "to": [
+        "string B",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "gate"
+      ],
+      "to": [
+        "mod 3",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 3",
+        "modulation"
+      ],
+      "to": [
+        "string A",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "gate"
+      ],
+      "to": [
+        "mod 4",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 4",
+        "modulation"
+      ],
+      "to": [
+        "string B",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "key"
+      ],
+      "to": [
+        "mod 5",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 5",
+        "modulation"
+      ],
+      "to": [
+        "string A",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "note",
+        "key"
+      ],
+      "to": [
+        "mod 6",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 6",
+        "modulation"
+      ],
+      "to": [
+        "string B",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "note",
+        "velocity"
+      ],
+      "to": [
+        "mod 7",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 7",
+        "modulation"
+      ],
+      "to": [
+        "string A",
+        "brightness"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "note",
+        "velocity"
+      ],
+      "to": [
+        "mod 8",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 8",
+        "modulation"
+      ],
+      "to": [
+        "string B",
+        "brightness"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "string A",
+        "audio"
+      ],
+      "to": [
+        "spread",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "key"
+      ],
+      "to": [
+        "mod 9",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 9",
+        "modulation"
+      ],
+      "to": [
+        "spread",
+        "pan"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "spread",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "damper",
+        "level"
+      ],
+      "to": [
+        "mod 10",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod 10",
+        "modulation"
+      ],
+      "to": [
+        "voice sum",
+        "gain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "soundboard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "soundboard",
+        "audio"
+      ],
+      "to": [
+        "room",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "room",
+        "audio"
+      ],
+      "to": [
+        "output",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "string B",
+        "audio"
+      ],
+      "to": [
+        "string B level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "string B level",
+        "audio"
+      ],
+      "to": [
+        "spread",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": []
+}

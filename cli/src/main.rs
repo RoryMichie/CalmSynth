@@ -36,11 +36,12 @@ struct Cli {
     #[arg(long, short, global = true, env = "CALMSYNTH_PATCH")]
     patch: Option<PathBuf>,
     /// Works on the instance running in a host, through the controller, where only one is
-    /// connected.
-    #[arg(long, short, global = true, conflicts_with = "patch")]
+    /// connected; over --patch and CALMSYNTH_PATCH.
+    #[arg(long, short, global = true)]
     live: bool,
-    /// Works on this instance, by the controller's name for it or its patch's.
-    #[arg(long, short, global = true, conflicts_with = "patch")]
+    /// Works on this instance, by the controller's name for it or its patch's; over --patch and
+    /// CALMSYNTH_PATCH.
+    #[arg(long, short, global = true)]
     instance: Option<String>,
     #[command(subcommand)]
     action: Action,
