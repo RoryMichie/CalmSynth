@@ -272,7 +272,14 @@ fn a_replaced_module_is_built_anew_and_keeps_its_name_and_connections() {
     assert_eq!(probe.built(), 2);
     assert_eq!(patch.name(listener), Some("the probe"));
     assert_eq!(patch.connections().count(), 1);
-    // A module with other ports cannot take its place.
-    let refused = patch.replace(listener, std::sync::Arc::new(Oscillator::hertz(1.0)));
+    // A module without a port a connection uses cannot take its place; one without only ports
+    // nothing uses can.
+    let source = patch.add(Oscillator::hertz(1.0));
+    let made = patch.connect(source.port(0), listener.port(0)).unwrap();
+    let inputless = std::sync::Arc::new(calmsynth_engine::modules::NoteSignals);
+    let refused = patch.replace(listener, inputless.clone());
     assert_eq!(refused, Err(calmsynth_engine::EditError::DifferentPorts));
+    patch.disconnect(made.id).unwrap();
+    patch.replace(listener, inputless).unwrap();
+    assert_eq!(patch.module(listener).unwrap().outputs().len(), 4);
 }

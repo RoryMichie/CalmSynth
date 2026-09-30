@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod crossover;
 pub mod delay;
 pub mod envelope;
 pub mod fft;

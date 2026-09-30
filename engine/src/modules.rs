@@ -44,6 +44,8 @@ pub use logic::{
 };
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use probe::{Probe, ProbeReads, ProbeWhen};
+pub use splitter::Splitter;
+pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
 
 mod chaos;
@@ -51,6 +53,7 @@ mod filter;
 mod logic;
 mod noise;
 mod probe;
+mod splitter;
 mod random;
 mod wavetable;
 

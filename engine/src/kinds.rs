@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter,
     SummedVoices, WavetableOscillator,
 };
 
@@ -136,6 +136,15 @@ pub fn kinds() -> &'static [Kind] {
             category: FILTERS,
             description: "Four one-pole stages in a loop, as Moog's ladder, driven through one tanh: low pass of 24 or 12 dB an octave, band pass, or high pass.",
             make: || Arc::new(Ladder::low_pass(1000.0)),
+        },
+        Kind {
+            key: "splitter",
+            name: "band splitter",
+            title: "band splitter",
+            insertable: true,
+            category: FILTERS,
+            description: "Splits sound into bands by frequency, 2 to 8, each up to its top, the last up to the top of hearing. Exact, the bands add up to the sound, sloping 6 dB an octave and each 3 dB down at its crossover; Linkwitz-Riley, they slope 24 dB an octave, 6 dB down at the crossover, and add up to the sound in level with its phase turned.",
+            make: || Arc::new(Splitter::new(3)),
         },
         Kind {
             key: "noise",

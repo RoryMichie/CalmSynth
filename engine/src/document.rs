@@ -124,7 +124,7 @@ impl fmt::Display for EditError {
             Self::NoSuchNumberOfVoices => "a patch has from 1 to 64 voices",
             Self::NameTaken => "another module has that name",
             Self::NoName => "a name cannot be empty",
-            Self::DifferentPorts => "the module would have different ports",
+            Self::DifferentPorts => "a connection uses a port the module would lose; take it off first",
             Self::Core => "every patch has that module, and only one",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
@@ -430,16 +430,25 @@ impl Document {
         self.modules.get(&id).map(|placed| placed.generation)
     }
 
-    /// Replaces a module's spec with another of as many inputs and outputs, keeping its name,
-    /// its connections, and the resting values the patch sets. It is built anew: whatever it
-    /// held while playing is lost.
+    /// Replaces a module's spec with another, keeping its name, its connections, and the resting
+    /// values the patch sets, port for port by number. It may have more ports or fewer, as a
+    /// setting such as a splitter's bands says, but not so few that a connection is left with no
+    /// port; the rests of the ports it loses are forgotten. It is built anew: whatever it held
+    /// while playing is lost.
     pub fn replace(&mut self, id: ModuleId, spec: Arc<dyn ModuleSpec>) -> Result<(), EditError> {
-        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
-        if spec.inputs().len() != placed.spec.inputs().len()
-            || spec.outputs().len() != placed.spec.outputs().len()
-        {
+        if !self.modules.contains_key(&id) {
+            return Err(EditError::NoSuchModule);
+        }
+        let (inputs, outputs) = (spec.inputs().len(), spec.outputs().len());
+        if self.connections.values().any(|connection| {
+            (connection.to.module == id && connection.to.port >= inputs)
+                || (connection.from.module == id && connection.from.port >= outputs)
+        }) {
             return Err(EditError::DifferentPorts);
         }
+        self.rests
+            .retain(|&(module, port), _| module != id || port < inputs);
+        let placed = self.modules.get_mut(&id).expect("looked for above");
         if spec.voicing_is_fixed() {
             placed.voicing = spec.voicing();
         }
