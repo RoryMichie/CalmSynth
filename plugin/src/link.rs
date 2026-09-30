@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use calmsynth_engine::Reading;
 use calmsynth_patchfile::SavedPatch;
 use calmsynth_protocol::{self as protocol, Frames, FromController, FromPlugin};
+use clack_plugin::host::HostSharedHandle;
 use uds_windows::UnixStream;
 
 use crate::editing::Editing;
@@ -30,9 +31,27 @@ pub struct Shared {
     pub readings: Mutex<Option<rtrb::Consumer<Reading>>>,
     /// Each macro's value, from 0 to 1, as the bits of an f32.
     pub macros: Box<[AtomicU32]>,
+    /// The host, for what may be asked of it from any thread: none in tests.
+    pub host: Option<HostSharedHandle<'static>>,
 }
 
 impl Shared {
+    /// Asks the host to deactivate and activate the plugin again where the patch's latency is
+    /// no longer what the host was told at activation, as CLAP has a latency change announced
+    /// while the plugin is being activated: activating tells it the new one.
+    pub fn restart_if_later(&self, editing: &Editing) {
+        let told = self.running.setup.lock().expect("never poisoned").latency;
+        if editing.latency as u32 != told {
+            if let Some(host) = &self.host {
+                crate::log(&format!(
+                    "the latency is {} samples, the host was told {told}: asking for a restart",
+                    editing.latency
+                ));
+                host.request_restart();
+            }
+        }
+    }
+
     /// Every macro not at 0, numbered from 1.
     pub fn macros_set(&self) -> Vec<protocol::MacroValue> {
         self.macros
@@ -274,7 +293,11 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
             let reply = {
                 let mut editing = shared.editing.lock().expect("never poisoned");
                 match editing.as_mut() {
-                    Some(editing) => editing.apply(request),
+                    Some(editing) => {
+                        let reply = editing.apply(request);
+                        shared.restart_if_later(editing);
+                        reply
+                    }
                     None => protocol::Reply {
                         id: request.id,
                         revision: 0,
@@ -343,6 +366,7 @@ mod tests {
                 to_audio,
                 returned,
                 to_play: rtrb::RingBuffer::new(4).0,
+                latency: 0,
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),
@@ -352,6 +376,7 @@ mod tests {
             macros: (0..calmsynth_engine::MACROS)
                 .map(|_| AtomicU32::new(0))
                 .collect(),
+            host: None,
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);

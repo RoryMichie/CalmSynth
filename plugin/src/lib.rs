@@ -30,7 +30,7 @@ use clack_extensions::audio_ports::{
     AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts,
     PluginAudioPortsImpl,
 };
-use clack_extensions::latency::{PluginLatency, PluginLatencyImpl};
+use clack_extensions::latency::{HostLatency, PluginLatency, PluginLatencyImpl};
 use clack_extensions::note_ports::{
     NoteDialect, NoteDialects, NotePortInfo, NotePortInfoWriter, PluginNotePorts,
     PluginNotePortsImpl,
@@ -107,6 +107,8 @@ pub struct Instance {
     /// The present job, set only while the audio thread waits on the host's thread pool.
     job: AtomicPtr<Job>,
     thread_pool: Option<HostThreadPool>,
+    /// The host's side of the latency extension, where it has one.
+    host_latency: Option<HostLatency>,
     /// The host's name and version, as it gives them.
     host: String,
 }
@@ -208,6 +210,11 @@ impl DefaultPluginFactory for CalmSynth {
     }
 
     fn new_shared(host: HostSharedHandle) -> Result<Instance, PluginError> {
+        // SAFETY: the host outlives the plugin instance, as CLAP has it, and the link, the only
+        // other thread that uses the handle, is joined when the main thread's side is dropped,
+        // before the instance goes; so the handle is never used past the host's lifetime, which
+        // the 'static only stands in for.
+        let host_for_link: HostSharedHandle<'static> = unsafe { std::mem::transmute(host) };
         Ok(Instance {
             link: Arc::new(Shared {
                 editing: Mutex::new(None),
@@ -217,10 +224,12 @@ impl DefaultPluginFactory for CalmSynth {
                 running: Running::default(),
                 readings: Mutex::new(None),
                 macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
+                host: Some(host_for_link),
             }),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
             thread_pool: host.get_extension::<HostThreadPool>(),
+            host_latency: host.get_extension::<HostLatency>(),
             host: [host.name(), host.version()]
                 .into_iter()
                 .flatten()
@@ -341,7 +350,17 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let mut planner = Planner::with_tasks(config, tasks);
         let mut engine = Engine::new();
         engine.install(planner.plan(&document));
-        main_thread.latency = engine.latency() as u32;
+        let latency = engine.latency() as u32;
+        // A latency change is announced while the plugin is being activated, CLAP's rule; an
+        // edit that changes it while the plugin runs asks for this activation (link::Shared::
+        // restart_if_later), and the host reads the new value once it is told.
+        if latency != main_thread.latency {
+            log(&format!("the latency is {latency} samples, told {}", main_thread.latency));
+            main_thread.latency = latency;
+            if let Some(host_latency) = instance.host_latency {
+                host_latency.changed(&mut main_thread.host);
+            }
+        }
         *shared.running.setup.lock().expect("never poisoned") = Setup {
             host: instance.host.clone(),
             sample_rate: audio_config.sample_rate,
@@ -362,6 +381,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             to_audio,
             returned,
             to_play: sends_to_play,
+            latency: latency as usize,
         });
         drop(editing);
         if main_thread.link.is_none() {
@@ -666,6 +686,7 @@ impl PluginStateImpl for MainThread<'_> {
                     if let Err(error) = editing.replace_with(&saved) {
                         log(&format!("the saved patch could not be loaded: {error}"));
                     }
+                    self.instance.link.restart_if_later(editing);
                 }
                 // Not yet: activating takes it up.
                 None => *self.instance.link.loaded.lock().expect("never poisoned") = Some(saved),

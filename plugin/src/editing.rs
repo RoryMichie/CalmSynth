@@ -30,6 +30,9 @@ pub struct Editing {
     pub returned: rtrb::Consumer<Box<Handover>>,
     /// Keys a client plays, to the audio thread.
     pub to_play: rtrb::Producer<crate::playing::ToPlay>,
+    /// How many samples late the patch's output is by its latest plan, which the host is told
+    /// of when it differs from what it was last told (link::Shared::restart_if_later).
+    pub latency: usize,
 }
 
 impl Editing {
@@ -142,6 +145,7 @@ impl Editing {
                     self.document = edited;
                     self.revision += 1;
                     let handover = self.planner.plan(&self.document);
+                    self.latency = handover.plan().latency();
                     self.send(ToAudio::Plan(handover));
                     (None, made.map(ModuleId::number))
                 }
@@ -166,6 +170,7 @@ impl Editing {
         self.name = saved.name.clone();
         self.revision += 1;
         let handover = self.planner.plan(&self.document);
+        self.latency = handover.plan().latency();
         self.send(ToAudio::Plan(handover));
         Ok(())
     }
@@ -206,6 +211,7 @@ mod tests {
             to_audio,
             returned,
             to_play: rtrb::RingBuffer::new(16).0,
+            latency: 0,
         };
         (editing, plans)
     }
@@ -263,6 +269,32 @@ mod tests {
             .iter()
             .find(|module| module.name == name)
             .unwrap_or_else(|| panic!("no module called {name}"))
+    }
+
+    #[test]
+    fn an_edit_that_changes_the_latency_is_kept_for_the_host() {
+        let (mut editing, _plans) = editing();
+        assert_eq!(editing.latency, 0);
+        let patch = editing.patch();
+        let output = module_called(&patch, "output").id;
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Before { module: output, port: 0 },
+                module_kind: "linear-phase splitter".into(),
+            },
+        );
+        assert_eq!(reply.error, None);
+        assert_eq!(editing.latency, 960, "0.02 s at 48 kHz");
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Free,
+                module_kind: "linear-phase splitter".into(),
+            },
+        );
+        assert_eq!(reply.error, None);
+        assert_eq!(editing.latency, 960, "a free splitter is not on the way to the output");
     }
 
     #[test]
