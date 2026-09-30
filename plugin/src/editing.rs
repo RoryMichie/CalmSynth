@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::gestures::{self, Insert};
-use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
+use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
     Combines, ConnectionId, Document, End, Handover, ModuleId, Planner, Signal, Voicing,
@@ -198,6 +198,17 @@ impl Editing {
                 },
                 held: document.held().map(|held| held as u32),
                 release_hold: document.release_hold(),
+                poly_glide: {
+                    let glide = document.poly_glide();
+                    protocol::PolyGlide {
+                        mode: match glide.mode {
+                            SmartGlide::Off => protocol::SmartGlide::Off,
+                            SmartGlide::Retarget => protocol::SmartGlide::Retarget,
+                            SmartGlide::Nearest => protocol::SmartGlide::Nearest,
+                        },
+                        window: glide.window,
+                    }
+                },
                 modules,
                 connections,
             },
@@ -400,6 +411,14 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
         })),
         Command::SetHeld { held } => done(document.set_held(held.map(|held| held as usize))),
         Command::SetReleaseHold { seconds } => done(document.set_release_hold(seconds)),
+        Command::SetPolyGlide { poly_glide } => done(document.set_poly_glide(PolyGlide {
+            mode: match poly_glide.mode {
+                protocol::SmartGlide::Off => SmartGlide::Off,
+                protocol::SmartGlide::Retarget => SmartGlide::Retarget,
+                protocol::SmartGlide::Nearest => SmartGlide::Nearest,
+            },
+            window: poly_glide.window,
+        })),
         Command::SetGlide { glide } => done(document.set_glide(Glide {
             by: match glide.by {
                 protocol::GlideBy::Time => GlideBy::Time,

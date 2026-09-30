@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::module::{Combines, MOST_VOICES, ModuleSpec, Voicing};
-use crate::polyphony::{Glide, Polyphony};
+use crate::polyphony::{Glide, PolyGlide, Polyphony};
 use crate::modules::{Modulation, Output};
 
 /// Names a module for the life of the document. Never reused.
@@ -159,6 +159,7 @@ pub struct Document {
     held: Option<usize>,
     /// Seconds a key's release is held back for.
     release_hold: f64,
+    poly_glide: PolyGlide,
     next_module: u32,
     next_connection: u32,
 }
@@ -195,6 +196,7 @@ impl Document {
             glide: Glide::default(),
             held: None,
             release_hold: 0.0,
+            poly_glide: PolyGlide::default(),
             next_module: 0,
             next_connection: 0,
         };
@@ -276,6 +278,21 @@ impl Document {
             return Err(EditError::OutOfRange);
         }
         self.release_hold = seconds;
+        Ok(())
+    }
+
+    /// Smart poly glide: whether a poly patch's notes take the voices of the chord before and
+    /// glide them, by the patch's glide, and how long a chord stays open to notes.
+    pub fn poly_glide(&self) -> PolyGlide {
+        self.poly_glide
+    }
+
+    /// Sets smart poly glide; a window below nothing, or not a number, is refused.
+    pub fn set_poly_glide(&mut self, poly_glide: PolyGlide) -> Result<(), EditError> {
+        if !(poly_glide.window >= 0.0 && poly_glide.window.is_finite()) {
+            return Err(EditError::OutOfRange);
+        }
+        self.poly_glide = poly_glide;
         Ok(())
     }
 

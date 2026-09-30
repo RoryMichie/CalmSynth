@@ -26,6 +26,10 @@ internal enum Part
     Held,
     /// <summary>How long a key's release is held back, in milliseconds.</summary>
     ReleaseHold,
+    /// <summary>Smart poly glide: off, retargeting, or nearest.</summary>
+    SmartGlide,
+    /// <summary>How long a chord stays open to notes, in milliseconds.</summary>
+    ChordWindow,
 }
 
 /// <summary>A node of the patch tree. Nodes are kept from one patch to

@@ -113,36 +113,29 @@ pub enum MonoChange {
     Nothing,
 }
 
-/// The keys held on a mono patch, in the order they were pressed, and where its pitch is.
+/// A voice's pitch, and its glide: where it is, where the glide set out from, and where it is
+/// going, in semitones from the A at 440 Hz. It goes in a straight line, so many chunks long, and
+/// arrives exactly on the last, as a sum of so many steps would not.
 #[derive(Clone, Copy, Debug)]
-pub struct Mono {
-    held: [u8; MOST_HELD],
-    velocities: [f32; MOST_HELD],
-    count: usize,
-    /// Where the pitch is, where the glide set out from, and where it is going, in semitones
-    /// from the A at 440 Hz. It goes in a straight line, so many chunks long, and arrives exactly
-    /// on the last, as a sum of so many steps would not.
+pub struct Glider {
     pitch: f64,
     from: f64,
     target: f64,
     chunks: u64,
     gone: u64,
-    /// The key it plays, or last played.
+    /// The key it plays, or is gliding to.
     key: u8,
 }
 
-impl Default for Mono {
+impl Default for Glider {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Mono {
+impl Glider {
     pub const fn new() -> Self {
         Self {
-            held: [0; MOST_HELD],
-            velocities: [0.0; MOST_HELD],
-            count: 0,
             pitch: 0.0,
             from: 0.0,
             target: 0.0,
@@ -152,8 +145,24 @@ impl Mono {
         }
     }
 
-    fn semitones(key: u8) -> f64 {
+    /// A key's pitch, in semitones from the A at 440 Hz.
+    pub fn semitones(key: u8) -> f64 {
         f64::from(key) - 69.0
+    }
+
+    /// Where the pitch is, in semitones from the A at 440 Hz.
+    pub fn pitch(&self) -> f64 {
+        self.pitch
+    }
+
+    /// The key it plays, or is gliding to.
+    pub fn key(&self) -> u8 {
+        self.key
+    }
+
+    /// Whether it is on its way to its key.
+    pub fn gliding(&self) -> bool {
+        self.gone < self.chunks
     }
 
     /// The frequency the voice plays, in hertz: its key's exactly, unless it is on its way.
@@ -165,14 +174,17 @@ impl Mono {
         }
     }
 
-    fn jump(&mut self, key: u8) {
+    /// Goes to the key at once.
+    pub fn jump(&mut self, key: u8) {
         self.key = key;
         self.pitch = Self::semitones(key);
         self.target = self.pitch;
         self.chunks = 0;
+        self.gone = 0;
     }
 
-    fn glide_to(&mut self, key: u8, glide: &Glide, sample_rate: f64) {
+    /// Sets out for the key from where the pitch is, as the glide says.
+    pub fn glide_to(&mut self, key: u8, glide: &Glide, sample_rate: f64) {
         self.key = key;
         self.target = Self::semitones(key);
         let samples = match glide.by {
@@ -185,6 +197,7 @@ impl Mono {
         if samples < 1.0 || !samples.is_finite() {
             self.pitch = self.target;
             self.chunks = 0;
+            self.gone = 0;
         } else {
             // Whole chunks, the time rounded up to the next.
             self.chunks = libm::ceil(samples / CHUNK as f64) as u64;
@@ -203,6 +216,421 @@ impl Mono {
                 self.from + (self.target - self.from) * (self.gone as f64 / self.chunks as f64)
             };
         }
+    }
+}
+
+/// How a poly patch's notes glide from the chord before: not at all, or each note taking a voice
+/// of the chord before and gliding it to its key (Rory's smart poly glide, 30 September 2026).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmartGlide {
+    Off,
+    /// As each note of a chord comes, the notes so far and the voices of the chord before are
+    /// paired again, the pairing that moves least in all with none crossing, and a voice whose
+    /// note has changed turns to it from where it is.
+    Retarget,
+    /// Each note takes the free voice nearest it, for good.
+    Nearest,
+}
+
+/// Smart poly glide: how, and how long a chord stays open to notes after its first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PolyGlide {
+    pub mode: SmartGlide,
+    /// Seconds.
+    pub window: f64,
+}
+
+impl Default for PolyGlide {
+    fn default() -> Self {
+        Self {
+            mode: SmartGlide::Off,
+            window: 0.05,
+        }
+    }
+}
+
+/// The most notes a chord pairs, and the most voices it pairs them with.
+pub const MOST_PAIRED: usize = crate::module::MOST_RUNNING_VOICES;
+
+/// Pairs notes with voices, by pitch, so that they move least in all, in semitones, with no two
+/// pairs crossing: as many pairs as the fewer of them has. For each note in `notes`, the index in
+/// `voices` of its voice, or none, in `into`. Pitch is on a line, so the notes and voices sorted
+/// and paired in order are the best, where they are as many; where they are not, which of the
+/// more to leave out is found over the two sorted lists, O(notes times voices). Nothing is
+/// allocated. Of pairings that move as little, the one found is always the same.
+pub fn pair(notes: &[f64], voices: &[f64], into: &mut [Option<usize>]) {
+    let (m, p) = (notes.len().min(MOST_PAIRED), voices.len().min(MOST_PAIRED));
+    let mut by_note = [0usize; MOST_PAIRED];
+    let mut by_voice = [0usize; MOST_PAIRED];
+    for (n, place) in by_note[..m].iter_mut().enumerate() {
+        *place = n;
+    }
+    for (n, place) in by_voice[..p].iter_mut().enumerate() {
+        *place = n;
+    }
+    by_note[..m].sort_by(|&a, &b| notes[a].total_cmp(&notes[b]).then(a.cmp(&b)));
+    by_voice[..p].sort_by(|&a, &b| voices[a].total_cmp(&voices[b]).then(a.cmp(&b)));
+    for slot in into.iter_mut() {
+        *slot = None;
+    }
+    if m == 0 || p == 0 {
+        return;
+    }
+    // best[i][j]: the least movement pairing the first i sorted notes with the first j sorted
+    // voices, leaving out only of whichever are the more.
+    const SIDE: usize = MOST_PAIRED + 1;
+    let mut best = [f64::INFINITY; SIDE * SIDE];
+    let at = |i: usize, j: usize| i * SIDE + j;
+    let notes_left_out = m > p;
+    for i in 0..=m {
+        for j in 0..=p {
+            let here = if i == 0 && j == 0 {
+                0.0
+            } else {
+                let mut here = f64::INFINITY;
+                if i > 0 && j > 0 {
+                    let moved = (notes[by_note[i - 1]] - voices[by_voice[j - 1]]).abs();
+                    here = best[at(i - 1, j - 1)] + moved;
+                }
+                let left_out = if notes_left_out {
+                    (i > 0).then(|| best[at(i - 1, j)])
+                } else {
+                    (j > 0).then(|| best[at(i, j - 1)])
+                };
+                if let Some(left_out) = left_out {
+                    if left_out < here {
+                        here = left_out;
+                    }
+                }
+                here
+            };
+            best[at(i, j)] = here;
+        }
+    }
+    // Back from the end: leaving out wherever that was as good as pairing, so that of pairings
+    // that move as little, the lower pitches are paired, as the nearest are taken lower first.
+    let (mut i, mut j) = (m, p);
+    while i > 0 && j > 0 {
+        let left_out = if notes_left_out {
+            best[at(i - 1, j)]
+        } else {
+            best[at(i, j - 1)]
+        };
+        if left_out <= best[at(i, j)] {
+            if notes_left_out {
+                i -= 1;
+            } else {
+                j -= 1;
+            }
+            continue;
+        }
+        let moved = (notes[by_note[i - 1]] - voices[by_voice[j - 1]]).abs();
+        if best[at(i - 1, j - 1)] + moved <= best[at(i, j)] {
+            if let Some(slot) = into.get_mut(by_note[i - 1]) {
+                *slot = Some(by_voice[j - 1]);
+            }
+            i -= 1;
+            j -= 1;
+        } else if notes_left_out {
+            i -= 1;
+        } else {
+            j -= 1;
+        }
+    }
+}
+
+/// What a chord asks of the voices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ChordMove {
+    /// The voice glides to the key, legato; `fresh` where the chord has not taken it before, so
+    /// that it is told its note has moved.
+    Take { voice: usize, key: u8, fresh: bool },
+    /// A note begins, as any note played does.
+    Start { key: u8, velocity: f32 },
+}
+
+/// What a chord asks, in order. Nothing is allocated.
+pub struct ChordMoves {
+    moves: [ChordMove; 2 * MOST_PAIRED],
+    count: usize,
+}
+
+impl ChordMoves {
+    fn new() -> Self {
+        Self {
+            moves: [ChordMove::Start { key: 0, velocity: 0.0 }; 2 * MOST_PAIRED],
+            count: 0,
+        }
+    }
+
+    fn push(&mut self, change: ChordMove) {
+        if self.count < self.moves.len() {
+            self.moves[self.count] = change;
+            self.count += 1;
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = ChordMove> + '_ {
+        self.moves[..self.count].iter().copied()
+    }
+}
+
+/// What a chord needs to know of the voices.
+pub trait ChordVoices {
+    /// How many voices there are, the spares among them.
+    fn count(&self) -> usize;
+    /// Whether the voice is sounding, not fading, and held: a voice a chord may take.
+    fn held(&self, voice: usize) -> bool;
+    /// Where its pitch is, in semitones from the A at 440 Hz.
+    fn pitch(&self, voice: usize) -> f64;
+    /// Whether it is gliding.
+    fn gliding(&self, voice: usize) -> bool;
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Member {
+    key: u8,
+    velocity: f32,
+    voice: Option<usize>,
+    /// Begun as a note of its own, or let go before it could, and so no longer paired.
+    gone: bool,
+}
+
+/// Smart poly glide's chords: the one open, and the voices of the one before, which its notes
+/// take and glide. A chord opens with a note played once the last chord's window has closed, and
+/// stays open to notes for the window. When it opens, every voice held then is the chord before's
+/// and may be taken, for as long as it is still held; the chord's own voices are never taken
+/// from it. A note with no voice to take waits until no voice of its chord is gliding, and then
+/// begins as a note of its own, joining the rest once they have arrived; where the chord has
+/// taken no voice at all, as from silence, it begins at once. A note let go while it waits is
+/// never heard.
+pub struct Chords {
+    open_until: Option<u64>,
+    members: [Member; MOST_PAIRED],
+    count: usize,
+    /// For each voice, whether it was held when the chord opened, where its pitch was then, and
+    /// whether the chord has taken it.
+    before: [bool; MOST_PAIRED],
+    origin: [f64; MOST_PAIRED],
+    taken: [bool; MOST_PAIRED],
+}
+
+impl Default for Chords {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Chords {
+    pub const fn new() -> Self {
+        Self {
+            open_until: None,
+            members: [Member {
+                key: 0,
+                velocity: 0.0,
+                voice: None,
+                gone: true,
+            }; MOST_PAIRED],
+            count: 0,
+            before: [false; MOST_PAIRED],
+            origin: [0.0; MOST_PAIRED],
+            taken: [false; MOST_PAIRED],
+        }
+    }
+
+    /// Forgets every chord, as when the patch starts over.
+    pub fn clear(&mut self) {
+        *self = Self::new();
+    }
+
+    fn waiting(&self, member: &Member) -> bool {
+        !member.gone && member.voice.is_none()
+    }
+
+    fn start_waiting(&mut self, moves: &mut ChordMoves) {
+        for member in &mut self.members[..self.count] {
+            if !member.gone && member.voice.is_none() {
+                member.gone = true;
+                moves.push(ChordMove::Start {
+                    key: member.key,
+                    velocity: member.velocity,
+                });
+            }
+        }
+    }
+
+    /// A key pressed at sample `now` of the stream; `window` is how many samples a chord stays
+    /// open.
+    pub fn press(
+        &mut self,
+        now: u64,
+        key: u8,
+        velocity: f32,
+        window: u64,
+        mode: SmartGlide,
+        voices: &impl ChordVoices,
+    ) -> ChordMoves {
+        let mut moves = ChordMoves::new();
+        if self.open_until.is_none_or(|until| now >= until) {
+            // The notes of the chord before that still wait begin now.
+            self.start_waiting(&mut moves);
+            self.count = 0;
+            self.open_until = Some(now + window);
+            for voice in 0..voices.count().min(MOST_PAIRED) {
+                self.before[voice] = voices.held(voice);
+                self.origin[voice] = voices.pitch(voice);
+                self.taken[voice] = false;
+            }
+        }
+        if self.count == MOST_PAIRED || mode == SmartGlide::Off {
+            moves.push(ChordMove::Start { key, velocity });
+            return moves;
+        }
+        self.members[self.count] = Member {
+            key,
+            velocity,
+            voice: None,
+            gone: false,
+        };
+        self.count += 1;
+        let count = voices.count().min(MOST_PAIRED);
+        let takeable = |chords: &Self, voice: usize| chords.before[voice] && voices.held(voice);
+        match mode {
+            SmartGlide::Nearest => {
+                let pitch = Glider::semitones(key);
+                let nearest = (0..count)
+                    .filter(|&voice| takeable(self, voice) && !self.taken[voice])
+                    .min_by(|&a, &b| {
+                        let (a_far, b_far) = ((self.origin[a] - pitch).abs(), (self.origin[b] - pitch).abs());
+                        // Of two as near, the lower, and then the lower numbered.
+                        a_far
+                            .total_cmp(&b_far)
+                            .then(self.origin[a].total_cmp(&self.origin[b]))
+                            .then(a.cmp(&b))
+                    });
+                if let Some(voice) = nearest {
+                    self.members[self.count - 1].voice = Some(voice);
+                    self.taken[voice] = true;
+                    moves.push(ChordMove::Take {
+                        voice,
+                        key,
+                        fresh: true,
+                    });
+                }
+            }
+            SmartGlide::Retarget => {
+                let mut notes = [0.0; MOST_PAIRED];
+                let mut who = [0usize; MOST_PAIRED];
+                let mut paired = 0;
+                for (index, member) in self.members[..self.count].iter().enumerate() {
+                    if !member.gone {
+                        notes[paired] = Glider::semitones(member.key);
+                        who[paired] = index;
+                        paired += 1;
+                    }
+                }
+                let mut pool = [0.0; MOST_PAIRED];
+                let mut pool_voice = [0usize; MOST_PAIRED];
+                let mut pooled = 0;
+                for voice in 0..count {
+                    if takeable(self, voice) {
+                        pool[pooled] = self.origin[voice];
+                        pool_voice[pooled] = voice;
+                        pooled += 1;
+                    }
+                }
+                let mut into = [None; MOST_PAIRED];
+                pair(&notes[..paired], &pool[..pooled], &mut into[..paired]);
+                for (n, &index) in who[..paired].iter().enumerate() {
+                    let voice = into[n].map(|place| pool_voice[place]);
+                    let member = &mut self.members[index];
+                    if voice != member.voice {
+                        member.voice = voice;
+                        if let Some(voice) = voice {
+                            moves.push(ChordMove::Take {
+                                voice,
+                                key: member.key,
+                                fresh: !self.taken[voice],
+                            });
+                            self.taken[voice] = true;
+                        }
+                    }
+                }
+            }
+            SmartGlide::Off => {}
+        }
+        // A chord that has taken no voice plays its notes at once.
+        if self.members[..self.count].iter().all(|member| member.voice.is_none()) {
+            self.start_waiting(&mut moves);
+        }
+        moves
+    }
+
+    /// A key let go: a note of the chord waiting for it is never heard.
+    pub fn release(&mut self, key: u8) {
+        for member in &mut self.members[..self.count] {
+            if member.key == key && !member.gone && member.voice.is_none() {
+                member.gone = true;
+            }
+        }
+    }
+
+    /// Where a chunk begins, once the voices have moved on: the notes that wait begin once no
+    /// voice of their chord is gliding.
+    pub fn tick(&mut self, voices: &impl ChordVoices) -> ChordMoves {
+        let mut moves = ChordMoves::new();
+        let waiting = self.members[..self.count].iter().any(|member| self.waiting(member));
+        let moving = self.members[..self.count]
+            .iter()
+            .any(|member| !member.gone && member.voice.is_some_and(|voice| voices.gliding(voice)));
+        if waiting && !moving {
+            self.start_waiting(&mut moves);
+        }
+        moves
+    }
+}
+
+/// The keys held on a mono patch, in the order they were pressed, and where its pitch is.
+#[derive(Clone, Copy, Debug)]
+pub struct Mono {
+    held: [u8; MOST_HELD],
+    velocities: [f32; MOST_HELD],
+    count: usize,
+    glider: Glider,
+}
+
+impl Default for Mono {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Mono {
+    pub const fn new() -> Self {
+        Self {
+            held: [0; MOST_HELD],
+            velocities: [0.0; MOST_HELD],
+            count: 0,
+            glider: Glider::new(),
+        }
+    }
+
+    /// The frequency the voice plays, in hertz: its key's exactly, unless it is on its way.
+    pub fn frequency(&self) -> f64 {
+        self.glider.frequency()
+    }
+
+    fn jump(&mut self, key: u8) {
+        self.glider.jump(key);
+    }
+
+    fn glide_to(&mut self, key: u8, glide: &Glide, sample_rate: f64) {
+        self.glider.glide_to(key, glide, sample_rate);
+    }
+
+    /// Moves the pitch on by a chunk's worth, where a chunk begins.
+    pub fn advance(&mut self) {
+        self.glider.advance();
     }
 
     fn move_to(&mut self, key: u8, velocity: f32, glide: Option<&Glide>, sample_rate: f64) -> MonoChange {
@@ -277,6 +705,68 @@ impl Mono {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The least movement any non-crossing pairing of as many as the fewer has, by trying them
+    /// all: for the pairing's tests.
+    fn least(notes: &[f64], voices: &[f64]) -> f64 {
+        fn go(notes: &[f64], voices: &[f64], pairs: usize) -> f64 {
+            if pairs == 0 {
+                return 0.0;
+            }
+            let mut best = f64::INFINITY;
+            for i in 0..notes.len() {
+                for j in 0..voices.len() {
+                    let rest = go(&notes[i + 1..], &voices[j + 1..], pairs - 1);
+                    best = best.min((notes[i] - voices[j]).abs() + rest);
+                }
+            }
+            best
+        }
+        let (mut notes, mut voices) = (notes.to_vec(), voices.to_vec());
+        notes.sort_by(f64::total_cmp);
+        voices.sort_by(f64::total_cmp);
+        go(&notes, &voices, notes.len().min(voices.len()))
+    }
+
+    #[test]
+    fn pairing_moves_least_and_never_crosses() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut draw = |range: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % range) as f64
+        };
+        for _ in 0..2000 {
+            let notes: Vec<f64> = (0..1 + draw(5) as usize).map(|_| draw(25)).collect();
+            let voices: Vec<f64> = (0..1 + draw(5) as usize).map(|_| draw(25)).collect();
+            let mut into = vec![None; notes.len()];
+            pair(&notes, &voices, &mut into);
+            let pairs: Vec<(f64, f64)> = into
+                .iter()
+                .enumerate()
+                .filter_map(|(n, voice)| voice.map(|voice| (notes[n], voices[voice])))
+                .collect();
+            assert_eq!(pairs.len(), notes.len().min(voices.len()), "{notes:?} {voices:?}");
+            let used: std::collections::HashSet<usize> = into.iter().flatten().copied().collect();
+            assert_eq!(used.len(), pairs.len(), "no voice twice");
+            let moved: f64 = pairs.iter().map(|(note, voice)| (note - voice).abs()).sum();
+            assert!((moved - least(&notes, &voices)).abs() < 1e-9, "{notes:?} {voices:?}: {moved}");
+            for a in &pairs {
+                for b in &pairs {
+                    assert!(!(a.0 < b.0 && a.1 > b.1), "crossed: {notes:?} {voices:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pairing_the_example_from_the_design() {
+        // Voices at 0 and 4, notes at 3 and then 5: the nearest first would cross, 6 in all.
+        let mut into = [None; 2];
+        pair(&[3.0, 5.0], &[0.0, 4.0], &mut into);
+        assert_eq!(into, [Some(0), Some(1)]);
+    }
 
     const RATE: f64 = 48_000.0;
 

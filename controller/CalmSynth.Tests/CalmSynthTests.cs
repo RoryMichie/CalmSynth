@@ -175,7 +175,7 @@ public sealed class ControllerTests
     private static Hello Hello(string instance, string name) =>
         new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", "modulators", "An LFO.")]);
 
-    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0,
+    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
@@ -290,7 +290,7 @@ public sealed class PatchTreeTests
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
     private static Patch ThePatch(params Module[] more) => ThePatch(null, more);
 
-    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide, null, 0,
+    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
@@ -509,7 +509,7 @@ public sealed class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("polyphony 16 voices 2 items");
+        ui.Expect("polyphony 16 voices 3 items");
         // The list stands on the voices the patch has.
         ui.Press("enter");
         ui.Expect("list 16 voices");
@@ -566,7 +566,8 @@ public sealed class PatchTreeTests
         ui.Press("end");
         ui.Press("right");
         ui.Press("down");
-        // After the notes held, last under the polyphony.
+        ui.Press("down");
+        // After the notes held and smart glide, last under the polyphony.
         ui.Expect("release hold 0 milliseconds");
         ui.Press("ctrl+up");
         Assert.Equal(new SetReleaseHold(0.001), link.Sent[^1]);
@@ -575,6 +576,35 @@ public sealed class PatchTreeTests
         ui.Type("50");
         ui.Press("enter");
         Assert.Equal(new SetReleaseHold(0.05), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void SmartGlideShowsItsWindowAndTheGlide()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("smart glide off");
+        ui.Press("enter");
+        ui.Press("down");
+        ui.Expect("retargeting");
+        ui.Press("enter");
+        Assert.Equal(new SetPolyGlide(new PolyGlide(SmartGlide.Retarget, 0.05)), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            ThePatch() with { PolyGlide = new PolyGlide(SmartGlide.Retarget, 0.05) })));
+        ui.Wait(50);
+        ui.Expect("Bass tree view smart glide retargeting");
+        ui.Press("down");
+        ui.Expect("chord window 50 milliseconds");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetPolyGlide(new PolyGlide(SmartGlide.Retarget, 0.051)), link.Sent[^1]);
+        ui.Press("down");
+        ui.Expect("glide by time");
+        ui.Press("down");
+        ui.Expect("glide time 0.1 seconds");
     }
 
     [Fact]

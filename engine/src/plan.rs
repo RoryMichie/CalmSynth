@@ -62,7 +62,7 @@ use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map, Module, Note,
     Numbering, Outputs, Voices,
 };
-use crate::polyphony::{Glide, Polyphony, fade_gain};
+use crate::polyphony::{Glide, PolyGlide, Polyphony, fade_gain};
 
 /// Runs work on each of a handover's shards side by side: in a plugin, the host's thread pool.
 pub trait Parallel {
@@ -207,6 +207,7 @@ pub struct Plan {
     running: usize,
     held: Option<usize>,
     release_hold: f64,
+    poly_glide: PolyGlide,
     shards: usize,
     polyphony: Polyphony,
     glide: Glide,
@@ -235,6 +236,11 @@ impl Plan {
     /// Seconds a key's release is held back.
     pub fn release_hold(&self) -> f64 {
         self.release_hold
+    }
+
+    /// Smart poly glide, and its window.
+    pub fn poly_glide(&self) -> PolyGlide {
+        self.poly_glide
     }
 
     /// How many shards the voices are split among, to be run side by side.
@@ -1385,6 +1391,7 @@ impl Planner {
                 running: patch_voices,
                 held: document.held(),
                 release_hold: document.release_hold(),
+                poly_glide: document.poly_glide(),
                 shards,
                 polyphony: document.polyphony(),
                 glide: document.glide(),

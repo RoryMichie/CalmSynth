@@ -55,6 +55,10 @@ fn sample_patch() -> Patch {
         },
         held: Some(1),
         release_hold: 0.05,
+        poly_glide: PolyGlide {
+            mode: SmartGlide::Retarget,
+            window: 0.05,
+        },
         modules: vec![
             Module {
                 id: 0,
@@ -409,6 +413,18 @@ fn requests() {
     check(
         "request-set-release-hold",
         request(17, Command::SetReleaseHold { seconds: 0.05 }),
+    );
+    check(
+        "request-set-poly-glide",
+        request(
+            18,
+            Command::SetPolyGlide {
+                poly_glide: PolyGlide {
+                    mode: SmartGlide::Nearest,
+                    window: 0.03,
+                },
+            },
+        ),
     );
 }
 

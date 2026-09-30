@@ -19,7 +19,9 @@
 use std::collections::VecDeque;
 
 use calmsynth_dsp::pitch::frequency_of_key;
-use calmsynth_engine::polyphony::{Mono, MonoChange, Polyphony};
+use calmsynth_engine::polyphony::{
+    ChordMove, ChordVoices, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
+};
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, MACROS, Map, Module,
     Note, Numbering, Outputs, Played, Voices,
@@ -203,6 +205,13 @@ pub fn render_one_sample_at_a_time(
     let mut macros = [0.0f32; MACROS];
     let legato = (polyphony == Polyphony::MonoGlide).then_some(document.glide());
     let mut mono = Mono::new();
+    // Smart poly glide: each voice's pitch, and the chords, played through the one Chords of
+    // polyphony.rs as the engine plays them.
+    let poly_glide = document.poly_glide();
+    let gliding = !polyphony.is_mono() && poly_glide.mode != SmartGlide::Off;
+    let window = (poly_glide.window * config.sample_rate).round() as u64;
+    let mut gliders = vec![Glider::new(); running];
+    let mut chords = Chords::new();
 
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
@@ -226,7 +235,71 @@ pub fn render_one_sample_at_a_time(
                 global[0].frequency = notes[0].frequency;
             }
         }
-        for event in played.iter().filter(|event| event.at == time) {
+        // What is to be done at this sample, in order: where a chunk begins, what the chord
+        // asks once the voices have moved on; then what was played.
+        let mut work: VecDeque<Work> = VecDeque::new();
+        if time % CHUNK == 0 && gliding {
+            for &voice in &sounding {
+                gliders[voice].advance();
+                notes[voice].frequency = gliders[voice].frequency();
+            }
+            let view = View {
+                sounding: &sounding,
+                fades: &fades,
+                notes: &notes,
+                gliders: &gliders,
+            };
+            work.extend(chords.tick(&view).iter().map(Work::from));
+        }
+        work.extend(
+            played
+                .iter()
+                .filter(|event| event.at == time)
+                .map(|event| Work::Played(event.played)),
+        );
+        while let Some(item) = work.pop_front() {
+            let (played, through_chord) = match item {
+                Work::Played(played) => (played, gliding),
+                Work::Start { key, velocity } => (Played::Pressed { key, velocity }, false),
+                Work::Take { voice, key, fresh } => {
+                    gliders[voice].glide_to(key, &document.glide(), config.sample_rate);
+                    keys[voice] = key;
+                    notes[voice].frequency = gliders[voice].frequency();
+                    global[0] = Note {
+                        frequency: frequency_of_key(key),
+                        velocity: notes[voice].velocity,
+                        gate: true,
+                    };
+                    if fresh {
+                        for module in 0..ids.len() {
+                            let voice = if placed[module].per_voice { voice } else { 0 };
+                            modules[module].note_moved(voice);
+                        }
+                    }
+                    continue;
+                }
+            };
+            if through_chord {
+                match played {
+                    Played::Pressed { key, velocity } => {
+                        let view = View {
+                            sounding: &sounding,
+                            fades: &fades,
+                            notes: &notes,
+                            gliders: &gliders,
+                        };
+                        let moves =
+                            chords.press(time as u64, key, velocity, window, poly_glide.mode, &view);
+                        for (at, change) in moves.iter().enumerate() {
+                            work.insert(at, Work::from(change));
+                        }
+                        continue;
+                    }
+                    Played::Released { key } => chords.release(key),
+                    Played::Macro { .. } => {}
+                }
+            }
+            let event = Event { at: time, played };
             // A mono patch: a note begun or ended is played as poly plays it; a move is played
             // here.
             let change = match event.played {
@@ -322,6 +395,7 @@ pub fn render_one_sample_at_a_time(
                         velocity,
                         gate: true,
                     };
+                    gliders[voice].jump(key);
                     keys[voice] = key;
                     began[voice] = pressed;
                     pressed += 1;
@@ -557,4 +631,46 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
     }
     due_by(usize::MAX, &mut pending, &mut heard);
     heard
+}
+
+/// Something to be done at a sample: what was played, or what a chord asks.
+enum Work {
+    Played(Played),
+    Take { voice: usize, key: u8, fresh: bool },
+    Start { key: u8, velocity: f32 },
+}
+
+impl From<ChordMove> for Work {
+    fn from(change: ChordMove) -> Self {
+        match change {
+            ChordMove::Take { voice, key, fresh } => Self::Take { voice, key, fresh },
+            ChordMove::Start { key, velocity } => Self::Start { key, velocity },
+        }
+    }
+}
+
+/// What a chord sees of the reference's voices.
+struct View<'a> {
+    sounding: &'a [usize],
+    fades: &'a [Option<u32>],
+    notes: &'a [Note],
+    gliders: &'a [Glider],
+}
+
+impl ChordVoices for View<'_> {
+    fn count(&self) -> usize {
+        self.gliders.len()
+    }
+
+    fn held(&self, voice: usize) -> bool {
+        self.sounding.contains(&voice) && self.fades[voice].is_none() && self.notes[voice].gate
+    }
+
+    fn pitch(&self, voice: usize) -> f64 {
+        self.gliders[voice].pitch()
+    }
+
+    fn gliding(&self, voice: usize) -> bool {
+        self.gliders[voice].gliding()
+    }
 }

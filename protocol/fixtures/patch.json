@@ -12,6 +12,10 @@
     },
     "held": 1,
     "release_hold": 0.05,
+    "poly_glide": {
+      "mode": "retarget",
+      "window": 0.05
+    },
     "modules": [
       {
         "id": 0,

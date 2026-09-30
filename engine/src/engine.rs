@@ -4,7 +4,10 @@ use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note};
 use crate::plan::{Handover, Parallel, Playing, Serial};
-use crate::polyphony::{Glide, Mono, MonoChange, Polyphony, fade_samples};
+use crate::polyphony::{
+    ChordMove, ChordMoves, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
+    Polyphony, SmartGlide, fade_samples,
+};
 
 /// What a player did.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,6 +82,11 @@ struct VoiceBoard {
     sample_rate: f64,
     /// The keys held, and the pitch, when the patch is mono.
     mono: Mono,
+    /// Smart poly glide: how, its window in samples, each voice's pitch, and the chords.
+    poly_glide: PolyGlide,
+    window: u64,
+    gliders: [Glider; MOST_RUNNING_VOICES],
+    chords: Chords,
 }
 
 impl VoiceBoard {
@@ -105,6 +113,10 @@ impl VoiceBoard {
             },
             sample_rate: 48_000.0,
             mono: Mono::new(),
+            poly_glide: PolyGlide::default(),
+            window: 0,
+            gliders: [Glider::new(); MOST_RUNNING_VOICES],
+            chords: Chords::new(),
         }
     }
 
@@ -141,6 +153,7 @@ impl VoiceBoard {
         self.voices = voices;
         self.count = 0;
         self.fades = [None; MOST_RUNNING_VOICES];
+        self.chords.clear();
         self.global[0].gate = false;
         self.mono.clear();
     }
@@ -157,7 +170,39 @@ impl VoiceBoard {
             let frequency = self.mono.frequency();
             self.notes[0].frequency = frequency;
             self.global[0].frequency = frequency;
+        } else if self.gliding() {
+            for &voice in &self.sounding[..self.count] {
+                self.gliders[voice].advance();
+                self.notes[voice].frequency = self.gliders[voice].frequency();
+            }
         }
+    }
+
+    /// Whether the patch glides its notes from chord to chord.
+    fn gliding(&self) -> bool {
+        !self.polyphony.is_mono() && self.poly_glide.mode != SmartGlide::Off
+    }
+
+    /// The chords, and what they see of the voices, borrowed apart.
+    fn chords_and_view(&mut self) -> (&mut Chords, ChordView<'_>) {
+        let Self {
+            chords,
+            voices,
+            sounding,
+            count,
+            fades,
+            notes,
+            gliders,
+            ..
+        } = self;
+        let view = ChordView {
+            voices: *voices,
+            sounding: &sounding[..*count],
+            fades,
+            notes,
+            gliders,
+        };
+        (chords, view)
     }
 
     /// The sounding voice that has sounded longest of those `which` accepts.
@@ -213,6 +258,7 @@ impl VoiceBoard {
                 .expect("a patch has at least one voice"),
         };
         self.fades[voice] = None;
+        self.gliders[voice].jump(key);
         let note = Note {
             frequency: frequency_of_key(key),
             velocity,
@@ -298,6 +344,9 @@ impl Engine {
         self.voices.glide = glide;
         self.voices.sample_rate = handover.plan().sample_rate();
         self.voices.fade_length = fade_samples(self.voices.sample_rate);
+        self.voices.poly_glide = handover.plan().poly_glide();
+        self.voices.window =
+            (self.voices.poly_glide.window * self.voices.sample_rate).round() as u64;
         self.hold = (handover.plan().release_hold() * self.voices.sample_rate).round() as u64;
         self.running.replace(handover)
     }
@@ -328,6 +377,16 @@ impl Engine {
         self.running
             .as_ref()
             .map_or(1, |running| running.plan().shards())
+    }
+
+    /// Each voice sounding, by its number: the key it plays or is gliding to, where its
+    /// frequency is, in hertz, and whether it is held.
+    pub fn voices_sounding(&self) -> impl Iterator<Item = (usize, u8, f64, bool)> + '_ {
+        let board = &self.voices;
+        board.sounding[..board.count].iter().map(|&voice| {
+            let note = &board.notes[voice];
+            (voice, board.keys[voice], note.frequency, note.gate)
+        })
     }
 
     /// How many voices are sounding.
@@ -363,6 +422,11 @@ impl Engine {
                 self.voices
                     .let_go(|voice, note| !note.gate && !running.holds(voice));
                 self.voices.glide_on();
+                if self.voices.gliding() {
+                    let (chords, view) = self.voices.chords_and_view();
+                    let moves = chords.tick(&view);
+                    make_moves(&mut self.voices, running, &moves);
+                }
             }
             // Releases held back and due now, in the order of their keys, before what is played
             // now.
@@ -371,7 +435,7 @@ impl Engine {
                     if self.held_back[usize::from(key)].is_some_and(|due| due <= self.now) {
                         self.held_back[usize::from(key)] = None;
                         self.holding -= 1;
-                        play(&mut self.voices, running, Played::Released { key });
+                        play(&mut self.voices, running, Played::Released { key }, self.now);
                     }
                 }
             }
@@ -387,11 +451,11 @@ impl Engine {
                         // Pressed again while its release is held back: the release first.
                         if self.held_back[usize::from(key)].take().is_some() {
                             self.holding -= 1;
-                            play(&mut self.voices, running, Played::Released { key });
+                            play(&mut self.voices, running, Played::Released { key }, self.now);
                         }
-                        play(&mut self.voices, running, event.played);
+                        play(&mut self.voices, running, event.played, self.now);
                     }
-                    played => play(&mut self.voices, running, played),
+                    played => play(&mut self.voices, running, played, self.now),
                 }
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
@@ -418,12 +482,12 @@ impl Engine {
         // is played late and not lost.
         for event in events {
             debug_assert!(block == 0, "an event falls on a sample of its block");
-            play(&mut self.voices, running, event.played);
+            play(&mut self.voices, running, event.played, self.now);
         }
     }
 }
 
-fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played) {
+fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u64) {
     match played {
         Played::Pressed { key, velocity } if voices.polyphony.is_mono() => {
             let (legato, rate) = (voices.legato(), voices.sample_rate);
@@ -435,14 +499,79 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played) {
             let change = voices.mono.release(key, legato.as_ref(), rate);
             play_mono(voices, running, change);
         }
+        Played::Pressed { key, velocity } if voices.gliding() => {
+            let (window, mode) = (voices.window, voices.poly_glide.mode);
+            let (chords, view) = voices.chords_and_view();
+            let moves = chords.press(now, key, velocity, window, mode, &view);
+            make_moves(voices, running, &moves);
+        }
         Played::Pressed { key, velocity } => {
             let (voice, first) = voices.press(key, velocity);
             running.note_on(voice, first);
         }
-        Played::Released { key } => voices.release(key),
+        Played::Released { key } => {
+            voices.release(key);
+            if voices.gliding() {
+                voices.chords.release(key);
+            }
+        }
         Played::Macro { index, value } => {
             if let Some(macro_value) = voices.macros.get_mut(index) {
                 *macro_value = value.clamp(0.0, 1.0);
+            }
+        }
+    }
+}
+
+/// What a chord sees of the voices: which are held, where their pitch is, and which glide.
+struct ChordView<'a> {
+    voices: usize,
+    sounding: &'a [usize],
+    fades: &'a [Option<u32>],
+    notes: &'a [Note],
+    gliders: &'a [Glider],
+}
+
+impl ChordVoices for ChordView<'_> {
+    fn count(&self) -> usize {
+        self.voices
+    }
+
+    fn held(&self, voice: usize) -> bool {
+        self.sounding.contains(&voice) && self.fades[voice].is_none() && self.notes[voice].gate
+    }
+
+    fn pitch(&self, voice: usize) -> f64 {
+        self.gliders[voice].pitch()
+    }
+
+    fn gliding(&self, voice: usize) -> bool {
+        self.gliders[voice].gliding()
+    }
+}
+
+/// Does what a chord asks: a voice taken glides to its key legato, told its note has moved the
+/// first time the chord takes it; a note started is pressed as any is.
+fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMoves) {
+    for change in moves.iter() {
+        match change {
+            ChordMove::Take { voice, key, fresh } => {
+                let (glide, rate) = (voices.glide, voices.sample_rate);
+                voices.gliders[voice].glide_to(key, &glide, rate);
+                voices.keys[voice] = key;
+                voices.notes[voice].frequency = voices.gliders[voice].frequency();
+                voices.global[0] = Note {
+                    frequency: frequency_of_key(key),
+                    velocity: voices.notes[voice].velocity,
+                    gate: true,
+                };
+                if fresh {
+                    running.note_moved(voice);
+                }
+            }
+            ChordMove::Start { key, velocity } => {
+                let (voice, first) = voices.press(key, velocity);
+                running.note_on(voice, first);
             }
         }
     }

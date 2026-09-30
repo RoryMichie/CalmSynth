@@ -340,10 +340,25 @@ internal sealed class PatchView(
         }
         // The polyphony, after the modules, and belonging to none of them.
         var polyphony = Node("poly", Part.Polyphony, NoModule, $"polyphony {Spoken(patch)}");
+        var smart = patch.Mono is null && patch.PolyGlide.Mode != SmartGlide.Off;
         if (patch.Mono is null)
+        {
             polyphony.Children.Add(Node("poly-held", Part.Held, NoModule,
                 $"notes held {(patch.Held is { } held ? held.ToString(CultureInfo.InvariantCulture) : "all")}"));
-        if (patch.Mono == Mono.Glide)
+            polyphony.Children.Add(Node("poly-smart", Part.SmartGlide, NoModule,
+                $"smart glide {SmartGlides[(int)patch.PolyGlide.Mode]}"));
+        }
+        if (smart)
+        {
+            var window = Math.Round(patch.PolyGlide.Window * 1000, 3);
+            var node = Node("poly-window", Part.ChordWindow, NoModule,
+                $"chord window {WithUnit(window, "milliseconds")}");
+            node.Said = WithUnit(window, "milliseconds");
+            Arrived(node.Key, window);
+            polyphony.Children.Add(node);
+        }
+        // The glide, for a mono patch with glide, and a poly patch with smart glide.
+        if (patch.Mono == Mono.Glide || smart)
         {
             var glide = patch.Glide;
             polyphony.Children.Add(Node("poly-by", Part.GlideBy, NoModule,
@@ -384,6 +399,9 @@ internal sealed class PatchView(
     /// mono retriggering, then 2 voices and more.</summary>
     private static readonly string[] Polyphonies =
         ["mono with glide", "mono retriggering", .. Enumerable.Range(2, 63).Select(n => $"{n} voices")];
+
+    /// <summary>Smart glide's list, in the order of its modes.</summary>
+    private static readonly string[] SmartGlides = ["off", "retargeting", "nearest"];
 
     private static string Spoken(Patch patch) => patch.Mono switch
     {
@@ -542,6 +560,22 @@ internal sealed class PatchView(
                     AskChoice("", options, standing, picked =>
                         SendAndGo(new SetHeld(picked == 0 ? null : (uint)picked)));
                     return;
+                case Part.SmartGlide:
+                    AskChoice("", SmartGlides, (int)patch.PolyGlide.Mode, picked =>
+                        SendAndGo(new SetPolyGlide(patch.PolyGlide with { Mode = (SmartGlide)picked })));
+                    return;
+                case Part.ChordWindow:
+                    AskNumber(Math.Round(patch.PolyGlide.Window * 1000, 3), value =>
+                    {
+                        if (value < 0)
+                        {
+                            app.Announce("Not below 0.");
+                            return false;
+                        }
+                        SendAndGo(new SetPolyGlide(patch.PolyGlide with { Window = value / 1000 }));
+                        return true;
+                    });
+                    return;
                 case Part.ReleaseHold:
                     AskNumber(Math.Round(patch.ReleaseHold * 1000, 3), value =>
                     {
@@ -661,6 +695,11 @@ internal sealed class PatchView(
     /// number by one.</summary>
     private (double From, double Step, Func<double, Command> Change, WholeValue? Whole)? Nudging(PatchNode node)
     {
+        // The chord window: by a millisecond, and not below nothing.
+        if (node.Part == Part.ChordWindow && _patch is { } windowed)
+            return (_nudged.GetValueOrDefault(node.Key, Math.Round(windowed.PolyGlide.Window * 1000, 3)), 1,
+                value => new SetPolyGlide(windowed.PolyGlide with { Window = value / 1000 }),
+                new WholeValue(0, 0, long.MaxValue));
         // The release hold: by a millisecond, and not below nothing.
         if (node.Part == Part.ReleaseHold && _patch is { } held)
             return (_nudged.GetValueOrDefault(node.Key, Math.Round(held.ReleaseHold * 1000, 3)), 1,

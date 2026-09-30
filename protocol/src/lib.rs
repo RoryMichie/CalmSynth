@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 7;
+pub const PROTOCOL: u32 = 8;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -112,8 +112,26 @@ pub struct Patch {
     pub held: Option<u32>,
     /// Seconds a key's release is held back before the patch hears it.
     pub release_hold: f64,
+    /// Smart poly glide.
+    pub poly_glide: PolyGlide,
     pub modules: Vec<Module>,
     pub connections: Vec<Connection>,
+}
+
+/// Smart poly glide: how a poly patch's notes take the voices of the chord before, and how long
+/// a chord stays open, in seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PolyGlide {
+    pub mode: SmartGlide,
+    pub window: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmartGlide {
+    Off,
+    Retarget,
+    Nearest,
 }
 
 /// How a mono patch plays a key pressed while another is held.
@@ -405,6 +423,10 @@ pub enum Command {
     /// Seconds a key's release is held back; below nothing is refused.
     SetReleaseHold {
         seconds: f64,
+    },
+    /// Smart poly glide; a window below nothing is refused.
+    SetPolyGlide {
+        poly_glide: PolyGlide,
     },
 }
 

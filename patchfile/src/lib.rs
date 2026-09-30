@@ -14,7 +14,7 @@
 
 #![forbid(unsafe_code)]
 
-use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
+use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -52,10 +52,20 @@ pub struct SavedPatch {
     /// Seconds a key's release is held back, absent for none.
     #[serde(default, skip_serializing_if = "is_nothing")]
     pub release_hold: f64,
+    /// Smart poly glide, absent for off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poly_glide: Option<SavedPolyGlide>,
     pub modules: Vec<SavedModule>,
     pub connections: Vec<SavedConnection>,
     #[serde(default)]
     pub tables: Vec<SavedTable>,
+}
+
+/// Smart poly glide: "retarget" or "nearest", and the chord window in seconds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedPolyGlide {
+    pub mode: String,
+    pub window: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,6 +277,18 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         },
         held: document.held(),
         release_hold: document.release_hold(),
+        poly_glide: {
+            let glide = document.poly_glide();
+            let mode = match glide.mode {
+                SmartGlide::Off => None,
+                SmartGlide::Retarget => Some("retarget"),
+                SmartGlide::Nearest => Some("nearest"),
+            };
+            mode.map(|mode| SavedPolyGlide {
+                mode: mode.into(),
+                window: glide.window,
+            })
+        },
         modules,
         connections,
         tables: tables
@@ -339,6 +361,19 @@ pub fn load_with(
     document
         .set_release_hold(saved.release_hold)
         .map_err(|error| format!("the release hold: {error}"))?;
+    if let Some(glide) = &saved.poly_glide {
+        let mode = match glide.mode.as_str() {
+            "retarget" => SmartGlide::Retarget,
+            "nearest" => SmartGlide::Nearest,
+            other => return Err(format!("smart glide cannot be {other}")),
+        };
+        document
+            .set_poly_glide(PolyGlide {
+                mode,
+                window: glide.window,
+            })
+            .map_err(|error| format!("smart glide: {error}"))?;
+    }
     let mut ids: Vec<(String, ModuleId)> = Vec::new();
     let mut output_taken = false;
     for module in &saved.modules {

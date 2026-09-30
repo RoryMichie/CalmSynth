@@ -47,7 +47,8 @@ public sealed record Info(
 /// <summary>A patch, and what the player called the instance, null until
 /// they have.</summary>
 public sealed record Patch(
-    string? Name, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, IReadOnlyList<Module> Modules,
+    string? Name, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, PolyGlide PolyGlide,
+    IReadOnlyList<Module> Modules,
     IReadOnlyList<Connection> Connections);
 
 /// <summary>How a mono patch plays a key pressed while another is held:
@@ -64,6 +65,18 @@ public enum GlideBy
 {
     [JsonStringEnumMemberName("time")] Time,
     [JsonStringEnumMemberName("rate")] Rate,
+}
+
+/// <summary>Smart poly glide: how a poly patch's notes take the voices of
+/// the chord before, and how long a chord stays open, in seconds.</summary>
+public sealed record PolyGlide(SmartGlide Mode, double Window);
+
+[JsonConverter(typeof(JsonStringEnumConverter<SmartGlide>))]
+public enum SmartGlide
+{
+    [JsonStringEnumMemberName("off")] Off,
+    [JsonStringEnumMemberName("retarget")] Retarget,
+    [JsonStringEnumMemberName("nearest")] Nearest,
 }
 
 /// <summary>How a mono patch with glide glides: by a time in seconds, or
@@ -170,6 +183,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetGlide), "set_glide")]
 [JsonDerivedType(typeof(SetHeld), "set_held")]
 [JsonDerivedType(typeof(SetReleaseHold), "set_release_hold")]
+[JsonDerivedType(typeof(SetPolyGlide), "set_poly_glide")]
 public abstract record Command;
 
 public sealed record Connect(End From, End To) : Command;
@@ -197,6 +211,7 @@ public sealed record SetHeld(uint? Held) : Command;
 /// <summary>Seconds a key's release is held back before the patch hears
 /// it.</summary>
 public sealed record SetReleaseHold(double Seconds) : Command;
+public sealed record SetPolyGlide(PolyGlide PolyGlide) : Command;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(FromPlugin))]
@@ -209,7 +224,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 7;
+    public const uint Version = 8;
 
     /// <summary>The longest frame either side sends.</summary>
     public const int MostFrame = 16 * 1024 * 1024;
