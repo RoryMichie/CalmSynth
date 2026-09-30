@@ -1,7 +1,11 @@
 //! An envelope's times and sustain are inputs: turned while a note sounds, the envelope goes on
-//! from where it is; modulated, each note takes its own.
+//! from where it is; modulated, each note takes its own. A timed stage keeps the time it began
+//! with.
 
-use calmsynth_engine::modules::{Envelope, EnvelopeMode, NoteSignals, Retrigger};
+use calmsynth_engine::modules::{
+    Envelope, EnvelopeCurves, EnvelopeMode, NoteSignals, Retrigger, StageShape,
+};
+use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, gestures};
 use calmsynth_render::render;
 
@@ -25,6 +29,7 @@ fn envelope() -> Envelope {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     }
 }
 
@@ -110,4 +115,114 @@ fn a_patch_saved_with_the_times_as_settings_loads_them_as_rests() {
         .map(|port| patch.rest(id.port(port)).unwrap())
         .collect();
     assert_eq!(rests, [0.25, 0.5, 0.125, 2.0]);
+}
+
+/// A patch saved before stages could be timed loads with them exponential and straight, as the
+/// envelope then was.
+#[test]
+fn a_patch_saved_before_timed_stages_loads_them_exponential() {
+    let text = r#"{
+  "calmsynth": 1,
+  "name": null,
+  "voices": 16,
+  "glide": { "by": "time", "time": 0.1, "rate": 24.0 },
+  "modules": [
+    { "kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {} },
+    { "kind": "envelope", "name": "env 1", "voicing": "per_voice",
+      "settings": { "mode": "gated", "retrigger": "every note" },
+      "rests": { "gate": 1.0, "attack": 0.25, "decay": 0.5, "sustain": 0.125, "release": 2.0 } }
+  ],
+  "connections": [],
+  "tables": []
+}"#;
+    let saved = calmsynth_patchfile::from_text(text).unwrap();
+    let patch = calmsynth_patchfile::load(&saved).unwrap();
+    let (id, spec) = patch
+        .modules()
+        .find(|(_, spec)| spec.name() == "envelope")
+        .unwrap();
+    for name in ["decay shape", "release shape"] {
+        let setting = spec.settings().into_iter().find(|s| s.name == name).unwrap();
+        assert!(matches!(setting.value, SettingValue::Choice { chosen: 0, .. }), "{name}");
+    }
+    for port in [
+        Envelope::ATTACK_HALFWAY,
+        Envelope::DECAY_HALFWAY,
+        Envelope::RELEASE_HALFWAY,
+    ] {
+        assert_eq!(patch.rest(id.port(port)), Some(EnvelopeCurves::STRAIGHT));
+    }
+}
+
+fn timed_release() -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let envelope = patch.add(Envelope {
+        curves: EnvelopeCurves {
+            release: StageShape::Timed,
+            ..EnvelopeCurves::default()
+        },
+        ..envelope()
+    });
+    let output = patch.output();
+    patch.connect(envelope.port(Envelope::LEVEL), output.port(0)).unwrap();
+    (patch, envelope)
+}
+
+fn released(at: usize, key: u8) -> Event {
+    Event {
+        at,
+        played: Played::Released { key },
+    }
+}
+
+#[test]
+fn a_timed_release_ends_at_nothing_on_its_last_sample() {
+    let (patch, _) = timed_release();
+    // 0.1 seconds of release from sample 2400: its last is 2400 + 4800 - 1.
+    let level = heard(&patch, &[pressed(0, 60, 1.0), released(2400, 60)], 8000);
+    assert!((level[2399] - 0.5).abs() < 1e-4, "{}", level[2399]);
+    // Straight, it is half way down half way through.
+    assert!((level[4799] - 0.25).abs() < 1e-3, "{}", level[4799]);
+    assert!(level[7198] > 0.0);
+    assert!(level[7199..].iter().all(|&l| l == 0.0));
+}
+
+#[test]
+fn a_timed_release_keeps_the_time_it_began_with() {
+    let (patch, envelope) = timed_release();
+    let played = [
+        pressed(0, 60, 1.0),
+        released(2400, 60),
+        Event {
+            at: 3000,
+            played: Played::Rest {
+                input: envelope.port(Envelope::RELEASE),
+                value: 2.0,
+            },
+        },
+    ];
+    let turned = heard(&patch, &played, 8000);
+    let left = heard(&patch, &played[..2], 8000);
+    assert_eq!(turned, left);
+}
+
+#[test]
+fn the_release_halfway_input_bends_a_timed_release() {
+    let (patch, envelope) = timed_release();
+    let played = [
+        Event {
+            at: 0,
+            played: Played::Rest {
+                input: envelope.port(Envelope::RELEASE_HALFWAY),
+                value: -1.0,
+            },
+        },
+        pressed(0, 60, 1.0),
+        released(2400, 60),
+    ];
+    let level = heard(&patch, &played, 8000);
+    // Halfway through, 1 dB below where it began.
+    let expected = 0.5 * libm::powf(10.0, -1.0 / 20.0);
+    assert!((level[4799] - expected).abs() < 1e-3, "{}", level[4799]);
+    assert!(level[7199..].iter().all(|&l| l == 0.0));
 }

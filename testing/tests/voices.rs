@@ -34,6 +34,7 @@ fn envelope(retrigger: Retrigger) -> Envelope {
         retrigger,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     }
 }
 

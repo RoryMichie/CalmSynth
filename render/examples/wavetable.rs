@@ -71,6 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     });
     let end_of_voice = patch.add(SummedVoices { gain: 0.32 });
     patch.modulate(

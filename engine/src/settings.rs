@@ -86,6 +86,8 @@ pub(crate) mod options {
     pub const COLOURS: &[&str] = &["white", "pink", "brown"];
     pub const HOLD_SOURCES: &[&str] = &["random", "input"];
     pub const ENVELOPE_MODES: &[&str] = &["gated", "one-shot", "looping"];
+    /// Whether an envelope's decay or release is timed as a fall of 60 dB or as all of it.
+    pub const STAGE_SHAPES: &[&str] = &["exponential", "timed"];
     pub const MATH_OPERATORS: &[&str] =
         &["min", "max", "difference", "absolute value", "crossfade"];
     pub const LOGIC_OPERATORS: &[&str] = &["and", "or", "xor", "a"];

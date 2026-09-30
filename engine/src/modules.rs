@@ -661,22 +661,66 @@ impl Retrigger {
 /// attacks again from where it is, for as long as the gate is open, and releases when it closes.
 /// Its end output gives out 1 for the one sample at which the release comes to its end, a
 /// trigger for a one-shot envelope after it. Both outputs are sound.
+///
+/// The decay and release are each exponential, their times a fall of 60 dB, or timed, their
+/// times the seconds to reach the sustain level or nothing exactly; the attack is always timed.
+/// A timed stage's curve is its level halfway through, in dB of its height, -6.02 a straight
+/// line, and it takes its time and curve when it begins (Rory, 30 September 2026).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Envelope {
-    /// Seconds to rise from nothing to full, in a straight line.
+    /// Seconds to rise from nothing to full.
     pub attack: f64,
-    /// Seconds to fall 60 dB of the way from full to the sustain level.
+    /// Seconds to fall 60 dB of the way from full to the sustain level, or, timed, all of it.
     pub decay: f64,
     /// The level held while the key is, from 0 to 1.
     pub sustain: f32,
-    /// Seconds to fall 60 dB once the key is released.
+    /// Seconds to fall 60 dB once the key is released, or, timed, to nothing.
     pub release: f64,
     pub retrigger: Retrigger,
     pub mode: EnvelopeMode,
     /// Whether it begins again when its note glides to another key, legato, as it would for a
     /// new note, whatever `retrigger` says (Rory, 30 September 2026).
     pub retrigger_on_glide: bool,
+    pub curves: EnvelopeCurves,
 }
+
+/// How an envelope's stages run: the decay and release each exponential or timed, and where the
+/// three halfway inputs rest, in dB.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EnvelopeCurves {
+    pub decay: StageShape,
+    pub release: StageShape,
+    pub attack_halfway: f32,
+    pub decay_halfway: f32,
+    pub release_halfway: f32,
+}
+
+impl EnvelopeCurves {
+    /// The halfway level of a straight line, 20 log10(1/2) dB.
+    pub const STRAIGHT: f32 = -6.0206;
+}
+
+impl Default for EnvelopeCurves {
+    /// Straight, and exponential: the envelope as it was first made.
+    fn default() -> Self {
+        Self {
+            decay: StageShape::Exponential,
+            release: StageShape::Exponential,
+            attack_halfway: Self::STRAIGHT,
+            decay_halfway: Self::STRAIGHT,
+            release_halfway: Self::STRAIGHT,
+        }
+    }
+}
+
+/// Whether a stage's time is a fall of 60 dB or the whole of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StageShape {
+    Exponential,
+    Timed,
+}
+
+const STAGE_SHAPES: [StageShape; 2] = [StageShape::Exponential, StageShape::Timed];
 
 pub use calmsynth_dsp::envelope::Mode as EnvelopeMode;
 
@@ -695,6 +739,10 @@ impl Envelope {
     pub const DECAY: usize = 2;
     pub const SUSTAIN: usize = 3;
     pub const RELEASE: usize = 4;
+    /// The halfway levels of the attack, decay, and release, in dB.
+    pub const ATTACK_HALFWAY: usize = 5;
+    pub const DECAY_HALFWAY: usize = 6;
+    pub const RELEASE_HALFWAY: usize = 7;
     /// The longest a stage may be, in seconds.
     pub const LONGEST: f64 = 60.0;
     /// The level output.
@@ -706,9 +754,11 @@ impl Envelope {
 struct EnvelopeVoice {
     envelope: envelope::Envelope,
     shape: envelope::Shape,
-    /// The attack, decay, sustain, and release the shape was made from, as heard.
-    made_from: [f32; 4],
+    /// The attack, decay, sustain, release, and halfway levels the shape was made from, as heard.
+    made_from: [f32; 7],
     mode: EnvelopeMode,
+    decay_shape: StageShape,
+    release_shape: StageShape,
     sample_rate: f64,
     /// The gate input, as heard.
     heard: Gate,
@@ -760,6 +810,8 @@ impl ModuleSpec for Envelope {
                 name: "retrigger on glide",
                 value: SettingValue::Switch(self.retrigger_on_glide),
             },
+            stage_shape("decay shape", self.curves.decay),
+            stage_shape("release shape", self.curves.release),
         ]
     }
 
@@ -798,6 +850,12 @@ impl ModuleSpec for Envelope {
                 };
             }
             "retrigger on glide" => changed.retrigger_on_glide = change.switch()?,
+            "decay shape" => {
+                changed.curves.decay = STAGE_SHAPES[change.choice(options::STAGE_SHAPES)?];
+            }
+            "release shape" => {
+                changed.curves.release = STAGE_SHAPES[change.choice(options::STAGE_SHAPES)?];
+            }
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -810,6 +868,12 @@ impl ModuleSpec for Envelope {
                 .depth(0.0, 0.1)
                 .nudged_by(0.01)
         };
+        let halfway = |name, rest: f32| {
+            Input::parameter(name, rest, Combines::Adds)
+                .unit("dB")
+                .depth(0.0, 3.0)
+                .nudged_by(1.0)
+        };
         vec![
             Input::gate("gate", 1.0, Combines::Multiplies),
             time("attack", self.attack),
@@ -818,6 +882,9 @@ impl ModuleSpec for Envelope {
                 .depth(0.0, 0.25)
                 .nudged_by(0.05),
             time("release", self.release),
+            halfway("attack halfway", self.curves.attack_halfway),
+            halfway("decay halfway", self.curves.decay_halfway),
+            halfway("release halfway", self.curves.release_halfway),
         ]
     }
 
@@ -848,13 +915,20 @@ impl ModuleSpec for Envelope {
             self.decay as f32,
             self.sustain,
             self.release as f32,
+            self.curves.attack_halfway,
+            self.curves.decay_halfway,
+            self.curves.release_halfway,
         ];
-        let shape = shape_of(made_from, config.sample_rate).with_mode(self.mode);
+        let [decay_shape, release_shape] = [self.curves.decay, self.curves.release];
+        let shape = shape_of(made_from, [decay_shape, release_shape], config.sample_rate)
+            .with_mode(self.mode);
         Each::build(voices, || EnvelopeVoice {
             envelope: envelope::Envelope::new(),
             shape,
             made_from,
             mode: self.mode,
+            decay_shape,
+            release_shape,
             sample_rate: config.sample_rate,
             heard: Gate::default(),
             gate_was: false,
@@ -866,10 +940,24 @@ impl ModuleSpec for Envelope {
     }
 }
 
-/// The shape of an envelope from its attack, decay, sustain, and release as heard: times held
-/// from nothing to [`Envelope::LONGEST`], the sustain from 0 to 1, and anything not a number as
-/// nothing.
-fn shape_of([attack, decay, sustain, release]: [f32; 4], sample_rate: f64) -> envelope::Shape {
+fn stage_shape(name: &'static str, shape: StageShape) -> Setting {
+    Setting {
+        name,
+        value: SettingValue::Choice {
+            chosen: STAGE_SHAPES.iter().position(|&s| s == shape).unwrap_or(0),
+            options: options::STAGE_SHAPES,
+        },
+    }
+}
+
+/// The shape of an envelope from its attack, decay, sustain, release, and halfway levels as
+/// heard: times held from nothing to [`Envelope::LONGEST`], the sustain from 0 to 1, anything
+/// not a number as nothing, and a halfway not a number as straight.
+fn shape_of(
+    [attack, decay, sustain, release, attack_halfway, decay_halfway, release_halfway]: [f32; 7],
+    [decay_shape, release_shape]: [StageShape; 2],
+    sample_rate: f64,
+) -> envelope::Shape {
     let time = |seconds: f32| {
         let seconds = f64::from(seconds);
         if seconds.is_nan() {
@@ -879,7 +967,22 @@ fn shape_of([attack, decay, sustain, release]: [f32; 4], sample_rate: f64) -> en
         }
     };
     let level = if sustain.is_nan() { 0.0 } else { sustain.clamp(0.0, 1.0) };
-    envelope::Shape::new(time(attack), time(decay), level, time(release), sample_rate)
+    // From decibels to a share of the stage's height, which the curve holds from 0.001 to 0.999.
+    let share = |db: f32| {
+        if db.is_nan() {
+            0.5
+        } else {
+            libm::pow(10.0, f64::from(db.min(0.0)) / 20.0)
+        }
+    };
+    let timed = |shape: StageShape, db: f32| (shape == StageShape::Timed).then(|| share(db));
+    envelope::Shape::new(time(attack), time(decay), level, time(release), sample_rate).with_curves(
+        envelope::Curves {
+            attack: share(attack_halfway),
+            decay: timed(decay_shape, decay_halfway),
+            release: timed(release_shape, release_halfway),
+        },
+    )
 }
 
 impl Voice for EnvelopeVoice {
@@ -891,6 +994,9 @@ impl Voice for EnvelopeVoice {
             Envelope::DECAY,
             Envelope::SUSTAIN,
             Envelope::RELEASE,
+            Envelope::ATTACK_HALFWAY,
+            Envelope::DECAY_HALFWAY,
+            Envelope::RELEASE_HALFWAY,
         ]
         .map(|port| inputs.mono(port));
         let [level, end] = outputs.mono_pair(Envelope::LEVEL, Envelope::END);
@@ -900,7 +1006,12 @@ impl Voice for EnvelopeVoice {
             let now = stages.map(|stage| stage[at]);
             if now.map(f32::to_bits) != self.made_from.map(f32::to_bits) {
                 self.made_from = now;
-                self.shape = shape_of(now, self.sample_rate).with_mode(self.mode);
+                self.shape = shape_of(
+                    now,
+                    [self.decay_shape, self.release_shape],
+                    self.sample_rate,
+                )
+                .with_mode(self.mode);
             }
             self.heard.hear(input);
             let gate = note.gate && self.heard.open;

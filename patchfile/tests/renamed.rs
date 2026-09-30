@@ -17,6 +17,7 @@ fn runs_free_and_begins_again_are_read_as_retrigger() {
         retrigger: Retrigger::FirstNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     });
     let now = save(&document, None);
     let mut then = now.clone();

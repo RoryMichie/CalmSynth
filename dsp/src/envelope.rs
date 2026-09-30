@@ -11,17 +11,90 @@ pub enum Mode {
     Looping,
 }
 
+/// The curves of the stages, each given by its level halfway through, as a share of the stage's
+/// height: 0.5 is a straight line; nearer 1, a stage that stays high and falls late (or, for the
+/// attack, rises early); nearer 0, one that falls early (or rises late). Each is held from 0.001
+/// to 0.999.
+///
+/// The attack is always timed. The decay and release are timed where they have a curve, and
+/// otherwise exponential, their times each a fall of 60 dB (Rory, 30 September 2026).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Curves {
+    pub attack: f64,
+    pub decay: Option<f64>,
+    pub release: Option<f64>,
+}
+
+impl Curves {
+    /// A straight attack, and an exponential decay and release: the envelope as it was first made.
+    pub const EXPONENTIAL: Self = Self {
+        attack: 0.5,
+        decay: None,
+        release: None,
+    };
+}
+
+/// A timed stage's curve: its progress p from 0 to 1 over the fraction x of its time is
+/// (e^(k x) - 1) / (e^k - 1), a straight line where k is 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Curve {
+    k: f64,
+}
+
+impl Curve {
+    /// Below this, k is taken as 0: p - x is near k x (x - 1) / 2, so the curve then differs
+    /// from a straight line by less than 2e-7, finer than a level's 32 bits resolve, and a
+    /// halfway of -6.0206 dB, 0.5 as nearly as 32 bits give it, is straight.
+    const STRAIGHT: f64 = 1e-6;
+
+    /// A rising stage whose level halfway through is `halfway` of its height. At x = 1/2,
+    /// p = 1 / (e^(k/2) + 1), so k = 2 ln((1 - h) / h).
+    fn rising(halfway: f64) -> Self {
+        let h = Self::held(halfway);
+        Self {
+            k: 2.0 * libm::log((1.0 - h) / h),
+        }
+    }
+
+    /// A falling stage, whose level halfway through is `halfway` of its height: what is left is
+    /// 1 - p, so k = 2 ln(h / (1 - h)).
+    fn falling(halfway: f64) -> Self {
+        let h = Self::held(halfway);
+        Self {
+            k: 2.0 * libm::log(h / (1.0 - h)),
+        }
+    }
+
+    fn held(halfway: f64) -> f64 {
+        if halfway.is_nan() {
+            0.5
+        } else {
+            halfway.clamp(0.001, 0.999)
+        }
+    }
+
+    fn straight(self) -> bool {
+        self.k.abs() < Self::STRAIGHT
+    }
+}
+
 /// The shape of an envelope at one sample rate: what each stage does to the level each sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
-    /// What the attack adds.
-    rise: f32,
-    /// What the decay multiplies the distance to the sustain level by.
+    /// How many samples the attack lasts from nothing.
+    attack_samples: u32,
+    attack: Curve,
+    /// What the decay multiplies the distance to the sustain level by, while exponential.
     decay: f32,
+    /// The decay's curve, where it is timed.
+    decay_curve: Option<Curve>,
     sustain: f32,
-    /// What the release multiplies the level by.
+    /// What the release multiplies the level by, while exponential.
     release: f32,
-    /// How many samples the decay lasts, where the mode ends it.
+    /// The release's curve, where it is timed.
+    release_curve: Option<Curve>,
+    release_samples: u32,
+    /// How many samples the decay lasts, where the mode or its curve ends it.
     decay_samples: u32,
     mode: Mode,
 }
@@ -36,12 +109,17 @@ impl Shape {
             let samples = (seconds * sample_rate).max(1.0);
             libm::exp(-libm::log(1000.0) / samples) as f32
         };
+        let samples = |seconds: f64| libm::round((seconds * sample_rate).max(1.0)) as u32;
         Self {
-            rise: (1.0 / (attack * sample_rate).max(1.0)) as f32,
+            attack_samples: samples(attack),
+            attack: Curve::rising(0.5),
             decay: falling(decay),
+            decay_curve: None,
             sustain,
             release: falling(release),
-            decay_samples: libm::round((decay * sample_rate).max(1.0)) as u32,
+            release_curve: None,
+            release_samples: samples(release),
+            decay_samples: samples(decay),
             mode: Mode::Gated,
         }
     }
@@ -49,6 +127,17 @@ impl Shape {
     /// The same shape in another mode.
     pub const fn with_mode(self, mode: Mode) -> Self {
         Self { mode, ..self }
+    }
+
+    /// The same shape with other curves. A timed decay or release lasts exactly its time, and a
+    /// timed release ends with the level at nothing.
+    pub fn with_curves(self, curves: Curves) -> Self {
+        Self {
+            attack: Curve::rising(curves.attack),
+            decay_curve: curves.decay.map(Curve::falling),
+            release_curve: curves.release.map(Curve::falling),
+            ..self
+        }
     }
 }
 
@@ -64,6 +153,69 @@ enum Stage {
 /// Below this a release is over: 80 dB down.
 const SILENT: f32 = 1e-4;
 
+/// A timed stage under way: its time and curve, taken when it began, so that a time that moves
+/// while it runs cannot make the level jump.
+#[derive(Clone, Copy, Debug)]
+struct Run {
+    /// The level the stage began from.
+    from: f32,
+    /// The progress p itself where the curve is straight, and otherwise e^(k x).
+    at: f64,
+    /// What `at` gains each sample: added where straight, and otherwise multiplied.
+    step: f64,
+    /// e^k - 1, or 0 where the curve is straight.
+    span: f64,
+    /// Samples left.
+    left: u32,
+}
+
+impl Run {
+    /// A stage of `samples` samples on `curve`, begun at the progress `begun`: for the attack,
+    /// the level it rises from, so that an attack begun again goes on along its curve.
+    fn new(from: f32, curve: Curve, samples: u32, begun: f64) -> Self {
+        let whole = f64::from(samples.max(1));
+        let (at, step, span, gone) = if curve.straight() {
+            (begun, 1.0 / whole, 0.0, begun)
+        } else {
+            let span = libm::expm1(curve.k);
+            let at = 1.0 + begun * span;
+            (
+                at,
+                libm::exp(curve.k / whole),
+                span,
+                libm::log(at) / curve.k,
+            )
+        };
+        Self {
+            from,
+            at,
+            step,
+            span,
+            left: libm::round((1.0 - gone) * whole).max(1.0) as u32,
+        }
+    }
+
+    /// The progress at the next sample, 1 at the stage's last.
+    fn advance(&mut self) -> f64 {
+        self.left -= 1;
+        if self.left == 0 {
+            return 1.0;
+        }
+        if self.span == 0.0 {
+            self.at += self.step;
+            self.at.min(1.0)
+        } else {
+            self.at *= self.step;
+            ((self.at - 1.0) / self.span).clamp(0.0, 1.0)
+        }
+    }
+
+    /// The level at the progress `p`, from where the stage began towards `to`.
+    fn level(&self, to: f32, p: f64) -> f32 {
+        (f64::from(self.from) + (f64::from(to) - f64::from(self.from)) * p) as f32
+    }
+}
+
 /// An envelope. Its level runs from 0 to 1.
 #[derive(Clone, Copy, Debug)]
 pub struct Envelope {
@@ -71,6 +223,8 @@ pub struct Envelope {
     stage: Stage,
     /// Samples into the decay.
     decayed: u32,
+    /// The timed stage under way, or none where the stage has only just begun or is exponential.
+    run: Option<Run>,
     /// Whether it came to rest at the sample just given.
     ended: bool,
 }
@@ -87,6 +241,7 @@ impl Envelope {
             level: 0.0,
             stage: Stage::Rest,
             decayed: 0,
+            run: None,
             ended: false,
         }
     }
@@ -98,13 +253,13 @@ impl Envelope {
 
     /// Begins the attack, from whatever the level is.
     pub fn open(&mut self) {
-        self.stage = Stage::Attack;
+        self.begin(Stage::Attack);
     }
 
     /// Begins the release, unless the envelope is at rest.
     pub fn close(&mut self) {
         if self.stage != Stage::Rest {
-            self.stage = Stage::Release;
+            self.begin(Stage::Release);
         }
     }
 
@@ -113,40 +268,95 @@ impl Envelope {
         self.stage == Stage::Rest
     }
 
+    fn begin(&mut self, stage: Stage) {
+        self.stage = stage;
+        self.run = None;
+        self.decayed = 0;
+    }
+
     /// The level at the next sample.
     pub fn next(&mut self, shape: &Shape) -> f32 {
         self.ended = false;
         match self.stage {
             Stage::Rest => {}
             Stage::Attack => {
-                self.level += shape.rise;
-                if self.level >= 1.0 {
+                let level = self.level.clamp(0.0, 1.0);
+                let run = self.run.get_or_insert_with(|| {
+                    Run::new(0.0, shape.attack, shape.attack_samples, f64::from(level))
+                });
+                let p = run.advance();
+                self.level = run.level(1.0, p);
+                if p >= 1.0 {
                     self.level = 1.0;
-                    self.stage = Stage::Decay;
-                    self.decayed = 0;
+                    self.begin(Stage::Decay);
                 }
             }
             Stage::Decay => {
-                self.level = shape.sustain + (self.level - shape.sustain) * shape.decay;
                 self.decayed = self.decayed.saturating_add(1);
-                if self.decayed >= shape.decay_samples {
+                let ends = match (self.run, shape.decay_curve) {
+                    // Timed, it reaches the sustain level at its last sample; the sustain may
+                    // move while it runs, and the level follows it there.
+                    (Some(mut run), _) if run.left > 0 => {
+                        let p = run.advance();
+                        self.level = run.level(shape.sustain, p);
+                        self.run = Some(run);
+                        run.left == 0
+                    }
+                    (None, Some(curve)) if self.decayed == 1 => {
+                        let mut run = Run::new(self.level, curve, shape.decay_samples, 0.0);
+                        let p = run.advance();
+                        self.level = run.level(shape.sustain, p);
+                        self.run = Some(run);
+                        run.left == 0
+                    }
+                    // Exponential, or timed and over: it nears the sustain level, so that a
+                    // sustain moved afterwards is gone to smoothly.
+                    _ => {
+                        self.level = shape.sustain + (self.level - shape.sustain) * shape.decay;
+                        self.run.is_none() && self.decayed >= shape.decay_samples
+                    }
+                };
+                if ends {
                     match shape.mode {
                         Mode::Gated => {}
-                        Mode::OneShot => self.stage = Stage::Release,
-                        Mode::Looping => self.stage = Stage::Attack,
+                        Mode::OneShot => self.begin(Stage::Release),
+                        Mode::Looping => self.begin(Stage::Attack),
                     }
                 }
             }
-            Stage::Release => {
-                self.level *= shape.release;
-                if self.level < SILENT {
-                    self.level = 0.0;
-                    self.stage = Stage::Rest;
-                    self.ended = true;
+            Stage::Release => match (self.run, shape.release_curve) {
+                (Some(mut run), _) => {
+                    let p = run.advance();
+                    self.level = run.level(0.0, p);
+                    self.run = Some(run);
+                    if run.left == 0 {
+                        self.rest();
+                    }
                 }
-            }
+                (None, Some(curve)) => {
+                    let mut run = Run::new(self.level, curve, shape.release_samples, 0.0);
+                    let p = run.advance();
+                    self.level = run.level(0.0, p);
+                    self.run = Some(run);
+                    if run.left == 0 {
+                        self.rest();
+                    }
+                }
+                (None, None) => {
+                    self.level *= shape.release;
+                    if self.level < SILENT {
+                        self.rest();
+                    }
+                }
+            },
         }
         self.level
+    }
+
+    fn rest(&mut self) {
+        self.level = 0.0;
+        self.begin(Stage::Rest);
+        self.ended = true;
     }
 }
 
@@ -158,6 +368,19 @@ mod tests {
 
     fn levels(envelope: &mut Envelope, shape: &Shape, samples: usize) -> Vec<f32> {
         (0..samples).map(|_| envelope.next(shape)).collect()
+    }
+
+    fn timed(attack: f64, decay: f64, release: f64) -> Curves {
+        Curves {
+            attack,
+            decay: Some(decay),
+            release: Some(release),
+        }
+    }
+
+    /// The gain of `db` decibels.
+    fn gain(db: f64) -> f64 {
+        libm::pow(10.0, db / 20.0)
     }
 
     #[test]
@@ -218,5 +441,120 @@ mod tests {
         envelope.open();
         let after = envelope.next(&shape);
         assert!((after - (before + 0.1)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_timed_release_ends_at_nothing_on_its_last_sample() {
+        let shape = Shape::new(0.0, 0.01, 0.5, 0.1, RATE).with_curves(timed(0.5, 0.5, 0.5));
+        let mut envelope = Envelope::new();
+        envelope.open();
+        levels(&mut envelope, &shape, 50);
+        envelope.close();
+        let released = levels(&mut envelope, &shape, 100);
+        assert!(released[98] > 0.0);
+        assert_eq!(released[99], 0.0);
+        assert!(envelope.ended());
+        assert!(envelope.at_rest());
+    }
+
+    #[test]
+    fn a_timed_release_halfway_at_minus_6_db_is_a_straight_line() {
+        let shape = Shape::new(0.0, 0.01, 0.5, 0.1, RATE).with_curves(timed(0.5, 0.5, 0.5));
+        let mut envelope = Envelope::new();
+        envelope.open();
+        levels(&mut envelope, &shape, 50);
+        envelope.close();
+        let released = levels(&mut envelope, &shape, 100);
+        for (sample, level) in released.iter().enumerate() {
+            let straight = 0.5 * (1.0 - (sample + 1) as f32 / 100.0);
+            assert!((level - straight).abs() < 1e-6, "{level} at {sample}");
+        }
+    }
+
+    #[test]
+    fn a_timed_stage_is_at_its_halfway_level_halfway_through() {
+        for db in [-40.0, -12.0, -3.0, -0.5] {
+            let h = gain(db);
+            let shape = Shape::new(0.1, 0.1, 0.25, 0.1, RATE).with_curves(timed(h, h, h));
+            let mut envelope = Envelope::new();
+            envelope.open();
+            let rising = levels(&mut envelope, &shape, 100);
+            assert!(
+                (f64::from(rising[49]) - h).abs() < 1e-4,
+                "attack at {db} dB"
+            );
+            let falling = levels(&mut envelope, &shape, 100);
+            let left = (f64::from(falling[49]) - 0.25) / 0.75;
+            assert!((left - h).abs() < 1e-4, "decay at {db} dB: {left}");
+            assert_eq!(falling[99], 0.25);
+            envelope.close();
+            let released = levels(&mut envelope, &shape, 100);
+            let left = f64::from(released[49]) / 0.25;
+            assert!((left - h).abs() < 1e-4, "release at {db} dB: {left}");
+        }
+    }
+
+    #[test]
+    fn a_release_halfway_near_0_db_holds_high_until_near_its_end() {
+        let shape = Shape::new(0.0, 0.01, 1.0, 1.0, RATE).with_curves(timed(0.5, 0.5, gain(-0.01)));
+        let mut envelope = Envelope::new();
+        envelope.open();
+        levels(&mut envelope, &shape, 20);
+        envelope.close();
+        let released = levels(&mut envelope, &shape, 1000);
+        // With k = 2 ln(h / (1 - h)) = 13.5, what is left at x is near 1 - e^(-k (1 - x)): four
+        // fifths of the way through, 0.93.
+        assert!(released[799] > 0.9, "{}", released[799]);
+        assert_eq!(released[999], 0.0);
+    }
+
+    #[test]
+    fn a_timed_decay_reaches_the_sustain_level_on_its_last_sample_and_one_shot_releases() {
+        let shape = Shape::new(0.0, 0.05, 0.5, 0.05, RATE)
+            .with_curves(timed(0.5, gain(-20.0), 0.5))
+            .with_mode(Mode::OneShot);
+        let mut envelope = Envelope::new();
+        envelope.open();
+        let played = levels(&mut envelope, &shape, 101);
+        assert_eq!(played[0], 1.0);
+        assert_eq!(played[50], 0.5);
+        assert!(played[51] < 0.5);
+        assert_eq!(played[100], 0.0);
+        assert!(envelope.at_rest());
+    }
+
+    #[test]
+    fn a_timed_attack_begun_again_goes_on_along_its_curve() {
+        let shape = Shape::new(0.1, 0.1, 0.5, 0.1, RATE).with_curves(timed(gain(-15.0), 0.5, 0.5));
+        let mut alone = Envelope::new();
+        alone.open();
+        let whole = levels(&mut alone, &shape, 100);
+        let mut again = Envelope::new();
+        again.open();
+        levels(&mut again, &shape, 40);
+        again.open();
+        let rest = levels(&mut again, &shape, 60);
+        for (sample, level) in rest.iter().enumerate() {
+            assert!(
+                (level - whole[40 + sample]).abs() < 1e-3,
+                "{level} at {sample}"
+            );
+        }
+        assert_eq!(rest[59], 1.0);
+    }
+
+    #[test]
+    fn a_timed_release_keeps_the_time_it_began_with() {
+        let short = Shape::new(0.0, 0.01, 1.0, 0.1, RATE).with_curves(timed(0.5, 0.5, 0.5));
+        let long = Shape::new(0.0, 0.01, 1.0, 5.0, RATE).with_curves(timed(0.5, 0.5, 0.5));
+        let mut envelope = Envelope::new();
+        envelope.open();
+        levels(&mut envelope, &short, 20);
+        envelope.close();
+        levels(&mut envelope, &short, 50);
+        let rest = levels(&mut envelope, &long, 50);
+        assert!((rest[0] - 0.49).abs() < 1e-6, "{}", rest[0]);
+        assert_eq!(rest[49], 0.0);
+        assert!(envelope.at_rest());
     }
 }

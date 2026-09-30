@@ -41,6 +41,7 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     });
     let end_of_voice = patch.add(SummedVoices { gain: 0.01 });
     let modified = end_of_voice.port(SummedVoices::GAIN);

@@ -45,6 +45,7 @@ fn a_module_takes_the_memory_it_declares() {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     };
     let empty = Document::new();
     let modulation = Modulation {

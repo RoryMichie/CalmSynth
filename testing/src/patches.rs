@@ -3,8 +3,8 @@
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeMode, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger, Shape, SummedVoices,
-    WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger,
+    Shape, StageShape, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Voicing};
 use proptest::prelude::*;
@@ -340,20 +340,56 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         any::<bool>(),
         0usize..3,
         any::<bool>(),
+        (
+            any::<bool>(),
+            any::<bool>(),
+            [-40.0f32..0.0, -40.0f32..0.0, -40.0f32..0.0],
+        ),
     )
-        .prop_map(|(attack, decay, sustain, release, every, mode, on_glide)| Envelope {
-            attack,
-            decay,
-            sustain,
-            release,
-            retrigger: if every {
-                Retrigger::EveryNote
-            } else {
-                Retrigger::FirstNote
+        .prop_map(
+            |(
+                attack,
+                decay,
+                sustain,
+                release,
+                every,
+                mode,
+                on_glide,
+                (timed_decay, timed_release, halfways),
+            )| {
+                let shape = |timed| {
+                    if timed {
+                        StageShape::Timed
+                    } else {
+                        StageShape::Exponential
+                    }
+                };
+                Envelope {
+                    attack,
+                    decay,
+                    sustain,
+                    release,
+                    retrigger: if every {
+                        Retrigger::EveryNote
+                    } else {
+                        Retrigger::FirstNote
+                    },
+                    mode: [
+                        EnvelopeMode::Gated,
+                        EnvelopeMode::OneShot,
+                        EnvelopeMode::Looping,
+                    ][mode],
+                    retrigger_on_glide: on_glide,
+                    curves: EnvelopeCurves {
+                        decay: shape(timed_decay),
+                        release: shape(timed_release),
+                        attack_halfway: halfways[0],
+                        decay_halfway: halfways[1],
+                        release_halfway: halfways[2],
+                    },
+                }
             },
-            mode: [EnvelopeMode::Gated, EnvelopeMode::OneShot, EnvelopeMode::Looping][mode],
-            retrigger_on_glide: on_glide,
-        })
+        )
 }
 
 /// A wavetable oscillator's unison and warp, as its rests have them.

@@ -84,6 +84,7 @@ fn voice(patch: &mut Document, voices: usize, gain: f32, release: f64) -> Module
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     });
     let sum = patch.add(SummedVoices { gain });
     patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
@@ -248,6 +249,7 @@ fn denormal_tail() -> Document {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     });
     let sum = patch.add(SummedVoices { gain: 1.0 });
     patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
@@ -364,6 +366,7 @@ fn runaway_feedback() -> Document {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
+        curves: Default::default(),
     });
     let sum = patch.add(SummedVoices { gain: 0.1 });
     patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
