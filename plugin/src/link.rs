@@ -192,11 +192,11 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
             .and_then(|editing| editing.name.clone()),
         catalogue: crate::editing::catalogue()
             .into_iter()
-            .map(|kind| protocol::Kind {
-                key: kind.key.into(),
-                title: kind.title.into(),
-                category: kind.category.into(),
-                description: calmsynth_engine::kinds::description_of(kind.name).into(),
+            .map(|entry| protocol::Kind {
+                key: entry.key().into(),
+                title: entry.title().into(),
+                category: entry.category().into(),
+                description: entry.description(),
             })
             .collect(),
     });

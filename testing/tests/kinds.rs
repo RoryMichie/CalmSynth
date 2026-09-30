@@ -6,7 +6,8 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::kinds::{by_key, by_name, kinds};
+use calmsynth_engine::kinds::{CATEGORIES, Entry, by_key, by_name, catalogue, entry, kinds, shortcuts};
+use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::modules::Oscillator;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load, save, to_text};
@@ -69,6 +70,49 @@ fn every_kind_is_named_as_the_list_says_and_is_found_by_key_and_name() {
         assert!(std::ptr::eq(by_name(kind.name).unwrap(), kind), "{}", kind.key);
         assert_eq!((kind.make)().is_core(), !kind.insertable && kind.key != "modulation", "{}", kind.key);
     }
+}
+
+#[test]
+fn a_shortcut_makes_its_kind_with_its_choice_made() {
+    for shortcut in shortcuts() {
+        let made = shortcut.make();
+        assert_eq!(made.name(), shortcut.kind().name, "{}", shortcut.key);
+        let chosen = made.settings().into_iter().find(|s| s.name == shortcut.setting).unwrap();
+        let SettingValue::Choice { chosen, options } = chosen.value else {
+            panic!("{} is not a choice", shortcut.setting)
+        };
+        assert_eq!(options[chosen], shortcut.option, "{}", shortcut.key);
+        assert!(shortcut.description().starts_with("A shortcut to "), "{}", shortcut.key);
+    }
+}
+
+#[test]
+fn the_catalogue_has_every_insertable_kind_and_shortcut_once_in_category_order() {
+    let listed = catalogue();
+    let insertable = kinds().iter().filter(|kind| kind.insertable).count();
+    assert_eq!(listed.len(), insertable + shortcuts().len());
+    let mut keys: Vec<_> = listed.iter().map(Entry::key).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), listed.len(), "a key is listed twice");
+    let places: Vec<_> = listed
+        .iter()
+        .map(|entry| CATEGORIES.iter().position(|&c| c == entry.category()).expect("a category"))
+        .collect();
+    assert!(places.is_sorted(), "the categories are out of order");
+    // A shortcut comes straight after its kind, or after another of its kind's shortcuts.
+    for (at, listed) in listed.iter().enumerate() {
+        if let Entry::Shortcut(shortcut) = listed {
+            let before = catalogue()[..at]
+                .iter()
+                .rev()
+                .find(|entry| matches!(entry, Entry::Kind(_)))
+                .map(Entry::key);
+            assert_eq!(before, Some(shortcut.of), "{}", shortcut.key);
+        }
+    }
+    assert!(matches!(entry("saw"), Some(Entry::Shortcut(_))));
+    assert!(matches!(entry("va"), Some(Entry::Kind(_))));
 }
 
 #[test]

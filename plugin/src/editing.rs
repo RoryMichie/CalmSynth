@@ -17,11 +17,8 @@ use calmsynth_protocol as protocol;
 /// The kinds of module a controller can insert, each category's together, the categories in
 /// their order: a key a request names it by, what it is called, and how a new one is made.
 /// calmsynth_engine::kinds is the list.
-pub fn catalogue() -> Vec<&'static calmsynth_engine::kinds::Kind> {
-    use calmsynth_engine::kinds::{CATEGORIES, kinds};
-    let mut insertable: Vec<_> = kinds().iter().filter(|kind| kind.insertable).collect();
-    insertable.sort_by_key(|kind| CATEGORIES.iter().position(|&c| c == kind.category));
-    insertable
+pub fn catalogue() -> Vec<calmsynth_engine::kinds::Entry> {
+    calmsynth_engine::kinds::catalogue()
 }
 
 /// What the editing side sends the audio thread, in the order it was done: a new plan, or a
@@ -322,11 +319,9 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
         )),
         Command::RemoveModule { module: id } => done(gestures::remove_module(document, module(id))),
         Command::Insert { place, module_kind } => {
-            let (title, make) = catalogue()
-                .into_iter()
-                .find(|kind| kind.key == module_kind)
-                .map(|kind| (kind.title, kind.make))
+            let entry = calmsynth_engine::kinds::entry(&module_kind)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
+            let (title, make) = (entry.title(), || entry.make());
             // Between, and before an input for sound, the sound goes through it, so it must have
             // an input for sound; before a parameter it modulates, and needs none.
             let through = match place {
@@ -363,12 +358,9 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
             module: id,
             module_kind,
         } => {
-            let make = catalogue()
-                .into_iter()
-                .find(|kind| kind.key == module_kind)
-                .map(|kind| kind.make)
+            let entry = calmsynth_engine::kinds::entry(&module_kind)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
-            gestures::replace(document, module(id), make())
+            gestures::replace(document, module(id), entry.make())
                 .map(Some)
                 .map_err(words)
         }
@@ -536,6 +528,26 @@ mod tests {
         let lfo = module_called(&patch, "free VA 1");
         assert_eq!(reply.made, Some(lfo.id));
         assert_eq!(lfo.kind, "VA oscillator");
+    }
+
+    #[test]
+    fn a_shortcut_inserts_its_kind_with_its_choice_made() {
+        let (mut editing, _plans) = editing();
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Insert {
+                place: protocol::Place::Free,
+                module_kind: "saw".into(),
+            },
+        );
+        assert_eq!(reply.error, None);
+        let patch = editing.patch();
+        let saw = module_called(&patch, "free VA 1");
+        assert_eq!(saw.kind, "VA oscillator");
+        let shape = saw.settings.iter().find(|s| s.name == "shape").unwrap();
+        assert!(
+            matches!(&shape.value, protocol::SettingValue::Choice { chosen, options } if options[*chosen as usize] == "saw")
+        );
     }
 
     #[test]
