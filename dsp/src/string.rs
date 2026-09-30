@@ -1,49 +1,99 @@
-//! A plucked string after Karplus and Strong: a delay line a period long, fed back through a
-//! filter that peaks at the fundamental, tuned and damped exactly there.
+//! A string after Karplus and Strong, made stiff: a delay line, a gentle loss filter, and a
+//! chain of allpasses for the stiffness, fed back; its fundamental tuned and damped exactly.
 //!
-//! The loop's filter is a one-pole low pass at the brightness times the fundamental and a
-//! one-pole high pass at the fundamental over the brightness, both trapezoidal, their cutoffs
-//! warped as tan(pi f / rate) about the fundamental's own, t0:
-//!
-//! ```text
-//! g_low = t0 * r,   g_high = t0 / r,   r the brightness, from 1
-//! ```
-//!
-//! Symmetric about t0 in the warped frequency, the two peak together exactly at the fundamental
-//! and turn its phase not at all, so the line is the period and the string is in tune at any
-//! brightness; and as every other frequency is taken more on each trip than the fundamental,
-//! the loop gain can be what makes the fundamental fall 60 dB in the decay,
+//! The loss is set by two times to fall 60 dB (CLAUDE.md section 1, feedback is a decay time):
+//! the decay, at the fundamental, and the top decay, at 4 kHz, or twice the fundamental where
+//! that is higher, TOP_HERTZ. At half the rate, as the reverb has it, a one-pole filter hardly
+//! touched what can be heard: a partial at 1.1 kHz fell no faster than the fundamental
+//! (measured, 30 September 2026). With L = rate / f1 samples to a trip, the loop's gain at the
+//! fundamental must be g1 = 10^(-3 L / (rate T60)), and at the top g_top likewise from the top
+//! decay. The loss filter is one pole, H(z) = c / (1 - b z^-1), solved for both:
 //!
 //! ```text
-//! loop gain = 10 ^ (-3 * period / (rate * T60)) / |H(w0)|
+//! c^2 = g1^2 (1 - 2 b cos w1 + b^2) = g_top^2 (1 - 2 b cos w_top + b^2)
+//! => (g1^2 - g_top^2) b^2 - 2 (g1^2 cos w1 - g_top^2 cos w_top) b + (g1^2 - g_top^2) = 0
 //! ```
 //!
-//! and nothing grows. What is left of the pair's phase at the fundamental is measured and taken
-//! from the line all the same. A trip round the loop, for how fast the fundamental dies, is not
-//! the line alone but the line and the pair's group delay at the fundamental, -d(phase)/dw,
-//! which is tens of samples where the brightness is low; leaving it out rang a string of 2
-//! seconds at a brightness of 3 for 2.2 (measured, 30 September 2026). The brightness is in harmonics, so a string sounds alike up and
-//! down the keyboard, as a real one does. The high pass keeps any offset out of the loop.
+//! whose two roots are each other's reciprocals; b is the one from 0 to 1. The filter is loudest
+//! at nothing, where the loop has a mode too, so b is held down where its gain there, c / (1 - b),
+//! would come to 1; a high note of a long decay and a short top decay is brighter than asked
+//! rather than growing. The filter's phase is allowed for in the delay at the fundamental, and at
+//! the partials by the allpasses below, which with no stiffness are used only where the filter
+//! would put a partial more than half a cent out, and may then have an a above 0.
+//!
+//! A stiff string's partials are sharp of whole multiples: partial n of a string whose
+//! fundamental is f1 is at
+//!
+//! ```text
+//! f_n = n f1 sqrt((1 + B n^2) / (1 + B))
+//! ```
+//!
+//! for its inharmonicity B, about 1e-4 in a piano's middle and 1e-2 at its top. A trip round the
+//! loop at partial n must then take T_n = n rate / f_n samples: fewer, the higher the partial.
+//! Allpasses whose delay falls with frequency make it so (Van Duyne and Smith's stiff string): a
+//! chain of first-order allpasses, (a + z^-1) / (1 + a z^-1), all with one a from -1 to 0. For a
+//! small a, each one's delay goes as 1 - 2 a cos w, which falls with the square of the frequency
+//! as a stiff string's must, so many gentle stages fit better than a few strong ones; measured
+//! by the fit's own arithmetic, doubling the stages about halves the worst error. There are as
+//! many as a period has room for, a third of its samples, up to MOST_STAGES; a is chosen so the
+//! worst error over the partials up to 5 kHz, at most the 24th, is least, by a ternary search,
+//! and the delay line makes the fundamental exact. Worst errors so fitted, at 32 stages: 1.4
+//! cents at C1, 2.0 at C2, 2.5 at C3, 1.6 at C4, and less above. Fitting takes tens of
+//! microseconds, so it is done again only where the pitch has moved 10 cents or the stiffness has
+//! changed; the line follows the pitch every sample. With no stiffness there are no stages, and
+//! every partial is a whole multiple, as the loss filter's phase is the only thing to bend them
+//! and is allowed for. The line is read between samples by the Catmull-Rom cubic.
+//!
+//! What would put an offset into the loop is taken out of what the string gives out instead, by
+//! a high pass at 5 Hz outside the loop, which turns no partial's phase inside it.
 
-use crate::crossover::warped;
 use crate::line::Line;
+
+/// Where the top decay is heard, in hertz, unless twice the fundamental is higher.
+pub const TOP_HERTZ: f64 = 4000.0;
+
+/// The most allpasses that make the string stiff.
+pub const MOST_STAGES: usize = 32;
 
 /// One channel of a string.
 pub struct KarplusStrong {
     line: Line,
-    /// The low pass's and the high pass's states.
-    low: f32,
-    high: f32,
-    /// What the pitch, brightness, and decay were heard as, and what they make.
-    heard: [f32; 3],
+    /// What the pitch, decay, top decay, and inharmonicity were heard as.
+    heard: [f32; 4],
+    /// The pitch and inharmonicity the allpasses were fitted for, and the allpasses' a.
+    fitted: [f32; 3],
+    a: f32,
+    /// How many allpasses are in use, and their states.
+    used: usize,
+    stages: [f32; MOST_STAGES],
+    /// The loss filter's c and b, and its state.
+    c: f32,
+    b: f32,
+    loss: f32,
+    /// The delay line's delay, in samples.
     delay: f32,
-    gain: f32,
-    /// The low pass's a and b, and the high pass's c and b: a (1 + z^-1) / (1 + b z^-1) and
-    /// c (1 - z^-1) / (1 + b z^-1).
-    low_ab: (f32, f32),
-    high_cb: (f32, f32),
+    /// The high pass on what it gives out: its last input and output, and its pole.
+    dc: (f32, f32),
+    dc_pole: f32,
     rate: f32,
-    period: f32,
+}
+
+/// The phase delay, in samples, of the loss filter c / (1 - b z^-1) at w.
+fn loss_delay(b: f64, w: f64) -> f64 {
+    libm::atan2(b * w.sin(), 1.0 - b * w.cos()) / w
+}
+
+/// The phase delay, in samples, of the allpass (a + z^-1) / (1 + a z^-1) at w, from 0 to pi.
+fn allpass_delay(a: f64, w: f64) -> f64 {
+    let (s, c) = (w.sin(), w.cos());
+    -(libm::atan2(-s, a + c) - libm::atan2(-a * s, 1.0 + a * c)) / w
+}
+
+/// The highest partial the allpasses are fitted to: the one nearest 5 kHz, from the second to
+/// the twenty-fourth, and below a third of the rate.
+fn fitted_partial(hertz: f64, rate: f64) -> u32 {
+    let most = (rate / 3.0 / hertz).floor();
+    (5000.0 / hertz).round().clamp(2.0, 24.0).min(most).max(2.0) as u32
 }
 
 impl KarplusStrong {
@@ -51,15 +101,18 @@ impl KarplusStrong {
     pub fn new(lowest: f32, rate: f32) -> Self {
         Self {
             line: Line::new(Self::longest(lowest, rate)),
-            low: 0.0,
-            high: 0.0,
-            heard: [f32::NAN; 3],
+            heard: [f32::NAN; 4],
+            fitted: [f32::NAN; 3],
+            a: 0.0,
+            used: 0,
+            stages: [0.0; MOST_STAGES],
+            c: 0.0,
+            b: 0.0,
+            loss: 0.0,
             delay: 2.0,
-            gain: 0.0,
-            low_ab: (0.0, 0.0),
-            high_cb: (0.0, 0.0),
+            dc: (0.0, 0.0),
+            dc_pole: 1.0 - std::f32::consts::TAU * 5.0 / rate,
             rate,
-            period: 1.0 / rate,
         }
     }
 
@@ -68,59 +121,165 @@ impl KarplusStrong {
         (rate / lowest.max(1.0)).ceil() as usize + 4
     }
 
+    /// The loss filter's c and b for a trip of `trip` samples at w1, falling 60 dB in `decay`
+    /// seconds there and in `top` at w_top.
+    fn loss(trip: f64, w1: f64, w_top: f64, decay: f64, top: f64, rate: f64) -> (f64, f64) {
+        const MOST: f64 = 0.99999;
+        let g1 = libm::pow(10.0, -3.0 * trip / (rate * decay)).min(MOST);
+        let top = top.min(decay);
+        let g_top = libm::pow(10.0, -3.0 * trip / (rate * top));
+        let (c1, c_top) = (w1.cos(), w_top.cos());
+        // The root from 0 to 1 of p b^2 + q b + p = 0, whose roots are reciprocals.
+        let root = |p: f64, q: f64| {
+            if p.abs() < 1e-15 {
+                return 0.0;
+            }
+            let d = (q * q - 4.0 * p * p).max(0.0).sqrt();
+            let (r1, r2) = ((-q + d) / (2.0 * p), (-q - d) / (2.0 * p));
+            [r1, r2]
+                .into_iter()
+                .find(|r| (0.0..1.0).contains(r))
+                .unwrap_or(0.0)
+        };
+        let mut b = root(
+            g1 * g1 - g_top * g_top,
+            -2.0 * (g1 * g1 * c1 - g_top * g_top * c_top),
+        );
+        let at = |b: f64| (1.0 - 2.0 * b * c1 + b * b).sqrt();
+        if g1 * at(b) / (1.0 - b) > MOST {
+            // Loudest at nothing: held to MOST there, and g1 at the fundamental.
+            let m = MOST * MOST;
+            b = root(m - g1 * g1, -2.0 * m + 2.0 * g1 * g1 * c1).min(b);
+        }
+        (g1 * at(b), b)
+    }
+
     /// Tunes the loop where what it was tuned for has changed.
-    fn tune(&mut self, hertz: f32, brightness: f32, decay: f32) {
-        let now = [hertz, brightness, decay];
+    fn tune(&mut self, hertz: f32, decay: f32, top: f32, inharmonicity: f32) {
+        let now = [hertz, decay, top, inharmonicity];
         if now.map(f32::to_bits) == self.heard.map(f32::to_bits) {
             return;
         }
         self.heard = now;
-        let longest = self.line.longest();
-        let hertz = if hertz.is_finite() { hertz } else { 440.0 };
-        let samples = (self.rate / hertz.max(1.0)).clamp(3.0, longest);
-        let hertz = self.rate / samples;
-        let r = if brightness.is_finite() { brightness.max(1.0) } else { 1000.0 };
-        let t0 = f64::from(warped(hertz, self.period));
-        let (g_low, g_high) = (t0 * f64::from(r), t0 / f64::from(r));
-        let (a, b_low) = (g_low / (1.0 + g_low), (g_low - 1.0) / (g_low + 1.0));
-        let (c, b_high) = (1.0 / (1.0 + g_high), (g_high - 1.0) / (g_high + 1.0));
-        let w = std::f64::consts::TAU / f64::from(samples);
-        let cw = w.cos();
-        let under = |b: f64| (1.0 + 2.0 * b * cw + b * b).sqrt();
-        let phase_at = |w: f64| {
-            let turn = |b: f64| libm::atan2(b * w.sin(), 1.0 + b * w.cos());
-            (-w / 2.0 + turn(b_low)) + (std::f64::consts::FRAC_PI_2 - w / 2.0 + turn(b_high))
-        };
-        let lag = -phase_at(w) / w;
-        let step = w * 1e-4;
-        let group = -(phase_at(w + step) - phase_at(w - step)) / (2.0 * step);
-        let size = a * 2.0 * (w / 2.0).cos() / under(b_low) * c * 2.0 * (w / 2.0).sin() / under(b_high);
-        let decay = f64::from(decay).clamp(0.001, 1000.0);
-        let trip = f64::from(samples) - lag + group;
-        let fall = libm::pow(10.0, -3.0 * trip / (f64::from(self.rate) * decay));
-        self.gain = (fall.min(0.99999) / size.max(1e-9)) as f32;
-        self.delay = (f64::from(samples) - lag).max(2.0) as f32;
-        self.low_ab = (a as f32, b_low as f32);
-        self.high_cb = (c as f32, b_high as f32);
+        let rate = f64::from(self.rate);
+        let longest = self.line.longest() as f64;
+        let hertz = if hertz.is_finite() { f64::from(hertz) } else { 440.0 };
+        let trip = (rate / hertz.max(1.0)).clamp(3.0, longest);
+        let hertz = rate / trip;
+        let w1 = std::f64::consts::TAU / trip;
+        let finite = |x: f32, otherwise: f64| if x.is_finite() { f64::from(x) } else { otherwise };
+        let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
+        let top = finite(top, 1000.0).clamp(0.001, 1000.0);
+        let top_hertz = TOP_HERTZ.max(2.0 * hertz).min(0.45 * rate);
+        let w_top = std::f64::consts::TAU * top_hertz / rate;
+        let (c, b) = Self::loss(trip, w1, w_top, decay, top, rate);
+        let stiffness = finite(inharmonicity, 0.0).clamp(0.0, 0.1) as f32;
+        // Fitting the allpasses takes a search, so it is done again only where the pitch has
+        // moved 10 cents, the stiffness has changed, or the loss filter's pole has moved a
+        // hundredth.
+        let moved = (hertz as f32 / self.fitted[0]).log2().abs() > 10.0 / 1200.0;
+        let lossy = (b as f32 - self.fitted[2]).abs() > 0.01;
+        if moved
+            || lossy
+            || stiffness.to_bits() != self.fitted[1].to_bits()
+            || self.fitted[0].is_nan()
+        {
+            self.fitted = [hertz as f32, stiffness, b as f32];
+            let (used, a) = Self::fit(hertz, f64::from(stiffness), b, trip, rate);
+            // Stages newly in use start from rest.
+            for state in &mut self.stages[self.used.min(used)..used] {
+                *state = 0.0;
+            }
+            (self.used, self.a) = (used, a as f32);
+        }
+        let a = f64::from(self.a);
+        let chain = self.used as f64 * allpass_delay(a, w1);
+        self.delay = (trip - loss_delay(b, w1) - chain).max(2.0) as f32;
+        self.c = c as f32;
+        self.b = b as f32;
     }
 
-    /// The string's next sample, excited by `x`, at `hertz`, with its loop's filters at
-    /// `brightness` harmonics either side, held from 1 up, falling 60 dB in `decay` seconds at
-    /// its fundamental.
+    /// How many allpasses, and their a, for a string of inharmonicity `stiffness`: the a whose
+    /// worst error over the partials fitted is least.
+    fn fit(hertz: f64, stiffness: f64, b: f64, trip: f64, rate: f64) -> (usize, f64) {
+        let stages = ((trip / 3.0).floor() as usize).min(MOST_STAGES);
+        if stages == 0 {
+            return (0, 0.0);
+        }
+        let m = stages as f64;
+        let top = fitted_partial(hertz, rate);
+        let w1 = std::f64::consts::TAU / trip;
+        let stretch = |n: f64| ((1.0 + stiffness * n * n) / (1.0 + stiffness)).sqrt();
+        let line = |a: f64| trip - loss_delay(b, w1) - m * allpass_delay(a, w1);
+        // The most negative a that leaves the line two samples, by bisection.
+        let mut low = -0.999f64;
+        if line(low) < 2.0 {
+            let mut high = 0.0;
+            for _ in 0..40 {
+                let middle = 0.5 * (low + high);
+                if line(middle) < 2.0 {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            low = high;
+        }
+        // The worst error, as a ratio of delays, over the partials fitted.
+        let worst = |a: f64| {
+            let d = line(a);
+            (2..=top)
+                .map(|n| {
+                    let n = f64::from(n);
+                    let w = std::f64::consts::TAU * n * stretch(n) / trip;
+                    if w >= std::f64::consts::PI * 0.95 {
+                        return 0.0;
+                    }
+                    let got = d + loss_delay(b, w) + m * allpass_delay(a, w);
+                    (got * stretch(n) / trip).ln().abs()
+                })
+                .fold(0.0, f64::max)
+        };
+        // With no stiffness, the stages are used only where the loss filter alone would put a
+        // partial half a cent out.
+        let half_cent = 0.5 / 1200.0 * std::f64::consts::LN_2;
+        if stiffness <= 0.0 && worst(0.0) < half_cent {
+            return (0, 0.0);
+        }
+        let mut high = if stiffness <= 0.0 { 0.9f64 } else { 0.0 };
+        for _ in 0..40 {
+            let (one, two) = (low + (high - low) / 3.0, high - (high - low) / 3.0);
+            if worst(one) < worst(two) {
+                high = two;
+            } else {
+                low = one;
+            }
+        }
+        (stages, 0.5 * (low + high))
+    }
+
+    /// The string's next sample, excited by `x`, at `hertz`, falling 60 dB in `decay` seconds
+    /// at its fundamental and in `top` at half the rate, stiff by `inharmonicity`, held from 0
+    /// to 0.1.
     #[inline]
-    pub fn next(&mut self, x: f32, hertz: f32, brightness: f32, decay: f32) -> f32 {
-        self.tune(hertz, brightness, decay);
+    pub fn next(&mut self, x: f32, hertz: f32, decay: f32, top: f32, inharmonicity: f32) -> f32 {
+        self.tune(hertz, decay, top, inharmonicity);
         // Read before the sample goes in: a delay of d is read d - 1 before the newest.
         let out = self.line.read(self.delay - 1.0);
-        // Transposed direct form II, the low pass and then the high pass.
-        let (a, b) = self.low_ab;
-        let low = a * out + self.low;
-        self.low = a * out - b * low;
-        let (c, b) = self.high_cb;
-        let high = c * low + self.high;
-        self.high = -c * low - b * high;
-        self.line.push(x + self.gain * high);
-        out
+        let lossy = self.c * out + self.b * self.loss;
+        self.loss = lossy;
+        let (a, mut v) = (self.a, lossy);
+        for state in &mut self.stages[..self.used] {
+            let y = a * v + *state;
+            *state = v - a * y;
+            v = y;
+        }
+        self.line.push(x + v);
+        // The offset taken out of what it gives out.
+        let (last_in, last_out) = self.dc;
+        let heard = out - last_in + self.dc_pole * last_out;
+        self.dc = (out, heard);
+        heard
     }
 }
 
@@ -130,22 +289,22 @@ mod tests {
 
     const RATE: f32 = 48_000.0;
 
-    fn pluck(hertz: f32, brightness: f32, decay: f32, samples: usize) -> Vec<f32> {
+    fn pluck(hertz: f32, decay: f32, top: f32, stiffness: f32, samples: usize) -> Vec<f32> {
         let mut string = KarplusStrong::new(20.0, RATE);
         // A burst of a period of deterministic noise.
         let burst = (RATE / hertz) as usize;
         (0..samples)
             .map(|n| {
                 let x = if n < burst { ((n * 7919 % 101) as f32 / 50.0) - 1.0 } else { 0.0 };
-                string.next(x, hertz, brightness, decay)
+                string.next(x, hertz, decay, top, stiffness)
             })
             .collect()
     }
 
-    /// The fundamental, in hertz: where the Fourier transform of half a second, from a quarter
-    /// of a second in, under a Hann window, peaks, searched a fifth of a cent at a time within
-    /// 30 cents of `near`. A decay broadens the peak but does not move it.
-    fn pitch(samples: &[f32], near: f32) -> f32 {
+    /// The frequency, in hertz, of the loudest peak within 40 cents of `near`: the Fourier
+    /// transform of half a second, from a quarter of a second in, under a Hann window, searched
+    /// a twentieth of a cent at a time.
+    fn peak(samples: &[f32], near: f64) -> f64 {
         let piece = &samples[12_000..36_000];
         let size = |hertz: f64| -> f64 {
             let (mut re, mut im) = (0.0, 0.0);
@@ -158,44 +317,164 @@ mod tests {
             }
             re * re + im * im
         };
-        let best = (-150..=150)
-            .map(|step| f64::from(near) * 2f64.powf(f64::from(step) * 0.2 / 1200.0))
-            .max_by(|a, b| size(*a).total_cmp(&size(*b)))
-            .unwrap();
-        best as f32
+        // Coarse, then fine about the best.
+        let search = |centre: f64, step: f64, steps: i32| {
+            (-steps..=steps)
+                .map(|s| centre * 2f64.powf(f64::from(s) * step / 1200.0))
+                .max_by(|a, b| size(*a).total_cmp(&size(*b)))
+                .unwrap()
+        };
+        let coarse = search(near, 1.0, 40);
+        search(coarse, 0.05, 20)
+    }
+
+    fn cents(heard: f64, wanted: f64) -> f64 {
+        1200.0 * (heard / wanted).log2()
     }
 
     #[test]
     fn it_plays_in_tune_high_and_low_bright_and_dark() {
         for hertz in [55.0f32, 220.0, 880.0, 2637.0] {
-            for brightness in [2.0f32, 16.0] {
-                let played = pluck(hertz, brightness, 4.0, 36_000);
-                let heard = pitch(&played, hertz);
-                let cents = 1200.0 * (heard / hertz).log2();
-                assert!(cents.abs() < 0.5, "{hertz} Hz, bright {brightness}: {cents} cents");
+            for top in [0.05f32, 0.5, 4.0] {
+                let played = pluck(hertz, 4.0, top, 0.0, 36_000);
+                let off = cents(peak(&played, f64::from(hertz)), f64::from(hertz));
+                assert!(off.abs() < 0.5, "{hertz} Hz, top {top}: {off} cents");
             }
         }
+    }
+
+    /// With no stiffness, the partials are whole multiples of the fundamental: a string's
+    /// octaves are pure.
+    #[test]
+    fn its_partials_are_whole_multiples_without_stiffness() {
+        for (hertz, top) in [(65.4f32, 0.3f32), (220.0, 0.5), (110.0, 4.0)] {
+            let played = pluck(hertz, 6.0, top, 0.0, 36_000);
+            let f1 = peak(&played, f64::from(hertz));
+            for n in 2..=6 {
+                let off = cents(peak(&played, f1 * f64::from(n)), f1 * f64::from(n));
+                assert!(off.abs() < 0.5, "{hertz} Hz top {top}, partial {n}: {off} cents");
+            }
+        }
+    }
+
+    /// Stiff, the partials are where a stiff string's are, fundamental in tune.
+    #[test]
+    fn its_partials_stretch_as_a_stiff_strings_do() {
+        for (hertz, stiffness) in [(65.4f32, 2e-4f32), (261.6, 4e-4), (1046.5, 3e-3)] {
+            let played = pluck(hertz, 6.0, 1.0, stiffness, 36_000);
+            let f1 = peak(&played, f64::from(hertz));
+            assert!(cents(f1, f64::from(hertz)).abs() < 0.5, "{hertz} Hz fundamental");
+            let b = f64::from(stiffness);
+            let most = fitted_partial(f64::from(hertz), f64::from(RATE));
+            for n in 2..=most.min(12) {
+                let n = f64::from(n);
+                let wanted = f1 * n * ((1.0 + b * n * n) / (1.0 + b)).sqrt();
+                let off = cents(peak(&played, wanted), wanted);
+                assert!(off.abs() < 2.5, "{hertz} Hz B {b}, partial {n}: {off} cents");
+            }
+        }
+    }
+
+    /// The level of `hertz` in dB over a tenth of a second from `from`, by one bin under a
+    /// Hann window, which keeps a loud fundamental from leaking into a quiet partial's bin.
+    fn level(played: &[f32], hertz: f64, from: usize) -> f64 {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (n, &s) in played[from..from + 4800].iter().enumerate() {
+            let window = 0.5 - 0.5 * (std::f64::consts::TAU * n as f64 / 4800.0).cos();
+            let w = std::f64::consts::TAU * hertz * n as f64 / f64::from(RATE);
+            re += window * f64::from(s) * w.cos();
+            im += window * f64::from(s) * w.sin();
+        }
+        10.0 * (re * re + im * im).log10()
     }
 
     #[test]
     fn its_fundamental_falls_60_db_in_its_decay() {
         let hertz = 220.0;
-        for (brightness, decay) in [(80.0, 1.0), (3.0, 2.0)] {
-            let played = pluck(hertz, brightness, decay, 120_000);
-            // The fundamental's level over a tenth of a second, 22 of its cycles, by one bin of a
-            // Fourier transform.
-            let level = |from: usize| -> f64 {
-                let (mut re, mut im) = (0.0, 0.0);
-                for (n, &s) in played[from..from + 4800].iter().enumerate() {
-                    let w = std::f64::consts::TAU * f64::from(hertz) * n as f64 / f64::from(RATE);
-                    re += f64::from(s) * w.cos();
-                    im += f64::from(s) * w.sin();
-                }
-                10.0 * (re * re + im * im).log10()
-            };
-            let fall = level(4800) - level(4800 + 24_000);
+        for (decay, top, stiffness) in [(1.0f32, 1.0f32, 0.0f32), (2.0, 0.2, 0.0), (2.0, 0.5, 1e-3)] {
+            let played = pluck(hertz, decay, top, stiffness, 120_000);
+            let f1 = peak(&played, f64::from(hertz));
+            let fall = level(&played, f1, 4800) - level(&played, f1, 4800 + 24_000);
             let expected = 60.0 * 0.5 / f64::from(decay);
             assert!((fall - expected).abs() < 1.0, "{fall} dB in half a second, not {expected}");
+        }
+    }
+
+    /// Over a fifth of a second: the fundamental 3 dB, as its decay is 4 seconds; the partial
+    /// at 4 kHz 30 dB, as the top decay is 0.4; and those between between.
+    #[test]
+    fn its_high_partials_fall_in_the_top_decay() {
+        let played = pluck(125.0, 4.0, 0.4, 0.0, 120_000);
+        let f1 = peak(&played, 125.0);
+        let fall = |n: f64| level(&played, f1 * n, 4800) - level(&played, f1 * n, 4800 + 9600);
+        assert!((fall(1.0) - 3.0).abs() < 1.0, "{}", fall(1.0));
+        assert!((fall(32.0) - 30.0).abs() < 3.0, "{}", fall(32.0));
+        assert!(fall(8.0) > fall(1.0) + 1.0 && fall(16.0) > fall(8.0), "{} {}", fall(8.0), fall(16.0));
+    }
+
+    #[test]
+    fn nothing_grows_however_long_the_decay_and_short_the_top() {
+        for hertz in [30.0f32, 440.0, 4186.0] {
+            let played = pluck(hertz, 1000.0, 0.001, 0.02, 480_000);
+            let early = played[4800..9600].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            let late = played[470_000..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            assert!(late.is_finite() && late <= early * 1.01, "{hertz} Hz: {early} then {late}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod survey {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn print_partials() {
+        const RATE: f32 = 48_000.0;
+        for (hertz, b) in [(65.4f32, 2e-4f32), (261.6, 4e-4), (1046.5, 3e-3), (4186.0, 2e-2)] {
+            let mut string = KarplusStrong::new(20.0, RATE);
+            let burst = (RATE / hertz) as usize;
+            let played: Vec<f32> = (0..96_000)
+                .map(|n| {
+                    let x = if n < burst { ((n * 7919 % 101) as f32 / 50.0) - 1.0 } else { 0.0 };
+                    string.next(x, hertz, 6.0, 1.0, b)
+                })
+                .collect();
+            let piece = &played[12_000..96_000];
+            let size = |f: f64| {
+                let (mut re, mut im) = (0.0, 0.0);
+                let n = piece.len() as f64;
+                for (k, &s) in piece.iter().enumerate() {
+                    let w = 0.5 - 0.5 * (std::f64::consts::TAU * k as f64 / n).cos();
+                    let p = std::f64::consts::TAU * f * k as f64 / f64::from(RATE);
+                    re += w * f64::from(s) * p.cos();
+                    im += w * f64::from(s) * p.sin();
+                }
+                re * re + im * im
+            };
+            let find = |near: f64| {
+                let mut best = near;
+                for step in [2.0, 0.2, 0.02] {
+                    let c = best;
+                    best = (-30..=30)
+                        .map(|s| c * 2f64.powf(f64::from(s) * step / 1200.0))
+                        .max_by(|a, b| size(*a).total_cmp(&size(*b)))
+                        .unwrap();
+                }
+                best
+            };
+            let f1 = find(f64::from(hertz));
+            let bb = f64::from(b);
+            let k = fitted_partial(f64::from(hertz), 48_000.0);
+            let mut line = format!("{hertz} Hz B {b} fitted {k} stages {} a {}: f1 {:+.2}c;", string.used, string.a, 1200.0 * (f1 / f64::from(hertz)).log2());
+            for n in 2..=24 {
+                let n = f64::from(n);
+                let wanted = f1 * n * ((1.0 + bb * n * n) / (1.0 + bb)).sqrt();
+                if wanted > 20_000.0 { break; }
+                let got = find(wanted);
+                line += &format!(" {n}:{:+.2}", 1200.0 * (got / wanted).log2());
+            }
+            println!("{line}");
         }
     }
 }

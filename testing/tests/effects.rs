@@ -215,7 +215,7 @@ fn a_string_plays_the_note() {
     // Plucked by the impulse at A 440, dark, so that its zero crossings are its fundamental's.
     let (mut patch, impulse) = with_impulse();
     let string = patch.add(StringResonator {
-        brightness: 2.0,
+        top_decay: 0.02,
         decay: 4.0,
         ..StringResonator::default()
     });

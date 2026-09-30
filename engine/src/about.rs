@@ -552,12 +552,13 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "string",
-        text: "A plucked string, after the Karplus-Strong algorithm. It rings at the note's pitch when sound is put into it: a short burst of noise plucks it, and a steady sound bows it. It stays in tune at any brightness, and it dies away just as a real string does, the higher harmonics first. You can use it for plucked guitars and harps, bowed and ringing textures, or as a resonator that gives any sound a pitched body.",
+        text: "A physically modelled string, after the Karplus-Strong algorithm, made stiff. It rings at the note's pitch when sound is put into it: a short burst of noise plucks it, a short pulse strikes it like a piano's hammer, and a steady sound bows it. It dies away as a real string does, its higher partials first, and when it is stiff its partials stretch sharp, as a piano's do. You can use it for pianos, plucked guitars and harps, bowed and ringing textures, or as a resonator that gives any sound a pitched body.",
         inputs: &[
             ("audio", "The sound that excites the string. A short burst of noise, shaped by a quick envelope, makes a clean pluck."),
             ("pitch", "The pitch the string plays, in semitones counted from the note being played."),
             ("decay", "How long the string rings, in seconds, until its fundamental has faded by 60 dB."),
-            ("brightness", "How bright the string sounds, measured in harmonics. It is how far above the fundamental the string lets sound through. Low values sound soft and nylon, and high values bright and steely."),
+            ("top decay", "How long the string's highs ring, in seconds, until the sound at 4 kilohertz has faded by 60 dB; or at twice the note, where that is higher. Short values sound soft and nylon, and long values bright and steely. It is never longer than the decay."),
+            ("inharmonicity", "How stiff the string is, as the coefficient B: each partial is sharp of a whole multiple by the square root of 1 plus B times its number squared. 0 is a perfectly flexible string, whose partials are exact. A piano's strings run from about 0.0001 in the bass to 0.01 or more at the very top. Stiffness is much of why a piano sounds like a piano, and a bell-like shimmer comes in above 0.001."),
         ],
         outputs: &[("audio", "The sound of the string.")],
         settings: &[("lowest", LOWEST_NOTE)],

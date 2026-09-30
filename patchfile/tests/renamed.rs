@@ -51,3 +51,23 @@ fn an_oscillator_saved_before_it_had_a_frequency_plays_the_pitch_it_had() {
     let loaded = save(&load(&then).unwrap(), None);
     assert_eq!(loaded.modules[1].rests["frequency"], Value::from(110.0f32));
 }
+
+/// A string saved with a brightness, before its top decay, loads without it, the rest and any
+/// connection into it passed over.
+#[test]
+fn a_strings_brightness_is_passed_over() {
+    use calmsynth_engine::modules::StringResonator;
+    let mut document = Document::new();
+    let oscillator = document.add(Oscillator::hertz(2.0));
+    let string = document.add(StringResonator::default());
+    document
+        .connect(oscillator.port(0), string.port(StringResonator::AUDIO))
+        .unwrap();
+    let now = save(&document, None);
+    let mut then = now.clone();
+    then.modules[2].rests.insert("brightness".into(), Value::from(8.0));
+    let mut into_brightness = then.connections[0].clone();
+    into_brightness.to.1 = "brightness".into();
+    then.connections.push(into_brightness);
+    assert_eq!(save(&load(&then).unwrap(), None), now);
+}

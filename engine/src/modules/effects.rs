@@ -23,17 +23,18 @@ fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
 
 // ── The string ──
 
-/// A plucked string after Karplus and Strong, rung by the sound put into it: a burst of noise
-/// through an envelope plucks it; a steady sound bows it. Its pitch follows the note, in
-/// semitones from it; it falls 60 dB in its decay, in seconds, at its fundamental; and its
-/// brightness, in harmonics, is how far either side of the fundamental its loop lets through,
-/// so that it sounds alike up and down the keyboard. Its lowest note is a setting, as it sets
-/// the line it keeps.
+/// A string after Karplus and Strong, made stiff (calmsynth_dsp::string), rung by the sound put
+/// into it: a burst of noise or a short pulse through an envelope plucks or strikes it; a steady
+/// sound bows it. Its pitch follows the note, in semitones from it; it falls 60 dB in its decay,
+/// in seconds, at its fundamental, and in its top decay at 4 kHz; and its inharmonicity, B,
+/// stretches its partials sharp as a stiff string's are. Its lowest note is a setting, as it
+/// sets the line it keeps.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StringResonator {
     pub pitch: f32,
     pub decay: f32,
-    pub brightness: f32,
+    pub top_decay: f32,
+    pub inharmonicity: f32,
     /// The lowest note it can play, in hertz.
     pub lowest: f32,
 }
@@ -42,7 +43,8 @@ impl StringResonator {
     pub const AUDIO: usize = 0;
     pub const PITCH: usize = 1;
     pub const DECAY: usize = 2;
-    pub const BRIGHTNESS: usize = 3;
+    pub const TOP_DECAY: usize = 3;
+    pub const INHARMONICITY: usize = 4;
 }
 
 impl Default for StringResonator {
@@ -50,7 +52,8 @@ impl Default for StringResonator {
         Self {
             pitch: 0.0,
             decay: 2.0,
-            brightness: 8.0,
+            top_decay: 0.5,
+            inharmonicity: 0.0,
             lowest: 20.0,
         }
     }
@@ -100,7 +103,13 @@ impl ModuleSpec for StringResonator {
                 .unit("seconds")
                 .depth(0.0, 1.0)
                 .nudged_by(0.1),
-            Input::parameter("brightness", self.brightness, Combines::Multiplies).unit("harmonics"),
+            Input::parameter("top decay", self.top_decay, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.5)
+                .nudged_by(0.05),
+            Input::parameter("inharmonicity", self.inharmonicity, Combines::Adds)
+                .depth(0.0, 0.001)
+                .nudged_by(0.0001),
         ]
     }
 
@@ -139,12 +148,19 @@ impl Voice for StringVoice {
         // The pitch arrives in hertz, the map having taken it from semitones.
         let pitch = inputs.stereo(StringResonator::PITCH);
         let decay = inputs.mono(StringResonator::DECAY);
-        let brightness = inputs.mono(StringResonator::BRIGHTNESS);
+        let top = inputs.mono(StringResonator::TOP_DECAY);
+        let inharmonicity = inputs.mono(StringResonator::INHARMONICITY);
         let heard = outputs.stereo(0);
         for (channel, heard) in heard.into_iter().enumerate() {
             let string = &mut self.strings[channel];
             for (at, out) in heard.iter_mut().enumerate() {
-                *out = string.next(sound[channel][at], pitch[channel][at], brightness[at], decay[at]);
+                *out = string.next(
+                    sound[channel][at],
+                    pitch[channel][at],
+                    decay[at],
+                    top[at],
+                    inharmonicity[at],
+                );
             }
         }
     }

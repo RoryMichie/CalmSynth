@@ -462,6 +462,16 @@ pub fn load_with(
         Ok(id.port(port_number))
     };
     for connection in &saved.connections {
+        let gone = ids
+            .iter()
+            .find(|(name, _)| *name == connection.to.0)
+            .and_then(|&(_, id)| document.module(id))
+            .is_some_and(|spec| {
+                GONE_INPUTS.contains(&(spec.name(), connection.to.1.as_str()))
+            });
+        if gone {
+            continue;
+        }
         let (from, to) = (
             end(&document, &connection.from, false)?,
             end(&document, &connection.to, true)?,
@@ -488,6 +498,11 @@ pub fn load_with(
 /// frequency that pitch was, so that it sounds as it did.
 fn upgraded(module: &SavedModule) -> Map<String, Value> {
     let mut rests = module.rests.clone();
+    for &(kind, name) in GONE_INPUTS {
+        if kind == module.kind {
+            rests.remove(name);
+        }
+    }
     for &(kind, name) in SETTINGS_NOW_INPUTS {
         if kind == module.kind && !rests.contains_key(name) {
             if let Some(value) = module.settings.get(name) {
@@ -563,6 +578,11 @@ pub fn from_text(text: &str) -> Result<SavedPatch, String> {
 /// Ports renamed since patches were first saved: the kind, the old name, and the new. A sample
 /// and hold's output was "random" until it became an oscillator, on 29 September 2026.
 const RENAMED_PORTS: &[(&str, &str, &str)] = &[("sample and hold", "random", "audio")];
+
+/// Inputs there are no longer, the kind and the name, whose rests and connections a saved patch
+/// is loaded without. A string's brightness, in harmonics, gave way to its top decay on 30
+/// September 2026, when its loop's filters were found to put its partials out of tune.
+const GONE_INPUTS: &[(&str, &str)] = &[("string", "brightness")];
 
 /// Settings that became inputs, the kind and the name, whose saved value is where the input
 /// rests. An envelope's times and sustain were settings until 30 September 2026.
