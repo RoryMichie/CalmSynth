@@ -5,6 +5,24 @@ use calmsynth_engine::about::{self, Part};
 use calmsynth_engine::kinds::kinds;
 
 #[test]
+#[ignore = "prints every kind's parts, for writing their descriptions"]
+fn print_parts() {
+    for kind in kinds() {
+        let spec = (kind.make)();
+        println!("{}", kind.name);
+        for input in spec.inputs() {
+            println!("  in {} rest {} {} nudge {}", input.name, input.rest, input.unit, input.nudge());
+        }
+        for output in spec.outputs() {
+            println!("  out {} from {} to {}", output.name, output.lowest, output.highest);
+        }
+        for setting in spec.settings() {
+            println!("  setting {} {:?}", setting.name, setting.value);
+        }
+    }
+}
+
+#[test]
 fn every_part_of_a_described_kind_is_described() {
     let mut missing = Vec::new();
     let mut pending = Vec::new();
