@@ -1,28 +1,11 @@
 //! The patch a new instance starts with.
 
 use calmsynth_engine::Document;
-use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 
-/// The patch a new instance starts with, as bare as a patch can be (Rory, 29 September 2026): a
-/// saw that follows the keyboard, straight into the end of the voice, with no envelope, so a note
-/// sounds while its key is held. The voice sum's gain rests at a quarter, so that four notes
-/// together can never pass full scale, where REAPER mutes a track. The note module is there as
-/// every patch has one.
+/// The patch a new instance starts with: calmsynth_editing::starting_patch.
 pub fn patch() -> Document {
-    let mut patch = Document::new();
-    let output = patch.output();
-    patch.add(NoteSignals);
-    let oscillator = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
-    let end_of_voice = patch.add(SummedVoices { gain: 0.25 });
-    patch
-        .connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))
-        .expect("the patch's own ports");
-    patch
-        .connect(end_of_voice.port(0), output.port(0))
-        .expect("the patch's own ports");
-    patch
+    calmsynth_editing::starting_patch()
 }
-
 
 #[cfg(test)]
 mod tests {

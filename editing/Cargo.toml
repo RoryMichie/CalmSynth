@@ -1,0 +1,12 @@
+[package]
+name = "calmsynth-editing"
+description = "The edits a controller asks for, made on a patch, and the patch as the protocol has it."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+calmsynth-dsp.workspace = true
+calmsynth-engine.workspace = true
+calmsynth-patchfile.workspace = true
+calmsynth-protocol.workspace = true

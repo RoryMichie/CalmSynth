@@ -9,6 +9,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 calmsynth-dsp.workspace = true
+calmsynth-editing.workspace = true
 calmsynth-engine.workspace = true
 calmsynth-patchfile.workspace = true
 calmsynth-protocol.workspace = true

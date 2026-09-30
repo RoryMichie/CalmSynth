@@ -49,6 +49,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "calmsynth-editing"
+version = "0.1.0"
+dependencies = [
+ "calmsynth-dsp",
+ "calmsynth-engine",
+ "calmsynth-patchfile",
+ "calmsynth-protocol",
+]
+
+[[package]]
 name = "calmsynth-engine"
 version = "0.1.0"
 dependencies = [
@@ -73,6 +83,7 @@ name = "calmsynth-plugin"
 version = "0.1.0"
 dependencies = [
  "calmsynth-dsp",
+ "calmsynth-editing",
  "calmsynth-engine",
  "calmsynth-patchfile",
  "calmsynth-protocol",
