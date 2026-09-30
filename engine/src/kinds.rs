@@ -274,9 +274,9 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Compressor::default()),
         },
         Kind {
-            key: "follower",
-            name: "follower",
-            title: "follower",
+            key: "level follower",
+            name: "level follower",
+            title: "level follower",
             insertable: true,
             category: MODULATORS,
             description: "How loud the sound is, from 0 to 1, rising in its attack and falling in its release, each in seconds to go 60 dB of the way: so a drum may open a filter, or a bass duck a pad.",

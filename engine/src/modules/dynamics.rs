@@ -57,7 +57,7 @@ fn seconds_input(name: &'static str, rest: f32, nudge: f32) -> Input {
 
 impl ModuleSpec for Follower {
     fn name(&self) -> &'static str {
-        "follower"
+        "level follower"
     }
 
     fn inputs(&self) -> Vec<Input> {

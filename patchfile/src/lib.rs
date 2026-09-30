@@ -176,8 +176,13 @@ fn decompress(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
 /// settings and rests on; or nothing for a kind this synthesizer does not have. The output is not
 /// among them: every document makes its own, and a loaded patch takes that one.
 pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
-    // Called "oscillator" until 29 September 2026.
-    let kind = if kind == "oscillator" { "VA oscillator" } else { kind };
+    let kind = match kind {
+        // Called "oscillator" until 29 September 2026.
+        "oscillator" => "VA oscillator",
+        // Called "follower" until 30 September 2026.
+        "follower" => "level follower",
+        kind => kind,
+    };
     calmsynth_engine::kinds::by_name(kind).map(|kind| (kind.make)())
 }
 
