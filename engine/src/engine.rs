@@ -39,9 +39,15 @@ pub struct Event {
 /// the moment a voice ends from depending on the sizes of the host's blocks.
 pub struct Engine {
     running: Option<Box<Handover>>,
-    /// How far into the present chunk the stream is.
+    /// How far into the present chunk the stream is, and into the stream, in samples.
     into_chunk: usize,
+    now: u64,
     voices: VoiceBoard,
+    /// For each key, when its release, held back, is to be heard; how many are; and for how
+    /// many samples a release is held back.
+    held_back: [Option<u64>; 256],
+    holding: usize,
+    hold: u64,
 }
 
 /// Which voices are sounding, and what each is playing.
@@ -262,7 +268,11 @@ impl Engine {
         Self {
             running: None,
             into_chunk: 0,
+            now: 0,
             voices: VoiceBoard::new(),
+            held_back: [None; 256],
+            holding: 0,
+            hold: 0,
         }
     }
 
@@ -288,6 +298,7 @@ impl Engine {
         self.voices.glide = glide;
         self.voices.sample_rate = handover.plan().sample_rate();
         self.voices.fade_length = fade_samples(self.voices.sample_rate);
+        self.hold = (handover.plan().release_hold() * self.voices.sample_rate).round() as u64;
         self.running.replace(handover)
     }
 
@@ -353,17 +364,54 @@ impl Engine {
                     .let_go(|voice, note| !note.gate && !running.holds(voice));
                 self.voices.glide_on();
             }
+            // Releases held back and due now, in the order of their keys, before what is played
+            // now.
+            if self.holding > 0 {
+                for key in 0..=u8::MAX {
+                    if self.held_back[usize::from(key)].is_some_and(|due| due <= self.now) {
+                        self.held_back[usize::from(key)] = None;
+                        self.holding -= 1;
+                        play(&mut self.voices, running, Played::Released { key });
+                    }
+                }
+            }
             while let Some(event) = events.next_if(|event| event.at <= done) {
-                play(&mut self.voices, running, event.played);
+                match event.played {
+                    Played::Released { key } if self.hold > 0 => {
+                        let due = self.now + self.hold;
+                        if self.held_back[usize::from(key)].replace(due).is_none() {
+                            self.holding += 1;
+                        }
+                    }
+                    Played::Pressed { key, .. } => {
+                        // Pressed again while its release is held back: the release first.
+                        if self.held_back[usize::from(key)].take().is_some() {
+                            self.holding -= 1;
+                            play(&mut self.voices, running, Played::Released { key });
+                        }
+                        play(&mut self.voices, running, event.played);
+                    }
+                    played => play(&mut self.voices, running, played),
+                }
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
-            let span = (CHUNK - self.into_chunk).min(block - done).min(to_event);
+            let to_held_back = if self.holding == 0 {
+                usize::MAX
+            } else {
+                let next = self.held_back.iter().flatten().min().copied().unwrap_or(u64::MAX);
+                usize::try_from(next - self.now).unwrap_or(usize::MAX)
+            };
+            let span = (CHUNK - self.into_chunk)
+                .min(block - done)
+                .min(to_event)
+                .min(to_held_back);
             running.run(span, &self.voices.playing(), parallel);
             self.voices.fade_on(span);
             let heard = running.heard(span);
             left[done..done + span].copy_from_slice(heard[0]);
             right[done..done + span].copy_from_slice(heard[1]);
             done += span;
+            self.now += span as u64;
             self.into_chunk = (self.into_chunk + span) % CHUNK;
         }
         // Anything left was timed past the end of the block, which is the caller's mistake. It

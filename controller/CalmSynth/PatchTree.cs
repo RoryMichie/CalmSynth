@@ -24,6 +24,8 @@ internal enum Part
     Glide,
     /// <summary>The most notes of a poly patch held at once, or all.</summary>
     Held,
+    /// <summary>How long a key's release is held back, in milliseconds.</summary>
+    ReleaseHold,
 }
 
 /// <summary>A node of the patch tree. Nodes are kept from one patch to

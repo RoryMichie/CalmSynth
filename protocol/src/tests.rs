@@ -54,6 +54,7 @@ fn sample_patch() -> Patch {
             rate: 24.0,
         },
         held: Some(1),
+        release_hold: 0.05,
         modules: vec![
             Module {
                 id: 0,
@@ -404,6 +405,10 @@ fn requests() {
     check(
         "request-set-held",
         request(16, Command::SetHeld { held: Some(1) }),
+    );
+    check(
+        "request-set-release-hold",
+        request(17, Command::SetReleaseHold { seconds: 0.05 }),
     );
 }
 

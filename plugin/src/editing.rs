@@ -197,6 +197,7 @@ impl Editing {
                     }
                 },
                 held: document.held().map(|held| held as u32),
+                release_hold: document.release_hold(),
                 modules,
                 connections,
             },
@@ -398,6 +399,7 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
             protocol::Mono::Retrigger => Polyphony::MonoRetrigger,
         })),
         Command::SetHeld { held } => done(document.set_held(held.map(|held| held as usize))),
+        Command::SetReleaseHold { seconds } => done(document.set_release_hold(seconds)),
         Command::SetGlide { glide } => done(document.set_glide(Glide {
             by: match glide.by {
                 protocol::GlideBy::Time => GlideBy::Time,

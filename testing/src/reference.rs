@@ -68,6 +68,8 @@ pub fn render_one_sample_at_a_time(
     samples: usize,
     played: &[Event],
 ) -> [Vec<f32>; 2] {
+    let hold = (document.release_hold() * config.sample_rate).round() as usize;
+    let played = &hold_back(played, hold);
     let ids: Vec<_> = document.modules().map(|(id, _)| id).collect();
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
     let settled = document.per_voice();
@@ -506,4 +508,48 @@ fn all_voices(
         sum += one;
     }
     sum
+}
+
+/// What is played with each key's release held back by `hold` samples, as the patch hears it: a
+/// key pressed again while its release is held back has the release then, just before; releases
+/// due at one time come in the order of their keys, and before anything played at that time.
+fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
+    if hold == 0 {
+        return played.to_vec();
+    }
+    let mut heard = Vec::new();
+    let mut pending: Vec<(usize, u8)> = Vec::new();
+    let mut due_by = |time: usize, pending: &mut Vec<(usize, u8)>, heard: &mut Vec<Event>| {
+        pending.sort_unstable();
+        while let Some(&(due, key)) = pending.first().filter(|&&(due, _)| due <= time) {
+            pending.remove(0);
+            heard.push(Event {
+                at: due,
+                played: Played::Released { key },
+            });
+        }
+    };
+    for event in played {
+        due_by(event.at, &mut pending, &mut heard);
+        match event.played {
+            Played::Released { key } => {
+                pending.retain(|&(_, waiting)| waiting != key);
+                pending.push((event.at + hold, key));
+            }
+            Played::Pressed { key, .. } => {
+                let before = pending.len();
+                pending.retain(|&(_, waiting)| waiting != key);
+                if pending.len() < before {
+                    heard.push(Event {
+                        at: event.at,
+                        played: Played::Released { key },
+                    });
+                }
+                heard.push(*event);
+            }
+            Played::Macro { .. } => heard.push(*event),
+        }
+    }
+    due_by(usize::MAX, &mut pending, &mut heard);
+    heard
 }

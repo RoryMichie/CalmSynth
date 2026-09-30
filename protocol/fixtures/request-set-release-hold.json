@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 17,
+  "command": {
+    "kind": "set_release_hold",
+    "seconds": 0.05
+  }
+}

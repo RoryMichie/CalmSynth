@@ -157,6 +157,8 @@ pub struct Document {
     glide: Glide,
     /// The most notes of a poly patch that are held at once, or none for as many as it has.
     held: Option<usize>,
+    /// Seconds a key's release is held back for.
+    release_hold: f64,
     next_module: u32,
     next_connection: u32,
 }
@@ -192,6 +194,7 @@ impl Document {
             polyphony: Polyphony::Poly(Self::USUAL_VOICES),
             glide: Glide::default(),
             held: None,
+            release_hold: 0.0,
             next_module: 0,
             next_connection: 0,
         };
@@ -255,6 +258,24 @@ impl Document {
             return Err(EditError::OutOfRange);
         }
         self.held = held;
+        Ok(())
+    }
+
+    /// How long a key's release is held back, in seconds, before the patch hears it: a note
+    /// stays as it was, held, for so long after its key comes up, so that a new chord played soon
+    /// after can take it up, as smart poly glide is to. It stands between the keys and the patch,
+    /// whatever the patch is, mono or poly. A key pressed again while its release is held back
+    /// has the release at once, before it is pressed.
+    pub fn release_hold(&self) -> f64 {
+        self.release_hold
+    }
+
+    /// Sets how long a key's release is held back; below nothing, or not a number, is refused.
+    pub fn set_release_hold(&mut self, seconds: f64) -> Result<(), EditError> {
+        if !(seconds >= 0.0 && seconds.is_finite()) {
+            return Err(EditError::OutOfRange);
+        }
+        self.release_hold = seconds;
         Ok(())
     }
 

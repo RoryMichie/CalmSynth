@@ -175,7 +175,7 @@ public sealed class ControllerTests
     private static Hello Hello(string instance, string name) =>
         new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", "modulators", "An LFO.")]);
 
-    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null,
+    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0,
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
@@ -290,7 +290,7 @@ public sealed class PatchTreeTests
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
     private static Patch ThePatch(params Module[] more) => ThePatch(null, more);
 
-    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide, null,
+    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide, null, 0,
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
@@ -509,7 +509,7 @@ public sealed class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("polyphony 16 voices 1 item");
+        ui.Expect("polyphony 16 voices 2 items");
         // The list stands on the voices the patch has.
         ui.Press("enter");
         ui.Expect("list 16 voices");
@@ -559,6 +559,25 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void TheReleaseHoldIsInMilliseconds()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("right");
+        ui.Press("down");
+        // After the notes held, last under the polyphony.
+        ui.Expect("release hold 0 milliseconds");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetReleaseHold(0.001), link.Sent[^1]);
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("50");
+        ui.Press("enter");
+        Assert.Equal(new SetReleaseHold(0.05), link.Sent[^1]);
+    }
+
+    [Fact]
     public void MonoWithGlideShowsTheGlideUnderThePolyphony()
     {
         var (ui, link) = Start();
@@ -566,7 +585,7 @@ public sealed class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Voices = 1, Mono = Mono.Glide })));
         ui.Wait(50);
         ui.Press("end");
-        ui.Expect("polyphony mono with glide 2 items");
+        ui.Expect("polyphony mono with glide 3 items");
         ui.Press("right");
         ui.Expect("glide by time");
         // Enter switches what it is by, at once.

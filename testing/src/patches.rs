@@ -103,6 +103,10 @@ pub enum Edit {
     SetHeld {
         held: Option<usize>,
     },
+    /// A release hold short enough to be heard in a test.
+    SetReleaseHold {
+        seconds: f64,
+    },
     /// Mono, gliding or retriggering, and a glide short enough to be heard in a test.
     SetMono {
         glide: bool,
@@ -310,6 +314,9 @@ impl Edit {
             Self::SetHeld { held } => {
                 let _ = document.set_held(held);
             }
+            Self::SetReleaseHold { seconds } => {
+                let _ = document.set_release_hold(seconds);
+            }
         }
     }
 }
@@ -494,6 +501,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             .prop_map(|(module, voicing)| Edit::SetVoicing { module, voicing }),
         1 => (1usize..6).prop_map(|voices| Edit::SetVoices { voices }),
         1 => prop::option::of(1usize..4).prop_map(|held| Edit::SetHeld { held }),
+        1 => (0.0f64..0.005).prop_map(|seconds| Edit::SetReleaseHold { seconds }),
         1 => (any::<(bool, bool)>(), 0.0f64..0.005, 0.0f64..4000.0).prop_map(
             |((glide, by_rate), time, rate)| Edit::SetMono {
                 glide,

@@ -355,6 +355,15 @@ internal sealed class PatchView(
             Arrived(node.Key, amount);
             polyphony.Children.Add(node);
         }
+        // Last, for every polyphony: how long a key's release is held back.
+        {
+            var milliseconds = Math.Round(patch.ReleaseHold * 1000, 3);
+            var hold = Node("poly-release-hold", Part.ReleaseHold, NoModule,
+                $"release hold {WithUnit(milliseconds, "milliseconds")}");
+            hold.Said = WithUnit(milliseconds, "milliseconds");
+            Arrived(hold.Key, milliseconds);
+            polyphony.Children.Add(hold);
+        }
         _roots.Add(polyphony);
         _nodes = kept;
         _tree?.Refresh();
@@ -533,6 +542,18 @@ internal sealed class PatchView(
                     AskChoice("", options, standing, picked =>
                         SendAndGo(new SetHeld(picked == 0 ? null : (uint)picked)));
                     return;
+                case Part.ReleaseHold:
+                    AskNumber(Math.Round(patch.ReleaseHold * 1000, 3), value =>
+                    {
+                        if (value < 0)
+                        {
+                            app.Announce("Not below 0.");
+                            return false;
+                        }
+                        SendAndGo(new SetReleaseHold(value / 1000));
+                        return true;
+                    });
+                    return;
                 case Part.GlideBy:
                     // No dialog: heard changing where the player is, as a switch is.
                     Send(new SetGlide(patch.Glide with
@@ -640,6 +661,10 @@ internal sealed class PatchView(
     /// number by one.</summary>
     private (double From, double Step, Func<double, Command> Change, WholeValue? Whole)? Nudging(PatchNode node)
     {
+        // The release hold: by a millisecond, and not below nothing.
+        if (node.Part == Part.ReleaseHold && _patch is { } held)
+            return (_nudged.GetValueOrDefault(node.Key, Math.Round(held.ReleaseHold * 1000, 3)), 1,
+                value => new SetReleaseHold(value / 1000), new WholeValue(0, 0, long.MaxValue));
         // The glide: by a hundredth of a second, or a semitone a second, and not below nothing.
         if (node.Part == Part.Glide && _patch?.Glide is { } glide)
         {

@@ -206,6 +206,7 @@ pub struct Plan {
     voices: usize,
     running: usize,
     held: Option<usize>,
+    release_hold: f64,
     shards: usize,
     polyphony: Polyphony,
     glide: Glide,
@@ -229,6 +230,11 @@ impl Plan {
     /// The most notes held at once, or none for as many as there are voices.
     pub fn held(&self) -> Option<usize> {
         self.held
+    }
+
+    /// Seconds a key's release is held back.
+    pub fn release_hold(&self) -> f64 {
+        self.release_hold
     }
 
     /// How many shards the voices are split among, to be run side by side.
@@ -1365,6 +1371,7 @@ impl Planner {
                 voices: document.voices(),
                 running: patch_voices,
                 held: document.held(),
+                release_hold: document.release_hold(),
                 shards,
                 polyphony: document.polyphony(),
                 glide: document.glide(),

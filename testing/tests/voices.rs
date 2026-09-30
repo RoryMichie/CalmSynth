@@ -407,3 +407,43 @@ fn a_global_oscillator_goes_back_to_its_start_with_every_note_the_first_note_or_
     assert!(never[1111..1400] != every[..289]);
 }
 
+
+#[test]
+fn a_release_held_back_is_heard_as_the_key_coming_up_so_much_later() {
+    let plain = voice_patch(Voicing::Follow);
+    let mut holding = plain.clone();
+    holding.set_release_hold(0.05).unwrap();
+    // 50 ms at 48 kHz is 2400 samples.
+    let held = render(&holding, CONFIG, &[64; 100], &[pressed(0, 57), released(1000, 57)]).both();
+    let later = render(&plain, CONFIG, &[6400], &[pressed(0, 57), released(3400, 57)]).both();
+    assert_same_bits(&held, &later);
+}
+
+#[test]
+fn a_key_pressed_again_while_its_release_is_held_back_is_released_first() {
+    let plain = voice_patch(Voicing::Follow);
+    let mut holding = plain.clone();
+    holding.set_release_hold(0.05).unwrap();
+    let played = [pressed(0, 57), released(1000, 57), pressed(2000, 57), released(3000, 57)];
+    let held = render(&holding, CONFIG, &[8000], &played).both();
+    let by_hand = [
+        pressed(0, 57),
+        released(2000, 57),
+        pressed(2000, 57),
+        released(5400, 57),
+    ];
+    assert_same_bits(&held, &render(&plain, CONFIG, &[8000], &by_hand).both());
+}
+
+#[test]
+fn in_a_mono_patch_a_key_pressed_within_the_hold_is_legato() {
+    use calmsynth_engine::polyphony::Polyphony;
+    let mut plain = voice_patch(Voicing::Follow);
+    plain.set_polyphony(Polyphony::MonoGlide).unwrap();
+    let mut holding = plain.clone();
+    holding.set_release_hold(0.05).unwrap();
+    let detached = [pressed(0, 57), released(1000, 57), pressed(1500, 60), released(3000, 60)];
+    let overlapping = [pressed(0, 57), pressed(1500, 60), released(1500, 57), released(5400, 60)];
+    let held = render(&holding, CONFIG, &[6000], &detached).both();
+    assert_same_bits(&held, &render(&plain, CONFIG, &[6000], &overlapping).both());
+}

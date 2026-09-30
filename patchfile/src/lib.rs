@@ -25,6 +25,10 @@ use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Voicing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+fn is_nothing(value: &f64) -> bool {
+    *value == 0.0
+}
+
 /// The version of the format, which a file carries as its first field.
 pub const FORMAT: u32 = 1;
 
@@ -45,6 +49,9 @@ pub struct SavedPatch {
     /// The most notes held at once, or absent for all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<usize>,
+    /// Seconds a key's release is held back, absent for none.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub release_hold: f64,
     pub modules: Vec<SavedModule>,
     pub connections: Vec<SavedConnection>,
     #[serde(default)]
@@ -259,6 +266,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
             }
         },
         held: document.held(),
+        release_hold: document.release_hold(),
         modules,
         connections,
         tables: tables
@@ -328,6 +336,9 @@ pub fn load_with(
     document
         .set_held(saved.held)
         .map_err(|error| format!("the notes held: {error}"))?;
+    document
+        .set_release_hold(saved.release_hold)
+        .map_err(|error| format!("the release hold: {error}"))?;
     let mut ids: Vec<(String, ModuleId)> = Vec::new();
     let mut output_taken = false;
     for module in &saved.modules {
