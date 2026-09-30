@@ -6,6 +6,7 @@ use calmsynth_dsp::pitch;
 use calmsynth_dsp::sample::{Loop, Prepared, Region};
 
 use super::Retrigger;
+use super::random::{draw, seed};
 use crate::document::EditError;
 use crate::module::{
     Combines, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
@@ -68,6 +69,10 @@ pub struct Sampler {
     pub detune: f32,
     pub blend: f32,
     pub spread: f32,
+    /// Seconds within which each copy starts a note later than the start offset, at random:
+    /// the wavetable's random phase, for a sample. Each voice draws from a stream of its own,
+    /// so the draws are the same whatever the host's blocks.
+    pub random_start: f64,
     /// The sample as prepared for the points above, made when the module is first built.
     prepared: OnceLock<Option<Arc<Prepared>>>,
 }
@@ -116,6 +121,7 @@ impl Sampler {
             detune: 0.2,
             blend: 0.8,
             spread: 1.0,
+            random_start: 0.0,
             prepared: OnceLock::new(),
         }
     }
@@ -288,6 +294,10 @@ impl ModuleSpec for Sampler {
                 },
             },
             Setting {
+                name: "random start",
+                value: seconds(self.random_start),
+            },
+            Setting {
                 name: "embedded",
                 value: SettingValue::Switch(self.embedded),
             },
@@ -338,6 +348,7 @@ impl ModuleSpec for Sampler {
                     "embedded" => changed.embedded = change.switch()?,
                     "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
                     "detune curve" => changed.detune_power = change.number()?,
+                    "random start" => changed.random_start = seconds(change)?,
                     _ => return Err(EditError::NoSuchSetting),
                 }
             }
@@ -404,7 +415,13 @@ impl ModuleSpec for Sampler {
         });
         // Nothing is ever the NaN with every bit set, so every cache starts stale.
         const STALE: u32 = u32::MAX;
+        let mut voice = 0;
         Each::build(numbering.count, || SamplerVoice {
+            random: {
+                voice += 1;
+                seed(numbering.number(voice - 1))
+            },
+            random_frames: prepared.as_ref().map_or(0.0, |p| self.random_start * p.rate()),
             prepared: prepared.clone(),
             per_hertz,
             sample_rate: config.sample_rate,
@@ -452,6 +469,9 @@ struct SamplerVoice {
     spread_was: u32,
     /// Whether any lane plays.
     playing: bool,
+    /// Drawn from for each lane's start, and the frames within which it is drawn.
+    random: u64,
+    random_frames: f64,
     /// Set by a note that begins the sample, which it does at the next sample it makes.
     begin: bool,
 }
@@ -540,10 +560,21 @@ impl Voice for SamplerVoice {
                 } else {
                     0.0
                 };
-                let running = start < prepared.length();
-                self.positions[..lanes].fill(start);
-                self.running[..lanes].fill(running);
-                self.playing = running;
+                self.playing = false;
+                for lane in 0..lanes {
+                    let later = if self.random_frames > 0.0 {
+                        (draw(&mut self.random) + 1.0) / 2.0 * self.random_frames
+                    } else {
+                        0.0
+                    };
+                    self.positions[lane] = start + later;
+                    self.running[lane] = self.positions[lane] < prepared.length();
+                    self.playing |= self.running[lane];
+                }
+                // The copy in the middle is one copy, read by its left lane.
+                if odd {
+                    self.positions[1] = self.positions[0];
+                }
             }
             if !self.playing {
                 left[n] = 0.0;

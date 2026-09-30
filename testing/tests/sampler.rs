@@ -195,6 +195,27 @@ fn unison_is_the_same_whatever_the_blocks() {
 }
 
 #[test]
+fn a_random_start_moves_each_copy_on_and_is_the_same_whatever_the_blocks() {
+    let source = sine(700.0, 30_000);
+    let (still, _) = patch_of(Sampler::playing(audio(source.clone()), reference()));
+    let (mut patch, module) = patch_of(Sampler::playing(audio(source.clone()), reference()));
+    set(&mut patch, module, "unison", SettingChange::Whole(3));
+    set(&mut patch, module, "random start", SettingChange::Number(0.01));
+    let played = [pressed(0, 69), pressed(2500, 69)];
+    let whole = render(&patch, CONFIG, &[8000], &played);
+    let cut = render(&patch, CONFIG, &[1, 7, 31, 32, 100, 7829], &played);
+    assert_eq!((&whole.left, &whole.right), (&cut.left, &cut.right));
+    // Each copy starts within 480 frames later, so the sound differs from starting in step.
+    let at_start = render(&still, CONFIG, &[8000], &played);
+    assert_ne!(whole.left, at_start.left);
+    assert_ne!(whole.left, whole.right);
+    // With no random start, one copy is the sample from its start.
+    let (mut one, module) = patch_of(Sampler::playing(audio(source.clone()), reference()));
+    set(&mut one, module, "random start", SettingChange::Number(0.0));
+    assert_eq!(render(&one, CONFIG, &[8000], &played).left, at_start.left);
+}
+
+#[test]
 fn a_sampler_with_no_sample_is_silent() {
     let (patch, _) = patch_of(Sampler::empty());
     let level = heard(&patch, &[pressed(0, 69)], 1000);

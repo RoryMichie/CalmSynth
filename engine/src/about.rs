@@ -619,6 +619,7 @@ static ABOUT: &[About] = &[
             ("crossfade", "How many seconds before the loop end it starts fading into what comes before the loop start, so the seam is smooth. The fade is shaped by how alike the two stretches are."),
             ("unison", "How many copies of the recording play at once, from 1 to 16, detuned from one another and spread across the channels, as the wavetable oscillator's are. Each copy costs as much as the sampler alone."),
             ("detune curve", "How the copies between are spaced towards the outermost: 0 evenly, and more bunches them towards the middle."),
+            ("random start", "Up to how many seconds later than the start offset each copy starts a note, at random, so that unison copies do not start in step, and even one copy sounds a little different each note. 0 starts every copy at the start offset."),
             ("embedded", "When on, a saved patch carries the recording itself, so it plays wherever the patch goes. When off, the patch keeps only where the file is."),
         ],
     },
