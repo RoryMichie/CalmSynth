@@ -1177,3 +1177,118 @@ public sealed class ReadingTests
             Readings.Value(new Reading(1, null, 0, "value", [0.25f], [null])));
     }
 }
+
+/// <summary>Samples: a missing one is found and sent, or said missing once;
+/// a decoded file goes as its channels in turn; the sample folder gives
+/// paths within it; a WAV's smpl chunk gives its root and loop.</summary>
+public sealed class SampleTests
+{
+    private sealed class FakeLink : ILink
+    {
+        public Queue<LinkEvent> Heard { get; } = new();
+        public System.Collections.Concurrent.ConcurrentQueue<FromController> Sent { get; } = new();
+        public bool TryRead(out LinkEvent? item) => Heard.TryDequeue(out item);
+        public bool Send(int connection, FromController message) { Sent.Enqueue(message); return true; }
+        public void Dispose() { }
+    }
+
+    private static Hello Hello() =>
+        new(Framing.Version, "CalmSynth", "0.1.0", "a", "Drums", [new Kind("sampler", "sampler", "oscillators", "A sampler.")]);
+
+    private static PatchMessage WithSample(SampleValue sample) => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        [
+            new Module(0, "output", "output", "", true, false, Voicing.Global, true,
+                [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
+            new Module(1, "sampler 1", "sampler", "", false, false, Voicing.PerVoice, false,
+                [new Input("pitch", true, false, 0, "semitones", 1, true, Combines.Adds)], [new Output("audio", true, true, -1, 1)],
+                [new Setting("sample", sample)]),
+        ],
+        [new Connection(0, new End(1, 0), new End(0, 0), false, Combines.Adds)]));
+
+    [Fact]
+    public void AMissingSampleAtItsPathIsDecodedAndSentKeepingItsSettings()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var link = new FakeLink();
+            // Two frames of stereo, interleaved: left 1 and 2, right -1 and -2.
+            var decoded = new Srui.Audio.DecodedAudio([1, -1, 2, -2], 2, 44_100);
+            using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: _ => decoded));
+            ui.Spawn(CalmSynthProgram.ProgramName);
+            link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello()));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(new SampleValue("kick.wav", true, file, @"Drums\kick.wav"))));
+            ui.Wait(50);
+            ui.Until(() => link.Sent.Any(m => m is Request { Command: SupplySample }), "the sample sent");
+            var supply = Assert.IsType<SupplySample>(link.Sent.OfType<Request>().Single().Command);
+            Assert.Equal((1u, false, 44_100.0, 2u), (supply.Module, supply.Fresh, supply.Rate, supply.Channels));
+            var floats = new float[4];
+            Buffer.BlockCopy(Convert.FromBase64String(supply.Data), 0, floats, 0, 16);
+            Assert.Equal([1f, 2f, -1f, -2f], floats);
+            Assert.Equal(Path.GetFileName(file), supply.Name);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void AMissingSampleFoundNowhereIsSaidOnce()
+    {
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: _ => throw new InvalidOperationException()));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        var lost = new SampleValue("kick.wav", true, @"C:\nowhere\kick.wav", @"Drums\kick.wav");
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello()));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(lost)));
+        ui.Wait(50);
+        ui.Expect("kick.wav is missing from sampler 1. Press Enter on its sample to find it.");
+        link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(lost) with { Revision = 1 }));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void APathInTheSampleFolderIsKeptWithinIt()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "samples");
+        Assert.Equal(Path.Combine("Drums", "kick.wav"), Samples.Relative(Path.Combine(folder, "Drums", "kick.wav"), folder));
+        Assert.Null(Samples.Relative(Path.Combine(Path.GetTempPath(), "elsewhere", "kick.wav"), folder));
+        Assert.Null(Samples.Relative(@"D:\kick.wav", folder));
+        Assert.Null(Samples.Relative(Path.Combine(folder, "kick.wav"), null));
+    }
+
+    [Fact]
+    public void AWavsSmplChunkGivesItsRootAndLoop()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var smpl = new byte[60];
+            BinaryPrimitives.WriteUInt32LittleEndian(smpl.AsSpan(12), 36);
+            BinaryPrimitives.WriteUInt32LittleEndian(smpl.AsSpan(28), 1);
+            BinaryPrimitives.WriteUInt32LittleEndian(smpl.AsSpan(44), 10);
+            BinaryPrimitives.WriteUInt32LittleEndian(smpl.AsSpan(48), 89);
+            using (var stream = File.Create(file))
+            using (var writer = new BinaryWriter(stream))
+            {
+                writer.Write("RIFF"u8);
+                writer.Write((uint)(4 + 8 + smpl.Length));
+                writer.Write("WAVE"u8);
+                writer.Write("smpl"u8);
+                writer.Write((uint)smpl.Length);
+                writer.Write(smpl);
+            }
+            var (root, looped) = Samples.Smpl(file, 100);
+            Assert.Equal((byte)36, root);
+            Assert.Equal([10UL, 90UL], looped);
+            Assert.Equal((null, null), Samples.Smpl(file, 50) with { Root = null });
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+}

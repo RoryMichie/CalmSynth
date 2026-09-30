@@ -10,7 +10,8 @@ namespace Lightspeed.CalmSynth;
 /// connections were last followed.</summary>
 internal sealed class PatchView(
     SruiApp app, Func<FromController, bool> send, IReadOnlyList<Kind> catalogue,
-    FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings)
+    FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings,
+    Func<string, Srui.Audio.DecodedAudio> decode)
 {
     private Dictionary<string, PatchNode> _nodes = [];
     private readonly List<PatchNode> _roots = [];
@@ -153,6 +154,7 @@ internal sealed class PatchView(
                                            && !existed.Contains(l.Connection)) is { Modulation: { } made } link)
                 AskRange(link, made);
         }
+        SupplyMissing(patch);
     }
 
     public void Replied(Reply reply)
@@ -427,6 +429,7 @@ internal sealed class PatchView(
         ChoiceValue choice when choice.Chosen < choice.Options.Count => choice.Options[(int)choice.Chosen],
         SwitchValue @switch => @switch.On ? "on" : "off",
         TableValue table => table.Name,
+        SampleValue sample => sample.Missing ? $"{sample.Name}, missing" : sample.Name,
         _ => "",
     };
 
@@ -696,14 +699,127 @@ internal sealed class PatchView(
                     app.Announce("Files cannot be browsed here.");
                     return;
                 }
-                files.PushOpenFile(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), path =>
+                files.PushOpenFile(Folder(settings.WavetableFolder), path =>
                 {
-                    if (path is not null)
-                        AfterClosing(() => SendAndGo(new LoadWavetable(module.Id, path)));
+                    if (path is null)
+                        return;
+                    settings.WavetableFolder = Path.GetDirectoryName(path);
+                    AfterClosing(() => SendAndGo(new LoadWavetable(module.Id, path)));
+                });
+                break;
+            case SampleValue sample:
+                if (files is null)
+                {
+                    app.Announce("Files cannot be browsed here.");
+                    return;
+                }
+                files.PushOpenFile(Folder(settings.SampleOpenFolder), path =>
+                {
+                    if (path is null)
+                        return;
+                    settings.SampleOpenFolder = Path.GetDirectoryName(path);
+                    // A missing sample found by hand keeps its settings; any other is
+                    // newly chosen, and plays whole from what its file says.
+                    AfterClosing(() => OfferSampleFolder(path, () => Decode(module.Id, path, fresh: !sample.Missing)));
                 });
                 break;
         }
     }
+
+    // ── Samples ──
+
+    /// <summary>Decodes finished on their own thread, taken up on the
+    /// ticker, as nothing here may be touched from another thread.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _decoded = new();
+
+    /// <summary>The missing samples already looked for, by module and
+    /// name, so that each is looked for, or said missing, once.</summary>
+    private readonly HashSet<(uint, string)> _sought = [];
+
+    /// <summary>Whether the sample folder has been offered this session:
+    /// once, so that declining it is not asked again at every sample.</summary>
+    private bool _offered;
+
+    /// <summary>A file decoded off the ticker's thread and sent to the
+    /// module, or why it could not be.</summary>
+    private void Decode(uint module, string path, bool fresh)
+    {
+        var folder = settings.SampleFolder;
+        Task.Run(() =>
+        {
+            try
+            {
+                var supply = Samples.Supply(module, path, decode(path), folder, fresh);
+                _decoded.Enqueue(() => SendAndGo(supply));
+            }
+            catch (Exception error) when (error is Srui.Audio.AudioException or IOException or UnauthorizedAccessException)
+            {
+                _decoded.Enqueue(() => app.Announce($"{Path.GetFileName(path)} could not be read."));
+            }
+        });
+    }
+
+    /// <summary>Takes up decodes that have finished.</summary>
+    public void TakeDecoded()
+    {
+        while (_decoded.TryDequeue(out var then))
+            then();
+    }
+
+    /// <summary>With no sample folder yet, offers the chosen file's own,
+    /// once a session, before going on.</summary>
+    private void OfferSampleFolder(string path, Action then)
+    {
+        if (settings.SampleFolder is not null || _offered || Path.GetDirectoryName(path) is not { } folder)
+        {
+            then();
+            return;
+        }
+        _offered = true;
+        AskChoice("Sample folder", [$"Use {folder}", "Not now"], 0, picked =>
+        {
+            if (picked == 0)
+                settings.SampleFolder = folder;
+            then();
+        });
+    }
+
+    /// <summary>Looks for each missing sample the patch has, once: in the
+    /// sample folder, then at its path, and says the ones found nowhere.</summary>
+    private void SupplyMissing(Patch patch)
+    {
+        foreach (var module in patch.Modules)
+            foreach (var setting in module.Settings)
+            {
+                if (setting.Value is not SampleValue { Missing: true } sample || !_sought.Add((module.Id, sample.Name)))
+                    continue;
+                if (Samples.Find(sample, settings.SampleFolder) is { } path)
+                    Decode(module.Id, path, fresh: false);
+                else
+                    app.Announce($"{sample.Name} is missing from {module.Name}. Press Enter on its sample to find it.");
+            }
+    }
+
+    private void ChooseSampleFolder()
+    {
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushPickFolder(Folder(settings.SampleFolder), folder =>
+        {
+            if (folder is not null)
+                settings.SampleFolder = folder;
+        });
+    }
+
+    /// <summary>A remembered folder where it still exists, and Documents
+    /// otherwise.</summary>
+    private static string Folder(string? remembered) =>
+        remembered is { } folder && Directory.Exists(folder)
+            ? folder
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
     // ── Dialogs ──
 
@@ -1000,6 +1116,12 @@ internal sealed class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Choose sample folder",
+            Category = "Patch",
+            Execute = ChooseSampleFolder,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Instance information",
             Category = "Patch",
             Binding = KeyCombo.WithCtrl(Key.Char('i')),
@@ -1030,10 +1152,7 @@ internal sealed class PatchView(
 
     public const string Extension = ".calmsynth";
 
-    private string PatchFolder =>
-        settings.PatchFolder is { } folder && Directory.Exists(folder)
-            ? folder
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    private string PatchFolder => Folder(settings.PatchFolder);
 
     private void Remember(string path) => settings.PatchFolder = Path.GetDirectoryName(path);
 

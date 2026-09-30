@@ -29,14 +29,15 @@ public static class CalmSynthProgram
         Create(() => new Link(Framing.SocketPath), index, () => new ClientLink(Framing.ClientSocketPath));
 
     internal static ProgramDefinition Create(
-        Func<ILink> link, FileIndexService? index = null, Func<IClientLink>? clients = null) => new()
+        Func<ILink> link, FileIndexService? index = null, Func<IClientLink>? clients = null,
+        Func<string, Srui.Audio.DecodedAudio>? decode = null) => new()
     {
         Name = ProgramName,
         Tagline = "The interface to CalmSynth, a patch tree for every instance that connects",
         SettingsKey = "calmsynth",
         // One controller: it owns the socket every plugin connects to.
         SingleInstance = true,
-        Build = context => _ = new Instance(context, link(), index, clients?.Invoke()),
+        Build = context => _ = new Instance(context, link(), index, clients?.Invoke(), decode ?? Srui.Audio.Sound.Decode),
     };
 
     /// <summary>An instance of CalmSynth connected to this controller: its
@@ -87,8 +88,13 @@ public static class CalmSynthProgram
         private readonly Dictionary<ulong, Relayed> _relayed = [];
         private ulong _nextRelayed = 1UL << 48;
 
-        public Instance(ProgramContext context, ILink link, FileIndexService? index, IClientLink? clients)
+        private readonly Func<string, Srui.Audio.DecodedAudio> _decode;
+
+        public Instance(
+            ProgramContext context, ILink link, FileIndexService? index, IClientLink? clients,
+            Func<string, Srui.Audio.DecodedAudio> decode)
         {
+            _decode = decode;
             _context = context;
             _app = context.App;
             _link = link;
@@ -119,7 +125,7 @@ public static class CalmSynthProgram
                         var view = new PatchView(
                             _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
                             _files, _context.Shell.Bindings,
-                            _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings));
+                            _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings), _decode);
                         _instances.Add(new Connected(connection, arrived.Hello.Instance, name, view));
                         view.MakeTree(_app, name);
                         _status.Hidden = true;
@@ -161,6 +167,8 @@ public static class CalmSynthProgram
                 }
             }
             Say(readings);
+            foreach (var instance in _instances)
+                instance.View.TakeDecoded();
             for (var i = 0; _clients is not null && i < 32 && _clients.TryRead(out var asked); i++)
                 Serve(asked!);
         }
@@ -263,6 +271,18 @@ public sealed class CalmSynthSettings
 
     /// <summary>Where a patch was last saved or opened.</summary>
     public string? PatchFolder { get; set; }
+
+    /// <summary>Where a wavetable was last opened.</summary>
+    public string? WavetableFolder { get; set; }
+
+    /// <summary>Where a sample was last opened: not the sample folder,
+    /// which only says where samples are kept (Rory, 30 September 2026).</summary>
+    public string? SampleOpenFolder { get; set; }
+
+    /// <summary>The sample folder: a sample in it is saved by its path
+    /// within it, so a project finds its samples on any machine where the
+    /// folder holds them.</summary>
+    public string? SampleFolder { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
