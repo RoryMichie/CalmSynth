@@ -460,21 +460,23 @@ pub fn by_name(name: &str) -> Option<&'static Kind> {
     kinds().iter().find(|kind| kind.name == name)
 }
 
-/// A shortcut in the player's list: a kind with one of its choices already made, so that typing
-/// "saw" finds a VA oscillator playing a saw. It is only a way into the list; what it makes is
-/// the kind itself, saved and shown as that kind, with the choice as any other setting.
+/// A shortcut in the player's list: a kind with some of its settings already chosen, so that
+/// typing "saw" finds a VA oscillator playing a saw. It is only a way into the list; what it makes
+/// is the kind itself, saved and shown as that kind, with the choices as any other settings. A
+/// kind with shortcuts is not in the list itself, as one of them is always what it first makes.
 pub struct Shortcut {
-    /// What a request names it by, among the kinds' keys: "saw".
+    /// What a request names it by, among the kinds' keys, and what the player hears it called:
+    /// "saw". No two in the list are called alike, as typeahead may land on any of them from
+    /// anywhere.
     pub key: &'static str,
-    /// What the player hears it called in a list.
-    pub title: &'static str,
-    /// Which of [`CATEGORIES`] the player's list puts it under.
+    /// Where the player's list puts it: one of [`CATEGORIES`], then the branches within it, with
+    /// a slash between each, as "filters/ladder".
     pub category: &'static str,
     /// The key of the kind it makes.
     pub of: &'static str,
-    /// The choice it makes, as the setting and its option are named.
-    pub setting: &'static str,
-    pub option: &'static str,
+    /// The settings it chooses, each by its name and its option's, or for a switch "on" or
+    /// "off".
+    pub choices: &'static [(&'static str, &'static str)],
 }
 
 impl Shortcut {
@@ -483,72 +485,109 @@ impl Shortcut {
         by_key(self.of).expect("a shortcut is to a kind in the list")
     }
 
-    /// A new one, as it is when inserted: its kind as that is first made, with the choice made.
+    /// A new one, as it is when inserted: its kind as that is first made, with the choices made.
     pub fn make(&self) -> Arc<dyn ModuleSpec> {
-        let made = (self.kind().make)();
-        let chosen = made
-            .settings()
-            .into_iter()
-            .find(|setting| setting.name == self.setting)
-            .and_then(|setting| match setting.value {
-                SettingValue::Choice { options, .. } => options.iter().position(|&o| o == self.option),
-                _ => None,
-            })
-            .expect("a shortcut chooses one of its kind's options");
-        made.with_setting(self.setting, &SettingChange::Choice(chosen))
-            .expect("a shortcut's choice is one its kind takes")
+        let mut made = (self.kind().make)();
+        for &(name, option) in self.choices {
+            let change = made
+                .settings()
+                .into_iter()
+                .find(|setting| setting.name == name)
+                .and_then(|setting| match setting.value {
+                    SettingValue::Choice { options, .. } => {
+                        options.iter().position(|&o| o == option).map(SettingChange::Choice)
+                    }
+                    SettingValue::Switch(_) => Some(SettingChange::Switch(option == "on")),
+                    _ => None,
+                })
+                .expect("a shortcut chooses one of its kind's options");
+            made = made.with_setting(name, &change).expect("a shortcut's choice is one its kind takes");
+        }
+        made
     }
 
     /// What it is, for a player who asks: that it is a shortcut, and to what, then what its kind
     /// is.
     pub fn description(&self) -> String {
         let kind = self.kind();
-        let article = if kind.title.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
-            "an"
-        } else {
-            "a"
-        };
+        let chosen = self
+            .choices
+            .iter()
+            .map(|&(name, option)| match option {
+                "on" | "off" => format!("{name} {option}"),
+                _ => format!("its {name} set to {option}"),
+            })
+            .collect::<Vec<_>>()
+            .join(", and ");
         format!(
-            "A shortcut to {article} {} with its {} set to {}. {}",
+            "A shortcut to the {} module, with {chosen}. {}",
             kind.title,
-            self.setting,
-            self.option,
             description_of(kind.name)
         )
     }
 }
 
-/// Every shortcut, each listed straight after the kind it makes.
+/// Every shortcut, in the order of the player's list.
 pub fn shortcuts() -> &'static [Shortcut] {
     const fn to(
         key: &'static str,
         category: &'static str,
         of: &'static str,
-        setting: &'static str,
-        option: &'static str,
+        choices: &'static [(&'static str, &'static str)],
     ) -> Shortcut {
-        Shortcut { key, title: key, category, of, setting, option }
+        Shortcut { key, category, of, choices }
     }
+    const VA: &str = "oscillators/VA";
+    const NOISE: &str = "oscillators/noise";
+    const STATE_VARIABLE: &str = "filters/state variable";
+    const LADDER: &str = "filters/ladder";
+    const KORG: &str = "filters/Korg 35";
+    const DIODE: &str = "filters/diode ladder";
+    const EQ: &str = "filters/EQ";
+    const GATES: &str = "logic/gates";
+    const MATH: &str = "logic/math";
     static SHORTCUTS: &[Shortcut] = &[
-        to("sine", OSCILLATORS, "va", "shape", "sine"),
-        to("triangle", OSCILLATORS, "va", "shape", "triangle"),
-        to("saw", OSCILLATORS, "va", "shape", "saw"),
-        to("square", OSCILLATORS, "va", "shape", "square"),
-        to("white noise", OSCILLATORS, "noise", "colour", "white"),
-        to("pink noise", OSCILLATORS, "noise", "colour", "pink"),
-        to("brown noise", OSCILLATORS, "noise", "colour", "brown"),
-        to("low pass", FILTERS, "filter", "response", "low pass"),
-        to("band pass", FILTERS, "filter", "response", "band pass"),
-        to("high pass", FILTERS, "filter", "response", "high pass"),
-        to("notch", FILTERS, "filter", "response", "notch"),
-        to("peak", FILTERS, "filter", "response", "peak"),
-        to("bell", FILTERS, "eq", "band", "bell"),
-        to("low shelf", FILTERS, "eq", "band", "low shelf"),
-        to("high shelf", FILTERS, "eq", "band", "high shelf"),
-        to("soft clipper", DISTORTION, "distortion", "shape", "soft"),
-        to("hard clipper", DISTORTION, "distortion", "shape", "hard"),
-        to("wavefolder", DISTORTION, "distortion", "shape", "fold"),
-        to("lopsided shaper", DISTORTION, "distortion", "shape", "lopsided"),
+        to("sine", VA, "va", &[("shape", "sine")]),
+        to("triangle", VA, "va", &[("shape", "triangle")]),
+        to("saw", VA, "va", &[("shape", "saw")]),
+        to("square", VA, "va", &[("shape", "square")]),
+        to("white noise", NOISE, "noise", &[("colour", "white")]),
+        to("pink noise", NOISE, "noise", &[("colour", "pink")]),
+        to("brown noise", NOISE, "noise", &[("colour", "brown")]),
+        to("low pass", STATE_VARIABLE, "filter", &[("response", "low pass")]),
+        to("band pass", STATE_VARIABLE, "filter", &[("response", "band pass")]),
+        to("high pass", STATE_VARIABLE, "filter", &[("response", "high pass")]),
+        to("notch", STATE_VARIABLE, "filter", &[("response", "notch")]),
+        to("peak", STATE_VARIABLE, "filter", &[("response", "peak")]),
+        to("ladder low pass 24 dB", LADDER, "ladder", &[("response", "low pass 24 dB")]),
+        to("ladder low pass 12 dB", LADDER, "ladder", &[("response", "low pass 12 dB")]),
+        to("ladder band pass", LADDER, "ladder", &[("response", "band pass")]),
+        to("ladder high pass", LADDER, "ladder", &[("response", "high pass")]),
+        to("Korg 35 low pass", KORG, "korg 35", &[("response", "low pass")]),
+        to("Korg 35 high pass", KORG, "korg 35", &[("response", "high pass")]),
+        to("diode ladder 24 dB", DIODE, "diode ladder", &[("response", "24 dB")]),
+        to("diode ladder 18 dB", DIODE, "diode ladder", &[("response", "18 dB")]),
+        to("diode ladder 12 dB", DIODE, "diode ladder", &[("response", "12 dB")]),
+        to("diode ladder 6 dB", DIODE, "diode ladder", &[("response", "6 dB")]),
+        to("bell", EQ, "eq", &[("band", "bell")]),
+        to("low shelf", EQ, "eq", &[("band", "low shelf")]),
+        to("high shelf", EQ, "eq", &[("band", "high shelf")]),
+        to("soft clipper", DISTORTION, "distortion", &[("shape", "soft")]),
+        to("hard clipper", DISTORTION, "distortion", &[("shape", "hard")]),
+        to("wavefolder", DISTORTION, "distortion", &[("shape", "fold")]),
+        to("lopsided shaper", DISTORTION, "distortion", &[("shape", "lopsided")]),
+        to("and", GATES, "logic", &[("operator", "and")]),
+        to("or", GATES, "logic", &[("operator", "or")]),
+        to("xor", GATES, "logic", &[("operator", "xor")]),
+        to("nand", GATES, "logic", &[("operator", "and"), ("invert", "on")]),
+        to("nor", GATES, "logic", &[("operator", "or"), ("invert", "on")]),
+        to("xnor", GATES, "logic", &[("operator", "xor"), ("invert", "on")]),
+        to("not", GATES, "logic", &[("operator", "a"), ("invert", "on")]),
+        to("min", MATH, "math", &[("operator", "min")]),
+        to("max", MATH, "math", &[("operator", "max")]),
+        to("difference", MATH, "math", &[("operator", "difference")]),
+        to("absolute value", MATH, "math", &[("operator", "absolute value")]),
+        to("crossfade", MATH, "math", &[("operator", "crossfade")]),
     ];
     SHORTCUTS
 }
@@ -571,10 +610,12 @@ impl Entry {
     pub fn title(&self) -> &'static str {
         match self {
             Self::Kind(kind) => kind.title,
-            Self::Shortcut(shortcut) => shortcut.title,
+            Self::Shortcut(shortcut) => shortcut.key,
         }
     }
 
+    /// Where the player's list puts it: a category, then any branches within, with a slash
+    /// between each.
     pub fn category(&self) -> &'static str {
         match self {
             Self::Kind(kind) => kind.category,
@@ -598,20 +639,32 @@ impl Entry {
 }
 
 /// What the player may insert, in the order of their list: each category's together, the
-/// categories in [`CATEGORIES`]'s order, and each kind followed by its shortcuts.
+/// categories in [`CATEGORIES`]'s order, and a kind with shortcuts given as its shortcuts in its
+/// place.
 pub fn catalogue() -> Vec<Entry> {
     let mut entries = Vec::new();
     for kind in kinds().iter().filter(|kind| kind.insertable) {
-        entries.push(Entry::Kind(kind));
-        entries.extend(shortcuts().iter().filter(|s| s.of == kind.key).map(Entry::Shortcut));
+        let mut its = shortcuts().iter().filter(|s| s.of == kind.key).peekable();
+        if its.peek().is_none() {
+            entries.push(Entry::Kind(kind));
+        }
+        entries.extend(its.map(Entry::Shortcut));
     }
-    entries.sort_by_key(|entry| CATEGORIES.iter().position(|&c| c == entry.category()));
+    entries.sort_by_key(|entry| {
+        let top = entry.category().split('/').next();
+        CATEGORIES.iter().position(|&c| Some(c) == top)
+    });
     entries
 }
 
-/// The kind or shortcut a request names.
+/// The kind or shortcut a request names: a shortcut, or any kind the player may insert, listed
+/// or not.
 pub fn entry(key: &str) -> Option<Entry> {
-    catalogue().into_iter().find(|entry| entry.key() == key)
+    shortcuts()
+        .iter()
+        .find(|shortcut| shortcut.key == key)
+        .map(Entry::Shortcut)
+        .or_else(|| kinds().iter().find(|kind| kind.insertable && kind.key == key).map(Entry::Kind))
 }
 
 /// The table a new wavetable oscillator plays: 64 frames from a sine through a saw to a square,

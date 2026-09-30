@@ -805,16 +805,37 @@ internal sealed class PatchView(
         dialog.AnnounceOpened();
     }
 
+    /// <summary>The catalogue as a tree: a category is a path, "filters/ladder",
+    /// and each step of it a branch, made where it first comes; the kinds
+    /// under each in the catalogue's order.</summary>
+    internal static List<KindNode> KindTree(IEnumerable<Kind> kinds)
+    {
+        var roots = new List<KindNode>();
+        foreach (var kind in kinds)
+        {
+            var level = roots;
+            foreach (var step in kind.Category.Split('/'))
+            {
+                var branch = level.FirstOrDefault(n => n.Kind is null && n.Value == step);
+                if (branch is null)
+                {
+                    branch = new KindNode(step, null, []);
+                    level.Add(branch);
+                }
+                level = branch.Children;
+            }
+            level.Add(new KindNode(kind.Title, kind, []));
+        }
+        return roots;
+    }
+
     /// <summary>A kind of module, from a tree of the catalogue's categories
     /// and the kinds in each. Enter on a kind takes it, and on a category
     /// opens it; Alt+Space says what the kind under the cursor is.</summary>
     private void AskKind(Action<Kind> done)
     {
         var dialog = app.OpenDialog();
-        var roots = catalogue
-            .GroupBy(kind => kind.Category)
-            .Select(category => new KindNode(category.Key, null, [.. category.Select(kind => new KindNode(kind.Title, kind, []))]))
-            .ToList();
+        var roots = KindTree(catalogue);
         var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
         tree.Activated += () =>
         {

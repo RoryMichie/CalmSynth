@@ -477,6 +477,24 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void ACategoryIsAPathOfBranchesInTheOrderTheyFirstCome()
+    {
+        var roots = PatchView.KindTree([
+            new Kind("low pass", "low pass", "filters/state variable", ""),
+            new Kind("comb", "comb", "filters", ""),
+            new Kind("ladder high pass", "ladder high pass", "filters/ladder", ""),
+            new Kind("high pass", "high pass", "filters/state variable", ""),
+            new Kind("gain", "gain", "mixing", ""),
+        ]);
+        string Walk(KindNode node) => node.Children.Count == 0
+            ? node.Value!
+            : $"{node.Value} ({string.Join(", ", node.Children.Select(Walk))})";
+        Assert.Equal(
+            "filters (state variable (low pass, high pass), comb, ladder (ladder high pass)); mixing (gain)",
+            string.Join("; ", roots.Select(Walk)));
+    }
+
+    [Fact]
     public void AltSpaceSaysWhatTheModuleThePlayerIsInIs()
     {
         var (ui, link) = Start();

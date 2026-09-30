@@ -77,42 +77,49 @@ fn a_shortcut_makes_its_kind_with_its_choice_made() {
     for shortcut in shortcuts() {
         let made = shortcut.make();
         assert_eq!(made.name(), shortcut.kind().name, "{}", shortcut.key);
-        let chosen = made.settings().into_iter().find(|s| s.name == shortcut.setting).unwrap();
-        let SettingValue::Choice { chosen, options } = chosen.value else {
-            panic!("{} is not a choice", shortcut.setting)
-        };
-        assert_eq!(options[chosen], shortcut.option, "{}", shortcut.key);
-        assert!(shortcut.description().starts_with("A shortcut to "), "{}", shortcut.key);
+        for &(name, option) in shortcut.choices {
+            let setting = made.settings().into_iter().find(|s| s.name == name).unwrap();
+            match setting.value {
+                SettingValue::Choice { chosen, options } => {
+                    assert_eq!(options[chosen], option, "{}", shortcut.key)
+                }
+                SettingValue::Switch(on) => assert_eq!(on, option == "on", "{}", shortcut.key),
+                _ => panic!("{name} is neither a choice nor a switch"),
+            }
+        }
+        assert!(shortcut.description().starts_with("A shortcut to the "), "{}", shortcut.key);
     }
 }
 
 #[test]
-fn the_catalogue_has_every_insertable_kind_and_shortcut_once_in_category_order() {
+fn the_catalogue_lists_each_shortcut_and_each_kind_without_any_once_in_category_order() {
     let listed = catalogue();
-    let insertable = kinds().iter().filter(|kind| kind.insertable).count();
-    assert_eq!(listed.len(), insertable + shortcuts().len());
-    let mut keys: Vec<_> = listed.iter().map(Entry::key).collect();
-    keys.sort_unstable();
-    keys.dedup();
-    assert_eq!(keys.len(), listed.len(), "a key is listed twice");
+    let has_shortcuts = |key| shortcuts().iter().any(|s| s.of == key);
+    let bare = kinds().iter().filter(|kind| kind.insertable && !has_shortcuts(kind.key)).count();
+    assert_eq!(listed.len(), bare + shortcuts().len());
+    assert!(listed.iter().all(|entry| match entry {
+        Entry::Kind(kind) => !has_shortcuts(kind.key),
+        Entry::Shortcut(_) => true,
+    }));
+    // Typeahead may land on any of them from anywhere, so none is called or named alike.
+    for names in [listed.iter().map(Entry::key).collect::<Vec<_>>(), listed.iter().map(Entry::title).collect()] {
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), names.len(), "two are named alike");
+    }
     let places: Vec<_> = listed
         .iter()
-        .map(|entry| CATEGORIES.iter().position(|&c| c == entry.category()).expect("a category"))
+        .map(|entry| {
+            let top = entry.category().split('/').next().unwrap();
+            CATEGORIES.iter().position(|&c| c == top).expect("a category")
+        })
         .collect();
     assert!(places.is_sorted(), "the categories are out of order");
-    // A shortcut comes straight after its kind, or after another of its kind's shortcuts.
-    for (at, listed) in listed.iter().enumerate() {
-        if let Entry::Shortcut(shortcut) = listed {
-            let before = catalogue()[..at]
-                .iter()
-                .rev()
-                .find(|entry| matches!(entry, Entry::Kind(_)))
-                .map(Entry::key);
-            assert_eq!(before, Some(shortcut.of), "{}", shortcut.key);
-        }
-    }
+    // A kind not listed is still found by its key, for requests made before and for tests.
     assert!(matches!(entry("saw"), Some(Entry::Shortcut(_))));
     assert!(matches!(entry("va"), Some(Entry::Kind(_))));
+    assert!(entry("output").is_none());
 }
 
 #[test]
