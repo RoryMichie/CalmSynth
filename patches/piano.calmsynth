@@ -350,7 +350,7 @@
         "lowest": 0.0
       },
       "rests": {
-        "maximum": 0.699999988079071,
+        "maximum": 0.25,
         "minimum": 0.0
       }
     },
