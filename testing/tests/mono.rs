@@ -44,11 +44,22 @@ fn heard(patch: &mut Document, from: End, played: &[Event], samples: usize) -> V
     left
 }
 
-/// The key the one voice plays, in semitones from the A at 440 Hz.
+/// Where the one voice's pitch is, gliding, in semitones from the A at 440 Hz.
 fn key(polyphony: Polyphony, glide: Glide, played: &[Event], samples: usize) -> Vec<f32> {
     let mut patch = mono(polyphony, glide);
     let note = patch.add(NoteSignals);
-    heard(&mut patch, note.port(NoteSignals::KEY), played, samples)
+    heard(&mut patch, note.port(NoteSignals::PITCH), played, samples)
+}
+
+#[test]
+fn the_key_jumps_where_the_pitch_glides() {
+    let played = [pressed(0, 60), pressed(1000, 72)];
+    let mut patch = mono(Polyphony::MonoGlide, by_time(0.01));
+    let note = patch.add(NoteSignals);
+    let key = heard(&mut patch, note.port(NoteSignals::KEY), &played, 1600);
+    assert_eq!((key[999], key[1000], key[1100]), (-9.0, 3.0, 3.0));
+    let pitch = self::key(Polyphony::MonoGlide, by_time(0.01), &played, 1600);
+    assert!(pitch[1100] > -9.0 && pitch[1100] < 3.0, "{}", pitch[1100]);
 }
 
 fn by_time(seconds: f64) -> Glide {

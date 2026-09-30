@@ -2,7 +2,8 @@
 
 use calmsynth_dsp::pitch::frequency_of_key;
 
-use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note};
+use crate::document::ModuleId;
+use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note, Report};
 use crate::plan::{Handover, Parallel, Playing, Serial};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
@@ -28,6 +29,19 @@ pub struct Event {
     pub played: Played,
 }
 
+/// What a module told the player, and when: a probe's reading.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading {
+    pub module: ModuleId,
+    /// The sample of the stream it was made at, counted from the start.
+    pub time: u64,
+    /// What the module said; its voice is none where the module is global.
+    pub report: Report,
+}
+
+/// The most readings the engine keeps before they are taken; more are dropped, and counted.
+pub const MOST_READINGS: usize = 256;
+
 /// Runs the plan it was last handed, on the state handed on with it. Nothing here allocates or
 /// frees.
 ///
@@ -51,6 +65,10 @@ pub struct Engine {
     held_back: [Option<u64>; 256],
     holding: usize,
     hold: u64,
+    /// What modules have told the player and nobody has yet taken, in room made when the engine
+    /// was; and how many were dropped for want of it.
+    readings: Vec<Reading>,
+    dropped: u64,
 }
 
 /// Which voices are sounding, and what each is playing.
@@ -261,6 +279,7 @@ impl VoiceBoard {
         self.gliders[voice].jump(key);
         let note = Note {
             frequency: frequency_of_key(key),
+            key,
             velocity,
             gate: true,
         };
@@ -319,7 +338,15 @@ impl Engine {
             held_back: [None; 256],
             holding: 0,
             hold: 0,
+            readings: Vec::with_capacity(MOST_READINGS),
+            dropped: 0,
         }
+    }
+
+    /// Takes what modules have told the player since this was last called, in order of time
+    /// within each module, and how many were dropped as there was no room for them.
+    pub fn take_readings(&mut self) -> (std::vec::Drain<'_, Reading>, u64) {
+        (self.readings.drain(..), std::mem::take(&mut self.dropped))
     }
 
     /// Takes up a handover in place of the one before, moving into it the state it carries over,
@@ -470,6 +497,7 @@ impl Engine {
                 .min(to_event)
                 .min(to_held_back);
             running.run(span, &self.voices.playing(), parallel);
+            gather(&mut self.readings, &mut self.dropped, &self.voices, running, self.now);
             self.voices.fade_on(span);
             let heard = running.heard(span);
             left[done..done + span].copy_from_slice(heard[0]);
@@ -485,6 +513,41 @@ impl Engine {
             play(&mut self.voices, running, event.played, self.now);
         }
     }
+}
+
+/// Takes what the modules have to tell after a span that began at `now`. A per-voice report
+/// that asks for the latest note only is kept only where its voice plays the key most lately
+/// pressed; a global module's has no voice, and is kept only while a voice sounds.
+fn gather(
+    readings: &mut Vec<Reading>,
+    dropped: &mut u64,
+    voices: &VoiceBoard,
+    running: &mut Handover,
+    now: u64,
+) {
+    let latest = voices.pressed.checked_sub(1);
+    running.report(&mut |module, per_voice, mut report| {
+        if per_voice {
+            let voice = report.voice.unwrap_or(0);
+            if report.latest_only && Some(voices.began[voice]) != latest {
+                return;
+            }
+        } else {
+            if voices.count == 0 {
+                return;
+            }
+            report.voice = None;
+        }
+        if readings.len() == readings.capacity() {
+            *dropped += 1;
+            return;
+        }
+        readings.push(Reading {
+            module,
+            time: now + report.at as u64,
+            report,
+        });
+    });
 }
 
 fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u64) {
@@ -559,9 +622,11 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
                 let (glide, rate) = (voices.glide, voices.sample_rate);
                 voices.gliders[voice].glide_to(key, &glide, rate);
                 voices.keys[voice] = key;
+                voices.notes[voice].key = key;
                 voices.notes[voice].frequency = voices.gliders[voice].frequency();
                 voices.global[0] = Note {
                     frequency: frequency_of_key(key),
+                    key,
                     velocity: voices.notes[voice].velocity,
                     gate: true,
                 };
@@ -592,6 +657,7 @@ fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange
             retrigger,
         } => {
             voices.keys[0] = key;
+            voices.notes[0].key = key;
             voices.notes[0].frequency = voices.mono.frequency();
             if retrigger {
                 voices.notes[0].velocity = velocity;

@@ -23,10 +23,10 @@ pub mod settings;
 pub use document::{
     Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId,
 };
-pub use engine::{Engine, Event, Played};
+pub use engine::{Engine, Event, MOST_READINGS, Played, Reading};
 pub use module::{
     Buffer, CHUNK, Combines, Each, EngineConfig, Input, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, MOST_VOICES, Map, SPARE_VOICES,
-    Module, ModuleSpec, Note, Numbering, Output, Outputs, Signal, Voice, VoiceInputs, VoiceOutputs,
+    Module, ModuleSpec, Note, Numbering, Output, Outputs, Report, Signal, Voice, VoiceInputs, VoiceOutputs,
     Voices, Voicing,
 };
 pub use plan::{Handover, Parallel, Plan, Planner, Serial, Shard};

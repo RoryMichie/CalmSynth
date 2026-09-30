@@ -373,8 +373,10 @@ pub enum Voicing {
 /// the key pressed most lately, and a gate that is open while any key is held.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Note {
-    /// In hertz.
+    /// In hertz: where the pitch is, gliding or not.
     pub frequency: f64,
+    /// The key played, or glided to, as MIDI numbers keys: 69 is the A at 440 Hz.
+    pub key: u8,
     /// From 0 to 1.
     pub velocity: f32,
     /// Whether the key is held.
@@ -384,9 +386,29 @@ pub struct Note {
 impl Note {
     pub const NONE: Self = Self {
         frequency: 440.0,
+        key: 69,
         velocity: 0.0,
         gate: false,
     };
+}
+
+/// Something a module has to tell the player, such as a probe's reading. A module keeps what it
+/// has to say until the engine asks for it, after every span, in room it made when it was built.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Report {
+    /// The patch's number for the voice it is about. The engine makes it none for a global
+    /// module.
+    pub voice: Option<usize>,
+    /// The sample of the span it was made at.
+    pub at: usize,
+    /// Whether it is to be told only where its voice plays the note most lately pressed.
+    pub latest_only: bool,
+    /// What it measured, in the words of the module's setting: "peak".
+    pub reads: &'static str,
+    /// How many of each channel's numbers mean something: two for a range, one otherwise.
+    pub values: usize,
+    pub left: [f32; 2],
+    pub right: [f32; 2],
 }
 
 /// Which of the patch's voices a module is built with. Built whole, its voice j is the patch's
@@ -702,6 +724,12 @@ pub trait Module: Send {
         let _ = voice;
         false
     }
+
+    /// Hands over, and forgets, what the module has to tell the player since it was last asked.
+    /// Asked after every span, of a module whose spec says it reports; nothing is allocated.
+    fn report(&mut self, out: &mut dyn FnMut(Report)) {
+        let _ = out;
+    }
 }
 
 /// One voice of a module, for modules that compute their voices one at a time.
@@ -720,6 +748,11 @@ pub trait Voice: Send {
     /// As [`Module::holds`].
     fn holds(&self) -> bool {
         false
+    }
+
+    /// As [`Module::report`].
+    fn report(&mut self, out: &mut dyn FnMut(Report)) {
+        let _ = out;
     }
 }
 
@@ -763,6 +796,12 @@ impl<V: Voice> Module for Each<V> {
     fn holds(&self, voice: usize) -> bool {
         self.voices[voice].holds()
     }
+
+    fn report(&mut self, out: &mut dyn FnMut(Report)) {
+        for voice in &mut self.voices {
+            voice.report(out);
+        }
+    }
 }
 
 /// What a document holds for each module: what it costs, known before it is built, and the means
@@ -791,6 +830,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// Its settings, as they stand.
     fn settings(&self) -> Vec<crate::settings::Setting> {
         Vec::new()
+    }
+
+    /// Whether a module of this kind has things to tell the player, which the engine asks for
+    /// after every span; see [`Module::report`].
+    fn reports(&self) -> bool {
+        false
     }
 
     /// Whether it is an oscillator, whose voicing a new one inserted beside it takes.

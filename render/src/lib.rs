@@ -5,13 +5,16 @@
 
 pub mod wav;
 
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, Parallel, Planner, Serial};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, Parallel, Planner, Reading, Serial};
 
 pub struct Rendered {
     pub left: Vec<f32>,
     pub right: Vec<f32>,
     /// How many samples late the sound is.
     pub latency: usize,
+    /// What the patch's probes said, taken after every block, and how many were dropped.
+    pub readings: Vec<Reading>,
+    pub dropped: u64,
 }
 
 impl Rendered {
@@ -49,6 +52,7 @@ pub fn render_split(
     let mut played = played.iter().peekable();
     let mut in_block = Vec::new();
     let mut done = 0;
+    let (mut readings, mut dropped) = (Vec::new(), 0);
     for &block in blocks {
         in_block.clear();
         while let Some(event) = played.next_if(|event| event.at < done + block) {
@@ -59,11 +63,16 @@ pub fn render_split(
         }
         let span = done..done + block;
         engine.process_with(&in_block, &mut left[span.clone()], &mut right[span], parallel);
+        let (taken, lost) = engine.take_readings();
+        readings.extend(taken);
+        dropped += lost;
         done += block;
     }
     Rendered {
         left,
         right,
         latency: engine.latency(),
+        readings,
+        dropped,
     }
 }

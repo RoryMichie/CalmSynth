@@ -60,7 +60,7 @@ use calmsynth_dsp::delay::DelayRing;
 use crate::document::{ConnectionId, Document, ModuleId};
 use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map, Module, Note,
-    Numbering, Outputs, Voices,
+    Numbering, Outputs, Report, Voices,
 };
 use crate::polyphony::{Glide, PolyGlide, Polyphony, fade_gain};
 
@@ -84,6 +84,8 @@ impl Parallel for Serial {
 
 /// A module's place in the run order.
 struct Slot {
+    /// The module, as the document names it.
+    module: ModuleId,
     per_voice: bool,
     /// How many voices the module has: in each shard, if it is per voice.
     voices: usize,
@@ -200,6 +202,8 @@ pub struct Plan {
     feeds: Vec<Feed>,
     firsts: Vec<usize>,
     voiced_rings: Vec<VoicedRings>,
+    /// The slots of the modules that report, asked after every span.
+    reporters: Vec<usize>,
     /// The first input buffer of the output module: its left channel, and its right is next.
     heard: usize,
     /// The patch's voices, and those the engine runs, with the spares for fading notes.
@@ -429,6 +433,23 @@ impl Handover {
                 installed(&mut shard.modules[place]).note_moved(own);
             } else {
                 installed(&mut self.main.modules[place]).note_moved(0);
+            }
+        }
+    }
+
+    /// Hands every module's reports to `out`, with the module each is from and whether it is per
+    /// voice; a per-voice module's are asked for shard by shard.
+    pub(crate) fn report(&mut self, out: &mut dyn FnMut(ModuleId, bool, Report)) {
+        for &place in &self.plan.reporters {
+            let slot = &self.plan.slots[place];
+            let (module, per_voice) = (slot.module, slot.per_voice);
+            let mut hand_on = |report| out(module, per_voice, report);
+            if per_voice {
+                for shard in &mut self.shards {
+                    installed(&mut shard.modules[place]).report(&mut hand_on);
+                }
+            } else {
+                installed(&mut self.main.modules[place]).report(&mut hand_on);
             }
         }
     }
@@ -1072,6 +1093,7 @@ impl Planner {
         let mut memory = 0;
         let mut slot_of = vec![0; ids.len()];
         let mut slots = Vec::with_capacity(ids.len());
+        let mut reporters = Vec::new();
         let mut slots_now = HashMap::new();
         let mut ports = Vec::new();
         let mut taps: Vec<Vec<Tap>> = Vec::with_capacity(ids.len());
@@ -1166,7 +1188,11 @@ impl Planner {
                     })
                     .collect(),
             );
+            if spec.reports() {
+                reporters.push(slot);
+            }
             slots.push(Slot {
+                module: ids[module],
                 per_voice: voiced,
                 voices,
                 ports: ports.len()..ports.len() + inputs.len(),
@@ -1405,6 +1431,7 @@ impl Planner {
                 feeds,
                 firsts,
                 voiced_rings,
+                reporters,
                 memory,
             },
             main: Main {

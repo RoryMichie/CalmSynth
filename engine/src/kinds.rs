@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Retrigger, SampleAndHold,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold,
     SummedVoices, WavetableOscillator,
 };
 
@@ -38,11 +38,12 @@ const FILTERS: &str = "filters";
 const MIXING: &str = "mixing";
 const MODULATORS: &str = "modulators";
 const LOGIC: &str = "logic";
+const DEBUGGING: &str = "debugging";
 /// The modules every patch has, and modulations: never in the player's list.
 const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
-pub const CATEGORIES: &[&str] = &[OSCILLATORS, FILTERS, MIXING, MODULATORS, LOGIC];
+pub const CATEGORIES: &[&str] = &[OSCILLATORS, FILTERS, MIXING, MODULATORS, LOGIC, DEBUGGING];
 
 /// What a module the engine calls `name` is, for a player who asks: its kind's description, or
 /// the output's, which is not a kind.
@@ -259,12 +260,21 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(ProbabilityGate { probability: 0.5 }),
         },
         Kind {
+            key: "probe",
+            name: "probe",
+            title: "probe",
+            insertable: true,
+            category: DEBUGGING,
+            description: "Passes its sound through untouched and says what it hears: the value, mean, range, peak, RMS, note, or frequency. Once or every interval from its windup after each note, summing up the interval before; or at each opening of its trigger. Per voice, of the latest note or every voice.",
+            make: || Arc::new(Probe::default()),
+        },
+        Kind {
             key: "note",
             name: "note",
             title: "note",
             insertable: false,
             category: CORE,
-            description: "The note being played, as signals: its velocity, from 0 to 1; its gate, 1 while the key is held; and its key, in semitones from the A at 440 Hz.",
+            description: "The note being played, as signals: its velocity, from 0 to 1; its gate, 1 while the key is held; its key, the key played in whole semitones from the A at 440 Hz; and its pitch, in semitones from the same A, which glides where the key jumps.",
             make: || Arc::new(NoteSignals),
         },
         Kind {

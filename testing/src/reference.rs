@@ -264,9 +264,11 @@ pub fn render_one_sample_at_a_time(
                 Work::Take { voice, key, fresh } => {
                     gliders[voice].glide_to(key, &document.glide(), config.sample_rate);
                     keys[voice] = key;
+                    notes[voice].key = key;
                     notes[voice].frequency = gliders[voice].frequency();
                     global[0] = Note {
                         frequency: frequency_of_key(key),
+                        key,
                         velocity: notes[voice].velocity,
                         gate: true,
                     };
@@ -322,6 +324,7 @@ pub fn render_one_sample_at_a_time(
                     retrigger,
                 }) => {
                     keys[0] = key;
+                    notes[0].key = key;
                     notes[0].frequency = mono.frequency();
                     if !retrigger {
                         for module in &mut modules {
@@ -392,6 +395,7 @@ pub fn render_one_sample_at_a_time(
                     }
                     notes[voice] = Note {
                         frequency: frequency_of_key(key),
+                        key,
                         velocity,
                         gate: true,
                     };

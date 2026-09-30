@@ -43,12 +43,14 @@ pub use logic::{
     MathOperator, ProbabilityGate,
 };
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
+pub use probe::{Probe, ProbeReads, ProbeWhen};
 pub use wavetable::WavetableOscillator;
 
 mod chaos;
 mod filter;
 mod logic;
 mod noise;
+mod probe;
 mod random;
 mod wavetable;
 
@@ -876,7 +878,9 @@ impl Voice for EnvelopeVoice {
 }
 
 /// The note being played, as signals: its velocity, from 0 to 1; its gate, 1 while its key is
-/// held and 0 after; and its key, in semitones from the A above middle C. Per voice, each voice
+/// held and 0 after; its key, the key played in whole semitones from the A above middle C,
+/// which moves at once to a key glided to; and its pitch, in semitones from the same A, which
+/// glides. Per voice, each voice
 /// hears its own note; global, the note most lately pressed, with a gate open while any key is
 /// held. Every module is told its note without this; the note module is for sending the note
 /// where a connection can take it, such as velocity to a level.
@@ -888,8 +892,10 @@ impl NoteSignals {
     pub const VELOCITY: usize = 0;
     /// The gate.
     pub const GATE: usize = 1;
-    /// The key.
+    /// The key, a whole number.
     pub const KEY: usize = 2;
+    /// The pitch, which glides.
+    pub const PITCH: usize = 3;
 }
 
 struct NoteVoice;
@@ -917,6 +923,7 @@ impl ModuleSpec for NoteSignals {
             OutputPort::mono("gate", 0.0, 1.0).sound(),
             // The keys of a keyboard, from its lowest to its highest.
             OutputPort::mono("key", -69.0, 58.0).sound(),
+            OutputPort::mono("pitch", -69.0, 58.0).sound(),
         ]
     }
 
@@ -941,10 +948,12 @@ impl ModuleSpec for NoteSignals {
 impl Voice for NoteVoice {
     fn process(&mut self, note: &Note, _: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let gate = if note.gate { 1.0 } else { 0.0 };
-        let key = pitch::semitones_between(440.0, note.frequency) as f32;
+        let key = f32::from(note.key) - 69.0;
+        let pitch = pitch::semitones_between(440.0, note.frequency) as f32;
         outputs.mono(NoteSignals::VELOCITY).fill(note.velocity);
         outputs.mono(NoteSignals::GATE).fill(gate);
         outputs.mono(NoteSignals::KEY).fill(key);
+        outputs.mono(NoteSignals::PITCH).fill(pitch);
     }
 }
 

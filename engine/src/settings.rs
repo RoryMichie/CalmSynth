@@ -89,6 +89,10 @@ pub(crate) mod options {
     pub const MATH_OPERATORS: &[&str] =
         &["min", "max", "difference", "absolute value", "crossfade"];
     pub const LOGIC_OPERATORS: &[&str] = &["and", "or", "xor", "a"];
+    pub const PROBE_READS: &[&str] =
+        &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
+    pub const PROBE_WHENS: &[&str] = &["once", "every interval", "at trigger"];
+    pub const PROBE_VOICES: &[&str] = &["latest note", "every voice"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
     pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak"];
     pub const LADDER_RESPONSES: &[&str] =
