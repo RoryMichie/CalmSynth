@@ -673,6 +673,14 @@ const ENVELOPE_MODES: [EnvelopeMode; 3] = [
 impl Envelope {
     /// The gate input.
     pub const GATE: usize = 0;
+    /// The attack, decay, and release, in seconds, and the sustain level: inputs, so that they
+    /// move while a note sounds and may be modulated.
+    pub const ATTACK: usize = 1;
+    pub const DECAY: usize = 2;
+    pub const SUSTAIN: usize = 3;
+    pub const RELEASE: usize = 4;
+    /// The longest a stage may be, in seconds.
+    pub const LONGEST: f64 = 60.0;
     /// The level output.
     pub const LEVEL: usize = 0;
     /// The end output.
@@ -682,6 +690,10 @@ impl Envelope {
 struct EnvelopeVoice {
     envelope: envelope::Envelope,
     shape: envelope::Shape,
+    /// The attack, decay, sustain, and release the shape was made from, as heard.
+    made_from: [f32; 4],
+    mode: EnvelopeMode,
+    sample_rate: f64,
     /// The gate input, as heard.
     heard: Gate,
     /// The gate the envelope follows, the key and the input together, as it was at the sample
@@ -705,30 +717,7 @@ impl ModuleSpec for Envelope {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let seconds = |value| SettingValue::Number {
-            value,
-            unit: "seconds",
-        };
         vec![
-            Setting {
-                name: "attack",
-                value: seconds(self.attack),
-            },
-            Setting {
-                name: "decay",
-                value: seconds(self.decay),
-            },
-            Setting {
-                name: "sustain",
-                value: SettingValue::Number {
-                    value: f64::from(self.sustain),
-                    unit: "",
-                },
-            },
-            Setting {
-                name: "release",
-                value: seconds(self.release),
-            },
             Setting {
                 name: "mode",
                 value: SettingValue::Choice {
@@ -773,6 +762,8 @@ impl ModuleSpec for Envelope {
             }
         };
         match name {
+            // Settings once, and inputs now: a patch saved when they were settings gives them as
+            // settings, which are taken as where the inputs rest.
             "attack" => changed.attack = time(change)?,
             "decay" => changed.decay = time(change)?,
             "release" => changed.release = time(change)?,
@@ -797,7 +788,21 @@ impl ModuleSpec for Envelope {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        vec![Input::gate("gate", 1.0, Combines::Multiplies)]
+        let time = |name, rest: f64| {
+            Input::parameter(name, rest as f32, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.1)
+                .nudged_by(0.01)
+        };
+        vec![
+            Input::gate("gate", 1.0, Combines::Multiplies),
+            time("attack", self.attack),
+            time("decay", self.decay),
+            Input::parameter("sustain", self.sustain, Combines::Adds)
+                .depth(0.0, 0.25)
+                .nudged_by(0.05),
+            time("release", self.release),
+        ]
     }
 
     fn outputs(&self) -> Vec<OutputPort> {
@@ -821,17 +826,20 @@ impl ModuleSpec for Envelope {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        let shape = envelope::Shape::new(
-            self.attack,
-            self.decay,
+        // Made from the rests as the inputs hear them, so that the shape depends on nothing else.
+        let made_from = [
+            self.attack as f32,
+            self.decay as f32,
             self.sustain,
-            self.release,
-            config.sample_rate,
-        )
-        .with_mode(self.mode);
+            self.release as f32,
+        ];
+        let shape = shape_of(made_from, config.sample_rate).with_mode(self.mode);
         Each::build(voices, || EnvelopeVoice {
             envelope: envelope::Envelope::new(),
             shape,
+            made_from,
+            mode: self.mode,
+            sample_rate: config.sample_rate,
             heard: Gate::default(),
             gate_was: false,
             again: false,
@@ -842,12 +850,42 @@ impl ModuleSpec for Envelope {
     }
 }
 
+/// The shape of an envelope from its attack, decay, sustain, and release as heard: times held
+/// from nothing to [`Envelope::LONGEST`], the sustain from 0 to 1, and anything not a number as
+/// nothing.
+fn shape_of([attack, decay, sustain, release]: [f32; 4], sample_rate: f64) -> envelope::Shape {
+    let time = |seconds: f32| {
+        let seconds = f64::from(seconds);
+        if seconds.is_nan() {
+            0.0
+        } else {
+            seconds.clamp(0.0, Envelope::LONGEST)
+        }
+    };
+    let level = if sustain.is_nan() { 0.0 } else { sustain.clamp(0.0, 1.0) };
+    envelope::Shape::new(time(attack), time(decay), level, time(release), sample_rate)
+}
+
 impl Voice for EnvelopeVoice {
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         // The key does not change within a span, but the gate input may at any sample.
         let heard = inputs.mono(Envelope::GATE);
+        let stages = [
+            Envelope::ATTACK,
+            Envelope::DECAY,
+            Envelope::SUSTAIN,
+            Envelope::RELEASE,
+        ]
+        .map(|port| inputs.mono(port));
         let [level, end] = outputs.mono_pair(Envelope::LEVEL, Envelope::END);
-        for ((sample, ended), &input) in level.iter_mut().zip(end.iter_mut()).zip(heard) {
+        for (at, ((sample, ended), &input)) in
+            level.iter_mut().zip(end.iter_mut()).zip(heard).enumerate()
+        {
+            let now = stages.map(|stage| stage[at]);
+            if now.map(f32::to_bits) != self.made_from.map(f32::to_bits) {
+                self.made_from = now;
+                self.shape = shape_of(now, self.sample_rate).with_mode(self.mode);
+            }
             self.heard.hear(input);
             let gate = note.gate && self.heard.open;
             if gate && (!self.gate_was || self.again) {

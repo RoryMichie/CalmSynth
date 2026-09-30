@@ -397,6 +397,9 @@ pub fn load_with(
                 format!("{} is a {}, which this CalmSynth does not have", module.name, module.kind)
             })?;
             for (name, value) in &module.settings {
+                if SETTINGS_NOW_INPUTS.contains(&(module.kind.as_str(), name.as_str())) {
+                    continue;
+                }
                 let (name, value) = &renamed(name, value);
                 let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
                     return Err(what(&format!("there is no setting called {name}")));
@@ -480,6 +483,13 @@ pub fn load_with(
 /// frequency that pitch was, so that it sounds as it did.
 fn upgraded(module: &SavedModule) -> Map<String, Value> {
     let mut rests = module.rests.clone();
+    for &(kind, name) in SETTINGS_NOW_INPUTS {
+        if kind == module.kind && !rests.contains_key(name) {
+            if let Some(value) = module.settings.get(name) {
+                rests.insert(name.into(), value.clone());
+            }
+        }
+    }
     let untracked = module.settings.get("key tracking").and_then(Value::as_f64) == Some(0.0);
     if untracked && !rests.contains_key("frequency") {
         if let Some(pitch) = rests.get("pitch").and_then(Value::as_f64) {
@@ -548,3 +558,12 @@ pub fn from_text(text: &str) -> Result<SavedPatch, String> {
 /// Ports renamed since patches were first saved: the kind, the old name, and the new. A sample
 /// and hold's output was "random" until it became an oscillator, on 29 September 2026.
 const RENAMED_PORTS: &[(&str, &str, &str)] = &[("sample and hold", "random", "audio")];
+
+/// Settings that became inputs, the kind and the name, whose saved value is where the input
+/// rests. An envelope's times and sustain were settings until 30 September 2026.
+const SETTINGS_NOW_INPUTS: &[(&str, &str)] = &[
+    ("envelope", "attack"),
+    ("envelope", "decay"),
+    ("envelope", "sustain"),
+    ("envelope", "release"),
+];

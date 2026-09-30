@@ -1,0 +1,113 @@
+//! An envelope's times and sustain are inputs: turned while a note sounds, the envelope goes on
+//! from where it is; modulated, each note takes its own.
+
+use calmsynth_engine::modules::{Envelope, EnvelopeMode, NoteSignals, Retrigger};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, gestures};
+use calmsynth_render::render;
+
+const CONFIG: EngineConfig = EngineConfig {
+    sample_rate: 48_000.0,
+};
+
+fn pressed(at: usize, key: u8, velocity: f32) -> Event {
+    Event {
+        at,
+        played: Played::Pressed { key, velocity },
+    }
+}
+
+fn envelope() -> Envelope {
+    Envelope {
+        attack: 0.0,
+        decay: 0.01,
+        sustain: 0.5,
+        release: 0.1,
+        retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
+        retrigger_on_glide: false,
+    }
+}
+
+fn heard(patch: &Document, played: &[Event], samples: usize) -> Vec<f32> {
+    render(patch, CONFIG, &[samples], played).left
+}
+
+fn alone() -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let envelope = patch.add(envelope());
+    let output = patch.output();
+    patch.connect(envelope.port(Envelope::LEVEL), output.port(0)).unwrap();
+    (patch, envelope)
+}
+
+#[test]
+fn a_sustain_turned_while_a_note_sounds_is_gone_to_from_where_the_envelope_is() {
+    let (patch, envelope) = alone();
+    let played = [
+        pressed(0, 60, 1.0),
+        Event {
+            at: 2000,
+            played: Played::Rest {
+                input: envelope.port(Envelope::SUSTAIN),
+                value: 0.25,
+            },
+        },
+    ];
+    let level = heard(&patch, &played, 6000);
+    assert!((level[1999] - 0.5).abs() < 1e-4, "{}", level[1999]);
+    // No attack again: the level falls from 0.5 towards 0.25, never rising.
+    assert!(level[1999..].windows(2).all(|pair| pair[1] <= pair[0] + 1e-7));
+    assert!((level[5999] - 0.25).abs() < 1e-4, "{}", level[5999]);
+}
+
+#[test]
+fn velocity_modulating_the_decay_gives_each_note_its_own() {
+    let (mut patch, envelope) = alone();
+    let note = patch.add(NoteSignals);
+    // Velocity adds up to 0.1 seconds of decay.
+    gestures::connect(
+        &mut patch,
+        note.port(NoteSignals::VELOCITY),
+        envelope.port(Envelope::DECAY),
+    )
+    .unwrap();
+    // The modulation made starts at the input's depth, from nothing to 0.1 seconds.
+    let soft = heard(&patch, &[pressed(0, 60, 0.0)], 2000);
+    let hard = heard(&patch, &[pressed(0, 60, 1.0)], 2000);
+    // After 0.01 seconds, the soft note has fallen 60 dB of its way to the sustain; the hard
+    // one, with 0.11 seconds of decay, has 1000 ^ (-0.01 / 0.11) of its way left: 0.767.
+    assert!(soft[480] < 0.501, "{}", soft[480]);
+    let left = libm::powf(1000.0, -0.01 / 0.11);
+    assert!((hard[480] - (0.5 + 0.5 * left)).abs() < 2e-3, "{}", hard[480]);
+}
+
+#[test]
+fn a_patch_saved_with_the_times_as_settings_loads_them_as_rests() {
+    let text = r#"{
+  "calmsynth": 1,
+  "name": null,
+  "voices": 16,
+  "glide": { "by": "time", "time": 0.1, "rate": 24.0 },
+  "modules": [
+    { "kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {} },
+    { "kind": "envelope", "name": "env 1", "voicing": "per_voice",
+      "settings": { "attack": 0.25, "decay": 0.5, "sustain": 0.125, "release": 2.0,
+                    "mode": "gated", "retrigger": "every note" },
+      "rests": { "gate": 1.0 } }
+  ],
+  "connections": [
+    { "from": ["env 1", "level"], "to": ["output", "audio"], "delayed": false, "combines": "adds" }
+  ],
+  "tables": []
+}"#;
+    let saved = calmsynth_patchfile::from_text(text).unwrap();
+    let patch = calmsynth_patchfile::load(&saved).unwrap();
+    let (id, _) = patch
+        .modules()
+        .find(|(_, spec)| spec.name() == "envelope")
+        .unwrap();
+    let rests: Vec<f32> = (Envelope::ATTACK..=Envelope::RELEASE)
+        .map(|port| patch.rest(id.port(port)).unwrap())
+        .collect();
+    assert_eq!(rests, [0.25, 0.5, 0.125, 2.0]);
+}
