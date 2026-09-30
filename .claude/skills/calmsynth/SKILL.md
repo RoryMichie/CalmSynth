@@ -1,0 +1,54 @@
+---
+name: calmsynth
+description: Build, play, and measure CalmSynth patches with the calmsynth command line - editing a patch file or a live instance in REAPER through the controller, rendering notes or MIDI offline, playing notes on a live instance for the player to hear, and analysing or comparing sounds against a WAV. Use when asked to make, change, voice, or match a sound in CalmSynth.
+---
+
+# Building sounds in CalmSynth
+
+`calmsynth` does everything the controller does, on a patch file or on an instance running in a host, and adds what the player cannot do from the controller: playing a patch offline and measuring it.
+
+## 1. Getting it
+
+From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then run `target/release/calmsynth.exe`. `calmsynth help <command>` tells every option.
+
+## 2. Where the patch is
+
+- **A file:** `--patch x.calmsynth`, or set `CALMSYNTH_PATCH`. `calmsynth new x.calmsynth` makes the starting patch: a saw into the voice sum, with no envelope.
+- **Live:** `--live` for the only instance, or `--instance <name>`. The controller (CalmSynth in Lightspeed) must be open. `calmsynth instances` lists them with their rate and the macros that are not at 0. Your edits show in the player's tree as they happen, and nothing is announced, so tell the player what you changed.
+
+## 3. Working
+
+1. Run `show` first, and again whenever you are unsure. Each line stands on its own: modules, their inputs with rests and units, outputs with their ranges, settings with their options, and connections by number. A modulation with one source and one target is shown as one connection, "connection 3 and 4: ... adds 0 to 0.25, by mod 1".
+2. `describe <module> [part]` gives what a module and its parts are. `kinds [category] --describe` lists the kinds by the keys that `insert` and `replace` take.
+3. Edit. Every edit prints what changed, as "was:" and "now:" lines, so read them.
+   - `insert <kind> between <connection>`, `insert <kind> before <module> <input>`, `insert <kind> beside <module>`, `insert <kind> free`
+   - `connect <module> <output> <module> <input>`. Sound to sound is a plain connection; anything else becomes a modulation at the input's starting depth.
+   - `modulate <from> <output> <to> <input> <min> <max>`, `depth <connection> <min> <max>`, `combines <connection> adds|multiplies`
+   - `set <module> <input> <value>` sets a rest, in the input's units. `setting <module> <setting> <value>` takes a number, an option's words, or on and off.
+   - `wavetable <module> <file.wav|.wt>`, `remove`, `disconnect`, `replace`, `rename`, `name`, `voicing`, `voices`, `mono`, `glide`, `held`, `release-hold`, `smart-glide`
+   - `batch <file|->` applies many edits in one go: one command to a line, quotes around names with spaces, and `#` for comments. It is all or nothing.
+   - `save <file>` and `load <file>` write and read whole patches. For a large build it is often quicker to write the patch in a file, check it offline, and load it.
+4. Listen:
+   - `render -o out.wav --notes "A2:1.5"` or `--midi file.mid`. Steps run one after another, a chord's keys are joined by `+`, `_` is a rest, and `:seconds` sets how long a step lasts. Live, the render uses the instance's rate and macros; `--macro 3=0.5` overrides a macro.
+   - Live only: `play --notes ...` or `play --midi ...` plays on the instance itself, for the player to hear in REAPER. `stop` releases everything `play` is holding.
+5. Measure:
+   - `analyze file.wav` reports level, envelope, pitch, harmonics, bands, brightness over time, and stereo.
+   - `compare --against target.wav --notes ...` plays the patch at the target's rate, lines the two up and brings them to one loudness, then gives every measure as the patch against the target.
+   - `--png x.png` writes spectrograms you can read as images. Frequency runs up on a logarithmic scale from 20 Hz, time runs to the right, and grey lines mark 100 Hz, 1 kHz, 10 kHz, and each second. The difference picture is red where the patch is louder and blue where the target is.
+   - `--json` gives the numbers for scripting.
+
+## 4. How CalmSynth thinks
+
+Read the repository's CLAUDE.md, section 1, before designing anything. In brief:
+
+- **Units are natural.** Pitch is in semitones and everything else is in its own unit: hertz, seconds, gains. An adding connection adds in those units; a multiplying one scales.
+- **Multipliers do not divide.** A modulation that multiplies should run from 1 upwards. Set the cutoff at its lowest and let the LFO multiply it up. An amplitude envelope *adds* to a gain that rests at 0; it does not multiply a gain that rests at 1. If an envelope multiplies a resting gain, the release only takes the gain down to its rest, and then the voice is cut off. `analyze` shows that as a fall of 60 dB in a few milliseconds.
+- **Envelope and feedback times are the time to fall 60 dB.** Compare them with the envelope's "60 dB in" figure from `analyze`.
+- **The voice sum is the end of each voice,** and what comes after it is global. Effects like reverb start global.
+- **Every modulator gives out sound,** and every output declares its lowest and highest values, which a modulation's minimum and maximum map onto.
+
+## 5. Things to watch
+
+- In file mode, connection numbers are given afresh each time the file is loaded. Run `show` again before naming a connection by its number, if you have made an edit since.
+- A command that is refused says why; read the reason rather than retrying.
+- Tell the player in words what you built and why. They read your commands in Claude Code, and the tree only shows the result.
