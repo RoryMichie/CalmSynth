@@ -111,6 +111,7 @@ impl ModuleSpec for StringResonator {
                 .depth(0.0, 0.5)
                 .nudged_by(0.05),
             Input::parameter("inharmonicity", self.inharmonicity, Combines::Adds)
+                .range(0.0, 0.1)
                 .depth(0.0, 0.001)
                 .nudged_by(0.0001),
         ]
@@ -270,7 +271,7 @@ impl ModuleSpec for Phaser {
             hertz("rate", self.rate),
             hertz("low", self.low).nudged_by(10.0),
             hertz("high", self.high).nudged_by(100.0),
-            Input::parameter("feedback", self.feedback, Combines::Adds),
+            Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }
@@ -373,7 +374,7 @@ impl ModuleSpec for Width {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("width", self.width, Combines::Multiplies),
+            Input::parameter("width", self.width, Combines::Multiplies).range(0.0, 2.0),
             Input::parameter("mono below", self.mono_below, Combines::Adds)
                 .unit("Hz")
                 .depth(0.0, 100.0)
@@ -507,8 +508,9 @@ impl ModuleSpec for Distortion {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("drive", self.drive, Combines::Multiplies),
+            Input::parameter("drive", self.drive, Combines::Multiplies).range(0.0, 20.0),
             Input::parameter("bias", self.bias, Combines::Adds)
+                .range(-1.0, 1.0)
                 .used(self.shape == shaper::Shape::Lopsided),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
@@ -591,6 +593,7 @@ impl ModuleSpec for Crusher {
         vec![
             Input::audio("audio"),
             Input::parameter("bits", self.bits, Combines::Adds)
+                .range(1.0, 16.0)
                 .depth(-2.0, 2.0)
                 .nudged_by(1.0),
             Input::parameter("mix", self.mix, Combines::Adds),

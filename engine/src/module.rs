@@ -135,6 +135,10 @@ pub struct Input {
     /// a trigger, where a minimum and maximum would only move where it opens, and the inputs of
     /// comparing, logic, and arithmetic, which are about the signals themselves.
     pub straight: bool,
+    /// The lowest and highest a host's automation of the rest reaches, in the input's units,
+    /// where the input says; otherwise [`Input::automation_range`] works it out from the unit.
+    /// The rest may be set beyond it by hand; it is only how far a lane from 0 to 1 goes.
+    pub range: Option<(f32, f32)>,
 }
 
 impl Input {
@@ -152,6 +156,7 @@ impl Input {
             used: true,
             step: None,
             straight: false,
+            range: None,
         }
     }
 
@@ -174,6 +179,7 @@ impl Input {
             used: true,
             step: None,
             straight: false,
+            range: None,
         }
     }
 
@@ -203,6 +209,37 @@ impl Input {
         Self {
             depth: (minimum, maximum),
             ..self
+        }
+    }
+
+    /// The same input with the range a host's automation of its rest reaches, in its units.
+    pub const fn range(self, lowest: f32, highest: f32) -> Self {
+        Self {
+            range: Some((lowest, highest)),
+            ..self
+        }
+    }
+
+    /// The lowest and highest a host's automation of the rest reaches, in the input's units: as
+    /// the input says, or else by its unit, 0 to 20 kHz, 0 to 10 seconds, 0 to 100 ms, four
+    /// octaves of semitones either way, -60 to 24 dB, a cycle; and for a plain number, -1 to 1
+    /// where it is taken straight, 0 to 2 where it multiplies, and 0 to 1 where it adds.
+    pub fn automation_range(&self) -> (f32, f32) {
+        if let Some(range) = self.range {
+            return range;
+        }
+        match self.unit {
+            "Hz" => (0.0, 20_000.0),
+            "seconds" => (0.0, 10.0),
+            "milliseconds" => (0.0, 100.0),
+            "semitones" => (-48.0, 48.0),
+            "dB" => (-60.0, 24.0),
+            "cycles" => (0.0, 1.0),
+            _ if self.straight => (-1.0, 1.0),
+            _ => match self.usually {
+                Combines::Multiplies => (0.0, 2.0),
+                Combines::Adds => (0.0, 1.0),
+            },
         }
     }
 

@@ -1,0 +1,704 @@
+//! The host's parameters: every macro, by its module's name, at the top; then a pool of slots
+//! that the patch's rests and settings take, each named "<module> <part>", "ladder 1 cutoff".
+//!
+//! CLAP lets a parameter be added or taken away, or its range changed, only by a full rescan
+//! while the plugin is deactivated, which cuts every note; but a parameter's name and whether it
+//! is hidden may change at any time. So the pool is declared whole, every slot from 0 to 1 and
+//! hidden until a part takes it, and an edit that gives a part a slot or takes one away is an
+//! info rescan and nothing more. A slot maps 0 to 1 onto the part's own units, its automation
+//! range (Input::automation_range), and the text the host shows is the value in those units. A
+//! slot freed is not taken again until the pool has gone round, so that a lane drawn on it is
+//! not quietly given to a stranger. The slots are saved with the host's state by their modules'
+//! names, as the patch file names modules, and found again on load.
+//!
+//! The table is behind a lock the main thread and the link take; the audio thread reads each
+//! slot's target and range from atomics, and every thread reads and writes the values as
+//! atomics, as the macros are.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+
+use calmsynth_engine::settings::SettingValue;
+use calmsynth_engine::{Document, End, MACROS, ModuleId};
+use calmsynth_protocol as protocol;
+use serde::{Deserialize, Serialize};
+
+/// How many slots the pool has.
+pub const POOL: usize = 1024;
+
+/// The parameter ID of the first slot; the rest follow. Above every macro's ID
+/// (crate::macro_id), which is tested.
+pub const SLOT_BASE: u32 = 0x4000_0000;
+
+pub fn slot_id(slot: usize) -> u32 {
+    SLOT_BASE + slot as u32
+}
+
+/// The slot a parameter ID names, if it names one.
+pub fn slot_of_id(id: u32) -> Option<usize> {
+    let slot = id.checked_sub(SLOT_BASE)? as usize;
+    (slot < POOL).then_some(slot)
+}
+
+/// What a slot is given to: a module's rest, by its port's name, or a setting, by its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    Rest(String),
+    Setting(String),
+}
+
+/// How a slot's value is shown and read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Text {
+    Number { unit: &'static str },
+    Whole,
+    Choice(&'static [&'static str]),
+    Switch,
+    Key,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slot {
+    pub module: ModuleId,
+    pub part: Part,
+    /// "<module> <part>", as the host shows it.
+    pub name: String,
+    /// The units at 0 and at 1.
+    pub lowest: f32,
+    pub highest: f32,
+    pub text: Text,
+    /// For a rest, the port's index now.
+    pub port: Option<usize>,
+    /// Where the part rests as its kind declares it, from 0 to 1.
+    pub default: f32,
+}
+
+impl Slot {
+    /// The value in the part's units at `x` from 0 to 1.
+    pub fn units(&self, x: f32) -> f32 {
+        let value = self.lowest + x.clamp(0.0, 1.0) * (self.highest - self.lowest);
+        match self.text {
+            Text::Number { .. } => value,
+            Text::Whole | Text::Choice(_) | Text::Switch | Text::Key => value.round(),
+        }
+    }
+
+    /// Where `value`, in the part's units, is from 0 to 1.
+    pub fn along(&self, value: f32) -> f32 {
+        if self.highest <= self.lowest {
+            return 0.0;
+        }
+        ((value - self.lowest) / (self.highest - self.lowest)).clamp(0.0, 1.0)
+    }
+
+    /// The value at `x`, as the host shows it.
+    pub fn text(&self, x: f32) -> String {
+        let value = self.units(x);
+        match self.text {
+            Text::Number { unit } => number_text(value, unit),
+            Text::Whole => format!("{}", value as i64),
+            Text::Choice(options) => options
+                .get(value as usize)
+                .map_or_else(String::new, |option| (*option).to_string()),
+            Text::Switch => (if value >= 0.5 { "on" } else { "off" }).to_string(),
+            Text::Key => calmsynth_dsp::pitch::key_name(value.clamp(0.0, 127.0) as u8),
+        }
+    }
+
+    /// Where what the host typed is, from 0 to 1, if it can be read.
+    pub fn from_text(&self, text: &str) -> Option<f32> {
+        let text = text.trim();
+        match self.text {
+            Text::Number { unit } => {
+                let number = text.strip_suffix(unit).unwrap_or(text).trim();
+                number.parse::<f32>().ok().map(|value| self.along(value))
+            }
+            Text::Whole => text.parse::<f32>().ok().map(|value| self.along(value)),
+            Text::Choice(options) => options
+                .iter()
+                .position(|option| option.eq_ignore_ascii_case(text))
+                .map(|chosen| self.along(chosen as f32))
+                .or_else(|| text.parse::<f32>().ok().map(|value| self.along(value))),
+            Text::Switch => match text.to_ascii_lowercase().as_str() {
+                "on" | "true" | "yes" => Some(1.0),
+                "off" | "false" | "no" => Some(0.0),
+                _ => text.parse::<f32>().ok().map(|value| self.along(value)),
+            },
+            Text::Key => calmsynth_dsp::pitch::key_from_name(text)
+                .map(|key| self.along(f32::from(key)))
+                .or_else(|| text.parse::<f32>().ok().map(|value| self.along(value))),
+        }
+    }
+}
+
+/// A number as the host shows it: as many decimals as its size wants, and its unit after it.
+pub fn number_text(value: f32, unit: &str) -> String {
+    let size = value.abs();
+    let decimals = if size >= 100.0 {
+        0
+    } else if size >= 10.0 {
+        1
+    } else if size >= 1.0 {
+        2
+    } else {
+        4
+    };
+    let mut text = format!("{value:.decimals$}");
+    if text.contains('.') {
+        text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    if text == "-0" {
+        text = "0".into();
+    }
+    if unit.is_empty() {
+        text
+    } else {
+        format!("{text} {unit}")
+    }
+}
+
+/// A slot as the host's state keeps it: the module by its name, as the patch file names it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedSlot {
+    pub slot: u32,
+    pub module: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setting: Option<String>,
+}
+
+/// The table: which part each slot has, and each macro's name.
+#[derive(Default)]
+pub struct Table {
+    pub slots: Vec<Option<Slot>>,
+    /// Where the next slot is looked for.
+    next: usize,
+    /// Each macro's module's name, where a macro module reads it.
+    pub macro_names: Vec<Option<String>>,
+}
+
+/// The parameters as every thread shares them.
+pub struct Params {
+    pub table: Mutex<Table>,
+    /// Each slot's value from 0 to 1, as the bits of an f32.
+    values: Box<[AtomicU32]>,
+    /// Each slot's rest, for the audio thread: 0 for none, or a set top bit, the module's
+    /// number, and the port.
+    targets: Box<[AtomicU64]>,
+    /// Each slot's lowest and highest, for the audio thread, as the bits of two f32s.
+    ranges: Box<[AtomicU64]>,
+    /// Whether the host must be told that names or hiddenness changed, or that values did other
+    /// than by its own hand.
+    pub info_changed: AtomicBool,
+    pub values_changed: AtomicBool,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self {
+            table: Mutex::new(Table {
+                slots: (0..POOL).map(|_| None).collect(),
+                next: 0,
+                macro_names: (0..MACROS).map(|_| None).collect(),
+            }),
+            values: (0..POOL).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
+            targets: (0..POOL).map(|_| AtomicU64::new(0)).collect(),
+            ranges: (0..POOL).map(|_| AtomicU64::new(0)).collect(),
+            info_changed: AtomicBool::new(false),
+            values_changed: AtomicBool::new(false),
+        }
+    }
+}
+
+const TARGET_SET: u64 = 1 << 63;
+
+impl Params {
+    pub fn value(&self, slot: usize) -> f32 {
+        f32::from_bits(self.values[slot].load(Ordering::Relaxed))
+    }
+
+    pub fn set_value(&self, slot: usize, x: f32) {
+        self.values[slot].store(x.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    /// The rest slot `slot` sets, and its value in the input's units at `x`, for the audio
+    /// thread: nothing where the slot is not a rest's.
+    pub fn rest_target(&self, slot: usize, x: f32) -> Option<(End, f32)> {
+        let target = self.targets[slot].load(Ordering::Relaxed);
+        if target & TARGET_SET == 0 {
+            return None;
+        }
+        let module = ModuleId::from_number((target >> 32) as u32 & 0x7FFF_FFFF);
+        let port = (target & 0xFFFF_FFFF) as usize;
+        let range = self.ranges[slot].load(Ordering::Relaxed);
+        let (lowest, highest) = (
+            f32::from_bits((range >> 32) as u32),
+            f32::from_bits(range as u32),
+        );
+        Some((module.port(port), lowest + x.clamp(0.0, 1.0) * (highest - lowest)))
+    }
+
+    fn publish_target(&self, slot: usize, entry: Option<&Slot>) {
+        let (target, range) = match entry {
+            Some(Slot {
+                module,
+                port: Some(port),
+                lowest,
+                highest,
+                ..
+            }) => (
+                TARGET_SET | (u64::from(module.number()) << 32) | *port as u64,
+                (u64::from(lowest.to_bits()) << 32) | u64::from(highest.to_bits()),
+            ),
+            _ => (0, 0),
+        };
+        self.targets[slot].store(target, Ordering::Relaxed);
+        self.ranges[slot].store(range, Ordering::Relaxed);
+    }
+
+    /// Notes that module `module`'s rest at port `port` is `value`, in its units, set other than
+    /// by the host: the slot that has it, whose value is now set, if one does.
+    pub fn note_rest(&self, module: ModuleId, port: usize, value: f32) -> Option<usize> {
+        let table = self.table.lock().expect("never poisoned");
+        let (slot, entry) = table.slots.iter().enumerate().find_map(|(slot, entry)| {
+            entry
+                .as_ref()
+                .filter(|entry| entry.module == module && entry.port == Some(port))
+                .map(|entry| (slot, entry))
+        })?;
+        self.set_value(slot, entry.along(value));
+        Some(slot)
+    }
+
+    /// Gives every rest and setting of the patch a slot, takes the slots of what has gone, and
+    /// names each as its module is named now; and names each macro after the module that reads
+    /// it. Says whether the host must be told of names or hiddenness; a value that moved other
+    /// than by the host's hand is noted in `values_changed`.
+    pub fn reconcile(&self, document: &Document) -> bool {
+        let mut table = self.table.lock().expect("never poisoned");
+        let mut changed = false;
+        let wanted = wanted(document);
+        // What has gone, or is no longer where it was.
+        for slot in 0..POOL {
+            let Some(entry) = &table.slots[slot] else { continue };
+            let still = wanted
+                .iter()
+                .any(|want| want.module == entry.module && want.part == entry.part);
+            if !still {
+                table.slots[slot] = None;
+                self.publish_target(slot, None);
+                changed = true;
+            }
+        }
+        for want in wanted {
+            let taken = table.slots.iter().position(|slot| {
+                slot.as_ref()
+                    .is_some_and(|slot| slot.module == want.module && slot.part == want.part)
+            });
+            let slot = match taken {
+                Some(slot) => slot,
+                None => {
+                    // The next free slot after the last given, round the pool.
+                    let Some(free) = (0..POOL)
+                        .map(|k| (table.next + k) % POOL)
+                        .find(|&slot| table.slots[slot].is_none())
+                    else {
+                        continue;
+                    };
+                    table.next = (free + 1) % POOL;
+                    changed = true;
+                    free
+                }
+            };
+            let value = want.value;
+            let entry = want.slot;
+            let was = table.slots[slot].replace(entry);
+            let now = table.slots[slot].as_ref().expect("just put");
+            if was.as_ref().map(|was| &was.name) != Some(&now.name) {
+                changed = true;
+            }
+            if was.as_ref().map(|was| (was.port, was.lowest, was.highest))
+                != Some((now.port, now.lowest, now.highest))
+            {
+                self.publish_target(slot, Some(now));
+            }
+            if (self.value(slot) - value).abs() > 1e-5 {
+                self.set_value(slot, value);
+                self.values_changed.store(true, Ordering::Relaxed);
+            }
+        }
+        // Each macro's name: the first module that reads it.
+        let mut names: Vec<Option<String>> = (0..MACROS).map(|_| None).collect();
+        for (id, spec) in document.modules() {
+            if spec.name() != "macro" {
+                continue;
+            }
+            let index = spec.settings().into_iter().find_map(|setting| match setting.value {
+                SettingValue::Whole { value, .. } if setting.name == "macro" => Some(value),
+                _ => None,
+            });
+            if let Some(index) = index.and_then(|n| usize::try_from(n - 1).ok()) {
+                if index < MACROS && names[index].is_none() {
+                    names[index] = document.name(id).map(str::to_string);
+                }
+            }
+        }
+        if names != table.macro_names {
+            table.macro_names = names;
+            changed = true;
+        }
+        if changed {
+            self.info_changed.store(true, Ordering::Relaxed);
+        }
+        changed
+    }
+
+    /// Puts back the slots the host's state saved, by their modules' names in `document`, before
+    /// [`Params::reconcile`] fills them in; a slot whose module or part is not there is left
+    /// free.
+    pub fn restore(&self, saved: &[SavedSlot], document: &Document) {
+        let mut table = self.table.lock().expect("never poisoned");
+        for slot in 0..POOL {
+            table.slots[slot] = None;
+            self.publish_target(slot, None);
+        }
+        table.next = 0;
+        for saved in saved {
+            let slot = saved.slot as usize;
+            if slot >= POOL {
+                continue;
+            }
+            let Some((module, _)) = document
+                .modules()
+                .find(|(id, _)| document.name(*id) == Some(saved.module.as_str()))
+            else {
+                continue;
+            };
+            let part = match (&saved.rest, &saved.setting) {
+                (Some(rest), _) => Part::Rest(rest.clone()),
+                (None, Some(setting)) => Part::Setting(setting.clone()),
+                (None, None) => continue,
+            };
+            table.slots[slot] = Some(Slot {
+                module,
+                part,
+                name: String::new(),
+                lowest: 0.0,
+                highest: 1.0,
+                text: Text::Number { unit: "" },
+                port: None,
+                default: 0.0,
+            });
+            table.next = (slot + 1) % POOL;
+        }
+    }
+
+    /// The slots as the host's state saves them, by their modules' names.
+    pub fn saved(&self, document: &Document) -> Vec<SavedSlot> {
+        let table = self.table.lock().expect("never poisoned");
+        table
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, entry)| {
+                let entry = entry.as_ref()?;
+                let module = document.name(entry.module)?.to_string();
+                let (rest, setting) = match &entry.part {
+                    Part::Rest(name) => (Some(name.clone()), None),
+                    Part::Setting(name) => (None, Some(name.clone())),
+                };
+                Some(SavedSlot {
+                    slot: slot as u32,
+                    module,
+                    rest,
+                    setting,
+                })
+            })
+            .collect()
+    }
+
+    /// The setting change a host's value for slot `slot` asks for, and the module it is of.
+    pub fn setting_change(&self, slot: usize, x: f32) -> Option<(ModuleId, String, protocol::SettingChange)> {
+        let table = self.table.lock().expect("never poisoned");
+        let entry = table.slots[slot].as_ref()?;
+        let Part::Setting(name) = &entry.part else {
+            return None;
+        };
+        let value = entry.units(x);
+        let change = match entry.text {
+            Text::Number { .. } => protocol::SettingChange::Number {
+                value: f64::from(value),
+            },
+            Text::Whole | Text::Key => protocol::SettingChange::Whole {
+                value: value as i64,
+            },
+            Text::Choice(_) => protocol::SettingChange::Choice {
+                chosen: value as u32,
+            },
+            Text::Switch => protocol::SettingChange::Switch { on: value >= 0.5 },
+        };
+        Some((entry.module, name.clone(), change))
+    }
+}
+
+/// A part that wants a slot: the slot to give it, and its value now from 0 to 1.
+struct Wanted {
+    module: ModuleId,
+    part: Part,
+    slot: Slot,
+    value: f32,
+}
+
+/// Every rest of a parameter in use, and every setting that is a number, a whole number, a
+/// choice, a switch, or a key, in the patch's order.
+fn wanted(document: &Document) -> Vec<Wanted> {
+    let mut wanted = Vec::new();
+    for (id, spec) in document.modules() {
+        let Some(module_name) = document.name(id) else { continue };
+        let is_modulation = spec.name() == "modulation";
+        for (port, input) in spec.inputs().into_iter().enumerate() {
+            if input.audio || !input.used {
+                continue;
+            }
+            let (lowest, highest) = if is_modulation {
+                modulation_range(document, id).unwrap_or_else(|| input.automation_range())
+            } else {
+                input.automation_range()
+            };
+            let mut slot = Slot {
+                module: id,
+                part: Part::Rest(input.name.to_string()),
+                name: format!("{module_name} {}", input.name),
+                lowest,
+                highest,
+                text: Text::Number { unit: input.unit },
+                port: Some(port),
+                default: 0.0,
+            };
+            slot.default = slot.along(input.rest);
+            let value = slot.along(document.rest(id.port(port)).unwrap_or(input.rest));
+            wanted.push(Wanted {
+                module: id,
+                part: slot.part.clone(),
+                slot,
+                value,
+            });
+        }
+        for setting in spec.settings() {
+            let (lowest, highest, text, value) = match setting.value {
+                SettingValue::Number { value, unit } => {
+                    let (lowest, highest) = match unit {
+                        "Hz" => (0.0, 20_000.0),
+                        "seconds" => (0.0, 10.0),
+                        "semitones" => (-48.0, 48.0),
+                        _ => (0.0, 2.0),
+                    };
+                    (lowest, highest, Text::Number { unit }, value as f32)
+                }
+                SettingValue::Whole { value, least, most } => {
+                    (least as f32, most as f32, Text::Whole, value as f32)
+                }
+                SettingValue::Choice { chosen, options } => (
+                    0.0,
+                    options.len().saturating_sub(1) as f32,
+                    Text::Choice(options),
+                    chosen as f32,
+                ),
+                SettingValue::Switch(on) => (0.0, 1.0, Text::Switch, if on { 1.0 } else { 0.0 }),
+                SettingValue::Key { value } => (0.0, 127.0, Text::Key, f32::from(value)),
+                _ => continue,
+            };
+            let slot = Slot {
+                module: id,
+                part: Part::Setting(setting.name.to_string()),
+                name: format!("{module_name} {}", setting.name),
+                lowest,
+                highest,
+                text,
+                port: None,
+                default: 0.0,
+            };
+            let value = slot.along(value);
+            wanted.push(Wanted {
+                module: id,
+                part: slot.part.clone(),
+                slot,
+                value,
+            });
+        }
+    }
+    wanted
+}
+
+/// The automation range of what a modulation module moves: its output's connection's input's,
+/// so that its minimum and maximum are in that input's units and reach.
+fn modulation_range(document: &Document, modulation: ModuleId) -> Option<(f32, f32)> {
+    let (_, connection) = document
+        .connections()
+        .find(|(_, connection)| connection.from.module == modulation)?;
+    let spec = document.module(connection.to.module)?;
+    let input = spec.inputs().into_iter().nth(connection.to.port)?;
+    Some(input.automation_range())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calmsynth_engine::modules::{Gain, Ladder, Macro, Oscillator};
+    use calmsynth_engine::settings::SettingChange;
+
+    fn patch() -> (Document, ModuleId, ModuleId) {
+        let mut document = Document::new();
+        let saw = document.add(Oscillator::hertz(440.0));
+        let ladder = document.add(Ladder::low_pass(1000.0));
+        let output = document.output();
+        document.connect(saw.port(0), ladder.port(0)).unwrap();
+        document.connect(ladder.port(0), output.port(0)).unwrap();
+        (document, saw, ladder)
+    }
+
+    fn named<'a>(table: &'a Table, name: &str) -> (usize, &'a Slot) {
+        table
+            .slots
+            .iter()
+            .enumerate()
+            .find_map(|(slot, entry)| entry.as_ref().filter(|e| e.name == name).map(|e| (slot, e)))
+            .unwrap_or_else(|| panic!("no slot called {name}"))
+    }
+
+    #[test]
+    fn no_macro_id_is_a_slot_id() {
+        for index in 0..MACROS {
+            assert!(slot_of_id(crate::macro_id(index)).is_none(), "macro {index}");
+        }
+        assert_eq!(slot_of_id(slot_id(0)), Some(0));
+        assert_eq!(slot_of_id(slot_id(POOL - 1)), Some(POOL - 1));
+        assert_eq!(slot_of_id(slot_id(POOL)), None);
+    }
+
+    #[test]
+    fn every_rest_and_setting_takes_a_slot_named_after_its_module() {
+        let (document, _, ladder) = patch();
+        let params = Params::default();
+        assert!(params.reconcile(&document));
+        let table = params.table.lock().unwrap();
+        let (slot, cutoff) = named(&table, "ladder 1 cutoff");
+        assert_eq!(cutoff.part, Part::Rest("cutoff".into()));
+        assert_eq!((cutoff.lowest, cutoff.highest), (0.0, 20_000.0));
+        assert_eq!(cutoff.text(params.value(slot)), "1000 Hz");
+        assert_eq!(params.rest_target(slot, 0.5), Some((ladder.port(cutoff.port.unwrap()), 10_000.0)));
+        let (slot, response) = named(&table, "ladder 1 response");
+        assert!(matches!(response.text, Text::Choice(_)));
+        assert_eq!(response.text(params.value(slot)), "low pass 24 dB");
+        assert_eq!(response.from_text("band pass"), Some(response.along(2.0)));
+        assert!(params.rest_target(slot, 0.5).is_none());
+        // The output's gain, and an input for sound, take none.
+        assert!(!table.slots.iter().flatten().any(|slot| slot.name == "ladder 1 audio"));
+        assert!(!params.info_changed.swap(false, Ordering::Relaxed) == false);
+    }
+
+    #[test]
+    fn a_gone_module_frees_its_slots_and_they_are_not_taken_again_until_the_pool_goes_round() {
+        let (mut document, _, ladder) = patch();
+        let params = Params::default();
+        params.reconcile(&document);
+        let slots_before: Vec<usize> = {
+            let table = params.table.lock().unwrap();
+            table.slots.iter().enumerate().filter(|(_, e)| e.as_ref().is_some_and(|e| e.module == ladder)).map(|(s, _)| s).collect()
+        };
+        assert!(!slots_before.is_empty());
+        document.remove(ladder).unwrap();
+        assert!(params.reconcile(&document));
+        assert!(!params.reconcile(&document), "nothing changed the second time");
+        let gain = document.add(Gain { gain: 0.5 });
+        params.reconcile(&document);
+        let table = params.table.lock().unwrap();
+        let (slot, _) = named(&table, "gain 1 gain");
+        assert!(!slots_before.contains(&slot), "the freed slots are passed over");
+        assert!(table.slots.iter().flatten().all(|e| e.module != ladder));
+        let _ = gain;
+    }
+
+    #[test]
+    fn a_renamed_module_renames_its_slots() {
+        let (mut document, _, ladder) = patch();
+        let params = Params::default();
+        params.reconcile(&document);
+        params.info_changed.store(false, Ordering::Relaxed);
+        document.rename(ladder, "bass filter").unwrap();
+        assert!(params.reconcile(&document));
+        assert!(params.info_changed.load(Ordering::Relaxed));
+        let table = params.table.lock().unwrap();
+        named(&table, "bass filter cutoff");
+    }
+
+    #[test]
+    fn a_macro_is_named_after_the_module_that_reads_it() {
+        let (mut document, _, _) = patch();
+        let params = Params::default();
+        params.reconcile(&document);
+        assert!(params.table.lock().unwrap().macro_names.iter().all(Option::is_none));
+        let timbre = document.add(Macro { index: 4 });
+        document.rename(timbre, "Timbre").unwrap();
+        assert!(params.reconcile(&document));
+        assert_eq!(params.table.lock().unwrap().macro_names[4].as_deref(), Some("Timbre"));
+    }
+
+    #[test]
+    fn slots_are_saved_by_name_and_found_again() {
+        let (mut document, _, ladder) = patch();
+        let params = Params::default();
+        params.reconcile(&document);
+        document.rename(ladder, "bass filter").unwrap();
+        params.reconcile(&document);
+        let cutoff_slot = named(&params.table.lock().unwrap(), "bass filter cutoff").0;
+        let saved = params.saved(&document);
+        assert!(saved.iter().any(|s| s.slot as usize == cutoff_slot && s.module == "bass filter" && s.rest.as_deref() == Some("cutoff")));
+        // Loaded afresh, the modules have other numbers, and the slots find them by name.
+        let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
+        let mut loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
+        let again = Params::default();
+        again.restore(&saved, &loaded);
+        again.reconcile(&loaded);
+        let table = again.table.lock().unwrap();
+        assert_eq!(named(&table, "bass filter cutoff").0, cutoff_slot);
+        drop(table);
+        let _ = &mut loaded;
+    }
+
+    #[test]
+    fn a_setting_slot_makes_the_change_the_host_asks_for() {
+        let (document, _, ladder) = patch();
+        let params = Params::default();
+        params.reconcile(&document);
+        let slot = named(&params.table.lock().unwrap(), "ladder 1 response").0;
+        let (module, name, change) = params.setting_change(slot, 2.0 / 3.0).unwrap();
+        assert_eq!((module, name.as_str()), (ladder, "response"));
+        assert_eq!(change, protocol::SettingChange::Choice { chosen: 2 });
+        let _: SettingChange = SettingChange::Choice(2);
+    }
+
+    #[test]
+    fn a_modulation_takes_the_range_of_what_it_moves() {
+        let (mut document, saw, ladder) = patch();
+        let lfo = document.add(Oscillator::hertz(2.0));
+        let cutoff = ladder.port(1);
+        document.modulate(lfo.port(0), cutoff, 200.0, 4000.0).unwrap();
+        let params = Params::default();
+        params.reconcile(&document);
+        let table = params.table.lock().unwrap();
+        let (_, minimum) = named(&table, "mod 1 minimum");
+        assert_eq!((minimum.lowest, minimum.highest), (0.0, 20_000.0));
+        let _ = saw;
+    }
+
+    #[test]
+    fn numbers_are_shown_with_as_many_decimals_as_their_size_wants() {
+        assert_eq!(number_text(1000.0, "Hz"), "1000 Hz");
+        assert_eq!(number_text(0.005, "seconds"), "0.005 seconds");
+        assert_eq!(number_text(0.7071, ""), "0.7071");
+        assert_eq!(number_text(-6.0206, "dB"), "-6.02 dB");
+        assert_eq!(number_text(12.5, "milliseconds"), "12.5 milliseconds");
+    }
+}

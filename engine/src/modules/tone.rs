@@ -85,7 +85,7 @@ impl ModuleSpec for EqBand {
                 .unit("dB")
                 .depth(-6.0, 6.0)
                 .nudged_by(1.0),
-            Input::parameter("Q", self.q, Combines::Adds),
+            Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
         ]
     }
 
@@ -183,6 +183,7 @@ impl ModuleSpec for Formant {
         vec![
             Input::audio("audio"),
             Input::parameter("vowel", self.vowel, Combines::Adds)
+                .range(0.0, 4.0)
                 .depth(0.0, 1.0)
                 .nudged_by(0.25),
             Input::parameter("shift", self.shift, Combines::Adds)
@@ -290,6 +291,7 @@ impl ModuleSpec for FrequencyShifter {
         vec![
             Input::audio("audio"),
             Input::stereo_parameter("shift", self.shift, Combines::Adds)
+                .range(-5000.0, 5000.0)
                 .unit("Hz")
                 .depth(-10.0, 10.0)
                 .nudged_by(1.0),

@@ -362,7 +362,7 @@ impl ModuleSpec for SampleAndHold {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
-            Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
+            Input::frequency("frequency", self.frequency).used(self.tracking == 0.0).range(0.0, 100.0),
             Input::audio("audio").used(self.source == HoldSource::Input),
         ]
     }

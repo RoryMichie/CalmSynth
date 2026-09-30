@@ -423,7 +423,7 @@ impl Gain {
     fn ports(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("gain", self.gain, Combines::Multiplies),
+            Input::parameter("gain", self.gain, Combines::Multiplies).range(0.0, 2.0),
         ]
     }
 }
@@ -569,7 +569,7 @@ impl ModuleSpec for Pan {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::stereo_parameter("pan", self.pan, Combines::Adds),
+            Input::stereo_parameter("pan", self.pan, Combines::Adds).range(-1.0, 1.0),
         ]
     }
 

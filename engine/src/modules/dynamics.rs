@@ -231,6 +231,7 @@ impl ModuleSpec for Compressor {
             Input::audio("audio"),
             decibels("threshold", self.threshold),
             Input::parameter("ratio", self.ratio, Combines::Adds)
+                .range(1.0, 20.0)
                 .depth(0.0, 2.0)
                 .nudged_by(0.5),
             seconds_input("attack", self.attack, 0.001),

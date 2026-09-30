@@ -123,6 +123,26 @@ fn the_catalogue_lists_each_shortcut_and_each_kind_without_any_once_in_category_
 }
 
 #[test]
+fn every_parameter_has_an_automation_range_that_holds_its_rest() {
+    for kind in kinds() {
+        for input in (kind.make)().inputs() {
+            if input.audio {
+                continue;
+            }
+            let (lowest, highest) = input.automation_range();
+            assert!(lowest < highest, "{} {}: {lowest} to {highest}", kind.key, input.name);
+            assert!(
+                (lowest..=highest).contains(&input.rest),
+                "{} {} rests at {} outside {lowest} to {highest}",
+                kind.key,
+                input.name,
+                input.rest
+            );
+        }
+    }
+}
+
+#[test]
 fn every_kind_plays_with_every_input_moved_and_gives_only_numbers() {
     for kind in kinds() {
         let (patch, _) = patched(kind.make);

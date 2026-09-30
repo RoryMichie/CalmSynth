@@ -490,7 +490,7 @@ impl ModuleSpec for WavetableOscillator {
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::parameter("frame", self.frame, Combines::Adds),
-            Input::parameter("detune", self.detune, Combines::Adds).unit("semitones"),
+            Input::parameter("detune", self.detune, Combines::Adds).unit("semitones").range(0.0, 12.0),
             Input::parameter("blend", self.blend, Combines::Adds),
             Input::parameter("spread", self.spread, Combines::Adds),
             Input::parameter("warp", self.warp_amount, Combines::Adds),

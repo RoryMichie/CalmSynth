@@ -167,6 +167,7 @@ dependencies = [
  "clack-extensions",
  "clack-plugin",
  "rtrb",
+ "serde",
  "serde_json",
  "uds_windows",
 ]

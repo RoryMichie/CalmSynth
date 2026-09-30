@@ -2,16 +2,25 @@
 //! new plan for the audio thread, and a reply. It lives behind a lock that only the host's main
 //! thread and the link to the controller take; the audio thread never does.
 
+use std::sync::Arc;
+
 use calmsynth_engine::{Document, End, Handover, ModuleId, Planner, Played};
 use calmsynth_protocol as protocol;
+
+use crate::params::{Params, SavedSlot};
 
 pub use calmsynth_editing::catalogue;
 
 /// What the editing side sends the audio thread, in the order it was done: a new plan, or a
-/// rest set, which needs none.
+/// rest set, which needs none; with the host's slot for the rest where it has one and the host
+/// is to be told.
 pub enum ToAudio {
     Plan(Box<Handover>),
-    Rest { input: End, value: f32 },
+    Rest {
+        input: End,
+        value: f32,
+        slot: Option<usize>,
+    },
 }
 
 /// The patch and what builds its plans, with the ends of the two queues to and from the audio
@@ -33,6 +42,8 @@ pub struct Editing {
     /// How many samples late the patch's output is by its latest plan, which the host is told
     /// of when it differs from what it was last told (link::Shared::restart_if_later).
     pub latency: usize,
+    /// The host's parameters, given to the patch's parts.
+    pub params: Arc<Params>,
 }
 
 impl Editing {
@@ -133,7 +144,8 @@ impl Editing {
             match self.document.set_rest(input, value) {
                 Ok(()) => {
                     self.revision += 1;
-                    self.send(ToAudio::Rest { input, value });
+                    let slot = self.params.note_rest(input.module, input.port, value);
+                    self.send(ToAudio::Rest { input, value, slot });
                     (None, None)
                 }
                 Err(error) => (Some(error.to_string()), None),
@@ -147,6 +159,7 @@ impl Editing {
                     let handover = self.planner.plan(&self.document);
                     self.latency = handover.plan().latency();
                     self.send(ToAudio::Plan(handover));
+                    self.params.reconcile(&self.document);
                     (None, made.map(ModuleId::number))
                 }
                 Err(error) => (Some(error), None),
@@ -161,8 +174,12 @@ impl Editing {
     }
 
     /// Plays a saved patch in place of this one, as the host loading its state does, with the
-    /// name saved with it.
-    pub fn replace_with(&mut self, saved: &calmsynth_patchfile::SavedPatch) -> Result<(), String> {
+    /// name saved with it, and the host's slots as they were saved with it.
+    pub fn replace_with(
+        &mut self,
+        saved: &calmsynth_patchfile::SavedPatch,
+        slots: &[SavedSlot],
+    ) -> Result<(), String> {
         if self.to_audio.slots() == 0 {
             return Err("the synthesizer is busy".into());
         }
@@ -172,7 +189,61 @@ impl Editing {
         let handover = self.planner.plan(&self.document);
         self.latency = handover.plan().latency();
         self.send(ToAudio::Plan(handover));
+        self.params.restore(slots, &self.document);
+        self.params.reconcile(&self.document);
         Ok(())
+    }
+
+    /// Takes up a value the host set for slot `slot`, from 0 to 1: a rest into the document,
+    /// and to the audio thread unless `engine_has_it`, as it does when the value came through
+    /// it; a setting as an edit, with a new plan. Says whether the patch changed.
+    pub fn hear_host(&mut self, slot: usize, x: f32, engine_has_it: bool) -> bool {
+        if let Some((input, value)) = self.params.rest_target(slot, x) {
+            if self.document.set_rest(input, value).is_err() {
+                return false;
+            }
+            if !engine_has_it && self.to_audio.slots() > 0 {
+                self.send(ToAudio::Rest {
+                    input,
+                    value,
+                    slot: None,
+                });
+            }
+            return true;
+        }
+        let Some((module, setting, value)) = self.params.setting_change(slot, x) else {
+            return false;
+        };
+        if self.to_audio.slots() == 0 {
+            return false;
+        }
+        let mut edited = self.document.clone();
+        let command = protocol::Command::SetSetting {
+            module: module.number(),
+            setting,
+            value,
+        };
+        match calmsynth_editing::edit(&mut edited, command) {
+            Ok(_) => {
+                self.document = edited;
+                let handover = self.planner.plan(&self.document);
+                self.latency = handover.plan().latency();
+                self.send(ToAudio::Plan(handover));
+                self.params.reconcile(&self.document);
+                true
+            }
+            Err(error) => {
+                crate::log(&format!("the host's setting was refused: {error}"));
+                // The value the host holds is put back to what the setting is.
+                self.params.reconcile(&self.document);
+                false
+            }
+        }
+    }
+
+    /// The host's slots as its state saves them.
+    pub fn saved_slots(&self) -> Vec<SavedSlot> {
+        self.params.saved(&self.document)
     }
 
     /// Sends to the audio thread, where a slot has been seen to be free.
@@ -212,7 +283,9 @@ mod tests {
             returned,
             to_play: rtrb::RingBuffer::new(16).0,
             latency: 0,
+            params: Arc::new(Params::default()),
         };
+        editing.params.reconcile(&editing.document);
         (editing, plans)
     }
 
@@ -269,6 +342,43 @@ mod tests {
             .iter()
             .find(|module| module.name == name)
             .unwrap_or_else(|| panic!("no module called {name}"))
+    }
+
+    #[test]
+    fn a_value_from_the_host_moves_a_rest_or_changes_a_setting_and_a_load_keeps_the_slots() {
+        let (mut editing, mut plans) = editing();
+        let params = Arc::clone(&editing.params);
+        let slot_named = |name: &str| {
+            let table = params.table.lock().unwrap();
+            table
+                .slots
+                .iter()
+                .position(|entry| entry.as_ref().is_some_and(|e| e.name == name))
+                .unwrap_or_else(|| panic!("no slot called {name}"))
+        };
+        // A rest, through the audio thread: into the document, and no message back to it.
+        let pitch = slot_named("VA 1 pitch");
+        assert!(editing.hear_host(pitch, 0.75, true));
+        let va = editing.document.modules().find(|(id, _)| editing.document.name(*id) == Some("VA 1")).unwrap().0;
+        assert_eq!(editing.document.rest(va.port(0)), Some(24.0));
+        assert!(plans.pop().is_err(), "the engine had it already");
+        // The same on the main thread, when nothing is processing: the audio thread is told.
+        assert!(editing.hear_host(pitch, 0.25, false));
+        assert!(matches!(plans.pop(), Ok(ToAudio::Rest { value, slot: None, .. }) if value == -24.0));
+        // A setting: an edit, a new plan, and the slots follow the module's new ports.
+        let shape = slot_named("VA 1 shape");
+        assert!(editing.hear_host(shape, 1.0, true));
+        assert!(matches!(plans.pop(), Ok(ToAudio::Plan(_))));
+        let table = params.table.lock().unwrap();
+        assert_eq!(table.slots[shape].as_ref().unwrap().text(params.value(shape)), "square");
+        drop(table);
+        // Saved and loaded as the host's state, the slots find their modules by name.
+        let saved = calmsynth_patchfile::save(&editing.document, None);
+        let slots = editing.saved_slots();
+        editing.replace_with(&saved, &slots).unwrap();
+        assert_eq!(slot_named("VA 1 pitch"), pitch);
+        assert_eq!(slot_named("VA 1 shape"), shape);
+        assert_eq!(params.value(pitch), 0.25);
     }
 
     #[test]
@@ -451,7 +561,18 @@ mod tests {
         let input = ModuleId::from_number(va).port(0);
         assert_eq!(editing.document.rest(input), Some(7.0));
         match plans.pop() {
-            Ok(ToAudio::Rest { input: sent, value }) => assert_eq!((sent, value), (input, 7.0)),
+            Ok(ToAudio::Rest {
+                input: sent,
+                value,
+                slot,
+            }) => {
+                assert_eq!((sent, value), (input, 7.0));
+                // The host's slot for the rest goes with it, so that the host is told.
+                let slot = slot.expect("the pitch has a slot");
+                let table = editing.params.table.lock().unwrap();
+                assert_eq!(table.slots[slot].as_ref().unwrap().name, "VA 1 pitch");
+                assert_eq!(editing.params.value(slot), (7.0 + 48.0) / 96.0);
+            }
             _ => panic!("the rest, and no plan"),
         }
         assert!(plans.pop().is_err());

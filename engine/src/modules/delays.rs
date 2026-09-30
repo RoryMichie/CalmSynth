@@ -257,6 +257,7 @@ impl ModuleSpec for Echo {
                 .depth(0.0, 0.01)
                 .nudged_by(0.01),
             Input::parameter("feedback", self.feedback, Combines::Adds)
+                .range(-60.0, 0.0)
                 .unit("dB")
                 .depth(-3.0, 3.0)
                 .nudged_by(1.0),
@@ -474,7 +475,7 @@ impl SwingVoice {
 fn swing_inputs(rate: f32, delay: f32, depth: f32) -> Vec<Input> {
     vec![
         Input::audio("audio"),
-        Input::parameter("rate", rate, Combines::Multiplies).unit("Hz"),
+        Input::parameter("rate", rate, Combines::Multiplies).unit("Hz").range(0.0, 20.0),
         Input::parameter("delay", delay, Combines::Adds)
             .unit("milliseconds")
             .depth(-1.0, 1.0)
@@ -574,7 +575,7 @@ impl ModuleSpec for Flanger {
 
     fn inputs(&self) -> Vec<Input> {
         let mut inputs = swing_inputs(self.rate, self.delay, self.depth);
-        inputs.push(Input::parameter("feedback", self.feedback, Combines::Adds));
+        inputs.push(Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0));
         inputs.push(Input::parameter("mix", self.mix, Combines::Adds));
         inputs
     }

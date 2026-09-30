@@ -332,20 +332,24 @@ impl ModuleSpec for Sampler {
             Input::pitch("pitch", self.pitch, self.tracking),
             Input::parameter("start point", self.start, Combines::Adds)
                 .unit("seconds")
+                .range(0.0, 60.0)
                 .depth(0.0, 0.1)
                 .nudged_by(0.01),
             Input::parameter("end point", self.end, Combines::Adds)
                 .unit("seconds")
+                .range(0.0, 60.0)
                 .depth(-0.1, 0.0)
                 .nudged_by(0.01)
                 .used(!self.looping),
             Input::parameter("loop start", self.loop_start, Combines::Adds)
                 .unit("seconds")
+                .range(0.0, 60.0)
                 .depth(0.0, 0.1)
                 .nudged_by(0.001)
                 .used(self.looping),
             Input::parameter("loop end", self.loop_end, Combines::Adds)
                 .unit("seconds")
+                .range(0.0, 60.0)
                 .depth(-0.1, 0.0)
                 .nudged_by(0.001)
                 .used(self.looping),
@@ -355,6 +359,7 @@ impl ModuleSpec for Sampler {
                 .nudged_by(0.001)
                 .used(self.looping),
             Input::parameter("detune", self.detune, Combines::Adds)
+                .range(0.0, 12.0)
                 .unit("semitones")
                 .used(self.unison > 1),
             Input::parameter("blend", self.blend, Combines::Adds).used(self.unison > 2),

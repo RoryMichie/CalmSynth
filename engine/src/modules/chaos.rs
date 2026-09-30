@@ -56,7 +56,7 @@ impl ModuleSpec for Lorenz {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        vec![Input::parameter("speed", self.speed, Combines::Multiplies)]
+        vec![Input::parameter("speed", self.speed, Combines::Multiplies).range(0.0, 10.0)]
     }
 
     fn outputs(&self) -> Vec<Output> {

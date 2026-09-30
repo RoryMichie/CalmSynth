@@ -15,6 +15,7 @@ use clack_plugin::host::HostSharedHandle;
 use uds_windows::UnixStream;
 
 use crate::editing::Editing;
+use crate::params::Params;
 
 /// What the plugin and its link share.
 pub struct Shared {
@@ -23,8 +24,9 @@ pub struct Shared {
     pub stopping: AtomicBool,
     /// Names this instance to the controller.
     pub instance: String,
-    /// A patch the host has loaded, until activating takes it up.
-    pub loaded: Mutex<Option<SavedPatch>>,
+    /// A patch the host has loaded, with the host's slots saved with it, until activating takes
+    /// it up.
+    pub loaded: Mutex<Option<(SavedPatch, Vec<crate::params::SavedSlot>)>>,
     /// How the instance is running, for the controller.
     pub running: Running,
     /// What the patch's probes said, from the audio thread, for as long as it is active.
@@ -33,9 +35,45 @@ pub struct Shared {
     pub macros: Box<[AtomicU32]>,
     /// The host, for what may be asked of it from any thread: none in tests.
     pub host: Option<HostSharedHandle<'static>>,
+    /// The host's parameters.
+    pub params: Arc<Params>,
+    /// Values the host set through the audio thread, each a slot and where it is from 0 to 1,
+    /// for the link to put into the patch.
+    pub from_host: Mutex<Option<rtrb::Consumer<(u32, f32)>>>,
 }
 
 impl Shared {
+    /// Puts what the host set through the audio thread into the patch, and says so if
+    /// anything changed.
+    pub fn hear_host(&self) {
+        let mut from_host = self.from_host.lock().expect("never poisoned");
+        let Some(from_host) = from_host.as_mut() else { return };
+        if from_host.is_empty() {
+            return;
+        }
+        let mut editing = self.editing.lock().expect("never poisoned");
+        let Some(editing) = editing.as_mut() else { return };
+        let mut changed = false;
+        while let Ok((slot, x)) = from_host.pop() {
+            changed |= editing.hear_host(slot as usize, x, true);
+        }
+        if changed {
+            editing.revision += 1;
+            self.restart_if_later(editing);
+        }
+    }
+
+    /// Asks the host's main thread to look at the parameters where their names or values have
+    /// changed other than by the host's hand.
+    pub fn tell_host_of_params(&self) {
+        let params = &self.params;
+        if params.info_changed.load(Ordering::Relaxed) || params.values_changed.load(Ordering::Relaxed) {
+            if let Some(host) = &self.host {
+                host.request_callback();
+            }
+        }
+    }
+
     /// Asks the host to deactivate and activate the plugin again where the patch's latency is
     /// no longer what the host was told at activation, as CLAP has a latency change announced
     /// while the plugin is being activated: activating tells it the new one.
@@ -142,7 +180,7 @@ impl Shared {
     /// The patch as the host saves it: one loaded and not yet taken up, or the one playing, or
     /// before anything has been built, the one the plugin starts with.
     pub fn saved(&self) -> SavedPatch {
-        if let Some(loaded) = self.loaded.lock().expect("never poisoned").as_ref() {
+        if let Some((loaded, _)) = self.loaded.lock().expect("never poisoned").as_ref() {
             return loaded.clone();
         }
         match self.editing.lock().expect("never poisoned").as_ref() {
@@ -246,6 +284,8 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
     let mut frames = Frames::new();
     let mut buffer = vec![0u8; 64 * 1024];
     while !shared.stopping.load(Ordering::Relaxed) {
+        shared.hear_host();
+        shared.tell_host_of_params();
         // The patch whenever it has changed, by a request or otherwise.
         let outgoing = {
             let mut editing = shared.editing.lock().expect("never poisoned");
@@ -367,6 +407,7 @@ mod tests {
                 returned,
                 to_play: rtrb::RingBuffer::new(4).0,
                 latency: 0,
+                params: Arc::new(Params::default()),
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),
@@ -377,6 +418,8 @@ mod tests {
                 .map(|_| AtomicU32::new(0))
                 .collect(),
             host: None,
+            params: Arc::new(Params::default()),
+            from_host: Mutex::new(None),
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);

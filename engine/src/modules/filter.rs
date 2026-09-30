@@ -114,7 +114,7 @@ impl ModuleSpec for Filter {
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
-            Input::parameter("Q", self.q, Combines::Adds),
+            Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
         ]
     }
 
@@ -274,8 +274,8 @@ impl ModuleSpec for Ladder {
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
-            Input::parameter("Q", self.q, Combines::Adds),
-            Input::parameter("drive", self.drive, Combines::Multiplies),
+            Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
+            Input::parameter("drive", self.drive, Combines::Multiplies).range(0.0, 10.0),
         ]
     }
 
@@ -432,6 +432,7 @@ impl ModuleSpec for Korg35 {
         let mut inputs = analog_inputs(self.cutoff, self.resonance);
         inputs.push(
             Input::parameter("saturation", self.saturation, Combines::Adds)
+                .range(0.0, 10.0)
                 .depth(0.0, 1.0)
                 .nudged_by(0.5),
         );
