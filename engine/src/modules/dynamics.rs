@@ -64,7 +64,7 @@ impl ModuleSpec for Follower {
         vec![
             Input::audio("audio"),
             seconds_input("attack", self.attack, 0.001),
-            seconds_input("release", self.release, 0.01),
+            seconds_input("release", self.release, 0.001),
         ]
     }
 

@@ -280,7 +280,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: MODULATORS,
             description: "How loud the sound is, from 0 to 1, rising in its attack and falling in its release, each in seconds to go 60 dB of the way: so a drum may open a filter, or a bass duck a pad.",
-            make: || Arc::new(Follower { attack: 0.005, release: 0.1 }),
+            make: || Arc::new(Follower { attack: 0.005, release: 0.05 }),
         },
         Kind {
             key: "korg 35",
