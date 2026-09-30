@@ -220,6 +220,10 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             std::thread::sleep(LOOK);
             drop_returned(&shared);
             readings_waiting(&shared);
+            // What the host sets goes into the patch whether or not a controller listens; the
+            // rests it moved are kept for one, and the host is told of the parameters.
+            shared.hear_host();
+            shared.tell_host_of_params();
         }
     }
 }
