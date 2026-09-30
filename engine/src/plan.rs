@@ -59,10 +59,10 @@ use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, ModuleId};
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, MOST_VOICES, Map, Module, Note,
+    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map, Module, Note,
     Numbering, Outputs, Voices,
 };
-use crate::polyphony::{Glide, Polyphony};
+use crate::polyphony::{Glide, Polyphony, fade_gain};
 
 /// Runs work on each of a handover's shards side by side: in a plugin, the host's thread pool.
 pub trait Parallel {
@@ -202,7 +202,10 @@ pub struct Plan {
     voiced_rings: Vec<VoicedRings>,
     /// The first input buffer of the output module: its left channel, and its right is next.
     heard: usize,
+    /// The patch's voices, and those the engine runs, with the spares for fading notes.
     voices: usize,
+    running: usize,
+    held: Option<usize>,
     shards: usize,
     polyphony: Polyphony,
     glide: Glide,
@@ -215,6 +218,17 @@ impl Plan {
     /// The most notes the patch can sound at once.
     pub fn voices(&self) -> usize {
         self.voices
+    }
+
+    /// How many voices the engine runs: the patch's, and in a poly patch the spares its taken
+    /// notes fade out in.
+    pub fn running_voices(&self) -> usize {
+        self.running
+    }
+
+    /// The most notes held at once, or none for as many as there are voices.
+    pub fn held(&self) -> Option<usize> {
+        self.held
     }
 
     /// How many shards the voices are split among, to be run side by side.
@@ -272,9 +286,9 @@ pub struct Shard {
     brought: Buffer,
     /// The shard's own numbers for its sounding voices, rising, in the first `count` places, and
     /// the note of each of its voices.
-    sounding: [usize; MOST_VOICES],
+    sounding: [usize; MOST_RUNNING_VOICES],
     count: usize,
-    notes: [Note; MOST_VOICES],
+    notes: [Note; MOST_RUNNING_VOICES],
 }
 
 impl Shard {
@@ -312,6 +326,10 @@ pub(crate) struct Playing<'a> {
     /// The note of a global module's one voice.
     pub(crate) global: &'a [Note; 1],
     pub(crate) macros: &'a [f32; MACROS],
+    /// For every voice, how many samples into its fade it was at the span's start, if it is
+    /// fading; and how long a fade is.
+    pub(crate) fades: &'a [Option<u32>],
+    pub(crate) fade_length: u32,
 }
 
 /// What the editing side gives the audio side after an edit.
@@ -515,11 +533,7 @@ fn prepare(
                 match (source.ring, source.across) {
                     (Some(ring), _) => ring_of(rings, ring + channel).read(ready),
                     (None, Across::Spread) => source.tap.voice(ready, outputs, channels, 0, from),
-                    (None, _) => {
-                        source
-                            .tap
-                            .sum_across(ready, one, shards, channels, playing.sounding, from)
-                    }
+                    (None, _) => source.tap.sum_across(ready, one, shards, channels, playing, from),
                 }
             }
         }
@@ -548,7 +562,7 @@ fn finish(
         for channel in 0..feed.channels {
             let channels = (channel, feed.channels);
             feed.tap
-                .sum_across(brought, one, shards, channels, playing.sounding, from);
+                .sum_across(brought, one, shards, channels, playing, from);
             ring_of(rings, feed.ring + channel).write(brought);
         }
     }
@@ -706,11 +720,7 @@ fn step_global(
                             .take_up_voice(source.combines, heard, outputs, channels, 0, from);
                         continue;
                     }
-                    (None, _) => {
-                        source
-                            .tap
-                            .sum_across(brought, one, shards, channels, playing.sounding, from)
-                    }
+                    (None, _) => source.tap.sum_across(brought, one, shards, channels, playing, from),
                 }
                 source.take_up(&mut inputs[first][from..to], brought);
             }
@@ -830,21 +840,26 @@ impl Tap {
     }
 
     /// The same for a per-voice port, whose voices are the shards': the patch's sounding voices,
-    /// added in the order of their numbers.
+    /// added in the order of their numbers, each fading voice first brought down its line.
     fn sum_across(
         &self,
         brought: &mut [f32],
         one: &mut [f32],
         shards: &[Shard],
         channels: (usize, usize),
-        sounding: &[usize],
+        playing: &Playing<'_>,
         from: usize,
     ) {
         let count = shards.len();
         brought.fill(0.0);
-        for &voice in sounding {
+        for &voice in playing.sounding {
             let (shard, own) = (&shards[voice % count], voice / count);
             self.voice(one, &shard.outputs, channels, own, from);
+            if let Some(done) = playing.fades[voice] {
+                for (at, one) in one.iter_mut().enumerate() {
+                    *one *= fade_gain(done + (from + at) as u32, playing.fade_length);
+                }
+            }
             for (brought, &one) in brought.iter_mut().zip(one.iter()) {
                 *brought += one;
             }
@@ -980,7 +995,8 @@ impl Planner {
             .enumerate()
             .map(|(index, &id)| (id, index))
             .collect();
-        let patch_voices = document.voices();
+        // Voices are numbered, split, and built for as many as the engine runs, spares and all.
+        let patch_voices = document.polyphony().running_voices();
         let shards = self.tasks.min(patch_voices).max(1);
         let in_a_shard = patch_voices.div_ceil(shards);
 
@@ -1336,9 +1352,9 @@ impl Planner {
                 inputs: voiced_scratch.clone(),
                 outputs: vec![[0.0; CHUNK]; voiced_outputs],
                 brought: [0.0; CHUNK],
-                sounding: [0; MOST_VOICES],
+                sounding: [0; MOST_RUNNING_VOICES],
                 count: 0,
-                notes: [Note::NONE; MOST_VOICES],
+                notes: [Note::NONE; MOST_RUNNING_VOICES],
             })
             .collect();
 
@@ -1346,7 +1362,9 @@ impl Planner {
         Box::new(Handover {
             plan: Plan {
                 heard: output.inputs.start,
-                voices: patch_voices,
+                voices: document.voices(),
+                running: patch_voices,
+                held: document.held(),
                 shards,
                 polyphony: document.polyphony(),
                 glide: document.glide(),

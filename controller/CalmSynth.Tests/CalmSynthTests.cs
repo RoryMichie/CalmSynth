@@ -175,7 +175,7 @@ public sealed class ControllerTests
     private static Hello Hello(string instance, string name) =>
         new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", "modulators", "An LFO.")]);
 
-    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24),
+    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null,
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
@@ -290,7 +290,7 @@ public sealed class PatchTreeTests
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
     private static Patch ThePatch(params Module[] more) => ThePatch(null, more);
 
-    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide,
+    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide, null,
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
@@ -509,7 +509,7 @@ public sealed class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("polyphony 16 voices");
+        ui.Expect("polyphony 16 voices 1 item");
         // The list stands on the voices the patch has.
         ui.Press("enter");
         ui.Expect("list 16 voices");
@@ -528,6 +528,34 @@ public sealed class PatchTreeTests
         ui.Expect("64 voices");
         ui.Press("enter");
         Assert.Equal(new SetVoices(64), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void APolyPatchSaysHowManyNotesItHolds()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("right");
+        ui.Expect("notes held all");
+        ui.Press("enter");
+        ui.Expect("list all");
+        ui.Press("down");
+        ui.Expect("1");
+        ui.Press("enter");
+        Assert.Equal(new SetHeld(1), link.Sent[^1]);
+        // Nothing until the plugin has done it: not the old count first.
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Held = 1 })));
+        ui.Wait(50);
+        // Back on the tree once, as it has become.
+        ui.Expect("Bass tree view notes held 1");
+        ui.Press("enter");
+        ui.Expect("list 1");
+        ui.Press("home");
+        ui.Press("enter");
+        Assert.Equal(new SetHeld(null), link.Sent[^1]);
     }
 
     [Fact]

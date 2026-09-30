@@ -2,9 +2,9 @@
 
 use calmsynth_dsp::pitch::frequency_of_key;
 
-use crate::module::{CHUNK, MACROS, MOST_VOICES, Note};
+use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note};
 use crate::plan::{Handover, Parallel, Playing, Serial};
-use crate::polyphony::{Glide, Mono, MonoChange, Polyphony};
+use crate::polyphony::{Glide, Mono, MonoChange, Polyphony, fade_samples};
 
 /// What a player did.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,15 +46,23 @@ pub struct Engine {
 
 /// Which voices are sounding, and what each is playing.
 struct VoiceBoard {
-    /// How many voices there are to give out.
+    /// How many voices there are to give out, the spares of a poly patch among them, and how
+    /// many of them may sound at once before a note is taken, the patch's own.
     voices: usize,
+    limit: usize,
+    /// The most notes held at once, or none for as many as there are voices.
+    held: Option<usize>,
     /// The numbers of the voices that are sounding, rising, in the first `count` places.
-    sounding: [usize; MOST_VOICES],
+    sounding: [usize; MOST_RUNNING_VOICES],
     count: usize,
-    notes: [Note; MOST_VOICES],
-    keys: [u8; MOST_VOICES],
+    notes: [Note; MOST_RUNNING_VOICES],
+    keys: [u8; MOST_RUNNING_VOICES],
     /// For each voice, how many keys had been pressed before the one it plays.
-    began: [u64; MOST_VOICES],
+    began: [u64; MOST_RUNNING_VOICES],
+    /// For each voice taken from the patch and fading out, how many samples it has faded; and
+    /// how long a fade is.
+    fades: [Option<u32>; MOST_RUNNING_VOICES],
+    fade_length: u32,
     pressed: u64,
     /// The note a global module hears.
     global: [Note; 1],
@@ -71,11 +79,15 @@ impl VoiceBoard {
     fn new() -> Self {
         Self {
             voices: 0,
-            sounding: [0; MOST_VOICES],
+            limit: 0,
+            held: None,
+            sounding: [0; MOST_RUNNING_VOICES],
             count: 0,
-            notes: [Note::NONE; MOST_VOICES],
-            keys: [0; MOST_VOICES],
-            began: [0; MOST_VOICES],
+            notes: [Note::NONE; MOST_RUNNING_VOICES],
+            keys: [0; MOST_RUNNING_VOICES],
+            began: [0; MOST_RUNNING_VOICES],
+            fades: [None; MOST_RUNNING_VOICES],
+            fade_length: 1,
             pressed: 0,
             global: [Note::NONE],
             macros: [0.0; MACROS],
@@ -104,6 +116,17 @@ impl VoiceBoard {
             notes: &self.notes,
             global: &self.global,
             macros: &self.macros,
+            fades: &self.fades,
+            fade_length: self.fade_length,
+        }
+    }
+
+    /// Moves every fading voice on by a span.
+    fn fade_on(&mut self, span: usize) {
+        for &voice in &self.sounding[..self.count] {
+            if let Some(done) = &mut self.fades[voice] {
+                *done += span as u32;
+            }
         }
     }
 
@@ -111,6 +134,7 @@ impl VoiceBoard {
     fn start_over(&mut self, voices: usize) {
         self.voices = voices;
         self.count = 0;
+        self.fades = [None; MOST_RUNNING_VOICES];
         self.global[0].gate = false;
         self.mono.clear();
     }
@@ -130,10 +154,45 @@ impl VoiceBoard {
         }
     }
 
-    /// Gives a voice to a key, and says which voice and whether no key was held beforehand. The
-    /// voice is the lowest that is not sounding; if all are, the one that has sounded longest.
+    /// The sounding voice that has sounded longest of those `which` accepts.
+    fn oldest(&self, which: impl Fn(usize) -> bool) -> Option<usize> {
+        self.sounding()
+            .iter()
+            .copied()
+            .filter(|&voice| which(voice))
+            .min_by_key(|&voice| self.began[voice])
+    }
+
+    /// Gives a voice to a key, and says which voice and whether no key was held beforehand.
+    ///
+    /// In a poly patch, first, where as many notes are held as may be, the one held longest is
+    /// released, as its key coming up would; then, where as many notes sound as the patch has
+    /// voices, fading ones aside, the one that has sounded longest is taken, and fades out. The
+    /// voice given is the lowest that is not sounding; if all are, which is only where more
+    /// notes than there are spares have been taken within a fade, the one fading longest, cut
+    /// off, and in a mono patch its one voice.
     fn press(&mut self, key: u8, velocity: f32) -> (usize, bool) {
         let first = !self.global[0].gate;
+        if !self.polyphony.is_mono() {
+            let fading = |board: &Self, voice: usize| board.fades[voice].is_some();
+            if let Some(most) = self.held {
+                loop {
+                    let held = |voice: usize| !fading(self, voice) && self.notes[voice].gate;
+                    if self.sounding().iter().filter(|&&voice| held(voice)).count() < most {
+                        break;
+                    }
+                    let Some(oldest) = self.oldest(held) else { break };
+                    self.notes[oldest].gate = false;
+                }
+            }
+            let active = |voice: usize| !fading(self, voice);
+            if self.sounding().iter().filter(|&&voice| active(voice)).count() >= self.limit {
+                if let Some(taken) = self.oldest(active) {
+                    self.fades[taken] = Some(0);
+                    self.notes[taken].gate = false;
+                }
+            }
+        }
         let voice = match (0..self.voices).find(|&voice| !self.is_sounding(voice)) {
             Some(free) => {
                 let place = self.sounding().partition_point(|&voice| voice < free);
@@ -142,12 +201,12 @@ impl VoiceBoard {
                 self.count += 1;
                 free
             }
-            None => *self
-                .sounding()
-                .iter()
-                .min_by_key(|&&voice| self.began[voice])
+            None => self
+                .oldest(|voice| self.fades[voice].is_some())
+                .or_else(|| self.oldest(|_| true))
                 .expect("a patch has at least one voice"),
         };
+        self.fades[voice] = None;
         let note = Note {
             frequency: frequency_of_key(key),
             velocity,
@@ -171,12 +230,19 @@ impl VoiceBoard {
         self.global[0].gate = self.sounding().iter().any(|&voice| self.notes[voice].gate);
     }
 
-    /// Lets go of every sounding voice that `finished` says has finished.
+    /// Lets go of every sounding voice that `finished` says has finished, but a fading voice
+    /// only once it has faded out, whatever its key and modules say.
     fn let_go(&mut self, finished: impl Fn(usize, &Note) -> bool) {
         let mut kept = 0;
         for place in 0..self.count {
             let voice = self.sounding[place];
-            if !finished(voice, &self.notes[voice]) {
+            let gone = match self.fades[voice] {
+                Some(done) => done >= self.fade_length,
+                None => finished(voice, &self.notes[voice]),
+            };
+            if gone {
+                self.fades[voice] = None;
+            } else {
                 self.sounding[kept] = voice;
                 kept += 1;
             }
@@ -211,14 +277,17 @@ impl Engine {
             handover.carry_from(before);
         }
         let (polyphony, glide) = handover.plan().polyphony();
-        if handover.plan().voices() != self.voices.voices
+        if handover.plan().running_voices() != self.voices.voices
             || polyphony.is_mono() != self.voices.polyphony.is_mono()
         {
-            self.voices.start_over(handover.plan().voices());
+            self.voices.start_over(handover.plan().running_voices());
         }
+        self.voices.limit = handover.plan().voices();
+        self.voices.held = handover.plan().held();
         self.voices.polyphony = polyphony;
         self.voices.glide = glide;
         self.voices.sample_rate = handover.plan().sample_rate();
+        self.voices.fade_length = fade_samples(self.voices.sample_rate);
         self.running.replace(handover)
     }
 
@@ -290,6 +359,7 @@ impl Engine {
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
             let span = (CHUNK - self.into_chunk).min(block - done).min(to_event);
             running.run(span, &self.voices.playing(), parallel);
+            self.voices.fade_on(span);
             let heard = running.heard(span);
             left[done..done + span].copy_from_slice(heard[0]);
             right[done..done + span].copy_from_slice(heard[1]);

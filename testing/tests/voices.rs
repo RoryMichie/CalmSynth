@@ -149,19 +149,55 @@ fn an_envelope_holds_its_voice_until_its_release_has_run_out() {
 }
 
 #[test]
-fn with_every_voice_sounding_a_new_note_takes_the_one_that_has_sounded_longest() {
+fn with_every_voice_sounding_the_note_that_has_sounded_longest_fades_out_in_5_ms() {
     let mut patch = bare_patch();
     patch.set_voices(2).unwrap();
     let three = [pressed(0, 57), pressed(500, 61), pressed(1000, 64)];
     let two = [pressed(500, 61), pressed(1000, 64)];
+    let alone = render(&patch, CONFIG, &[3000], &[pressed(0, 57)]).left;
     let taken = render(&patch, CONFIG, &[3000], &three).left;
     let never_there = render(&patch, CONFIG, &[3000], &two).left;
-    assert_same_bits(&taken[1000..], &never_there[1000..]);
+    // 5 ms at 48 kHz: the first note down a straight line, just below full to nothing.
+    let fade = 240;
+    for n in 0..fade {
+        let expected = alone[1000 + n] * (fade - n - 1) as f32 / fade as f32;
+        let heard = taken[1000 + n] - never_there[1000 + n];
+        assert!((heard - expected).abs() < 1e-5, "at {n}: {heard} for {expected}");
+    }
+    assert_same_bits(&taken[1000 + fade..], &never_there[1000 + fade..]);
 
     let mut engine = Engine::new();
     engine.install(Planner::new(CONFIG).plan(&patch));
     engine.process(&three, &mut [0.0; 3000], &mut [0.0; 3000]);
-    assert_eq!(engine.sounding(), 2);
+    assert_eq!(engine.sounding(), 2, "the faded note is let go");
+}
+
+#[test]
+fn a_note_beyond_those_held_releases_the_one_held_longest_as_its_key_would() {
+    let unlimited = voice_patch(Voicing::Follow);
+    let mut one_held = unlimited.clone();
+    one_held.set_held(Some(1)).unwrap();
+    let held = render(&one_held, CONFIG, &[4000], &[pressed(0, 57), pressed(1000, 61)]).both();
+    let by_hand = [pressed(0, 57), released(1000, 57), pressed(1000, 61)];
+    assert_same_bits(&held, &render(&unlimited, CONFIG, &[4000], &by_hand).both());
+    // The first note rings out through its release, and is not cut.
+    let second_alone = render(&unlimited, CONFIG, &[4000], &[pressed(1000, 61)]).both();
+    assert!(held[1000..1300].iter().zip(&second_alone[1000..1300]).any(|(a, b)| a != b));
+}
+
+#[test]
+fn more_notes_taken_at_once_than_there_are_spares_cuts_the_one_fading_longest() {
+    let mut patch = bare_patch();
+    patch.set_voices(1).unwrap();
+    let played: Vec<Event> = (0..8u8).map(|n| pressed(10 * usize::from(n), 50 + n)).collect();
+    let mut engine = Engine::new();
+    engine.install(Planner::new(CONFIG).plan(&patch));
+    let (mut left, mut right) = (vec![0.0; 100], vec![0.0; 100]);
+    engine.process(&played, &mut left, &mut right);
+    assert!(left.iter().all(|sample| sample.is_finite()));
+    assert_eq!(engine.sounding(), 1 + calmsynth_engine::SPARE_VOICES);
+    engine.process(&[], &mut [0.0; 1000], &mut [0.0; 1000]);
+    assert_eq!(engine.sounding(), 1, "every taken note has faded and gone");
 }
 
 /// A global envelope straight to the output, under two keys that overlap: the first held from

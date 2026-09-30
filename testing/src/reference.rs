@@ -8,6 +8,11 @@
 //! It does share the document's settling of which modules are per voice, and a mono patch's
 //! keys and glide (calmsynth_engine::polyphony::Mono), each of which has tests of its own.
 //!
+//! A poly patch runs as many spare voices as the engine does, for notes taken from a full patch
+//! to fade out in: taken, a note goes down a straight line to silence over 5 ms of samples, where
+//! the voices are added together, while the note that took it begins in a spare. Where the patch
+//! holds at most so many notes, a note beyond them first releases the one held longest.
+//!
 //! This is not a scheduler for the synthesizer. It allocates as it goes, it is many times slower
 //! than the engine, and it cannot follow an edit. Do not use it outside a test.
 
@@ -66,12 +71,18 @@ pub fn render_one_sample_at_a_time(
     let ids: Vec<_> = document.modules().map(|(id, _)| id).collect();
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
     let settled = document.per_voice();
+    let polyphony = document.polyphony();
+    let running = match polyphony {
+        Polyphony::Poly(voices) => voices + calmsynth_engine::SPARE_VOICES,
+        _ => 1,
+    };
+    let fade_length = ((config.sample_rate * 0.005).round() as u32).max(1);
     let placed: Vec<Placed> = ids
         .iter()
         .zip(&specs)
         .map(|(id, spec)| {
             let per_voice = settled.contains(id);
-            let voices = if per_voice { document.voices() } else { 1 };
+            let voices = if per_voice { running } else { 1 };
             let inputs: Vec<usize> = spec
                 .inputs()
                 .iter()
@@ -156,7 +167,7 @@ pub fn render_one_sample_at_a_time(
         };
         if wire.delay > 0 {
             let channels = placed[wire.to.0].inputs[wire.to.1];
-            let voices = if wire.voiced { document.voices() } else { 1 };
+            let voices = if wire.voiced { running } else { 1 };
             wire.on_the_way = vec![VecDeque::from(vec![0.0; wire.delay]); channels * voices];
         }
     }
@@ -180,13 +191,14 @@ pub fn render_one_sample_at_a_time(
 
     // What is being played.
     let mut sounding: Vec<usize> = Vec::new();
-    let mut notes = vec![Note::NONE; document.voices()];
-    let mut keys = vec![0u8; document.voices()];
-    let mut began = vec![0usize; document.voices()];
+    let mut notes = vec![Note::NONE; running];
+    let mut keys = vec![0u8; running];
+    let mut began = vec![0usize; running];
+    // How far into its fade each taken voice is.
+    let mut fades: Vec<Option<u32>> = vec![None; running];
     let mut pressed = 0;
     let mut global = [Note::NONE];
     let mut macros = [0.0f32; MACROS];
-    let polyphony = document.polyphony();
     let legato = (polyphony == Polyphony::MonoGlide).then_some(document.glide());
     let mut mono = Mono::new();
 
@@ -194,10 +206,18 @@ pub fn render_one_sample_at_a_time(
     for time in 0..samples {
         if time % CHUNK == 0 {
             sounding.retain(|&voice| {
+                if let Some(done) = fades[voice] {
+                    return done < fade_length;
+                }
                 notes[voice].gate
                     || (0..ids.len())
                         .any(|module| placed[module].per_voice && modules[module].holds(voice))
             });
+            for voice in 0..running {
+                if !sounding.contains(&voice) {
+                    fades[voice] = None;
+                }
+            }
             if polyphony.is_mono() {
                 mono.advance();
                 notes[0].frequency = mono.frequency();
@@ -247,14 +267,45 @@ pub fn render_one_sample_at_a_time(
             match played {
                 Played::Pressed { key, velocity } => {
                     let first = !sounding.iter().any(|&voice| notes[voice].gate);
-                    let voice = (0..document.voices())
+                    if !polyphony.is_mono() {
+                        if let Some(most) = document.held() {
+                            loop {
+                                let held: Vec<usize> = sounding
+                                    .iter()
+                                    .copied()
+                                    .filter(|&voice| fades[voice].is_none() && notes[voice].gate)
+                                    .collect();
+                                if held.len() < most {
+                                    break;
+                                }
+                                let oldest = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                                notes[oldest].gate = false;
+                            }
+                        }
+                        let active: Vec<usize> = sounding
+                            .iter()
+                            .copied()
+                            .filter(|&voice| fades[voice].is_none())
+                            .collect();
+                        if active.len() >= document.voices() {
+                            let taken = *active.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                            fades[taken] = Some(0);
+                            notes[taken].gate = false;
+                        }
+                    }
+                    let voice = (0..running)
                         .find(|voice| !sounding.contains(voice))
                         .unwrap_or_else(|| {
-                            *sounding
-                                .iter()
-                                .min_by_key(|&&voice| began[voice])
-                                .expect("a patch has at least one voice")
+                            let fading = sounding.iter().filter(|&&voice| fades[voice].is_some());
+                            match fading.min_by_key(|&&voice| began[voice]) {
+                                Some(&voice) => voice,
+                                None => *sounding
+                                    .iter()
+                                    .min_by_key(|&&voice| began[voice])
+                                    .expect("a patch has at least one voice"),
+                            }
                         });
+                    fades[voice] = None;
                     if !sounding.contains(&voice) {
                         sounding.push(voice);
                         sounding.sort_unstable();
@@ -274,7 +325,7 @@ pub fn render_one_sample_at_a_time(
                     }
                     // What was on its way to the voice belonged to the note before.
                     for wire in wires.iter_mut().filter(|wire| wire.voiced) {
-                        let voices = document.voices();
+                        let voices = running;
                         for queue in wire.on_the_way.iter_mut().skip(voice).step_by(voices) {
                             *queue = VecDeque::from(vec![0.0; wire.delay]);
                         }
@@ -349,7 +400,7 @@ pub fn render_one_sample_at_a_time(
                                     .pop_front()
                                     .expect("a sample on the way")
                             } else if from.per_voice {
-                                all_voices(from, made, wire.from.1, of, &sounding)
+                                all_voices(from, made, wire.from.1, of, &sounding, &fades, fade_length)
                             } else {
                                 one_voice(from, made, wire.from.1, of, 0)
                             };
@@ -393,7 +444,7 @@ pub fn render_one_sample_at_a_time(
                             wire.on_the_way[channel * here.voices + voice].push_back(sample);
                         }
                     } else if here.per_voice {
-                        let sample = all_voices(here, made, wire.from.1, of, &sounding);
+                        let sample = all_voices(here, made, wire.from.1, of, &sounding, &fades, fade_length);
                         wire.on_the_way[channel].push_back(sample);
                     } else {
                         let sample = one_voice(here, made, wire.from.1, of, 0);
@@ -404,6 +455,11 @@ pub fn render_one_sample_at_a_time(
         }
         for (channel, rendered) in rendered.iter_mut().enumerate() {
             rendered.push(inputs[output][channel][0]);
+        }
+        for &voice in &sounding {
+            if let Some(done) = &mut fades[voice] {
+                *done += 1;
+            }
         }
     }
     rendered
@@ -427,17 +483,27 @@ fn one_voice(
 }
 
 /// What the sounding voices of an output port bring together, added in the order of their
-/// numbers.
+/// numbers, a fading voice brought down to its place on the line from full to silence.
 fn all_voices(
     from: &Placed,
     made: &[Buffer],
     port: usize,
     channels: (usize, usize),
     sounding: &[usize],
+    fades: &[Option<u32>],
+    fade_length: u32,
 ) -> f32 {
     let mut sum = 0.0;
     for &voice in sounding {
-        sum += one_voice(from, made, port, channels, voice);
+        let mut one = one_voice(from, made, port, channels, voice);
+        if let Some(done) = fades[voice] {
+            one *= if done >= fade_length {
+                0.0
+            } else {
+                (fade_length - done - 1) as f32 / fade_length as f32
+            };
+        }
+        sum += one;
     }
     sum
 }

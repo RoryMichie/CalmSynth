@@ -196,6 +196,7 @@ impl Editing {
                         rate: glide.rate,
                     }
                 },
+                held: document.held().map(|held| held as u32),
                 modules,
                 connections,
             },
@@ -396,6 +397,7 @@ fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<Mo
             protocol::Mono::Glide => Polyphony::MonoGlide,
             protocol::Mono::Retrigger => Polyphony::MonoRetrigger,
         })),
+        Command::SetHeld { held } => done(document.set_held(held.map(|held| held as usize))),
         Command::SetGlide { glide } => done(document.set_glide(Glide {
             by: match glide.by {
                 protocol::GlideBy::Time => GlideBy::Time,

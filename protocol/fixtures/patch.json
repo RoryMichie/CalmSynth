@@ -10,6 +10,7 @@
       "time": 0.1,
       "rate": 24.0
     },
+    "held": 1,
     "modules": [
       {
         "id": 0,

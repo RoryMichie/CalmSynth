@@ -155,6 +155,8 @@ pub struct Document {
     output: ModuleId,
     polyphony: Polyphony,
     glide: Glide,
+    /// The most notes of a poly patch that are held at once, or none for as many as it has.
+    held: Option<usize>,
     next_module: u32,
     next_connection: u32,
 }
@@ -189,6 +191,7 @@ impl Document {
             output: ModuleId(0),
             polyphony: Polyphony::Poly(Self::USUAL_VOICES),
             glide: Glide::default(),
+            held: None,
             next_module: 0,
             next_connection: 0,
         };
@@ -236,6 +239,22 @@ impl Document {
             return Err(EditError::OutOfRange);
         }
         self.glide = glide;
+        Ok(())
+    }
+
+    /// The most notes of a poly patch that are held at once, or none for as many as it has
+    /// voices. A note beyond them releases the oldest held, as its key coming up would, so that
+    /// it rings out as the patch has it: for plucks, one held and the rest ringing.
+    pub fn held(&self) -> Option<usize> {
+        self.held
+    }
+
+    /// Sets the most notes held at once; none held is refused.
+    pub fn set_held(&mut self, held: Option<usize>) -> Result<(), EditError> {
+        if held == Some(0) {
+            return Err(EditError::OutOfRange);
+        }
+        self.held = held;
         Ok(())
     }
 

@@ -42,6 +42,9 @@ pub struct SavedPatch {
     /// How a mono patch with glide glides; the usual glide where absent.
     #[serde(default)]
     pub glide: SavedGlide,
+    /// The most notes held at once, or absent for all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<usize>,
     pub modules: Vec<SavedModule>,
     pub connections: Vec<SavedConnection>,
     #[serde(default)]
@@ -255,6 +258,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 rate: glide.rate,
             }
         },
+        held: document.held(),
         modules,
         connections,
         tables: tables
@@ -321,6 +325,9 @@ pub fn load_with(
             rate: saved.glide.rate,
         })
         .map_err(|error| format!("the glide: {error}"))?;
+    document
+        .set_held(saved.held)
+        .map_err(|error| format!("the notes held: {error}"))?;
     let mut ids: Vec<(String, ModuleId)> = Vec::new();
     let mut output_taken = false;
     for module in &saved.modules {

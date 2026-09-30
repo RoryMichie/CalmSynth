@@ -53,6 +53,7 @@ fn sample_patch() -> Patch {
             time: 0.1,
             rate: 24.0,
         },
+        held: Some(1),
         modules: vec![
             Module {
                 id: 0,
@@ -399,6 +400,10 @@ fn requests() {
                 },
             },
         ),
+    );
+    check(
+        "request-set-held",
+        request(16, Command::SetHeld { held: Some(1) }),
     );
 }
 

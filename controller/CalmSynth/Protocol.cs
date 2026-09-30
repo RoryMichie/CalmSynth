@@ -47,7 +47,8 @@ public sealed record Info(
 /// <summary>A patch, and what the player called the instance, null until
 /// they have.</summary>
 public sealed record Patch(
-    string? Name, uint Voices, Mono? Mono, Glide Glide, IReadOnlyList<Module> Modules, IReadOnlyList<Connection> Connections);
+    string? Name, uint Voices, Mono? Mono, Glide Glide, uint? Held, IReadOnlyList<Module> Modules,
+    IReadOnlyList<Connection> Connections);
 
 /// <summary>How a mono patch plays a key pressed while another is held:
 /// legato, gliding, or afresh. A patch with none is poly.</summary>
@@ -167,6 +168,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetVoices), "set_voices")]
 [JsonDerivedType(typeof(SetMono), "set_mono")]
 [JsonDerivedType(typeof(SetGlide), "set_glide")]
+[JsonDerivedType(typeof(SetHeld), "set_held")]
 public abstract record Command;
 
 public sealed record Connect(End From, End To) : Command;
@@ -188,6 +190,9 @@ public sealed record SetVoicing(uint Module, Voicing Voicing) : Command;
 public sealed record SetVoices(uint Voices) : Command;
 public sealed record SetMono(Mono Mono) : Command;
 public sealed record SetGlide(Glide Glide) : Command;
+/// <summary>The most notes of a poly patch held at once, or null for all:
+/// a note beyond them releases the one held longest.</summary>
+public sealed record SetHeld(uint? Held) : Command;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(FromPlugin))]
@@ -200,7 +205,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 5;
+    public const uint Version = 6;
 
     /// <summary>The longest frame either side sends.</summary>
     public const int MostFrame = 16 * 1024 * 1024;

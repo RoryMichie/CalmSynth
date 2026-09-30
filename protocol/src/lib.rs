@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection.
@@ -108,6 +108,8 @@ pub struct Patch {
     pub mono: Option<Mono>,
     /// How a mono patch with glide glides.
     pub glide: Glide,
+    /// The most notes of a poly patch held at once; null for all.
+    pub held: Option<u32>,
     pub modules: Vec<Module>,
     pub connections: Vec<Connection>,
 }
@@ -393,6 +395,10 @@ pub enum Command {
     },
     SetGlide {
         glide: Glide,
+    },
+    /// The most notes of a poly patch held at once, or null for all.
+    SetHeld {
+        held: Option<u32>,
     },
 }
 

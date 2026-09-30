@@ -38,6 +38,31 @@ impl Polyphony {
     pub fn is_mono(self) -> bool {
         !matches!(self, Self::Poly(_))
     }
+
+    /// How many voices the engine runs for it: a poly patch's own and the spares its taken
+    /// notes fade out in, and a mono patch's one.
+    pub fn running_voices(self) -> usize {
+        match self {
+            Self::Poly(voices) => voices + crate::module::SPARE_VOICES,
+            Self::MonoGlide | Self::MonoRetrigger => 1,
+        }
+    }
+}
+
+/// How long a note taken from a full patch takes to fade out: 5 ms (Rory, 30 September 2026), so
+/// many samples, at least one.
+pub fn fade_samples(sample_rate: f64) -> u32 {
+    (0.005 * sample_rate).round().max(1.0) as u32
+}
+
+/// How loud a fading note is at the sample `done` samples into a fade of `length`: a straight
+/// line, from just below full at the first sample to nothing at the last and after.
+pub fn fade_gain(done: u32, length: u32) -> f32 {
+    if done >= length {
+        0.0
+    } else {
+        (length - done - 1) as f32 / length as f32
+    }
 }
 
 /// How a glide is measured.

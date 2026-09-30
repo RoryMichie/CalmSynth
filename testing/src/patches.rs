@@ -99,6 +99,10 @@ pub enum Edit {
     SetVoices {
         voices: usize,
     },
+    /// The most notes held at once, or none for all.
+    SetHeld {
+        held: Option<usize>,
+    },
     /// Mono, gliding or retriggering, and a glide short enough to be heard in a test.
     SetMono {
         glide: bool,
@@ -303,6 +307,9 @@ impl Edit {
             Self::SetVoices { voices } => {
                 let _ = document.set_voices(voices);
             }
+            Self::SetHeld { held } => {
+                let _ = document.set_held(held);
+            }
         }
     }
 }
@@ -486,6 +493,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         4 => (any::<usize>(), voicing())
             .prop_map(|(module, voicing)| Edit::SetVoicing { module, voicing }),
         1 => (1usize..6).prop_map(|voices| Edit::SetVoices { voices }),
+        1 => prop::option::of(1usize..4).prop_map(|held| Edit::SetHeld { held }),
         1 => (any::<(bool, bool)>(), 0.0f64..0.005, 0.0f64..4000.0).prop_map(
             |((glide, by_rate), time, rate)| Edit::SetMono {
                 glide,

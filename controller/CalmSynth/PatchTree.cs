@@ -22,6 +22,8 @@ internal enum Part
     GlideBy,
     /// <summary>The glide's time or rate, as it is by.</summary>
     Glide,
+    /// <summary>The most notes of a poly patch held at once, or all.</summary>
+    Held,
 }
 
 /// <summary>A node of the patch tree. Nodes are kept from one patch to

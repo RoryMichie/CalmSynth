@@ -340,6 +340,9 @@ internal sealed class PatchView(
         }
         // The polyphony, after the modules, and belonging to none of them.
         var polyphony = Node("poly", Part.Polyphony, NoModule, $"polyphony {Spoken(patch)}");
+        if (patch.Mono is null)
+            polyphony.Children.Add(Node("poly-held", Part.Held, NoModule,
+                $"notes held {(patch.Held is { } held ? held.ToString(CultureInfo.InvariantCulture) : "all")}"));
         if (patch.Mono == Mono.Glide)
         {
             var glide = patch.Glide;
@@ -521,6 +524,14 @@ internal sealed class PatchView(
                         1 => new SetMono(Mono.Retrigger),
                         _ => new SetVoices((uint)picked),
                     }));
+                    return;
+                case Part.Held:
+                    // All, or from 1 to one short of the voices: as many as the voices is all.
+                    var counts = Enumerable.Range(1, Math.Max(0, (int)patch.Voices - 1)).ToList();
+                    string[] options = ["all", .. counts.Select(n => n.ToString(CultureInfo.InvariantCulture))];
+                    var standing = patch.Held is { } held && held < patch.Voices ? (int)held : 0;
+                    AskChoice("", options, standing, picked =>
+                        SendAndGo(new SetHeld(picked == 0 ? null : (uint)picked)));
                     return;
                 case Part.GlideBy:
                     // No dialog: heard changing where the player is, as a switch is.
