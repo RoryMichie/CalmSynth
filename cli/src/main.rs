@@ -1,0 +1,768 @@
+//! calmsynth: building CalmSynth patches from the command line, for a player or for Claude Code
+//! working with one. Every gesture of the controller, on a patch file, named in words; playing a
+//! patch offline to a WAV file; and measuring what it plays.
+
+#![forbid(unsafe_code)]
+
+mod analysis;
+mod picture;
+mod play;
+mod session;
+mod show;
+
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use calmsynth_protocol::{self as protocol, Command, End, Patch, Place, SettingChange, SettingValue};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use session::{FileSession, Session};
+
+#[derive(Parser)]
+#[command(
+    name = "calmsynth",
+    version,
+    about = "Builds, plays, and measures CalmSynth patches.",
+    long_about = "Builds, plays, and measures CalmSynth patches.\n\n\
+        Modules, inputs, outputs, and settings are named as `show` names them; a module may \
+        also be named by # and its number. Connections are named by the numbers `show` gives \
+        them. After an edit, what changed is printed: lines that were, then lines that are now."
+)]
+struct Cli {
+    /// The patch file to work on; CALMSYNTH_PATCH if not given.
+    #[arg(long, short, global = true, env = "CALMSYNTH_PATCH")]
+    patch: Option<PathBuf>,
+    #[command(subcommand)]
+    action: Action,
+}
+
+/// One line of a batch.
+#[derive(Parser)]
+#[command(no_binary_name = true)]
+struct Line {
+    #[command(subcommand)]
+    action: Action,
+}
+
+#[derive(Subcommand)]
+enum Action {
+    /// Makes a new patch file: the patch a new instance starts with, a saw straight into the
+    /// voice sum.
+    New {
+        file: PathBuf,
+        /// Writes over a file already there.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Prints the patch, or one module and its connections, a line for each thing.
+    Show { module: Option<String> },
+    /// Lists the kinds of module there are, by the keys `insert` and `replace` take.
+    Kinds {
+        /// Only this category, such as filters.
+        category: Option<String>,
+        /// Says what each kind is.
+        #[arg(long, short)]
+        describe: bool,
+    },
+    /// Says what a module is, and each of its parts, or one part.
+    Describe { module: String, part: Option<String> },
+    /// Connects an output to an input. Sound to sound is a plain connection; anything else goes
+    /// by way of a new modulation, at the depth the input starts at.
+    Connect {
+        from: String,
+        output: String,
+        to: String,
+        input: String,
+    },
+    /// Modulates an input from an output, from a minimum to a maximum in the input's units.
+    #[command(allow_negative_numbers = true)]
+    Modulate {
+        from: String,
+        output: String,
+        to: String,
+        input: String,
+        minimum: f32,
+        maximum: f32,
+    },
+    /// Sets the minimum and maximum of the modulation a connection goes through.
+    #[command(allow_negative_numbers = true)]
+    Depth {
+        connection: u32,
+        minimum: f32,
+        maximum: f32,
+    },
+    /// Takes a connection away; one through a modulation takes the modulation with it.
+    Disconnect { connection: u32 },
+    /// Takes a module away, joining what fed its sound to where its sound went.
+    Remove { module: String },
+    /// Makes a module of a kind, somewhere.
+    Insert {
+        /// The kind, by its key from `kinds`.
+        kind: String,
+        #[command(subcommand)]
+        place: PlaceArg,
+    },
+    /// Puts a module of another kind in a module's place, keeping what can be kept.
+    Replace { module: String, kind: String },
+    /// Renames a module.
+    Rename { module: String, name: String },
+    /// Names the patch.
+    Name { name: String },
+    /// Sets where an input rests, in its units.
+    #[command(allow_negative_numbers = true)]
+    Set {
+        module: String,
+        input: String,
+        value: f32,
+    },
+    /// Sets a setting: a number, a whole number, an option by its words, or on or off.
+    #[command(allow_negative_numbers = true)]
+    Setting {
+        module: String,
+        setting: String,
+        value: String,
+    },
+    /// Loads a wavetable into a module from a WAV or .wt file, as Serum or Surge writes them.
+    Wavetable { module: String, file: PathBuf },
+    /// Whether a connection adds or multiplies.
+    Combines { connection: u32, how: CombinesArg },
+    /// Whether a connection carries a sample of latency.
+    Delay { connection: u32, delayed: OnOff },
+    /// Whether a module plays per voice, for all voices, or as its inputs do.
+    Voicing { module: String, voicing: VoicingArg },
+    /// Makes the patch poly with so many voices.
+    Voices { voices: u32 },
+    /// Makes the patch mono.
+    Mono { how: MonoArg },
+    /// How the patch glides: by time in seconds, or by rate in semitones a second.
+    Glide { by: GlideByArg, amount: f64 },
+    /// The most notes held at once, or all.
+    Held { held: String },
+    /// Seconds a key's release is held back before the patch hears it.
+    ReleaseHold { seconds: f64 },
+    /// Smart poly glide, and its chord window in seconds.
+    SmartGlide {
+        mode: SmartGlideArg,
+        #[arg(long)]
+        window: Option<f64>,
+    },
+    /// Carries out commands from a file, or from what is typed in with -, one to a line, # for a
+    /// comment; all or none, as the first refused stops the rest and nothing is kept.
+    Batch { file: PathBuf },
+    /// Plays the patch offline to a WAV file.
+    Render(RenderArgs),
+    /// Measures a WAV file.
+    Analyze {
+        file: PathBuf,
+        #[command(flatten)]
+        options: analysis::Options,
+    },
+}
+
+#[derive(Subcommand)]
+enum PlaceArg {
+    /// Into a connection, by its number.
+    Between { connection: u32 },
+    /// Before an input: into the sound, or modulating a parameter.
+    Before { module: String, input: String },
+    /// Beside a module, getting every connection out of it too.
+    Beside { module: String },
+    /// Connected to nothing.
+    Free,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum CombinesArg {
+    Adds,
+    Multiplies,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum OnOff {
+    On,
+    Off,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum VoicingArg {
+    PerVoice,
+    Global,
+    Follow,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum MonoArg {
+    Glide,
+    Retrigger,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum GlideByArg {
+    Time,
+    Rate,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum SmartGlideArg {
+    Off,
+    Retarget,
+    Nearest,
+}
+
+#[derive(Args)]
+struct RenderArgs {
+    /// Where the WAV file goes.
+    #[arg(long, short)]
+    out: PathBuf,
+    #[command(flatten)]
+    playing: Playing,
+}
+
+/// What is played, and how.
+#[derive(Args, Clone)]
+pub struct Playing {
+    /// Notes, step after step: a chord's keys joined by +, _ for a rest, and :seconds after a
+    /// step to hold it longer or shorter than --length. "C3+E3+G3 F3+A3+C4:2 _ G2".
+    #[arg(long, short, conflicts_with = "midi")]
+    notes: Option<String>,
+    /// A MIDI file to play instead.
+    #[arg(long, short)]
+    midi: Option<PathBuf>,
+    /// Seconds each step is held.
+    #[arg(long, default_value_t = 1.0)]
+    length: f64,
+    /// Seconds of nothing between steps.
+    #[arg(long, default_value_t = 0.0)]
+    gap: f64,
+    /// Velocity of written notes, from 0 to 1.
+    #[arg(long, default_value_t = 0.8)]
+    velocity: f32,
+    /// Seconds after the last release; by default, until half a second of silence, at most
+    /// 30 seconds.
+    #[arg(long)]
+    tail: Option<f64>,
+    /// Samples a second.
+    #[arg(long, default_value_t = 48_000)]
+    rate: u32,
+    /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
+    #[arg(long = "macro", value_parser = parse_macro)]
+    macros: Vec<(usize, f32)>,
+}
+
+fn parse_macro(text: &str) -> Result<(usize, f32), String> {
+    let (number, value) = text
+        .split_once('=')
+        .ok_or("a macro is its number, =, and a value from 0 to 1")?;
+    Ok((
+        number.trim().parse().map_err(|_| "a macro's number is a whole number")?,
+        value.trim().parse().map_err(|_| "a macro's value is a number")?,
+    ))
+}
+
+impl Playing {
+    fn played(&self) -> Result<Vec<play::Timed>, String> {
+        match (&self.notes, &self.midi) {
+            (Some(notes), None) => play::notes(notes, self.length, self.gap, self.velocity),
+            (None, Some(midi)) => play::midi(midi),
+            _ => Err("say what to play, with --notes or --midi".into()),
+        }
+    }
+
+    fn tail(&self) -> play::Tail {
+        self.tail
+            .map_or(play::Tail::UntilSilent { most: 30.0 }, play::Tail::Seconds)
+    }
+
+    fn render(&self, session: &mut dyn Session, rate: u32) -> Result<play::Rendered, String> {
+        let document = session.document()?;
+        play::render(&document, rate, &self.played()?, &self.macros, self.tail())
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<(), String> {
+    match cli.action {
+        Action::New { file, force } => {
+            if file.exists() && !force {
+                return Err(format!(
+                    "{} is there already; --force writes over it",
+                    file.display()
+                ));
+            }
+            let mut session = FileSession::new(&file);
+            session.finish()?;
+            println!("Made {}.", file.display());
+            for line in show::lines(&session.patch(), None) {
+                println!("{line}");
+            }
+            Ok(())
+        }
+        Action::Kinds { category, describe } => {
+            kinds(category.as_deref(), describe);
+            Ok(())
+        }
+        Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
+        action => {
+            let path = cli
+                .patch
+                .ok_or("say which patch file, with --patch or CALMSYNTH_PATCH")?;
+            let mut session = FileSession::open(&path)?;
+            on_session(&mut session, action)
+        }
+    }
+}
+
+/// What is done to a patch, wherever it is.
+fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
+    match action {
+        Action::Show { module } => {
+            let patch = session.patch();
+            let only = module
+                .map(|name| show::find_module(&patch, &name).map(|m| m.id))
+                .transpose()?;
+            for line in show::lines(&patch, only) {
+                println!("{line}");
+            }
+            Ok(())
+        }
+        Action::Describe { module, part } => describe(&session.patch(), &module, part.as_deref()),
+        Action::Render(args) => {
+            let rendered = args.playing.render(session, args.playing.rate)?;
+            calmsynth_render::wav::write(&args.out, rendered.rate, &rendered.left, &rendered.right)
+                .map_err(|error| format!("could not write {}: {error}", args.out.display()))?;
+            println!(
+                "Wrote {}: {:.2} seconds at {} Hz.",
+                args.out.display(),
+                rendered.left.len() as f64 / f64::from(rendered.rate),
+                rendered.rate
+            );
+            analysis::summary(&rendered, &session.patch());
+            Ok(())
+        }
+        Action::Batch { file } => {
+            let text = if file == Path::new("-") {
+                let mut text = String::new();
+                std::io::stdin()
+                    .read_to_string(&mut text)
+                    .map_err(|error| format!("could not read what was typed in: {error}"))?;
+                text
+            } else {
+                std::fs::read_to_string(&file)
+                    .map_err(|error| format!("could not read {}: {error}", file.display()))?
+            };
+            let before = show::lines(&session.patch(), None);
+            for (number, line) in text.lines().enumerate() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let words = split_words(line)
+                    .map_err(|error| format!("line {}: {error}", number + 1))?;
+                let parsed = Line::try_parse_from(words)
+                    .map_err(|error| format!("line {}: {}", number + 1, error.render()))?;
+                if matches!(parsed.action, Action::Batch { .. } | Action::New { .. }) {
+                    return Err(format!("line {}: not inside a batch", number + 1));
+                }
+                if is_edit(&parsed.action) {
+                    edit(session, parsed.action)
+                        .map_err(|error| format!("line {}: {line}: {error}", number + 1))?;
+                } else {
+                    on_session(session, parsed.action)
+                        .map_err(|error| format!("line {}: {error}", number + 1))?;
+                }
+            }
+            session.finish()?;
+            print_changes(&before, &show::lines(&session.patch(), None));
+            Ok(())
+        }
+        action => {
+            let before = show::lines(&session.patch(), None);
+            edit(session, action)?;
+            session.finish()?;
+            print_changes(&before, &show::lines(&session.patch(), None));
+            Ok(())
+        }
+    }
+}
+
+fn is_edit(action: &Action) -> bool {
+    !matches!(
+        action,
+        Action::Show { .. }
+            | Action::Describe { .. }
+            | Action::Kinds { .. }
+            | Action::Render(_)
+            | Action::Analyze { .. }
+    )
+}
+
+fn print_changes(before: &[String], after: &[String]) {
+    let changes = show::changes(before, after);
+    if changes.is_empty() {
+        println!("Nothing changed.");
+    }
+    for line in changes {
+        println!("{line}");
+    }
+}
+
+/// A line cut into words at spaces, keeping what is inside double quotes together.
+fn split_words(line: &str) -> Result<Vec<String>, String> {
+    let (mut words, mut word, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
+    for c in line.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                any = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if any {
+                    words.push(std::mem::take(&mut word));
+                    any = false;
+                }
+            }
+            c => {
+                word.push(c);
+                any = true;
+            }
+        }
+    }
+    if quoted {
+        return Err("a quote is not closed".into());
+    }
+    if any {
+        words.push(word);
+    }
+    Ok(words)
+}
+
+/// Carries out one edit, and says which module it made.
+fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
+    let patch = session.patch();
+    let module = |name: &str| show::find_module(&patch, name);
+    let command = match action {
+        Action::Connect {
+            from,
+            output,
+            to,
+            input,
+        } => Command::Connect {
+            from: output_end(&patch, &from, &output)?,
+            to: input_end(&patch, &to, &input)?,
+        },
+        Action::Modulate {
+            from,
+            output,
+            to,
+            input,
+            minimum,
+            maximum,
+        } => Command::Modulate {
+            from: output_end(&patch, &from, &output)?,
+            to: input_end(&patch, &to, &input)?,
+            minimum,
+            maximum,
+        },
+        Action::Depth {
+            connection,
+            minimum,
+            maximum,
+        } => {
+            show::find_connection(&patch, connection)?;
+            let through = show::through(&patch, connection)
+                .ok_or(format!("connection {connection} is not through a modulation"))?;
+            let id = through.modulation.id;
+            for (port, value) in [(1, minimum), (2, maximum)] {
+                session.apply(Command::SetRest {
+                    module: id,
+                    port,
+                    value,
+                })?;
+            }
+            return Ok(());
+        }
+        Action::Disconnect { connection } => {
+            show::find_connection(&patch, connection)?;
+            Command::RemoveConnection { connection }
+        }
+        Action::Remove { module: name } => Command::RemoveModule {
+            module: module(&name)?.id,
+        },
+        Action::Insert { kind, place } => Command::Insert {
+            module_kind: kind_key(&kind)?,
+            place: match place {
+                PlaceArg::Between { connection } => {
+                    show::find_connection(&patch, connection)?;
+                    Place::Between { connection }
+                }
+                PlaceArg::Before { module, input } => {
+                    let end = input_end(&patch, &module, &input)?;
+                    Place::Before {
+                        module: end.module,
+                        port: end.port,
+                    }
+                }
+                PlaceArg::Beside { module: name } => Place::Beside {
+                    module: module(&name)?.id,
+                },
+                PlaceArg::Free => Place::Free,
+            },
+        },
+        Action::Replace { module: name, kind } => Command::Replace {
+            module: module(&name)?.id,
+            module_kind: kind_key(&kind)?,
+        },
+        Action::Rename { module: name, name: new } => Command::Rename {
+            module: module(&name)?.id,
+            name: new,
+        },
+        Action::Name { name } => Command::RenameInstance { name },
+        Action::Set {
+            module: name,
+            input,
+            value,
+        } => {
+            let end = input_end(&patch, &name, &input)?;
+            Command::SetRest {
+                module: end.module,
+                port: end.port,
+                value,
+            }
+        }
+        Action::Setting {
+            module: name,
+            setting,
+            value,
+        } => {
+            let module = module(&name)?;
+            let found = module
+                .settings
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case(setting.trim()))
+                .ok_or_else(|| {
+                    let names: Vec<_> = module.settings.iter().map(|s| s.name.as_str()).collect();
+                    format!(
+                        "\"{}\" has no setting called \"{setting}\"; it has {}",
+                        module.name,
+                        if names.is_empty() { "none".into() } else { names.join(", ") }
+                    )
+                })?;
+            Command::SetSetting {
+                module: module.id,
+                setting: found.name.clone(),
+                value: setting_change(&found.value, &value)?,
+            }
+        }
+        Action::Wavetable { module: name, file } => Command::LoadWavetable {
+            module: module(&name)?.id,
+            path: std::path::absolute(&file)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .into_owned(),
+        },
+        Action::Combines { connection, how } => {
+            show::find_connection(&patch, connection)?;
+            // Through a modulation, what combines is the connection into the input.
+            let connection = show::through(&patch, connection).map_or(connection, |t| t.out.id);
+            Command::SetCombines {
+                connection,
+                combines: match how {
+                    CombinesArg::Adds => protocol::Combines::Adds,
+                    CombinesArg::Multiplies => protocol::Combines::Multiplies,
+                },
+            }
+        }
+        Action::Delay {
+            connection,
+            delayed,
+        } => {
+            show::find_connection(&patch, connection)?;
+            Command::SetDelayed {
+                connection,
+                delayed: matches!(delayed, OnOff::On),
+            }
+        }
+        Action::Voicing {
+            module: name,
+            voicing,
+        } => Command::SetVoicing {
+            module: module(&name)?.id,
+            voicing: match voicing {
+                VoicingArg::PerVoice => protocol::Voicing::PerVoice,
+                VoicingArg::Global => protocol::Voicing::Global,
+                VoicingArg::Follow => protocol::Voicing::Follow,
+            },
+        },
+        Action::Voices { voices } => Command::SetVoices { voices },
+        Action::Mono { how } => Command::SetMono {
+            mono: match how {
+                MonoArg::Glide => protocol::Mono::Glide,
+                MonoArg::Retrigger => protocol::Mono::Retrigger,
+            },
+        },
+        Action::Glide { by, amount } => {
+            let mut glide = patch.glide;
+            match by {
+                GlideByArg::Time => {
+                    glide.by = protocol::GlideBy::Time;
+                    glide.time = amount;
+                }
+                GlideByArg::Rate => {
+                    glide.by = protocol::GlideBy::Rate;
+                    glide.rate = amount;
+                }
+            }
+            Command::SetGlide { glide }
+        }
+        Action::Held { held } => Command::SetHeld {
+            held: if held.eq_ignore_ascii_case("all") {
+                None
+            } else {
+                Some(held.parse().map_err(|_| "held is a whole number, or all")?)
+            },
+        },
+        Action::ReleaseHold { seconds } => Command::SetReleaseHold { seconds },
+        Action::SmartGlide { mode, window } => Command::SetPolyGlide {
+            poly_glide: protocol::PolyGlide {
+                mode: match mode {
+                    SmartGlideArg::Off => protocol::SmartGlide::Off,
+                    SmartGlideArg::Retarget => protocol::SmartGlide::Retarget,
+                    SmartGlideArg::Nearest => protocol::SmartGlide::Nearest,
+                },
+                window: window.unwrap_or(patch.poly_glide.window),
+            },
+        },
+        _ => unreachable!("only edits come here"),
+    };
+    if let Some(made) = session.apply(command)? {
+        let patch = session.patch();
+        if let Some(module) = show::module_by_id(&patch, made) {
+            println!("Made \"{}\".", module.name);
+        }
+    }
+    Ok(())
+}
+
+fn output_end(patch: &Patch, module: &str, output: &str) -> Result<End, String> {
+    let module = show::find_module(patch, module)?;
+    Ok(End {
+        module: module.id,
+        port: show::find_output(module, output)?,
+    })
+}
+
+fn input_end(patch: &Patch, module: &str, input: &str) -> Result<End, String> {
+    let module = show::find_module(patch, module)?;
+    Ok(End {
+        module: module.id,
+        port: show::find_input(module, input)?,
+    })
+}
+
+/// A kind's key, from its key or its title, whatever the case.
+fn kind_key(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    calmsynth_engine::kinds::entry(name)
+        .map(|entry| entry.key().to_string())
+        .or_else(|| {
+            calmsynth_editing::catalogue()
+                .into_iter()
+                .find(|entry| {
+                    entry.key().eq_ignore_ascii_case(name) || entry.title().eq_ignore_ascii_case(name)
+                })
+                .map(|entry| entry.key().to_string())
+        })
+        .ok_or_else(|| format!("there is no kind called \"{name}\"; `calmsynth kinds` lists them"))
+}
+
+fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, String> {
+    let text = text.trim();
+    match value {
+        SettingValue::Number { .. } => Ok(SettingChange::Number {
+            value: text.parse().map_err(|_| format!("\"{text}\" is not a number"))?,
+        }),
+        SettingValue::Whole { .. } => Ok(SettingChange::Whole {
+            value: text
+                .parse()
+                .map_err(|_| format!("\"{text}\" is not a whole number"))?,
+        }),
+        SettingValue::Choice { options, .. } => options
+            .iter()
+            .position(|option| option.eq_ignore_ascii_case(text))
+            .map(|chosen| SettingChange::Choice {
+                chosen: chosen as u32,
+            })
+            .ok_or_else(|| format!("\"{text}\" is not one of {}", options.join(", "))),
+        SettingValue::Switch { .. } => match text.to_ascii_lowercase().as_str() {
+            "on" | "true" | "yes" | "1" => Ok(SettingChange::Switch { on: true }),
+            "off" | "false" | "no" | "0" => Ok(SettingChange::Switch { on: false }),
+            _ => Err(format!("\"{text}\" is not on or off")),
+        },
+        SettingValue::Table { .. } => Err("a wavetable is loaded with `wavetable`".into()),
+    }
+}
+
+fn kinds(category: Option<&str>, describe: bool) {
+    for entry in calmsynth_editing::catalogue() {
+        let path = entry.category();
+        if category.is_some_and(|c| {
+            !(path.eq_ignore_ascii_case(c)
+                || path
+                    .to_ascii_lowercase()
+                    .starts_with(&format!("{}/", c.to_ascii_lowercase())))
+        }) {
+            continue;
+        }
+        println!("{}: {}, in {path}", entry.key(), entry.title());
+        if describe {
+            println!("{}: {}", entry.key(), entry.description());
+        }
+    }
+}
+
+fn describe(patch: &Patch, module: &str, part: Option<&str>) -> Result<(), String> {
+    let module = show::find_module(patch, module)?;
+    let parts = module
+        .inputs
+        .iter()
+        .map(|i| ("input", &i.name, &i.description))
+        .chain(module.outputs.iter().map(|o| ("output", &o.name, &o.description)))
+        .chain(
+            module
+                .settings
+                .iter()
+                .map(|s| ("setting", &s.name, &s.description)),
+        );
+    match part {
+        None => {
+            println!("\"{}\", {}: {}", module.name, module.kind, module.description);
+            for (which, name, description) in parts {
+                if !description.is_empty() {
+                    println!("{which} {name}: {description}");
+                }
+            }
+        }
+        Some(part) => {
+            let (which, name, description) = parts
+                .clone()
+                .find(|(_, name, _)| name.eq_ignore_ascii_case(part.trim()))
+                .ok_or_else(|| format!("\"{}\" has no part called \"{part}\"", module.name))?;
+            if description.is_empty() {
+                println!("{which} {name}: not yet described");
+            } else {
+                println!("{which} {name}: {description}");
+            }
+        }
+    }
+    Ok(())
+}
