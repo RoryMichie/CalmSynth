@@ -22,6 +22,7 @@ pub mod oscillator;
 pub mod oversample;
 pub mod pitch;
 pub mod reverb;
+pub mod sample;
 pub mod shaper;
 pub mod spectral;
 pub mod string;
