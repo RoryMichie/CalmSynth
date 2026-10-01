@@ -118,8 +118,7 @@ fn a_patch_saved_with_the_times_as_settings_loads_them_as_rests() {
 }
 
 /// A new envelope's decay and release are timed, each lasting the seconds it says, with
-/// exponential the second of the shapes (Rory, 2 October 2026); its attack is straight, and its
-/// decay and release have a quarter of their way left halfway through.
+/// exponential the second of the shapes, and every stage is straight (Rory, 2 October 2026).
 #[test]
 fn a_new_envelope_is_timed_with_exponential_its_second_shape() {
     let spec = calmsynth_patchfile::blank("envelope").unwrap();
@@ -134,7 +133,7 @@ fn a_new_envelope_is_timed_with_exponential_its_second_shape() {
         .iter()
         .map(|input| input.rest)
         .collect();
-    assert_eq!(rests, [0.5, 0.25, 0.25]);
+    assert_eq!(rests, [0.5, 0.5, 0.5]);
 }
 
 /// A halfway is in use only while its stage is timed, as an exponential stage has no curve to

@@ -168,6 +168,34 @@ fn a_modulation_runs_from_its_minimum_to_its_maximum() {
     });
 }
 
+/// A gain's dB are added to in dB and heard as the gain they are, on top of the gain itself,
+/// which an envelope still multiplies down to silence (Rory, 2 October 2026).
+#[test]
+fn a_gains_db_are_added_to_in_db_and_its_gain_is_multiplied() {
+    let Bench {
+        mut patch,
+        oscillator,
+        slower,
+        envelope,
+        gain,
+    } = bench();
+    patch
+        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
+        .unwrap();
+    patch
+        .connect(envelope.port(0), gain.port(Gain::GAIN))
+        .unwrap();
+    // A sine swings from -1 to 1, and adds from -6 to 6 dB.
+    patch
+        .modulate(slower.port(0), gain.port(Gain::DB), -6.0, 6.0)
+        .unwrap();
+    let (sound, wave, level) = (alone(oscillator), alone(slower), alone(envelope));
+    expect(&heard(&patch), |at| {
+        let db = -6.0 + (6.0 - -6.0) * ((wave[at] - -1.0) * 0.5);
+        sound[at] * (0.5 * level[at]) * libm::powf(10.0, (0.0 + db) / 20.0)
+    });
+}
+
 #[test]
 fn a_modulation_from_nothing_to_nothing_changes_nothing() {
     let Bench {

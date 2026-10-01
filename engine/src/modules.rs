@@ -413,8 +413,11 @@ pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
     a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
 }
 
-/// Multiplies sound by its parameter, the gain. What is connected to the gain multiplies it
-/// unless the patch says otherwise, so that an envelope connected there shapes the sound.
+/// Multiplies sound by its two parameters, the gain and the dB: sound * gain * 10^(dB / 20)
+/// (Rory, 2 October 2026). The gain is a plain multiplier, which can rest at 0, silence, as no
+/// number of dB can, so it is where an envelope goes; what is connected to it multiplies it
+/// unless the patch says otherwise, so that an envelope connected there shapes the sound. The
+/// dB is where a player says how loud, and what is connected to it adds, in dB.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gain {
     /// What the gain rests at: 1 leaves the sound as it is, and 0 is silence.
@@ -424,18 +427,41 @@ pub struct Gain {
 impl Gain {
     /// The sound.
     pub const AUDIO: usize = 0;
-    /// The parameter.
+    /// The gain.
     pub const GAIN: usize = 1;
+    /// The dB, which rests at 0.
+    pub const DB: usize = 2;
 
     fn ports(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("gain", self.gain, Combines::Multiplies).range(0.0, 2.0),
+            // Named for its unit, so it has none to be said after it.
+            Input::parameter("dB", 0.0, Combines::Adds)
+                .range(-60.0, 24.0)
+                .depth(-6.0, 6.0)
+                .nudged_by(1.0),
         ]
     }
 }
 
-struct GainVoice;
+/// The gain that so many dB are.
+fn gain_of(db: f32) -> f32 {
+    libm::powf(10.0, db / 20.0)
+}
+
+/// A gain's voice: the dB it last heard at rest and the gain they are, kept so that the power is
+/// worked out only when the dB have moved.
+struct GainVoice {
+    db: f32,
+    trim: f32,
+}
+
+impl GainVoice {
+    const fn new() -> Self {
+        Self { db: 0.0, trim: 1.0 }
+    }
+}
 
 impl ModuleSpec for Gain {
     fn name(&self) -> &'static str {
@@ -468,17 +494,49 @@ impl ModuleSpec for Gain {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, || GainVoice)
+        Each::build(voices, GainVoice::new)
     }
 }
 
 impl Voice for GainVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let gain = inputs.mono(Gain::GAIN);
+        let db = inputs.mono(Gain::DB);
         let heard = inputs.stereo(Gain::AUDIO);
+        // The dB seldom move, and where they do not their gain is the one kept, worked out when
+        // they last did: the same number as sample by sample, and at 0 dB exactly 1, which
+        // leaves every bit as it was.
+        // Told without a branch for each sample, so that it is a few instructions for the span.
+        let steady = db.first().filter(|first| {
+            let first = first.to_bits();
+            db.iter().fold(0, |moved, db| moved | (db.to_bits() ^ first)) == 0
+        });
+        if let Some(&db) = steady {
+            if db.to_bits() != self.db.to_bits() {
+                self.db = db;
+                self.trim = gain_of(db);
+            }
+        }
+        let trim = self.trim;
         for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {
-            for ((sample, &heard), &gain) in made.iter_mut().zip(heard).zip(gain) {
-                *sample = heard * gain;
+            let gained = made.iter_mut().zip(heard).zip(gain);
+            match steady {
+                // At 0 dB, as most gains are, nothing more is multiplied by.
+                Some(_) if trim == 1.0 => {
+                    for ((sample, &heard), &gain) in gained {
+                        *sample = heard * gain;
+                    }
+                }
+                Some(_) => {
+                    for ((sample, &heard), &gain) in gained {
+                        *sample = heard * gain * trim;
+                    }
+                }
+                None => {
+                    for (((sample, &heard), &gain), &db) in gained.zip(db) {
+                        *sample = heard * gain * gain_of(db);
+                    }
+                }
             }
         }
     }
@@ -495,8 +553,10 @@ pub struct SummedVoices {
 impl SummedVoices {
     /// The sound.
     pub const AUDIO: usize = Gain::AUDIO;
-    /// The parameter.
+    /// The gain.
     pub const GAIN: usize = Gain::GAIN;
+    /// The dB.
+    pub const DB: usize = Gain::DB;
 }
 
 impl ModuleSpec for SummedVoices {
@@ -542,7 +602,7 @@ impl ModuleSpec for SummedVoices {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, || GainVoice)
+        Each::build(voices, GainVoice::new)
     }
 }
 
@@ -708,10 +768,6 @@ pub struct EnvelopeCurves {
 impl EnvelopeCurves {
     /// The halfway level of a straight line.
     pub const STRAIGHT: f32 = 0.5;
-    /// Where the halfway of a new envelope's decay and release rests: a quarter of the way left
-    /// to fall halfway through, 12 dB down, so that the stage falls early and eases to its end
-    /// where a straight line holds and then drops.
-    pub const EASED: f32 = 0.25;
     /// Straight, and exponential: the envelope as it was first made.
     pub const EXPONENTIAL: Self = Self {
         decay: StageShape::Exponential,
@@ -723,15 +779,13 @@ impl EnvelopeCurves {
 }
 
 impl Default for EnvelopeCurves {
-    /// A new envelope's: the decay and release timed, so that each lasts the seconds it says
-    /// (Rory, 2 October 2026), and eased; the attack straight.
+    /// A new envelope's: the decay and release timed, so that each lasts the seconds it says,
+    /// and every stage straight (Rory, 2 October 2026).
     fn default() -> Self {
         Self {
             decay: StageShape::Timed,
             release: StageShape::Timed,
-            attack_halfway: Self::STRAIGHT,
-            decay_halfway: Self::EASED,
-            release_halfway: Self::EASED,
+            ..Self::EXPONENTIAL
         }
     }
 }

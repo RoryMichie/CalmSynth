@@ -131,7 +131,7 @@ fn a_module_has_the_ports_its_kind_has() {
         .connect(oscillator.port(0), gain.port(Gain::GAIN))
         .unwrap();
     assert_eq!(
-        patch.connect(oscillator.port(0), gain.port(2)),
+        patch.connect(oscillator.port(0), gain.port(3)),
         Err(EditError::NoSuchPort)
     );
     assert_eq!(

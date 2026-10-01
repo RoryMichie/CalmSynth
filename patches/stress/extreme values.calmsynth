@@ -43,6 +43,7 @@
       "voicing": "per_voice",
       "settings": {},
       "rests": {
+        "dB": 0.0,
         "gain": 0.004999999888241291
       }
     },

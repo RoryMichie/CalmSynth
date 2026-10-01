@@ -99,6 +99,34 @@ fn the_same_in_blocks_of_any_size_and_as_the_reference_hears_it() {
     assert_same_bits(&[left, right].concat(), &whole);
 }
 
+/// A gain's dB are heard on top of its gain: a half at -20 dB is a twentieth.
+#[test]
+fn a_gains_db_are_heard_on_top_of_its_gain() {
+    let (mut patch, gain) = gated_gain();
+    patch.set_rest(gain.port(Gain::GAIN), 0.5).unwrap();
+    patch.set_rest(gain.port(Gain::DB), -20.0).unwrap();
+    let left = render(&patch, CONFIG, &[200], &[pressed(0, 60)]).left;
+    assert!(left[99..].iter().all(|&sample| (sample - 0.05).abs() < 1e-7), "{}", left[99]);
+}
+
+/// The dB set while playing move in a straight line of dB, so halfway there the sound is at
+/// half the dB and not halfway between the two gains; moving or at rest, the same in blocks of
+/// any size and as the reference hears it.
+#[test]
+fn a_gains_db_move_evenly_in_db() {
+    let (patch, gain) = gated_gain();
+    let played = [pressed(0, 60), rest(100, gain, Gain::DB, -20.0)];
+    let whole = render(&patch, CONFIG, &[1000], &played);
+    // Halfway down the line, -10 dB.
+    let halfway = libm::powf(10.0, -10.0 / 20.0);
+    assert_eq!(whole.left[99 + 120], halfway);
+    assert!((whole.left[999] - 0.1).abs() < 1e-7, "{}", whole.left[999]);
+    let cut = render(&patch, CONFIG, &[1, 31, 64, 7, 97, 300, 500], &played).both();
+    assert_same_bits(&cut, &whole.both());
+    let [left, right] = render_one_sample_at_a_time(&patch, CONFIG, 1000, &played);
+    assert_same_bits(&[left, right].concat(), &whole.both());
+}
+
 #[test]
 fn a_rest_on_its_way_goes_on_through_a_new_plan() {
     let (mut patch, gain) = gated_gain();

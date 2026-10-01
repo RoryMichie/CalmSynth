@@ -43,6 +43,7 @@
       "voicing": "per_voice",
       "settings": {},
       "rests": {
+        "dB": 0.0,
         "gain": 0.10000000149011612
       }
     },
@@ -67,6 +68,7 @@
       "voicing": "follow",
       "settings": {},
       "rests": {
+        "dB": 0.0,
         "gain": 2.0
       }
     },
