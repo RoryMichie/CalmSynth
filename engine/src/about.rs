@@ -78,16 +78,16 @@ const GATE_B: &str = "The second gate. It is open at 0.5 and above.";
 static ABOUT: &[About] = &[
     About {
         name: "envelope",
-        text: "An ADSR envelope: attack, decay, sustain, and release. It rises during its attack, then falls to its sustain level, holds there while the key is down, and dies away when the key is released. It can also play through once regardless of the key, or loop for as long as it is held. The decay and release can each be exponential, a smooth fall timed as 60 dB, or timed, lasting exactly their time along a curve you set. You can use it to shape the loudness of a note, sweep a filter, or move anything else once per note.",
+        text: "An ADSR envelope: attack, decay, sustain, and release. It rises during its attack, then falls to its sustain level, holds there while the key is down, and dies away when the key is released. It can also play through once regardless of the key, or loop for as long as it is held. The decay and release can each be timed, lasting exactly their time along a curve you set, or exponential, a smooth fall whose time is a fall of 60 dB. You can use it to shape the loudness of a note, sweep a filter, or move anything else once per note.",
         inputs: &[
             ("gate", "Opens and closes the envelope, together with the key. With nothing connected, it follows the key alone. With a gate connected, such as a square LFO, the envelope opens only when the key is held and the gate is open, so rhythms play while the note is held and stop when it is released."),
             ("attack", "How long the envelope takes to rise from nothing to full, in seconds. Opened again partway, it carries on along its curve from where it is."),
-            ("decay", "How long it takes to fall from full to the sustain level, in seconds. Exponential, it is measured as 60 dB of the way there; timed, it reaches the sustain level exactly."),
+            ("decay", "How long it takes to fall from full to the sustain level, in seconds. Timed, it reaches the sustain level exactly; exponential, it is measured as 60 dB of the way there."),
             ("sustain", "The level it holds while the key is down, from 0 to 1."),
-            ("release", "How long it takes to die away once the key is released, in seconds. Exponential, it is measured as a fall of 60 dB; timed, it reaches silence exactly, and the voice can end then."),
-            ("attack halfway", "The curve of the attack, as its level halfway through, in dB of full. -6 dB is a straight line; nearer 0 dB it rises quickly and then eases in; lower, it starts slowly and rises late. Taken when the attack begins."),
-            ("decay halfway", "The curve of a timed decay, as how much of the way it has left to fall halfway through, in dB. -6 dB is a straight line; nearer 0 dB it holds high and falls late; lower, it falls early and then eases. Taken when the decay begins; an exponential decay ignores it."),
-            ("release halfway", "The curve of a timed release, as its level halfway through, in dB of where it began. -6 dB is a straight line; nearer 0 dB it holds and falls away at the end, as a sample left to play out wants; lower, it falls early and trails off. Taken when the release begins; an exponential release ignores it."),
+            ("release", "How long it takes to die away once the key is released, in seconds. Timed, it reaches silence exactly, and the voice can end then; exponential, it is measured as a fall of 60 dB."),
+            ("attack halfway", "The curve of the attack, as its level halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it rises quickly and then eases in; nearer 0 it starts slowly and rises late. Taken when the attack begins."),
+            ("decay halfway", "The curve of a timed decay, as how much of the way it has left to fall halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it holds high and falls late; nearer 0 it falls early and then eases. Taken when the decay begins. An exponential decay has no curve to set, so this is there only while the decay is timed."),
+            ("release halfway", "The curve of a timed release, as its level halfway through, from 0 to 1 of where it began. 0.5 is a straight line; nearer 1 it holds and falls away at the end, as a sample left to play out wants; nearer 0 it falls early and trails off. Taken when the release begins. An exponential release has no curve to set, so this is there only while the release is timed."),
         ],
         outputs: &[
             ("level", "The envelope's level, from 0 to 1."),
@@ -97,8 +97,8 @@ static ABOUT: &[About] = &[
             ("mode", "What happens after the decay. Gated holds at the sustain level until the key is released. One-shot plays attack, decay, and release straight through, whatever the key does. Looping goes back to the attack after each decay, for as long as the key is held."),
             ("retrigger", "When a new note starts the envelope again. Every note restarts it for each note. First note restarts it only for a note played after silence, so legato notes carry on from where it is."),
             ("retrigger on glide", "When on, the envelope starts again whenever the note glides to a new key, as if the new key were a fresh note."),
-            ("decay shape", "Exponential or timed. Exponential falls smoothly towards the sustain level, its time a fall of 60 dB of the way. Timed reaches the sustain level at exactly its time, along the curve its halfway input sets, and keeps the time it began with."),
-            ("release shape", "Exponential or timed. Exponential dies away smoothly, its time a fall of 60 dB. Timed reaches silence at exactly its time, along the curve its halfway input sets, and keeps the time it began with."),
+            ("decay shape", "Timed or exponential. Timed reaches the sustain level at exactly its time, along the curve its halfway input sets, and keeps the time it began with. Exponential falls smoothly towards the sustain level, its time a fall of 60 dB of the way, so most of the fall is heard in the first third of it."),
+            ("release shape", "Timed or exponential. Timed reaches silence at exactly its time, along the curve its halfway input sets, and keeps the time it began with. Exponential dies away smoothly, its time a fall of 60 dB, so it sounds shorter than its time."),
         ],
     },
     About {

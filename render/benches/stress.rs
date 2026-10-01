@@ -25,7 +25,7 @@ use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::kinds::default_table;
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeMode, Filter, Gain, Ladder, LadderResponse, Lorenz, Modulation, Oscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Filter, Gain, Ladder, LadderResponse, Lorenz, Modulation, Oscillator,
     Pan, Response, Retrigger, SampleAndHold, Shape, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{
@@ -84,7 +84,7 @@ fn voice(patch: &mut Document, voices: usize, gain: f32, release: f64) -> Module
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     });
     let sum = patch.add(SummedVoices { gain });
     patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
@@ -249,7 +249,7 @@ fn denormal_tail() -> Document {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     });
     let sum = patch.add(SummedVoices { gain: 1.0 });
     patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
@@ -366,7 +366,7 @@ fn runaway_feedback() -> Document {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     });
     let sum = patch.add(SummedVoices { gain: 0.1 });
     patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();

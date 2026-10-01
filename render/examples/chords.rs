@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use calmsynth_engine::modules::{Envelope, EnvelopeMode, Gain, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Gain, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::{render, wav};
 
@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     });
     let end_of_voice = patch.add(SummedVoices { gain: 0.15 });
     for bent in [oscillator, octave] {

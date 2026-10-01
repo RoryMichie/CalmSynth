@@ -43,8 +43,7 @@ struct Curve {
 
 impl Curve {
     /// Below this, k is taken as 0: p - x is near k x (x - 1) / 2, so the curve then differs
-    /// from a straight line by less than 2e-7, finer than a level's 32 bits resolve, and a
-    /// halfway of -6.0206 dB, 0.5 as nearly as 32 bits give it, is straight.
+    /// from a straight line by less than 2e-7, finer than a level's 32 bits resolve.
     const STRAIGHT: f64 = 1e-6;
 
     /// A rising stage whose level halfway through is `halfway` of its height. At x = 1/2,
@@ -458,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn a_timed_release_halfway_at_minus_6_db_is_a_straight_line() {
+    fn a_timed_release_halfway_at_a_half_is_a_straight_line() {
         let shape = Shape::new(0.0, 0.01, 0.5, 0.1, RATE).with_curves(timed(0.5, 0.5, 0.5));
         let mut envelope = Envelope::new();
         envelope.open();

@@ -1,7 +1,7 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger, Split, Splitter, SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger, Split, Splitter, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Numbering, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
@@ -44,7 +44,7 @@ fn a_module_takes_the_memory_it_declares() {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     };
     let empty = Document::new();
     let modulation = Modulation {

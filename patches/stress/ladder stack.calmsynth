@@ -20,15 +20,21 @@
       "name": "env 1",
       "voicing": "per_voice",
       "settings": {
-        "attack": 0.005,
-        "decay": 0.2,
+        "decay shape": "exponential",
         "mode": "gated",
-        "release": 0.3,
+        "release shape": "exponential",
         "retrigger": "every note",
-        "sustain": 0.800000011920929
+        "retrigger on glide": false
       },
       "rests": {
-        "gate": 1.0
+        "attack": 0.004999999888241291,
+        "attack halfway": 0.5,
+        "decay": 0.20000000298023224,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "release": 0.30000001192092896,
+        "release halfway": 0.5,
+        "sustain": 0.800000011920929
       }
     },
     {

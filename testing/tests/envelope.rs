@@ -6,7 +6,7 @@ use calmsynth_engine::modules::{
     Envelope, EnvelopeCurves, EnvelopeMode, NoteSignals, Retrigger, StageShape,
 };
 use calmsynth_engine::settings::SettingValue;
-use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, gestures};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, gestures};
 use calmsynth_render::render;
 
 const CONFIG: EngineConfig = EngineConfig {
@@ -29,7 +29,7 @@ fn envelope() -> Envelope {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     }
 }
 
@@ -117,41 +117,44 @@ fn a_patch_saved_with_the_times_as_settings_loads_them_as_rests() {
     assert_eq!(rests, [0.25, 0.5, 0.125, 2.0]);
 }
 
-/// A patch saved before stages could be timed loads with them exponential and straight, as the
-/// envelope then was.
+/// A new envelope's decay and release are timed, each lasting the seconds it says, with
+/// exponential the second of the shapes (Rory, 2 October 2026); its attack is straight, and its
+/// decay and release have a quarter of their way left halfway through.
 #[test]
-fn a_patch_saved_before_timed_stages_loads_them_exponential() {
-    let text = r#"{
-  "calmsynth": 1,
-  "name": null,
-  "voices": 16,
-  "glide": { "by": "time", "time": 0.1, "rate": 24.0 },
-  "modules": [
-    { "kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {} },
-    { "kind": "envelope", "name": "env 1", "voicing": "per_voice",
-      "settings": { "mode": "gated", "retrigger": "every note" },
-      "rests": { "gate": 1.0, "attack": 0.25, "decay": 0.5, "sustain": 0.125, "release": 2.0 } }
-  ],
-  "connections": [],
-  "tables": []
-}"#;
-    let saved = calmsynth_patchfile::from_text(text).unwrap();
-    let patch = calmsynth_patchfile::load(&saved).unwrap();
-    let (id, spec) = patch
-        .modules()
-        .find(|(_, spec)| spec.name() == "envelope")
-        .unwrap();
+fn a_new_envelope_is_timed_with_exponential_its_second_shape() {
+    let spec = calmsynth_patchfile::blank("envelope").unwrap();
     for name in ["decay shape", "release shape"] {
         let setting = spec.settings().into_iter().find(|s| s.name == name).unwrap();
-        assert!(matches!(setting.value, SettingValue::Choice { chosen: 0, .. }), "{name}");
+        let SettingValue::Choice { chosen, options } = setting.value else {
+            panic!("{name} is not a choice");
+        };
+        assert_eq!((chosen, options), (0, &["timed", "exponential"][..]), "{name}");
     }
-    for port in [
-        Envelope::ATTACK_HALFWAY,
-        Envelope::DECAY_HALFWAY,
-        Envelope::RELEASE_HALFWAY,
-    ] {
-        assert_eq!(patch.rest(id.port(port)), Some(EnvelopeCurves::STRAIGHT));
-    }
+    let rests: Vec<f32> = spec.inputs()[Envelope::ATTACK_HALFWAY..=Envelope::RELEASE_HALFWAY]
+        .iter()
+        .map(|input| input.rest)
+        .collect();
+    assert_eq!(rests, [0.5, 0.25, 0.25]);
+}
+
+/// A halfway is in use only while its stage is timed, as an exponential stage has no curve to
+/// set; the attack is always timed.
+#[test]
+fn a_halfway_is_used_only_while_its_stage_is_timed() {
+    let used = |curves: EnvelopeCurves| -> Vec<bool> {
+        let spec = Envelope { curves, ..envelope() };
+        spec.inputs()[Envelope::ATTACK_HALFWAY..=Envelope::RELEASE_HALFWAY]
+            .iter()
+            .map(|input| input.used)
+            .collect()
+    };
+    assert_eq!(used(EnvelopeCurves::EXPONENTIAL), [true, false, false]);
+    assert_eq!(used(EnvelopeCurves::default()), [true, true, true]);
+    let timed_release = EnvelopeCurves {
+        release: StageShape::Timed,
+        ..EnvelopeCurves::EXPONENTIAL
+    };
+    assert_eq!(used(timed_release), [true, false, true]);
 }
 
 fn timed_release() -> (Document, ModuleId) {
@@ -159,7 +162,7 @@ fn timed_release() -> (Document, ModuleId) {
     let envelope = patch.add(Envelope {
         curves: EnvelopeCurves {
             release: StageShape::Timed,
-            ..EnvelopeCurves::default()
+            ..EnvelopeCurves::EXPONENTIAL
         },
         ..envelope()
     });
@@ -214,15 +217,15 @@ fn the_release_halfway_input_bends_a_timed_release() {
             at: 0,
             played: Played::Rest {
                 input: envelope.port(Envelope::RELEASE_HALFWAY),
-                value: -1.0,
+                value: 0.9,
             },
         },
         pressed(0, 60, 1.0),
         released(2400, 60),
     ];
     let level = heard(&patch, &played, 8000);
-    // Halfway through, 1 dB below where it began.
-    let expected = 0.5 * libm::powf(10.0, -1.0 / 20.0);
+    // Halfway through, nine tenths of where it began.
+    let expected = 0.5 * 0.9;
     assert!((level[4799] - expected).abs() < 1e-3, "{}", level[4799]);
     assert!(level[7199..].iter().all(|&l| l == 0.0));
 }

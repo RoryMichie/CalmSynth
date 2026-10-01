@@ -366,7 +366,7 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         (
             any::<bool>(),
             any::<bool>(),
-            [-40.0f32..0.0, -40.0f32..0.0, -40.0f32..0.0],
+            [0.0f32..1.0, 0.0f32..1.0, 0.0f32..1.0],
         ),
     )
         .prop_map(

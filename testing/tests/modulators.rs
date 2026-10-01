@@ -3,7 +3,7 @@
 
 use calmsynth_engine::gestures;
 use calmsynth_engine::modules::{
-    Comparator, Counter, Envelope, EnvelopeMode, Logic, LogicOperator, Lorenz, Math, MathOperator,
+    Comparator, Counter, Envelope, EnvelopeCurves, EnvelopeMode, Logic, LogicOperator, Lorenz, Math, MathOperator,
     Oscillator, ProbabilityGate, Retrigger, Shape,
 };
 use calmsynth_engine::{Document, End, EngineConfig, Event, ModuleId, Played, Voicing};
@@ -37,7 +37,7 @@ fn envelope(mode: EnvelopeMode, sustain: f32) -> Envelope {
         retrigger: Retrigger::EveryNote,
         mode,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     }
 }
 

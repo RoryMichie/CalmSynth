@@ -3,7 +3,7 @@
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
-    Alternator, AlternatorOrder, Envelope, EnvelopeMode, FlipFlop, Gain, HoldSource, Oscillator, Retrigger,
+    Alternator, AlternatorOrder, Envelope, EnvelopeCurves, EnvelopeMode, FlipFlop, Gain, HoldSource, Oscillator, Retrigger,
     SampleAndHold, Shape,
 };
 use calmsynth_engine::settings::SettingValue;
@@ -38,7 +38,7 @@ fn square_envelope() -> Envelope {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     }
 }
 

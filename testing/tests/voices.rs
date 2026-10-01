@@ -1,7 +1,7 @@
 //! Voices: which modules have one for every note, what passes between those and the rest, when a
 //! voice begins and ends, and when an envelope begins again.
 
-use calmsynth_engine::modules::{Envelope, EnvelopeMode, Gain, NoteSignals, Oscillator, Retrigger, SummedVoices};
+use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -34,7 +34,7 @@ fn envelope(retrigger: Retrigger) -> Envelope {
         retrigger,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     }
 }
 

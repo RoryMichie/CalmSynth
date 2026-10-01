@@ -671,10 +671,11 @@ impl Retrigger {
 /// Its end output gives out 1 for the one sample at which the release comes to its end, a
 /// trigger for a one-shot envelope after it. Both outputs are sound.
 ///
-/// The decay and release are each exponential, their times a fall of 60 dB, or timed, their
-/// times the seconds to reach the sustain level or nothing exactly; the attack is always timed.
-/// A timed stage's curve is its level halfway through, in dB of its height, -6.02 a straight
-/// line, and it takes its time and curve when it begins (Rory, 30 September 2026).
+/// The decay and release are each timed, their times the seconds to reach the sustain level or
+/// nothing exactly, or exponential, their times a fall of 60 dB; the attack is always timed.
+/// A timed stage's curve is its level halfway through, as a share of its height from 0 to 1,
+/// a half a straight line, and it takes its time and curve when it begins (Rory, 30 September
+/// 2026; the share, where it was dB, 2 October 2026).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Envelope {
     /// Seconds to rise from nothing to full.
@@ -693,8 +694,8 @@ pub struct Envelope {
     pub curves: EnvelopeCurves,
 }
 
-/// How an envelope's stages run: the decay and release each exponential or timed, and where the
-/// three halfway inputs rest, in dB.
+/// How an envelope's stages run: the decay and release each timed or exponential, and where the
+/// three halfway inputs rest, each a share of its stage's height from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EnvelopeCurves {
     pub decay: StageShape,
@@ -705,31 +706,44 @@ pub struct EnvelopeCurves {
 }
 
 impl EnvelopeCurves {
-    /// The halfway level of a straight line, 20 log10(1/2) dB.
-    pub const STRAIGHT: f32 = -6.0206;
+    /// The halfway level of a straight line.
+    pub const STRAIGHT: f32 = 0.5;
+    /// Where the halfway of a new envelope's decay and release rests: a quarter of the way left
+    /// to fall halfway through, 12 dB down, so that the stage falls early and eases to its end
+    /// where a straight line holds and then drops.
+    pub const EASED: f32 = 0.25;
+    /// Straight, and exponential: the envelope as it was first made.
+    pub const EXPONENTIAL: Self = Self {
+        decay: StageShape::Exponential,
+        release: StageShape::Exponential,
+        attack_halfway: Self::STRAIGHT,
+        decay_halfway: Self::STRAIGHT,
+        release_halfway: Self::STRAIGHT,
+    };
 }
 
 impl Default for EnvelopeCurves {
-    /// Straight, and exponential: the envelope as it was first made.
+    /// A new envelope's: the decay and release timed, so that each lasts the seconds it says
+    /// (Rory, 2 October 2026), and eased; the attack straight.
     fn default() -> Self {
         Self {
-            decay: StageShape::Exponential,
-            release: StageShape::Exponential,
+            decay: StageShape::Timed,
+            release: StageShape::Timed,
             attack_halfway: Self::STRAIGHT,
-            decay_halfway: Self::STRAIGHT,
-            release_halfway: Self::STRAIGHT,
+            decay_halfway: Self::EASED,
+            release_halfway: Self::EASED,
         }
     }
 }
 
-/// Whether a stage's time is a fall of 60 dB or the whole of it.
+/// Whether a stage's time is the whole of it or a fall of 60 dB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StageShape {
     Exponential,
     Timed,
 }
 
-const STAGE_SHAPES: [StageShape; 2] = [StageShape::Exponential, StageShape::Timed];
+const STAGE_SHAPES: [StageShape; 2] = [StageShape::Timed, StageShape::Exponential];
 
 pub use calmsynth_dsp::envelope::Mode as EnvelopeMode;
 
@@ -748,7 +762,7 @@ impl Envelope {
     pub const DECAY: usize = 2;
     pub const SUSTAIN: usize = 3;
     pub const RELEASE: usize = 4;
-    /// The halfway levels of the attack, decay, and release, in dB.
+    /// The halfway levels of the attack, decay, and release, each a share from 0 to 1.
     pub const ATTACK_HALFWAY: usize = 5;
     pub const DECAY_HALFWAY: usize = 6;
     pub const RELEASE_HALFWAY: usize = 7;
@@ -880,11 +894,13 @@ impl ModuleSpec for Envelope {
                 .depth(0.0, 0.1)
                 .nudged_by(0.01)
         };
-        let halfway = |name, rest: f32| {
+        // A halfway is used only where its stage is timed, as an exponential stage has no curve
+        // to set.
+        let halfway = |name, rest: f32, shape: StageShape| {
             Input::parameter(name, rest, Combines::Adds)
-                .unit("dB")
-                .depth(0.0, 3.0)
-                .nudged_by(1.0)
+                .depth(0.0, 0.25)
+                .nudged_by(0.05)
+                .used(shape == StageShape::Timed)
         };
         vec![
             Input::gate("gate", 1.0, Combines::Multiplies),
@@ -894,9 +910,9 @@ impl ModuleSpec for Envelope {
                 .depth(0.0, 0.25)
                 .nudged_by(0.05),
             time("release", self.release),
-            halfway("attack halfway", self.curves.attack_halfway),
-            halfway("decay halfway", self.curves.decay_halfway),
-            halfway("release halfway", self.curves.release_halfway),
+            halfway("attack halfway", self.curves.attack_halfway, StageShape::Timed),
+            halfway("decay halfway", self.curves.decay_halfway, self.curves.decay),
+            halfway("release halfway", self.curves.release_halfway, self.curves.release),
         ]
     }
 
@@ -980,18 +996,13 @@ fn shape_of(
         }
     };
     let level = if sustain.is_nan() { 0.0 } else { sustain.clamp(0.0, 1.0) };
-    // From decibels to a share of the stage's height, which the curve holds from 0.001 to 0.999.
-    let share = |db: f32| {
-        if db.is_nan() {
-            0.5
-        } else {
-            libm::pow(10.0, f64::from(db.min(0.0)) / 20.0)
-        }
+    // A share of the stage's height, which the curve holds from 0.001 to 0.999.
+    let timed = |shape: StageShape, share: f32| {
+        (shape == StageShape::Timed).then(|| f64::from(share))
     };
-    let timed = |shape: StageShape, db: f32| (shape == StageShape::Timed).then(|| share(db));
     envelope::Shape::new(time(attack), time(decay), level, time(release), sample_rate).with_curves(
         envelope::Curves {
-            attack: share(attack_halfway),
+            attack: f64::from(attack_halfway),
             decay: timed(decay_shape, decay_halfway),
             release: timed(release_shape, release_halfway),
         },

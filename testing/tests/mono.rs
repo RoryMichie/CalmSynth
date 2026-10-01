@@ -1,6 +1,6 @@
 //! Mono patches: legato with glide, and retriggering (Rory, 29 September 2026).
 
-use calmsynth_engine::modules::{Envelope, EnvelopeMode, NoteSignals, Retrigger};
+use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, NoteSignals, Retrigger};
 use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
 use calmsynth_engine::{Document, End, EngineConfig, Event, Played};
 use calmsynth_render::render;
@@ -118,7 +118,7 @@ fn envelope_under(polyphony: Polyphony, played: &[Event]) -> Vec<f32> {
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
         retrigger_on_glide: false,
-        curves: Default::default(),
+        curves: EnvelopeCurves::EXPONENTIAL,
     });
     heard(&mut patch, envelope.port(Envelope::LEVEL), played, 3000)
 }
