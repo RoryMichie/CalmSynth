@@ -571,6 +571,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     .map_err(|error| format!("could not read {}: {error}", file.display()))?
             };
             let before = show::lines(&session.patch(), None);
+            let mut said = false;
             for (number, line) in text.lines().enumerate() {
                 let line = line.trim();
                 if line.is_empty() || line.starts_with('#') {
@@ -587,7 +588,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     return Err(format!("line {}: not inside a batch", number + 1));
                 }
                 if is_edit(&parsed.action) {
-                    edit(session, parsed.action)
+                    said |= edit(session, parsed.action)
                         .map_err(|error| format!("line {}: {line}: {error}", number + 1))?;
                 } else {
                     on_session(session, parsed.action)
@@ -595,14 +596,14 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                 }
             }
             session.finish()?;
-            print_changes(&before, &show::lines(&session.patch(), None));
+            print_changes(&before, &show::lines(&session.patch(), None), said);
             Ok(())
         }
         action => {
             let before = show::lines(&session.patch(), None);
-            edit(session, action)?;
+            let said = edit(session, action)?;
             session.finish()?;
-            print_changes(&before, &show::lines(&session.patch(), None));
+            print_changes(&before, &show::lines(&session.patch(), None), said);
             Ok(())
         }
     }
@@ -627,13 +628,20 @@ fn is_edit(action: &Action) -> bool {
     )
 }
 
-fn print_changes(before: &[String], after: &[String]) {
-    let changes = show::changes(before, after);
-    if changes.is_empty() {
-        println!("Nothing changed.");
-    }
-    for line in changes {
+fn print_changes(before: &[String], after: &[String], said: bool) {
+    for line in changes_said(show::changes(before, after), said) {
         println!("{line}");
+    }
+}
+
+/// What to say of an edit: the patch's lines that changed, or, where none did, that nothing
+/// changed. A table's or a sample's contents are not in the patch's lines, so where the edit
+/// has `said` such a change itself, no changed lines does not mean nothing changed.
+fn changes_said(changes: Vec<String>, said: bool) -> Vec<String> {
+    if changes.is_empty() && !said {
+        vec!["Nothing changed.".into()]
+    } else {
+        changes
     }
 }
 
@@ -667,14 +675,18 @@ fn split_words(line: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// Carries out one edit, and says which module it made.
-fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
+/// Carries out one edit, and says which module it made. Gives whether it said a change that the
+/// patch's lines do not show: a table's, or what a file brought.
+fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
     let action = match action {
-        Action::Table { what } => return table::edit(session, what),
+        Action::Table { what } => return table::edit(session, what).map(|()| true),
         other => other,
     };
     let patch = session.patch();
     let module = |name: &str| show::find_module(&patch, name);
+    // What a file brings, said once it is in: the table of the module it went to, or the file.
+    let mut table_of = None;
+    let mut loaded = None;
     let command = match action {
         Action::Connect {
             from,
@@ -718,7 +730,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     value,
                 })?;
             }
-            return Ok(());
+            return Ok(false);
         }
         Action::Disconnect { connection } => {
             show::find_connection(&patch, connection)?;
@@ -792,17 +804,27 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
                 value: setting_change(&found.value, &value)?,
             }
         }
-        Action::Wavetable { module: name, file } => Command::LoadWavetable {
-            module: module(&name)?.id,
-            path: absolute(&file),
-        },
-        Action::Sample { module: name, file } => Command::LoadSample {
-            module: module(&name)?.id,
-            path: absolute(&file),
-        },
-        Action::Load { file } => Command::LoadPatch {
-            path: absolute(&file),
-        },
+        Action::Wavetable { module: name, file } => {
+            let found = module(&name)?;
+            table_of = Some((found.id, found.name.clone()));
+            Command::LoadWavetable {
+                module: found.id,
+                path: absolute(&file),
+            }
+        }
+        Action::Sample { module: name, file } => {
+            loaded = Some(file.display().to_string());
+            Command::LoadSample {
+                module: module(&name)?.id,
+                path: absolute(&file),
+            }
+        }
+        Action::Load { file } => {
+            loaded = Some(file.display().to_string());
+            Command::LoadPatch {
+                path: absolute(&file),
+            }
+        }
         Action::Combines { connection, how } => {
             show::find_connection(&patch, connection)?;
             // Through a modulation, what combines is the connection into the input.
@@ -883,7 +905,13 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
             println!("Made \"{}\".", module.name);
         }
     }
-    Ok(())
+    if let Some((id, name)) = &table_of {
+        table::say_now(session, *id, name)?;
+    }
+    if let Some(file) = &loaded {
+        println!("Loaded {file}.");
+    }
+    Ok(table_of.is_some() || loaded.is_some())
 }
 
 /// A path as the plugin, running elsewhere, can find it.
@@ -1014,4 +1042,19 @@ fn describe(patch: &Patch, module: &str, part: Option<&str>) -> Result<(), Strin
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_changed_is_said_only_where_nothing_else_was() {
+        let lines = vec!["was: a".to_string(), "now: b".to_string()];
+        assert_eq!(changes_said(Vec::new(), false), ["Nothing changed."]);
+        // A table loaded under the name of the one before it changes no line of the patch.
+        assert!(changes_said(Vec::new(), true).is_empty());
+        assert_eq!(changes_said(lines.clone(), false), lines);
+        assert_eq!(changes_said(lines.clone(), true), lines);
+    }
 }

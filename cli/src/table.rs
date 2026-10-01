@@ -423,6 +423,11 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         TableArg::Show { .. } | TableArg::Save { .. } => unreachable!("only changes come here"),
     };
     session.apply(Command::EditTable { module: id, edit })?;
+    say_now(session, id, &name)
+}
+
+/// Says a module's table as it now is, in a line.
+pub fn say_now(session: &mut dyn Session, id: u32, name: &str) -> Result<(), String> {
     let after = session.read_table(id, None)?;
     println!(
         "now: table \"{}\" of \"{name}\": {}",
