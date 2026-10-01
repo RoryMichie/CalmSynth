@@ -1,6 +1,6 @@
 # The classic FM kit
 
-A kit is a module that holds a whole way of making sound a player already understands, done in one loop in Rust, with the player's handles on it as ports. This is the first. Rory, 1 October 2026: "It would be super fun to just add an FM module, where you select the number of operators--sort of like a chunk of a dx7. Then you do feedback yourself and you don't have to remember the algorithms - you just set the ratios, the depths, and it does pm for you." The name is Rory's. Not built yet; everything below but Rory's words is Claude's design, 1 October 2026, for Rory to accept or cut.
+A kit is a module that holds a whole way of making sound a player already understands, done in one loop in Rust, with the player's handles on it as ports. This is the first. Rory's idea, 1 October 2026: an FM module with a chosen number of operators, a chunk of a DX7, where the player sets the ratios and depths and wires feedback themselves, and the module does the phase modulation, so nobody need remember the 32 algorithms. The name is Rory's. Not built yet; everything below but the idea is Claude's design, 1 October 2026, for Rory to accept or cut.
 
 ## 1. Why one module and not a patch
 
@@ -8,7 +8,7 @@ The DX7's chip ran its operators in a fixed order, top down, in one loop, and on
 
 ## 2. The operators
 
-The number of operators is a setting from 1 up, as the splitter's bands are, with the same rule: it cannot fall while a connection uses a port that would go. One operator with feedback is already a useful oscillator. Rory: up to eight "just for fun, like the band splitter does--or more!"
+The number of operators is a setting from 1 up, as the splitter's bands are, with the same rule: it cannot fall while a connection uses a port that would go. One operator with feedback is already a useful oscillator. Rory asked for eight or more, as the splitter has bands.
 
 For each operator:
 
@@ -23,7 +23,7 @@ Envelopes stay outside, one per operator adding into its level, so the kit is ab
 
 ## 3. Ports, and the tree
 
-An operator is five or six ports and two settings, so eight operators are fifty lines in a module. Rory, 1 October 2026: "we could add support for parameter categories in the controller." Each operator's ports and settings are in a category named for it, "operator 3", which the tree shows as one node with them inside, spoken without the category's name where a port's name begins with it: "operator 3 ratio" is heard as "ratio" inside "operator 3". The module's own ports, its pitch and its output, and the operators setting, stay at the module's level.
+An operator is five or six ports and two settings, so eight operators are fifty lines in a module. Rory asked for parameter categories in the controller, built on 1 October 2026. Each operator's ports and settings are in a category named for it, "operator 3", which the tree shows as one node with them inside, spoken without the category's name where a port's name begins with it: "operator 3 ratio" is heard as "ratio" inside "operator 3". The module's own ports, its pitch and its output, and the operators setting, stay at the module's level.
 
 ## 4. Open
 

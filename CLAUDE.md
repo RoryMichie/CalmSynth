@@ -16,7 +16,7 @@ The record of the project is in docs/. Read decided.md before designing anything
 * docs/kits/ - one file for each kit, a module that holds a whole way of making sound: what it is in Rory's words, why it is one module, its ports, and what is open. classic-fm.md is the first.
 * protocol/PROTOCOL.md - the controller protocol. controller/CLAUDE.md - building and testing the controller. reference/ - what Vital's and Surge's code does, read from their source.
 
-When something is decided, proposed, or built, record it in the matching file in docs/, not here. Say who decided it and when, in their words where they gave them; mark Claude's own additions as unconfirmed until Rory confirms them.
+When something is decided, proposed, or built, record it in the matching file in docs/, not here. Say who decided it and when, in the record's own words: paraphrase what was said in conversation rather than quoting it, and quote only where the exact wording is the decision, such as a name or a format. Mark Claude's own additions as unconfirmed until Rory confirms them.
 
 ## 2. The decisions that shape everything
 
