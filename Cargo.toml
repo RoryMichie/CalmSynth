@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["cli", "dsp", "editing", "engine", "patchfile", "plugin", "protocol", "render", "testing"]
+members = ["cli", "dsp", "editing", "engine", "patchfile", "plugin", "protocol", "render", "testing", "wavetables"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,7 @@ calmsynth-patchfile = { path = "patchfile" }
 calmsynth-protocol = { path = "protocol" }
 calmsynth-render = { path = "render" }
 calmsynth-testing = { path = "testing" }
+calmsynth-wavetables = { path = "wavetables" }
 libm = "0.2"
 proptest = "1"
 

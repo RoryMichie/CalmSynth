@@ -144,6 +144,12 @@ impl Wavetable {
         &self.spectra[frame * BINS..(frame + 1) * BINS]
     }
 
+    /// One frame's spectrum as it is kept, [`BINS`] bins as an unscaled forward transform of
+    /// [`FRAME`] samples gives them, for whatever makes a new table from this one.
+    pub fn spectrum(&self, frame: usize) -> &[Complex] {
+        self.frame(frame)
+    }
+
     /// One bin of the spectrum at `position`, as [`Wavetable::spectrum_at`] has it.
     pub fn bin_at(&self, position: f32, bin: usize) -> Complex {
         let last = (self.frames - 1) as f32;

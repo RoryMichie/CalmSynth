@@ -1,0 +1,790 @@
+//! Formulas: arithmetic a player writes, worked out for every sample of a wave, every harmonic
+//! of a frame, or every frame of a table.
+//!
+//! A formula is numbers, names, the signs `+ - * / % ^`, brackets, comparisons (`< > <= >= ==
+//! !=`, each 1 where it holds and 0 where it does not), `and`, `or`, and `not`, and functions
+//! written with their values in brackets. `^` is a power and binds tighter than a minus before
+//! it, so `-x^2` is minus the square. Letters may be of either case.
+//!
+//! What a formula may name depends on what it is about ([`About`]):
+//!
+//! * a wave: `x`, how far through the cycle the sample is, from 0 up to 1; `w`, what the wave is
+//!   there now; and `wave(x)`, what it is anywhere else, or `wave(x, frame)` in another frame;
+//! * harmonics: `h`, the harmonic's number, from 1; `a`, its amplitude now, where 1 is a sine of
+//!   full scale; `p`, its phase now, in cycles, where 0 is a sine and 0.25 a cosine;
+//! * a frame, for sorting: `peak`, `rms`, `crest`, `brightness`, `harmonics`, `highest`, `dc`,
+//!   and `odd`, as [`crate::Measure`] has them;
+//!
+//! and everywhere `frame`, the frame's number, from 1; `frames`, how many the table has; `z`,
+//! how far through the frames being made this one is, from 0 at the first to 1 at the last;
+//! `amp(h)` and `phase(h)`, any harmonic's amplitude and phase as they are now, or `amp(h,
+//! frame)` in another frame; `rand`, a number drawn afresh from -1 to 1; and the numbers `pi`,
+//! `tau`, and `e`.
+//!
+//! The functions are `sin cos tan asin acos atan atan2 sinh cosh tanh`, which take radians;
+//! `exp ln log2 log10 sqrt pow`; `abs sign floor ceil round frac mod`; `min max clamp lerp`;
+//! `if(test, then, otherwise)`, which works out only the one it gives; and `db(x)`, the gain of
+//! so many decibels. They come from `libm`, so that a formula gives the same table on every
+//! machine.
+
+use std::f64::consts::{E, PI, TAU};
+use std::fmt;
+
+/// What a formula is about, which says what it may name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum About {
+    /// One cycle of a wave, a sample at a time.
+    Wave,
+    /// A frame's harmonics, one at a time.
+    Harmonics,
+    /// A whole frame, by its measures.
+    Frame,
+}
+
+impl About {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Wave => "a wave formula",
+            Self::Harmonics => "a harmonics formula",
+            Self::Frame => "a formula about frames",
+        }
+    }
+
+    fn names(self) -> &'static [(&'static str, Variable)] {
+        match self {
+            Self::Wave => &[
+                ("x", Variable::X),
+                ("w", Variable::W),
+                ("frame", Variable::Frame),
+                ("frames", Variable::Frames),
+                ("z", Variable::Z),
+            ],
+            Self::Harmonics => &[
+                ("h", Variable::H),
+                ("a", Variable::A),
+                ("p", Variable::P),
+                ("frame", Variable::Frame),
+                ("frames", Variable::Frames),
+                ("z", Variable::Z),
+            ],
+            Self::Frame => &[
+                ("frame", Variable::Frame),
+                ("frames", Variable::Frames),
+                ("peak", Variable::Peak),
+                ("rms", Variable::Rms),
+                ("crest", Variable::Crest),
+                ("brightness", Variable::Brightness),
+                ("harmonics", Variable::Harmonics),
+                ("highest", Variable::Highest),
+                ("dc", Variable::Dc),
+                ("odd", Variable::Odd),
+            ],
+        }
+    }
+}
+
+/// What a formula may name that changes from one working-out to the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variable {
+    X,
+    W,
+    H,
+    A,
+    P,
+    Frame,
+    Frames,
+    Z,
+    Peak,
+    Rms,
+    Crest,
+    Brightness,
+    Harmonics,
+    Highest,
+    Dc,
+    Odd,
+}
+
+/// What a formula is worked out against: the values of what it names, and the table as it was.
+pub trait Scope {
+    fn variable(&self, variable: Variable) -> f64;
+    /// The wave as it was at `phase`, in cycles, in this frame or the frame numbered.
+    fn wave(&self, phase: f64, frame: Option<f64>) -> f64;
+    /// A harmonic's amplitude as it was, in this frame or the frame numbered.
+    fn amplitude(&self, harmonic: f64, frame: Option<f64>) -> f64;
+    /// A harmonic's phase as it was, in cycles.
+    fn phase(&self, harmonic: f64, frame: Option<f64>) -> f64;
+    /// A number drawn afresh, from -1 to 1.
+    fn random(&self) -> f64;
+}
+
+/// Why a formula could not be read, in words to be spoken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormulaError(pub String);
+
+impl fmt::Display for FormulaError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for FormulaError {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Function {
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Atan2,
+    Sinh,
+    Cosh,
+    Tanh,
+    Exp,
+    Ln,
+    Log2,
+    Log10,
+    Sqrt,
+    Pow,
+    Abs,
+    Sign,
+    Floor,
+    Ceil,
+    Round,
+    Frac,
+    Mod,
+    Min,
+    Max,
+    Clamp,
+    Lerp,
+    If,
+    Db,
+    Rand,
+    Wave,
+    Amp,
+    Phase,
+}
+
+/// Each function's name and the fewest and most values it takes.
+const FUNCTIONS: &[(&str, Function, usize, usize)] = &[
+    ("sin", Function::Sin, 1, 1),
+    ("cos", Function::Cos, 1, 1),
+    ("tan", Function::Tan, 1, 1),
+    ("asin", Function::Asin, 1, 1),
+    ("acos", Function::Acos, 1, 1),
+    ("atan", Function::Atan, 1, 1),
+    ("atan2", Function::Atan2, 2, 2),
+    ("sinh", Function::Sinh, 1, 1),
+    ("cosh", Function::Cosh, 1, 1),
+    ("tanh", Function::Tanh, 1, 1),
+    ("exp", Function::Exp, 1, 1),
+    ("ln", Function::Ln, 1, 1),
+    ("log2", Function::Log2, 1, 1),
+    ("log10", Function::Log10, 1, 1),
+    ("sqrt", Function::Sqrt, 1, 1),
+    ("pow", Function::Pow, 2, 2),
+    ("abs", Function::Abs, 1, 1),
+    ("sign", Function::Sign, 1, 1),
+    ("floor", Function::Floor, 1, 1),
+    ("ceil", Function::Ceil, 1, 1),
+    ("round", Function::Round, 1, 1),
+    ("frac", Function::Frac, 1, 1),
+    ("mod", Function::Mod, 2, 2),
+    ("min", Function::Min, 2, usize::MAX),
+    ("max", Function::Max, 2, usize::MAX),
+    ("clamp", Function::Clamp, 3, 3),
+    ("lerp", Function::Lerp, 3, 3),
+    ("if", Function::If, 3, 3),
+    ("db", Function::Db, 1, 1),
+    ("rand", Function::Rand, 0, 0),
+    ("wave", Function::Wave, 1, 2),
+    ("amp", Function::Amp, 1, 2),
+    ("phase", Function::Phase, 1, 2),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sign {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Modulo,
+    Power,
+    Less,
+    Greater,
+    LessOrEqual,
+    GreaterOrEqual,
+    Equal,
+    NotEqual,
+    And,
+    Or,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Node {
+    Number(f64),
+    Variable(Variable),
+    Negated(Box<Node>),
+    Not(Box<Node>),
+    Joined(Sign, Box<Node>, Box<Node>),
+    Call(Function, Vec<Node>),
+}
+
+/// A formula, read and ready to be worked out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Formula {
+    root: Node,
+    reads_wave: bool,
+}
+
+impl Formula {
+    /// Reads a formula about `about`, or says in words why it cannot be read.
+    pub fn parse(text: &str, about: About) -> Result<Self, FormulaError> {
+        let mut reader = Reader {
+            text: text.to_lowercase().chars().collect(),
+            at: 0,
+            about,
+            reads_wave: false,
+        };
+        reader.spaces();
+        if reader.at == reader.text.len() {
+            return Err(FormulaError("the formula is empty".into()));
+        }
+        let root = reader.either()?;
+        reader.spaces();
+        if reader.at < reader.text.len() {
+            return Err(FormulaError(format!(
+                "the formula makes sense as far as \"{}\"",
+                reader.rest()
+            )));
+        }
+        Ok(Self {
+            root,
+            reads_wave: reader.reads_wave,
+        })
+    }
+
+    /// Whether it names the wave as it was, by `w` or `wave`, so that whoever works it out
+    /// knows to have the wave ready.
+    pub fn reads_wave(&self) -> bool {
+        self.reads_wave
+    }
+
+    /// Works the formula out.
+    pub fn value(&self, scope: &dyn Scope) -> f64 {
+        value(&self.root, scope)
+    }
+}
+
+struct Reader {
+    text: Vec<char>,
+    at: usize,
+    about: About,
+    reads_wave: bool,
+}
+
+impl Reader {
+    fn spaces(&mut self) {
+        while self.text.get(self.at).is_some_and(|c| c.is_whitespace()) {
+            self.at += 1;
+        }
+    }
+
+    fn rest(&self) -> String {
+        self.text[self.at..].iter().collect()
+    }
+
+    /// Takes `sign` if it is next, after any spaces.
+    fn takes(&mut self, sign: &str) -> bool {
+        self.spaces();
+        let sign: Vec<char> = sign.chars().collect();
+        if self.text[self.at..].starts_with(&sign) {
+            self.at += sign.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Takes the word `word` if it is next and is a whole word.
+    fn takes_word(&mut self, word: &str) -> bool {
+        self.spaces();
+        let letters: Vec<char> = word.chars().collect();
+        let after = self.at + letters.len();
+        if self.text[self.at..].starts_with(&letters)
+            && !self.text.get(after).is_some_and(|c| c.is_alphanumeric() || *c == '_')
+        {
+            self.at = after;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn joined(sign: Sign, left: Node, right: Node) -> Node {
+        Node::Joined(sign, Box::new(left), Box::new(right))
+    }
+
+    fn either(&mut self) -> Result<Node, FormulaError> {
+        let mut left = self.both()?;
+        while self.takes_word("or") {
+            left = Self::joined(Sign::Or, left, self.both()?);
+        }
+        Ok(left)
+    }
+
+    fn both(&mut self) -> Result<Node, FormulaError> {
+        let mut left = self.negation()?;
+        while self.takes_word("and") {
+            left = Self::joined(Sign::And, left, self.negation()?);
+        }
+        Ok(left)
+    }
+
+    fn negation(&mut self) -> Result<Node, FormulaError> {
+        if self.takes_word("not") {
+            return Ok(Node::Not(Box::new(self.negation()?)));
+        }
+        self.comparison()
+    }
+
+    fn comparison(&mut self) -> Result<Node, FormulaError> {
+        let left = self.sum()?;
+        // The longer signs first, so that <= is not taken for < and then =.
+        for (text, sign) in [
+            ("<=", Sign::LessOrEqual),
+            (">=", Sign::GreaterOrEqual),
+            ("==", Sign::Equal),
+            ("!=", Sign::NotEqual),
+            ("<>", Sign::NotEqual),
+            ("<", Sign::Less),
+            (">", Sign::Greater),
+            ("=", Sign::Equal),
+        ] {
+            if self.takes(text) {
+                return Ok(Self::joined(sign, left, self.sum()?));
+            }
+        }
+        Ok(left)
+    }
+
+    fn sum(&mut self) -> Result<Node, FormulaError> {
+        let mut left = self.product()?;
+        loop {
+            if self.takes("+") {
+                left = Self::joined(Sign::Add, left, self.product()?);
+            } else if self.takes("-") {
+                left = Self::joined(Sign::Subtract, left, self.product()?);
+            } else {
+                return Ok(left);
+            }
+        }
+    }
+
+    fn product(&mut self) -> Result<Node, FormulaError> {
+        let mut left = self.signed()?;
+        loop {
+            if self.takes("*") {
+                left = Self::joined(Sign::Multiply, left, self.signed()?);
+            } else if self.takes("/") {
+                left = Self::joined(Sign::Divide, left, self.signed()?);
+            } else if self.takes("%") {
+                left = Self::joined(Sign::Modulo, left, self.signed()?);
+            } else {
+                return Ok(left);
+            }
+        }
+    }
+
+    fn signed(&mut self) -> Result<Node, FormulaError> {
+        if self.takes("-") {
+            return Ok(Node::Negated(Box::new(self.signed()?)));
+        }
+        if self.takes("+") {
+            return self.signed();
+        }
+        self.power()
+    }
+
+    fn power(&mut self) -> Result<Node, FormulaError> {
+        let base = self.single()?;
+        if self.takes("^") {
+            // To the right first, and a minus there belongs to the power: 2^-1, 2^3^2.
+            return Ok(Self::joined(Sign::Power, base, self.signed()?));
+        }
+        Ok(base)
+    }
+
+    fn single(&mut self) -> Result<Node, FormulaError> {
+        self.spaces();
+        let Some(&next) = self.text.get(self.at) else {
+            return Err(FormulaError(
+                "the formula ends where a value is wanted".into(),
+            ));
+        };
+        if next == '(' {
+            self.at += 1;
+            let inside = self.either()?;
+            if !self.takes(")") {
+                return Err(FormulaError("a bracket is not closed".into()));
+            }
+            return Ok(inside);
+        }
+        if next.is_ascii_digit() || next == '.' {
+            return self.number();
+        }
+        if next.is_alphabetic() {
+            let start = self.at;
+            while self
+                .text
+                .get(self.at)
+                .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+            {
+                self.at += 1;
+            }
+            let name: String = self.text[start..self.at].iter().collect();
+            return self.named(&name);
+        }
+        Err(FormulaError(format!(
+            "a value is wanted at \"{}\"",
+            self.rest()
+        )))
+    }
+
+    fn number(&mut self) -> Result<Node, FormulaError> {
+        let start = self.at;
+        let digits = |reader: &mut Self| {
+            while reader.text.get(reader.at).is_some_and(char::is_ascii_digit) {
+                reader.at += 1;
+            }
+        };
+        digits(self);
+        if self.text.get(self.at) == Some(&'.') {
+            self.at += 1;
+            digits(self);
+        }
+        // An exponent, only where digits follow: "2e" is 2 times e with a sign missing, not this.
+        if self.text.get(self.at) == Some(&'e') {
+            let mut after = self.at + 1;
+            if matches!(self.text.get(after), Some('+' | '-')) {
+                after += 1;
+            }
+            if self.text.get(after).is_some_and(char::is_ascii_digit) {
+                self.at = after;
+                digits(self);
+            }
+        }
+        let written: String = self.text[start..self.at].iter().collect();
+        written
+            .parse()
+            .map(Node::Number)
+            .map_err(|_| FormulaError(format!("\"{written}\" is not a number")))
+    }
+
+    fn named(&mut self, name: &str) -> Result<Node, FormulaError> {
+        self.spaces();
+        let called = self.text.get(self.at) == Some(&'(');
+        if !called {
+            match name {
+                "pi" => return Ok(Node::Number(PI)),
+                "tau" => return Ok(Node::Number(TAU)),
+                "e" => return Ok(Node::Number(E)),
+                "rand" => return Ok(Node::Call(Function::Rand, Vec::new())),
+                _ => {}
+            }
+            if let Some(&(_, variable)) = self.about.names().iter().find(|(n, _)| *n == name) {
+                self.reads_wave |= variable == Variable::W;
+                return Ok(Node::Variable(variable));
+            }
+            if FUNCTIONS.iter().any(|(n, ..)| *n == name) {
+                return Err(FormulaError(format!(
+                    "{name} wants its values in brackets after it"
+                )));
+            }
+            let names: Vec<&str> = self.about.names().iter().map(|(n, _)| *n).collect();
+            return Err(FormulaError(format!(
+                "there is no {name} in {}; it has {}, and the numbers pi, tau, and e",
+                self.about.words(),
+                names.join(", ")
+            )));
+        }
+        let Some(&(_, function, fewest, most)) = FUNCTIONS.iter().find(|(n, ..)| *n == name)
+        else {
+            return Err(FormulaError(format!(
+                "there is no function called {name}"
+            )));
+        };
+        if function == Function::Wave && self.about != About::Wave {
+            return Err(FormulaError(format!(
+                "there is no wave in {}; amp and phase read the harmonics",
+                self.about.words()
+            )));
+        }
+        self.at += 1;
+        let mut values = Vec::new();
+        if !self.takes(")") {
+            loop {
+                values.push(self.either()?);
+                if self.takes(")") {
+                    break;
+                }
+                if !self.takes(",") {
+                    return Err(FormulaError(format!(
+                        "the bracket after {name} is not closed"
+                    )));
+                }
+            }
+        }
+        if values.len() < fewest || values.len() > most {
+            let wanted = if most == usize::MAX {
+                format!("{fewest} values or more")
+            } else if fewest == most {
+                format!("{fewest} value{}", if fewest == 1 { "" } else { "s" })
+            } else {
+                format!("{fewest} or {most} values")
+            };
+            return Err(FormulaError(format!(
+                "{name} takes {wanted}, and {} {} given",
+                values.len(),
+                if values.len() == 1 { "was" } else { "were" }
+            )));
+        }
+        self.reads_wave |= function == Function::Wave;
+        Ok(Node::Call(function, values))
+    }
+}
+
+fn truth(holds: bool) -> f64 {
+    if holds { 1.0 } else { 0.0 }
+}
+
+fn value(node: &Node, scope: &dyn Scope) -> f64 {
+    match node {
+        Node::Number(number) => *number,
+        Node::Variable(variable) => scope.variable(*variable),
+        Node::Negated(inner) => -value(inner, scope),
+        Node::Not(inner) => truth(value(inner, scope) == 0.0),
+        Node::Joined(sign, left, right) => {
+            let (a, b) = (value(left, scope), value(right, scope));
+            match sign {
+                Sign::Add => a + b,
+                Sign::Subtract => a - b,
+                Sign::Multiply => a * b,
+                Sign::Divide => a / b,
+                Sign::Modulo => a - b * libm::floor(a / b),
+                Sign::Power => libm::pow(a, b),
+                Sign::Less => truth(a < b),
+                Sign::Greater => truth(a > b),
+                Sign::LessOrEqual => truth(a <= b),
+                Sign::GreaterOrEqual => truth(a >= b),
+                Sign::Equal => truth(a == b),
+                Sign::NotEqual => truth(a != b),
+                Sign::And => truth(a != 0.0 && b != 0.0),
+                Sign::Or => truth(a != 0.0 || b != 0.0),
+            }
+        }
+        Node::Call(function, values) => {
+            let v = |n: usize| value(&values[n], scope);
+            match function {
+                Function::Sin => libm::sin(v(0)),
+                Function::Cos => libm::cos(v(0)),
+                Function::Tan => libm::tan(v(0)),
+                Function::Asin => libm::asin(v(0)),
+                Function::Acos => libm::acos(v(0)),
+                Function::Atan => libm::atan(v(0)),
+                Function::Atan2 => libm::atan2(v(0), v(1)),
+                Function::Sinh => libm::sinh(v(0)),
+                Function::Cosh => libm::cosh(v(0)),
+                Function::Tanh => libm::tanh(v(0)),
+                Function::Exp => libm::exp(v(0)),
+                Function::Ln => libm::log(v(0)),
+                Function::Log2 => libm::log2(v(0)),
+                Function::Log10 => libm::log10(v(0)),
+                Function::Sqrt => libm::sqrt(v(0)),
+                Function::Pow => libm::pow(v(0), v(1)),
+                Function::Abs => v(0).abs(),
+                Function::Sign => {
+                    let x = v(0);
+                    if x > 0.0 {
+                        1.0
+                    } else if x < 0.0 {
+                        -1.0
+                    } else {
+                        x
+                    }
+                }
+                Function::Floor => libm::floor(v(0)),
+                Function::Ceil => libm::ceil(v(0)),
+                Function::Round => libm::round(v(0)),
+                Function::Frac => {
+                    let x = v(0);
+                    x - libm::floor(x)
+                }
+                Function::Mod => {
+                    let (a, b) = (v(0), v(1));
+                    a - b * libm::floor(a / b)
+                }
+                Function::Min => (1..values.len()).fold(v(0), |least, n| least.min(v(n))),
+                Function::Max => (1..values.len()).fold(v(0), |most, n| most.max(v(n))),
+                Function::Clamp => v(0).max(v(1)).min(v(2)),
+                Function::Lerp => {
+                    let (a, b) = (v(0), v(1));
+                    a + (b - a) * v(2)
+                }
+                Function::If => {
+                    if v(0) != 0.0 {
+                        v(1)
+                    } else {
+                        v(2)
+                    }
+                }
+                Function::Db => libm::pow(10.0, v(0) / 20.0),
+                Function::Rand => scope.random(),
+                Function::Wave => scope.wave(v(0), (values.len() > 1).then(|| v(1))),
+                Function::Amp => scope.amplitude(v(0), (values.len() > 1).then(|| v(1))),
+                Function::Phase => scope.phase(v(0), (values.len() > 1).then(|| v(1))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A scope where x is 0.25, h is 3, and the table reads as its arguments.
+    struct Fixed;
+
+    impl Scope for Fixed {
+        fn variable(&self, variable: Variable) -> f64 {
+            match variable {
+                Variable::X => 0.25,
+                Variable::W => 0.5,
+                Variable::H => 3.0,
+                Variable::A => 0.125,
+                Variable::Frame => 2.0,
+                Variable::Frames => 4.0,
+                _ => 0.0,
+            }
+        }
+        fn wave(&self, phase: f64, frame: Option<f64>) -> f64 {
+            phase + frame.unwrap_or(0.0)
+        }
+        fn amplitude(&self, harmonic: f64, frame: Option<f64>) -> f64 {
+            harmonic * 10.0 + frame.unwrap_or(0.0)
+        }
+        fn phase(&self, harmonic: f64, _: Option<f64>) -> f64 {
+            harmonic / 100.0
+        }
+        fn random(&self) -> f64 {
+            0.75
+        }
+    }
+
+    fn wave(text: &str) -> f64 {
+        Formula::parse(text, About::Wave).unwrap().value(&Fixed)
+    }
+
+    fn harmonics(text: &str) -> f64 {
+        Formula::parse(text, About::Harmonics).unwrap().value(&Fixed)
+    }
+
+    fn refused(text: &str, about: About) -> String {
+        Formula::parse(text, about).unwrap_err().0
+    }
+
+    #[test]
+    fn arithmetic_goes_in_the_order_of_mathematics() {
+        assert_eq!(wave("1 + 2 * 3"), 7.0);
+        assert_eq!(wave("(1 + 2) * 3"), 9.0);
+        assert_eq!(wave("-2 ^ 2"), -4.0);
+        assert_eq!(wave("2 ^ 3 ^ 2"), 512.0);
+        assert_eq!(wave("2 ^ -1"), 0.5);
+        assert_eq!(wave("10 - 4 - 3"), 3.0);
+        assert_eq!(wave("7 % 4"), 3.0);
+        assert_eq!(wave("-7 % 4"), 1.0);
+        assert_eq!(wave("1.5e2 + .5"), 150.5);
+        assert_eq!(wave("2 * e"), 2.0 * E);
+    }
+
+    #[test]
+    fn names_and_functions_are_what_the_formula_is_about() {
+        assert_eq!(wave("x"), 0.25);
+        assert_eq!(wave("X * 4"), 1.0);
+        assert!((wave("sin(tau * x)") - 1.0).abs() < 1e-12);
+        assert_eq!(wave("w + wave(x) + wave(x, 3)"), 0.5 + 0.25 + 3.25);
+        assert_eq!(harmonics("1 / h"), 1.0 / 3.0);
+        assert_eq!(harmonics("amp(h - 1) + amp(1, 2)"), 20.0 + 12.0);
+        assert_eq!(harmonics("phase(25)"), 0.25);
+        assert_eq!(harmonics("frame / frames"), 0.5);
+        assert_eq!(harmonics("rand + rand()"), 1.5);
+        assert!(Formula::parse("w", About::Wave).unwrap().reads_wave());
+        assert!(Formula::parse("wave(x * 2)", About::Wave).unwrap().reads_wave());
+        assert!(!Formula::parse("x", About::Wave).unwrap().reads_wave());
+    }
+
+    #[test]
+    fn comparisons_are_one_or_nothing_and_if_works_out_one_side() {
+        assert_eq!(wave("x < 0.5"), 1.0);
+        assert_eq!(wave("x >= 0.5"), 0.0);
+        assert_eq!(wave("if(x < 0.5, 1, -1)"), 1.0);
+        assert_eq!(harmonics("if(h % 2 == 1, 1 / h, 0)"), 1.0 / 3.0);
+        assert_eq!(harmonics("if(mod(h, 2) = 0, 1 / h, 0)"), 0.0);
+        assert_eq!(harmonics("h > 2 and h < 4"), 1.0);
+        assert_eq!(harmonics("h < 2 or not h == 3"), 0.0);
+        // Only the side given is worked out, so a division by nothing on the other does no harm.
+        assert_eq!(wave("if(x == 0.25, 2, 1 / (x - 0.25))"), 2.0);
+        assert_eq!(wave("min(3, 1, 2) + max(3, 1, 2) + clamp(5, 0, 1)"), 5.0);
+        assert_eq!(wave("lerp(2, 4, 0.5) + sign(-3) + frac(1.25) + abs(-1)"), 3.25);
+        assert!((wave("db(-6.0206)") - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn what_cannot_be_read_says_why() {
+        assert_eq!(refused("", About::Wave), "the formula is empty");
+        assert_eq!(
+            refused("1 +", About::Wave),
+            "the formula ends where a value is wanted"
+        );
+        assert_eq!(refused("(1 + 2", About::Wave), "a bracket is not closed");
+        assert_eq!(
+            refused("1 + 2 )", About::Wave),
+            "the formula makes sense as far as \")\""
+        );
+        assert_eq!(
+            refused("h", About::Wave),
+            "there is no h in a wave formula; it has x, w, frame, frames, z, and the numbers pi, tau, and e"
+        );
+        assert_eq!(
+            refused("x", About::Harmonics),
+            "there is no x in a harmonics formula; it has h, a, p, frame, frames, z, and the numbers pi, tau, and e"
+        );
+        assert_eq!(
+            refused("log(2)", About::Wave),
+            "there is no function called log"
+        );
+        assert_eq!(
+            refused("sin(1, 2)", About::Wave),
+            "sin takes 1 value, and 2 were given"
+        );
+        assert_eq!(
+            refused("atan2(1)", About::Wave),
+            "atan2 takes 2 values, and 1 was given"
+        );
+        assert_eq!(
+            refused("sin", About::Wave),
+            "sin wants its values in brackets after it"
+        );
+        assert_eq!(
+            refused("wave(0.5)", About::Harmonics),
+            "there is no wave in a harmonics formula; amp and phase read the harmonics"
+        );
+        assert_eq!(refused("2 * * 3", About::Wave), "a value is wanted at \"* 3\"");
+        assert_eq!(
+            refused("brightness", About::Wave),
+            "there is no brightness in a wave formula; it has x, w, frame, frames, z, and the numbers pi, tau, and e"
+        );
+        assert!(Formula::parse("brightness / peak", About::Frame).is_ok());
+    }
+}
