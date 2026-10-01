@@ -13,6 +13,7 @@ The record of the project is in docs/. Read decided.md before designing anything
 * docs/internals.md - how the engine works: plan, state, handovers, chunks, connections, voices on threads.
 * docs/tests.md - what the tests hold, and every benchmark and optimisation, including those tried and taken out.
 * docs/running.md - every command, the examples and benches among them.
+* docs/formulas.md - how a wavetable's formulas work, for a player: the language, the classic waves, phases, formulas over many frames, sorting, and what each refusal means.
 * docs/kits/ - one file for each kit, a module that holds a whole way of making sound: what it is in Rory's words, why it is one module, its ports, and what is open. classic-fm.md is the first.
 * protocol/PROTOCOL.md - the controller protocol. controller/CLAUDE.md - building and testing the controller. reference/ - what Vital's and Surge's code does, read from their source.
 
