@@ -10,23 +10,34 @@ The DX7's chip ran its operators in a fixed order, top down, in one loop, and on
 
 The number of operators is a setting from 1 up, as the splitter's bands are, with the same rule: it cannot fall while a connection uses a port that would go. One operator with feedback is already a useful oscillator. Rory asked for eight or more, as the splitter has bands.
 
-For each operator:
+Rory's design, 1 October 2026, and Claude's merged, Rory agreeing the merger the same day: each operator is three knobs, a ratio, an index, and a feedback whose source is itself or another operator, with a fixed-frequency mode in which the ratio knob becomes a frequency in hertz; and each operator has a phase input and an output of its own, so that anything the knobs do not reach is a connection. Rory had first thought anything more complex than one chain would be several kits; the ports make that a choice rather than a need.
 
-* **Ratio**, a multiplier of the module's pitch, in times, with a fixed-frequency switch for the DX7's fixed mode. Ratio is the unit FM players think in; a pitch in semitones is 12 log2 of it.
-* **Level**, one number with one meaning: the amplitude of the operator's output. Heard as phase by the operator below, it is in cycles of deviation. Heard at the module's output, it is full-scale gain. It rests at 0, and an envelope adds to it, as the gain rule in decided.md says.
-* **Feeds**, a setting: an operator below it, or the output. Every non-feedback path on the DX7 runs from a higher-numbered operator to a lower, so this alone covers most of the 32 algorithms.
-* **Feedback**, an amount in cycles, into itself or back to an operator above it. The DX7 averaged the last two samples of the operator before feeding them back, which keeps it civil when high; copy that. Algorithms 4 and 6, the two whose loop runs through more than one operator, are a stack with its loop closed.
+For each operator, five ports:
+
+* **Ratio**, a multiplier of the module's pitch, in times, used in ratio mode; or **frequency**, in hertz, used in fixed mode. One is used at a time and the tree shows only that one, as the oscillator's pitch and frequency already are.
+* **Level**, Rory's index: the amplitude of the operator's output, one number as the DX7's output level is one number for every operator. Where the operator feeds another it is the index, in cycles of phase deviation; where it feeds the output it is the gain. It rests at 0, and an envelope adds to it, as the gain rule in decided.md says. Claude's recommendation, unconfirmed: cycles, so that an operator's output connected to any other oscillator's phase input means the same thing it means inside the kit.
+* **Feedback**, an amount in cycles, of the signal the feedback source gives.
+* **A phase input**, in cycles, which anything may be connected to.
+* **An output**, post-level, which may be connected anywhere.
+
+And for each operator, settings:
+
+* **Fixed**, a switch: ratio mode or fixed frequency.
+* **Feeds**: an operator below it, or the output; the one below to begin with, so a new kit is a stack. Every non-feedback path on the DX7 runs from a higher-numbered operator to a lower, so this covers every algorithm's modulation paths but the few where one operator modulates two, algorithms 19 and 20 among them; for those, a second operator with the same ratio and level costs 3 ns and is what a player would reason about anyway, or the operator's output is connected onward by a port (section 3).
+* **Feedback source**: itself, or another operator, whose last two samples are averaged and fed in, as the DX7 did, which keeps feedback civil when high. This is what makes the two odd algorithms plain: algorithm 4 is a chain 6, 5, 4 with operator 6 fed back from operator 4, and algorithm 6 is 6, 5 with operator 6 fed back from 5. On the DX7 every algorithm has exactly one feedback path; here every operator may have one.
 * **Shape**: sine, and the TX81Z's eight waves.
-* **A phase input and an output of its own**, the output post-level. This is what makes the kit a chunk rather than a closed box: an operator feeding two targets, or two kits joining, is a connection between modules, chunked and never a cycle while it goes one way.
 
 Envelopes stay outside, one per operator adding into its level, so the kit is about sound alone and the DX7's rate and level scaling are only what is connected to those envelopes, if ever wanted.
 
-## 3. Ports, and the tree
+## 3. Ports, the tree, and one trap
 
-An operator is five or six ports and two settings, so eight operators are fifty lines in a module. Rory asked for parameter categories in the controller, built on 1 October 2026. Each operator's ports and settings are in a category named for it, "operator 3", which the tree shows as one node with them inside, spoken without the category's name where a port's name begins with it: "operator 3 ratio" is heard as "ratio" inside "operator 3". The module's own ports, its pitch and its output, and the operators setting, stay at the module's level.
+An operator is five ports and four settings, so eight operators are over seventy lines in a module. Each operator's ports and settings are in a category named for it, "operator 3", which the tree shows as one node with them inside, spoken without the category's name: "operator 3 ratio" is heard as "ratio" inside "operator 3" (built.md, categories). The module's own ports, its pitch and its audio output, and the operators setting, stay at the module's level.
+
+The trap: a connection from one of the kit's operator outputs into one of its own phase inputs is a connection from the module to itself, which is a cycle, and the planner then runs the kit a sample at a time, at the cycle's price, 60 to 70 ns a sample a voice rather than 3 ns an operator, and asks for the connection to be delayed. It works, and for one module the price is bearable, about 0.3 percent of a core a voice, but it is what the feeds and feedback source settings are for: routing within the kit is free only when the kit does it. Connections between two kits, or from a kit to anything else, are chunked as any other while they go one way.
 
 ## 4. Open
 
-* Whether the levels of modulators and carriers should be one input or two, as the DX7's operator level is one number but its scale is heard differently in each place.
+* Whether the level is in cycles or in radians, the textbook index; cycles match the phase inputs everywhere else.
+* Whether "level" or "index" is the better name for a knob that is both, by what the operator feeds.
 * Whether a kit should hold its own envelopes after all, for the DX7's rate scaling, or whether an envelope kit is a better home for that.
 * What other kits there are to make. Rory has ideas for waveguide kits.
