@@ -166,7 +166,8 @@ fn ladder_stack() -> Document {
     for n in 0..4 {
         let ladder = patch.add(Ladder {
             q: 20.0,
-            drive: 4.0,
+            // Four times over, in dB.
+            drive: 12.0412,
             ..Ladder::low_pass(800.0 + 400.0 * n as f32)
         });
         patch.connect(sound, ladder.port(Ladder::AUDIO)).unwrap();
@@ -279,7 +280,7 @@ fn denormal_tail() -> Document {
 
 /// 64 voices in which every input is swept at audio rate far past where it may go: pitches 600
 /// semitones either way, frames, warps, blends, and spreads from -5 to 5, detune by 100
-/// semitones, cutoffs by a million hertz, Q from -100 to 1000, drive from -100 to 100, a Lorenz
+/// semitones, cutoffs by a million hertz, Q from -100 to 1000, drive from -100 to 100 dB, a Lorenz
 /// attractor's speed by a million, and a sample and hold at a megahertz. It must stay finite.
 fn extreme_values() -> Document {
     let mut patch = Document::new();

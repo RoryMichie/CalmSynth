@@ -1,6 +1,6 @@
 //! The modules a patch is made of.
 
-use calmsynth_dsp::{envelope, oscillator, pitch};
+use calmsynth_dsp::{decibels, envelope, oscillator, pitch};
 
 use std::sync::Arc;
 
@@ -445,21 +445,55 @@ impl Gain {
     }
 }
 
-/// The gain that so many dB are.
-fn gain_of(db: f32) -> f32 {
-    libm::powf(10.0, db / 20.0)
+/// What an input in dB is heard as: the dB it last heard at rest and the gain they are, kept so
+/// that the power is worked out only when the dB have moved. dB seldom move, and where they do
+/// they are worked out sample by sample, to the same number, so that the bits are the same
+/// however time is cut.
+pub(crate) struct Decibels {
+    db: f32,
+    gain: f32,
 }
 
-/// A gain's voice: the dB it last heard at rest and the gain they are, kept so that the power is
-/// worked out only when the dB have moved.
+impl Decibels {
+    pub(crate) const fn new() -> Self {
+        Self { db: 0.0, gain: 1.0 }
+    }
+
+    /// The one gain of a span whose dB do not move within it, or nothing where they do, each
+    /// sample then being [`decibels::gain`] of its own dB.
+    pub(crate) fn steady(&mut self, db: &[f32]) -> Option<f32> {
+        // Told without a branch for each sample, so that it is a few instructions for the span.
+        let first = db.first()?.to_bits();
+        if db.iter().fold(0, |moved, db| moved | (db.to_bits() ^ first)) != 0 {
+            return None;
+        }
+        if first != self.db.to_bits() {
+            self.db = f32::from_bits(first);
+            self.gain = decibels::gain(self.db);
+        }
+        Some(self.gain)
+    }
+
+    /// The gains of a span of dB, written to `gains`, which is as long.
+    pub(crate) fn gains(&mut self, db: &[f32], gains: &mut [f32]) {
+        match self.steady(db) {
+            Some(gain) => gains.fill(gain),
+            None => {
+                for (gain, &db) in gains.iter_mut().zip(db) {
+                    *gain = decibels::gain(db);
+                }
+            }
+        }
+    }
+}
+
 struct GainVoice {
-    db: f32,
-    trim: f32,
+    db: Decibels,
 }
 
 impl GainVoice {
     const fn new() -> Self {
-        Self { db: 0.0, trim: 1.0 }
+        Self { db: Decibels::new() }
     }
 }
 
@@ -503,38 +537,25 @@ impl Voice for GainVoice {
         let gain = inputs.mono(Gain::GAIN);
         let db = inputs.mono(Gain::DB);
         let heard = inputs.stereo(Gain::AUDIO);
-        // The dB seldom move, and where they do not their gain is the one kept, worked out when
-        // they last did: the same number as sample by sample, and at 0 dB exactly 1, which
-        // leaves every bit as it was.
-        // Told without a branch for each sample, so that it is a few instructions for the span.
-        let steady = db.first().filter(|first| {
-            let first = first.to_bits();
-            db.iter().fold(0, |moved, db| moved | (db.to_bits() ^ first)) == 0
-        });
-        if let Some(&db) = steady {
-            if db.to_bits() != self.db.to_bits() {
-                self.db = db;
-                self.trim = gain_of(db);
-            }
-        }
-        let trim = self.trim;
+        let steady = self.db.steady(db);
         for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {
             let gained = made.iter_mut().zip(heard).zip(gain);
             match steady {
-                // At 0 dB, as most gains are, nothing more is multiplied by.
-                Some(_) if trim == 1.0 => {
+                // At 0 dB, as most gains are, the gain of the dB is exactly 1 and nothing more is
+                // multiplied by, which leaves every bit as it was before there were dB.
+                Some(trim) if trim == 1.0 => {
                     for ((sample, &heard), &gain) in gained {
                         *sample = heard * gain;
                     }
                 }
-                Some(_) => {
+                Some(trim) => {
                     for ((sample, &heard), &gain) in gained {
                         *sample = heard * gain * trim;
                     }
                 }
                 None => {
                     for (((sample, &heard), &gain), &db) in gained.zip(db) {
-                        *sample = heard * gain * gain_of(db);
+                        *sample = heard * gain * decibels::gain(db);
                     }
                 }
             }

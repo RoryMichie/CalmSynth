@@ -295,7 +295,7 @@ fn one_bit_is_three_steps_and_nothing_mixed_is_the_sound() {
     // Without oversampling; with it, the dry sound passes the halfbands too.
     let (dry, saw) = through(Distortion {
         shape: DistortionShape::Fold,
-        drive: 5.0,
+        drive: 14.0,
         bias: 0.0,
         mix: 0.0,
         oversampling: Oversampling::One,
@@ -492,7 +492,8 @@ fn folded_back(shape: DistortionShape, oversampling: Oversampling) -> f64 {
     let sine = patch.add(Oscillator::hertz(3700.0).shaped(Shape::Sine));
     let distortion = patch.add(Distortion {
         shape,
-        drive: 4.0,
+        // Four times over, in dB.
+        drive: 12.0412,
         bias: 0.2,
         mix: 1.0,
         oversampling,

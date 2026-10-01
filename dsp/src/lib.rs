@@ -10,6 +10,7 @@
 
 pub mod analog;
 pub mod crossover;
+pub mod decibels;
 pub mod delay;
 pub mod envelope;
 pub mod eq;

@@ -225,7 +225,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "distortion",
             insertable: true,
             category: DISTORTION,
-            make: || Arc::new(Distortion { shape: DistortionShape::Soft, drive: 2.0, bias: 0.2, mix: 1.0, oversampling: Oversampling::Four }),
+            make: || Arc::new(Distortion { shape: DistortionShape::Soft, drive: 6.0, bias: 0.2, mix: 1.0, oversampling: Oversampling::Four }),
         },
         Kind {
             key: "bit crusher",

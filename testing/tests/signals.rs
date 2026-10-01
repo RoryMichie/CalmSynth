@@ -192,7 +192,7 @@ fn a_gains_db_are_added_to_in_db_and_its_gain_is_multiplied() {
     let (sound, wave, level) = (alone(oscillator), alone(slower), alone(envelope));
     expect(&heard(&patch), |at| {
         let db = -6.0 + (6.0 - -6.0) * ((wave[at] - -1.0) * 0.5);
-        sound[at] * (0.5 * level[at]) * libm::powf(10.0, (0.0 + db) / 20.0)
+        sound[at] * (0.5 * level[at]) * calmsynth_dsp::decibels::gain(0.0 + db)
     });
 }
 

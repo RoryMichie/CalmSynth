@@ -384,7 +384,7 @@ static ABOUT: &[About] = &[
         text: "A waveshaping distortion with four shapes: soft clipping, hard clipping, wavefolding, and a lopsided curve that adds even harmonics. It is antialiased and oversampled, four times by default, so even heavy drive stays free of harsh aliasing. You can use it to add warmth and grit, turn a sine into something rich, or make a sound snarl.",
         inputs: &[
             ("audio", "The sound to be distorted."),
-            ("drive", "How hard the sound is pushed into the shape. At 1 quiet sounds pass almost cleanly, and higher values distort more."),
+            ("drive", "How hard the sound is pushed into the shape, in decibels. At 0 quiet sounds pass almost cleanly, and higher values distort more. What is connected here adds in decibels."),
             ("bias", "How far the lopsided curve is offset. More bias adds more even harmonics, for a warmer, tube-like sound. Only the lopsided shape uses it."),
             ("mix", MIX),
         ],
@@ -482,7 +482,7 @@ static ABOUT: &[About] = &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
             ("Q", "How strongly the filter resonates at its cutoff, from 0.25 to 100. At 0.707 it has no bump. Higher values bring a resonant peak, though the filter stops just short of ringing on its own."),
-            ("drive", "How hard the sound is pushed into the filter's saturation. At 1 quiet sounds pass cleanly. Higher values saturate loud sounds more, while quiet sounds stay as loud as they were."),
+            ("drive", "How hard the sound is pushed into the filter's saturation, in decibels. At 0 quiet sounds pass cleanly. Higher values saturate loud sounds more, while quiet sounds stay as loud as they were. What is connected here adds in decibels."),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[

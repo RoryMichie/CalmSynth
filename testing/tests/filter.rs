@@ -62,7 +62,7 @@ fn a_low_pass_darkens_and_a_high_pass_brightens() {
     assert!(low < 0.3 * white && high > 0.9 * white, "{white} {low} {high}");
 }
 
-/// A 220 Hz sine at `level` through a ladder driven by `drive`, well below its cutoff.
+/// A 220 Hz sine at `level` through a ladder driven by `drive` dB, well below its cutoff.
 fn laddered(level: f32, drive: f32) -> Vec<f32> {
     let mut patch = Document::new();
     let sine = patch.add(Oscillator::hertz(220.0));
@@ -84,10 +84,10 @@ fn laddered(level: f32, drive: f32) -> Vec<f32> {
 fn drive_changes_how_a_ladder_saturates_and_not_how_loud_a_quiet_signal_is() {
     let peak = |s: &[f32]| s.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
     // Quiet: the same level, driven or not, to a hundredth of a decibel.
-    let (plain, driven) = (peak(&laddered(0.001, 1.0)), peak(&laddered(0.001, 4.0)));
+    let (plain, driven) = (peak(&laddered(0.001, 0.0)), peak(&laddered(0.001, 12.0)));
     assert!((20.0 * (driven / plain).log10()).abs() < 0.01, "{plain} {driven}");
-    // Loud: driven four times as hard, the tanh presses the peak down by 3 dB and more.
-    let (plain, driven) = (peak(&laddered(0.8, 1.0)), peak(&laddered(0.8, 4.0)));
+    // Loud: driven 12 dB harder, four times, the tanh presses the peak down by 3 dB and more.
+    let (plain, driven) = (peak(&laddered(0.8, 0.0)), peak(&laddered(0.8, 12.0)));
     assert!(20.0 * (driven / plain).log10() < -3.0, "{plain} {driven}");
 }
 

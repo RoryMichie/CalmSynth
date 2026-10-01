@@ -119,7 +119,7 @@ fn a_gains_db_move_evenly_in_db() {
     let whole = render(&patch, CONFIG, &[1000], &played);
     // Halfway down the line, -10 dB.
     let halfway = libm::powf(10.0, -10.0 / 20.0);
-    assert_eq!(whole.left[99 + 120], halfway);
+    assert!((whole.left[99 + 120] - halfway).abs() < 1e-7, "{}", whole.left[99 + 120]);
     assert!((whole.left[999] - 0.1).abs() < 1e-7, "{}", whole.left[999]);
     let cut = render(&patch, CONFIG, &[1, 31, 64, 7, 97, 300, 500], &played).both();
     assert_same_bits(&cut, &whole.both());

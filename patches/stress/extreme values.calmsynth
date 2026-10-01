@@ -425,7 +425,7 @@
       "rests": {
         "Q": 0.7071067690849304,
         "cutoff": 1000.0,
-        "drive": 1.0
+        "drive": 0.0
       }
     },
     {
@@ -974,7 +974,7 @@
         "drive"
       ],
       "delayed": false,
-      "combines": "multiplies"
+      "combines": "adds"
     },
     {
       "from": [

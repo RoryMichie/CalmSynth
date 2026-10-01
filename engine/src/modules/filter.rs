@@ -9,9 +9,10 @@ use calmsynth_dsp::svf::{Response, Svf};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
+    Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
+use crate::modules::Decibels;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 const RESPONSES: [Response; 5] = [
@@ -182,8 +183,9 @@ const LADDER_RESPONSES: [LadderResponse; 4] = [
 /// The ladder filter: four poles in a loop, 24 dB an octave, with a tanh where the loop begins, so
 /// that it saturates as a transistor ladder does. Its cutoff and key tracking are the core
 /// filter's; its Q is too, the gain at the cutoff over the passband, from 0.25, no resonance, to
-/// 100; and its drive, resting at 1 and multiplied by what is connected, is how hard the signal
-/// meets the tanh, which changes how it saturates and not how loud it is.
+/// 100; and its drive, in dB, resting at 0 and added to by what is connected (Rory, 2 October
+/// 2026), is how hard the signal meets the tanh, which changes how it saturates and not how
+/// loud it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ladder {
     pub response: LadderResponse,
@@ -191,7 +193,7 @@ pub struct Ladder {
     pub cutoff: f32,
     /// Where the Q rests.
     pub q: f32,
-    /// Where the drive rests.
+    /// Where the drive rests, in dB.
     pub drive: f32,
     /// How far the cutoff follows the keyboard, from 0 to 1.
     pub tracking: f64,
@@ -209,7 +211,7 @@ impl Ladder {
             response: LadderResponse::LowPass24,
             cutoff,
             q: std::f32::consts::FRAC_1_SQRT_2,
-            drive: 1.0,
+            drive: 0.0,
             tracking: 0.0,
         }
     }
@@ -220,6 +222,9 @@ struct LadderVoice {
     tracking: f64,
     period: f32,
     channels: [LadderStages; 2],
+    drive: Decibels,
+    /// The drive of a span as the gains its dB are.
+    drives: [f32; CHUNK],
 }
 
 impl ModuleSpec for Ladder {
@@ -279,7 +284,11 @@ impl ModuleSpec for Ladder {
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
-            Input::parameter("drive", self.drive, Combines::Multiplies).range(0.0, 10.0),
+            Input::parameter("drive", self.drive, Combines::Adds)
+                .unit("dB")
+                .range(-24.0, 24.0)
+                .depth(0.0, 6.0)
+                .nudged_by(1.0),
         ]
     }
 
@@ -306,6 +315,8 @@ impl ModuleSpec for Ladder {
             tracking: self.tracking,
             period: (1.0 / config.sample_rate) as f32,
             channels: [LadderStages::new(); 2],
+            drive: Decibels::new(),
+            drives: [1.0; CHUNK],
         })
     }
 }
@@ -315,7 +326,10 @@ impl Voice for LadderVoice {
         let audio = inputs.stereo(Ladder::AUDIO);
         let cutoff = inputs.stereo(Ladder::CUTOFF);
         let q = inputs.mono(Ladder::Q);
-        let drive = inputs.mono(Ladder::DRIVE);
+        let db = inputs.mono(Ladder::DRIVE);
+        let drive = &mut self.drives[..db.len()];
+        self.drive.gains(db, drive);
+        let drive = &*drive;
         let scale = if self.tracking == 0.0 {
             1.0
         } else {
