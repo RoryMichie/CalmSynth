@@ -59,9 +59,9 @@ fn close(a: f32, b: f32, within: f32) -> bool {
 #[test]
 fn a_table_is_written_by_formula_and_read_back_for_an_editor() {
     let (mut document, module) = patch();
-    // The table a new oscillator has: 64 frames, the first a sine.
+    // The table a new oscillator has: one frame, a sine.
     let before = read(&document, module, 1);
-    assert_eq!((before.name.as_str(), before.frames.len()), ("sine to square", 64));
+    assert_eq!((before.name.as_str(), before.frames.len()), ("sine", 1));
     let first = before.frame.clone().unwrap();
     assert_eq!((first.frame, first.amplitudes.len(), first.phases), (1, 1, vec![0.0]));
     assert!(close(first.amplitudes[0], 1.0, 1e-6));
@@ -75,7 +75,7 @@ fn a_table_is_written_by_formula_and_read_back_for_an_editor() {
     )
     .unwrap();
     let after = read(&document, module, 2);
-    assert_eq!(after.frames.len(), 64);
+    assert_eq!(after.frames.len(), 2);
     let square = after.frame.unwrap();
     // As far as the last harmonic within a millionth of full scale, every one of them here.
     assert_eq!(square.amplitudes.len(), 1023);
@@ -83,9 +83,9 @@ fn a_table_is_written_by_formula_and_read_back_for_an_editor() {
     assert!(close(square.amplitudes[2], 0.25 / 3.0, 1e-6));
     assert_eq!((square.phases[0], square.phases[1], square.phases[2]), (0.25, 0.0, 0.25));
     assert!(close(after.frames[1].odd, 1.0, 1e-6));
-    // The frames either side are as they were.
+    // The frame before it is as it was.
     let again = read(&document, module, 1);
-    assert_eq!((again.frame, again.frames[0], again.frames[2]), (before.frame, before.frames[0], before.frames[2]));
+    assert_eq!((again.frame, again.frames[0]), (before.frame, before.frames[0]));
 
     // A wave formula past the table's end makes the table longer.
     change(
@@ -93,16 +93,16 @@ fn a_table_is_written_by_formula_and_read_back_for_an_editor() {
         module,
         TableEdit::Formula {
             about: TableAbout::Wave,
-            first: 66,
-            last: 66,
+            first: 4,
+            last: 4,
             formula: "0.5 * sin(tau * x * 3)".into(),
             phase: None,
         },
     )
     .unwrap();
-    let grown = read(&document, module, 66);
-    assert_eq!(grown.frames.len(), 66);
-    assert_eq!(grown.frames[64].peak, 0.0);
+    let grown = read(&document, module, 4);
+    assert_eq!(grown.frames.len(), 4);
+    assert_eq!(grown.frames[2].peak, 0.0);
     let third = grown.frame.unwrap();
     assert_eq!(third.amplitudes.len(), 3);
     assert!(close(third.amplitudes[2], 0.5, 1e-5) && third.phases[2] == 0.0);
@@ -164,12 +164,12 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
     );
     assert_eq!(
         refused(TableEdit::Harmonic {
-            frame: 65,
+            frame: 2,
             harmonic: 1,
             amplitude: 1.0,
             phase: 0.0,
         }),
-        "the table has 64 frames"
+        "the table has 1 frame"
     );
     assert_eq!(
         refused(TableEdit::Harmonic {
@@ -182,7 +182,7 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
     );
     assert_eq!(refused(TableEdit::Resize { frames: 0 }), "a table keeps at least one frame");
     assert_eq!(
-        refused(TableEdit::Remove { first: 1, last: 64 }),
+        refused(TableEdit::Remove { first: 1, last: 1 }),
         "a table keeps at least one frame"
     );
     assert_eq!(
@@ -201,8 +201,8 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
         "there is no such module"
     );
     assert_eq!(
-        read_table(&document, module, Some(65), 0).unwrap_err(),
-        "the table has 64 frames"
+        read_table(&document, module, Some(2), 0).unwrap_err(),
+        "the table has 1 frame"
     );
 }
 

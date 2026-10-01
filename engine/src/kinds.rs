@@ -83,8 +83,8 @@ pub fn kinds() -> &'static [Kind] {
             category: OSCILLATORS,
             make: || {
                 Arc::new(WavetableOscillator {
-                    table_name: "sine to square".into(),
-                    ..WavetableOscillator::ratio(default_table(), 1.0)
+                    table_name: "sine".into(),
+                    ..WavetableOscillator::ratio(sine_table(), 1.0)
                 })
             },
         },
@@ -690,8 +690,21 @@ pub fn entry(key: &str) -> Option<Entry> {
         .or_else(|| kinds().iter().find(|kind| kind.insertable && kind.key == key).map(Entry::Kind))
 }
 
-/// The table a new wavetable oscillator plays: 64 frames from a sine through a saw to a square,
-/// made once and shared.
+/// The table a new wavetable oscillator plays: one frame, a sine, made once and shared (Rory,
+/// 1 October 2026: a table to be written on, by the wavetable editor, and not one to be cleared
+/// first).
+pub fn sine_table() -> Arc<Wavetable> {
+    static TABLE: OnceLock<Arc<Wavetable>> = OnceLock::new();
+    Arc::clone(TABLE.get_or_init(|| {
+        Arc::new(Wavetable::from_harmonics(1, |_, harmonic| {
+            if harmonic == 1 { 1.0 } else { 0.0 }
+        }))
+    }))
+}
+
+/// A table of 64 frames from a sine through a saw to a square, made once and shared: what a new
+/// wavetable oscillator played until it was given [`sine_table`], and what the stress patches
+/// and some tests still play.
 pub fn default_table() -> Arc<Wavetable> {
     static TABLE: OnceLock<Arc<Wavetable>> = OnceLock::new();
     Arc::clone(TABLE.get_or_init(|| {

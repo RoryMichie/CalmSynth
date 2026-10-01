@@ -640,7 +640,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The oscillator's sound, from -1 to 1, in stereo.")],
         settings: &[
-            ("table", "The table of waves being played. Press Enter to load another from a Serum or Surge file. The table is saved inside the patch, so the patch can be shared without the file."),
+            ("table", "The table of waves being played. A new oscillator has one frame, a sine. Press Enter to load another from a Serum or Surge file, or open the wavetable editor to write one. The table is saved inside the patch, so the patch can be shared without the file."),
             ("key tracking", KEY_TRACKING),
             ("retrigger", RETRIGGER),
             ("unison", "How many copies of the wave play at once, from 1 to 16. More copies sound thicker, and each one costs a little more processing."),
