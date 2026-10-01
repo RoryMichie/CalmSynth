@@ -1,0 +1,657 @@
+using System.Globalization;
+using Lightspeed.Core;
+using Lightspeed.Files;
+using Srui;
+
+namespace Lightspeed.CalmSynth;
+
+/// <summary>What the wavetable editor remembers from one opening to the
+/// next: the formulas last typed, which are long to type again after a
+/// slip.</summary>
+internal sealed class TableMemory
+{
+    public string Wave { get; set; } = "";
+    public string Amplitude { get; set; } = "";
+    public string Phase { get; set; } = "";
+    public string SortFormula { get; set; } = "";
+}
+
+/// <summary>A list of the wavetable editor's, which carries its commands
+/// so that the palette finds them from either list, and gives Delete to
+/// its owner.</summary>
+internal sealed class TableList : ListBox, ICommandOwner
+{
+    public CommandSet Commands { get; }
+
+    /// <summary>Delete was pressed on the item under the cursor.</summary>
+    public event Action? Deleted;
+
+    public TableList(IWidgetContainer parent, string name, IReadOnlyList<string> items, bool numbered, CommandSet commands)
+        : base(parent, name, items, numbered: numbered, activateItems: true)
+    {
+        Commands = commands;
+    }
+
+    protected override bool OnInput(in InputEvent input)
+    {
+        if (Commands.TryHandle(input))
+            return true;
+        if (input.Kind == InputKind.DeleteForward)
+        {
+            Post(() => Deleted?.Invoke());
+            return true;
+        }
+        return base.OnInput(input);
+    }
+
+    public override bool ReservesKey(KeyCombo combo) =>
+        Commands.Reserves(combo) || base.ReservesKey(combo);
+}
+
+/// <summary>The wavetable editor: a wavetable oscillator's table as two
+/// lists, its frames and the harmonics of the frame the cursor is on, and
+/// commands that change it by formula, by sorting, by playing the patch
+/// into it, and frame by frame. The plugin does the work and holds the
+/// table: the editor asks, and shows what the plugin read back.</summary>
+internal sealed class WavetableEditor
+{
+    /// <summary>The most frames a table has, as the plugin has it.</summary>
+    private const int MostFrames = 1024;
+
+    /// <summary>How many harmonics a frame has.</summary>
+    private const int Harmonics = 1024;
+
+    private readonly SruiApp _app;
+    private readonly Func<Command, ulong?> _ask;
+    private readonly Func<Module?> _module;
+    private readonly FileDialogs? _files;
+    private readonly CalmSynthSettings _settings;
+    private readonly TableMemory _memory;
+    private readonly uint _id;
+    private readonly Dialog _dialog;
+    private readonly Label _title;
+    private readonly TableList _frames;
+    private readonly TableList _harmonics;
+    private TableReading _table;
+    /// <summary>The frame whose harmonics the second list shows, from 1.</summary>
+    private uint _shown;
+    /// <summary>The latest reading asked for: an earlier one's answer is
+    /// stale, and is passed over.</summary>
+    private ulong? _reading;
+    /// <summary>Requests of the editor's awaiting their replies.</summary>
+    private readonly HashSet<ulong> _mine = [];
+    private ulong? _saving;
+    /// <summary>Whether the reading is held from a dialog's closing until
+    /// the table it changed has been read back.</summary>
+    private bool _held;
+    /// <summary>Whether the line under the cursor is to be said when the
+    /// table is next read back, changed or not: the outcome of a change
+    /// asked for by a key alone.</summary>
+    private bool _say;
+    /// <summary>Where the frames' cursor goes when the table is next read
+    /// back: a frame moved takes the cursor with it.</summary>
+    private int? _landing;
+
+    public bool IsOpen { get; private set; } = true;
+
+    /// <summary>The dialog closed, by Escape or because its module went.</summary>
+    public event Action? Closed;
+
+    public WavetableEditor(
+        SruiApp app, Func<Command, ulong?> ask, Func<Module?> module, uint id, TableReading table,
+        FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings, TableMemory memory)
+    {
+        _app = app;
+        _ask = ask;
+        _module = module;
+        _id = id;
+        _table = table;
+        _files = files;
+        _settings = settings;
+        _memory = memory;
+        _dialog = app.OpenDialog();
+        _dialog.Closed += () =>
+        {
+            IsOpen = false;
+            Release();
+            Closed?.Invoke();
+        };
+        _title = new Label(_dialog, Title(table));
+        var commands = new CommandSet(bindings, "CalmSynth wavetable");
+        _frames = new TableList(_dialog, "Frames", table.Frames.Select(FrameLine).ToList(), numbered: true, commands);
+        _harmonics = new TableList(_dialog, "Harmonics",
+            Enumerable.Range(1, Harmonics).Select(h => HarmonicLine(table.Frame, h)).ToList(), numbered: false, commands);
+        _shown = table.Frame?.Frame ?? 1;
+        _frames.SelectedIndex = (int)_shown - 1;
+        _frames.Changed += Read;
+        _frames.Activated += _harmonics.Focus;
+        _frames.Deleted += () => Edit(new RemoveEdit(Frame, Frame));
+        _harmonics.Activated += EditHarmonic;
+        _harmonics.Deleted += () => Edit(new HarmonicEdit(Frame, Harmonic, 0, 0));
+        AddCommands(commands);
+        _frames.Focus();
+        _dialog.AnnounceOpened();
+    }
+
+    // ── What is said ──
+
+    private static string Title(TableReading table) => $"Wavetable {table.Name}";
+
+    /// <summary>A number to so many figures that count, four unless said.</summary>
+    internal static string Short(double value, int figures = 4)
+    {
+        if (value == 0 || !double.IsFinite(value))
+            return "0";
+        var decimals = Math.Clamp(figures - 1 - (int)Math.Floor(Math.Log10(Math.Abs(value))), 0, 12);
+        return Math.Round(value, decimals).ToString("0.############", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A frame's line: how bright it is, its peak, and how many
+    /// harmonics it has, each to three figures; its place among the frames
+    /// is the list's to say, and follows the words and not a number.</summary>
+    internal static string FrameLine(FrameMeasure frame) =>
+        frame.Peak == 0
+            ? "silent"
+            : $"brightness {Short(frame.Brightness, 3)}, peak {Short(frame.Peak, 3)}, "
+              + $"{frame.Harmonics} {(frame.Harmonics == 1 ? "harmonic" : "harmonics")}";
+
+    /// <summary>A harmonic's line: its number, which typed digits find, its
+    /// amplitude, and its phase where it has one, to a thousandth of a
+    /// cycle.</summary>
+    internal static string HarmonicLine(FrameReading? frame, int harmonic)
+    {
+        var amplitude = frame is not null && harmonic <= frame.Amplitudes.Count ? frame.Amplitudes[harmonic - 1] : 0;
+        var phase = frame is not null && harmonic <= frame.Phases.Count ? Math.Round(frame.Phases[harmonic - 1], 3) : 0;
+        var line = $"{harmonic}, {Short(amplitude)}";
+        return amplitude != 0 && phase != 0 && phase != 1
+            ? $"{line}, phase {phase.ToString("0.###", CultureInfo.InvariantCulture)}"
+            : line;
+    }
+
+    // ── What the plugin says ──
+
+    /// <summary>A reply: true where it answers a request of the editor's,
+    /// which the patch tree then leaves alone.</summary>
+    public bool Replied(Reply reply)
+    {
+        if (!_mine.Remove(reply.Id))
+            return false;
+        if (reply.Error is { } error)
+        {
+            _say = false;
+            _landing = null;
+            Release();
+            _app.Announce(error);
+        }
+        else if (reply.Id == _saving)
+        {
+            _app.Announce("Saved.");
+        }
+        else if (reply.Table is { } table && reply.Id == _reading)
+        {
+            Show(table);
+        }
+        if (reply.Id == _saving)
+            _saving = null;
+        return true;
+    }
+
+    /// <summary>The patch changed, by the editor's hand or another's: the
+    /// table is read again, and the editor closes where its module has
+    /// gone or is a wavetable oscillator no longer.</summary>
+    public void Patched()
+    {
+        if (!IsOpen)
+            return;
+        if (_module() is not { } module || !module.Settings.Any(setting => setting.Value is TableValue))
+        {
+            _dialog.Close(nested: true);
+            return;
+        }
+        Read();
+    }
+
+    /// <summary>The frame the frames' cursor is on, from 1.</summary>
+    private uint Frame => (uint)Math.Max(_frames.SelectedIndex, 0) + 1;
+
+    /// <summary>The harmonic the harmonics' cursor is on, from 1.</summary>
+    private uint Harmonic => (uint)Math.Max(_harmonics.SelectedIndex, 0) + 1;
+
+    private ulong? Ask(Command command)
+    {
+        var id = _ask(command);
+        if (id is { } sent)
+            _mine.Add(sent);
+        else
+            _app.Announce("The synth has gone.");
+        return id;
+    }
+
+    /// <summary>Asks for the table again, with the harmonics of the frame
+    /// the cursor is on, or of the frame it is about to land on.</summary>
+    private void Read() =>
+        _reading = Ask(new ReadTable(_id, _landing is { } landing ? (uint)landing + 1 : Frame));
+
+    /// <summary>Puts a reading into the two lists: lines change in place,
+    /// so that the reader hears what changed under the cursor and not the
+    /// list again.</summary>
+    private void Show(TableReading table)
+    {
+        _table = table;
+        if (_title.Name != Title(table))
+            _title.Name = Title(table);
+        for (var i = 0; i < table.Frames.Count; i++)
+        {
+            var line = FrameLine(table.Frames[i]);
+            if (i >= _frames.Items.Count)
+                _frames.Add(line);
+            else if (_frames.Items[i].Value != line)
+                _frames.Items[i].Value = line;
+        }
+        while (_frames.Items.Count > table.Frames.Count)
+            _frames.RemoveAt(_frames.Items.Count - 1);
+        if (_landing is { } landing)
+        {
+            _frames.SelectedIndex = landing;
+            _landing = null;
+        }
+        if (table.Frame is { } frame)
+        {
+            _shown = frame.Frame;
+            for (var h = 1; h <= Harmonics; h++)
+            {
+                var line = HarmonicLine(frame, h);
+                if (_harmonics.Items[h - 1].Value != line)
+                    _harmonics.Items[h - 1].Value = line;
+            }
+        }
+        // The lines were written on the items themselves, which the list is told of.
+        _frames.SelectedIndex = _frames.SelectedIndex;
+        _harmonics.SelectedIndex = _harmonics.SelectedIndex;
+        if (_say)
+        {
+            _say = false;
+            (_harmonics.IsFocused ? _harmonics : _frames).RereadItem();
+        }
+        Release();
+    }
+
+    private void Release()
+    {
+        if (!_held)
+            return;
+        _held = false;
+        _app.ReleaseReading();
+    }
+
+    // ── Changes ──
+
+    /// <summary>Asks for a change by a key alone: its outcome is the line
+    /// under the cursor, said once the table has been read back.</summary>
+    private void Edit(TableEdit edit)
+    {
+        if (Ask(new EditTable(_id, edit)) is not null)
+            _say = true;
+    }
+
+    /// <summary>Asks for a change as its dialog closes: the reading is
+    /// held until the table has been read back, so the list is heard once,
+    /// as it has become.</summary>
+    private void EditAndGo(Command command)
+    {
+        if (Ask(command) is null)
+            return;
+        _app.HoldReading();
+        _held = true;
+    }
+
+    /// <summary>A whole number in a box, from <paramref name="least"/> to
+    /// <paramref name="most"/>, or null with the reason said.</summary>
+    private uint? Whole(EditBox box, int least, int most)
+    {
+        if (uint.TryParse(box.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            && value >= least && value <= most)
+            return value;
+        _app.Announce($"{box.Name}: a whole number from {least} to {most}.");
+        return null;
+    }
+
+    private double? Number(EditBox box)
+    {
+        if (double.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            && double.IsFinite(value))
+            return value;
+        _app.Announce($"{box.Name}: not a number.");
+        return null;
+    }
+
+    /// <summary>What F1 says in a formula's box: the names it may use.</summary>
+    private const string FormulaHelp =
+        "Arithmetic with plus, minus, times, divide, percent for the remainder, and caret for a power; "
+        + "brackets; comparisons, each 1 or 0; and, or, not. "
+        + "Functions: sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, in radians; exp, ln, log2, log10, sqrt, pow; "
+        + "abs, sign, floor, ceil, round, frac, mod; min, max, clamp, lerp; if of a test, then, otherwise; db of decibels. "
+        + "Numbers: pi, tau, e, and rand, drawn afresh from minus 1 to 1. "
+        + "Everywhere: frame, the frame's number; frames, how many there are; z, from 0 at the first frame made to 1 at the last; "
+        + "amp of h and phase of h, any harmonic as it is, or amp of h comma frame in another frame. ";
+
+    private const string WaveHelp = FormulaHelp
+        + "A wave formula gives each sample: x is its place in the cycle, from 0 up to 1; w is the wave as it is there; "
+        + "wave of x is the wave anywhere else. A sine is sin(tau * x).";
+
+    private const string HarmonicsHelp = FormulaHelp
+        + "An amplitude formula gives each harmonic's amplitude, where 1 is full scale: h is its number, a its amplitude as it is, "
+        + "p its phase as it is. A saw is 1 / h; a square is if(h % 2 == 1, 1 / h, 0). "
+        + "A phase formula gives its phase in cycles: 0 is a sine, 0.25 a cosine. Left blank, the phases stay as they are.";
+
+    private const string SortHelp = FormulaHelp
+        + "A formula about a frame gives the number the frames are put in order of: peak, rms, crest, brightness, harmonics, "
+        + "highest, dc, and odd are the frame's measures.";
+
+    /// <summary>The boxes every formula's dialog ends with: the first and
+    /// last frame it makes, which start as the frame under the cursor.</summary>
+    private (EditBox First, EditBox Last) Range(Dialog dialog)
+    {
+        var frame = Frame.ToString(CultureInfo.InvariantCulture);
+        return (new EditBox(dialog, "First frame", frame), new EditBox(dialog, "Last frame", frame));
+    }
+
+    private void WaveFormula()
+    {
+        var dialog = _app.OpenDialog();
+        var formula = new EditBox(dialog, "Wave formula", _memory.Wave) { KeyHelp = WaveHelp };
+        var (first, last) = Range(dialog);
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            _memory.Wave = formula.Text.Trim();
+            if (Whole(first, 1, MostFrames) is not { } from || Whole(last, (int)from, MostFrames) is not { } to)
+                return;
+            dialog.Close();
+            EditAndGo(new EditTable(_id, new FormulaEdit(TableAbout.Wave, from, to, _memory.Wave)));
+        };
+        _app.SetPrimary(ok);
+        formula.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    private void HarmonicFormula()
+    {
+        var dialog = _app.OpenDialog();
+        var amplitude = new EditBox(dialog, "Amplitude formula", _memory.Amplitude) { KeyHelp = HarmonicsHelp };
+        var phase = new EditBox(dialog, "Phase formula", _memory.Phase) { KeyHelp = HarmonicsHelp };
+        var (first, last) = Range(dialog);
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            _memory.Amplitude = amplitude.Text.Trim();
+            _memory.Phase = phase.Text.Trim();
+            if (Whole(first, 1, MostFrames) is not { } from || Whole(last, (int)from, MostFrames) is not { } to)
+                return;
+            dialog.Close();
+            EditAndGo(new EditTable(_id, new FormulaEdit(
+                TableAbout.Harmonics, from, to, _memory.Amplitude, _memory.Phase.Length == 0 ? null : _memory.Phase)));
+        };
+        _app.SetPrimary(ok);
+        amplitude.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    /// <summary>What frames are sorted by, as the list has them, and each
+    /// one's formula; the last is the player's own.</summary>
+    private static readonly (string Name, string Key)[] Sorts =
+    [
+        ("brightness", "brightness"),
+        ("level", "rms"),
+        ("peak", "peak"),
+        ("crest", "crest"),
+        ("number of harmonics", "harmonics"),
+        ("highest harmonic", "highest"),
+        ("odd share", "odd"),
+        ("first harmonic", "amp(1)"),
+        ("formula", ""),
+    ];
+
+    private void Sort()
+    {
+        var dialog = _app.OpenDialog();
+        var by = new ListBox(dialog, "Sort by", Sorts.Select(sort => sort.Name).ToList());
+        var greatest = new CheckBox(dialog, "Greatest first");
+        var formula = new EditBox(dialog, "Formula", _memory.SortFormula) { KeyHelp = SortHelp };
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            _memory.SortFormula = formula.Text.Trim();
+            var key = Sorts[Math.Max(by.SelectedIndex, 0)].Key;
+            if (key.Length == 0)
+                key = _memory.SortFormula;
+            if (key.Length == 0)
+            {
+                _app.Announce("Formula: type what the frames are sorted by.");
+                return;
+            }
+            dialog.Close();
+            EditAndGo(new EditTable(_id, new SortEdit(1, (uint)_table.Frames.Count, key, greatest.Checked)));
+        };
+        _app.SetPrimary(ok);
+        by.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    /// <summary>The key a resampling plays and a frame is heard at: C 3
+    /// until the player says another.</summary>
+    private byte Note => (byte)Math.Clamp(_settings.WavetableNote ?? 48, 0, 127);
+
+    private void Resample()
+    {
+        var dialog = _app.OpenDialog();
+        var note = new EditBox(dialog, "Note", KeyNames.Name(Note));
+        var seconds = new EditBox(dialog, "Seconds", "1");
+        var frames = new EditBox(dialog, "Frames", "256");
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            if (KeyNames.FromName(note.Text) is not { } key)
+            {
+                _app.Announce("Note: a note and octave, such as C 3 or F sharp 2, or a MIDI number.");
+                return;
+            }
+            if (Number(seconds) is not { } length || Whole(frames, 1, MostFrames) is not { } count)
+                return;
+            _settings.WavetableNote = key;
+            dialog.Close();
+            EditAndGo(new EditTable(_id, new ResampleEdit(key, length, count, 0.8f)));
+        };
+        _app.SetPrimary(ok);
+        note.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    private void Resize()
+    {
+        var dialog = _app.OpenDialog();
+        var frames = new EditBox(dialog, "Frames", _table.Frames.Count.ToString(CultureInfo.InvariantCulture));
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            if (Whole(frames, 1, MostFrames) is not { } count)
+                return;
+            dialog.Close();
+            EditAndGo(new EditTable(_id, new ResizeEdit(count)));
+        };
+        _app.SetPrimary(ok);
+        frames.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    private void EditHarmonic()
+    {
+        var (frame, harmonic) = (Frame, Harmonic);
+        var reading = _table.Frame is { } shown && shown.Frame == frame ? shown : null;
+        var at = (int)harmonic - 1;
+        var dialog = _app.OpenDialog();
+        var amplitude = new EditBox(dialog, "Amplitude",
+            Short(reading is not null && at < reading.Amplitudes.Count ? reading.Amplitudes[at] : 0));
+        var phase = new EditBox(dialog, "Phase",
+            Short(reading is not null && at < reading.Phases.Count ? Math.Round(reading.Phases[at], 3) : 0));
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            if (Number(amplitude) is not { } loud || Number(phase) is not { } turned)
+                return;
+            dialog.Close();
+            EditAndGo(new EditTable(_id, new HarmonicEdit(frame, harmonic, loud, turned)));
+        };
+        _app.SetPrimary(ok);
+        amplitude.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    private void Move(int by)
+    {
+        var from = (int)Frame;
+        var to = from + by;
+        if (to < 1 || to > _table.Frames.Count)
+        {
+            _app.Announce(by < 0 ? "Already first." : "Already last.");
+            return;
+        }
+        if (Ask(new EditTable(_id, new MoveEdit((uint)from, (uint)to))) is not null)
+            _landing = to - 1;
+    }
+
+    /// <summary>Plays the frame under the cursor: the oscillator's frame
+    /// is put there, as Serum's editor puts it, and a note played on the
+    /// instance.</summary>
+    private void Hear()
+    {
+        if (_module() is not { } module)
+            return;
+        var port = module.Inputs.ToList().FindIndex(input => input.Name == "frame");
+        if (port < 0)
+        {
+            _app.Announce("This oscillator has no frame to set.");
+            return;
+        }
+        var position = _table.Frames.Count > 1 ? (float)(Frame - 1) / (_table.Frames.Count - 1) : 0;
+        if (Ask(new SetRest(_id, (uint)port, position)) is null)
+            return;
+        Ask(new Play([new PlayedNote(0, Note, 0.8f), new PlayedNote(0.75, Note, null)]));
+    }
+
+    private static string Folder(string? remembered) =>
+        remembered is { } folder && Directory.Exists(folder)
+            ? folder
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+    private bool HasFiles()
+    {
+        if (_files is not null)
+            return true;
+        _app.Announce("Files cannot be browsed here.");
+        return false;
+    }
+
+    private void Save()
+    {
+        if (!HasFiles())
+            return;
+        _files!.PushSaveFile(Folder(_settings.WavetableFolder), _table.Name + ".wav", path =>
+        {
+            if (path is null)
+                return;
+            if (!path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                path += ".wav";
+            _settings.WavetableFolder = Path.GetDirectoryName(path);
+            _saving = Ask(new SaveTable(_id, path));
+        });
+    }
+
+    private void Open()
+    {
+        if (!HasFiles())
+            return;
+        _files!.PushOpenFile(Folder(_settings.WavetableFolder), path =>
+        {
+            if (path is null)
+                return;
+            _settings.WavetableFolder = Path.GetDirectoryName(path);
+            // Once the file dialog has closed, as a dialog closing ends a held reading.
+            _app.Post(() => EditAndGo(new LoadWavetable(_id, path)));
+        });
+    }
+
+    /// <summary>A recording cut into frames, a period to each: the file,
+    /// then its pitch, which is found where the box is left blank.</summary>
+    private void Slice()
+    {
+        if (!HasFiles())
+            return;
+        _files!.PushOpenFile(Folder(_settings.SampleOpenFolder), path =>
+        {
+            if (path is null)
+                return;
+            _settings.SampleOpenFolder = Path.GetDirectoryName(path);
+            _app.Post(() =>
+            {
+                var dialog = _app.OpenDialog();
+                var hertz = new EditBox(dialog, "Pitch in hertz", "")
+                {
+                    KeyHelp = "The pitch of the recording, whose period becomes a frame. Left blank, it is found from the sound.",
+                };
+                var frames = new EditBox(dialog, "Most frames", "256");
+                var ok = new Button(dialog, "OK");
+                ok.Activated += () =>
+                {
+                    double? pitch = null;
+                    if (hertz.Text.Trim().Length > 0)
+                    {
+                        if (Number(hertz) is not { } said)
+                            return;
+                        pitch = said;
+                    }
+                    if (Whole(frames, 1, MostFrames) is not { } most)
+                        return;
+                    dialog.Close();
+                    EditAndGo(new EditTable(_id, new SliceEdit(path, pitch, most)));
+                };
+                _app.SetPrimary(ok);
+                hertz.Focus();
+                dialog.AnnounceOpened();
+            });
+        });
+    }
+
+    private void AddCommands(CommandSet commands)
+    {
+        void Add(string name, KeyCombo? binding, Action execute) => commands.Add(new Lightspeed.Core.Command
+        {
+            Name = name,
+            Category = "Wavetable",
+            Binding = binding,
+            Execute = execute,
+        });
+
+        Add("Wave formula", KeyCombo.WithCtrl(Key.Char('f')), WaveFormula);
+        Add("Harmonic formula", KeyCombo.WithCtrl(Key.Char('h')), HarmonicFormula);
+        Add("Sort frames", KeyCombo.WithCtrl(Key.Char('t')), Sort);
+        Add("Resample patch", KeyCombo.WithCtrl(Key.Char('r')), Resample);
+        Add("Hear frame", KeyCombo.WithCtrl(Key.Char('p')), Hear);
+        Add("Duplicate frame", KeyCombo.WithCtrl(Key.Char('d')), () => Edit(new DuplicateEdit(Frame)));
+        Add("Move frame earlier", KeyCombo.WithCtrl(Key.Up), () => Move(-1));
+        Add("Move frame later", KeyCombo.WithCtrl(Key.Down), () => Move(1));
+        Add("Frame count", KeyCombo.WithCtrl(Key.Char('l')), Resize);
+        Add("Normalize", KeyCombo.WithCtrl(Key.Char('n')), () => Edit(new NormalizeEdit(false)));
+        Add("Normalize each frame", null, () => Edit(new NormalizeEdit(true)));
+        Add("Undo", KeyCombo.WithCtrl(Key.Char('z')), () =>
+        {
+            if (_table.Undo == 0)
+                _app.Announce("Nothing to undo.");
+            else
+                Edit(new UndoEdit());
+        });
+        Add("Open wavetable", KeyCombo.WithCtrl(Key.Char('o')), Open);
+        Add("Save wavetable", KeyCombo.WithCtrl(Key.Char('s')), Save);
+        Add("Cut a recording into frames", null, Slice);
+    }
+}

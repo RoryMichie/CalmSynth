@@ -1,0 +1,363 @@
+using Lightspeed.CalmSynth;
+using Srui;
+using Xunit;
+
+namespace CalmSynth.Tests;
+
+/// <summary>The wavetable editor: what a reader hears as a table is
+/// opened, walked, and changed, with the plugin played by the test.</summary>
+public sealed class WavetableEditorTests
+{
+    private sealed class FakeLink : ILink
+    {
+        public Queue<LinkEvent> Heard { get; } = new();
+        public List<Command> Sent { get; } = [];
+        public bool TryRead(out LinkEvent? item) => Heard.TryDequeue(out item);
+        public bool Send(int connection, FromController message)
+        {
+            Sent.Add(((Request)message).Command);
+            return true;
+        }
+        public void Dispose() { }
+    }
+
+    private const uint Table = 2;
+
+    private static Module Wavetable() => new(Table, "wavetable 1", "wavetable oscillator", "", false, false, Voicing.PerVoice, false,
+        [
+            new Input("pitch", true, false, 0, "semitones", 1, true, Combines.Adds),
+            new Input("frame", false, false, 0, "", 0.1f, true, Combines.Adds),
+        ],
+        [new Output("audio", true, true, -1, 1)],
+        [new Setting("table", new TableValue("sine to square"))]);
+
+    private static Module Output() => new(1, "output", "output", "", true, false, Voicing.Global, true,
+        [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []);
+
+    private static PatchMessage Patch(ulong revision, params Module[] modules) => new(revision, new Patch(
+        null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05), modules, []));
+
+    private static FrameMeasure Sine => new(1, 0.7071f, 0, 1, 1, 1, 1);
+    private static FrameMeasure Square => new(0.9f, 0.8f, 0, 3.325f, 500, 999, 1);
+
+    /// <summary>A table of a sine and a square, read with one frame's
+    /// harmonics: the sine's one, or the square's first three.</summary>
+    private static TableReading Reading(uint frame, uint undo = 0, params FrameMeasure[] frames) => new(
+        "sine to square", frames.Length > 0 ? frames : [Sine, Square], undo,
+        frame == 1 ? new FrameReading(1, [1], [0]) : new FrameReading(frame, [1, 0, 0.3333f], [0.25f, 0, 0]));
+
+    /// <summary>The controller with one instance, the cursor on its
+    /// wavetable oscillator.</summary>
+    private static (ShellTestUi, FakeLink) Start()
+    {
+        var link = new FakeLink();
+        var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(0, Output(), Wavetable())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("down");
+        return (ui, link);
+    }
+
+    /// <summary>The plugin's answer to the request numbered.</summary>
+    private static void Answer(ShellTestUi ui, FakeLink link, ulong id, TableReading? table = null, string? error = null)
+    {
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(id, 0, error, null, table)));
+        ui.Wait(50);
+    }
+
+    /// <summary>The editor open on the table, the first frame read.</summary>
+    private static (ShellTestUi, FakeLink) Open()
+    {
+        var (ui, link) = Start();
+        ui.Press("ctrl+w");
+        Answer(ui, link, 1, Reading(1));
+        return (ui, link);
+    }
+
+    [Fact]
+    public void ControlWOpensTheTableOnceItHasBeenRead()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Expect("wavetable 1 (5)");
+        ui.Press("ctrl+w");
+        Assert.Equal(new ReadTable(Table, 1), Assert.Single(link.Sent));
+        // Nothing until there is a table to show.
+        ui.ExpectNoSpeech();
+        Answer(ui, link, 1, Reading(1));
+        ui.Expect("Wavetable sine to square Frames list brightness 1, peak 1, 1 harmonic 1 of 2");
+    }
+
+    [Fact]
+    public void OffAWavetableOscillatorControlWIsNotTheEditors()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("up");
+        ui.Expect("output (1)");
+        ui.Press("ctrl+w");
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void ATableThatCannotBeReadSaysWhy()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+w");
+        Answer(ui, link, 1, error: "that module has no wavetable");
+        ui.Expect("that module has no wavetable");
+    }
+
+    [Fact]
+    public void TheFramesAndTheHarmonicsOfTheOneUnderTheCursorAreWalked()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("down");
+        ui.Expect("brightness 3.33, peak 0.9, 500 harmonics 2 of 2");
+        // Its harmonics are asked for, and arrive without a word: the cursor is not on them.
+        Assert.Equal(new ReadTable(Table, 2), link.Sent[^1]);
+        Answer(ui, link, 2, Reading(2));
+        ui.ExpectNoSpeech();
+        ui.Press("tab");
+        ui.Expect("Harmonics list 1, 1, phase 0.25");
+        ui.Press("down");
+        ui.Expect("2, 0");
+        // Typed digits find a harmonic by its number.
+        ui.Type("3");
+        ui.Expect("3, 0.3333");
+        ui.Press("end");
+        ui.Expect("1024, 0");
+        // Enter on a frame goes to its harmonics.
+        ui.Press("shift+tab");
+        ui.Press("enter");
+        ui.Expect("Harmonics list 1024, 0");
+    }
+
+    [Fact]
+    public void AChangeByAKeyIsHeardAsTheLineUnderTheCursorOnceItIsReadBack()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+d");
+        Assert.Equal(new EditTable(Table, new DuplicateEdit(1)), link.Sent[^1]);
+        ui.ExpectNoSpeech();
+        // The plugin replies, sends the patch, and is asked for the table again.
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(1, Output(), Wavetable())));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        Assert.Equal(new ReadTable(Table, 1), link.Sent[^1]);
+        Answer(ui, link, 3, Reading(1, 1, Sine, Sine, Square));
+        ui.Expect("brightness 1, peak 1, 1 harmonic 1 of 3");
+
+        // Normalize, which here changes nothing: the line is said all the same.
+        ui.Press("ctrl+n");
+        Assert.Equal(new EditTable(Table, new NormalizeEdit(false)), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(4, 2, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(2, Output(), Wavetable())));
+        ui.Wait(50);
+        Answer(ui, link, 5, Reading(1, 2, Sine, Sine, Square));
+        ui.Expect("brightness 1, peak 1, 1 harmonic 1 of 3");
+
+        // Delete takes the frame under the cursor away.
+        ui.Press("delete");
+        Assert.Equal(new EditTable(Table, new RemoveEdit(1, 1)), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void AFrameMovedTakesTheCursorWithIt()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+up");
+        ui.Expect("Already first.");
+        ui.Press("ctrl+down");
+        Assert.Equal(new EditTable(Table, new MoveEdit(1, 2)), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(1, Output(), Wavetable())));
+        ui.Wait(50);
+        // The harmonics asked for are those of where the frame went.
+        Assert.Equal(new ReadTable(Table, 2), link.Sent[^1]);
+        Answer(ui, link, 3, new TableReading("sine to square", [Square, Sine], 1, new FrameReading(2, [1], [0])));
+        ui.Expect("brightness 1, peak 1, 1 harmonic 2 of 2");
+    }
+
+    [Fact]
+    public void AFormulaIsTypedInADialogAndTheListIsHeardOnceAsItBecame()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+h");
+        ui.Expect("Amplitude formula edit blank with help");
+        ui.Type("1 / h");
+        ui.Press("tab");
+        ui.Expect("Phase formula edit blank with help");
+        ui.Press("tab");
+        ui.Expect("First frame edit selected 1");
+        ui.Press("tab");
+        ui.Expect("Last frame edit selected 1");
+        ui.Type("2");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 2, "1 / h")), link.Sent[^1]);
+        // Held until the table has been read back.
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(1, Output(), Wavetable())));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        Answer(ui, link, 3, Reading(1, 1, Square, Square));
+        ui.Expect("Frames list brightness 3.33, peak 0.9, 500 harmonics 1 of 2");
+
+        // The formula is there to mend when the dialog is opened again.
+        ui.Press("ctrl+h");
+        ui.Expect("Amplitude formula edit selected 1 / h with help");
+    }
+
+    [Fact]
+    public void AFormulaRefusedSaysWhyAndThenWhereThePlayerIs()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Expect("Wave formula edit blank with help");
+        ui.Type("sin(tau * q)");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 1, "sin(tau * q)")), link.Sent[^1]);
+        Answer(ui, link, 2, error: "there is no q in a wave formula");
+        ui.Expect("there is no q in a wave formula", "Frames list brightness 1, peak 1, 1 harmonic 1 of 2");
+    }
+
+    [Fact]
+    public void ARangeThatIsNotOneKeepsTheDialogOpenAndSaysWhy()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Type("x");
+        ui.Press("tab");
+        ui.Type("3");
+        ui.Press("enter");
+        ui.Expect("Last frame: a whole number from 3 to 1024.");
+        Assert.Single(link.Sent);
+    }
+
+    [Fact]
+    public void FramesAreSortedByAMeasureOrAFormula()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+t");
+        ui.Expect("Sort by list brightness");
+        ui.Press("down");
+        ui.Expect("level");
+        ui.Press("tab");
+        ui.Expect("Greatest first check box not checked");
+        ui.Press("space");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new SortEdit(1, 2, "rms", true)), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void ThePatchIsResampledAtANoteThatIsRemembered()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+r");
+        ui.Expect("Note edit selected C 3");
+        ui.Type("a2");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new ResampleEdit(45, 1, 256, 0.8f)), link.Sent[^1]);
+        Answer(ui, link, 2, error: "the patch played nothing, so the table is as it was");
+        ui.Press("ctrl+r");
+        ui.Expect("Note edit selected A 2");
+    }
+
+    [Fact]
+    public void AHarmonicIsSetInADialogAndSilencedByDelete()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("tab");
+        ui.Expect("Harmonics list 1, 1");
+        ui.Press("down");
+        ui.Press("enter");
+        ui.Expect("Amplitude edit selected 0");
+        ui.Type("0.5");
+        ui.Press("tab");
+        ui.Expect("Phase edit selected 0");
+        ui.Type("0.25");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new HarmonicEdit(1, 2, 0.5, 0.25)), link.Sent[^1]);
+        Answer(ui, link, 2, error: "busy");
+        ui.Press("up");
+        ui.Press("delete");
+        Assert.Equal(new EditTable(Table, new HarmonicEdit(1, 1, 0, 0)), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void UndoSaysWhenThereIsNothingAndAsksWhenThereIs()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+z");
+        ui.Expect("Nothing to undo.");
+        Assert.Single(link.Sent);
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(1, Output(), Wavetable())));
+        ui.Wait(50);
+        Answer(ui, link, 2, Reading(1, undo: 1));
+        ui.Press("ctrl+z");
+        Assert.Equal(new EditTable(Table, new UndoEdit()), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void HearingAFramePutsTheOscillatorThereAndPlaysTheNote()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("down");
+        ui.Press("ctrl+p");
+        Assert.Equal(new SetRest(Table, 1, 1), link.Sent[^2]);
+        var played = Assert.IsType<Play>(link.Sent[^1]);
+        Assert.Equal([new PlayedNote(0, 48, 0.8f), new PlayedNote(0.75, 48, null)], played.Notes);
+        ui.ExpectNoSpeech();
+    }
+
+    [Fact]
+    public void TheEditorClosesWhenItsModuleGoes()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(1, Output())));
+        ui.Wait(50);
+        ui.Expect("Bass tree view output (1)");
+    }
+
+    [Fact]
+    public void TheCommandsAreInThePaletteFromEitherList()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("tab");
+        ui.Press("ctrl+shift+p");
+        ui.Type("normalize each");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new NormalizeEdit(true)), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void LinesAreSaidToFourFigures()
+    {
+        Assert.Equal("silent", WavetableEditor.FrameLine(new FrameMeasure(0, 0, 0, 0, 0, 0, 0)));
+        Assert.Equal("0.3333", WavetableEditor.Short(1.0 / 3));
+        Assert.Equal("1235", WavetableEditor.Short(1234.567));
+        Assert.Equal("0.0001235", WavetableEditor.Short(0.000123456));
+        Assert.Equal("7, 0", WavetableEditor.HarmonicLine(null, 7));
+        // A phase a rounding short of a whole turn is no phase.
+        Assert.Equal("1, 0.5", WavetableEditor.HarmonicLine(new FrameReading(1, [0.5f], [0.99996f]), 1));
+    }
+}

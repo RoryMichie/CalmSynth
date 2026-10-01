@@ -45,7 +45,28 @@ public sealed record PatchMessage(ulong Revision, Patch Patch) : FromPlugin;
 
 /// <summary>What became of a request: an error in words to be spoken, or
 /// null where it was done; and the module an insert made.</summary>
-public sealed record Reply(ulong Id, ulong Revision, string? Error, uint? Made) : FromPlugin;
+public sealed record Reply(
+    ulong Id, ulong Revision, string? Error, uint? Made,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TableReading? Table = null) : FromPlugin;
+
+/// <summary>A wavetable as an editor shows it: its name, what every frame
+/// measures, how many changes can be undone, and, where one was asked
+/// for, a frame's harmonics.</summary>
+public sealed record TableReading(
+    string Name, IReadOnlyList<FrameMeasure> Frames, uint Undo,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FrameReading? Frame = null);
+
+/// <summary>What one frame measures: its peak and RMS; how far its wave
+/// sits from nothing; its brightness, the mean of its harmonics' numbers
+/// by their power; how many harmonics are within 60 dB of its loudest and
+/// the highest of them; and the share of its power in odd harmonics.</summary>
+public sealed record FrameMeasure(
+    float Peak, float Rms, float Dc, float Brightness, uint Harmonics, uint Highest, float Odd);
+
+/// <summary>One frame's harmonics, the first first, as far as the last
+/// that sounds: amplitudes, where 1 is a sine of full scale, and phases
+/// in cycles, where 0 is a sine and a quarter a cosine.</summary>
+public sealed record FrameReading(uint Frame, IReadOnlyList<float> Amplitudes, IReadOnlyList<float> Phases);
 
 /// <summary>How the instance is running, once a second: what the host set
 /// it up with, and since the last, how many blocks it made and the time
@@ -234,6 +255,9 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetFolders), "set_folders")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
 [JsonDerivedType(typeof(LoadWavetable), "load_wavetable")]
+[JsonDerivedType(typeof(EditTable), "edit_table")]
+[JsonDerivedType(typeof(ReadTable), "read_table")]
+[JsonDerivedType(typeof(SaveTable), "save_table")]
 [JsonDerivedType(typeof(LoadSample), "load_sample")]
 [JsonDerivedType(typeof(SupplySample), "supply_sample")]
 [JsonDerivedType(typeof(SetCombines), "set_combines")]
@@ -272,6 +296,70 @@ public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 public sealed record SetFolders(string? Wavetables, string? Samples) : Command;
 public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
 public sealed record LoadWavetable(uint Module, string Path) : Command;
+
+/// <summary>A change to a wavetable oscillator's table.</summary>
+public sealed record EditTable(uint Module, TableEdit Edit) : Command;
+/// <summary>Reads a wavetable oscillator's table: what every frame
+/// measures, and the harmonics of Frame, from 1, where one is named. The
+/// reply's Table is what was read; nothing in the patch changes.</summary>
+public sealed record ReadTable(
+    uint Module,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Frame = null) : Command;
+/// <summary>Writes a wavetable oscillator's table to a WAV file, as Serum
+/// writes one.</summary>
+public sealed record SaveTable(uint Module, string Path) : Command;
+
+/// <summary>What a table formula gives: a wave, sample by sample, or the
+/// harmonics' amplitudes.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TableAbout>))]
+public enum TableAbout
+{
+    [JsonStringEnumMemberName("wave")] Wave,
+    [JsonStringEnumMemberName("harmonics")] Harmonics,
+}
+
+/// <summary>A change to a table. Frames and harmonics are numbered from
+/// 1, as a formula numbers them.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(FormulaEdit), "formula")]
+[JsonDerivedType(typeof(HarmonicEdit), "harmonic")]
+[JsonDerivedType(typeof(SortEdit), "sort")]
+[JsonDerivedType(typeof(DuplicateEdit), "duplicate")]
+[JsonDerivedType(typeof(RemoveEdit), "remove")]
+[JsonDerivedType(typeof(MoveEdit), "move")]
+[JsonDerivedType(typeof(ResizeEdit), "resize")]
+[JsonDerivedType(typeof(NormalizeEdit), "normalize")]
+[JsonDerivedType(typeof(ResampleEdit), "resample")]
+[JsonDerivedType(typeof(SliceEdit), "slice")]
+[JsonDerivedType(typeof(UndoEdit), "undo")]
+public abstract record TableEdit;
+
+/// <summary>Frames First to Last made from a formula: of a wave, each
+/// sample from its x; or of harmonics, each one's amplitude, and its phase
+/// from Phase, or as it was where there is none.</summary>
+public sealed record FormulaEdit(
+    TableAbout About, uint First, uint Last, string Formula,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Phase = null) : TableEdit;
+public sealed record HarmonicEdit(uint Frame, uint Harmonic, double Amplitude, double Phase) : TableEdit;
+/// <summary>Frames First to Last in the order of what Key, a formula
+/// about a frame, gives for each.</summary>
+public sealed record SortEdit(uint First, uint Last, string Key, bool Descending) : TableEdit;
+public sealed record DuplicateEdit(uint Frame) : TableEdit;
+public sealed record RemoveEdit(uint First, uint Last) : TableEdit;
+public sealed record MoveEdit(uint From, uint To) : TableEdit;
+public sealed record ResizeEdit(uint Frames) : TableEdit;
+public sealed record NormalizeEdit(bool Each) : TableEdit;
+/// <summary>The patch played, one key for so many seconds, and cut into
+/// so many frames, each a period of the note.</summary>
+public sealed record ResampleEdit(byte Key, double Seconds, uint Frames, float Velocity) : TableEdit;
+/// <summary>A WAV file cut into periods, a frame to each: its period
+/// from Hertz, or found where there is none.</summary>
+public sealed record SliceEdit(
+    string Path,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Hertz,
+    uint Frames) : TableEdit;
+public sealed record UndoEdit : TableEdit;
+
 /// <summary>A WAV file read by the plugin into a sampler, newly chosen.</summary>
 public sealed record LoadSample(uint Module, string Path) : Command;
 /// <summary>A sample's audio, decoded here, for a sampler: newly chosen
@@ -346,7 +434,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 15;
+    public const uint Version = 16;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

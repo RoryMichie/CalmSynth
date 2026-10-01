@@ -280,6 +280,10 @@ public sealed class CalmSynthSettings
     /// <summary>Where a wavetable was last opened.</summary>
     public string? WavetableFolder { get; set; }
 
+    /// <summary>The key the wavetable editor plays a frame at and
+    /// resamples the patch at, as MIDI numbers keys; C 3 until it is set.</summary>
+    public int? WavetableNote { get; set; }
+
     /// <summary>Where a sample was last opened: not the sample folder,
     /// which only says where samples are kept (Rory, 30 September 2026).</summary>
     public string? SampleOpenFolder { get; set; }

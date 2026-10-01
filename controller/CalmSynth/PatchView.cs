@@ -132,6 +132,41 @@ internal sealed class PatchView(
         _tree = null;
     }
 
+    // ── The wavetable editor ──
+
+    /// <summary>The wavetable editor, while it is open.</summary>
+    private WavetableEditor? _editor;
+
+    /// <summary>The request that reads a table for the editor to open
+    /// with, and the module it is of, until its reply: the editor opens
+    /// once there is a table to show, so that it is heard once, whole.</summary>
+    private (ulong Request, uint Module)? _opening;
+
+    /// <summary>The formulas last typed in the editor.</summary>
+    private readonly TableMemory _tableMemory = new();
+
+    /// <summary>Whether the node is in a module that has a wavetable.</summary>
+    private bool HasTable(PatchNode node) =>
+        ModuleOf(node) is { } module && module.Settings.Any(setting => setting.Value is TableValue);
+
+    private void EditWavetable()
+    {
+        if (Cursor is not { } node || !HasTable(node))
+            return;
+        if (Send(new ReadTable(node.Module, 1)))
+            _opening = (_requests, node.Module);
+    }
+
+    private void OpenEditor(uint module, TableReading table)
+    {
+        _editor = new WavetableEditor(
+            app,
+            command => send(new Request(++_requests, command)) ? _requests : null,
+            () => _patch?.Modules.FirstOrDefault(m => m.Id == module),
+            module, table, files, bindings, settings, _tableMemory);
+        _editor.Closed += () => _editor = null;
+    }
+
     // ── What the plugin says ──
 
     public void Apply(Patch patch)
@@ -171,6 +206,7 @@ internal sealed class PatchView(
                 AskRange(link, made);
         }
         SupplyMissing(patch);
+        _editor?.Patched();
     }
 
     /// <summary>Rests the host moved: the patch is as it was but for them,
@@ -197,6 +233,18 @@ internal sealed class PatchView(
 
     public void Replied(Reply reply)
     {
+        // The wavetable editor's own requests are its to hear of.
+        if (_editor is { } editor && editor.Replied(reply))
+            return;
+        if (_opening is var (request, module) && reply.Id == request)
+        {
+            _opening = null;
+            if (reply.Error is { } refused)
+                app.Announce(refused);
+            else if (reply.Table is { } table)
+                OpenEditor(module, table);
+            return;
+        }
         if (reply.Id == _heldFor)
             _answered = true;
         if (reply.Error is { } error)
@@ -1337,6 +1385,16 @@ internal sealed class PatchView(
                 else
                     AskKind(kind => SendAndGo(new Replace(module.Id, kind.Key)));
             },
+        });
+        // Lightspeed closes a task on the same key: off a wavetable oscillator the command is
+        // not enabled, so the key falls through and closes as it does everywhere.
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Edit wavetable",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('w')),
+            Execute = EditWavetable,
+            Enabled = () => Cursor is { } node && HasTable(node),
         });
         commands.Add(new Lightspeed.Core.Command
         {
