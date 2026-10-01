@@ -678,4 +678,28 @@ static ABOUT: &[About] = &[
             ("stereo", "When on, each channel draws its own random values. When off, both channels hold the same value."),
         ],
     },
+    About {
+        name: "classic FM kit",
+        text: "A classic FM synthesizer in one module, in the manner of the DX7: a number of operators, each a sine or one of the TX81Z's waves at a ratio of the note, each feeding its output into the phase of an operator below it or into the kit's output, with feedback from itself or another operator. It makes the bells, electric pianos, basses, brass, and glassy pads that FM is known for, without the 32 fixed algorithms: you choose how many operators there are and what each one feeds. Every operator also has a phase input and an output of its own, so anything the settings do not reach is a connection, and two kits can be joined. Operators run from the highest numbered down to the first in one loop, so a kit costs about as much as that many sine oscillators and is never on a cycle.",
+        inputs: &[
+            ("pitch", "The pitch, in semitones counted from the note being played, which every operator's ratio multiplies. 12 sounds an octave above the note."),
+            ("operator # ratio", "The operator's frequency as a multiple of the pitch, in times: 1 plays the note, 2 an octave above, 0.5 an octave below. Whole numbers give harmonic tones; a little off, such as 1.01, gives a slow beating; far off gives bells and metal. Used unless the operator is fixed."),
+            ("operator # frequency", "The operator's frequency in hertz when it is fixed, the same whatever note is played: for a modulator that gives every note the same colour, or a slow one that adds vibrato."),
+            ("operator # index", "How much the operator puts out. Where it feeds another operator, this is the modulation index, the peak phase deviation in radians: 0 leaves the operator below as a plain wave, 1 adds a few sidebands, 5 or more is bright and harsh. To think in cycles, divide by 6.28, so an index of 6.28 swings the phase one whole cycle. Where it feeds the output, it is the gain, 1 being full scale. An envelope added here is how an FM sound brightens with its attack and dulls as it fades."),
+            ("operator # feedback", "How much of the feedback source's output is fed into this operator's phase, as an index in radians. Feedback from itself turns a sine towards a saw as it rises, and into noise beyond about 1.5. The source's last two samples are averaged first, as the DX7 did, which keeps it civil."),
+            ("operator # phase", "Moves the operator's wave along its cycle, in cycles. Anything connected here is phase modulation from outside the kit: another oscillator, or an operator of another kit. One cycle here is 6.28 of index."),
+        ],
+        outputs: &[
+            ("audio", "The kit's sound: every operator that feeds the output, added together."),
+            ("operator #", "This operator's output on its own, after its index, whatever it feeds inside the kit: to filter one operator, or to modulate something else with it."),
+        ],
+        settings: &[
+            ("operators", "How many operators the kit has, from 1. A new operator feeds the one below it, so a kit grows as a stack. It cannot be lowered while an operator that would be lost is still connected."),
+            ("retrigger", "When every operator's wave goes back to the start of its cycle. Every note restarts them with each note, so every note begins the same way, as the DX7 did. First note restarts them only for a note played after silence. Free running never restarts them."),
+            ("operator # fixed", "Whether the operator plays its frequency in hertz, the same whatever note is played, instead of its ratio of the pitch."),
+            ("operator # feeds", "Where the operator's output goes: into the kit's output, as a carrier you hear, or into the phase of an operator below it, as a modulator that shapes that operator's tone. Several operators may feed the same one. An operator can only feed one below it; to feed two, use a second operator with the same settings, or connect its own output onward."),
+            ("operator # feedback from", "Whose output is fed back into this operator's phase, by the feedback amount: itself, or another operator, including one below it, which is how a loop through several operators is made. The signal is a sample late, as feedback must be."),
+            ("operator # wave", "The wave the operator reads, the TX81Z's eight. Sine is the pure one. Sine squared keeps its sign and is a little brighter. Half sine and its square are only the first half of the cycle, the rest silent. The double waves run twice as fast over the first half of the cycle and are silent over the second; double bumps turn both halves of that up. The others are brighter and more hollow than the sine, and give the TX81Z its edge."),
+        ],
+    },
 ];

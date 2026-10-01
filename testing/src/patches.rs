@@ -2,8 +2,7 @@
 
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
-use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger,
+use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger,
     Shape, StageShape, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Side, Voicing};
@@ -18,6 +17,12 @@ pub enum Edit {
     AddFixedOscillator {
         frequency: f64,
         shape: Shape,
+    },
+    /// A classic FM kit as a stack of so many operators, the top one fed back from itself.
+    AddFmKit {
+        operators: usize,
+        index: f32,
+        feedback: f32,
     },
     AddPlayedOscillator {
         ratio: f64,
@@ -140,6 +145,17 @@ impl Edit {
             Self::AddFixedOscillator { frequency, shape } => {
                 document.add(Oscillator::hertz(frequency).shaped(shape));
             }
+            Self::AddFmKit {
+                operators,
+                index,
+                feedback,
+            } => {
+                let mut kit = FmKit::stack(operators);
+                let top = kit.operators.len() - 1;
+                kit.operators[top].index = index;
+                kit.operators[top].feedback = feedback;
+                document.add(kit);
+            }
             Self::AddPlayedOscillator {
                 ratio,
                 tracking,
@@ -216,8 +232,10 @@ impl Edit {
                     SettingValue::Number { .. } => {
                         SettingChange::Number(f64::from(pick % 1000) / 1000.0)
                     }
+                    // Small whole numbers too: a kit of a thousand operators, or a splitter
+                    // of a thousand bands, would take the reference minutes.
                     SettingValue::Whole { least, most, .. } => {
-                        SettingChange::Whole(least + i64::from(pick) % (most - least + 1))
+                        SettingChange::Whole(least + i64::from(pick) % (most - least + 1).min(16))
                     }
                     SettingValue::Choice { options, .. } => {
                         SettingChange::Choice(pick as usize % options.len())
@@ -510,6 +528,9 @@ pub fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         2 => (20.0..4000.0, shape())
             .prop_map(|(frequency, shape)| Edit::AddFixedOscillator { frequency, shape }),
+        2 => (1usize..=3, 0.0f32..3.0, 0.0f32..1.0).prop_map(
+            |(operators, index, feedback)| Edit::AddFmKit { operators, index, feedback }
+        ),
         3 => (0.5..4.0, tracking(), retrigger(), shape()).prop_map(
             |(ratio, tracking, retrigger, shape)| Edit::AddPlayedOscillator {
                 ratio,

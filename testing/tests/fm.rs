@@ -1,0 +1,227 @@
+//! The classic FM kit: one operator is a sine, two make the sidebands the index says, fixed
+//! operators ignore the note, feedback bends the wave, a phase input in cycles is an index of
+//! two pi, the operators setting grows and shrinks the ports, and the kit gives the same bits
+//! in any blocks and as the reference has it.
+
+use std::sync::Arc;
+
+use calmsynth_engine::modules::{Feeds, FmKit, Oscillator, Operator, Shape};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
+use calmsynth_patchfile::{from_text, load, save, to_text};
+use calmsynth_render::render;
+use calmsynth_testing::assert_same_bits;
+use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+const CONFIG: EngineConfig = EngineConfig {
+    sample_rate: 48_000.0,
+};
+
+fn pressed(at: usize, key: u8) -> Event {
+    Event {
+        at,
+        played: Played::Pressed { key, velocity: 1.0 },
+    }
+}
+
+/// A kit alone into the output, played at `key` for `samples`, the left channel.
+fn play(kit: FmKit, key: u8, samples: usize) -> Vec<f32> {
+    let mut patch = Document::new();
+    let kit = patch.add(kit);
+    let output = patch.output();
+    patch.connect(kit.port(FmKit::AUDIO), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[samples], &[pressed(0, key)]).left
+}
+
+/// The amplitude of a sine at `hertz` in `samples`, which hold a whole number of its cycles.
+fn amplitude(samples: &[f32], hertz: f64) -> f64 {
+    let n = samples.len() as f64;
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (i, &s) in samples.iter().enumerate() {
+        let angle = 2.0 * std::f64::consts::PI * hertz * i as f64 / CONFIG.sample_rate;
+        re += f64::from(s) * angle.cos();
+        im -= f64::from(s) * angle.sin();
+    }
+    2.0 * (re * re + im * im).sqrt() / n
+}
+
+fn worst(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max)
+}
+
+/// A pitch in semitones from 440 Hz that plays `hertz` on the A above middle C.
+fn pitch_for(hertz: f64) -> f32 {
+    (12.0 * (hertz / 440.0).log2()) as f32
+}
+
+#[test]
+fn one_operator_at_full_index_is_the_sine_oscillator() {
+    let kit = play(FmKit::stack(1), 69, 4800);
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::ratio(1.0).shaped(Shape::Sine));
+    let output = patch.output();
+    patch.connect(sine.port(0), output.port(0)).unwrap();
+    let sine = render(&patch, CONFIG, &[4800], &[pressed(0, 69)]).left;
+    assert!(worst(&kit, &sine) < 1e-6, "{}", worst(&kit, &sine));
+}
+
+#[test]
+fn two_operators_make_the_sidebands_the_index_says() {
+    // A carrier at 480 Hz under a modulator at three times it, 1440 Hz, at an index of 1: the
+    // carrier is left at J0(1), the first sidebands at J1(1), the second at J2(1). The sideband
+    // below at -960 Hz folds to 960, where nothing else lies, and the one at -2400 to 2400.
+    let mut kit = FmKit::stack(2);
+    kit.pitch = pitch_for(480.0);
+    kit.operators[1].ratio = 3.0;
+    kit.operators[1].index = 1.0;
+    let out = play(kit, 69, 4800);
+    let (j0, j1, j2) = (0.7652, 0.4401, 0.1149);
+    for (hertz, expected) in [(480.0, j0), (1920.0, j1), (960.0, j1), (3360.0, j2), (2400.0, j2)] {
+        let got = amplitude(&out, hertz);
+        assert!((got - expected).abs() < 0.01, "{hertz} Hz: {got} for {expected}");
+    }
+}
+
+#[test]
+fn a_fixed_operator_plays_its_frequency_whatever_the_note() {
+    let mut kit = FmKit::stack(1);
+    kit.operators[0].fixed = true;
+    kit.operators[0].frequency = 1000.0;
+    let low = play(kit.clone(), 40, 4800);
+    let high = play(kit, 80, 4800);
+    assert_same_bits(&low, &high);
+    assert!((amplitude(&low, 1000.0) - 1.0).abs() < 0.01, "{}", amplitude(&low, 1000.0));
+}
+
+#[test]
+fn feedback_bends_a_sine_towards_a_saw_and_stays_finite() {
+    let mut kit = FmKit::stack(1);
+    kit.pitch = pitch_for(480.0);
+    kit.operators[0].feedback = 1.0;
+    let out = play(kit, 69, 4800);
+    assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+    // The second harmonic, which a sine has none of, is within 10 dB of the fundamental.
+    let ratio = amplitude(&out, 960.0) / amplitude(&out, 480.0);
+    assert!(ratio > 0.3, "{ratio}");
+}
+
+#[test]
+fn feedback_from_another_operator_loops_through_the_stack() {
+    // Algorithm 4: a chain of three with the carrier's output fed back into the top. Finite,
+    // and not what the chain gives without it.
+    let mut kit = FmKit::stack(3);
+    kit.operators[2].feedback_from = 0;
+    kit.operators[2].feedback = 0.5;
+    let looped = play(kit.clone(), 57, 4800);
+    kit.operators[2].feedback = 0.0;
+    let plain = play(kit, 57, 4800);
+    assert!(looped.iter().all(|s| s.is_finite()));
+    assert!(worst(&looped, &plain) > 0.01);
+}
+
+#[test]
+fn a_phase_input_in_cycles_is_an_index_of_two_pi() {
+    // Inside: a modulator at three times the pitch at an index of 2 pi. Outside: a sine
+    // oscillator at the same ratio, swinging one cycle either way, into the carrier's phase.
+    let mut inside = FmKit::stack(2);
+    inside.operators[1].ratio = 3.0;
+    inside.operators[1].index = std::f32::consts::TAU;
+    let inside = play(inside, 69, 4800);
+    let mut patch = Document::new();
+    let kit = patch.add(FmKit::stack(1));
+    let modulator = patch.add(Oscillator::ratio(3.0).shaped(Shape::Sine));
+    let output = patch.output();
+    patch.connect(modulator.port(0), kit.port(FmKit::phase(0))).unwrap();
+    patch.connect(kit.port(FmKit::AUDIO), output.port(0)).unwrap();
+    let outside = render(&patch, CONFIG, &[4800], &[pressed(0, 69)]).left;
+    assert!(worst(&inside, &outside) < 1e-3, "{}", worst(&inside, &outside));
+}
+
+#[test]
+fn the_operators_setting_grows_and_shrinks_the_kit() {
+    let mut patch = Document::new();
+    let kit = patch.add(FmKit::stack(2));
+    let output = patch.output();
+    let spec = patch.module(kit).unwrap();
+    assert_eq!(spec.inputs().len(), 1 + 2 * FmKit::PORTS);
+    assert_eq!(spec.outputs().len(), 3);
+    // Three: the new one feeds operator 2, and may feed only the output or an operator below.
+    let three = spec.with_setting("operators", &SettingChange::Whole(3)).unwrap();
+    assert_eq!(three.inputs().len(), 1 + 3 * FmKit::PORTS);
+    assert_eq!(three.outputs()[3].name, "operator 3");
+    assert_eq!(three.outputs()[3].category, "operator 3");
+    assert_eq!(three.inputs()[FmKit::index(2)].name, "operator 3 index");
+    assert_eq!(three.inputs()[FmKit::index(2)].category, "operator 3");
+    let feeds = three.settings().into_iter().find(|s| s.name == "operator 3 feeds").unwrap();
+    assert_eq!(feeds.category, "operator 3");
+    assert!(matches!(feeds.value, SettingValue::Choice { chosen: 2, options } if options == ["output", "operator 1", "operator 2"]));
+    assert_eq!(
+        three.with_setting("operator 3 feeds", &SettingChange::Choice(3)).err(),
+        Some(EditError::OutOfRange)
+    );
+    // Operator 1 fed back from operator 3; then two operators again, and it is fed back from
+    // itself, as operator 3 is gone.
+    let fed = three.with_setting("operator 1 feedback from", &SettingChange::Choice(2)).unwrap();
+    let from = fed.settings().into_iter().find(|s| s.name == "operator 1 feedback from").unwrap();
+    assert!(matches!(from.value, SettingValue::Choice { chosen: 2, options } if options == ["itself", "operator 2", "operator 3"]));
+    let two = fed.with_setting("operators", &SettingChange::Whole(2)).unwrap();
+    let from = two.settings().into_iter().find(|s| s.name == "operator 1 feedback from").unwrap();
+    assert!(matches!(from.value, SettingValue::Choice { chosen: 0, .. }));
+    // With operator 3's output connected, the kit may not shrink.
+    patch.replace(kit, three.clone()).unwrap();
+    patch.connect(kit.port(FmKit::out(2)), output.port(0)).unwrap();
+    let fewer = patch.module(kit).unwrap().with_setting("operators", &SettingChange::Whole(2)).unwrap();
+    assert_eq!(patch.replace(kit, fewer), Err(EditError::DifferentPorts));
+    let _: Arc<dyn ModuleSpec> = three;
+}
+
+#[test]
+fn a_kit_fed_back_from_an_operator_the_file_adds_later_saves_and_loads_the_same() {
+    // The file's settings are alphabetical: "operator 1 feedback from" naming operator 3 comes
+    // before "operators" makes three, and must wait for it.
+    let mut patch = Document::new();
+    let mut spec = FmKit::stack(3);
+    spec.operators[0].feedback_from = 2;
+    spec.operators[0].feedback = 0.4;
+    spec.operators[2].feeds = Feeds::Operator(0);
+    spec.operators[1].fixed = true;
+    let kit = patch.add(spec);
+    let output = patch.output();
+    patch.connect(kit.port(FmKit::AUDIO), output.port(0)).unwrap();
+    let saved = save(&patch, None);
+    let loaded = load(&from_text(&to_text(&saved)).unwrap()).unwrap();
+    assert_eq!(save(&loaded, None), saved);
+    let played = [pressed(0, 57)];
+    assert_same_bits(
+        &render(&loaded, CONFIG, &[4800], &played).both(),
+        &render(&patch, CONFIG, &[4800], &played).both(),
+    );
+}
+
+#[test]
+fn the_kit_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
+    let mut patch = Document::new();
+    let mut spec = FmKit::stack(3);
+    spec.operators[2].feedback = 0.7;
+    spec.operators[2].feedback_from = 1;
+    spec.operators[1].ratio = 1.5;
+    let carrier = Operator {
+        feeds: Feeds::Output,
+        ..spec.operators[0]
+    };
+    spec = spec.with_operator(0, carrier);
+    let kit = patch.add(spec);
+    let lfo = patch.add(Oscillator::hertz(3.0));
+    let modulator = patch.add(Oscillator::ratio(2.0).shaped(Shape::Triangle));
+    let output = patch.output();
+    patch.connect(lfo.port(0), kit.port(FmKit::index(1))).unwrap();
+    patch.connect(modulator.port(0), kit.port(FmKit::phase(0))).unwrap();
+    patch.connect(kit.port(FmKit::AUDIO), output.port(0)).unwrap();
+    patch.connect(kit.port(FmKit::out(2)), output.port(0)).unwrap();
+    let played = [pressed(0, 45), pressed(1000, 67), pressed(2500, 52)];
+    let whole = render(&patch, CONFIG, &[4800], &played).both();
+    let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &played).both();
+    assert_same_bits(&whole, &cut);
+    let reference = render_one_sample_at_a_time(&patch, CONFIG, 4800, &played).concat();
+    assert_same_bits(&whole, &reference);
+}

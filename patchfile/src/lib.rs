@@ -592,6 +592,16 @@ pub fn load_finding(
                         }
                         return Err(what(&format!("there is no setting called {name}")));
                     };
+                    // Likewise a choice the module does not offer yet, as an FM kit's operator
+                    // fed back from an operator the file adds further on.
+                    if pass == 0
+                        && let SettingValue::Choice { options, .. } = &setting.value
+                        && let Some(words) = value.as_str()
+                        && !options.contains(&words)
+                    {
+                        waiting.push((name.to_string(), value.clone()));
+                        continue;
+                    }
                     let change = change(name, value, &setting.value, &tables, &samples)
                         .map_err(|e| what(&e))?;
                     let Some(change) = change else {

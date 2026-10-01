@@ -13,7 +13,7 @@ use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
-    SummedVoices, WavetableOscillator,
+    SummedVoices, WavetableOscillator, FmKit,
 };
 
 /// A kind of module.
@@ -33,6 +33,8 @@ pub struct Kind {
 }
 
 const OSCILLATORS: &str = "oscillators";
+/// Kits: modules that hold a whole way of making sound, docs/kits.
+const KITS: &str = "kits";
 const FILTERS: &str = "filters";
 const DISTORTION: &str = "distortion";
 const EFFECTS: &str = "effects";
@@ -45,7 +47,7 @@ const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
 pub const CATEGORIES: &[&str] =
-    &[OSCILLATORS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, DEBUGGING];
+    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, DEBUGGING];
 
 /// What a module the engine calls `name` is, for a player who asks, as [`about`](crate::about)
 /// has it; the output is there too, though it is not a kind.
@@ -64,6 +66,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: OSCILLATORS,
             make: || Arc::new(Oscillator::ratio(1.0)),
+        },
+        Kind {
+            key: "classic fm",
+            name: "classic FM kit",
+            title: "classic FM kit",
+            insertable: true,
+            category: KITS,
+            make: || Arc::new(FmKit::stack(2)),
         },
         Kind {
             key: "wavetable",

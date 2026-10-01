@@ -56,12 +56,14 @@ pub use calmsynth_dsp::oversample::Factor as Oversampling;
 pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
 pub use sampler::Sampler;
+pub use fm::{Feeds, FmKit, Operator, Wave as FmWave};
 
 mod chaos;
 mod delays;
 mod dynamics;
 mod effects;
 mod filter;
+mod fm;
 mod logic;
 mod noise;
 mod probe;

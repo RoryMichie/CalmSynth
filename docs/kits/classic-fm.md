@@ -35,7 +35,18 @@ An operator is five ports and four settings, so eight operators are over seventy
 
 The trap: a connection from one of the kit's operator outputs into one of its own phase inputs is a connection from the module to itself, which is a cycle, and the planner then runs the kit a sample at a time, at the cycle's price, 60 to 70 ns a sample a voice rather than 3 ns an operator, and asks for the connection to be delayed. It works, and for one module the price is bearable, about 0.3 percent of a core a voice, but it is what the feeds and feedback source settings are for: routing within the kit is free only when the kit does it. Connections between two kits, or from a kit to anything else, are chunked as any other while they go one way.
 
-## 4. Open
+## 4. Built
+
+Built on 1 October 2026 as designed above; built.md has every part and test. What Claude chose in building it, each Rory's to overrule:
+
+* An operator reads its wave where its phase is and then steps, as the VA oscillator does, so one operator at an index of 1 is the sine oscillator to within rounding.
+* The pitch input's key tracking is 1 and not a setting: an operator that is to ignore the keyboard is fixed instead.
+* A new kit has two operators at an index of 1 each, the second feeding the first, so it sounds at once; a new operator added by the setting likewise. The gain rule, an index resting at 0 for an envelope to add to, is for patches to follow.
+* The waves are the TX81Z's eight as Claude remembers them: sine; sine squared keeping its sign; the first half of the sine, and that squared; the sine at twice the rate over the first half of the cycle, silent over the second, and that squared keeping its sign; the same with its second bump turned up, and that squared. To be checked against a reference when one is to hand.
+* The operators setting refuses more than 1024, as the splitter's bands do, a guard and not a bound.
+* Feedback from an operator's own output is of its output after its index, as the DX7's is after its level, so an operator at an index of 0 feeds nothing back.
+
+## 5. Open
 
 * Whether a kit should hold its own envelopes after all, for the DX7's rate scaling, or whether an envelope kit is a better home for that.
 * What other kits there are to make. Rory has ideas for waveguide kits.

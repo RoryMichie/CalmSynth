@@ -127,6 +127,17 @@ pub(crate) mod options {
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];
     pub const OVERSAMPLING: &[&str] = &["none", "2 times", "4 times", "8 times"];
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley", "linear phase"];
+    /// The FM kit's waves, the TX81Z's eight, in the order of modules::FmWave.
+    pub const FM_WAVES: &[&str] = &[
+        "sine",
+        "sine squared",
+        "half sine",
+        "half sine squared",
+        "double sine",
+        "double sine squared",
+        "double bumps",
+        "double bumps squared",
+    ];
     pub const PROBE_VOICES: &[&str] = &["latest note", "every voice"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
     pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak"];

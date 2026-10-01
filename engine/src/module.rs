@@ -122,6 +122,28 @@ pub fn lasting(text: &str) -> &'static str {
     name
 }
 
+/// A list of options made at run time and kept for good, as [`lasting`] keeps a name: the same
+/// list gives the same slice every time. For a setting whose choices depend on another setting,
+/// as what an operator of the FM kit feeds depends on how many operators there are.
+pub fn lasting_options(items: impl IntoIterator<Item = String>) -> &'static [&'static str] {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static LISTS: OnceLock<Mutex<HashMap<String, &'static [&'static str]>>> = OnceLock::new();
+    let items: Vec<String> = items.into_iter().collect();
+    let key = items.join("\u{1f}");
+    let mut lists = LISTS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(list) = lists.get(&key) {
+        return list;
+    }
+    let list: Vec<&'static str> = items.iter().map(|item| lasting(item)).collect();
+    let list: &'static [&'static str] = Box::leak(list.into_boxed_slice());
+    lists.insert(key, list);
+    list
+}
+
 /// An input port.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
