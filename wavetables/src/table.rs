@@ -64,6 +64,9 @@ impl Measure {
 /// Half a frame, which a harmonic of amplitude 1 is in a spectrum: 1024.
 const HALF: f64 = (FRAME / 2) as f64;
 
+/// The amplitude below which a harmonic has no phase: a millionth of full scale, 120 dB down.
+pub const SILENT: f64 = 1e-6;
+
 /// A harmonic's amplitude and its phase in cycles, from 0 up to 1, from its bin. A sine of
 /// amplitude a and phase p, a sin(2 pi (h x + p)), is the bin -i (N / 2) a e^(2 pi i p). The
 /// highest harmonic, at half the frame, has only its cosine, as its sine is nothing at every
@@ -78,8 +81,11 @@ fn harmonic_of(bin: Complex, harmonic: usize) -> (f64, f64) {
     }
     let (re, im) = (f64::from(bin.re), f64::from(bin.im));
     let amplitude = libm::sqrt(re * re + im * im) / HALF;
-    if amplitude < 1e-12 {
-        return (0.0, 0.0);
+    // What a transform's rounding leaves in a harmonic a wave has not is a millionth of full
+    // scale at most, at any phase: it has no phase to keep, or a formula that gives such a
+    // harmonic an amplitude and leaves its phase as it was would be giving it that one.
+    if amplitude < SILENT {
+        return (amplitude, 0.0);
     }
     // i times the bin is (N / 2) a e^(2 pi i p).
     let cycles = libm::atan2(re, -im) / TAU;
@@ -776,6 +782,28 @@ mod tests {
         table.harmonic_formula(0, 0, &harmonics("a * 2"), None).unwrap();
         let (amplitude, phase) = table.harmonic(0, 5);
         assert!(close(amplitude, 0.6, 1e-6) && close(phase, 0.4, 1e-6));
+    }
+
+    #[test]
+    fn a_harmonic_that_is_only_rounding_has_no_phase_to_keep() {
+        // A sine written as a wave leaves a ten-millionth or so in every other harmonic, at
+        // whatever phase the rounding fell. A saw then written over it, its phases left as
+        // they were, is a saw of sines, 1 - 2x, and not harmonics at those phases.
+        let mut table = Table::silent(1);
+        table.wave_formula(0, 0, &wave("sin(tau * x)")).unwrap();
+        table
+            .harmonic_formula(0, 0, &harmonics("2 / (pi * h)"), None)
+            .unwrap();
+        // The first, which the sine had, keeps the phase it had, nothing to a rounding.
+        for harmonic in 1..MOST_HARMONICS {
+            let phase = table.harmonic(0, harmonic).1;
+            assert!(phase < 1e-6 || phase > 1.0 - 1e-6, "harmonic {harmonic}: {phase}");
+        }
+        let samples = table.samples(0);
+        for n in [256, 512, 1024, 1536, 1792] {
+            let expected = 1.0 - 2.0 * n as f64 / FRAME as f64;
+            assert!(close(f64::from(samples[n]), expected, 2e-3), "sample {n}: {}", samples[n]);
+        }
     }
 
     #[test]

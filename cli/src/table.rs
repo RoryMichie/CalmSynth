@@ -30,6 +30,8 @@ pub enum TableArg {
     /// which frame. `calmsynth help table` has the rest.
     Wave {
         module: String,
+        /// The formula; it may begin with a minus.
+        #[arg(allow_hyphen_values = true)]
         formula: String,
         /// Which frames: one, as 3; a range, as 1-16; or all, which is the default. Frames past
         /// the table's end are made.
@@ -41,10 +43,12 @@ pub enum TableArg {
     /// read any other.
     Harmonics {
         module: String,
+        /// The amplitude's formula; it may begin with a minus.
+        #[arg(allow_hyphen_values = true)]
         formula: String,
         /// A formula for each harmonic's phase, in cycles, 0 a sine and 0.25 a cosine; the
         /// phases stay as they are without one.
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         phase: Option<String>,
         /// Which frames: one, a range, or all, which is the default.
         #[arg(long)]
@@ -65,6 +69,8 @@ pub enum TableArg {
     /// harmonics, highest, odd, dc, frame, or amp(h), the least first.
     Sort {
         module: String,
+        /// The formula; it may begin with a minus, as -frame, which turns the frames round.
+        #[arg(allow_hyphen_values = true)]
         key: String,
         /// The greatest first.
         #[arg(long)]

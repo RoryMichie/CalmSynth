@@ -12,7 +12,7 @@ use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, ModuleId, Planner, Played};
 use calmsynth_protocol::{self as protocol, TableAbout, TableEdit};
 use calmsynth_wavetables::sound::{every_period, evenly_spaced, find_period, frames_from_sound};
-use calmsynth_wavetables::{About, Formula, Table};
+use calmsynth_wavetables::{About, Formula, SILENT, Table};
 
 /// Where a patch is played, for what an edit must play it to make: resampling.
 #[derive(Clone, Debug, PartialEq)]
@@ -349,10 +349,6 @@ fn sliced(path: &str, hertz: Option<f64>, frames: u32) -> Result<Table, String> 
     Ok(Table::from_spectra(frames_from_sound(&sound, period, &starts)))
 }
 
-/// Amplitudes below this, a millionth of full scale, are read as nothing: what a wave leaves in
-/// harmonics it has not, by the rounding of its transform.
-const HEARD: f64 = 1e-6;
-
 /// Reads the module's table for an editor: every frame's measures, and the harmonics of
 /// `frame`, from 1, where one is named. `undo` is how many changes can be undone, which whoever
 /// keeps them knows.
@@ -387,7 +383,9 @@ pub fn read_table(
             let mut harmonics: Vec<(f32, f32)> = (1..=MOST_HARMONICS)
                 .map(|harmonic| {
                     let (amplitude, phase) = table.harmonic(frame, harmonic);
-                    if amplitude < HEARD {
+                    // Below a millionth of full scale it is read as nothing: what a wave leaves
+                    // in harmonics it has not, by the rounding of its transform.
+                    if amplitude < SILENT {
                         return (0.0, 0.0);
                     }
                     // To a hundred-thousandth of a cycle, so that a sine is at 0 and not just

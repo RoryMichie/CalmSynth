@@ -14,4 +14,4 @@ mod table;
 pub mod wav;
 
 pub use formula::{About, Formula, FormulaError};
-pub use table::{Measure, Table, TableError};
+pub use table::{Measure, SILENT, Table, TableError};
