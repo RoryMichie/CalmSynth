@@ -1,0 +1,15 @@
+{
+  "type": "request",
+  "id": 33,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "sort",
+      "first": 1,
+      "last": 256,
+      "key": "brightness",
+      "descending": true
+    }
+  }
+}

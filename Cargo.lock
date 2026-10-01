@@ -132,6 +132,8 @@ dependencies = [
  "calmsynth-engine",
  "calmsynth-patchfile",
  "calmsynth-protocol",
+ "calmsynth-wavetables",
+ "libm",
 ]
 
 [[package]]
@@ -203,6 +205,14 @@ dependencies = [
  "libm",
  "proptest",
  "serde_json",
+]
+
+[[package]]
+name = "calmsynth-wavetables"
+version = "0.1.0"
+dependencies = [
+ "calmsynth-dsp",
+ "libm",
 ]
 
 [[package]]

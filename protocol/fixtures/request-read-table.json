@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 42,
+  "command": {
+    "kind": "read_table",
+    "module": 3,
+    "frame": 2
+  }
+}

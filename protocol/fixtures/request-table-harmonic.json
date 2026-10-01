@@ -1,0 +1,15 @@
+{
+  "type": "request",
+  "id": 32,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "harmonic",
+      "frame": 1,
+      "harmonic": 3,
+      "amplitude": 0.5,
+      "phase": 0.25
+    }
+  }
+}

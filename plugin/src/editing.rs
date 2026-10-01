@@ -2,8 +2,11 @@
 //! new plan for the audio thread, and a reply. It lives behind a lock that only the host's main
 //! thread and the link to the controller take; the audio thread never does.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use calmsynth_dsp::wavetable::Wavetable;
+use calmsynth_editing::Surroundings;
 use calmsynth_engine::{Document, End, Handover, ModuleId, Planner, Played};
 use calmsynth_protocol as protocol;
 
@@ -46,7 +49,17 @@ pub struct Editing {
     pub params: Arc<Params>,
     /// Rests the host has moved since the link last told the controller.
     pub moved: Vec<protocol::RestMoved>,
+    /// What each wavetable oscillator's table was before each change an editor made to it, the
+    /// latest last, for undoing.
+    pub tables_before: TablesBefore,
 }
+
+/// A module's tables before their changes, each with its name, the latest last.
+pub type TablesBefore = HashMap<ModuleId, Vec<(Arc<Wavetable>, String)>>;
+
+/// How many changes to one table can be undone. A table before a change is shared with the
+/// engine for as long as it is played, and costs its memory after: 2 MB for 256 frames.
+const MOST_UNDONE: usize = 32;
 
 /// What a value from the host turned out to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,8 +78,112 @@ impl Editing {
         while self.returned.pop().is_ok() {}
     }
 
+    /// Where the patch is played, for an edit that plays it: at the host's rate, with the
+    /// macros given, each its number from 1 and where it is.
+    pub fn surroundings(&self, macros: Vec<(usize, f32)>) -> Surroundings {
+        Surroundings {
+            sample_rate: self.planner.config().sample_rate,
+            macros,
+        }
+    }
+
+    /// Gives a module the table an edit made, or says why the edit made none: the table it had
+    /// is kept for undoing, unless this is an undoing; a new plan goes to the audio thread.
+    pub fn install_table(
+        &mut self,
+        id: u64,
+        module: ModuleId,
+        made: Result<(Arc<Wavetable>, String), String>,
+        undoing: bool,
+    ) -> protocol::Reply {
+        let done = (|| {
+            let (table, name) = made?;
+            if self.to_audio.slots() == 0 {
+                return Err("the synthesizer is busy; try again".to_string());
+            }
+            let before = calmsynth_editing::table_of(&self.document, module)?;
+            let mut edited = self.document.clone();
+            calmsynth_editing::set_table(&mut edited, module, table, name)?;
+            Ok((edited, before))
+        })();
+        let error = match done {
+            Ok((edited, before)) => {
+                self.document = edited;
+                self.revision += 1;
+                let handover = self.planner.plan(&self.document);
+                self.latency = handover.plan().latency();
+                self.send(ToAudio::Plan(handover));
+                self.params.reconcile(&self.document);
+                if !undoing {
+                    self.keep_before(module, before);
+                }
+                None
+            }
+            Err(error) => Some(error),
+        };
+        protocol::Reply {
+            id,
+            revision: self.revision,
+            error,
+            made: None,
+            table: None,
+        }
+    }
+
     /// Carries out a request, and says what became of it.
     pub fn apply(&mut self, request: protocol::Request) -> protocol::Reply {
+        // Reading a table changes nothing, and neither does writing it to a file.
+        if let protocol::Command::ReadTable { module, frame } = &request.command {
+            let module = ModuleId::from_number(*module);
+            let undo = self.tables_before.get(&module).map_or(0, Vec::len) as u32;
+            let (error, table) =
+                match calmsynth_editing::read_table(&self.document, module, *frame, undo) {
+                    Ok(table) => (None, Some(table)),
+                    Err(error) => (Some(error), None),
+                };
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table,
+            };
+        }
+        if let protocol::Command::SaveTable { module, path } = &request.command {
+            let error =
+                calmsynth_editing::save_table(&self.document, ModuleId::from_number(*module), path)
+                    .err();
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+            };
+        }
+        // A table's change keeps the table before it, and an undoing gives that back.
+        if let protocol::Command::EditTable { module, edit } = &request.command {
+            let module = ModuleId::from_number(*module);
+            if matches!(edit, protocol::TableEdit::Undo) {
+                // Taken from what is kept only once there is room to send the plan.
+                let before = if self.to_audio.slots() == 0 {
+                    Err("the synthesizer is busy; try again".to_string())
+                } else {
+                    self.tables_before
+                        .get_mut(&module)
+                        .and_then(Vec::pop)
+                        .ok_or_else(|| "nothing to undo".to_string())
+                };
+                return self.install_table(request.id, module, before, true);
+            }
+            let made = calmsynth_editing::made_table(
+                &self.document,
+                module,
+                edit,
+                &self.surroundings(Vec::new()),
+            );
+            return self.install_table(request.id, module, made, false);
+        }
         // Saving changes nothing.
         if let protocol::Command::SavePatch { path } = &request.command {
             let saved = calmsynth_patchfile::save(&self.document, self.name.as_deref());
@@ -78,6 +195,7 @@ impl Editing {
                 revision: self.revision,
                 error,
                 made: None,
+                table: None,
             };
         }
         // Playing changes nothing in the patch.
@@ -110,6 +228,7 @@ impl Editing {
                 revision: self.revision,
                 error,
                 made: None,
+                table: None,
             };
         }
         if let protocol::Command::StopNotes = &request.command {
@@ -123,6 +242,7 @@ impl Editing {
                 revision: self.revision,
                 error,
                 made: None,
+                table: None,
             };
         }
         // The controller's folders change nothing in the patch: the host's parameters follow.
@@ -139,6 +259,7 @@ impl Editing {
                 revision: self.revision,
                 error: None,
                 made: None,
+                table: None,
             };
         }
         // Naming the instance changes nothing the audio thread plays.
@@ -156,6 +277,7 @@ impl Editing {
                 revision: self.revision,
                 error,
                 made: None,
+                table: None,
             };
         }
         let (error, made) = if self.to_audio.slots() == 0 {
@@ -180,6 +302,18 @@ impl Editing {
                 Err(error) => (Some(error.to_string()), None),
             }
         } else {
+            // A table loaded over another can be undone as an editor's change can; a patch
+            // loaded numbers its modules afresh, so nothing kept is its.
+            let loaded_over = match &request.command {
+                protocol::Command::LoadWavetable { module, .. } => {
+                    let module = ModuleId::from_number(*module);
+                    calmsynth_editing::table_of(&self.document, module)
+                        .ok()
+                        .map(|before| (module, before))
+                }
+                _ => None,
+            };
+            let loads_patch = matches!(request.command, protocol::Command::LoadPatch { .. });
             let mut edited = self.document.clone();
             match calmsynth_editing::edit(&mut edited, request.command) {
                 Ok(made) => {
@@ -189,6 +323,16 @@ impl Editing {
                     self.latency = handover.plan().latency();
                     self.send(ToAudio::Plan(handover));
                     self.params.reconcile(&self.document);
+                    if loads_patch {
+                        self.tables_before.clear();
+                    }
+                    // The tables of modules that have gone are let go.
+                    let document = &self.document;
+                    self.tables_before
+                        .retain(|module, _| document.module(*module).is_some());
+                    if let Some((module, before)) = loaded_over {
+                        self.keep_before(module, before);
+                    }
                     (None, made.map(ModuleId::number))
                 }
                 Err(error) => (Some(error), None),
@@ -199,6 +343,17 @@ impl Editing {
             revision: self.revision,
             error,
             made,
+            table: None,
+        }
+    }
+
+    /// Keeps what a module's table was before a change, for undoing, the oldest let go where
+    /// there are more than [`MOST_UNDONE`].
+    fn keep_before(&mut self, module: ModuleId, before: (Arc<Wavetable>, String)) {
+        let kept = self.tables_before.entry(module).or_default();
+        kept.push(before);
+        if kept.len() > MOST_UNDONE {
+            kept.remove(0);
         }
     }
 
@@ -213,6 +368,7 @@ impl Editing {
             return Err("the synthesizer is busy".into());
         }
         self.document = calmsynth_patchfile::load(saved)?;
+        self.tables_before.clear();
         self.name = saved.name.clone();
         self.revision += 1;
         let handover = self.planner.plan(&self.document);
@@ -332,6 +488,7 @@ mod tests {
             latency: 0,
             params: Arc::new(Params::default()),
             moved: Vec::new(),
+            tables_before: TablesBefore::new(),
         };
         editing.params.reconcile(&editing.document);
         (editing, plans)
@@ -773,6 +930,94 @@ mod tests {
         assert_eq!(
             refused.error.as_deref(),
             Some("that setting does not go so far")
+        );
+    }
+
+    #[test]
+    fn a_table_is_read_and_changed_and_each_change_can_be_undone() {
+        use protocol::{Command, TableAbout, TableEdit};
+        let (mut editing, mut plans) = editing();
+        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let read = |editing: &mut Editing, frame| {
+            ask(editing, Command::ReadTable { module: wavetable, frame })
+                .table
+                .expect("a table")
+        };
+        let change = |editing: &mut Editing, edit| {
+            ask(editing, Command::EditTable { module: wavetable, edit })
+        };
+        let before = read(&mut editing, Some(1));
+        assert_eq!((before.frames.len(), before.undo, editing.revision), (64, 0, 0));
+        assert_eq!(before.frame.as_ref().map(|frame| frame.amplitudes.len()), Some(1));
+        assert!(plans.pop().is_err(), "reading builds no plan");
+
+        let resized = change(&mut editing, TableEdit::Resize { frames: 2 });
+        assert_eq!((resized.error, resized.revision), (None, 1));
+        assert!(matches!(plans.pop(), Ok(ToAudio::Plan(_))));
+        let squared = change(
+            &mut editing,
+            TableEdit::Formula {
+                about: TableAbout::Harmonics,
+                first: 1,
+                last: 1,
+                formula: "if(h % 2 == 1, 1 / h, 0)".into(),
+                phase: None,
+            },
+        );
+        assert_eq!((squared.error, squared.revision), (None, 2));
+        let after = read(&mut editing, Some(1));
+        assert_eq!((after.frames.len(), after.undo), (2, 2));
+        assert_eq!(after.frames[0].highest, 999);
+
+        // A change refused keeps nothing to undo, and builds no plan.
+        while plans.pop().is_ok() {}
+        let refused = change(&mut editing, TableEdit::Remove { first: 1, last: 2 });
+        assert_eq!(
+            (refused.error.as_deref(), refused.revision),
+            (Some("a table keeps at least one frame"), 2)
+        );
+        assert!(plans.pop().is_err());
+        assert_eq!(read(&mut editing, None).undo, 2);
+
+        // Undone one at a time, the latest first, each a change of the patch.
+        let undone = change(&mut editing, TableEdit::Undo);
+        assert_eq!((undone.error, undone.revision), (None, 3));
+        let once = read(&mut editing, Some(1));
+        assert_eq!((once.frames.len(), once.undo, once.frames[0].highest), (2, 1, 1));
+        assert_eq!(change(&mut editing, TableEdit::Undo).error, None);
+        let twice = read(&mut editing, Some(1));
+        assert_eq!((twice.frames, twice.frame, twice.undo), (before.frames, before.frame, 0));
+        let nothing = change(&mut editing, TableEdit::Undo);
+        assert_eq!(
+            (nothing.error.as_deref(), nothing.revision),
+            (Some("nothing to undo"), 4)
+        );
+
+        // The patch played into its own table, at the planner's rate.
+        let resampled = change(
+            &mut editing,
+            TableEdit::Resample {
+                key: 48,
+                seconds: 0.25,
+                frames: 4,
+                velocity: 0.8,
+            },
+        );
+        assert_eq!(resampled.error, None);
+        let played = read(&mut editing, None);
+        assert_eq!((played.name.as_str(), played.frames.len(), played.undo), ("resampled", 4, 1));
+
+        // A module that has gone takes its tables with it, and one with no table has none.
+        let gone = ask(&mut editing, Command::RemoveModule { module: wavetable });
+        assert_eq!(gone.error, None);
+        assert!(editing.tables_before.is_empty());
+        let va = module_called(&editing.patch(), "VA 1").id;
+        let undone = ask(&mut editing, Command::EditTable { module: va, edit: TableEdit::Undo });
+        assert_eq!(undone.error.as_deref(), Some("nothing to undo"));
+        let none = ask(&mut editing, Command::ReadTable { module: va, frame: None });
+        assert_eq!(
+            (none.error.as_deref(), none.table),
+            (Some("that module has no wavetable"), None)
         );
     }
 

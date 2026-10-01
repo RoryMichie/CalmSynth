@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 43,
+  "command": {
+    "kind": "save_table",
+    "module": 3,
+    "path": "C:\\Tables\\Mine.wav"
+  }
+}

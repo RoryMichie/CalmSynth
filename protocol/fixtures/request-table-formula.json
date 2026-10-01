@@ -1,0 +1,15 @@
+{
+  "type": "request",
+  "id": 30,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "formula",
+      "about": "wave",
+      "first": 1,
+      "last": 16,
+      "formula": "sin(tau * x * frame)"
+    }
+  }
+}

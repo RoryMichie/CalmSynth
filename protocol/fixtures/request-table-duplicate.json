@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 34,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "duplicate",
+      "frame": 4
+    }
+  }
+}

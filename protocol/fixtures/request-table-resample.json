@@ -1,0 +1,15 @@
+{
+  "type": "request",
+  "id": 39,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "resample",
+      "key": 48,
+      "seconds": 1.0,
+      "frames": 256,
+      "velocity": 0.8
+    }
+  }
+}

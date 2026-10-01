@@ -1,0 +1,13 @@
+{
+  "type": "request",
+  "id": 36,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "move",
+      "from": 5,
+      "to": 1
+    }
+  }
+}

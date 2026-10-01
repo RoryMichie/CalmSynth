@@ -4,6 +4,10 @@
 
 #![forbid(unsafe_code)]
 
+mod tables;
+
+pub use tables::{Surroundings, is_slow, made_table, read_table, save_table, set_table, table_of};
+
 use std::sync::Arc;
 
 use calmsynth_dsp::wavetable::Wavetable;
@@ -235,10 +239,20 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
 }
 
 /// Makes the change a command asks for, or says in words why not; an insert says which module
-/// it made.
+/// it made. Where the command plays the patch, it is played as a patch in a file is: at 48 kHz,
+/// with every macro at 0.
 pub fn edit(
     document: &mut Document,
     command: protocol::Command,
+) -> Result<Option<ModuleId>, String> {
+    edit_with(document, command, &Surroundings::default())
+}
+
+/// As [`edit`], with where the patch is played for a command that plays it.
+pub fn edit_with(
+    document: &mut Document,
+    command: protocol::Command,
+    surroundings: &Surroundings,
 ) -> Result<Option<ModuleId>, String> {
     use protocol::Command;
     let words = |error: calmsynth_engine::EditError| error.to_string();
@@ -352,6 +366,11 @@ pub fn edit(
                 &SettingChange::Table(Arc::new(table), name),
             )
         }
+        Command::EditTable { module: id, edit } => {
+            tables::edit(document, module(id), &edit, surroundings).map(|()| None)
+        }
+        Command::ReadTable { .. } => Err("a table is read, not changed".into()),
+        Command::SaveTable { .. } => Err("a table is saved elsewhere".into()),
         Command::LoadSample { module: id, path } => {
             let bytes = std::fs::read(&path)
                 .map_err(|error| format!("could not read the file: {error}"))?;

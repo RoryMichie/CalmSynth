@@ -10,6 +10,7 @@ mod picture;
 mod play;
 mod session;
 mod show;
+mod table;
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -155,6 +156,12 @@ enum Action {
     },
     /// Loads a wavetable into a module from a WAV or .wt file, as Serum or Surge writes them.
     Wavetable { module: String, file: PathBuf },
+    /// Reads, makes, and changes a wavetable oscillator's table.
+    #[command(long_about = TABLE_HELP)]
+    Table {
+        #[command(subcommand)]
+        what: table::TableArg,
+    },
     /// Loads a sample into a sampler from a WAV file, its root key and loop from the file.
     Sample { module: String, file: PathBuf },
     /// Whether a connection adds or multiplies.
@@ -199,6 +206,27 @@ enum Action {
         options: analysis::Options,
     },
 }
+
+const TABLE_HELP: &str = "Reads, makes, and changes a wavetable oscillator's table.\n\n\
+    A table is frames, each one cycle of a wave, kept as its harmonics: up to 1024 of them, each \
+    an amplitude, where 1 is a sine of full scale, and a phase in cycles, where 0 is a sine and \
+    0.25 a cosine. Frames and harmonics are numbered from 1.\n\n\
+    A formula is arithmetic: numbers, + - * / % ^, brackets, comparisons (< > <= >= == !=, each 1 \
+    or 0), and, or, not, and the functions sin cos tan asin acos atan atan2 sinh cosh tanh (in \
+    radians), exp ln log2 log10 sqrt pow, abs sign floor ceil round frac mod, min max clamp lerp, \
+    if(test, then, otherwise), and db(decibels). It may name pi, tau, e, and rand, a number drawn \
+    afresh from -1 to 1; frame, the frame's number; frames, how many there are; z, from 0 at the \
+    first frame being made to 1 at the last; and amp(h) and phase(h), any harmonic as it is, or \
+    amp(h, frame) in another frame.\n\n\
+    A wave formula also has x, the sample's place in the cycle from 0 up to 1; w, the wave as it \
+    is there; and wave(x), or wave(x, frame), the wave anywhere else. A harmonics formula has h, \
+    the harmonic's number; a, its amplitude as it is; and p, its phase. A sort's formula has \
+    peak, rms, crest, brightness, harmonics, highest, dc, and odd.\n\n\
+    Examples: `table wave osc \"sin(tau * x)\"` a sine; `table harmonics osc \"1 / h\"` a saw; \
+    `table harmonics osc \"if(h % 2 == 1, 1 / h, 0)\"` a square; `table harmonics osc \"amp(h - \
+    3)\" --phase \"phase(h - 3)\"` every harmonic three places up; `table harmonics osc \"a\" \
+    --phase \"rand\"` the same harmonics at random phases; `table harmonics osc \"1 / h ^ (1 + \
+    z)\" --frames 1-64` a saw that dulls across 64 frames; `table sort osc brightness`.";
 
 #[derive(Subcommand)]
 enum PlaceArg {
@@ -434,6 +462,23 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::Describe { module, part } => describe(&session.patch(), &module, part.as_deref()),
+        Action::Table {
+            what:
+                table::TableArg::Show {
+                    module,
+                    frame,
+                    harmonics,
+                    hertz,
+                },
+        } => table::show(session, &module, frame, harmonics.as_deref(), hertz),
+        Action::Table {
+            what: table::TableArg::Save { module, file },
+        } => table::save(session, &module, &file),
+        // A table's change says the table after it, as the patch's lines do not show it.
+        Action::Table { what } => {
+            table::edit(session, what)?;
+            session.finish()
+        }
         Action::Render(args) => {
             let rate = args.playing.rate(session);
             let rendered = args.playing.render(session, rate)?;
@@ -564,6 +609,9 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
 }
 
 fn is_edit(action: &Action) -> bool {
+    if let Action::Table { what } = action {
+        return what.edits();
+    }
     !matches!(
         action,
         Action::Show { .. }
@@ -621,6 +669,10 @@ fn split_words(line: &str) -> Result<Vec<String>, String> {
 
 /// Carries out one edit, and says which module it made.
 fn edit(session: &mut dyn Session, action: Action) -> Result<(), String> {
+    let action = match action {
+        Action::Table { what } => return table::edit(session, what),
+        other => other,
+    };
     let patch = session.patch();
     let module = |name: &str| show::find_module(&patch, name);
     let command = match action {
@@ -902,7 +954,9 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
                 value: i64::from(key),
             })
             .ok_or_else(|| format!("\"{text}\" is not a key: a note and octave, as C4, C#4, or Db4, with middle C C4, or a MIDI number")),
-        SettingValue::Table { .. } => Err("a wavetable is loaded with `wavetable`".into()),
+        SettingValue::Table { .. } => {
+            Err("a wavetable is loaded with `wavetable`, and made and changed with `table`".into())
+        }
         SettingValue::Sample { .. } => Err("a sample is loaded with `sample`".into()),
     }
 }

@@ -392,13 +392,14 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 None
             }
         });
-        let (document, name) = match (from_host, before) {
+        // What its tables were before their changes goes with the patch, and not with one loaded.
+        let (document, name, tables_before) = match (from_host, before) {
             (Some((document, name, slots)), _) => {
                 shared.params.restore(&slots, &document);
-                (document, name)
+                (document, name, Default::default())
             }
-            (None, Some(before)) => (before.document, before.name),
-            (None, None) => (patch::patch(), None),
+            (None, Some(before)) => (before.document, before.name, before.tables_before),
+            (None, None) => (patch::patch(), None, Default::default()),
         };
         shared.params.reconcile(&document);
         let mut planner = Planner::with_tasks(config, tasks);
@@ -440,6 +441,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             latency: latency as usize,
             params: Arc::clone(&shared.params),
             moved: Vec::new(),
+            tables_before,
         });
         drop(editing);
         shared.tell_host_of_params();

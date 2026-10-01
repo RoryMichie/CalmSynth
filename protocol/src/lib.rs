@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 15;
+pub const PROTOCOL: u32 = 16;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -419,6 +419,121 @@ pub struct Reply {
     pub error: Option<String>,
     /// The module an insert made.
     pub made: Option<u32>,
+    /// What a [`Command::ReadTable`] read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<TableReading>,
+}
+
+/// A wavetable as an editor shows it: its name, what every frame measures, and, where one was
+/// asked for, a frame's harmonics.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TableReading {
+    pub name: String,
+    /// Every frame, in order.
+    pub frames: Vec<FrameMeasure>,
+    /// How many edits of the table can be undone.
+    pub undo: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<FrameReading>,
+}
+
+/// What one frame of a wavetable measures.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FrameMeasure {
+    /// The furthest its wave goes from nothing, and the root of its mean square.
+    pub peak: f32,
+    pub rms: f32,
+    /// How far its wave sits from nothing on the whole.
+    pub dc: f32,
+    /// The mean of its harmonics' numbers, each counted by its power: 1 for a sine.
+    pub brightness: f32,
+    /// How many harmonics are within 60 dB of its loudest, and the highest of them.
+    pub harmonics: u32,
+    pub highest: u32,
+    /// The share of its power in odd harmonics, from 0 to 1.
+    pub odd: f32,
+}
+
+/// One frame's harmonics, the first first, as far as the last that sounds: each one's
+/// amplitude, where 1 is a sine of full scale, and its phase in cycles, from 0 up to 1, where 0
+/// is a sine and a quarter a cosine.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FrameReading {
+    /// Which frame, from 1.
+    pub frame: u32,
+    pub amplitudes: Vec<f32>,
+    pub phases: Vec<f32>,
+}
+
+/// What a table formula gives: a wave, sample by sample, or the harmonics' amplitudes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TableAbout {
+    Wave,
+    Harmonics,
+}
+
+/// A change to a wavetable oscillator's table. Frames and harmonics are numbered from 1, as a
+/// formula numbers them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TableEdit {
+    /// Makes frames `first` to `last` from a formula, the table growing where they pass its
+    /// end: of a wave, each sample from its `x`; or of harmonics, each one's amplitude, and its
+    /// phase from `phase`, or as it was where there is none.
+    Formula {
+        about: TableAbout,
+        first: u32,
+        last: u32,
+        formula: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phase: Option<String>,
+    },
+    /// Sets one harmonic of one frame.
+    Harmonic {
+        frame: u32,
+        harmonic: u32,
+        amplitude: f64,
+        phase: f64,
+    },
+    /// Puts frames `first` to `last` in the order of what `key`, a formula about a frame, gives
+    /// for each: the least first, or the greatest where `descending`.
+    Sort {
+        first: u32,
+        last: u32,
+        key: String,
+        descending: bool,
+    },
+    /// A copy of a frame, put after it.
+    Duplicate { frame: u32 },
+    /// Takes frames away; a table keeps at least one.
+    Remove { first: u32, last: u32 },
+    /// Moves a frame to another place among the frames.
+    Move { from: u32, to: u32 },
+    /// Makes the table so many frames, read from the table as it was at as many places evenly
+    /// spaced, as an oscillator reads between frames.
+    Resize { frames: u32 },
+    /// Brings the table's highest peak to 1, or with `each` every frame's own.
+    Normalize { each: bool },
+    /// Plays the patch, one key for so many seconds, and makes the table from what it played:
+    /// so many frames, each a period of the note, evenly spaced through it, the whole brought
+    /// to a peak of 1.
+    Resample {
+        key: u8,
+        seconds: f64,
+        frames: u32,
+        velocity: f32,
+    },
+    /// Makes the table from a WAV file cut into periods, a frame to each, or `frames` of them
+    /// evenly spaced where it has more: its period from `hertz`, or found where there is none.
+    Slice {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hertz: Option<f64>,
+        frames: u32,
+    },
+    /// Puts the table back as it was before the last change to it, on an instance in a host.
+    Undo,
 }
 
 /// Everything a controller sends.
@@ -525,6 +640,25 @@ pub enum Command {
     },
     /// Reads a wavetable from a file, as Serum or Surge writes it, into a module's table.
     LoadWavetable {
+        module: u32,
+        path: String,
+    },
+    /// Changes a wavetable oscillator's table.
+    EditTable {
+        module: u32,
+        edit: TableEdit,
+    },
+    /// Reads a wavetable oscillator's table, for an editor: what every frame measures, and the
+    /// harmonics of `frame`, from 1, where one is named. Nothing in the patch changes; the
+    /// reply's `table` is what was read.
+    ReadTable {
+        module: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame: Option<u32>,
+    },
+    /// Writes a wavetable oscillator's table to a WAV file, as Serum writes one; nothing in the
+    /// patch changes.
+    SaveTable {
         module: u32,
         path: String,
     },

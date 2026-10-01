@@ -304,6 +304,7 @@ fn replies() {
             revision: 4,
             error: None,
             made: None,
+            table: None,
         }),
     );
     check(
@@ -313,6 +314,7 @@ fn replies() {
             revision: 5,
             error: None,
             made: Some(6),
+            table: None,
         }),
     );
     check(
@@ -322,6 +324,161 @@ fn replies() {
             revision: 5,
             error: Some("every patch has that module, and only one".into()),
             made: None,
+            table: None,
+        }),
+    );
+    // A table of two frames, a sine and a silence, read with the first frame's harmonics.
+    check(
+        "reply-table",
+        FromPlugin::Reply(Reply {
+            id: 10,
+            revision: 5,
+            error: None,
+            made: None,
+            table: Some(TableReading {
+                name: "Basic Shapes".into(),
+                frames: vec![
+                    FrameMeasure {
+                        peak: 1.0,
+                        rms: 0.75,
+                        dc: 0.0,
+                        brightness: 1.5,
+                        harmonics: 2,
+                        highest: 3,
+                        odd: 1.0,
+                    },
+                    FrameMeasure {
+                        peak: 0.0,
+                        rms: 0.0,
+                        dc: 0.0,
+                        brightness: 0.0,
+                        harmonics: 0,
+                        highest: 0,
+                        odd: 0.0,
+                    },
+                ],
+                undo: 2,
+                frame: Some(FrameReading {
+                    frame: 1,
+                    amplitudes: vec![1.0, 0.0, 0.25],
+                    phases: vec![0.0, 0.0, 0.5],
+                }),
+            }),
+        }),
+    );
+}
+
+#[test]
+fn tables() {
+    let request = |id, edit| {
+        FromController::Request(Request {
+            id,
+            command: Command::EditTable { module: 3, edit },
+        })
+    };
+    check(
+        "request-table-formula",
+        request(
+            30,
+            TableEdit::Formula {
+                about: TableAbout::Wave,
+                first: 1,
+                last: 16,
+                formula: "sin(tau * x * frame)".into(),
+                phase: None,
+            },
+        ),
+    );
+    check(
+        "request-table-formula-harmonics",
+        request(
+            31,
+            TableEdit::Formula {
+                about: TableAbout::Harmonics,
+                first: 2,
+                last: 2,
+                formula: "if(h % 2 == 1, 1 / h, 0)".into(),
+                phase: Some("0".into()),
+            },
+        ),
+    );
+    check(
+        "request-table-harmonic",
+        request(
+            32,
+            TableEdit::Harmonic {
+                frame: 1,
+                harmonic: 3,
+                amplitude: 0.5,
+                phase: 0.25,
+            },
+        ),
+    );
+    check(
+        "request-table-sort",
+        request(
+            33,
+            TableEdit::Sort {
+                first: 1,
+                last: 256,
+                key: "brightness".into(),
+                descending: true,
+            },
+        ),
+    );
+    check("request-table-duplicate", request(34, TableEdit::Duplicate { frame: 4 }));
+    check(
+        "request-table-remove",
+        request(35, TableEdit::Remove { first: 2, last: 3 }),
+    );
+    check("request-table-move", request(36, TableEdit::Move { from: 5, to: 1 }));
+    check("request-table-resize", request(37, TableEdit::Resize { frames: 256 }));
+    check(
+        "request-table-normalize",
+        request(38, TableEdit::Normalize { each: false }),
+    );
+    check(
+        "request-table-resample",
+        request(
+            39,
+            TableEdit::Resample {
+                key: 48,
+                seconds: 1.0,
+                frames: 256,
+                velocity: 0.8,
+            },
+        ),
+    );
+    check(
+        "request-table-slice",
+        request(
+            40,
+            TableEdit::Slice {
+                path: r"C:\Samples\growl.wav".into(),
+                hertz: Some(19.4),
+                frames: 256,
+            },
+        ),
+    );
+    check("request-table-undo", request(41, TableEdit::Undo));
+    check(
+        "request-read-table",
+        FromController::Request(Request {
+            id: 42,
+            command: Command::ReadTable {
+                module: 3,
+                frame: Some(2),
+            },
+        }),
+    );
+    check(
+        "request-save-table",
+        FromController::Request(Request {
+            id: 43,
+            command: Command::SaveTable {
+                module: 3,
+                path: r"C:\Tables\Mine.wav".into(),
+            },
         }),
     );
 }
@@ -649,6 +806,7 @@ fn clients() {
                 revision: 4,
                 error: None,
                 made: None,
+                table: None,
             },
             patch,
         },
@@ -669,6 +827,7 @@ fn frames_arrive_in_pieces_of_any_size() {
             revision: 1,
             error: None,
             made: None,
+            table: None,
         }),
         FromPlugin::Patch(PatchMessage {
             revision: 2,

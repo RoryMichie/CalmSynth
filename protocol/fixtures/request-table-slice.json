@@ -1,0 +1,14 @@
+{
+  "type": "request",
+  "id": 40,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "slice",
+      "path": "C:\\Samples\\growl.wav",
+      "hertz": 19.4,
+      "frames": 256
+    }
+  }
+}

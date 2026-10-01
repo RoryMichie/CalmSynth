@@ -12,6 +12,13 @@ pub trait Session {
     fn patch(&self) -> Patch;
     /// Carries out a command, saying which module it made, or in words why not.
     fn apply(&mut self, command: Command) -> Result<Option<u32>, String>;
+    /// Reads a module's wavetable: what every frame measures, and the harmonics of `frame`,
+    /// from 1, where one is named.
+    fn read_table(
+        &mut self,
+        module: u32,
+        frame: Option<u32>,
+    ) -> Result<calmsynth_protocol::TableReading, String>;
     /// The patch as the engine plays it, wavetables and all.
     fn document(&mut self) -> Result<Document, String>;
     /// The rate the patch is played at, where it is played somewhere.
@@ -85,6 +92,14 @@ impl Session for FileSession {
                     .map_err(|error| format!("could not write {path}: {error}"))?;
                 return Ok(None);
             }
+            Command::SaveTable { module, path } => {
+                calmsynth_editing::save_table(
+                    &self.document,
+                    calmsynth_engine::ModuleId::from_number(module),
+                    &path,
+                )?;
+                return Ok(None);
+            }
             command => {
                 let mut edited = self.document.clone();
                 let made = calmsynth_editing::edit(&mut edited, command)?;
@@ -95,6 +110,19 @@ impl Session for FileSession {
         }
         self.changed = true;
         Ok(None)
+    }
+
+    fn read_table(
+        &mut self,
+        module: u32,
+        frame: Option<u32>,
+    ) -> Result<calmsynth_protocol::TableReading, String> {
+        calmsynth_editing::read_table(
+            &self.document,
+            calmsynth_engine::ModuleId::from_number(module),
+            frame,
+            0,
+        )
     }
 
     fn document(&mut self) -> Result<Document, String> {
@@ -233,12 +261,9 @@ fn receive(
     }
 }
 
-impl Session for LiveSession {
-    fn patch(&self) -> Patch {
-        self.connected.patch.patch.clone()
-    }
-
-    fn apply(&mut self, command: Command) -> Result<Option<u32>, String> {
+impl LiveSession {
+    /// Sends a command and waits for its reply, taking up the patch that comes with it.
+    fn ask(&mut self, command: Command) -> Result<calmsynth_protocol::Reply, String> {
         use calmsynth_protocol::{FromClient, ToClient};
         let id = self.next;
         self.next += 1;
@@ -254,15 +279,35 @@ impl Session for LiveSession {
             match receive(&mut self.stream, &mut self.frames)? {
                 ToClient::Reply { reply, patch, .. } if reply.id == id => {
                     self.connected.patch = patch;
-                    return match reply.error {
+                    return match reply.error.clone() {
                         Some(error) => Err(error),
-                        None => Ok(reply.made),
+                        None => Ok(reply),
                     };
                 }
                 ToClient::Refused { error } => return Err(error),
                 _ => {}
             }
         }
+    }
+}
+
+impl Session for LiveSession {
+    fn patch(&self) -> Patch {
+        self.connected.patch.patch.clone()
+    }
+
+    fn apply(&mut self, command: Command) -> Result<Option<u32>, String> {
+        self.ask(command).map(|reply| reply.made)
+    }
+
+    fn read_table(
+        &mut self,
+        module: u32,
+        frame: Option<u32>,
+    ) -> Result<calmsynth_protocol::TableReading, String> {
+        self.ask(Command::ReadTable { module, frame })?
+            .table
+            .ok_or_else(|| "the instance read no table".to_string())
     }
 
     fn document(&mut self) -> Result<Document, String> {
@@ -337,6 +382,7 @@ mod tests {
                                     revision: patch.revision,
                                     error: (*id == 2).then(|| "refused".to_string()),
                                     made: None,
+                                    table: None,
                                 },
                                 patch: patch.clone(),
                             }

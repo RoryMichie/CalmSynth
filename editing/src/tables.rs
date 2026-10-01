@@ -1,0 +1,422 @@
+//! Changes to a wavetable oscillator's table, and reading one for an editor: the protocol's
+//! table commands carried out with calmsynth-wavetables, on the table the module has.
+//!
+//! The protocol numbers frames and harmonics from 1, as a formula does and a player counts.
+
+use std::sync::Arc;
+
+use calmsynth_dsp::files::MOST_FRAMES;
+use calmsynth_dsp::pitch::frequency_of_key;
+use calmsynth_dsp::wavetable::{MOST_HARMONICS, Wavetable};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, ModuleId, Planner, Played};
+use calmsynth_protocol::{self as protocol, TableAbout, TableEdit};
+use calmsynth_wavetables::sound::{every_period, evenly_spaced, find_period, frames_from_sound};
+use calmsynth_wavetables::{About, Formula, Table};
+
+/// Where a patch is played, for what an edit must play it to make: resampling.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Surroundings {
+    /// Samples a second.
+    pub sample_rate: f64,
+    /// Every macro not at 0, numbered from 1, and where it is.
+    pub macros: Vec<(usize, f32)>,
+}
+
+impl Default for Surroundings {
+    /// 48 kHz, with every macro at 0: a patch in a file.
+    fn default() -> Self {
+        Self {
+            sample_rate: 48_000.0,
+            macros: Vec::new(),
+        }
+    }
+}
+
+/// The table a module plays, and what it is called; or why it has none.
+pub fn table_of(document: &Document, module: ModuleId) -> Result<(Arc<Wavetable>, String), String> {
+    let spec = document
+        .module(module)
+        .ok_or_else(|| calmsynth_engine::EditError::NoSuchModule.to_string())?;
+    let table = spec
+        .tables()
+        .into_iter()
+        .next()
+        .map(|(_, table)| table)
+        .ok_or("that module has no wavetable")?;
+    let name = spec
+        .settings()
+        .into_iter()
+        .find_map(|setting| match setting.value {
+            SettingValue::Table { name } => Some(name),
+            _ => None,
+        })
+        .unwrap_or_else(|| "wavetable".to_string());
+    Ok((table, name))
+}
+
+/// Gives a module a table, called `name`.
+pub fn set_table(
+    document: &mut Document,
+    module: ModuleId,
+    table: Arc<Wavetable>,
+    name: String,
+) -> Result<(), String> {
+    super::change_setting(document, module, "table", &SettingChange::Table(table, name)).map(drop)
+}
+
+/// Whether an edit takes long enough that a plugin does it away from its lock: one that plays
+/// the patch, or reads a file.
+pub fn is_slow(edit: &TableEdit) -> bool {
+    matches!(edit, TableEdit::Resample { .. } | TableEdit::Slice { .. })
+}
+
+/// A frame's or a harmonic's place from its number, which counts from 1.
+fn place(number: u32, what: &str) -> Result<usize, String> {
+    number
+        .checked_sub(1)
+        .map(|place| place as usize)
+        .ok_or_else(|| format!("{what} are numbered from 1"))
+}
+
+/// The table an edit makes of the one the module has, and its name; nothing is changed. Undo
+/// is not done here: it is the plugin's, which keeps what the table was.
+pub fn made_table(
+    document: &Document,
+    module: ModuleId,
+    edit: &TableEdit,
+    surroundings: &Surroundings,
+) -> Result<(Arc<Wavetable>, String), String> {
+    let (current, name) = table_of(document, module)?;
+    let words = |error: calmsynth_wavetables::TableError| error.0;
+    let read = |text: &str, about| Formula::parse(text, about).map_err(|error| error.0);
+    let mut table = Table::from_wavetable(&current);
+    let mut name = name;
+    match edit {
+        TableEdit::Formula {
+            about,
+            first,
+            last,
+            formula,
+            phase,
+        } => {
+            let (first, last) = (place(*first, "frames")?, place(*last, "frames")?);
+            match about {
+                TableAbout::Wave => {
+                    if phase.is_some() {
+                        return Err("a wave formula has no phase formula beside it".into());
+                    }
+                    table
+                        .wave_formula(first, last, &read(formula, About::Wave)?)
+                        .map_err(words)?;
+                }
+                TableAbout::Harmonics => {
+                    let amplitude = read(formula, About::Harmonics)?;
+                    let phase = phase
+                        .as_deref()
+                        .map(|phase| {
+                            read(phase, About::Harmonics)
+                                .map_err(|error| format!("in the phase formula, {error}"))
+                        })
+                        .transpose()?;
+                    table
+                        .harmonic_formula(first, last, &amplitude, phase.as_ref())
+                        .map_err(words)?;
+                }
+            }
+        }
+        TableEdit::Harmonic {
+            frame,
+            harmonic,
+            amplitude,
+            phase,
+        } => {
+            let frame = place(*frame, "frames")?;
+            if frame >= table.frames() {
+                return Err(has_frames(&table));
+            }
+            if !(1..=MOST_HARMONICS as u32).contains(harmonic) {
+                return Err(format!("harmonics are numbered from 1 to {MOST_HARMONICS}"));
+            }
+            if !amplitude.is_finite() || !phase.is_finite() {
+                return Err("an amplitude and a phase are numbers".into());
+            }
+            table.set_harmonic(frame, *harmonic as usize, *amplitude, *phase);
+        }
+        TableEdit::Sort {
+            first,
+            last,
+            key,
+            descending,
+        } => table
+            .sort(
+                place(*first, "frames")?,
+                place(*last, "frames")?,
+                &read(key, About::Frame)?,
+                *descending,
+            )
+            .map_err(words)?,
+        TableEdit::Duplicate { frame } => {
+            table.duplicate(place(*frame, "frames")?).map_err(words)?
+        }
+        TableEdit::Remove { first, last } => table
+            .remove(place(*first, "frames")?, place(*last, "frames")?)
+            .map_err(words)?,
+        TableEdit::Move { from, to } => table
+            .move_frame(place(*from, "frames")?, place(*to, "frames")?)
+            .map_err(words)?,
+        TableEdit::Resize { frames } => table.resize(*frames as usize).map_err(words)?,
+        TableEdit::Normalize { each } => table.normalize(*each).map_err(words)?,
+        TableEdit::Resample {
+            key,
+            seconds,
+            frames,
+            velocity,
+        } => {
+            table = resampled(document, surroundings, *key, *seconds, *frames, *velocity)?;
+            name = "resampled".to_string();
+        }
+        TableEdit::Slice {
+            path,
+            hertz,
+            frames,
+        } => {
+            table = sliced(path, *hertz, *frames)?;
+            name = std::path::Path::new(path).file_stem().map_or_else(
+                || "wavetable".to_string(),
+                |stem| stem.to_string_lossy().into_owned(),
+            );
+        }
+        TableEdit::Undo => {
+            return Err("a table's changes are undone on an instance in a host".into());
+        }
+    }
+    Ok((Arc::new(table.to_wavetable()), name))
+}
+
+/// Carries out a table edit on the module's table.
+pub(crate) fn edit(
+    document: &mut Document,
+    module: ModuleId,
+    edit: &TableEdit,
+    surroundings: &Surroundings,
+) -> Result<(), String> {
+    let (table, name) = made_table(document, module, edit, surroundings)?;
+    set_table(document, module, table, name)
+}
+
+fn has_frames(table: &Table) -> String {
+    format!(
+        "the table has {} frame{}",
+        table.frames(),
+        if table.frames() == 1 { "" } else { "s" }
+    )
+}
+
+fn frame_count(frames: u32) -> Result<usize, String> {
+    if frames == 0 || frames as usize > MOST_FRAMES {
+        return Err(format!("a table has from 1 to {MOST_FRAMES} frames"));
+    }
+    Ok(frames as usize)
+}
+
+/// How long a patch is played to be resampled, at most, in seconds.
+const MOST_SECONDS: f64 = 60.0;
+
+/// The patch played, one key held for `seconds`, as one channel: the mean of its two.
+fn played(
+    document: &Document,
+    surroundings: &Surroundings,
+    key: u8,
+    velocity: f32,
+    samples: usize,
+) -> Vec<f32> {
+    const BLOCK: usize = 512;
+    let mut engine = Engine::new();
+    engine.install(
+        Planner::new(EngineConfig {
+            sample_rate: surroundings.sample_rate,
+        })
+        .plan(document),
+    );
+    let mut events: Vec<Event> = surroundings
+        .macros
+        .iter()
+        .filter(|(number, _)| (1..=MACROS).contains(number))
+        .map(|&(number, value)| Event {
+            at: 0,
+            played: Played::Macro {
+                index: number - 1,
+                value: value.clamp(0.0, 1.0),
+            },
+        })
+        .collect();
+    events.push(Event {
+        at: 0,
+        played: Played::Pressed {
+            key,
+            velocity: velocity.clamp(0.0, 1.0),
+        },
+    });
+    // What the patch is late by is played and left out, as a host that makes up for it does.
+    let latency = engine.latency();
+    let total = samples + latency;
+    let mut sound = Vec::with_capacity(total);
+    let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+    while sound.len() < total {
+        let block = BLOCK.min(total - sound.len());
+        let first = sound.is_empty();
+        engine.process(
+            if first { &events[..] } else { &[] },
+            &mut left[..block],
+            &mut right[..block],
+        );
+        // What the patch's probes say is for nobody here.
+        drop(engine.take_readings());
+        sound.extend(
+            left[..block]
+                .iter()
+                .zip(&right[..block])
+                .map(|(l, r)| 0.5 * (l + r)),
+        );
+    }
+    sound.drain(..latency);
+    sound
+}
+
+fn resampled(
+    document: &Document,
+    surroundings: &Surroundings,
+    key: u8,
+    seconds: f64,
+    frames: u32,
+    velocity: f32,
+) -> Result<Table, String> {
+    let frames = frame_count(frames)?;
+    if key > 127 {
+        return Err("keys are numbered from 0 to 127".into());
+    }
+    if !(seconds > 0.0 && seconds <= MOST_SECONDS) {
+        return Err(format!(
+            "a patch is played for more than 0 and at most {MOST_SECONDS} seconds"
+        ));
+    }
+    let rate = surroundings.sample_rate;
+    if !(rate > 0.0) {
+        return Err("the patch is played nowhere yet".into());
+    }
+    let period = rate / frequency_of_key(key);
+    let length = seconds * rate;
+    if length < period {
+        return Err("the note's period is longer than it is played for".into());
+    }
+    // A little past the end, for the sinc that reads between samples to reach into: 32 samples,
+    // or as many more as a period is longer than a frame.
+    let reach = 64 + (period / 32.0) as usize;
+    let sound = played(document, surroundings, key, velocity, length as usize + reach);
+    let starts = evenly_spaced(length, period, frames);
+    let mut table = Table::from_spectra(frames_from_sound(&sound, period, &starts));
+    table
+        .normalize(false)
+        .map_err(|_| "the patch played nothing, so the table is as it was".to_string())?;
+    Ok(table)
+}
+
+/// The lowest and highest pitches a period is looked for at, in hertz.
+const PITCHES: (f64, f64) = (15.0, 2000.0);
+
+fn sliced(path: &str, hertz: Option<f64>, frames: u32) -> Result<Table, String> {
+    let most = frame_count(frames)?;
+    let bytes = std::fs::read(path).map_err(|error| format!("could not read the file: {error}"))?;
+    let wav = calmsynth_dsp::files::read_wav_sample(&bytes).map_err(|error| error.to_string())?;
+    let length = wav.channels.first().map_or(0, Vec::len);
+    let sound: Vec<f32> = (0..length)
+        .map(|n| wav.channels.iter().map(|channel| channel[n]).sum::<f32>() / wav.channels.len() as f32)
+        .collect();
+    let period = match hertz {
+        Some(hertz) if hertz > 0.0 && hertz.is_finite() => wav.rate / hertz,
+        Some(_) => return Err("a frequency is above 0".into()),
+        None => find_period(&sound, wav.rate, PITCHES.0, PITCHES.1)
+            .ok_or("no period was found in the sound; say its frequency in hertz")?,
+    };
+    if period < 2.0 {
+        return Err("that frequency is above half the file's rate".into());
+    }
+    if (length as f64) < period {
+        return Err("the sound is shorter than one period".into());
+    }
+    let starts = every_period(length as f64, period, most);
+    Ok(Table::from_spectra(frames_from_sound(&sound, period, &starts)))
+}
+
+/// Amplitudes below this, a millionth of full scale, are read as nothing: what a wave leaves in
+/// harmonics it has not, by the rounding of its transform.
+const HEARD: f64 = 1e-6;
+
+/// Reads the module's table for an editor: every frame's measures, and the harmonics of
+/// `frame`, from 1, where one is named. `undo` is how many changes can be undone, which whoever
+/// keeps them knows.
+pub fn read_table(
+    document: &Document,
+    module: ModuleId,
+    frame: Option<u32>,
+    undo: u32,
+) -> Result<protocol::TableReading, String> {
+    let (current, name) = table_of(document, module)?;
+    let table = Table::from_wavetable(&current);
+    let frames = (0..table.frames())
+        .map(|frame| {
+            let measure = table.measure(frame);
+            protocol::FrameMeasure {
+                peak: measure.peak as f32,
+                rms: measure.rms as f32,
+                dc: measure.dc as f32,
+                brightness: measure.brightness as f32,
+                harmonics: measure.harmonics as u32,
+                highest: measure.highest as u32,
+                odd: measure.odd as f32,
+            }
+        })
+        .collect();
+    let frame = frame
+        .map(|number| {
+            let frame = place(number, "frames")?;
+            if frame >= table.frames() {
+                return Err(has_frames(&table));
+            }
+            let mut harmonics: Vec<(f32, f32)> = (1..=MOST_HARMONICS)
+                .map(|harmonic| {
+                    let (amplitude, phase) = table.harmonic(frame, harmonic);
+                    if amplitude < HEARD {
+                        return (0.0, 0.0);
+                    }
+                    // To a hundred-thousandth of a cycle, so that a sine is at 0 and not just
+                    // short of a whole turn.
+                    let phase = libm::round(phase * 1e5) / 1e5;
+                    (amplitude as f32, (phase - libm::floor(phase)) as f32)
+                })
+                .collect();
+            while harmonics.last().is_some_and(|&(amplitude, _)| amplitude == 0.0) {
+                harmonics.pop();
+            }
+            Ok(protocol::FrameReading {
+                frame: number,
+                amplitudes: harmonics.iter().map(|&(amplitude, _)| amplitude).collect(),
+                phases: harmonics.iter().map(|&(_, phase)| phase).collect(),
+            })
+        })
+        .transpose()?;
+    Ok(protocol::TableReading {
+        name,
+        frames,
+        undo,
+        frame,
+    })
+}
+
+/// Writes the module's table to a WAV file as Serum writes one.
+pub fn save_table(document: &Document, module: ModuleId, path: &str) -> Result<(), String> {
+    let (table, _) = table_of(document, module)?;
+    let bytes = calmsynth_wavetables::wav::to_wav(&Table::from_wavetable(&table));
+    std::fs::write(path, bytes).map_err(|error| format!("could not write the file: {error}"))
+}

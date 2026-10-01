@@ -261,6 +261,48 @@ fn drop_returned(shared: &Shared) {
     }
 }
 
+fn not_running(id: u64) -> protocol::Reply {
+    protocol::Reply {
+        id,
+        revision: 0,
+        error: Some("the synthesizer is not running yet".into()),
+        made: None,
+        table: None,
+    }
+}
+
+/// A table edit that takes long, one that plays the patch or reads a file: the table is made
+/// from a copy of the patch with the lock let go, so that the host's main thread never waits
+/// on it, and given to the module once made. An edit made meanwhile stands; only the table is
+/// put in.
+fn slowly(shared: &Shared, id: u64, module: u32, edit: &protocol::TableEdit) -> protocol::Reply {
+    let macros = shared
+        .macros_set()
+        .into_iter()
+        .map(|set| (set.number as usize, set.value))
+        .collect();
+    let copied = shared
+        .editing
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|editing| (editing.document.clone(), editing.surroundings(macros)));
+    let Some((document, surroundings)) = copied else {
+        return not_running(id);
+    };
+    let module = calmsynth_engine::ModuleId::from_number(module);
+    let made = calmsynth_editing::made_table(&document, module, edit, &surroundings);
+    let mut editing = shared.editing.lock().expect("never poisoned");
+    match editing.as_mut() {
+        Some(editing) => {
+            let reply = editing.install_table(id, module, made, false);
+            shared.restart_if_later(editing);
+            reply
+        }
+        None => not_running(id),
+    }
+}
+
 /// Talks to one connected controller until it goes or the plugin stops.
 fn converse(shared: &Shared, mut stream: UnixStream) {
     if stream.set_read_timeout(Some(LOOK)).is_err() {
@@ -355,20 +397,22 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 crate::log("the controller sent what is not a message");
                 return;
             };
-            let reply = {
-                let mut editing = shared.editing.lock().expect("never poisoned");
-                match editing.as_mut() {
-                    Some(editing) => {
-                        let reply = editing.apply(request);
-                        shared.restart_if_later(editing);
-                        reply
+            let reply = match &request.command {
+                protocol::Command::EditTable { module, edit }
+                    if calmsynth_editing::is_slow(edit) =>
+                {
+                    slowly(shared, request.id, *module, edit)
+                }
+                _ => {
+                    let mut editing = shared.editing.lock().expect("never poisoned");
+                    match editing.as_mut() {
+                        Some(editing) => {
+                            let reply = editing.apply(request);
+                            shared.restart_if_later(editing);
+                            reply
+                        }
+                        None => not_running(request.id),
                     }
-                    None => protocol::Reply {
-                        id: request.id,
-                        revision: 0,
-                        error: Some("the synthesizer is not running yet".into()),
-                        made: None,
-                    },
                 }
             };
             if stream
@@ -434,6 +478,7 @@ mod tests {
                 latency: 0,
                 params: Arc::new(Params::default()),
                 moved: Vec::new(),
+                tables_before: Default::default(),
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),
@@ -489,6 +534,7 @@ mod tests {
                 revision: 1,
                 error: None,
                 made: None,
+                table: None,
             })
         );
         let changed = until(&mut stream, &mut frames, |m| {
@@ -514,6 +560,7 @@ mod tests {
                 revision: 1,
                 error: Some("there is no such module".into()),
                 made: None,
+                table: None,
             })
         );
         assert!(plans.pop().is_err(), "a refusal builds no plan");

@@ -1,0 +1,16 @@
+{
+  "type": "request",
+  "id": 31,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "formula",
+      "about": "harmonics",
+      "first": 2,
+      "last": 2,
+      "formula": "if(h % 2 == 1, 1 / h, 0)",
+      "phase": "0"
+    }
+  }
+}
