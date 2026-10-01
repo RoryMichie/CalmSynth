@@ -3,7 +3,7 @@
 Commands for testing, building, benchmarking, profiling, and the example renders.
 
 * `cargo test --workspace` runs every test.
-* `cargo build --release -p calmsynth-cli` builds `calmsynth`, at target/release/calmsynth.exe; `calmsynth help` says the rest, and the skill in .claude/skills/calmsynth how Claude works with it.
+* `cargo build --release -p calmsynth-cli` builds `calmsynth`, at target/release/calmsynth.exe; `calmsynth help` says the rest, `calmsynth help table` what a wavetable's formulas may say, and the skill in .claude/skills/calmsynth how Claude works with it.
 * `.\build-clap.ps1` builds the plugin and puts it at build\CalmSynth.clap, for REAPER to find there. REAPER holds the file open while the plugin is loaded, so take CalmSynth off every track, or close the project, before building again.
 * `cargo bench -p calmsynth-render` prints the block times as plain lines.
 * `cargo run --release -p calmsynth-render --example profile -- <file>` plays a patch file for ten seconds for a profiler; Intel's VTune is installed on Rory's machine as of 30 September 2026, and the example's header has the command lines whose reports are plain text. Its installer's windows fail under NVDA's 2026.1 release candidate, which does not pass the installer's check of signatures (0xc0000428); run silently, `<installer>.exe -s -a --silent --eula accept`, it installs.

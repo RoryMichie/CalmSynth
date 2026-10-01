@@ -47,6 +47,7 @@ A Cargo workspace; built.md has each in full.
 * protocol - the messages between plugin and controller.
 * plugin - the CLAP wrapper.
 * render - the offline renderer, benchmarks, stress patches, examples.
+* wavetables - making and changing wavetables: formulas, frames, sorting, measuring, and sound cut into frames; for the wavetable editor.
 * cli - the `calmsynth` command line, for building sounds with Claude; the calmsynth skill in .claude/skills teaches it.
 * testing - FOR TESTS ONLY: the reference scheduler, random patches, a counting allocator. Tests are in testing/tests.
 * controller - the C# controller, outside the workspace.

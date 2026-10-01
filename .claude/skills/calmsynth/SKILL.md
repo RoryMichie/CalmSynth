@@ -1,6 +1,6 @@
 ---
 name: calmsynth
-description: Build, play, and measure CalmSynth patches with the calmsynth command line - editing a patch file or a live instance in REAPER through the controller, rendering notes or MIDI offline, playing notes on a live instance for the player to hear, and analysing or comparing sounds against a WAV. Use when asked to make, change, voice, or match a sound in CalmSynth.
+description: Build, play, and measure CalmSynth patches with the calmsynth command line - editing a patch file or a live instance in REAPER through the controller, making and changing wavetables by formula or from sound, rendering notes or MIDI offline, playing notes on a live instance for the player to hear, and analysing or comparing sounds against a WAV. Use when asked to make, change, voice, or match a sound in CalmSynth.
 ---
 
 # Building sounds in CalmSynth
@@ -25,7 +25,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
    - `connect <module> <output> <module> <input>`. Sound to sound is a plain connection; anything else becomes a modulation at the input's starting depth. `--side left` or `--side right`, on `connect` and `modulate`, reaches one side alone of an input that `show` calls stereo, so a cutoff's or a pitch's two sides can each have a modulator of its own; the rest is still one number for both.
    - `modulate <from> <output> <to> <input> <min> <max>`, `depth <connection> <min> <max>`, `combines <connection> adds|multiplies`
    - `set <module> <input> <value>` sets a rest, in the input's units. `setting <module> <setting> <value>` takes a number, an option's words, or on and off.
-   - `wavetable <module> <file.wav|.wt>`, `sample <module> <file.wav>` (a sampler; its root key and loop come from the file's `smpl` chunk where it has one, and it plays at its root key unchanged), `remove`, `disconnect`, `replace`, `rename`, `name`, `voicing`, `voices`, `mono`, `glide`, `held`, `release-hold`, `smart-glide`
+   - `wavetable <module> <file.wav|.wt>` (and `table`, section 4, to make and change one), `sample <module> <file.wav>` (a sampler; its root key and loop come from the file's `smpl` chunk where it has one, and it plays at its root key unchanged), `remove`, `disconnect`, `replace`, `rename`, `name`, `voicing`, `voices`, `mono`, `glide`, `held`, `release-hold`, `smart-glide`
    - `batch <file|->` applies many edits in one go: one command to a line, quotes around names with spaces, and `#` for comments. It is all or nothing.
    - `save <file>` and `load <file>` write and read whole patches. For a large build it is often quicker to write the patch in a file, check it offline, and load it.
 4. Listen:
@@ -37,7 +37,18 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
    - `--png x.png` writes spectrograms you can read as images. Frequency runs up on a logarithmic scale from 20 Hz, time runs to the right, and grey lines mark 100 Hz, 1 kHz, 10 kHz, and each second. The difference picture is red where the patch is louder and blue where the target is.
    - `--json` gives the numbers for scripting.
 
-## 4. How CalmSynth thinks
+## 4. Wavetables
+
+A wavetable oscillator's table is frames, each one cycle of a wave kept as up to 1024 harmonics: an amplitude, where 1 is a sine of full scale, and a phase in cycles, where 0 is a sine and 0.25 a cosine. Frames and harmonics are numbered from 1. `calmsynth help table` sets out what a formula may say.
+
+- **Read it:** `table show <module>` gives a line to a frame: peak, RMS, crest, brightness (the mean harmonic by power), how many harmonics, the highest, and the odd share. `table show <module> <frame> --harmonics 32 --hertz 110` gives one frame: its sixteen loudest harmonics, then so many in order, each with its frequency at that pitch.
+- **Write it by formula:** `table harmonics <module> "1 / h"` is a saw and `"if(h % 2 == 1, 1 / h, 0)"` a square; `--phase "<formula>"` sets the phases, which otherwise stay. `table wave <module> "sin(tau * x)"` writes samples, `x` from 0 to 1. `--frames 3` or `--frames 1-64` says which frames, all by default, and makes frames past the table's end; `frame`, `frames`, and `z` (0 at the first frame made, 1 at the last) put the frame in the formula. `a`, `p`, `w`, `amp(h)`, `phase(h)`, and `wave(x)` read the table as it is, so `"amp(h - 3)" --phase "phase(h - 3)"` moves every harmonic three places up, which at a fixed pitch is a frequency shift.
+- **Reach for harmonics before a wave.** A target's measured spectrum is a harmonics formula directly; a wave formula's corners put energy in every harmonic up to the 1024th.
+- **From sound:** `table resample <module> --note C3` plays the patch for a second and makes 256 frames of it, each a period of the note, brought to a peak of 1; effects are included, and doing it again on its own result is fair game. `table slice <module> file.wav --hertz 19.44` cuts a recording into frames, a period to each; without `--hertz` the pitch is found. Whatever repeats at a steady rate is a table played at that rate with key tracking 0.
+- **Arrange it:** `table sort <module> brightness` (or `peak`, `rms`, `crest`, `harmonics`, `highest`, `odd`, `"amp(2) / amp(1)"`, `--descending`), `duplicate`, `remove`, `move`, `resize`, `normalize`, `save <file.wav>`, and, live, `undo`.
+- A table played with nearly all its 1024 harmonics in use, as at 20 Hz, loses its top: 3.5 dB at half the harmonics and 10 dB at four fifths, by the oscillator's reading of its wave.
+
+## 5. How CalmSynth thinks
 
 Read the repository's docs/decided.md before designing anything. In brief:
 
@@ -47,7 +58,7 @@ Read the repository's docs/decided.md before designing anything. In brief:
 - **The voice sum is the end of each voice,** and what comes after it is global. Effects like reverb start global.
 - **Every modulator gives out sound,** and every output declares its lowest and highest values, which a modulation's minimum and maximum map onto.
 
-## 5. Things to watch
+## 6. Things to watch
 
 - In file mode, connection numbers are given afresh each time the file is loaded. Run `show` again before naming a connection by its number, if you have made an edit since.
 - A command that is refused says why; read the reason rather than retrying.
