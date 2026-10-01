@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::modules::{Feeds, FmKit, Oscillator, Operator, Shape};
+use calmsynth_engine::modules::{Destination, FmKit, Oscillator, Operator, Shape};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load, save, to_text};
@@ -152,11 +152,11 @@ fn the_operators_setting_grows_and_shrinks_the_kit() {
     assert_eq!(three.outputs()[3].category, "operator 3");
     assert_eq!(three.inputs()[FmKit::index(2)].name, "operator 3 index");
     assert_eq!(three.inputs()[FmKit::index(2)].category, "operator 3");
-    let feeds = three.settings().into_iter().find(|s| s.name == "operator 3 feeds").unwrap();
-    assert_eq!(feeds.category, "operator 3");
-    assert!(matches!(feeds.value, SettingValue::Choice { chosen: 2, options } if options == ["output", "operator 1", "operator 2"]));
+    let destination = three.settings().into_iter().find(|s| s.name == "operator 3 destination").unwrap();
+    assert_eq!(destination.category, "operator 3");
+    assert!(matches!(destination.value, SettingValue::Choice { chosen: 2, options } if options == ["output", "operator 1", "operator 2"]));
     assert_eq!(
-        three.with_setting("operator 3 feeds", &SettingChange::Choice(3)).err(),
+        three.with_setting("operator 3 destination", &SettingChange::Choice(3)).err(),
         Some(EditError::OutOfRange)
     );
     // Operator 1 fed back from operator 3; then two operators again, and it is fed back from
@@ -183,7 +183,7 @@ fn a_kit_fed_back_from_an_operator_the_file_adds_later_saves_and_loads_the_same(
     let mut spec = FmKit::stack(3);
     spec.operators[0].feedback_from = 2;
     spec.operators[0].feedback = 0.4;
-    spec.operators[2].feeds = Feeds::Operator(0);
+    spec.operators[2].destination = Destination::Operator(0);
     spec.operators[1].fixed = true;
     let kit = patch.add(spec);
     let output = patch.output();
@@ -206,7 +206,7 @@ fn the_kit_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
     spec.operators[2].feedback_from = 1;
     spec.operators[1].ratio = 1.5;
     let carrier = Operator {
-        feeds: Feeds::Output,
+        destination: Destination::Output,
         ..spec.operators[0]
     };
     spec = spec.with_operator(0, carrier);

@@ -97,7 +97,7 @@ impl Wave {
 
 /// What an operator's output goes into.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Feeds {
+pub enum Destination {
     /// The kit's output, as a carrier.
     Output,
     /// The phase of an operator below it, from 0, as a modulator.
@@ -118,7 +118,7 @@ pub struct Operator {
     pub feedback: f32,
     /// Whether the operator plays its frequency rather than its ratio of the pitch.
     pub fixed: bool,
-    pub feeds: Feeds,
+    pub destination: Destination,
     /// The operator whose last two outputs, averaged, are fed back into this one's phase, from
     /// 0; itself where it is its own number.
     pub feedback_from: usize,
@@ -134,7 +134,7 @@ impl Operator {
             index: 1.0,
             feedback: 0.0,
             fixed: false,
-            feeds: Feeds::Output,
+            destination: Destination::Output,
             feedback_from: 0,
             wave: Wave::Sine,
         }
@@ -190,7 +190,11 @@ impl FmKit {
             retrigger: Retrigger::EveryNote,
             operators: (0..operators)
                 .map(|k| Operator {
-                    feeds: if k == 0 { Feeds::Output } else { Feeds::Operator(k - 1) },
+                    destination: if k == 0 {
+                        Destination::Output
+                    } else {
+                        Destination::Operator(k - 1)
+                    },
                     feedback_from: k,
                     ..Operator::carrier()
                 })
@@ -212,8 +216,8 @@ impl FmKit {
         lasting(&format!("operator {} {part}", k + 1))
     }
 
-    /// The choices of what operator `k` feeds: the output, then each operator below it.
-    fn feeds_options(k: usize) -> &'static [&'static str] {
+    /// The choices of operator `k`'s destination: the output, then each operator below it.
+    fn destination_options(k: usize) -> &'static [&'static str] {
         lasting_options(
             std::iter::once("output".to_string())
                 .chain((0..k).map(|j| format!("operator {}", j + 1))),
@@ -330,13 +334,13 @@ impl ModuleSpec for FmKit {
                 },
                 Setting {
                     category,
-                    name: Self::part_name(k, "feeds"),
+                    name: Self::part_name(k, "destination"),
                     value: SettingValue::Choice {
-                        chosen: match operator.feeds {
-                            Feeds::Output => 0,
-                            Feeds::Operator(j) => 1 + j,
+                        chosen: match operator.destination {
+                            Destination::Output => 0,
+                            Destination::Operator(j) => 1 + j,
                         },
-                        options: Self::feeds_options(k),
+                        options: Self::destination_options(k),
                     },
                 },
                 Setting {
@@ -392,7 +396,7 @@ impl ModuleSpec for FmKit {
                 while changed.operators.len() < count {
                     let k = changed.operators.len();
                     changed.operators.push(Operator {
-                        feeds: Feeds::Operator(k - 1),
+                        destination: Destination::Operator(k - 1),
                         feedback_from: k,
                         ..Operator::carrier()
                     });
@@ -409,10 +413,13 @@ impl ModuleSpec for FmKit {
                 }
                 match part {
                     "fixed" => changed.operators[k].fixed = change.switch()?,
-                    "feeds" => {
-                        let chosen = change.choice(Self::feeds_options(k))?;
-                        changed.operators[k].feeds =
-                            if chosen == 0 { Feeds::Output } else { Feeds::Operator(chosen - 1) };
+                    "destination" => {
+                        let chosen = change.choice(Self::destination_options(k))?;
+                        changed.operators[k].destination = if chosen == 0 {
+                            Destination::Output
+                        } else {
+                            Destination::Operator(chosen - 1)
+                        };
                     }
                     "feedback from" => {
                         let chosen = change.choice(self.feedback_options(k))?;
@@ -531,8 +538,8 @@ impl Kit {
             phases[k] = phases[k].wrapping_add(step_of(f64::from(frequency) * self.period));
             let y = operator.wave.at(read) * inputs.mono(FmKit::index(k))[at];
             out[k] = y;
-            match operator.feeds {
-                Feeds::Operator(j) if j < k => fed[j] += y,
+            match operator.destination {
+                Destination::Operator(j) if j < k => fed[j] += y,
                 _ => sum += y,
             }
         }
