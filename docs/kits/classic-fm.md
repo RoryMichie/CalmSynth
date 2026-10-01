@@ -15,7 +15,7 @@ Rory's design, 1 October 2026, and Claude's merged, Rory agreeing the merger the
 For each operator, five ports:
 
 * **Ratio**, a multiplier of the module's pitch, in times, used in ratio mode; or **frequency**, in hertz, used in fixed mode. One is used at a time and the tree shows only that one, as the oscillator's pitch and frequency already are.
-* **Level**, Rory's index: the amplitude of the operator's output, one number as the DX7's output level is one number for every operator. Where the operator feeds another it is the index, in cycles of phase deviation; where it feeds the output it is the gain. It rests at 0, and an envelope adds to it, as the gain rule in decided.md says. Claude's recommendation, unconfirmed: cycles, so that an operator's output connected to any other oscillator's phase input means the same thing it means inside the kit.
+* **Index**, the amplitude of the operator's output, one number as the DX7's output level is one number for every operator. Rory, 1 October 2026: not "level", which collides with the gain module's and would be taken for decibels, and which typeahead already shares with left and others; "index" is what the phase modulation literature calls it. Where the operator feeds another it is the modulation index; where it feeds the output it is the gain. It rests at 0, and an envelope adds to it, as the gain rule in decided.md says. Claude's addition, unconfirmed: a plain number, the peak phase deviation in radians, as the literature's index is, so that an index of 1 gives about two significant sidebands either side; a carrier's index of 1 is full scale.
 * **Feedback**, an amount in cycles, of the signal the feedback source gives.
 * **A phase input**, in cycles, which anything may be connected to.
 * **An output**, post-level, which may be connected anywhere.
@@ -37,7 +37,6 @@ The trap: a connection from one of the kit's operator outputs into one of its ow
 
 ## 4. Open
 
-* Whether the level is in cycles or in radians, the textbook index; cycles match the phase inputs everywhere else.
-* Whether "level" or "index" is the better name for a knob that is both, by what the operator feeds.
+* Whether the index is in radians, as the literature has it, or in cycles, which the phase inputs elsewhere use; radians is Claude's unconfirmed choice above.
 * Whether a kit should hold its own envelopes after all, for the DX7's rate scaling, or whether an envelope kit is a better home for that.
 * What other kits there are to make. Rory has ideas for waveguide kits.
