@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .copies(5)
                 .warped(warp)
         });
-        let end_of_voice = patch.add(SummedVoices { gain: 0.35 });
+        let end_of_voice = patch.add(SummedVoices { amplitude: 0.35 });
         patch.modulate(
             sweep.port(0),
             oscillator.port(WavetableOscillator::WARP),

@@ -9,7 +9,7 @@ const CONFIG: EngineConfig = EngineConfig {
     sample_rate: 48_000.0,
 };
 
-const UPSIDE_DOWN: Gain = Gain { gain: -1.0 };
+const UPSIDE_DOWN: Gain = Gain { amplitude: -1.0 };
 
 fn is_silent(samples: &[f32]) -> bool {
     samples.iter().all(|&sample| sample == 0.0)
@@ -48,14 +48,14 @@ fn a_parameter_is_held_back_as_sound_is() {
     let mut patch = Document::new();
     let oscillator = patch.add(Oscillator::hertz(440.0));
     let late = patch.add(TestOnlyDelay { samples: 20 });
-    let squared = patch.add(Gain { gain: 1.0 });
+    let squared = patch.add(Gain { amplitude: 1.0 });
     let output = patch.output();
     patch.connect(oscillator.port(0), late.port(0)).unwrap();
     patch
         .connect(late.port(0), squared.port(Gain::AUDIO))
         .unwrap();
     patch
-        .connect(oscillator.port(0), squared.port(Gain::GAIN))
+        .connect(oscillator.port(0), squared.port(Gain::AMPLITUDE))
         .unwrap();
     patch.connect(squared.port(0), output.port(0)).unwrap();
 

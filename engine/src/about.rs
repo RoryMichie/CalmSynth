@@ -103,11 +103,11 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "gain",
-        text: "A gain, which turns a sound up or down. It has two controls that work together. dB is the volume control: 0 leaves the sound unchanged, and each 6 below roughly halves it. Gain is a plain multiplier: at 1 the sound is unchanged, and at 0 it is silent. You can use dB to set a level or for tremolo with an LFO, and gain as a VCA with an envelope connected to it.",
+        text: "A gain, which turns a sound up or down. It has two controls that work together. dB is the volume control: 0 leaves the sound unchanged, and each 6 below roughly halves it. Amplitude is a plain multiplier: at 1 the sound is unchanged, and at 0 it is silent. You can use dB to set how loud a sound is or for tremolo with an LFO, and amplitude as a VCA, with an amplitude envelope connected to it, or for amplitude modulation with an oscillator.",
         inputs: &[
             ("audio", "The sound to be turned up or down."),
-            ("gain", "What the sound is multiplied by. At 1 it is unchanged, and at 0 it is silent, which no number of decibels is, so this is where an envelope goes."),
-            ("dB", "How much louder or quieter the sound is, in decibels, on top of the gain. 0 leaves it unchanged, -6 is about half, and 6 about double. What is connected here adds in decibels, so an LFO from -6 to 6 swings evenly either way."),
+            ("amplitude", "What the sound is multiplied by. At 1 it is unchanged, and at 0 it is silent, which no number of decibels is, so this is where an envelope goes."),
+            ("dB", "How much louder or quieter the sound is, in decibels, on top of the amplitude. 0 leaves it unchanged, -6 is about half, and 6 about double. What is connected here adds in decibels, so an LFO from -6 to 6 swings evenly either way."),
         ],
         outputs: &[("audio", "The sound, turned up or down.")],
         settings: &[],
@@ -258,8 +258,8 @@ static ABOUT: &[About] = &[
         text: "Where each voice ends and all the voices are added together. Every patch has one, and it cannot be removed. Everything before it runs once for each note, and everything after it runs once for the whole instrument. Put shared effects, such as a reverb, after it, so that one room serves every note.",
         inputs: &[
             ("audio", "The sound of each voice."),
-            ("gain", "What each voice is multiplied by before they are added. At 0 the voice is silent, so this is where an envelope that shapes each note goes."),
-            ("dB", "How much louder or quieter each voice is, in decibels, on top of the gain. 0 leaves it unchanged. Turning it down keeps a chord from growing too loud."),
+            ("amplitude", "What each voice is multiplied by before they are added. At 0 the voice is silent, so this is where an envelope that shapes each note goes."),
+            ("dB", "How much louder or quieter each voice is, in decibels, on top of the amplitude. 0 leaves it unchanged. Turning it down keeps a chord from growing too loud."),
         ],
         outputs: &[("audio", "All the voices, added together.")],
         settings: &[],

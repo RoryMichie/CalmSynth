@@ -86,8 +86,8 @@ fn voice(patch: &mut Document, voices: usize, gain: f32, release: f64) -> Module
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
-    let sum = patch.add(SummedVoices { gain });
-    patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
+    let sum = patch.add(SummedVoices { amplitude: gain });
+    patch.connect(envelope.port(0), sum.port(SummedVoices::AMPLITUDE)).unwrap();
     patch.connect(sum.port(0), output.port(0)).unwrap();
     sum
 }
@@ -223,7 +223,7 @@ fn sprawl() -> Document {
         let oscillator = patch.add(Oscillator::ratio(1.0 + n as f64).shaped(Shape::Saw));
         let mut sound = oscillator.port(0);
         for _ in 0..60 {
-            let gain = patch.add(Gain { gain: 1.0 });
+            let gain = patch.add(Gain { amplitude: 1.0 });
             patch.connect(sound, gain.port(Gain::AUDIO)).unwrap();
             let pan = patch.add(Pan { pan: 0.0 });
             patch.connect(gain.port(0), pan.port(Pan::AUDIO)).unwrap();
@@ -252,11 +252,11 @@ fn denormal_tail() -> Document {
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
-    let sum = patch.add(SummedVoices { gain: 1.0 });
-    patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    patch.connect(envelope.port(0), sum.port(SummedVoices::AMPLITUDE)).unwrap();
     let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
     patch.connect(saw.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
-    let mix = patch.add(Gain { gain: 0.03 });
+    let mix = patch.add(Gain { amplitude: 0.03 });
     patch.connect(mix.port(0), output.port(0)).unwrap();
     for n in 0..32 {
         let cutoff = 20.0 * 100f32.powf(n as f32 / 31.0);
@@ -369,10 +369,10 @@ fn runaway_feedback() -> Document {
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
-    let sum = patch.add(SummedVoices { gain: 0.1 });
-    patch.connect(envelope.port(0), sum.port(SummedVoices::GAIN)).unwrap();
+    let sum = patch.add(SummedVoices { amplitude: 0.1 });
+    patch.connect(envelope.port(0), sum.port(SummedVoices::AMPLITUDE)).unwrap();
     let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
-    let gain = patch.add(Gain { gain: 2.0 });
+    let gain = patch.add(Gain { amplitude: 2.0 });
     patch.connect(saw.port(0), gain.port(Gain::AUDIO)).unwrap();
     let closing = patch.connect(gain.port(0), gain.port(Gain::AUDIO)).unwrap();
     assert!(closing.delayed);

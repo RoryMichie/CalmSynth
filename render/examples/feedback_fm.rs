@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut patch = Document::new();
     let oscillator = patch.add(Oscillator::hertz(110.0));
-    let half = patch.add(Gain { gain: 0.5 });
+    let half = patch.add(Gain { amplitude: 0.5 });
     let output = patch.output();
     let phase = oscillator.port(Oscillator::PHASE);
     let feedback = patch.modulate(oscillator.port(0), phase, -0.18, 0.18)?;

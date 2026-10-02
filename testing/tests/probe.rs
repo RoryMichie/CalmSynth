@@ -150,8 +150,8 @@ fn a_summary_over_what_is_not_finite_is_not_a_number() {
     // The gate through two gains of 1e30: infinite while the key is held.
     let mut patch = Document::new();
     let note = patch.add(NoteSignals);
-    let first = patch.add(Gain { gain: 1e30 });
-    let second = patch.add(Gain { gain: 1e30 });
+    let first = patch.add(Gain { amplitude: 1e30 });
+    let second = patch.add(Gain { amplitude: 1e30 });
     let output = patch.output();
     patch.connect(note.port(NoteSignals::GATE), first.port(Gain::AUDIO)).unwrap();
     patch.connect(first.port(0), second.port(Gain::AUDIO)).unwrap();

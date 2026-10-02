@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             spectral_amount: 0.0,
             ..WavetableOscillator::ratio(Arc::clone(&table), 1.0).copies(5)
         });
-        let end_of_voice = patch.add(SummedVoices { gain: 0.3 });
+        let end_of_voice = patch.add(SummedVoices { amplitude: 0.3 });
         patch.modulate(
             sweep.port(0),
             oscillator.port(WavetableOscillator::SPECTRAL),

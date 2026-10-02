@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let wobble = patch.add(Oscillator::hertz(5.0));
     let oscillator = patch.add(Oscillator::ratio(1.0));
     let octave = patch.add(Oscillator::ratio(2.0));
-    let quieter = patch.add(Gain { gain: 0.25 });
+    let quieter = patch.add(Gain { amplitude: 0.25 });
     let envelope = patch.add(Envelope {
         attack: 0.02,
         decay: 0.4,
@@ -31,14 +31,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
-    let end_of_voice = patch.add(SummedVoices { gain: 0.15 });
+    let end_of_voice = patch.add(SummedVoices { amplitude: 0.15 });
     for bent in [oscillator, octave] {
         patch.modulate(wobble.port(0), bent.port(Oscillator::PHASE), -0.03, 0.03)?;
     }
     patch.connect(octave.port(0), quieter.port(Gain::AUDIO))?;
     patch.connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))?;
     patch.connect(quieter.port(0), end_of_voice.port(SummedVoices::AUDIO))?;
-    patch.connect(envelope.port(0), end_of_voice.port(SummedVoices::GAIN))?;
+    patch.connect(envelope.port(0), end_of_voice.port(SummedVoices::AMPLITUDE))?;
     patch.connect(end_of_voice.port(0), output.port(0))?;
 
     // A minor, F, C, and G, a chord every two seconds, each note a little after the one below.

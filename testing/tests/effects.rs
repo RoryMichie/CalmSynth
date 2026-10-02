@@ -327,7 +327,7 @@ use calmsynth_engine::modules::{Compressor, EqBand, EqResponse, Follower, Forman
 fn steady_through(level: f32, module: impl calmsynth_engine::ModuleSpec + 'static, port: usize) -> Vec<f32> {
     let mut patch = Document::new();
     let note = patch.add(NoteSignals);
-    let gain = patch.add(Gain { gain: level });
+    let gain = patch.add(Gain { amplitude: level });
     let effect = patch.add(module);
     let output = patch.output();
     patch.connect(note.port(NoteSignals::GATE), gain.port(Gain::AUDIO)).unwrap();

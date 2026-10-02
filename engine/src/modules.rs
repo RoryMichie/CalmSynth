@@ -413,29 +413,31 @@ pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
     a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
 }
 
-/// Multiplies sound by its two parameters, the gain and the dB: sound * gain * 10^(dB / 20)
-/// (Rory, 2 October 2026). The gain is a plain multiplier, which can rest at 0, silence, as no
-/// number of dB can, so it is where an envelope goes; what is connected to it multiplies it
-/// unless the patch says otherwise, so that an envelope connected there shapes the sound. The
-/// dB is where a player says how loud, and what is connected to it adds, in dB.
+/// Multiplies sound by its two parameters, the amplitude and the dB: sound * amplitude *
+/// 10^(dB / 20) (Rory, 2 October 2026). The amplitude is a plain multiplier, which can rest at
+/// 0, silence, as no number of dB can, so it is where an envelope goes; what is connected to it
+/// multiplies it unless the patch says otherwise, so that an envelope connected there shapes the
+/// sound. The dB is where a player says how loud, and what is connected to it adds, in dB. The
+/// amplitude was called the gain until the dB came, when Rory judged that name, and "level",
+/// to lead a player's mind the wrong way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gain {
-    /// What the gain rests at: 1 leaves the sound as it is, and 0 is silence.
-    pub gain: f32,
+    /// What the amplitude rests at: 1 leaves the sound as it is, and 0 is silence.
+    pub amplitude: f32,
 }
 
 impl Gain {
     /// The sound.
     pub const AUDIO: usize = 0;
-    /// The gain.
-    pub const GAIN: usize = 1;
+    /// The amplitude.
+    pub const AMPLITUDE: usize = 1;
     /// The dB, which rests at 0.
     pub const DB: usize = 2;
 
     fn ports(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("gain", self.gain, Combines::Multiplies).range(0.0, 2.0),
+            Input::parameter("amplitude", self.amplitude, Combines::Multiplies).range(0.0, 2.0),
             // Named for its unit, so it has none to be said after it.
             Input::parameter("dB", 0.0, Combines::Adds)
                 .range(-60.0, 24.0)
@@ -534,28 +536,28 @@ impl ModuleSpec for Gain {
 
 impl Voice for GainVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let gain = inputs.mono(Gain::GAIN);
+        let amplitude = inputs.mono(Gain::AMPLITUDE);
         let db = inputs.mono(Gain::DB);
         let heard = inputs.stereo(Gain::AUDIO);
         let steady = self.db.steady(db);
         for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {
-            let gained = made.iter_mut().zip(heard).zip(gain);
+            let gained = made.iter_mut().zip(heard).zip(amplitude);
             match steady {
                 // At 0 dB, as most gains are, the gain of the dB is exactly 1 and nothing more is
                 // multiplied by, which leaves every bit as it was before there were dB.
                 Some(trim) if trim == 1.0 => {
-                    for ((sample, &heard), &gain) in gained {
-                        *sample = heard * gain;
+                    for ((sample, &heard), &amplitude) in gained {
+                        *sample = heard * amplitude;
                     }
                 }
                 Some(trim) => {
-                    for ((sample, &heard), &gain) in gained {
-                        *sample = heard * gain * trim;
+                    for ((sample, &heard), &amplitude) in gained {
+                        *sample = heard * amplitude * trim;
                     }
                 }
                 None => {
-                    for (((sample, &heard), &gain), &db) in gained.zip(db) {
-                        *sample = heard * gain * decibels::gain(db);
+                    for (((sample, &heard), &amplitude), &db) in gained.zip(db) {
+                        *sample = heard * amplitude * decibels::gain(db);
                     }
                 }
             }
@@ -567,15 +569,15 @@ impl Voice for GainVoice {
 /// added together. It is the end of the voice, and what comes after it is global.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SummedVoices {
-    /// What the gain of each voice rests at.
-    pub gain: f32,
+    /// What the amplitude of each voice rests at.
+    pub amplitude: f32,
 }
 
 impl SummedVoices {
     /// The sound.
     pub const AUDIO: usize = Gain::AUDIO;
-    /// The gain.
-    pub const GAIN: usize = Gain::GAIN;
+    /// The amplitude.
+    pub const AMPLITUDE: usize = Gain::AMPLITUDE;
     /// The dB.
     pub const DB: usize = Gain::DB;
 }
@@ -594,7 +596,7 @@ impl ModuleSpec for SummedVoices {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        Gain { gain: self.gain }.ports()
+        Gain { amplitude: self.amplitude }.ports()
     }
 
     fn outputs(&self) -> Vec<OutputPort> {

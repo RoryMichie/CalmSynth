@@ -33,7 +33,7 @@ fn patch(mode: SmartGlide) -> Document {
     let mut patch = Document::new();
     patch.set_voices(8).unwrap();
     let sine = patch.add(Oscillator::ratio(1.0));
-    let sum = patch.add(SummedVoices { gain: 0.2 });
+    let sum = patch.add(SummedVoices { amplitude: 0.2 });
     let output = patch.output();
     patch.connect(sine.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     patch.connect(sum.port(0), output.port(0)).unwrap();

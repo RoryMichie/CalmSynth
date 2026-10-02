@@ -43,8 +43,8 @@
       "voicing": "per_voice",
       "settings": {},
       "rests": {
-        "dB": 0.0,
-        "gain": 0.009999999776482582
+        "amplitude": 0.009999999776482582,
+        "dB": 0.0
       }
     },
     {
@@ -1392,7 +1392,7 @@
       ],
       "to": [
         "voice sum",
-        "gain"
+        "amplitude"
       ],
       "delayed": false,
       "combines": "multiplies"

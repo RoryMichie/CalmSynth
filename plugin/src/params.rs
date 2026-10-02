@@ -851,10 +851,10 @@ mod tests {
         document.remove(ladder).unwrap();
         assert!(params.reconcile(&document));
         assert!(!params.reconcile(&document), "nothing changed the second time");
-        let gain = document.add(Gain { gain: 0.5 });
+        let gain = document.add(Gain { amplitude: 0.5 });
         params.reconcile(&document);
         let table = params.table.lock().unwrap();
-        let (slot, _) = named(&table, "gain 1 gain");
+        let (slot, _) = named(&table, "gain 1 amplitude");
         assert!(!slots_before.contains(&slot), "the freed slots are passed over");
         assert!(table.slots.iter().flatten().all(|e| e.module != ladder));
         let _ = gain;

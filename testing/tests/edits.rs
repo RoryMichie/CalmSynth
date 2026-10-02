@@ -215,7 +215,7 @@ fn a_change_of_rest_is_heard_and_builds_nothing() {
     let probe = Probe::default();
     let mut patch = Document::new();
     let oscillator = patch.add(Oscillator::hertz(220.0));
-    let gain = patch.add(calmsynth_engine::modules::Gain { gain: 0.5 });
+    let gain = patch.add(calmsynth_engine::modules::Gain { amplitude: 0.5 });
     let _listener = patch.add(probe.clone());
     let output = patch.output();
     patch.connect(oscillator.port(0), gain.port(0)).unwrap();
@@ -226,7 +226,7 @@ fn a_change_of_rest_is_heard_and_builds_nothing() {
     let (mut left, mut right) = (vec![0.0; 2000], vec![0.0; 2000]);
     engine.install(planner.plan(&patch));
     engine.process(&[], &mut left[..1000], &mut right[..1000]);
-    let gain_port = gain.port(calmsynth_engine::modules::Gain::GAIN);
+    let gain_port = gain.port(calmsynth_engine::modules::Gain::AMPLITUDE);
     patch.set_rest(gain_port, 0.25).unwrap();
     assert_eq!(patch.rest(gain_port), Some(0.25));
     engine.install(planner.plan(&patch));

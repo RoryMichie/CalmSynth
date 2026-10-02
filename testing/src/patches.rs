@@ -249,13 +249,13 @@ impl Edit {
                 }
             }
             Self::AddGain { gain } => {
-                document.add(Gain { gain });
+                document.add(Gain { amplitude: gain });
             }
             Self::AddPan { pan } => {
                 document.add(Pan { pan });
             }
             Self::AddSummedVoices { gain } => {
-                document.add(SummedVoices { gain });
+                document.add(SummedVoices { amplitude: gain });
             }
             Self::AddEnvelope { envelope } => {
                 document.add(envelope);

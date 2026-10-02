@@ -30,8 +30,8 @@ In brief; decided.md has each in full.
 * **Windows only, tested in REAPER.** Oversampling is REAPER's; the engine runs at whatever rate it is given, and only a module whose algorithm leans on it (the distortion) oversamples itself.
 * **The patch is a free graph.** A cycle is broken by one sample of latency on a connection flagged delayed; the patch minus its delayed connections has no cycle. Modules on a cycle run a sample at a time, the rest in chunks of 32.
 * **The plan holds no state.** State belongs to modules, is allocated once when the module is made, and outlives plans. The audio thread never allocates or frees.
-* **Every input is in natural units:** hertz, seconds, gains; pitch alone in semitones. A connection adds or multiplies, the user's choice. A modulation is a module with a minimum and a maximum, mapped from the modulator's declared lowest and highest.
-* **Multipliers should not divide.** A principle for patches and defaults, not enforced by the engine: set the cutoff low and let the LFO multiply it up; an amplitude envelope adds to a gain resting at 0.
+* **Every input is in natural units:** hertz, seconds, plain multipliers; pitch in semitones, and loudness and drive in dB. A connection adds or multiplies, the user's choice. A modulation is a module with a minimum and a maximum, mapped from the modulator's declared lowest and highest.
+* **Multipliers should not divide.** A principle for patches and defaults, not enforced by the engine: set the cutoff low and let the LFO multiply it up; an amplitude envelope adds to an amplitude resting at 0.
 * **Every number is one a player can reason with.**
 * **Per voice, global, or follow** is a setting of every module. A voice ends at summed voices.
 * **The same samples whatever the host's blocks,** and the same as the reference scheduler, bit for bit. Speed comes before determinism across machines where the two part by more than a quarter.

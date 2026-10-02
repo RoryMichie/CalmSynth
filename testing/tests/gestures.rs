@@ -35,7 +35,7 @@ fn wiring(patch: &Document) -> Vec<(ModuleId, usize, ModuleId, usize)> {
 fn chain() -> (Document, ModuleId, ModuleId) {
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::hertz(220.0));
-    let gain = patch.add(Gain { gain: 0.5 });
+    let gain = patch.add(Gain { amplitude: 0.5 });
     let output = patch.output();
     patch.connect(osc.port(0), gain.port(Gain::AUDIO)).unwrap();
     patch.connect(gain.port(0), output.port(0)).unwrap();
@@ -79,8 +79,8 @@ fn anything_else_makes_a_modulation_at_the_input_s_depth() {
     assert_eq!(into.combines, Combines::Adds);
     // An envelope into a gain multiplies, from 1 to 2.
     let env = patch.add(envelope());
-    let gain = patch.add(Gain { gain: 0.5 });
-    gestures::connect(&mut patch, env.port(0), gain.port(Gain::GAIN)).unwrap();
+    let gain = patch.add(Gain { amplitude: 0.5 });
+    gestures::connect(&mut patch, env.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
     let (_, into) = patch.connections().last().unwrap();
     assert_eq!(into.combines, Combines::Multiplies);
 }
@@ -95,7 +95,7 @@ fn deleting_a_module_joins_what_fed_it_to_where_it_went() {
 #[test]
 fn the_core_modules_are_neither_deleted_nor_added() {
     let mut patch = Document::new();
-    let sum = patch.add(SummedVoices { gain: 1.0 });
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
     assert_eq!(patch.name(sum), Some("voice sum"));
     assert_eq!(
         gestures::remove_module(&mut patch, sum),
@@ -109,7 +109,7 @@ fn the_core_modules_are_neither_deleted_nor_added() {
     let refused = gestures::insert(
         &mut patch,
         Insert::Free,
-        Arc::new(SummedVoices { gain: 1.0 }),
+        Arc::new(SummedVoices { amplitude: 1.0 }),
     );
     assert_eq!(refused, Err(EditError::Core));
 }
@@ -151,7 +151,7 @@ fn deleting_a_connection_through_a_modulation_deletes_the_modulation() {
 fn depth_modulated() -> (Document, ModuleId, ModuleId, ModuleId, ModuleId) {
     let (mut patch, osc, gain) = chain();
     let env = patch.add(envelope());
-    gestures::connect(&mut patch, env.port(0), gain.port(Gain::GAIN)).unwrap();
+    gestures::connect(&mut patch, env.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
     let opening = modulation(&patch).expect("the envelope's modulation");
     let lfo = patch.add(Oscillator::hertz(2.0));
     gestures::connect(&mut patch, lfo.port(0), opening.port(Modulation::MAXIMUM)).unwrap();
@@ -170,7 +170,7 @@ fn a_modulation_s_maximum_is_modulated_as_any_parameter_is_and_goes_with_it() {
     let (mut patch, osc, gain, ..) = depth_modulated();
     let into_gain = patch
         .connections()
-        .find(|(_, c)| c.to == gain.port(Gain::GAIN))
+        .find(|(_, c)| c.to == gain.port(Gain::AMPLITUDE))
         .unwrap()
         .0;
     gestures::remove_connection(&mut patch, into_gain).unwrap();
@@ -189,7 +189,7 @@ fn a_modulation_s_maximum_is_modulated_as_any_parameter_is_and_goes_with_it() {
     gestures::remove_connection(&mut patch, into_maximum).unwrap();
     assert_eq!(modulations(&patch), 1);
     assert!(wiring(&patch).contains(&(env, 0, opening, Modulation::SIGNAL)));
-    assert!(wiring(&patch).contains(&(opening, 0, gain, Gain::GAIN)));
+    assert!(wiring(&patch).contains(&(opening, 0, gain, Gain::AMPLITUDE)));
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn insert_between_threads_the_new_module_into_the_connection() {
     let gain = gestures::insert(
         &mut patch,
         Insert::Between(connection),
-        Arc::new(Gain { gain: 0.5 }),
+        Arc::new(Gain { amplitude: 0.5 }),
     )
     .unwrap();
     assert_eq!(patch.name(gain), Some("gain 1"));
@@ -246,7 +246,7 @@ fn insert_before_takes_every_connection_into_the_input() {
     let gain = gestures::insert(
         &mut patch,
         Insert::Before(output.port(0)),
-        Arc::new(Gain { gain: 0.5 }),
+        Arc::new(Gain { amplitude: 0.5 }),
     )
     .unwrap();
     assert_eq!(
@@ -265,7 +265,7 @@ fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
     // nowhere to take VA 1's sound in, so it goes in beside it, and plays as it does.
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::ratio(1.0));
-    let sum = patch.add(SummedVoices { gain: 1.0 });
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
     let output = patch.output();
     patch.connect(osc.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     patch.connect(sum.port(0), output.port(0)).unwrap();
@@ -357,7 +357,7 @@ fn a_refused_insert_leaves_the_patch_as_it_was() {
             module: output,
             port: 9,
         }),
-        Arc::new(Gain { gain: 0.5 }),
+        Arc::new(Gain { amplitude: 0.5 }),
     );
     assert_eq!(refused, Err(EditError::NoSuchPort));
     assert_eq!(patch.modules().count(), modules);
@@ -429,7 +429,7 @@ fn a_name_the_player_gave_is_kept_and_a_made_one_is_made_again() {
 fn a_modulation_the_new_module_has_no_input_for_is_deleted_and_the_sound_kept() {
     let (mut patch, osc, gain) = chain();
     let env = patch.add(envelope());
-    gestures::connect(&mut patch, env.port(0), gain.port(Gain::GAIN)).unwrap();
+    gestures::connect(&mut patch, env.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
     assert!(modulation(&patch).is_some());
     let pan = gestures::replace(&mut patch, gain, Arc::new(Pan { pan: 0.0 })).unwrap();
     assert!(modulation(&patch).is_none(), "a pan has no gain");
@@ -441,14 +441,14 @@ fn a_modulation_the_new_module_has_no_input_for_is_deleted_and_the_sound_kept() 
 #[test]
 fn a_core_module_is_not_replaced() {
     let mut patch = Document::new();
-    let sum = patch.add(SummedVoices { gain: 1.0 });
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
     assert_eq!(
-        gestures::replace(&mut patch, sum, Arc::new(Gain { gain: 1.0 })),
+        gestures::replace(&mut patch, sum, Arc::new(Gain { amplitude: 1.0 })),
         Err(EditError::Core)
     );
     let output = patch.output();
     assert_eq!(
-        gestures::replace(&mut patch, output, Arc::new(Gain { gain: 1.0 })),
+        gestures::replace(&mut patch, output, Arc::new(Gain { amplitude: 1.0 })),
         Err(EditError::Core)
     );
 }
@@ -483,7 +483,7 @@ fn an_oscillator_inserted_beside_another_plays_as_it_does() {
     let again = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Oscillator::hertz(3.0))).unwrap();
     assert_eq!(patch.voicing(again), Some(Voicing::PerVoice));
     // A module that is not an oscillator keeps its own.
-    let gain = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Gain { gain: 1.0 })).unwrap();
+    let gain = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Gain { amplitude: 1.0 })).unwrap();
     assert_eq!(patch.voicing(gain), Some(Voicing::Follow));
 }
 

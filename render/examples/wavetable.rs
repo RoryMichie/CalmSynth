@@ -73,7 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
-    let end_of_voice = patch.add(SummedVoices { gain: 0.32 });
+    let end_of_voice = patch.add(SummedVoices { amplitude: 0.32 });
     patch.modulate(
         sweep.port(0),
         oscillator.port(WavetableOscillator::FRAME),
@@ -81,7 +81,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         1.0,
     )?;
     patch.connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))?;
-    patch.connect(envelope.port(0), end_of_voice.port(SummedVoices::GAIN))?;
+    patch.connect(envelope.port(0), end_of_voice.port(SummedVoices::AMPLITUDE))?;
     patch.connect(end_of_voice.port(0), output.port(0))?;
 
     // A minor, F, C, and G, a chord every two seconds, each note a little after the one below.

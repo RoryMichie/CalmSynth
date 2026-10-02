@@ -309,7 +309,7 @@ fn sample_and_hold_gives_out_sound() {
 fn sample_and_hold_put_into_a_path_of_sound_holds_that_sound() {
     let mut patch = Document::new();
     let oscillator = patch.add(Oscillator::ratio(1.0));
-    let gain = patch.add(Gain { gain: 1.0 });
+    let gain = patch.add(Gain { amplitude: 1.0 });
     patch.connect(oscillator.port(0), gain.port(0)).unwrap();
     let connection = patch.connections().next().unwrap().0;
     let hold = gestures::insert(

@@ -60,9 +60,9 @@ fn voice_patch(quieter: Voicing) -> Document {
     let wobble = patch.add(Oscillator::hertz(6.0));
     let oscillator = patch.add(Oscillator::ratio(1.0));
     let octave = patch.add(Oscillator::ratio(2.0));
-    let turned_down = patch.add(Gain { gain: 0.25 });
+    let turned_down = patch.add(Gain { amplitude: 0.25 });
     let envelope = patch.add(envelope(Retrigger::EveryNote));
-    let end = patch.add(SummedVoices { gain: 1.0 });
+    let end = patch.add(SummedVoices { amplitude: 1.0 });
     let output = patch.output();
     patch.set_voicing(turned_down, quieter).unwrap();
     for bent in [oscillator, octave] {
@@ -74,7 +74,7 @@ fn voice_patch(quieter: Voicing) -> Document {
     patch.connect(oscillator.port(0), end.port(0)).unwrap();
     patch.connect(turned_down.port(0), end.port(0)).unwrap();
     patch
-        .connect(envelope.port(0), end.port(SummedVoices::GAIN))
+        .connect(envelope.port(0), end.port(SummedVoices::AMPLITUDE))
         .unwrap();
     patch.connect(end.port(0), output.port(0)).unwrap();
     patch
@@ -320,7 +320,7 @@ fn the_note_module_sends_each_voice_s_own_velocity_gate_and_key() {
         let mut patch = Document::new();
         let note = patch.add(NoteSignals);
         patch.set_voicing(note, voicing).unwrap();
-        let end = patch.add(SummedVoices { gain: 1.0 });
+        let end = patch.add(SummedVoices { amplitude: 1.0 });
         let output = patch.output();
         let heard = if voicing == Voicing::PerVoice {
             patch.connect(note.port(port), end.port(0)).unwrap();

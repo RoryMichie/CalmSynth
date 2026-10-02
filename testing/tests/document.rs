@@ -6,7 +6,7 @@ use calmsynth_engine::{Combines, Document, EditError, Modulated, Voicing};
 use calmsynth_testing::patches;
 use proptest::prelude::*;
 
-const GAIN: Gain = Gain { gain: 0.5 };
+const GAIN: Gain = Gain { amplitude: 0.5 };
 
 fn envelope() -> Envelope {
     Envelope {
@@ -128,7 +128,7 @@ fn a_module_has_the_ports_its_kind_has() {
     let gain = patch.add(GAIN);
     let envelope = patch.add(envelope());
     patch
-        .connect(oscillator.port(0), gain.port(Gain::GAIN))
+        .connect(oscillator.port(0), gain.port(Gain::AMPLITUDE))
         .unwrap();
     assert_eq!(
         patch.connect(oscillator.port(0), gain.port(3)),
@@ -164,7 +164,7 @@ fn a_new_connection_does_what_the_input_usually_has_done() {
     let oscillator = patch.add(Oscillator::ratio(1.0));
     let gain = patch.add(GAIN);
     let to_phase = patch.connect(envelope.port(0), oscillator.port(Oscillator::PHASE));
-    let to_gain = patch.connect(envelope.port(0), gain.port(Gain::GAIN));
+    let to_gain = patch.connect(envelope.port(0), gain.port(Gain::AMPLITUDE));
     let to_audio = patch.connect(oscillator.port(0), gain.port(Gain::AUDIO));
     let of = |connected: Result<_, _>| {
         let connected: calmsynth_engine::Connected = connected.unwrap();
@@ -183,10 +183,10 @@ fn a_modulation_knows_the_ends_of_its_modulator_and_does_what_the_input_usually_
     let wobble = patch.add(Oscillator::hertz(5.0));
     let gain = patch.add(GAIN);
     let opening = patch
-        .modulate(envelope.port(0), gain.port(Gain::GAIN), 0.5, 1.0)
+        .modulate(envelope.port(0), gain.port(Gain::AMPLITUDE), 0.5, 1.0)
         .unwrap();
     let bending = patch
-        .modulate(wobble.port(0), gain.port(Gain::GAIN), 0.0, 0.1)
+        .modulate(wobble.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.1)
         .unwrap();
     let spec = |modulated: Modulated| format!("{:?}", patch.module(modulated.modulation).unwrap());
     let expected = |lowest: f32, highest: f32, minimum: f32, maximum: f32| {
@@ -204,7 +204,7 @@ fn a_modulation_knows_the_ends_of_its_modulator_and_does_what_the_input_usually_
     assert_eq!(spec(bending), expected(-1.0, 1.0, 0.0, 0.1));
     let connection = patch.connection(opening.to.id).unwrap();
     assert_eq!(connection.combines, Combines::Multiplies);
-    assert_eq!(connection.to, gain.port(Gain::GAIN));
+    assert_eq!(connection.to, gain.port(Gain::AMPLITUDE));
     let connection = patch.connection(opening.from.id).unwrap();
     assert_eq!(connection.from, envelope.port(0));
     assert_eq!(connection.to, opening.modulation.port(Modulation::SIGNAL));
@@ -255,7 +255,7 @@ fn modules_start_as_their_kind_usually_is_and_the_patch_may_say_otherwise() {
 #[test]
 fn the_output_and_the_summed_voices_are_what_they_are() {
     let mut patch = Document::new();
-    let summed = patch.add(SummedVoices { gain: 1.0 });
+    let summed = patch.add(SummedVoices { amplitude: 1.0 });
     let output = patch.output();
     for voicing in [Voicing::PerVoice, Voicing::Global, Voicing::Follow] {
         assert_eq!(
@@ -307,7 +307,7 @@ fn a_module_that_follows_is_per_voice_if_anything_per_voice_feeds_it() {
     // One connection from anything per voice is enough, to a parameter as much as to the sound.
     let envelope = patch.add(envelope());
     patch
-        .connect(envelope.port(0), after_fixed.port(Gain::GAIN))
+        .connect(envelope.port(0), after_fixed.port(Gain::AMPLITUDE))
         .unwrap();
     assert!(patch.per_voice().contains(&after_fixed));
 }
@@ -316,7 +316,7 @@ fn a_module_that_follows_is_per_voice_if_anything_per_voice_feeds_it() {
 fn what_comes_after_the_summed_voices_is_global() {
     let mut patch = Document::new();
     let played = patch.add(Oscillator::ratio(1.0));
-    let summed = patch.add(SummedVoices { gain: 1.0 });
+    let summed = patch.add(SummedVoices { amplitude: 1.0 });
     let after = patch.add(GAIN);
     patch.connect(played.port(0), summed.port(0)).unwrap();
     patch.connect(summed.port(0), after.port(0)).unwrap();

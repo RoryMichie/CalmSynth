@@ -121,7 +121,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "gain",
             insertable: true,
             category: MIXING,
-            make: || Arc::new(Gain { gain: 1.0 }),
+            make: || Arc::new(Gain { amplitude: 1.0 }),
         },
         Kind {
             key: "pan",
@@ -448,7 +448,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "voice sum",
             insertable: false,
             category: CORE,
-            make: || Arc::new(SummedVoices { gain: 1.0 }),
+            make: || Arc::new(SummedVoices { amplitude: 1.0 }),
         },
         Kind {
             key: "modulation",

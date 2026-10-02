@@ -49,7 +49,7 @@ fn bench() -> Bench {
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
-    let gain = patch.add(Gain { gain: 0.5 });
+    let gain = patch.add(Gain { amplitude: 0.5 });
     let output = patch.output();
     patch.set_voicing(envelope, Voicing::Global).unwrap();
     patch.connect(gain.port(0), output.port(0)).unwrap();
@@ -113,7 +113,7 @@ fn an_envelope_connected_to_a_gain_multiplies_it() {
         .connect(oscillator.port(0), gain.port(Gain::AUDIO))
         .unwrap();
     patch
-        .connect(envelope.port(0), gain.port(Gain::GAIN))
+        .connect(envelope.port(0), gain.port(Gain::AMPLITUDE))
         .unwrap();
     let (sound, level) = (alone(oscillator), alone(envelope));
     expect(&heard(&patch), |at| sound[at] * (0.5 * level[at]));
@@ -132,7 +132,7 @@ fn the_same_connection_can_be_told_to_add() {
         .connect(oscillator.port(0), gain.port(Gain::AUDIO))
         .unwrap();
     let modifying = patch
-        .connect(envelope.port(0), gain.port(Gain::GAIN))
+        .connect(envelope.port(0), gain.port(Gain::AMPLITUDE))
         .unwrap();
     patch.set_combines(modifying.id, Combines::Adds).unwrap();
     let (sound, level) = (alone(oscillator), alone(envelope));
@@ -153,11 +153,11 @@ fn a_modulation_runs_from_its_minimum_to_its_maximum() {
         .unwrap();
     // An envelope runs from 0 to 1, and multiplies the gain from 0.75 to 1.
     patch
-        .modulate(envelope.port(0), gain.port(Gain::GAIN), 0.75, 1.0)
+        .modulate(envelope.port(0), gain.port(Gain::AMPLITUDE), 0.75, 1.0)
         .unwrap();
     // A sine swings from -1 to 1, and adds from -0.2 to 0.2.
     let adding = patch
-        .modulate(slower.port(0), gain.port(Gain::GAIN), -0.2, 0.2)
+        .modulate(slower.port(0), gain.port(Gain::AMPLITUDE), -0.2, 0.2)
         .unwrap();
     patch.set_combines(adding.to.id, Combines::Adds).unwrap();
     let (sound, wave, level) = (alone(oscillator), alone(slower), alone(envelope));
@@ -183,7 +183,7 @@ fn a_gains_db_are_added_to_in_db_and_its_gain_is_multiplied() {
         .connect(oscillator.port(0), gain.port(Gain::AUDIO))
         .unwrap();
     patch
-        .connect(envelope.port(0), gain.port(Gain::GAIN))
+        .connect(envelope.port(0), gain.port(Gain::AMPLITUDE))
         .unwrap();
     // A sine swings from -1 to 1, and adds from -6 to 6 dB.
     patch
@@ -209,10 +209,10 @@ fn a_modulation_from_nothing_to_nothing_changes_nothing() {
         .connect(oscillator.port(0), gain.port(Gain::AUDIO))
         .unwrap();
     patch
-        .modulate(envelope.port(0), gain.port(Gain::GAIN), 1.0, 1.0)
+        .modulate(envelope.port(0), gain.port(Gain::AMPLITUDE), 1.0, 1.0)
         .unwrap();
     let adding = patch
-        .modulate(slower.port(0), gain.port(Gain::GAIN), 0.0, 0.0)
+        .modulate(slower.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.0)
         .unwrap();
     patch.set_combines(adding.to.id, Combines::Adds).unwrap();
     let sound = alone(oscillator);
@@ -232,7 +232,7 @@ fn a_modulation_may_itself_be_modulated() {
         .connect(oscillator.port(0), gain.port(Gain::AUDIO))
         .unwrap();
     let depth = patch
-        .modulate(slower.port(0), gain.port(Gain::GAIN), 0.0, 0.0)
+        .modulate(slower.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.0)
         .unwrap();
     patch.set_combines(depth.to.id, Combines::Adds).unwrap();
     // The envelope opens the maximum from 0 to 0.4.
@@ -269,7 +269,7 @@ fn what_adds_is_added_before_what_multiplies_whichever_was_connected_first() {
         patch
             .connect(oscillator.port(0), gain.port(Gain::AUDIO))
             .unwrap();
-        let parameter = gain.port(Gain::GAIN);
+        let parameter = gain.port(Gain::AMPLITUDE);
         let adding = if multiplying_first {
             patch.connect(envelope.port(0), parameter).unwrap();
             patch
@@ -367,7 +367,7 @@ fn a_stereo_signal_reaches_a_mono_input_as_the_mean_of_its_channels() {
         .connect(oscillator.port(0), right_only.port(0))
         .unwrap();
     let modifying = patch
-        .connect(right_only.port(0), gain.port(Gain::GAIN))
+        .connect(right_only.port(0), gain.port(Gain::AMPLITUDE))
         .unwrap();
     patch.set_combines(modifying.id, Combines::Adds).unwrap();
     let sound = alone(oscillator);
@@ -630,12 +630,12 @@ fn one_side_of_an_input_with_one_channel_is_refused_and_nothing_is_made() {
     } = bench();
     let modules = patch.modules().count();
     assert_eq!(
-        patch.connect_side(envelope.port(0), gain.port(Gain::GAIN), Side::Left),
+        patch.connect_side(envelope.port(0), gain.port(Gain::AMPLITUDE), Side::Left),
         Err(EditError::OneChannel)
     );
     assert_eq!(
         patch
-            .modulate_side(envelope.port(0), gain.port(Gain::GAIN), Side::Right, 0.0, 1.0)
+            .modulate_side(envelope.port(0), gain.port(Gain::AMPLITUDE), Side::Right, 0.0, 1.0)
             .map(drop),
         Err(EditError::OneChannel)
     );

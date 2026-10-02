@@ -43,8 +43,8 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
-    let end_of_voice = patch.add(SummedVoices { gain: 0.01 });
-    let modified = end_of_voice.port(SummedVoices::GAIN);
+    let end_of_voice = patch.add(SummedVoices { amplitude: 0.01 });
+    let modified = end_of_voice.port(SummedVoices::AMPLITUDE);
     patch.connect(envelope.port(0), modified).unwrap();
     patch.connect(end_of_voice.port(0), output.port(0)).unwrap();
     let oscillators: Vec<_> = (1..=OSCILLATORS)
