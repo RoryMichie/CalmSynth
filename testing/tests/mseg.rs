@@ -330,6 +330,23 @@ fn every_part_of_a_point_is_saved_and_loaded() {
 }
 
 #[test]
+fn a_points_halfway_is_used_only_while_its_curve_is_curved() {
+    // Not used, it is kept and saved and not shown (Rory, 2 October 2026).
+    let spec = Mseg::triangle().with_points(vec![
+        MsegPoint::new(-1.0, 0.5).curved(MsegCurve::Curved),
+        MsegPoint::new(1.0, 0.5),
+    ]);
+    let used = |spec: &dyn ModuleSpec, point: usize| spec.inputs()[Mseg::halfway(point)].used;
+    assert!(used(&spec, 0) && !used(&spec, 1));
+    let straightened = spec.with_setting("point 1 curve", &SettingChange::Choice(0)).unwrap();
+    assert!(!used(&*straightened, 0));
+    for curve in 0..8 {
+        let changed = spec.with_setting("point 2 curve", &SettingChange::Choice(curve)).unwrap();
+        assert_eq!(used(&*changed, 1), curve == 5, "curve {curve}");
+    }
+}
+
+#[test]
 fn its_range_says_where_a_modulation_made_from_it_has_its_minimum() {
     let spec = Mseg::triangle();
     assert_eq!(spec.outputs()[0].lowest, -1.0);

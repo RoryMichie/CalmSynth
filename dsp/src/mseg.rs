@@ -28,7 +28,7 @@ pub enum Curve<'a> {
     /// Bent, by how far of the way it has gone at half its time, from 0 to 1: a half is a
     /// straight line, less starts slowly and more starts fast. It is the envelope's curve,
     /// (e^(kt) - 1) / (e^k - 1) with k = 2 ln((1 - h) / h).
-    Curved(f64),
+    Curved(Bend),
     /// A staircase of so many treads, each as long as the others, the first at the segment's
     /// own level and a last jump to the next point's.
     Steps(u32),
@@ -46,15 +46,79 @@ pub struct Ends {
     pub slope_last: f64,
 }
 
-/// The k of a curved segment whose share halfway through is `halfway`, held within 0.001 of
-/// either end; 0 for a straight line.
-fn bend(halfway: f64) -> f64 {
-    let h = if halfway.is_nan() {
-        0.5
-    } else {
-        halfway.clamp(0.001, 0.999)
+/// How a curved segment is bent, worked out from its halfway once and kept, as it takes a
+/// logarithm and an exponential that a sample should not pay for: k, e^k - 1, and one over
+/// that.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bend {
+    k: f64,
+    span: f64,
+    inverse: f64,
+}
+
+impl Bend {
+    /// No bend: a straight line, as a halfway of a half is.
+    pub const STRAIGHT: Self = Self {
+        k: 0.0,
+        span: 1.0,
+        inverse: 1.0,
     };
-    2.0 * libm::log((1.0 - h) / h)
+
+    /// The bend of a segment whose share halfway through is `halfway`, held within 0.001 of
+    /// either end; a half, or what is not a number, is a straight line.
+    pub fn new(halfway: f64) -> Self {
+        let h = if halfway.is_nan() {
+            0.5
+        } else {
+            halfway.clamp(0.001, 0.999)
+        };
+        let k = 2.0 * libm::log((1.0 - h) / h);
+        if k.abs() < 1e-6 {
+            Self::STRAIGHT
+        } else {
+            let span = libm::expm1(k);
+            Self {
+                k,
+                span,
+                inverse: 1.0 / span,
+            }
+        }
+    }
+
+    /// Whether it is no bend at all.
+    fn straight(&self) -> bool {
+        self.k == 0.0
+    }
+}
+
+/// e^x - 1, quickly and the same on every machine, to within 2e-9 of itself: near nothing by
+/// its own series, where taking 1 from e^x would lose what matters, and elsewhere by the
+/// pitch's [`exp2`](crate::pitch::exp2). A curved segment asks for it every sample (benchmarked,
+/// tests.md).
+#[inline]
+fn expm1(x: f64) -> f64 {
+    if x.abs() < 0.5 {
+        // The series to the 12th power, whose next term is below 2e-13 of x here.
+        let mut sum = 1.0 / 479_001_600.0;
+        for inverse in [
+            1.0 / 39_916_800.0,
+            1.0 / 3_628_800.0,
+            1.0 / 362_880.0,
+            1.0 / 40_320.0,
+            1.0 / 5_040.0,
+            1.0 / 720.0,
+            1.0 / 120.0,
+            1.0 / 24.0,
+            1.0 / 6.0,
+            0.5,
+            1.0,
+        ] {
+            sum = sum * x + inverse;
+        }
+        sum * x
+    } else {
+        crate::pitch::exp2(x * std::f64::consts::LOG2_E) - 1.0
+    }
 }
 
 impl Curve<'_> {
@@ -69,12 +133,11 @@ impl Curve<'_> {
             }
             Self::FastEnd => t * t * t,
             Self::SlowStartEnd => t * t * (3.0 - 2.0 * t),
-            Self::Curved(halfway) => {
-                let k = bend(halfway);
-                if k.abs() < 1e-6 {
+            Self::Curved(bend) => {
+                if bend.straight() {
                     t
                 } else {
-                    libm::expm1(k * t) / libm::expm1(k)
+                    expm1(bend.k * t) * bend.inverse
                 }
             }
             Self::Steps(steps) => {
@@ -107,13 +170,12 @@ impl Curve<'_> {
             Self::FastStart => ends(0.0, 1.0, 3.0, 0.0),
             Self::FastEnd => ends(0.0, 1.0, 0.0, 3.0),
             Self::SlowStartEnd => ends(0.0, 1.0, 0.0, 0.0),
-            Self::Curved(halfway) => {
-                let k = bend(halfway);
-                if k.abs() < 1e-6 {
+            Self::Curved(bend) => {
+                if bend.straight() {
                     ends(0.0, 1.0, 1.0, 1.0)
                 } else {
-                    let span = libm::expm1(k);
-                    ends(0.0, 1.0, k / span, k * libm::exp(k) / span)
+                    // e^k is the span and 1.
+                    ends(0.0, 1.0, bend.k / bend.span, bend.k * (bend.span + 1.0) / bend.span)
                 }
             }
             Self::Steps(steps) => {
@@ -152,20 +214,23 @@ pub fn correction(apart: f64, after: bool, jump: f64, corner: f64) -> f64 {
 mod tests {
     use super::*;
 
-    const EVERY: [Curve<'static>; 8] = [
-        Curve::Square,
-        Curve::Linear,
-        Curve::FastStart,
-        Curve::FastEnd,
-        Curve::SlowStartEnd,
-        Curve::Curved(0.2),
-        Curve::Curved(0.5),
-        Curve::Steps(4),
-    ];
+    fn every() -> [Curve<'static>; 9] {
+        [
+            Curve::Square,
+            Curve::Linear,
+            Curve::FastStart,
+            Curve::FastEnd,
+            Curve::SlowStartEnd,
+            Curve::Curved(Bend::new(0.2)),
+            Curve::Curved(Bend::new(0.5)),
+            Curve::Curved(Bend::new(0.9)),
+            Curve::Steps(4),
+        ]
+    }
 
     #[test]
     fn every_curve_starts_and_ends_where_its_ends_say() {
-        for curve in EVERY {
+        for curve in every() {
             let ends = curve.ends();
             assert!((curve.at(0.0) - ends.first).abs() < 1e-12, "{curve:?}");
             assert!((curve.at(1.0 - 1e-9) - ends.last).abs() < 1e-6, "{curve:?}");
@@ -175,7 +240,7 @@ mod tests {
     #[test]
     fn every_curves_slopes_are_its_slopes() {
         let h = 1e-6;
-        for curve in EVERY {
+        for curve in every() {
             let ends = curve.ends();
             let first = (curve.at(h) - curve.at(0.0)) / h;
             let last = (curve.at(1.0 - h) - curve.at(1.0 - 2.0 * h)) / h;
@@ -185,9 +250,18 @@ mod tests {
     }
 
     #[test]
+    fn the_quick_exponential_is_the_exponential() {
+        for n in -14_000..=14_000 {
+            let x = f64::from(n) * 0.001;
+            let (quick, exact) = (expm1(x), libm::expm1(x));
+            assert!((quick - exact).abs() <= 2e-9 * exact.abs(), "{x}: {quick} is not {exact}");
+        }
+    }
+
+    #[test]
     fn a_curved_segment_is_at_its_halfway_halfway_through() {
         for halfway in [0.1, 0.25, 0.5, 0.75, 0.9] {
-            let at = Curve::Curved(halfway).at(0.5);
+            let at = Curve::Curved(Bend::new(halfway)).at(0.5);
             assert!((at - halfway).abs() < 1e-9, "{halfway}: {at}");
         }
     }

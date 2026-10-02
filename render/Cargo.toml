@@ -19,6 +19,10 @@ harness = false
 name = "threads"
 harness = false
 
+[[bench]]
+name = "mseg"
+harness = false
+
 [dev-dependencies]
 calmsynth-dsp.workspace = true
 calmsynth-patchfile.workspace = true

@@ -1347,6 +1347,32 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void APointsHalfwayIsShownOnlyWhereThePluginSaysItIsUsed()
+    {
+        var (ui, link) = OnTheFirstPoint();
+        using var _ui = ui;
+        // Its curve is not curved: a start, a length, a curve, and the formula, and no halfway.
+        ui.Press("right");
+        ui.Expect("start 1");
+        ui.Press("down");
+        ui.Expect("length 0.5 seconds");
+        ui.Press("down");
+        ui.Expect("curve formula");
+        ui.Press("down");
+        ui.Expect("formula t^2");
+        // Curved, the plugin says its halfway is used, and it is there after the length.
+        var drawn = Mseg();
+        var inputs = drawn.Inputs.Select(input => input.Name == "point 1 halfway" ? input with { Used = true } : input).ToList();
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(drawn with { Inputs = inputs }))));
+        ui.Wait(50);
+        ui.Press("up");
+        ui.Press("up");
+        ui.Expect("halfway 0.5");
+        ui.Press("up");
+        ui.Expect("length 0.5 seconds");
+    }
+
+    [Fact]
     public void ControlLSplitsAPointAndGoesToTheNewOne()
     {
         var (ui, link) = OnTheFirstPoint();

@@ -92,6 +92,8 @@ struct Slot {
     voices: usize,
     /// Its input ports among `ports`.
     ports: Range<usize>,
+    /// Those of them that hear anything but their rest, among `live`.
+    live: Range<usize>,
     /// The places of the first buffer of each of its ports, among `firsts`.
     input_firsts: Range<usize>,
     output_firsts: Range<usize>,
@@ -203,6 +205,10 @@ pub struct Plan {
     groups: Vec<Group>,
     phases: Vec<Phase>,
     ports: Vec<Port>,
+    /// The ports that are not constant, each slot's together: all that a module's step goes
+    /// through, as a module may have thousands of inputs at rest, an MSEG's points, and going
+    /// through them only to pass them over was heard (benchmarked, tests.md).
+    live: Vec<usize>,
     sources: Vec<Source>,
     feeds: Vec<Feed>,
     firsts: Vec<usize>,
@@ -672,10 +678,8 @@ fn prepare(
         ..
     } = main;
     let one = &mut one[from..to];
-    for port in &plan.ports[plan.slots[slot].ports.clone()] {
-        if port.is_constant() {
-            continue;
-        }
+    for &live in &plan.live[plan.slots[slot].live.clone()] {
+        let port = &plan.ports[live];
         for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
             if source.across == Across::Level {
                 continue;
@@ -748,10 +752,8 @@ fn step_voices(
     let (sounding, brought) = (&sounding[..*count], &mut brought[from..to]);
     let place = &plan.slots[slot];
 
-    for (port, rest) in plan.ports[place.ports.clone()].iter().zip(&rests[place.ports.clone()]) {
-        if port.is_constant() {
-            continue;
-        }
+    for &live in &plan.live[place.live.clone()] {
+        let (port, rest) = (&plan.ports[live], &rests[live]);
         for channel in 0..port.channels {
             let first = port.first + channel * place.voices;
             for &voice in sounding {
@@ -855,10 +857,8 @@ fn step_global(
     let place = &plan.slots[slot];
     let (sounding, notes): (&[usize], &[Note]) = (&[0], playing.global);
 
-    for (port, rest) in plan.ports[place.ports.clone()].iter().zip(&rests[place.ports.clone()]) {
-        if port.is_constant() {
-            continue;
-        }
+    for &live in &plan.live[place.live.clone()] {
+        let (port, rest) = (&plan.ports[live], &rests[live]);
         for channel in 0..port.channels {
             let first = port.first + channel;
             fill_rest(&mut inputs[first][from..to], rest, from);
@@ -1326,6 +1326,7 @@ impl Planner {
                 per_voice: voiced,
                 voices,
                 ports: ports.len()..ports.len() + inputs.len(),
+                live: 0..0,
                 input_firsts: firsts.len()..firsts.len() + inputs.len(),
                 output_firsts: firsts.len() + inputs.len()
                     ..firsts.len() + inputs.len() + outputs.len(),
@@ -1456,6 +1457,12 @@ impl Planner {
             sources.extend(adding);
             sources.extend(multiplying);
         }
+        let mut live = Vec::new();
+        for slot in &mut slots {
+            let first = live.len();
+            live.extend(slot.ports.clone().filter(|&port| !ports[port].is_constant()));
+            slot.live = first..live.len();
+        }
         let mut feeds = Vec::new();
         for (slot, fed) in slots.iter_mut().zip(fed_by) {
             slot.feeds = feeds.len()..feeds.len() + fed.len();
@@ -1557,6 +1564,7 @@ impl Planner {
                 sample_rate: self.config.sample_rate,
                 latency: arrival[index_of[&document.output()]],
                 slots,
+                live,
                 groups,
                 phases,
                 ports,

@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::mseg::{self, Curve};
+use std::cell::Cell;
+
+use calmsynth_dsp::mseg::{self, Bend, Curve};
 
 use crate::document::EditError;
 use crate::module::{
@@ -383,7 +385,7 @@ impl ModuleSpec for Mseg {
                     points[k].start
                 };
                 let was = points[k].clone();
-                let share = curve_of(&was, f64::from(was.halfway)).at(0.5) as f32;
+                let share = curve_of(&was, Bend::new(f64::from(was.halfway))).at(0.5) as f32;
                 let half = MsegPoint {
                     start: was.start + share * (towards - was.start),
                     length: was.length / 2.0,
@@ -490,8 +492,11 @@ impl ModuleSpec for Mseg {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || MsegVoice {
-            points: Arc::clone(&self.points),
-            looping: self.mode == MsegMode::Loop,
+            drawing: Drawing {
+                points: Arc::clone(&self.points),
+                looping: self.mode == MsegMode::Loop,
+                bend: Cell::new((0.5f32.to_bits(), Bend::STRAIGHT)),
+            },
             tracking: self.tracking,
             retrigger: self.retrigger,
             period: 1.0 / config.sample_rate,
@@ -501,15 +506,15 @@ impl ModuleSpec for Mseg {
     }
 }
 
-/// A point's curve, with its halfway as it is heard.
-fn curve_of(point: &MsegPoint, halfway: f64) -> Curve<'_> {
+/// A point's curve, bent as given where it is curved.
+fn curve_of(point: &MsegPoint, bend: Bend) -> Curve<'_> {
     match point.curve {
         MsegCurve::Linear => Curve::Linear,
         MsegCurve::Square => Curve::Square,
         MsegCurve::SlowStartEnd => Curve::SlowStartEnd,
         MsegCurve::FastStart => Curve::FastStart,
         MsegCurve::FastEnd => Curve::FastEnd,
-        MsegCurve::Curved => Curve::Curved(halfway),
+        MsegCurve::Curved => Curve::Curved(bend),
         MsegCurve::Steps => Curve::Steps(point.steps),
         MsegCurve::Formula => match &point.formula {
             Some((_, table)) => Curve::Formula(table),
@@ -519,10 +524,7 @@ fn curve_of(point: &MsegPoint, halfway: f64) -> Curve<'_> {
 }
 
 struct MsegVoice {
-    /// The points, for their curves; where each starts and how long it is are heard at the
-    /// inputs.
-    points: Arc<[MsegPoint]>,
-    looping: bool,
+    drawing: Drawing,
     tracking: bool,
     retrigger: Retrigger,
     period: f64,
@@ -533,8 +535,20 @@ struct MsegVoice {
     within: f64,
 }
 
+/// What a voice plays, apart from where it is in it.
+struct Drawing {
+    /// The points, for their curves; where each starts and how long it is are heard at the
+    /// inputs.
+    points: Arc<[MsegPoint]>,
+    looping: bool,
+    /// The halfway last heard, to the bit, and the bend it makes: a halfway at rest is turned
+    /// into its bend once, and not every sample (benchmarked, tests.md).
+    bend: Cell<(u32, Bend)>,
+}
+
 /// A segment where it meets its neighbours: the level it starts and ends at, and its slope at
 /// each, in levels for each second of the drawing.
+#[derive(Clone, Copy)]
 struct Meets {
     first: f64,
     last: f64,
@@ -542,7 +556,31 @@ struct Meets {
     slope_last: f64,
 }
 
-impl MsegVoice {
+impl Meets {
+    /// A segment from `a` to `b` by `curve`, `length` seconds long.
+    fn of(a: f64, b: f64, curve: &Curve<'_>, length: f64) -> Self {
+        let ends = curve.ends();
+        let steepness = if length > 0.0 { (b - a) / length } else { 0.0 };
+        Self {
+            first: a + ends.first * (b - a),
+            last: a + ends.last * (b - a),
+            slope_first: ends.slope_first * steepness,
+            slope_last: ends.slope_last * steepness,
+        }
+    }
+
+    /// Where a oneshot ends, and stays.
+    fn staying(level: f64) -> Self {
+        Self {
+            first: level,
+            last: level,
+            slope_first: 0.0,
+            slope_last: 0.0,
+        }
+    }
+}
+
+impl Drawing {
     fn level(&self, inputs: &VoiceInputs<'_>, point: usize, at: usize) -> f64 {
         f64::from(inputs.mono(Mseg::start(point))[at])
     }
@@ -552,15 +590,35 @@ impl MsegVoice {
         f64::from(inputs.mono(Mseg::length(point))[at]).max(0.0)
     }
 
+    /// The bend a halfway makes, kept from the sample before where the halfway is the same.
+    #[inline]
+    fn bent(&self, halfway: f32) -> Bend {
+        let (bits, kept) = self.bend.get();
+        if bits == halfway.to_bits() {
+            return kept;
+        }
+        let bend = Bend::new(f64::from(halfway));
+        self.bend.set((halfway.to_bits(), bend));
+        bend
+    }
+
     fn curve(&self, inputs: &VoiceInputs<'_>, point: usize, at: usize) -> Curve<'_> {
-        let halfway = match self.points[point].curve {
-            MsegCurve::Curved => f64::from(inputs.mono(Mseg::halfway(point))[at]),
-            _ => 0.5,
+        let bend = match self.points[point].curve {
+            MsegCurve::Curved => self.bent(inputs.mono(Mseg::halfway(point))[at]),
+            _ => Bend::STRAIGHT,
         };
-        curve_of(&self.points[point], halfway)
+        curve_of(&self.points[point], bend)
+    }
+
+    /// The point after `point`, round to the first; by a comparison, as a remainder is a
+    /// division, and a point passed asked for several (benchmarked, tests.md).
+    #[inline]
+    fn next(&self, point: usize) -> usize {
+        if point + 1 == self.points.len() { 0 } else { point + 1 }
     }
 
     /// Whether the point is where a oneshot ends, and stays.
+    #[inline]
     fn ends_at(&self, point: usize) -> bool {
         !self.looping && point + 1 == self.points.len()
     }
@@ -568,23 +626,11 @@ impl MsegVoice {
     fn meets(&self, inputs: &VoiceInputs<'_>, point: usize, at: usize) -> Meets {
         let a = self.level(inputs, point, at);
         if self.ends_at(point) {
-            return Meets {
-                first: a,
-                last: a,
-                slope_first: 0.0,
-                slope_last: 0.0,
-            };
+            return Meets::staying(a);
         }
-        let b = self.level(inputs, (point + 1) % self.points.len(), at);
-        let ends = self.curve(inputs, point, at).ends();
+        let b = self.level(inputs, self.next(point), at);
         let length = self.length(inputs, point, at);
-        let steepness = if length > 0.0 { (b - a) / length } else { 0.0 };
-        Meets {
-            first: a + ends.first * (b - a),
-            last: a + ends.last * (b - a),
-            slope_first: ends.slope_first * steepness,
-            slope_last: ends.slope_last * steepness,
-        }
+        Meets::of(a, b, &self.curve(inputs, point, at), length)
     }
 
     /// The segment before `point` that has any length, going back past those that have none,
@@ -596,7 +642,7 @@ impl MsegVoice {
             if k == 0 && !self.looping {
                 return None;
             }
-            k = (k + count - 1) % count;
+            k = if k == 0 { count - 1 } else { k - 1 };
             if self.length(inputs, k, at) > 0.0 {
                 return Some(k);
             }
@@ -609,7 +655,7 @@ impl MsegVoice {
         let count = self.points.len();
         let mut k = point;
         for _ in 0..count {
-            k = (k + 1) % count;
+            k = self.next(k);
             if self.ends_at(k) || self.length(inputs, k, at) > 0.0 {
                 return Some(k);
             }
@@ -617,93 +663,136 @@ impl MsegVoice {
         None
     }
 
-    /// What the meeting of two segments adds to a sample `apart` samples from it: by how far
-    /// the wave jumps there, and by how much its slope, a sample, changes.
-    fn corrected(
-        &self,
-        inputs: &VoiceInputs<'_>,
-        (before, after): (usize, usize),
-        at: usize,
-        rate: f64,
-        apart: f64,
-        passed: bool,
-    ) -> f64 {
-        let (left, right) = (self.meets(inputs, before, at), self.meets(inputs, after, at));
-        mseg::correction(
-            apart,
-            passed,
-            right.first - left.last,
-            (right.slope_first - left.slope_last) * rate,
-        )
-    }
-
-    /// The wave where the voice is, when it moves `rate` seconds of the drawing a sample.
-    fn sample(&self, inputs: &VoiceInputs<'_>, at: usize, rate: f64) -> f64 {
-        let here = self.segment;
-        let staying = self.ends_at(here);
+    /// The wave where a oneshot has come to its end, at `here`, `within` seconds ago, when it
+    /// moved `rate` seconds of the drawing a sample to get there: only the point it came to
+    /// rest at is near, and only at first.
+    fn stayed(&self, inputs: &VoiceInputs<'_>, at: usize, rate: f64, here: usize, within: f64) -> f64 {
         let a = self.level(inputs, here, at);
-        let (mut value, left) = if staying {
-            (a, f64::INFINITY)
-        } else {
-            let b = self.level(inputs, (here + 1) % self.points.len(), at);
-            let length = self.length(inputs, here, at);
-            let t = if length > 0.0 {
-                (self.within / length).min(1.0)
-            } else {
-                0.0
-            };
-            let share = self.curve(inputs, here, at).at(t);
-            (a + share * (b - a), (length - self.within).max(0.0))
-        };
-        if rate > 0.0 {
-            // The point just passed, and the point about to be.
-            if self.within < rate {
-                if let Some(before) = self.before(inputs, here, at) {
-                    let apart = self.within / rate;
-                    value += self.corrected(inputs, (before, here), at, rate, apart, true);
-                }
-            }
-            if left < rate {
-                if let Some(after) = self.after(inputs, here, at) {
-                    let apart = left / rate;
-                    value += self.corrected(inputs, (here, after), at, rate, apart, false);
-                }
+        if within < rate {
+            if let Some(before) = self.before(inputs, here, at) {
+                let (left, right) = (self.meets(inputs, before, at), Meets::staying(a));
+                return a + met(&left, &right, rate, within / rate, true);
             }
         }
-        value
+        a
     }
 
-    /// Moves on by `rate` seconds of the drawing, through as many points as that passes.
-    fn advance(&mut self, inputs: &VoiceInputs<'_>, at: usize, rate: f64) {
-        self.within += rate;
+    /// What the points either side of the segment at `here` add to a sample `within` seconds
+    /// into it, with `left` to go, where either is less than a sample away: the point just
+    /// passed, and the point about to be.
+    #[allow(clippy::too_many_arguments)]
+    fn near(
+        &self,
+        inputs: &VoiceInputs<'_>,
+        at: usize,
+        rate: f64,
+        here: usize,
+        (within, left): (f64, f64),
+        mine: Meets,
+    ) -> f64 {
+        let mut added = 0.0;
+        if within < rate {
+            if let Some(before) = self.before(inputs, here, at) {
+                let theirs = self.meets(inputs, before, at);
+                added += met(&theirs, &mine, rate, within / rate, true);
+            }
+        }
+        if left < rate {
+            if let Some(after) = self.after(inputs, here, at) {
+                let theirs = self.meets(inputs, after, at);
+                added += met(&mine, &theirs, rate, left / rate, false);
+            }
+        }
+        added
+    }
+
+    /// Moves on from a segment that has run out, through as many points as the sample passed.
+    fn pass(&self, inputs: &VoiceInputs<'_>, at: usize, segment: &mut usize, within: &mut f64) {
         let count = self.points.len();
         // Every point passed once at most in a sample: where no segment has any length there
         // is nowhere to be, and it stays where it is.
         for _ in 0..=count {
-            if self.ends_at(self.segment) {
+            if self.ends_at(*segment) {
                 return;
             }
-            let length = self.length(inputs, self.segment, at);
-            if self.within < length {
+            let length = self.length(inputs, *segment, at);
+            if *within < length {
                 return;
             }
-            self.within -= length;
-            self.segment = (self.segment + 1) % count;
+            *within -= length;
+            *segment = self.next(*segment);
         }
-        self.within = 0.0;
+        *within = 0.0;
     }
+}
+
+/// What the meeting of two segments adds to a sample `apart` samples from it: by how far the
+/// wave jumps there, and by how much its slope, a sample, changes.
+#[inline]
+fn met(left: &Meets, right: &Meets, rate: f64, apart: f64, passed: bool) -> f64 {
+    mseg::correction(
+        apart,
+        passed,
+        right.first - left.last,
+        (right.slope_first - left.slope_last) * rate,
+    )
 }
 
 impl Voice for MsegVoice {
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let speed = inputs.mono(Mseg::SPEED);
         // With key tracking, a second of the drawing is a cycle of the note.
-        let keyed = if self.tracking { note.frequency } else { 1.0 };
+        let scale = if self.tracking { note.frequency } else { 1.0 } * self.period;
+        let drawing = &self.drawing;
         let [left, right] = outputs.stereo(0);
-        for (at, sample) in left.iter_mut().enumerate() {
-            let rate = f64::from(speed[at]).max(0.0) * keyed * self.period;
-            *sample = self.sample(&inputs, at, rate) as f32;
-            self.advance(&inputs, at, rate);
+        let span = left.len();
+        let mut at = 0;
+        while at < span {
+            let here = self.segment;
+            if drawing.ends_at(here) {
+                for (at, sample) in left.iter_mut().enumerate().skip(at) {
+                    let rate = f64::from(speed[at]).max(0.0) * scale;
+                    *sample = drawing.stayed(&inputs, at, rate, here, self.within) as f32;
+                    self.within += rate;
+                }
+                break;
+            }
+            // Where the segment starts, where it is going, how long it is, and how it goes,
+            // found once for as long as the voice is in it and not every sample (benchmarked,
+            // tests.md).
+            let starts = inputs.mono(Mseg::start(here));
+            let nexts = inputs.mono(Mseg::start(drawing.next(here)));
+            let lengths = inputs.mono(Mseg::length(here));
+            let point = &drawing.points[here];
+            let halfways = (point.curve == MsegCurve::Curved).then(|| inputs.mono(Mseg::halfway(here)));
+            let plain = curve_of(point, Bend::STRAIGHT);
+            while at < span && self.segment == here {
+                let rate = f64::from(speed[at]).max(0.0) * scale;
+                let (a, b) = (f64::from(starts[at]), f64::from(nexts[at]));
+                let length = f64::from(lengths[at]).max(0.0);
+                let curve = match halfways {
+                    Some(halfways) => Curve::Curved(drawing.bent(halfways[at])),
+                    None => plain,
+                };
+                let t = if length > 0.0 {
+                    (self.within / length).min(1.0)
+                } else {
+                    0.0
+                };
+                let mut value = a + curve.at(t) * (b - a);
+                // Away from its points, which is most samples, the wave is the drawing.
+                let to_go = (length - self.within).max(0.0);
+                if self.within < rate || to_go < rate {
+                    let mine = Meets::of(a, b, &curve, length);
+                    value += drawing.near(&inputs, at, rate, here, (self.within, to_go), mine);
+                }
+                left[at] = value as f32;
+                self.within += rate;
+                if self.within >= length {
+                    drawing.pass(&inputs, at, &mut self.segment, &mut self.within);
+                }
+                at += 1;
+            }
         }
         right.copy_from_slice(left);
     }
