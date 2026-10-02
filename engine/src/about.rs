@@ -381,16 +381,16 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "distortion",
-        text: "A waveshaping distortion with five shapes: soft clipping, hard clipping, wavefolding, a lopsided curve that adds even harmonics, and an electric piano's pickup. It is antialiased and oversampled, four times by default, so even heavy drive stays free of harsh aliasing. You can use it to add warmth and grit, turn a sine into something rich, or make a sound snarl.",
+        text: "A waveshaping distortion with four shapes: soft clipping, hard clipping, wavefolding, and a lopsided curve that adds even harmonics. It is antialiased and oversampled, four times by default, so even heavy drive stays free of harsh aliasing. You can use it to add warmth and grit, turn a sine into something rich, or make a sound snarl.",
         inputs: &[
             ("audio", "The sound to be distorted."),
             ("drive", "How hard the sound is pushed into the shape, in decibels. At 0 quiet sounds pass almost cleanly, and higher values distort more. What is connected here adds in decibels."),
-            ("bias", "How far the lopsided curve is offset. More bias adds more even harmonics, for a warmer, tube-like sound. For the pickup, it is how far to one side of the pickup the tine rests: at 0 the tine swings across the middle and the note comes out an octave up, like a bell, and further off the note itself comes through. Only the lopsided and pickup shapes use it."),
+            ("bias", "How far the lopsided curve is offset. More bias adds more even harmonics, for a warmer, tube-like sound. Only the lopsided shape uses it."),
             ("mix", MIX),
         ],
         outputs: &[("audio", "The distorted sound.")],
         settings: &[
-            ("shape", "The curve the sound is shaped by. Soft rounds off the peaks smoothly and sounds warm. Hard cuts them off flat and sounds harsh. Fold bends the peaks back down, which adds bright, shifting harmonics as the drive rises. Lopsided treats the top and bottom differently, which adds even harmonics. Pickup is what an electric piano's magnet and coil make of a tine swinging past them: nearly clean at low drive, and with more drive, which is the tine nearer the pickup, a bark of harmonics."),
+            ("shape", "The curve the sound is shaped by. Soft rounds off the peaks smoothly and sounds warm. Hard cuts them off flat and sounds harsh. Fold bends the peaks back down, which adds bright, shifting harmonics as the drive rises. Lopsided treats the top and bottom differently, which adds even harmonics."),
             ("oversampling", "How many times over the sample rate the distortion runs, to keep its new harmonics from aliasing. More sounds cleaner and costs more processing. Four times is the default, and none is the cheapest."),
         ],
     },
@@ -617,6 +617,19 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The blow: a short pulse, the same on both sides.")],
         settings: &[],
+    },
+    About {
+        name: "pickup",
+        text: "A pickup, as an electric piano has: what a magnet and coil make of a tine swinging past them. A sound that swings a little way beside it comes through nearly as it is. One that swings far, or a pickup brought near, comes out with a bark of harmonics. A sound resting right in front of it comes out an octave up, like a bell. It makes no sound of its own. You can use it after a resonator's tine for electric pianos, or on any sound as a distortion that answers to how loud the sound is.",
+        inputs: &[
+            ("audio", "The sound that swings past the pickup: a tine, or anything else."),
+            ("distance", "How far the pickup is from the sound, where 1 is as far as a sound of full scale swings. Far off, the sound comes through gently, and nearer it is squeezed into harmonics. A struck resonator swings about a quarter, so 0.25 is a moderate bark and 0.1 a fierce one. A quiet sound stays about as loud whatever the distance."),
+            ("offset", "How far to one side of the pickup the sound rests, in the same measure as the distance. At 0 it swings across the pickup's middle, each way alike, and comes out an octave up, like a bell. Further off, the note itself comes through, and at a little over half the distance a quiet sound comes out as loud as it went in."),
+        ],
+        outputs: &[("audio", "The sound as the pickup hears it.")],
+        settings: &[
+            ("oversampling", "How many times over the sample rate the pickup runs, to keep its new harmonics from aliasing. More sounds cleaner and costs more processing. Four times is the default, and none is the cheapest."),
+        ],
     },
     About {
         name: "band splitter",

@@ -138,13 +138,19 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **The mallet's numbers.**
     * **Hardness is in hertz,** one over how long the blow is in touch: a number a player can reason with, and one that velocity multiplies up, where a time would be divided. 1000 Hz to begin with, and a blow of amplitude 1 is full scale there, taller as it is harder.
     * **A blow has the same area however hard,** so hardening it brightens and does not loudness the low modes; the other honest choice, the same energy, would quieten them 3 dB for every octave harder.
-    * **The note's velocity is in the blow of itself,** by two inputs that may be set to nothing: dynamics, 12 dB, and stiffening, 1 octave. Everything else in CalmSynth leaves velocity to be connected.
+    * **How much the note's velocity is in the blow:** that it is there of itself Rory accepted (decided.md); the two inputs for it, dynamics and stiffening, their names, and where they rest, 12 dB and 1 octave, are Claude's.
     * **The blow is a raised cosine,** the same going as coming, where felt's is a little steeper going in.
     * **Noise is under the same hump as the blow,** as long as the blow and no longer.
     * **A bounce is a ball's:** one number, the bounciness, for both its strength and its time, and the first bounce sooner for a softer note, as from a lower drop. Pianoteq has four numbers for it.
     * **The trigger strikes at the note's velocity,** there being no other to take.
     * **A blow struck while another is being given takes its place.**
-  * **The pickup is a shape of the distortion** and not a module, so it has the distortion's drive, bias, mix, and oversampling, and is found as "pickup" in the insert list; it is named "distortion1" when inserted. It gives the flux and not its rate of change, which a real coil gives and which is brighter by 6 dB an octave.
+  * **The pickup,** a module of its own at Rory's word (decided.md); what it is made of is Claude's.
+    * **Its inputs are a distance and an offset,** in the measure the sound is in, where the distortion's shape had a drive in dB and a bias: nearer is more bent, and an offset of 0 is the octave up.
+    * **The distance does not set how loud it is.** A real pickup is louder the nearer it is; this one is times its distance, so that a quiet sound is as loud near as far and the distance is only how much the sound is bent. A loud sound close to is quieter for it, squeezed under the distance.
+    * **It gives the flux and not its rate of change,** which a real coil gives and which is brighter by 6 dB an octave.
+    * **It has no mix,** which the distortion's shape had.
+    * **It is in the distortion category,** being a shaper, and not beside the resonator.
+    * **The distortion no longer has the shape,** which a patch made in the day it had it would not load with; only the electric piano in patches was, and it was made again.
   * **The string's numbers.**
     * **A place of 0 is no place,** the string as it was, and 0.001 is a place very near the end, which is nearly silent: a step between them that a player will meet. The other choice was to change what every patch made before sounds like.
     * **A place given while the string rings starts from silence before it,** which is a small click if the string is loud.

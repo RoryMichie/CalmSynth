@@ -3,7 +3,9 @@
 //! is, soft and hard, bouncing, and triggered; that a part rings on after its key and then lets
 //! its voice go, and that a voice let go is stilled; and the string's places and unison.
 
-use calmsynth_engine::modules::{Mallet, Oscillator, Resonator, ResonatorKind, Shape, StringResonator};
+use calmsynth_engine::modules::{
+    Gain, Mallet, Oscillator, Pickup, Resonator, ResonatorKind, Shape, StringResonator,
+};
 use calmsynth_engine::settings::{FormulaAbout, SettingValue};
 use calmsynth_engine::{
     Document, Engine, EngineConfig, Event, ModuleId, ModuleSpec, Planner, Played, Side,
@@ -516,6 +518,46 @@ fn a_gate_at_its_trigger_strikes_too_and_noise_makes_no_two_blows_alike() {
     }
     let (first, second) = (found[1].0, found[2].0);
     assert!((0..48).any(|n| heard[first + n] != heard[second + n]));
+}
+
+// ── The pickup ──
+
+/// A sine at 100 Hz of so much amplitude through a pickup: what comes out at 100 Hz and at 200.
+fn picked_up(amplitude: f32, distance: f32, offset: f32) -> (f64, f64) {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(100.0));
+    let quiet = patch.add(Gain { amplitude });
+    let pickup = patch.add(Pickup {
+        distance,
+        offset,
+        ..Pickup::default()
+    });
+    let output = patch.output();
+    patch.connect(sine.port(0), quiet.port(Gain::AUDIO)).unwrap();
+    patch.connect(quiet.port(0), pickup.port(Pickup::AUDIO)).unwrap();
+    patch.connect(pickup.port(0), output.port(0)).unwrap();
+    let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 57, 1.0)]).left;
+    (level(&heard[4800..24_000], 100.0), level(&heard[4800..24_000], 200.0))
+}
+
+/// A quiet sound resting where the pickup's slope is steepest, the distance over the square
+/// root of 3 to the side, comes out as loud as it went in, near or far; a sound swinging across
+/// the pickup's middle comes out an octave up; and the nearer the pickup, the more of the
+/// octave there is in a sound to the side.
+#[test]
+fn a_pickup_passes_a_quiet_sound_bends_a_loud_one_and_doubles_one_before_it() {
+    for distance in [1.0f32, 0.25, 0.05] {
+        let (own, _) = picked_up(0.001, distance, distance / 3f32.sqrt());
+        assert!((own / 0.001 - 1.0).abs() < 0.03, "at {distance}: {} times as loud", own / 0.001);
+    }
+    let (own, octave) = picked_up(0.25, 0.25, 0.0);
+    assert!(own < 1e-4 && octave > 0.02, "before it: {own} at its pitch, {octave} an octave up");
+    let (_, far) = picked_up(0.25, 1.0, 0.3);
+    let (_, near) = picked_up(0.25, 0.25, 0.075);
+    assert!(near > 2.5 * far, "an octave up: {far} far off and {near} near");
+    // A pickup at no distance, or at what is no number, gives numbers.
+    let (own, octave) = picked_up(0.5, 0.0, f32::NAN);
+    assert!(own.is_finite() && octave.is_finite());
 }
 
 // ── The string ──

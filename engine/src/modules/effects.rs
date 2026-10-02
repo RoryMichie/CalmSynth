@@ -627,12 +627,11 @@ impl Distortion {
     pub const MIX: usize = 3;
 }
 
-const SHAPES: [shaper::Shape; 5] = [
+const SHAPES: [shaper::Shape; 4] = [
     shaper::Shape::Soft,
     shaper::Shape::Hard,
     shaper::Shape::Fold,
     shaper::Shape::Lopsided,
-    shaper::Shape::Pickup,
 ];
 
 struct DistortionVoice {
@@ -690,7 +689,7 @@ impl ModuleSpec for Distortion {
             Input::decibels("drive", self.drive).range(-24.0, 36.0),
             Input::parameter("bias", self.bias, Combines::Adds)
                 .range(-1.0, 1.0)
-                .used(matches!(self.shape, shaper::Shape::Lopsided | shaper::Shape::Pickup)),
+                .used(self.shape == shaper::Shape::Lopsided),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }

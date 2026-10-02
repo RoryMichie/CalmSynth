@@ -162,7 +162,7 @@ pub(crate) mod options {
     pub const PROBE_READS: &[&str] =
         &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
     pub const PROBE_WHENS: &[&str] = &["once", "every interval", "at trigger"];
-    pub const DISTORTIONS: &[&str] = &["soft", "hard", "fold", "lopsided", "pickup"];
+    pub const DISTORTIONS: &[&str] = &["soft", "hard", "fold", "lopsided"];
     /// What a resonator is, in the order of modules::ResonatorKind.
     pub const RESONATOR_KINDS: &[&str] =
         &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];

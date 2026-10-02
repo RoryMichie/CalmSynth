@@ -3,7 +3,7 @@
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
-    Resonator, ResonatorKind, Retrigger, Shape, StageShape, StringResonator, SummedVoices, WavetableOscillator,
+    Pickup, Resonator, ResonatorKind, Retrigger, Shape, StageShape, StringResonator, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Side, Voicing};
 use proptest::prelude::*;
@@ -55,6 +55,11 @@ pub enum Edit {
         noise: f32,
         bounce_time: f32,
         bounciness: f32,
+    },
+    /// A pickup, near or far, before the sound or to its side.
+    AddPickup {
+        distance: f32,
+        offset: f32,
     },
     /// A string with places and a unison.
     AddString {
@@ -248,6 +253,13 @@ impl Edit {
                     bounce_time,
                     bounciness,
                     ..Mallet::default()
+                });
+            }
+            Self::AddPickup { distance, offset } => {
+                document.add(Pickup {
+                    distance,
+                    offset,
+                    ..Pickup::default()
                 });
             }
             Self::AddString {
@@ -638,6 +650,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 bounciness,
             }
         ),
+        1 => (0.0f32..1.0, -0.5f32..0.5)
+            .prop_map(|(distance, offset)| Edit::AddPickup { distance, offset }),
         1 => (1usize..4, 0.0f32..1.0, 0.0f32..1.0, 0.001f32..0.05).prop_map(
             |(unison, strike, pickup, decay)| Edit::AddString { unison, strike, pickup, decay }
         ),
