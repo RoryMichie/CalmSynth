@@ -1,5 +1,5 @@
 {
-  "calmsynth": 2,
+  "calmsynth": 3,
   "name": "ladder stack",
   "voices": 64,
   "glide": {
@@ -17,7 +17,7 @@
     },
     {
       "kind": "envelope",
-      "name": "env 1",
+      "name": "env1",
       "voicing": "per_voice",
       "settings": {
         "decay shape": "exponential",
@@ -49,7 +49,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 1",
+      "name": "VA1",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -64,7 +64,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 1",
+      "name": "ladder1",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -78,7 +78,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 2",
+      "name": "VA2",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -93,7 +93,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 1",
+      "name": "mod1",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -106,7 +106,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 2",
+      "name": "mod2",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -119,7 +119,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 2",
+      "name": "ladder2",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -133,7 +133,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 3",
+      "name": "VA3",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -148,7 +148,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 3",
+      "name": "mod3",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -161,7 +161,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 4",
+      "name": "mod4",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -174,7 +174,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 3",
+      "name": "ladder3",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -188,7 +188,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 4",
+      "name": "VA4",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -203,7 +203,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 5",
+      "name": "mod5",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -216,7 +216,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 6",
+      "name": "mod6",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -229,7 +229,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 4",
+      "name": "ladder4",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -243,7 +243,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 5",
+      "name": "VA5",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -258,7 +258,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 7",
+      "name": "mod7",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -271,7 +271,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 8",
+      "name": "mod8",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -286,7 +286,7 @@
   "connections": [
     {
       "from": [
-        "env 1",
+        "env1",
         "level"
       ],
       "to": [
@@ -310,11 +310,11 @@
     },
     {
       "from": [
-        "VA 1",
+        "VA1",
         "audio"
       ],
       "to": [
-        "ladder 1",
+        "ladder1",
         "audio"
       ],
       "delayed": false,
@@ -322,11 +322,11 @@
     },
     {
       "from": [
-        "VA 2",
+        "VA2",
         "audio"
       ],
       "to": [
-        "mod 1",
+        "mod1",
         "signal"
       ],
       "delayed": false,
@@ -334,11 +334,11 @@
     },
     {
       "from": [
-        "mod 1",
+        "mod1",
         "modulation"
       ],
       "to": [
-        "ladder 1",
+        "ladder1",
         "cutoff"
       ],
       "delayed": false,
@@ -346,11 +346,11 @@
     },
     {
       "from": [
-        "ladder 1",
+        "ladder1",
         "audio"
       ],
       "to": [
-        "mod 2",
+        "mod2",
         "signal"
       ],
       "delayed": false,
@@ -358,71 +358,11 @@
     },
     {
       "from": [
-        "mod 2",
+        "mod2",
         "modulation"
       ],
       "to": [
-        "ladder 1",
-        "cutoff"
-      ],
-      "delayed": true,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 1",
-        "audio"
-      ],
-      "to": [
-        "ladder 2",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "VA 3",
-        "audio"
-      ],
-      "to": [
-        "mod 3",
-        "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod 3",
-        "modulation"
-      ],
-      "to": [
-        "ladder 2",
-        "cutoff"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 2",
-        "audio"
-      ],
-      "to": [
-        "mod 4",
-        "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod 4",
-        "modulation"
-      ],
-      "to": [
-        "ladder 2",
+        "ladder1",
         "cutoff"
       ],
       "delayed": true,
@@ -430,11 +370,11 @@
     },
     {
       "from": [
-        "ladder 2",
+        "ladder1",
         "audio"
       ],
       "to": [
-        "ladder 3",
+        "ladder2",
         "audio"
       ],
       "delayed": false,
@@ -442,11 +382,11 @@
     },
     {
       "from": [
-        "VA 4",
+        "VA3",
         "audio"
       ],
       "to": [
-        "mod 5",
+        "mod3",
         "signal"
       ],
       "delayed": false,
@@ -454,11 +394,11 @@
     },
     {
       "from": [
-        "mod 5",
+        "mod3",
         "modulation"
       ],
       "to": [
-        "ladder 3",
+        "ladder2",
         "cutoff"
       ],
       "delayed": false,
@@ -466,11 +406,11 @@
     },
     {
       "from": [
-        "ladder 3",
+        "ladder2",
         "audio"
       ],
       "to": [
-        "mod 6",
+        "mod4",
         "signal"
       ],
       "delayed": false,
@@ -478,71 +418,11 @@
     },
     {
       "from": [
-        "mod 6",
+        "mod4",
         "modulation"
       ],
       "to": [
-        "ladder 3",
-        "cutoff"
-      ],
-      "delayed": true,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 3",
-        "audio"
-      ],
-      "to": [
-        "ladder 4",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "VA 5",
-        "audio"
-      ],
-      "to": [
-        "mod 7",
-        "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod 7",
-        "modulation"
-      ],
-      "to": [
-        "ladder 4",
-        "cutoff"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 4",
-        "audio"
-      ],
-      "to": [
-        "mod 8",
-        "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod 8",
-        "modulation"
-      ],
-      "to": [
-        "ladder 4",
+        "ladder2",
         "cutoff"
       ],
       "delayed": true,
@@ -550,7 +430,127 @@
     },
     {
       "from": [
-        "ladder 4",
+        "ladder2",
+        "audio"
+      ],
+      "to": [
+        "ladder3",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA4",
+        "audio"
+      ],
+      "to": [
+        "mod5",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod5",
+        "modulation"
+      ],
+      "to": [
+        "ladder3",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder3",
+        "audio"
+      ],
+      "to": [
+        "mod6",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod6",
+        "modulation"
+      ],
+      "to": [
+        "ladder3",
+        "cutoff"
+      ],
+      "delayed": true,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder3",
+        "audio"
+      ],
+      "to": [
+        "ladder4",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "VA5",
+        "audio"
+      ],
+      "to": [
+        "mod7",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod7",
+        "modulation"
+      ],
+      "to": [
+        "ladder4",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder4",
+        "audio"
+      ],
+      "to": [
+        "mod8",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod8",
+        "modulation"
+      ],
+      "to": [
+        "ladder4",
+        "cutoff"
+      ],
+      "delayed": true,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder4",
         "audio"
       ],
       "to": [

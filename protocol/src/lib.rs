@@ -225,7 +225,7 @@ pub struct Glide {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Module {
     pub id: u32,
-    /// What the player calls it: "VA 1".
+    /// What the player calls it: "VA1".
     pub name: String,
     /// What kind of module: "wavetable oscillator".
     pub kind: String,

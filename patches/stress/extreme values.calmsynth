@@ -1,5 +1,5 @@
 {
-  "calmsynth": 2,
+  "calmsynth": 3,
   "name": "extreme values",
   "voices": 64,
   "glide": {
@@ -17,7 +17,7 @@
     },
     {
       "kind": "envelope",
-      "name": "env 1",
+      "name": "env1",
       "voicing": "per_voice",
       "settings": {
         "decay shape": "exponential",
@@ -49,7 +49,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 1",
+      "name": "VA1",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -64,7 +64,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 2",
+      "name": "VA2",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -79,7 +79,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 1",
+      "name": "mod1",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -92,7 +92,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 3",
+      "name": "VA3",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -107,7 +107,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 2",
+      "name": "mod2",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -120,7 +120,7 @@
     },
     {
       "kind": "wavetable oscillator",
-      "name": "wavetable 1",
+      "name": "WT1",
       "voicing": "per_voice",
       "settings": {
         "detune curve": 1.5,
@@ -151,7 +151,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 4",
+      "name": "VA4",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -166,7 +166,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 3",
+      "name": "mod3",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -179,7 +179,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 5",
+      "name": "VA5",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -194,7 +194,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 4",
+      "name": "mod4",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -207,7 +207,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 6",
+      "name": "VA6",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -222,7 +222,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 5",
+      "name": "mod5",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -235,7 +235,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 7",
+      "name": "VA7",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -250,7 +250,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 6",
+      "name": "mod6",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -263,7 +263,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 8",
+      "name": "VA8",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -278,7 +278,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 7",
+      "name": "mod7",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -291,7 +291,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 9",
+      "name": "VA9",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -306,7 +306,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 8",
+      "name": "mod8",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -319,7 +319,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 10",
+      "name": "VA10",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -334,7 +334,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 9",
+      "name": "mod9",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -347,7 +347,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 1",
+      "name": "filter1",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -360,7 +360,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 11",
+      "name": "VA11",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -375,7 +375,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 10",
+      "name": "mod10",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -388,7 +388,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 12",
+      "name": "VA12",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -403,7 +403,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 11",
+      "name": "mod11",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -416,7 +416,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 1",
+      "name": "ladder1",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -430,7 +430,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 13",
+      "name": "VA13",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -445,7 +445,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 12",
+      "name": "mod12",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -458,7 +458,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 14",
+      "name": "VA14",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -473,7 +473,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 13",
+      "name": "mod13",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -486,7 +486,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 15",
+      "name": "VA15",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -501,7 +501,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 14",
+      "name": "mod14",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -514,7 +514,7 @@
     },
     {
       "kind": "Lorenz",
-      "name": "Lorenz 1",
+      "name": "Lorenz1",
       "voicing": "per_voice",
       "settings": {},
       "rests": {
@@ -523,7 +523,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 16",
+      "name": "VA16",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -538,7 +538,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 15",
+      "name": "mod15",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -551,7 +551,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 16",
+      "name": "mod16",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -564,7 +564,7 @@
     },
     {
       "kind": "sample and hold",
-      "name": "S&H 1",
+      "name": "S&H1",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 0.0,
@@ -582,7 +582,7 @@
   "connections": [
     {
       "from": [
-        "env 1",
+        "env1",
         "level"
       ],
       "to": [
@@ -606,11 +606,11 @@
     },
     {
       "from": [
-        "VA 2",
+        "VA2",
         "audio"
       ],
       "to": [
-        "mod 1",
+        "mod1",
         "signal"
       ],
       "delayed": false,
@@ -618,11 +618,11 @@
     },
     {
       "from": [
-        "mod 1",
+        "mod1",
         "modulation"
       ],
       "to": [
-        "VA 1",
+        "VA1",
         "pitch"
       ],
       "delayed": false,
@@ -630,11 +630,11 @@
     },
     {
       "from": [
-        "VA 3",
+        "VA3",
         "audio"
       ],
       "to": [
-        "mod 2",
+        "mod2",
         "signal"
       ],
       "delayed": false,
@@ -642,11 +642,11 @@
     },
     {
       "from": [
-        "mod 2",
+        "mod2",
         "modulation"
       ],
       "to": [
-        "VA 1",
+        "VA1",
         "phase"
       ],
       "delayed": false,
@@ -654,11 +654,11 @@
     },
     {
       "from": [
-        "VA 4",
+        "VA4",
         "audio"
       ],
       "to": [
-        "mod 3",
+        "mod3",
         "signal"
       ],
       "delayed": false,
@@ -666,11 +666,11 @@
     },
     {
       "from": [
-        "mod 3",
+        "mod3",
         "modulation"
       ],
       "to": [
-        "wavetable 1",
+        "WT1",
         "frame"
       ],
       "delayed": false,
@@ -678,11 +678,11 @@
     },
     {
       "from": [
-        "VA 5",
+        "VA5",
         "audio"
       ],
       "to": [
-        "mod 4",
+        "mod4",
         "signal"
       ],
       "delayed": false,
@@ -690,11 +690,11 @@
     },
     {
       "from": [
-        "mod 4",
+        "mod4",
         "modulation"
       ],
       "to": [
-        "wavetable 1",
+        "WT1",
         "warp"
       ],
       "delayed": false,
@@ -702,11 +702,11 @@
     },
     {
       "from": [
-        "VA 6",
+        "VA6",
         "audio"
       ],
       "to": [
-        "mod 5",
+        "mod5",
         "signal"
       ],
       "delayed": false,
@@ -714,11 +714,11 @@
     },
     {
       "from": [
-        "mod 5",
+        "mod5",
         "modulation"
       ],
       "to": [
-        "wavetable 1",
+        "WT1",
         "spectral warp"
       ],
       "delayed": false,
@@ -726,11 +726,11 @@
     },
     {
       "from": [
-        "VA 7",
+        "VA7",
         "audio"
       ],
       "to": [
-        "mod 6",
+        "mod6",
         "signal"
       ],
       "delayed": false,
@@ -738,11 +738,11 @@
     },
     {
       "from": [
-        "mod 6",
+        "mod6",
         "modulation"
       ],
       "to": [
-        "wavetable 1",
+        "WT1",
         "blend"
       ],
       "delayed": false,
@@ -750,11 +750,11 @@
     },
     {
       "from": [
-        "VA 8",
+        "VA8",
         "audio"
       ],
       "to": [
-        "mod 7",
+        "mod7",
         "signal"
       ],
       "delayed": false,
@@ -762,11 +762,11 @@
     },
     {
       "from": [
-        "mod 7",
+        "mod7",
         "modulation"
       ],
       "to": [
-        "wavetable 1",
+        "WT1",
         "spread"
       ],
       "delayed": false,
@@ -774,11 +774,11 @@
     },
     {
       "from": [
-        "VA 9",
+        "VA9",
         "audio"
       ],
       "to": [
-        "mod 8",
+        "mod8",
         "signal"
       ],
       "delayed": false,
@@ -786,11 +786,11 @@
     },
     {
       "from": [
-        "mod 8",
+        "mod8",
         "modulation"
       ],
       "to": [
-        "wavetable 1",
+        "WT1",
         "detune"
       ],
       "delayed": false,
@@ -798,11 +798,11 @@
     },
     {
       "from": [
-        "VA 10",
+        "VA10",
         "audio"
       ],
       "to": [
-        "mod 9",
+        "mod9",
         "signal"
       ],
       "delayed": false,
@@ -810,11 +810,11 @@
     },
     {
       "from": [
-        "mod 9",
+        "mod9",
         "modulation"
       ],
       "to": [
-        "wavetable 1",
+        "WT1",
         "pitch"
       ],
       "delayed": false,
@@ -822,11 +822,11 @@
     },
     {
       "from": [
-        "VA 1",
+        "VA1",
         "audio"
       ],
       "to": [
-        "filter 1",
+        "filter1",
         "audio"
       ],
       "delayed": false,
@@ -834,11 +834,11 @@
     },
     {
       "from": [
-        "wavetable 1",
+        "WT1",
         "audio"
       ],
       "to": [
-        "filter 1",
+        "filter1",
         "audio"
       ],
       "delayed": false,
@@ -846,11 +846,11 @@
     },
     {
       "from": [
-        "VA 11",
+        "VA11",
         "audio"
       ],
       "to": [
-        "mod 10",
+        "mod10",
         "signal"
       ],
       "delayed": false,
@@ -858,11 +858,11 @@
     },
     {
       "from": [
-        "mod 10",
+        "mod10",
         "modulation"
       ],
       "to": [
-        "filter 1",
+        "filter1",
         "cutoff"
       ],
       "delayed": false,
@@ -870,11 +870,11 @@
     },
     {
       "from": [
-        "VA 12",
+        "VA12",
         "audio"
       ],
       "to": [
-        "mod 11",
+        "mod11",
         "signal"
       ],
       "delayed": false,
@@ -882,11 +882,11 @@
     },
     {
       "from": [
-        "mod 11",
+        "mod11",
         "modulation"
       ],
       "to": [
-        "filter 1",
+        "filter1",
         "Q"
       ],
       "delayed": false,
@@ -894,11 +894,11 @@
     },
     {
       "from": [
-        "filter 1",
+        "filter1",
         "audio"
       ],
       "to": [
-        "ladder 1",
+        "ladder1",
         "audio"
       ],
       "delayed": false,
@@ -906,11 +906,11 @@
     },
     {
       "from": [
-        "VA 13",
+        "VA13",
         "audio"
       ],
       "to": [
-        "mod 12",
+        "mod12",
         "signal"
       ],
       "delayed": false,
@@ -918,11 +918,11 @@
     },
     {
       "from": [
-        "mod 12",
+        "mod12",
         "modulation"
       ],
       "to": [
-        "ladder 1",
+        "ladder1",
         "cutoff"
       ],
       "delayed": false,
@@ -930,11 +930,11 @@
     },
     {
       "from": [
-        "VA 14",
+        "VA14",
         "audio"
       ],
       "to": [
-        "mod 13",
+        "mod13",
         "signal"
       ],
       "delayed": false,
@@ -942,11 +942,11 @@
     },
     {
       "from": [
-        "mod 13",
+        "mod13",
         "modulation"
       ],
       "to": [
-        "ladder 1",
+        "ladder1",
         "Q"
       ],
       "delayed": false,
@@ -954,11 +954,11 @@
     },
     {
       "from": [
-        "VA 15",
+        "VA15",
         "audio"
       ],
       "to": [
-        "mod 14",
+        "mod14",
         "signal"
       ],
       "delayed": false,
@@ -966,11 +966,11 @@
     },
     {
       "from": [
-        "mod 14",
+        "mod14",
         "modulation"
       ],
       "to": [
-        "ladder 1",
+        "ladder1",
         "drive"
       ],
       "delayed": false,
@@ -978,11 +978,11 @@
     },
     {
       "from": [
-        "VA 16",
+        "VA16",
         "audio"
       ],
       "to": [
-        "mod 15",
+        "mod15",
         "signal"
       ],
       "delayed": false,
@@ -990,11 +990,11 @@
     },
     {
       "from": [
-        "mod 15",
+        "mod15",
         "modulation"
       ],
       "to": [
-        "Lorenz 1",
+        "Lorenz1",
         "speed"
       ],
       "delayed": false,
@@ -1002,11 +1002,11 @@
     },
     {
       "from": [
-        "Lorenz 1",
+        "Lorenz1",
         "x"
       ],
       "to": [
-        "mod 16",
+        "mod16",
         "signal"
       ],
       "delayed": false,
@@ -1014,11 +1014,11 @@
     },
     {
       "from": [
-        "mod 16",
+        "mod16",
         "modulation"
       ],
       "to": [
-        "VA 1",
+        "VA1",
         "frequency"
       ],
       "delayed": false,
@@ -1026,11 +1026,11 @@
     },
     {
       "from": [
-        "ladder 1",
+        "ladder1",
         "audio"
       ],
       "to": [
-        "S&H 1",
+        "S&H1",
         "audio"
       ],
       "delayed": false,
@@ -1038,7 +1038,7 @@
     },
     {
       "from": [
-        "S&H 1",
+        "S&H1",
         "audio"
       ],
       "to": [

@@ -25,7 +25,7 @@ pub enum Insert {
     Before(End),
     /// Beside a module: it is connected to wherever that module is.
     Beside(ModuleId),
-    /// Connected to nothing, and named so: "free VA 1".
+    /// Connected to nothing, and named so: "free VA1".
     Free,
 }
 
@@ -330,9 +330,8 @@ pub fn insert(
 /// sound goes to the new one's; the rest of every input of the same name is kept, as is the
 /// voicing where the new module's is not its nature. A modulation left feeding nothing, or fed by
 /// nothing, is deleted, as it would do nothing. The new module keeps the old one's name where the
-/// player gave it one, and is otherwise named as its own kind is: "VA 1" replaced by a wavetable
-/// becomes "wavetable 1", and "free VA 1" "free wavetable 1". A core module is neither replaced
-/// nor made.
+/// player gave it one, and is otherwise named as its own kind is: "VA1" replaced by a wavetable
+/// becomes "WT1", and "free VA1" "free WT1". A core module is neither replaced nor made.
 pub fn replace(
     document: &mut Document,
     module: ModuleId,
@@ -379,7 +378,6 @@ pub fn replace(
     // A name made for the old kind is made again for the new.
     let numbered = |stem: &str| {
         name.strip_prefix(stem)
-            .and_then(|rest| rest.strip_prefix(' '))
             .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
     };
     let made_for_kind = if numbered(old_stem) {

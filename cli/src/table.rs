@@ -503,17 +503,17 @@ mod tests {
             }),
         };
         assert_eq!(
-            table_lines("wavetable 1", &table),
+            table_lines("WT1", &table),
             [
-                "table \"Mine\" of \"wavetable 1\": 2 frames",
+                "table \"Mine\" of \"WT1\": 2 frames",
                 "frame 1: peak 1, RMS 0.5, crest 6.021 dB, brightness 1.5, 2 harmonics, highest 3, odd share 1",
                 "frame 2: silent",
             ]
         );
         assert_eq!(
-            frame_lines("wavetable 1", &table, Some(2), Some(100.0)),
+            frame_lines("WT1", &table, Some(2), Some(100.0)),
             [
-                "frame 1 of 2 in table \"Mine\" of \"wavetable 1\": peak 1, RMS 0.5, crest 6.021 dB, brightness 1.5, 2 harmonics, highest 3, odd share 1",
+                "frame 1 of 2 in table \"Mine\" of \"WT1\": peak 1, RMS 0.5, crest 6.021 dB, brightness 1.5, 2 harmonics, highest 3, odd share 1",
                 "frame 1 harmonics, loudest first: 3 (300 Hz) at 1 phase 0.25; 1 (100 Hz) at 0.25",
                 "frame 1 harmonics in order: 1 (100 Hz) at 0.25; 2 (200 Hz) at 0",
             ]

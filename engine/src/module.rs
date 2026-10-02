@@ -1017,7 +1017,9 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
-    /// What a module of this kind is called when it is added, before its number: "VA".
+    /// What a module of this kind is called when it is added, before its number: "VA", of
+    /// "VA1". The number follows with no space (Rory, 2 October 2026), so it does not end in a
+    /// digit, which would be heard as part of the number.
     fn short_name(&self) -> &'static str {
         self.name()
     }

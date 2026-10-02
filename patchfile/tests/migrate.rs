@@ -1,9 +1,11 @@
 //! A patch saved in format 1 is brought to format 2 when it is loaded: a gain's "gain" its
 //! "amplitude", the drives in dB, an envelope's halfways shares and its stages exponential
-//! unless they say.
+//! unless they say. One saved in format 2 is brought to format 3: the names the synthesizer
+//! made lose the space before their numbers, a wavetable oscillator's is "WT" and a Korg 35's
+//! "korg".
 
 use calmsynth_engine::Combines;
-use calmsynth_patchfile::{FORMAT, from_text, input_now, load, migrated, save};
+use calmsynth_patchfile::{FORMAT, from_text, input_now, load, migrated, module_now, save};
 use serde_json::Value;
 
 /// A patch as format 1 wrote it, with everything format 2 changed.
@@ -140,4 +142,127 @@ fn a_patch_in_format_1_loads_and_is_saved_in_this_format() {
     let again = migrated(&saved);
     assert_eq!(*again, saved);
     assert_eq!(save(&load(&saved).unwrap(), saved.name.as_deref()), saved);
+}
+
+/// A patch as format 2 wrote it, with names the synthesizer made and names the player gave.
+const FORMAT_2: &str = r#"{
+  "calmsynth": 2,
+  "name": "Named",
+  "voices": 8,
+  "modules": [
+    { "kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {} },
+    { "kind": "summed voices", "name": "voice sum", "voicing": "per_voice", "settings": {},
+      "rests": {} },
+    { "kind": "VA oscillator", "name": "VA 1", "voicing": "per_voice", "settings": {}, "rests": {} },
+    { "kind": "VA oscillator", "name": "osc 2", "voicing": "per_voice", "settings": {}, "rests": {} },
+    { "kind": "VA oscillator", "name": "free VA 1", "voicing": "per_voice",
+      "settings": { "key tracking": 0.0 }, "rests": { "frequency": 3.0 } },
+    { "kind": "VA oscillator", "name": "sub 2", "voicing": "per_voice", "settings": {}, "rests": {} },
+    { "kind": "wavetable oscillator", "name": "wavetable 1", "voicing": "per_voice",
+      "settings": {}, "rests": {} },
+    { "kind": "Korg 35", "name": "K35 1", "voicing": "follow", "settings": {}, "rests": {} },
+    { "kind": "ladder filter", "name": "VA 3", "voicing": "follow", "settings": {}, "rests": {} },
+    { "kind": "gain", "name": "gain 12", "voicing": "follow", "settings": {}, "rests": {} },
+    { "kind": "modulation", "name": "mod 1", "voicing": "follow", "settings": {},
+      "rests": { "minimum": 0.0, "maximum": 2.0 } }
+  ],
+  "connections": [
+    { "from": ["VA 1", "audio"], "to": ["K35 1", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["osc 2", "audio"], "to": ["K35 1", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["sub 2", "audio"], "to": ["K35 1", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["wavetable 1", "audio"], "to": ["VA 3", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["K35 1", "audio"], "to": ["gain 12", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["VA 3", "audio"], "to": ["gain 12", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["gain 12", "audio"], "to": ["voice sum", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["voice sum", "audio"], "to": ["output", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["free VA 1", "audio"], "to": ["mod 1", "signal"], "delayed": false, "combines": "adds" },
+    { "from": ["mod 1", "modulation"], "to": ["VA 1", "pitch"], "delayed": false, "combines": "adds" }
+  ],
+  "tables": []
+}"#;
+
+fn names(patch: &calmsynth_patchfile::SavedPatch) -> Vec<&str> {
+    patch.modules.iter().map(|m| m.name.as_str()).collect()
+}
+
+#[test]
+fn a_name_the_synthesizer_made_loses_its_space_and_one_the_player_gave_is_left() {
+    let then = from_text(FORMAT_2).unwrap();
+    let now = migrated(&then);
+    assert_eq!(now.calmsynth, FORMAT);
+    // A wavetable oscillator's is "WT" and a Korg 35's "korg"; "osc" is what a VA oscillator
+    // was first named by; and "sub 2" and a ladder filter called "VA 3" are the player's.
+    assert_eq!(
+        names(&now),
+        [
+            "output", "voice sum", "VA1", "VA2", "free VA1", "sub 2", "WT1", "korg1", "VA 3", "gain12",
+            "mod1"
+        ]
+    );
+    // The connections follow their modules, and the patch loads.
+    let ends: Vec<(&str, &str)> = now
+        .connections
+        .iter()
+        .map(|c| (c.from.0.as_str(), c.to.0.as_str()))
+        .collect();
+    assert!(ends.contains(&("VA1", "korg1")) && ends.contains(&("VA2", "korg1")));
+    assert!(ends.contains(&("WT1", "VA 3")) && ends.contains(&("korg1", "gain12")));
+    assert!(ends.contains(&("free VA1", "mod1")) && ends.contains(&("mod1", "VA1")));
+    let patch = load(&then).unwrap();
+    assert_eq!(patch.connections().count(), then.connections.len());
+    // What the host keeps by a module's name finds it by the name it has now.
+    assert_eq!(module_now(&then, "wavetable 1"), "WT1");
+    assert_eq!(module_now(&then, "osc 2"), "VA2");
+    assert_eq!(module_now(&then, "sub 2"), "sub 2");
+    assert_eq!(module_now(&now, "VA 3"), "VA 3");
+    // Saved in this format, no step is taken again.
+    let saved = save(&patch, then.name.as_deref());
+    assert_eq!(names(&saved), names(&now));
+    assert_eq!(*migrated(&saved), saved);
+}
+
+#[test]
+fn a_name_that_is_taken_gives_way_to_the_first_number_free() {
+    // The player called a module "VA1", and two were made "VA 1" and "osc 1": the first of them
+    // would be "VA1" and the second too, so each takes the first number nothing has, after
+    // those that take the names they would have.
+    let then = from_text(
+        FORMAT_2
+            .replace(r#""name": "sub 2""#, r#""name": "VA1""#)
+            .replace(r#""sub 2""#, r#""VA1""#)
+            .replace(r#""name": "wavetable 1""#, r#""name": "osc 1""#)
+            .replace(r#""kind": "wavetable oscillator""#, r#""kind": "VA oscillator""#)
+            .replace(r#""wavetable 1""#, r#""osc 1""#)
+            .as_str(),
+    )
+    .unwrap();
+    let now = migrated(&then);
+    assert_eq!(
+        names(&now),
+        [
+            "output", "voice sum", "VA3", "VA2", "free VA1", "VA1", "VA4", "korg1", "VA 3", "gain12",
+            "mod1"
+        ]
+    );
+    assert_eq!(module_now(&then, "VA 1"), "VA3");
+    assert_eq!(module_now(&then, "osc 1"), "VA4");
+    assert_eq!(module_now(&then, "VA1"), "VA1");
+    load(&then).unwrap();
+}
+
+#[test]
+fn a_patch_in_format_1_is_taken_through_every_step() {
+    let then = from_text(
+        FORMAT_1
+            .replace(r#""name": "level""#, r#""name": "gain 1""#)
+            .replace(r#""level""#, r#""gain 1""#)
+            .as_str(),
+    )
+    .unwrap();
+    let now = migrated(&then);
+    assert_eq!(rest(&now, "gain1", "amplitude"), Some(0.25));
+    assert!(now.connections.iter().any(|c| c.to == ("gain1".to_string(), "amplitude".to_string())));
+    // A slot's input is looked for by its module's name as it was, and its module then.
+    assert_eq!(input_now(&then, "gain 1", "gain"), "amplitude");
+    assert_eq!(module_now(&then, "gain 1"), "gain1");
 }

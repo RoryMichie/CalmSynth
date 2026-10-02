@@ -404,7 +404,8 @@ impl ModuleSpec for Korg35 {
     }
 
     fn short_name(&self) -> &'static str {
-        "K35"
+        // Not "K35": its first would be "K351", heard as a number (Rory, 2 October 2026).
+        "korg"
     }
 
     fn settings(&self) -> Vec<Setting> {

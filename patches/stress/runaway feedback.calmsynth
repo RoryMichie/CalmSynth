@@ -1,5 +1,5 @@
 {
-  "calmsynth": 2,
+  "calmsynth": 3,
   "name": "runaway feedback",
   "voices": 8,
   "glide": {
@@ -17,7 +17,7 @@
     },
     {
       "kind": "envelope",
-      "name": "env 1",
+      "name": "env1",
       "voicing": "per_voice",
       "settings": {
         "decay shape": "exponential",
@@ -49,7 +49,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 1",
+      "name": "VA1",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -64,7 +64,7 @@
     },
     {
       "kind": "gain",
-      "name": "gain 1",
+      "name": "gain1",
       "voicing": "follow",
       "settings": {},
       "rests": {
@@ -74,7 +74,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 1",
+      "name": "filter1",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -89,7 +89,7 @@
   "connections": [
     {
       "from": [
-        "env 1",
+        "env1",
         "level"
       ],
       "to": [
@@ -101,11 +101,11 @@
     },
     {
       "from": [
-        "VA 1",
+        "VA1",
         "audio"
       ],
       "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -113,11 +113,11 @@
     },
     {
       "from": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": true,
@@ -125,7 +125,7 @@
     },
     {
       "from": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "to": [
@@ -141,7 +141,7 @@
         "audio"
       ],
       "to": [
-        "filter 1",
+        "filter1",
         "audio"
       ],
       "delayed": false,
@@ -149,7 +149,7 @@
     },
     {
       "from": [
-        "filter 1",
+        "filter1",
         "audio"
       ],
       "to": [

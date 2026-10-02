@@ -1,5 +1,5 @@
 {
-  "calmsynth": 2,
+  "calmsynth": 3,
   "name": "fm ring",
   "voices": 64,
   "glide": {
@@ -17,7 +17,7 @@
     },
     {
       "kind": "envelope",
-      "name": "env 1",
+      "name": "env1",
       "voicing": "per_voice",
       "settings": {
         "decay shape": "exponential",
@@ -49,7 +49,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 1",
+      "name": "VA1",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -64,7 +64,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 2",
+      "name": "VA2",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -79,7 +79,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 3",
+      "name": "VA3",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -94,7 +94,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 4",
+      "name": "VA4",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -109,7 +109,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 5",
+      "name": "VA5",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -124,7 +124,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 6",
+      "name": "VA6",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -139,7 +139,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 1",
+      "name": "mod1",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -152,7 +152,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 2",
+      "name": "mod2",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -165,7 +165,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 3",
+      "name": "mod3",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -178,7 +178,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 4",
+      "name": "mod4",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -191,7 +191,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 5",
+      "name": "mod5",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -204,7 +204,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 6",
+      "name": "mod6",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -219,7 +219,7 @@
   "connections": [
     {
       "from": [
-        "env 1",
+        "env1",
         "level"
       ],
       "to": [
@@ -243,11 +243,11 @@
     },
     {
       "from": [
-        "VA 1",
+        "VA1",
         "audio"
       ],
       "to": [
-        "mod 1",
+        "mod1",
         "signal"
       ],
       "delayed": false,
@@ -255,11 +255,11 @@
     },
     {
       "from": [
-        "mod 1",
+        "mod1",
         "modulation"
       ],
       "to": [
-        "VA 2",
+        "VA2",
         "phase"
       ],
       "delayed": false,
@@ -267,7 +267,7 @@
     },
     {
       "from": [
-        "VA 1",
+        "VA1",
         "audio"
       ],
       "to": [
@@ -279,11 +279,11 @@
     },
     {
       "from": [
-        "VA 2",
+        "VA2",
         "audio"
       ],
       "to": [
-        "mod 2",
+        "mod2",
         "signal"
       ],
       "delayed": false,
@@ -291,11 +291,11 @@
     },
     {
       "from": [
-        "mod 2",
+        "mod2",
         "modulation"
       ],
       "to": [
-        "VA 3",
+        "VA3",
         "phase"
       ],
       "delayed": false,
@@ -303,7 +303,7 @@
     },
     {
       "from": [
-        "VA 2",
+        "VA2",
         "audio"
       ],
       "to": [
@@ -315,11 +315,11 @@
     },
     {
       "from": [
-        "VA 3",
+        "VA3",
         "audio"
       ],
       "to": [
-        "mod 3",
+        "mod3",
         "signal"
       ],
       "delayed": false,
@@ -327,11 +327,11 @@
     },
     {
       "from": [
-        "mod 3",
+        "mod3",
         "modulation"
       ],
       "to": [
-        "VA 4",
+        "VA4",
         "phase"
       ],
       "delayed": false,
@@ -339,7 +339,7 @@
     },
     {
       "from": [
-        "VA 3",
+        "VA3",
         "audio"
       ],
       "to": [
@@ -351,11 +351,11 @@
     },
     {
       "from": [
-        "VA 4",
+        "VA4",
         "audio"
       ],
       "to": [
-        "mod 4",
+        "mod4",
         "signal"
       ],
       "delayed": false,
@@ -363,11 +363,11 @@
     },
     {
       "from": [
-        "mod 4",
+        "mod4",
         "modulation"
       ],
       "to": [
-        "VA 5",
+        "VA5",
         "phase"
       ],
       "delayed": false,
@@ -375,7 +375,7 @@
     },
     {
       "from": [
-        "VA 4",
+        "VA4",
         "audio"
       ],
       "to": [
@@ -387,11 +387,11 @@
     },
     {
       "from": [
-        "VA 5",
+        "VA5",
         "audio"
       ],
       "to": [
-        "mod 5",
+        "mod5",
         "signal"
       ],
       "delayed": false,
@@ -399,11 +399,11 @@
     },
     {
       "from": [
-        "mod 5",
+        "mod5",
         "modulation"
       ],
       "to": [
-        "VA 6",
+        "VA6",
         "phase"
       ],
       "delayed": false,
@@ -411,7 +411,7 @@
     },
     {
       "from": [
-        "VA 5",
+        "VA5",
         "audio"
       ],
       "to": [
@@ -423,11 +423,11 @@
     },
     {
       "from": [
-        "VA 6",
+        "VA6",
         "audio"
       ],
       "to": [
-        "mod 6",
+        "mod6",
         "signal"
       ],
       "delayed": false,
@@ -435,11 +435,11 @@
     },
     {
       "from": [
-        "mod 6",
+        "mod6",
         "modulation"
       ],
       "to": [
-        "VA 1",
+        "VA1",
         "phase"
       ],
       "delayed": true,
@@ -447,7 +447,7 @@
     },
     {
       "from": [
-        "VA 6",
+        "VA6",
         "audio"
       ],
       "to": [

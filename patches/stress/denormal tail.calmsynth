@@ -1,5 +1,5 @@
 {
-  "calmsynth": 2,
+  "calmsynth": 3,
   "name": "denormal tail",
   "voices": 1,
   "glide": {
@@ -17,7 +17,7 @@
     },
     {
       "kind": "envelope",
-      "name": "env 1",
+      "name": "env1",
       "voicing": "per_voice",
       "settings": {
         "decay shape": "exponential",
@@ -49,7 +49,7 @@
     },
     {
       "kind": "VA oscillator",
-      "name": "VA 1",
+      "name": "VA1",
       "voicing": "per_voice",
       "settings": {
         "key tracking": 1.0,
@@ -64,7 +64,7 @@
     },
     {
       "kind": "gain",
-      "name": "gain 1",
+      "name": "gain1",
       "voicing": "follow",
       "settings": {},
       "rests": {
@@ -74,7 +74,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 1",
+      "name": "filter1",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -87,7 +87,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 2",
+      "name": "filter2",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -100,7 +100,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 3",
+      "name": "filter3",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -113,7 +113,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 1",
+      "name": "ladder1",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -127,7 +127,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 4",
+      "name": "filter4",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -140,7 +140,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 5",
+      "name": "filter5",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -153,7 +153,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 6",
+      "name": "filter6",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -166,7 +166,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 2",
+      "name": "ladder2",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -180,7 +180,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 7",
+      "name": "filter7",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -193,7 +193,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 8",
+      "name": "filter8",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -206,7 +206,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 9",
+      "name": "filter9",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -219,7 +219,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 3",
+      "name": "ladder3",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -233,7 +233,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 10",
+      "name": "filter10",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -246,7 +246,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 11",
+      "name": "filter11",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -259,7 +259,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 12",
+      "name": "filter12",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -272,7 +272,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 4",
+      "name": "ladder4",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -286,7 +286,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 13",
+      "name": "filter13",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -299,7 +299,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 14",
+      "name": "filter14",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -312,7 +312,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 15",
+      "name": "filter15",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -325,7 +325,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 5",
+      "name": "ladder5",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -339,7 +339,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 16",
+      "name": "filter16",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -352,7 +352,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 17",
+      "name": "filter17",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -365,7 +365,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 18",
+      "name": "filter18",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -378,7 +378,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 6",
+      "name": "ladder6",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -392,7 +392,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 19",
+      "name": "filter19",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -405,7 +405,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 20",
+      "name": "filter20",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -418,7 +418,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 21",
+      "name": "filter21",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -431,7 +431,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 7",
+      "name": "ladder7",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -445,7 +445,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 22",
+      "name": "filter22",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -458,7 +458,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 23",
+      "name": "filter23",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -471,7 +471,7 @@
     },
     {
       "kind": "filter",
-      "name": "filter 24",
+      "name": "filter24",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -484,7 +484,7 @@
     },
     {
       "kind": "ladder filter",
-      "name": "ladder 8",
+      "name": "ladder8",
       "voicing": "follow",
       "settings": {
         "key tracking": 0.0,
@@ -500,7 +500,7 @@
   "connections": [
     {
       "from": [
-        "env 1",
+        "env1",
         "level"
       ],
       "to": [
@@ -512,7 +512,7 @@
     },
     {
       "from": [
-        "VA 1",
+        "VA1",
         "audio"
       ],
       "to": [
@@ -524,7 +524,7 @@
     },
     {
       "from": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "to": [
@@ -540,7 +540,7 @@
         "audio"
       ],
       "to": [
-        "filter 1",
+        "filter1",
         "audio"
       ],
       "delayed": false,
@@ -548,35 +548,11 @@
     },
     {
       "from": [
-        "filter 1",
+        "filter1",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 2",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 2",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -588,7 +564,7 @@
         "audio"
       ],
       "to": [
-        "filter 3",
+        "filter2",
         "audio"
       ],
       "delayed": false,
@@ -596,35 +572,11 @@
     },
     {
       "from": [
-        "filter 3",
+        "filter2",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "ladder 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 1",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -636,7 +588,7 @@
         "audio"
       ],
       "to": [
-        "filter 4",
+        "filter3",
         "audio"
       ],
       "delayed": false,
@@ -644,35 +596,11 @@
     },
     {
       "from": [
-        "filter 4",
+        "filter3",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 5",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 5",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -684,7 +612,7 @@
         "audio"
       ],
       "to": [
-        "filter 6",
+        "ladder1",
         "audio"
       ],
       "delayed": false,
@@ -692,35 +620,11 @@
     },
     {
       "from": [
-        "filter 6",
+        "ladder1",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "ladder 2",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 2",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -732,7 +636,7 @@
         "audio"
       ],
       "to": [
-        "filter 7",
+        "filter4",
         "audio"
       ],
       "delayed": false,
@@ -740,35 +644,11 @@
     },
     {
       "from": [
-        "filter 7",
+        "filter4",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 8",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 8",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -780,7 +660,7 @@
         "audio"
       ],
       "to": [
-        "filter 9",
+        "filter5",
         "audio"
       ],
       "delayed": false,
@@ -788,35 +668,11 @@
     },
     {
       "from": [
-        "filter 9",
+        "filter5",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "ladder 3",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 3",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -828,7 +684,7 @@
         "audio"
       ],
       "to": [
-        "filter 10",
+        "filter6",
         "audio"
       ],
       "delayed": false,
@@ -836,35 +692,11 @@
     },
     {
       "from": [
-        "filter 10",
+        "filter6",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 11",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 11",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -876,7 +708,7 @@
         "audio"
       ],
       "to": [
-        "filter 12",
+        "ladder2",
         "audio"
       ],
       "delayed": false,
@@ -884,35 +716,11 @@
     },
     {
       "from": [
-        "filter 12",
+        "ladder2",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "ladder 4",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 4",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -924,7 +732,7 @@
         "audio"
       ],
       "to": [
-        "filter 13",
+        "filter7",
         "audio"
       ],
       "delayed": false,
@@ -932,35 +740,11 @@
     },
     {
       "from": [
-        "filter 13",
+        "filter7",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 14",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 14",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -972,7 +756,7 @@
         "audio"
       ],
       "to": [
-        "filter 15",
+        "filter8",
         "audio"
       ],
       "delayed": false,
@@ -980,35 +764,11 @@
     },
     {
       "from": [
-        "filter 15",
+        "filter8",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "ladder 5",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 5",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -1020,7 +780,7 @@
         "audio"
       ],
       "to": [
-        "filter 16",
+        "filter9",
         "audio"
       ],
       "delayed": false,
@@ -1028,35 +788,11 @@
     },
     {
       "from": [
-        "filter 16",
+        "filter9",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 17",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 17",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -1068,7 +804,7 @@
         "audio"
       ],
       "to": [
-        "filter 18",
+        "ladder3",
         "audio"
       ],
       "delayed": false,
@@ -1076,35 +812,11 @@
     },
     {
       "from": [
-        "filter 18",
+        "ladder3",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "ladder 6",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 6",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -1116,7 +828,7 @@
         "audio"
       ],
       "to": [
-        "filter 19",
+        "filter10",
         "audio"
       ],
       "delayed": false,
@@ -1124,35 +836,11 @@
     },
     {
       "from": [
-        "filter 19",
+        "filter10",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 20",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 20",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -1164,7 +852,7 @@
         "audio"
       ],
       "to": [
-        "filter 21",
+        "filter11",
         "audio"
       ],
       "delayed": false,
@@ -1172,35 +860,11 @@
     },
     {
       "from": [
-        "filter 21",
+        "filter11",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "ladder 7",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "ladder 7",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -1212,7 +876,7 @@
         "audio"
       ],
       "to": [
-        "filter 22",
+        "filter12",
         "audio"
       ],
       "delayed": false,
@@ -1220,35 +884,11 @@
     },
     {
       "from": [
-        "filter 22",
+        "filter12",
         "audio"
       ],
       "to": [
-        "gain 1",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "voice sum",
-        "audio"
-      ],
-      "to": [
-        "filter 23",
-        "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "filter 23",
-        "audio"
-      ],
-      "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -1260,7 +900,7 @@
         "audio"
       ],
       "to": [
-        "filter 24",
+        "ladder4",
         "audio"
       ],
       "delayed": false,
@@ -1268,11 +908,11 @@
     },
     {
       "from": [
-        "filter 24",
+        "ladder4",
         "audio"
       ],
       "to": [
-        "gain 1",
+        "gain1",
         "audio"
       ],
       "delayed": false,
@@ -1284,7 +924,7 @@
         "audio"
       ],
       "to": [
-        "ladder 8",
+        "filter13",
         "audio"
       ],
       "delayed": false,
@@ -1292,11 +932,371 @@
     },
     {
       "from": [
-        "ladder 8",
+        "filter13",
         "audio"
       ],
       "to": [
-        "gain 1",
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter14",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter14",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter15",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter15",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder5",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder5",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter16",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter16",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter17",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter17",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter18",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter18",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder6",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder6",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter19",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter19",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter20",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter20",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter21",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter21",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder7",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder7",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter22",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter22",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter23",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter23",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "filter24",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "filter24",
+        "audio"
+      ],
+      "to": [
+        "gain1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "ladder8",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ladder8",
+        "audio"
+      ],
+      "to": [
+        "gain1",
         "audio"
       ],
       "delayed": false,

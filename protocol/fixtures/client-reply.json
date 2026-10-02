@@ -53,7 +53,7 @@
         },
         {
           "id": 1,
-          "name": "VA 1",
+          "name": "VA1",
           "kind": "VA oscillator",
           "description": "A virtual analogue oscillator.",
           "core": false,
@@ -159,7 +159,7 @@
         },
         {
           "id": 2,
-          "name": "sampler 1",
+          "name": "sampler1",
           "kind": "sampler",
           "description": "A sampler.",
           "core": false,

@@ -26,7 +26,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
    - `modulate <from> <output> <to> <input> <min> <max>`, `depth <connection> <min> <max>`, `combines <connection> adds|multiplies`
    - `set <module> <input> <value>` sets a rest, in the input's units. `setting <module> <setting> <value>` takes a number, an option's words, or on and off.
    - `wavetable <module> <file.wav|.wt>` (and `table`, section 4, to make and change one), `sample <module> <file.wav>` (a sampler; its root key and loop come from the file's `smpl` chunk where it has one, and it plays at its root key unchanged), `remove`, `disconnect`, `replace`, `rename`, `name`, `voicing`, `voices`, `mono`, `glide`, `held`, `release-hold`, `smart-glide`
-   - `batch <file|->` applies many edits in one go: one command to a line, quotes around names with spaces, and `#` for comments. It is all or nothing.
+   - `batch <file|->` applies many edits in one go: one command to a line, quotes around names with spaces (a new module's has none, "VA1", "WT1"; one a player gave may), and `#` for comments. It is all or nothing.
    - `save <file>` and `load <file>` write and read whole patches. For a large build it is often quicker to write the patch in a file, check it offline, and load it.
 4. Listen:
    - `render -o out.wav --notes "A2:1.5"` or `--midi file.mid`. Steps run one after another, a chord's keys are joined by `+`, `_` is a rest, and `:seconds` sets how long a step lasts. Live, the render uses the instance's rate and macros; `--macro 3=0.5` overrides a macro.

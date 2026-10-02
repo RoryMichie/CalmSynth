@@ -1,5 +1,5 @@
 //! The host's parameters: every macro, by its module's name, at the top; then a pool of slots
-//! that the patch's rests and settings take, each named "<module> <part>", "ladder 1 cutoff".
+//! that the patch's rests and settings take, each named "<module> <part>", "ladder1 cutoff".
 //!
 //! CLAP lets a parameter be added or taken away, or its range changed, only by a full rescan
 //! while the plugin is deactivated, which cuts every note; but a parameter's name and whether it
@@ -823,18 +823,18 @@ mod tests {
         let params = Params::default();
         assert!(params.reconcile(&document));
         let table = params.table.lock().unwrap();
-        let (slot, cutoff) = named(&table, "ladder 1 cutoff");
+        let (slot, cutoff) = named(&table, "ladder1 cutoff");
         assert_eq!(cutoff.part, Part::Rest("cutoff".into()));
         assert_eq!((cutoff.lowest, cutoff.highest), (0.0, 20_000.0));
         assert_eq!(cutoff.text(params.value(slot)), "1000 Hz");
         assert_eq!(params.rest_target(slot, 0.5), Some((ladder.port(cutoff.port.unwrap()), 10_000.0)));
-        let (slot, response) = named(&table, "ladder 1 response");
+        let (slot, response) = named(&table, "ladder1 response");
         assert!(matches!(response.text, Text::Choice(_)));
         assert_eq!(response.text(params.value(slot)), "low pass 24 dB");
         assert_eq!(response.from_text("band pass"), Some(response.along(2.0)));
         assert!(params.rest_target(slot, 0.5).is_none());
         // The output's gain, and an input for sound, take none.
-        assert!(!table.slots.iter().flatten().any(|slot| slot.name == "ladder 1 audio"));
+        assert!(!table.slots.iter().flatten().any(|slot| slot.name == "ladder1 audio"));
         assert!(!params.info_changed.swap(false, Ordering::Relaxed) == false);
     }
 
@@ -854,7 +854,7 @@ mod tests {
         let gain = document.add(Gain { amplitude: 0.5 });
         params.reconcile(&document);
         let table = params.table.lock().unwrap();
-        let (slot, _) = named(&table, "gain 1 amplitude");
+        let (slot, _) = named(&table, "gain1 amplitude");
         assert!(!slots_before.contains(&slot), "the freed slots are passed over");
         assert!(table.slots.iter().flatten().all(|e| e.module != ladder));
         let _ = gain;
@@ -912,7 +912,7 @@ mod tests {
         let (document, _, ladder) = patch();
         let params = Params::default();
         params.reconcile(&document);
-        let slot = named(&params.table.lock().unwrap(), "ladder 1 response").0;
+        let slot = named(&params.table.lock().unwrap(), "ladder1 response").0;
         let change = params.host_change(slot, 2.0 / 3.0).unwrap();
         assert_eq!(
             change,
@@ -942,7 +942,7 @@ mod tests {
         assert!(params.reconcile(&document));
         let (slot, entry) = {
             let table = params.table.lock().unwrap();
-            let (slot, entry) = named(&table, "wavetable 1 table");
+            let (slot, entry) = named(&table, "WT1 table");
             (slot, entry.clone())
         };
         let Text::Files { files, .. } = &entry.text else { panic!("a file slot") };
@@ -974,7 +974,7 @@ mod tests {
         let params = Params::default();
         params.reconcile(&document);
         let table = params.table.lock().unwrap();
-        let (_, minimum) = named(&table, "mod 1 minimum");
+        let (_, minimum) = named(&table, "mod1 minimum");
         assert_eq!((minimum.lowest, minimum.highest), (0.0, 20_000.0));
         let _ = saw;
     }

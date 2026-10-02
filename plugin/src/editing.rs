@@ -562,9 +562,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("no slot called {name}"))
         };
         // A rest, through the audio thread: into the document, and no message back to it.
-        let pitch = slot_named("VA 1 pitch");
+        let pitch = slot_named("VA1 pitch");
         assert_eq!(editing.hear_host(pitch, 0.75, true), Heard::Rest);
-        let va = editing.document.modules().find(|(id, _)| editing.document.name(*id) == Some("VA 1")).unwrap().0;
+        let va = editing.document.modules().find(|(id, _)| editing.document.name(*id) == Some("VA1")).unwrap().0;
         assert_eq!(editing.document.rest(va.port(0)), Some(24.0));
         assert!(plans.pop().is_err(), "the engine had it already");
         // The same on the main thread, when nothing is processing: the audio thread is told.
@@ -577,7 +577,7 @@ mod tests {
         );
         assert!(editing.take_moved().is_empty());
         // A setting: an edit, a new plan, and the slots follow the module's new ports.
-        let shape = slot_named("VA 1 shape");
+        let shape = slot_named("VA1 shape");
         assert_eq!(editing.hear_host(shape, 1.0, true), Heard::Setting);
         assert!(matches!(plans.pop(), Ok(ToAudio::Plan(_))));
         let table = params.table.lock().unwrap();
@@ -587,8 +587,8 @@ mod tests {
         let saved = calmsynth_patchfile::save(&editing.document, None);
         let slots = editing.saved_slots();
         editing.replace_with(&saved, &slots).unwrap();
-        assert_eq!(slot_named("VA 1 pitch"), pitch);
-        assert_eq!(slot_named("VA 1 shape"), shape);
+        assert_eq!(slot_named("VA1 pitch"), pitch);
+        assert_eq!(slot_named("VA1 shape"), shape);
         assert_eq!(params.value(pitch), 0.25);
     }
 
@@ -630,7 +630,7 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
-        let lfo = module_called(&patch, "free VA 1");
+        let lfo = module_called(&patch, "free VA1");
         assert_eq!(reply.made, Some(lfo.id));
         assert_eq!(lfo.kind, "VA oscillator");
     }
@@ -647,7 +647,7 @@ mod tests {
         )
         .made
         .expect("the LFO");
-        let va = module_called(&editing.patch(), "VA 1").id;
+        let va = module_called(&editing.patch(), "VA1").id;
         let from = protocol::End { module: lfo, port: 0 };
         // Its pitch has two channels: the LFO moves the left alone.
         let reply = ask(
@@ -667,9 +667,9 @@ mod tests {
             .find(|connection| connection.to == protocol::End { module: va, port: 0 })
             .expect("a connection into the pitch");
         assert_eq!(into_pitch.side, protocol::Side::Left);
-        assert!(module_called(&patch, "mod 1").modulation);
+        assert!(module_called(&patch, "mod1").modulation);
         // A modulation's minimum has one channel, and no sides.
-        let modulation = module_called(&patch, "mod 1").id;
+        let modulation = module_called(&patch, "mod1").id;
         let refused = ask(
             &mut editing,
             protocol::Command::Connect {
@@ -699,7 +699,7 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
-        let saw = module_called(&patch, "free VA 1");
+        let saw = module_called(&patch, "free VA1");
         assert_eq!(saw.kind, "VA oscillator");
         let shape = saw.settings.iter().find(|s| s.name == "shape").unwrap();
         assert!(
@@ -739,7 +739,7 @@ mod tests {
         let before = calmsynth_patchfile::save(&editing.document, None);
 
         // Changed, then loaded back as it was saved.
-        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let wavetable = module_called(&editing.patch(), "WT1").id;
         let _ = ask(&mut editing, protocol::Command::RemoveModule { module: wavetable });
         let _ = ask(&mut editing, protocol::Command::RenameInstance { name: "Lead".into() });
         let loaded = ask(&mut editing, protocol::Command::LoadPatch { path: path_text.clone() });
@@ -759,7 +759,7 @@ mod tests {
     #[test]
     fn a_rest_set_builds_no_plan_and_goes_to_the_audio_thread_as_it_is() {
         let (mut editing, mut plans) = editing();
-        let va = module_called(&editing.patch(), "VA 1").id;
+        let va = module_called(&editing.patch(), "VA1").id;
         let reply = ask(
             &mut editing,
             protocol::Command::SetRest {
@@ -781,7 +781,7 @@ mod tests {
                 // The host's slot for the rest goes with it, so that the host is told.
                 let slot = slot.expect("the pitch has a slot");
                 let table = editing.params.table.lock().unwrap();
-                assert_eq!(table.slots[slot].as_ref().unwrap().name, "VA 1 pitch");
+                assert_eq!(table.slots[slot].as_ref().unwrap().name, "VA1 pitch");
                 assert_eq!(editing.params.value(slot), (7.0 + 48.0) / 96.0);
             }
             _ => panic!("the rest, and no plan"),
@@ -802,7 +802,7 @@ mod tests {
     #[test]
     fn a_module_is_replaced_and_the_reply_says_by_which() {
         let (mut editing, _plans) = editing();
-        let va = module_called(&editing.patch(), "VA 1").id;
+        let va = module_called(&editing.patch(), "VA1").id;
         let reply = ask(
             &mut editing,
             protocol::Command::Replace {
@@ -812,14 +812,14 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
-        assert_eq!(reply.made, Some(module_called(&patch, "wavetable 2").id));
-        assert!(patch.patch.modules.iter().all(|m| m.name != "VA 1"));
+        assert_eq!(reply.made, Some(module_called(&patch, "WT2").id));
+        assert!(patch.patch.modules.iter().all(|m| m.name != "VA1"));
     }
 
     #[test]
     fn before_a_parameter_what_has_no_sound_input_is_inserted_to_modulate_it() {
         let (mut editing, _plans) = editing();
-        let va = module_called(&editing.patch(), "VA 1").id;
+        let va = module_called(&editing.patch(), "VA1").id;
         let reply = ask(
             &mut editing,
             protocol::Command::Insert {
@@ -829,7 +829,7 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
-        let lfo = module_called(&patch, "VA 2");
+        let lfo = module_called(&patch, "VA2");
         assert_eq!(reply.made, Some(lfo.id));
         assert_eq!(lfo.voicing, protocol::Voicing::Global);
         assert!(patch.patch.modules.iter().any(|m| m.modulation));
@@ -894,7 +894,7 @@ mod tests {
     #[test]
     fn a_setting_is_changed_and_a_bad_one_refused() {
         let (mut editing, _plans) = editing();
-        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let wavetable = module_called(&editing.patch(), "WT1").id;
         let reply = ask(
             &mut editing,
             protocol::Command::SetSetting {
@@ -904,7 +904,7 @@ mod tests {
             },
         );
         assert_eq!(reply.error, None);
-        let unison = module_called(&editing.patch(), "wavetable 1")
+        let unison = module_called(&editing.patch(), "WT1")
             .settings
             .iter()
             .find(|setting| setting.name == "unison")
@@ -937,7 +937,7 @@ mod tests {
     fn a_table_is_read_and_changed_and_each_change_can_be_undone() {
         use protocol::{Command, TableAbout, TableEdit};
         let (mut editing, mut plans) = editing();
-        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let wavetable = module_called(&editing.patch(), "WT1").id;
         let read = |editing: &mut Editing, frame| {
             ask(editing, Command::ReadTable { module: wavetable, frame })
                 .table
@@ -1011,7 +1011,7 @@ mod tests {
         let gone = ask(&mut editing, Command::RemoveModule { module: wavetable });
         assert_eq!(gone.error, None);
         assert!(editing.tables_before.is_empty());
-        let va = module_called(&editing.patch(), "VA 1").id;
+        let va = module_called(&editing.patch(), "VA1").id;
         let undone = ask(&mut editing, Command::EditTable { module: va, edit: TableEdit::Undo });
         assert_eq!(undone.error.as_deref(), Some("nothing to undo"));
         let none = ask(&mut editing, Command::ReadTable { module: va, frame: None });
@@ -1035,7 +1035,7 @@ mod tests {
         }
         let path = std::env::temp_dir().join(format!("calmsynth-test-{}.wt", std::process::id()));
         std::fs::write(&path, &file).unwrap();
-        let wavetable = module_called(&editing.patch(), "wavetable 1").id;
+        let wavetable = module_called(&editing.patch(), "WT1").id;
         let reply = ask(
             &mut editing,
             protocol::Command::LoadWavetable {
@@ -1045,7 +1045,7 @@ mod tests {
         );
         let _ = std::fs::remove_file(&path);
         assert_eq!(reply.error, None);
-        let table = module_called(&editing.patch(), "wavetable 1").settings[0]
+        let table = module_called(&editing.patch(), "WT1").settings[0]
             .value
             .clone();
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();

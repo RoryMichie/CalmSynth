@@ -962,13 +962,14 @@ fn load_state(bytes: &[u8]) -> Result<(Option<SavedPatch>, Vec<f32>, Vec<SavedSl
         .cloned()
         .and_then(|slots| serde_json::from_value(slots).ok())
         .unwrap_or_default();
-    // A slot names its input as the patch's format named it; the patch is brought to this
-    // format when it is loaded, and the slot's name with it.
+    // A slot names its module and its input as the patch's format named them; the patch is
+    // brought to this format when it is loaded, and the slot's names with it.
     if let Some(patch) = &patch {
         for slot in &mut slots {
             if let Some(rest) = &mut slot.rest {
                 *rest = calmsynth_patchfile::input_now(patch, &slot.module, rest).to_string();
             }
+            slot.module = calmsynth_patchfile::module_now(patch, &slot.module);
         }
     }
     Ok((patch, macros, slots))
@@ -1089,7 +1090,7 @@ mod tests {
         macros[1023] = 1.0;
         let slots = vec![SavedSlot {
             slot: 7,
-            module: "VA 1".into(),
+            module: "VA1".into(),
             rest: Some("pitch".into()),
             setting: None,
         }];

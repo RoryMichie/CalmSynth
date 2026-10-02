@@ -77,7 +77,7 @@ fn sample_patch() -> Patch {
             },
             Module {
                 id: 1,
-                name: "VA 1".into(),
+                name: "VA1".into(),
                 kind: "VA oscillator".into(),
                 description: "A virtual analogue oscillator.".into(),
                 core: false,
@@ -138,7 +138,7 @@ fn sample_patch() -> Patch {
             },
             Module {
                 id: 2,
-                name: "sampler 1".into(),
+                name: "sampler1".into(),
                 kind: "sampler".into(),
                 description: "A sampler.".into(),
                 core: false,

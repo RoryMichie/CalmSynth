@@ -396,8 +396,8 @@ impl Document {
             .map(|(&id, &connection)| (id, connection))
     }
 
-    /// Adds a module, named by its kind and the first number no module of that name has: "VA
-    /// 1", "VA 2"; or, for one of the kinds every patch has one of, by its kind alone.
+    /// Adds a module, named by its kind and the first number no module of that name has: "VA1",
+    /// "VA2"; or, for one of the kinds every patch has one of, by its kind alone.
     pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {
         // A core module has its plain name, unless a second is added, as tests do; names are
         // never shared.
@@ -427,7 +427,7 @@ impl Document {
     /// `stem` and the first number from 1 that no module's name has after it.
     pub fn first_free_name(&self, stem: &str) -> String {
         (1..)
-            .map(|number| format!("{stem} {number}"))
+            .map(|number| format!("{stem}{number}"))
             .find(|name| !self.modules.values().any(|placed| &placed.name == name))
             .expect("some number is free")
     }

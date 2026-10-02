@@ -369,11 +369,11 @@ fn a_new_module_is_named_by_its_kind_and_the_first_free_number() {
     let mut patch = Document::new();
     let first = patch.add(Oscillator::hertz(1.0));
     let second = patch.add(Oscillator::hertz(2.0));
-    assert_eq!(patch.name(first), Some("VA 1"));
-    assert_eq!(patch.name(second), Some("VA 2"));
+    assert_eq!(patch.name(first), Some("VA1"));
+    assert_eq!(patch.name(second), Some("VA2"));
     patch.remove(first).unwrap();
     let third = patch.add(Oscillator::hertz(3.0));
-    assert_eq!(patch.name(third), Some("VA 1"));
+    assert_eq!(patch.name(third), Some("VA1"));
     assert_eq!(patch.name(patch.output()), Some("output"));
 }
 
@@ -383,9 +383,9 @@ fn a_rename_needs_a_name_no_other_module_has() {
     let first = patch.add(Oscillator::hertz(1.0));
     let second = patch.add(Oscillator::hertz(2.0));
     assert_eq!(patch.rename(first, "  "), Err(EditError::NoName));
-    assert_eq!(patch.rename(second, "VA 1"), Err(EditError::NameTaken));
+    assert_eq!(patch.rename(second, "VA1"), Err(EditError::NameTaken));
     patch.rename(second, " wobble ").unwrap();
     assert_eq!(patch.name(second), Some("wobble"));
     // A module may keep its own name.
-    patch.rename(first, "VA 1").unwrap();
+    patch.rename(first, "VA1").unwrap();
 }

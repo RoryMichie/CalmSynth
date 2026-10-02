@@ -343,7 +343,7 @@ impl ModuleSpec for WavetableOscillator {
     }
 
     fn short_name(&self) -> &'static str {
-        "wavetable"
+        "WT"
     }
 
     fn is_oscillator(&self) -> bool {

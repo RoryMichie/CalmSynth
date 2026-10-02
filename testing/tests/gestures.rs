@@ -31,7 +31,7 @@ fn wiring(patch: &Document) -> Vec<(ModuleId, usize, ModuleId, usize)> {
         .collect()
 }
 
-/// VA 1 into gain 1 into the output.
+/// VA1 into gain1 into the output.
 fn chain() -> (Document, ModuleId, ModuleId) {
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::hertz(220.0));
@@ -116,15 +116,15 @@ fn the_core_modules_are_neither_deleted_nor_added() {
 
 #[test]
 fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
-    // VA 1 into gain 1 into the output: cutting VA 1 from gain 1 leaves VA 1 feeding
-    // nothing, so it goes where gain 1 went.
+    // VA1 into gain1 into the output: cutting VA1 from gain1 leaves VA1 feeding
+    // nothing, so it goes where gain1 went.
     let (mut patch, osc, gain) = chain();
     let cut = patch.connections().next().unwrap().0;
     gestures::remove_connection(&mut patch, cut).unwrap();
     let output = patch.output();
     assert_eq!(wiring(&patch), [(gain, 0, output, 0), (osc, 0, output, 0)]);
 
-    // With VA 1 also feeding the output straight, cutting it from gain 1 adds nothing.
+    // With VA1 also feeding the output straight, cutting it from gain1 adds nothing.
     let (mut patch, osc, gain) = chain();
     let output = patch.output();
     patch.connect(osc.port(0), output.port(0)).unwrap();
@@ -145,7 +145,7 @@ fn deleting_a_connection_through_a_modulation_deletes_the_modulation() {
     assert!(!patch.modules().any(|(_, spec)| spec.is_modulation()));
 }
 
-/// VA 1 into gain 1 into the output; an envelope opening gain 1's gain through a modulation; and
+/// VA1 into gain1 into the output; an envelope opening gain1's gain through a modulation; and
 /// an LFO moving that modulation's maximum through a modulation of its own. Gives the patch, the
 /// oscillator, the gain, the envelope, and the LFO.
 fn depth_modulated() -> (Document, ModuleId, ModuleId, ModuleId, ModuleId) {
@@ -228,7 +228,7 @@ fn insert_between_threads_the_new_module_into_the_connection() {
         Arc::new(Gain { amplitude: 0.5 }),
     )
     .unwrap();
-    assert_eq!(patch.name(gain), Some("gain 1"));
+    assert_eq!(patch.name(gain), Some("gain1"));
     assert_eq!(
         wiring(&patch),
         [(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]
@@ -261,8 +261,8 @@ fn insert_before_takes_every_connection_into_the_input() {
 
 #[test]
 fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
-    // VA 1, per voice, into the voice sum: a second oscillator before the voice sum has
-    // nowhere to take VA 1's sound in, so it goes in beside it, and plays as it does.
+    // VA1, per voice, into the voice sum: a second oscillator before the voice sum has
+    // nowhere to take VA1's sound in, so it goes in beside it, and plays as it does.
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::ratio(1.0));
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
@@ -276,7 +276,7 @@ fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
         Arc::new(Oscillator::ratio(2.0)),
     )
     .unwrap();
-    assert_eq!(patch.name(second), Some("VA 2"));
+    assert_eq!(patch.name(second), Some("VA2"));
     assert_eq!(patch.voicing(second), Some(Voicing::Global));
     assert_eq!(
         wiring(&patch),
@@ -297,7 +297,7 @@ fn insert_beside_goes_where_the_module_goes() {
         Arc::new(Oscillator::hertz(330.0)),
     )
     .unwrap();
-    assert_eq!(patch.name(second), Some("VA 2"));
+    assert_eq!(patch.name(second), Some("VA2"));
     assert!(wiring(&patch).contains(&(second, 0, gain, Gain::AUDIO)));
 }
 
@@ -306,7 +306,7 @@ fn insert_free_connects_nothing_and_says_so_in_the_name() {
     let (mut patch, ..) = chain();
     let before = patch.connections().count();
     let lfo = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
-    assert_eq!(patch.name(lfo), Some("free VA 1"));
+    assert_eq!(patch.name(lfo), Some("free VA1"));
     assert_eq!(patch.connections().count(), before);
 }
 
@@ -327,7 +327,7 @@ fn insert_before_a_parameter_makes_a_free_modulator_of_it_and_keeps_what_was_the
     )
     .unwrap();
     // Made as Insert free makes it, free running and for all voices, but not named free.
-    assert_eq!(patch.name(lfo), Some("VA 3"));
+    assert_eq!(patch.name(lfo), Some("VA3"));
     assert_eq!(patch.voicing(lfo), Some(Voicing::Global));
     let spec = patch.module(lfo).unwrap();
     let tracking = spec.settings().into_iter().find(|s| s.name == "key tracking").unwrap();
@@ -363,8 +363,8 @@ fn a_refused_insert_leaves_the_patch_as_it_was() {
     assert_eq!(patch.modules().count(), modules);
 }
 
-/// VA 1 into gain 1 into the output, with lfo 1 moving VA 1's pitch through a modulation, and
-/// VA 1's pitch resting a fifth up.
+/// VA1 into gain1 into the output, with lfo 1 moving VA1's pitch through a modulation, and
+/// VA1's pitch resting a fifth up.
 fn modulated() -> (Document, ModuleId, ModuleId, ModuleId) {
     let (mut patch, osc, gain) = chain();
     let lfo = patch.add(Oscillator::hertz(2.0));
@@ -389,7 +389,7 @@ fn a_replaced_module_keeps_its_connections_rests_and_modulations_where_the_new_h
         Arc::new(WavetableOscillator::ratio(test_table(), 1.0)),
     )
     .unwrap();
-    assert_eq!(patch.name(wavetable), Some("wavetable 1"));
+    assert_eq!(patch.name(wavetable), Some("WT1"));
     assert!(patch.module(osc).is_none());
     let modulation = modulation(&patch).expect("the modulation is kept");
     let output = patch.output();
@@ -422,7 +422,7 @@ fn a_name_the_player_gave_is_kept_and_a_made_one_is_made_again() {
         Arc::new(WavetableOscillator::hertz(test_table(), 2.0)),
     )
     .unwrap();
-    assert_eq!(patch.name(made), Some("free wavetable 1"));
+    assert_eq!(patch.name(made), Some("free WT1"));
 }
 
 #[test]
@@ -435,7 +435,7 @@ fn a_modulation_the_new_module_has_no_input_for_is_deleted_and_the_sound_kept() 
     assert!(modulation(&patch).is_none(), "a pan has no gain");
     let output = patch.output();
     assert_eq!(wiring(&patch), [(osc, 0, pan, Pan::AUDIO), (pan, 0, output, 0)]);
-    assert_eq!(patch.name(pan), Some("pan 1"));
+    assert_eq!(patch.name(pan), Some("pan1"));
 }
 
 #[test]
@@ -473,7 +473,7 @@ fn an_oscillator_inserted_free_is_ready_to_modulate() {
 #[test]
 fn an_oscillator_inserted_beside_another_plays_as_it_does() {
     let (mut patch, osc, _) = chain();
-    // VA 1 has no key tracking, so plays for all voices; one that follows the keyboard would
+    // VA1 has no key tracking, so plays for all voices; one that follows the keyboard would
     // play per voice.
     assert_eq!(patch.voicing(osc), Some(Voicing::Global));
     let beside = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Oscillator::ratio(2.0))).unwrap();

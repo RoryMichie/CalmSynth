@@ -32,13 +32,15 @@ fn is_nothing(value: &f64) -> bool {
 
 mod migrate;
 
-pub use migrate::{input_now, migrated};
+pub use migrate::{input_now, migrated, module_now};
 
 /// The version of the format, which a file carries as its first field. It goes up when what a
 /// saved name or number means changes, and [`migrate`] then has a step from the format before:
 /// 2 since 2 October 2026, when a gain's "gain" became its "amplitude", the drives went into
-/// dB, and an envelope's halfways became shares and its stages timed unless they say.
-pub const FORMAT: u32 = 2;
+/// dB, and an envelope's halfways became shares and its stages timed unless they say; and 3
+/// since later that day, when the names the synthesizer gives modules lost the space before
+/// their numbers, "VA1", and a wavetable oscillator became "WT" and a Korg 35 "korg".
+pub const FORMAT: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPatch {

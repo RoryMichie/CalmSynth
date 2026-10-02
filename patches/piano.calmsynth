@@ -1,5 +1,5 @@
 {
-  "calmsynth": 2,
+  "calmsynth": 3,
   "name": "Piano",
   "voices": 32,
   "glide": {
@@ -56,7 +56,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 1",
+      "name": "mod1",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -79,7 +79,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 2",
+      "name": "mod2",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -120,7 +120,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 3",
+      "name": "mod3",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -133,7 +133,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 4",
+      "name": "mod4",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -146,7 +146,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 5",
+      "name": "mod5",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -159,7 +159,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 6",
+      "name": "mod6",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -172,7 +172,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 7",
+      "name": "mod7",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -185,7 +185,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 8",
+      "name": "mod8",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -198,7 +198,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 9",
+      "name": "mod9",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -211,7 +211,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 10",
+      "name": "mod10",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -224,7 +224,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 11",
+      "name": "mod11",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -237,7 +237,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 12",
+      "name": "mod12",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -250,7 +250,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 13",
+      "name": "mod13",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -263,7 +263,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 14",
+      "name": "mod14",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -276,7 +276,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 15",
+      "name": "mod15",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -289,7 +289,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 16",
+      "name": "mod16",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -321,7 +321,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 17",
+      "name": "mod17",
       "voicing": "follow",
       "settings": {
         "highest": 58.0,
@@ -356,7 +356,7 @@
     },
     {
       "kind": "modulation",
-      "name": "mod 18",
+      "name": "mod18",
       "voicing": "follow",
       "settings": {
         "highest": 1.0,
@@ -471,7 +471,7 @@
         "velocity"
       ],
       "to": [
-        "mod 1",
+        "mod1",
         "signal"
       ],
       "delayed": false,
@@ -483,7 +483,7 @@
         "velocity"
       ],
       "to": [
-        "mod 2",
+        "mod2",
         "signal"
       ],
       "delayed": false,
@@ -491,7 +491,7 @@
     },
     {
       "from": [
-        "mod 2",
+        "mod2",
         "modulation"
       ],
       "to": [
@@ -531,7 +531,7 @@
         "gate"
       ],
       "to": [
-        "mod 3",
+        "mod3",
         "signal"
       ],
       "delayed": false,
@@ -539,7 +539,7 @@
     },
     {
       "from": [
-        "mod 3",
+        "mod3",
         "modulation"
       ],
       "to": [
@@ -555,7 +555,7 @@
         "gate"
       ],
       "to": [
-        "mod 4",
+        "mod4",
         "signal"
       ],
       "delayed": false,
@@ -563,7 +563,7 @@
     },
     {
       "from": [
-        "mod 4",
+        "mod4",
         "modulation"
       ],
       "to": [
@@ -579,7 +579,7 @@
         "key"
       ],
       "to": [
-        "mod 5",
+        "mod5",
         "signal"
       ],
       "delayed": false,
@@ -587,7 +587,7 @@
     },
     {
       "from": [
-        "mod 5",
+        "mod5",
         "modulation"
       ],
       "to": [
@@ -603,7 +603,7 @@
         "key"
       ],
       "to": [
-        "mod 6",
+        "mod6",
         "signal"
       ],
       "delayed": false,
@@ -611,7 +611,7 @@
     },
     {
       "from": [
-        "mod 6",
+        "mod6",
         "modulation"
       ],
       "to": [
@@ -627,7 +627,7 @@
         "key"
       ],
       "to": [
-        "mod 7",
+        "mod7",
         "signal"
       ],
       "delayed": false,
@@ -635,7 +635,7 @@
     },
     {
       "from": [
-        "mod 7",
+        "mod7",
         "modulation"
       ],
       "to": [
@@ -651,7 +651,7 @@
         "key"
       ],
       "to": [
-        "mod 8",
+        "mod8",
         "signal"
       ],
       "delayed": false,
@@ -659,7 +659,7 @@
     },
     {
       "from": [
-        "mod 8",
+        "mod8",
         "modulation"
       ],
       "to": [
@@ -675,7 +675,7 @@
         "key"
       ],
       "to": [
-        "mod 9",
+        "mod9",
         "signal"
       ],
       "delayed": false,
@@ -683,7 +683,7 @@
     },
     {
       "from": [
-        "mod 9",
+        "mod9",
         "modulation"
       ],
       "to": [
@@ -699,7 +699,7 @@
         "key"
       ],
       "to": [
-        "mod 10",
+        "mod10",
         "signal"
       ],
       "delayed": false,
@@ -707,7 +707,7 @@
     },
     {
       "from": [
-        "mod 10",
+        "mod10",
         "modulation"
       ],
       "to": [
@@ -723,7 +723,7 @@
         "key"
       ],
       "to": [
-        "mod 11",
+        "mod11",
         "signal"
       ],
       "delayed": false,
@@ -731,7 +731,7 @@
     },
     {
       "from": [
-        "mod 11",
+        "mod11",
         "modulation"
       ],
       "to": [
@@ -747,7 +747,7 @@
         "key"
       ],
       "to": [
-        "mod 12",
+        "mod12",
         "signal"
       ],
       "delayed": false,
@@ -755,7 +755,7 @@
     },
     {
       "from": [
-        "mod 12",
+        "mod12",
         "modulation"
       ],
       "to": [
@@ -771,7 +771,7 @@
         "key"
       ],
       "to": [
-        "mod 13",
+        "mod13",
         "signal"
       ],
       "delayed": false,
@@ -779,7 +779,7 @@
     },
     {
       "from": [
-        "mod 13",
+        "mod13",
         "modulation"
       ],
       "to": [
@@ -795,7 +795,7 @@
         "key"
       ],
       "to": [
-        "mod 14",
+        "mod14",
         "signal"
       ],
       "delayed": false,
@@ -803,7 +803,7 @@
     },
     {
       "from": [
-        "mod 14",
+        "mod14",
         "modulation"
       ],
       "to": [
@@ -819,7 +819,7 @@
         "key"
       ],
       "to": [
-        "mod 15",
+        "mod15",
         "signal"
       ],
       "delayed": false,
@@ -827,7 +827,7 @@
     },
     {
       "from": [
-        "mod 15",
+        "mod15",
         "modulation"
       ],
       "to": [
@@ -843,7 +843,7 @@
         "key"
       ],
       "to": [
-        "mod 16",
+        "mod16",
         "signal"
       ],
       "delayed": false,
@@ -851,7 +851,7 @@
     },
     {
       "from": [
-        "mod 16",
+        "mod16",
         "modulation"
       ],
       "to": [
@@ -903,7 +903,7 @@
         "key"
       ],
       "to": [
-        "mod 17",
+        "mod17",
         "signal"
       ],
       "delayed": false,
@@ -911,7 +911,7 @@
     },
     {
       "from": [
-        "mod 17",
+        "mod17",
         "modulation"
       ],
       "to": [
@@ -939,7 +939,7 @@
         "level"
       ],
       "to": [
-        "mod 18",
+        "mod18",
         "signal"
       ],
       "delayed": false,
@@ -947,7 +947,7 @@
     },
     {
       "from": [
-        "mod 18",
+        "mod18",
         "modulation"
       ],
       "to": [
@@ -995,7 +995,7 @@
     },
     {
       "from": [
-        "mod 1",
+        "mod1",
         "modulation"
       ],
       "to": [

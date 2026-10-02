@@ -20,6 +20,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 2 {
         to_format_2(&mut patch);
     }
+    if patch.calmsynth < 3 {
+        to_format_3(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -35,6 +38,17 @@ pub fn input_now<'a>(saved: &SavedPatch, module: &str, input: &'a str) -> &'a st
             .iter()
             .any(|m| m.name == module && has_amplitude(&m.kind));
     if amplitude { "amplitude" } else { input }
+}
+
+/// What a module of the patch is called in this format, for what is kept beside a patch by its
+/// modules' names, as the host's slots are: the name itself where no step has renamed it.
+pub fn module_now(saved: &SavedPatch, module: &str) -> String {
+    if saved.calmsynth < 3 {
+        if let Some((_, now)) = renames_to_format_3(saved).into_iter().find(|(was, _)| was == module) {
+            return now;
+        }
+    }
+    module.to_string()
 }
 
 /// The kinds whose "gain" became their "amplitude" in format 2.
@@ -111,4 +125,113 @@ fn drive_in_db(rests: &mut serde_json::Map<String, Value>, made_with: Option<f64
         -calmsynth_dsp::decibels::MOST
     };
     rests.insert("drive".into(), Value::from(db));
+}
+
+/// What a new module was named by, before its number, until format 3, and what it is named by
+/// since: the kind as a file has it, every stem it has had, and the stem it has now. A kind not
+/// here was and is named by its own name, "delay".
+const STEMS: &[(&str, &[&str], &str)] = &[
+    // Called "oscillator", and its modules "osc 1", until 29 September 2026.
+    ("VA oscillator", &["VA", "osc"], "VA"),
+    ("oscillator", &["VA", "osc"], "VA"),
+    ("wavetable oscillator", &["wavetable"], "WT"),
+    // Called "follower" until 30 September 2026.
+    ("level follower", &["level follower", "follower"], "level follower"),
+    ("follower", &["follower"], "level follower"),
+    ("modulation", &["mod"], "mod"),
+    ("summed voices", &["voice sum"], "voice sum"),
+    ("envelope", &["env"], "env"),
+    ("compressor", &["comp"], "comp"),
+    ("bit crusher", &["crush"], "crush"),
+    ("classic FM kit", &["FM"], "FM"),
+    ("ladder filter", &["ladder"], "ladder"),
+    ("Korg 35", &["K35"], "korg"),
+    ("diode ladder", &["diode"], "diode"),
+    ("alternator", &["alt"], "alt"),
+    ("flip-flop", &["flip"], "flip"),
+    ("comparator", &["compare"], "compare"),
+    ("probability gate", &["chance"], "chance"),
+    ("sample and hold", &["S&H"], "S&H"),
+    ("band splitter", &["split"], "split"),
+    ("EQ band", &["EQ"], "EQ"),
+    ("formant filter", &["formant"], "formant"),
+    ("frequency shifter", &["shifter"], "shifter"),
+];
+
+/// A name the synthesizer made for a module of this kind, as it is made in format 3: "VA 1" as
+/// "VA1" and "free wavetable 2" as "free WT2", in two parts, the number last; or nothing for a
+/// name the player gave.
+fn made_name(kind: &str, name: &str) -> Option<(String, String)> {
+    let own = [kind];
+    let (was, is): (&[&str], &str) = STEMS
+        .iter()
+        .find(|(known, _, _)| *known == kind)
+        .map_or((&own, kind), |&(_, was, is)| (was, is));
+    let (free, rest) = match name.strip_prefix("free ") {
+        Some(rest) => ("free ", rest),
+        None => ("", name),
+    };
+    was.iter().find_map(|stem| {
+        let number = rest.strip_prefix(stem)?.strip_prefix(' ')?;
+        (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| (format!("{free}{is}"), number.to_string()))
+    })
+}
+
+/// The modules format 3 renames, each as it was called and as it is. A name the synthesizer made
+/// loses the space before its number, and takes its kind's stem as it is now; where that name is
+/// some other module's, the player's or one renamed before it, it takes the first number free,
+/// as a new module would.
+fn renames_to_format_3(patch: &SavedPatch) -> Vec<(String, String)> {
+    let made: Vec<(&str, (String, String))> = patch
+        .modules
+        .iter()
+        .filter_map(|module| Some((module.name.as_str(), made_name(&module.kind, &module.name)?)))
+        .collect();
+    let mut taken: Vec<String> = patch
+        .modules
+        .iter()
+        .filter(|module| !made.iter().any(|(was, _)| *was == module.name))
+        .map(|module| module.name.clone())
+        .collect();
+    let mut renames: Vec<(String, String)> = Vec::new();
+    let mut waiting = Vec::new();
+    for (was, (stem, number)) in &made {
+        let wanted = format!("{stem}{number}");
+        if taken.contains(&wanted) {
+            waiting.push((*was, stem));
+        } else {
+            taken.push(wanted.clone());
+            renames.push((was.to_string(), wanted));
+        }
+    }
+    for (was, stem) in waiting {
+        let free = (1..)
+            .map(|number| format!("{stem}{number}"))
+            .find(|name| !taken.contains(name))
+            .expect("some number is free");
+        taken.push(free.clone());
+        renames.push((was.to_string(), free));
+    }
+    renames
+}
+
+/// From format 2 to format 3, the names of 2 October 2026 (Rory): a module's number follows its
+/// name with no space, "VA1", a wavetable oscillator is "WT" and a Korg 35 "korg". A module the
+/// synthesizer named is named as it would be now, and the connections to and from it with it; a
+/// name the player gave is left.
+fn to_format_3(patch: &mut SavedPatch) {
+    let renames = renames_to_format_3(patch);
+    let now = |name: &mut String| {
+        if let Some((_, is)) = renames.iter().find(|(was, _)| was == name) {
+            *name = is.clone();
+        }
+    };
+    for module in &mut patch.modules {
+        now(&mut module.name);
+    }
+    for connection in &mut patch.connections {
+        now(&mut connection.from.0);
+        now(&mut connection.to.0);
+    }
 }
