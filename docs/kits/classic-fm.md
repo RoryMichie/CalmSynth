@@ -49,4 +49,4 @@ Built on 1 October 2026 as designed above; built.md has every part and test. Wha
 ## 5. Open
 
 * Whether a kit should hold its own envelopes after all, for the DX7's rate scaling, or whether an envelope kit is a better home for that.
-* What other kits there are to make. Rory has ideas for waveguide kits.
+* What other kits there are to make. Rory's idea of 2 October 2026, instruments built from parts, is to be separate modules first and kits afterwards (decided.md).
