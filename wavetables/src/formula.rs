@@ -14,8 +14,10 @@
 //!   full scale; `p`, its phase now, in cycles, where 0 is a sine and 0.25 a cosine;
 //! * a frame, for sorting: `peak`, `rms`, `crest`, `brightness`, `harmonics`, `highest`, `dc`,
 //!   and `odd`, as [`crate::Measure`] has them;
+//! * a curve, of an MSEG's segment: `t`, how far through the segment's time, from 0 to 1, and
+//!   nothing else, there being no table;
 //!
-//! and everywhere `frame`, the frame's number, from 1; `frames`, how many the table has; `z`,
+//! and everywhere but in a curve `frame`, the frame's number, from 1; `frames`, how many the table has; `z`,
 //! how far through the frames being made this one is, from 0 at the first to 1 at the last;
 //! `amp(h)` and `phase(h)`, any harmonic's amplitude and phase as they are now, or `amp(h,
 //! frame)` in another frame; `rand`, a number drawn afresh from -1 to 1; and the numbers `pi`,
@@ -39,6 +41,8 @@ pub enum About {
     Harmonics,
     /// A whole frame, by its measures.
     Frame,
+    /// The curve of an MSEG's segment: a share of the way for each share of its time.
+    Curve,
 }
 
 impl About {
@@ -47,6 +51,7 @@ impl About {
             Self::Wave => "a wave formula",
             Self::Harmonics => "a harmonics formula",
             Self::Frame => "a formula about frames",
+            Self::Curve => "a curve formula",
         }
     }
 
@@ -79,6 +84,7 @@ impl About {
                 ("dc", Variable::Dc),
                 ("odd", Variable::Odd),
             ],
+            Self::Curve => &[("t", Variable::T)],
         }
     }
 }
@@ -102,6 +108,7 @@ pub enum Variable {
     Highest,
     Dc,
     Odd,
+    T,
 }
 
 /// What a formula is worked out against: the values of what it names, and the table as it was.
@@ -515,6 +522,13 @@ impl Reader {
                 "there is no function called {name}"
             )));
         };
+        if matches!(function, Function::Wave | Function::Amp | Function::Phase)
+            && self.about == About::Curve
+        {
+            return Err(FormulaError(format!(
+                "there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"
+            )));
+        }
         if function == Function::Wave && self.about != About::Wave {
             return Err(FormulaError(format!(
                 "there is no wave in {}; amp and phase read the harmonics",

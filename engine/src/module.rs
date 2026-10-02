@@ -1078,6 +1078,19 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Err(crate::document::EditError::NoSuchSetting)
     }
 
+    /// The same module with one of its points split in two or taken out, for a kind that has
+    /// points: an MSEG. `rests` is where each of its inputs rests in the patch, which the new
+    /// module takes for its own; with it comes where each of the old inputs is among the new
+    /// one's, or nothing for one that is gone.
+    fn reshaped(
+        &self,
+        change: crate::settings::Reshape,
+        rests: &[f32],
+    ) -> Result<(std::sync::Arc<dyn ModuleSpec>, Vec<Option<usize>>), crate::document::EditError> {
+        let _ = (change, rests);
+        Err(crate::document::EditError::NoPoints)
+    }
+
     /// The inputs whose rests a patch forgets when this setting is changed so, for the rests
     /// the changed module gives them to be heard: a sampler's points, from a newly chosen sample.
     fn forgets_rests(&self, name: &str, change: &crate::settings::SettingChange) -> Vec<usize> {

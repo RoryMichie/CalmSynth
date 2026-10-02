@@ -1,17 +1,19 @@
 //! Making and changing wavetables, for the wavetable editor and the command line: a table whose
 //! frames can be written by formula, harmonic by harmonic or sample by sample, sorted, copied,
 //! moved, and measured; sound cut into frames, a period to each; and a table written as a file
-//! other synthesizers read.
+//! other synthesizers read. And, formulas being here, the curve of an MSEG's segment made from one.
 //!
 //! Nothing here knows of patches, modules, or the engine: a [`Table`] is made from a
 //! [`calmsynth_dsp::wavetable::Wavetable`], changed, and made back into one.
 
 #![forbid(unsafe_code)]
 
+pub mod curve;
 pub mod formula;
 pub mod sound;
 mod table;
 pub mod wav;
 
+pub use curve::curve;
 pub use formula::{About, Formula, FormulaError};
 pub use table::{Measure, SILENT, Table, TableError};

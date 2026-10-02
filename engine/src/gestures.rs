@@ -193,6 +193,30 @@ pub fn remove_connection(document: &mut Document, id: ConnectionId) -> Result<()
     Ok(())
 }
 
+/// Splits one of a module's points in two, or takes one out (Rory, 2 October 2026): an MSEG's.
+/// What was connected to the points after it moves with them, and what was connected to a point
+/// taken out goes with it, a modulation left moving nothing deleted as a connection's is.
+pub fn reshape(
+    document: &mut Document,
+    module: ModuleId,
+    change: crate::settings::Reshape,
+) -> Result<(), EditError> {
+    let spec = spec(document, module)?;
+    let rests: Vec<f32> = spec
+        .inputs()
+        .iter()
+        .enumerate()
+        .map(|(port, input)| document.rest(module.port(port)).unwrap_or(input.rest))
+        .collect();
+    let (reshaped, moved) = spec.reshaped(change, &rests)?;
+    for from in document.replace_moving(module, reshaped, &moved)? {
+        if is_idle_modulation(document, from) {
+            remove_modulation(document, from)?;
+        }
+    }
+    Ok(())
+}
+
 /// The input a new module is joined by: its first for sound that it listens to, or else its
 /// first.
 fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {

@@ -160,7 +160,12 @@ public sealed record Setting(string Name, SettingValue Value, string Description
 [JsonDerivedType(typeof(TableValue), "table")]
 [JsonDerivedType(typeof(SampleValue), "sample")]
 [JsonDerivedType(typeof(KeyValue), "key")]
+[JsonDerivedType(typeof(FormulaValue), "formula")]
 public abstract record SettingValue;
+
+/// <summary>A formula as the player typed it, the curve of an MSEG's
+/// segment; set by a FormulaChange.</summary>
+public sealed record FormulaValue(string Text) : SettingValue;
 
 /// <summary>A key of the keyboard, as MIDI numbers keys, spoken by its
 /// name; set by a WholeChange.</summary>
@@ -188,7 +193,10 @@ public sealed record SampleValue(
 [JsonDerivedType(typeof(WholeChange), "whole")]
 [JsonDerivedType(typeof(ChoiceChange), "choice")]
 [JsonDerivedType(typeof(SwitchChange), "switch")]
+[JsonDerivedType(typeof(FormulaChange), "formula")]
 public abstract record SettingChange;
+
+public sealed record FormulaChange(string Text) : SettingChange;
 
 public sealed record NumberChange(double Value) : SettingChange;
 public sealed record WholeChange(long Value) : SettingChange;
@@ -246,6 +254,8 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(RemoveConnection), "remove_connection")]
 [JsonDerivedType(typeof(RemoveModule), "remove_module")]
 [JsonDerivedType(typeof(Insert), "insert")]
+[JsonDerivedType(typeof(SplitPoint), "split_point")]
+[JsonDerivedType(typeof(RemovePoint), "remove_point")]
 [JsonDerivedType(typeof(Rename), "rename")]
 [JsonDerivedType(typeof(Replace), "replace")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
@@ -282,6 +292,11 @@ public sealed record Modulate(
 public sealed record RemoveConnection(uint Connection) : Command;
 public sealed record RemoveModule(uint Module) : Command;
 public sealed record Insert(Place Place, string ModuleKind) : Command;
+/// <summary>Splits a point of an MSEG in two, by its number as its ports
+/// name it, from 1; the new point is the next number.</summary>
+public sealed record SplitPoint(uint Module, uint Point) : Command;
+/// <summary>Takes a point of an MSEG out, by its number.</summary>
+public sealed record RemovePoint(uint Module, uint Point) : Command;
 public sealed record Rename(uint Module, string Name) : Command;
 public sealed record Replace(uint Module, string ModuleKind) : Command;
 public sealed record RenameInstance(string Name) : Command;
@@ -434,7 +449,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 16;
+    public const uint Version = 17;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

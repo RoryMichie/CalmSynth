@@ -16,7 +16,7 @@ use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
-use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::settings::{Reshape, SettingChange, SettingValue};
 use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, Side, Signal, Voicing};
 use calmsynth_protocol as protocol;
 
@@ -221,6 +221,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
             SettingValue::Switch(on) => protocol::SettingValue::Switch { on },
             SettingValue::Table { name } => protocol::SettingValue::Table { name },
             SettingValue::Key { value } => protocol::SettingValue::Key { value },
+            SettingValue::Formula { text } => protocol::SettingValue::Formula { text },
             SettingValue::Sample {
                 name,
                 missing,
@@ -317,6 +318,16 @@ pub fn edit_with(
                 .map(Some)
                 .map_err(words)
         }
+        Command::SplitPoint { module: id, point } => done(gestures::reshape(
+            document,
+            module(id),
+            Reshape::Split(point_named(point)?),
+        )),
+        Command::RemovePoint { module: id, point } => done(gestures::reshape(
+            document,
+            module(id),
+            Reshape::Remove(point_named(point)?),
+        )),
         Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
         Command::Replace {
             module: id,
@@ -347,6 +358,12 @@ pub fn edit_with(
                     SettingChange::Choice(chosen as usize)
                 }
                 protocol::SettingChange::Switch { on } => SettingChange::Switch(on),
+                // A formula is worked out here, into the table the engine plays, and refused
+                // in its own words where it cannot be.
+                protocol::SettingChange::Formula { text } => {
+                    let table = calmsynth_wavetables::curve(&text).map_err(|error| error.to_string())?;
+                    SettingChange::Formula(Arc::from(table), text)
+                }
             };
             change_setting(document, module(id), &setting, &change)
         }
@@ -501,6 +518,13 @@ pub fn edit_with(
             rate: glide.rate,
         })),
     }
+}
+
+/// A point's place, from 0, from its number as its ports name it, from 1.
+fn point_named(point: u32) -> Result<usize, String> {
+    (point as usize)
+        .checked_sub(1)
+        .ok_or_else(|| calmsynth_engine::EditError::NoSuchPoint.to_string())
 }
 
 fn change_setting(

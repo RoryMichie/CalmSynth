@@ -54,6 +54,8 @@ pub enum SettingValue {
         absolute: Option<String>,
         relative: Option<String>,
     },
+    /// A formula, as the player typed it: the curve of an MSEG's segment.
+    Formula { text: String },
 }
 
 /// A new value for a setting.
@@ -67,6 +69,20 @@ pub enum SettingChange {
     Table(Arc<Wavetable>, String),
     /// A sample.
     Sample(crate::samples::SampleChange),
+    /// A formula for a curve, worked out already, off the audio thread and outside the engine,
+    /// which knows no formulas: its value at [`calmsynth_dsp::mseg::TABLE`] + 1 places, evenly
+    /// from the start of a segment to its end; and the formula as it was typed.
+    Formula(Arc<[f32]>, String),
+}
+
+/// A change to the parts a module has so many of, by a setting: an MSEG's points (Rory, 2
+/// October 2026). Each names a part by its place, from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reshape {
+    /// A new part after this one, halfway along it.
+    Split(usize),
+    /// This part taken out.
+    Remove(usize),
 }
 
 impl SettingChange {
@@ -127,6 +143,21 @@ pub(crate) mod options {
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];
     pub const OVERSAMPLING: &[&str] = &["none", "2 times", "4 times", "8 times"];
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley", "linear phase"];
+    /// An MSEG's curves, in the order of modules::MsegCurve: REAPER's names for the shapes of
+    /// an envelope's points, where it has them, and in its order.
+    pub const MSEG_CURVES: &[&str] = &[
+        "linear",
+        "square",
+        "slow start/end",
+        "fast start",
+        "fast end",
+        "curved",
+        "steps",
+        "formula",
+    ];
+    pub const MSEG_MODES: &[&str] = &["loop", "oneshot"];
+    /// What an MSEG's levels run between, which is what it declares as its lowest and highest.
+    pub const MSEG_RANGES: &[&str] = &["-1 to 1", "0 to 1"];
     /// The FM kit's waves, the TX81Z's eight, in the order of modules::FmWave.
     pub const FM_WAVES: &[&str] = &[
         "sine",

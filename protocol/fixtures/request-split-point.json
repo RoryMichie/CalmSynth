@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 4,
+  "command": {
+    "kind": "split_point",
+    "module": 2,
+    "point": 3
+  }
+}

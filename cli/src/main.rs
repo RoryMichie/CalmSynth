@@ -135,6 +135,11 @@ enum Action {
     Disconnect { connection: u32 },
     /// Takes a module away, joining what fed its sound to where its sound went.
     Remove { module: String },
+    /// Splits a point of an MSEG in two, by its number: a new point halfway along its segment,
+    /// which takes the next number.
+    SplitPoint { module: String, point: u32 },
+    /// Takes a point of an MSEG out, by its number; its length goes to the segment before it.
+    RemovePoint { module: String, point: u32 },
     /// Makes a module of a kind, somewhere.
     Insert {
         /// The kind, by its key from `kinds`.
@@ -155,7 +160,8 @@ enum Action {
         input: String,
         value: f32,
     },
-    /// Sets a setting: a number, a whole number, an option by its words, or on or off.
+    /// Sets a setting: a number, a whole number, an option by its words, on or off, or a
+    /// formula.
     #[command(allow_negative_numbers = true)]
     Setting {
         module: String,
@@ -822,6 +828,14 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         Action::Remove { module: name } => Command::RemoveModule {
             module: module(&name)?.id,
         },
+        Action::SplitPoint { module: name, point } => Command::SplitPoint {
+            module: module(&name)?.id,
+            point,
+        },
+        Action::RemovePoint { module: name, point } => Command::RemovePoint {
+            module: module(&name)?.id,
+            point,
+        },
         Action::Insert { kind, place } => Command::Insert {
             module_kind: kind_key(&kind)?,
             place: match place {
@@ -1069,6 +1083,7 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
             Err("a wavetable is loaded with `wavetable`, and made and changed with `table`".into())
         }
         SettingValue::Sample { .. } => Err("a sample is loaded with `sample`".into()),
+        SettingValue::Formula { .. } => Ok(SettingChange::Formula { text: text.to_string() }),
     }
 }
 

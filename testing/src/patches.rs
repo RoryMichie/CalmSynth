@@ -242,7 +242,7 @@ impl Edit {
                     }
                     SettingValue::Switch(_) => SettingChange::Switch(pick % 2 == 0),
                     SettingValue::Key { .. } => SettingChange::Whole(i64::from(pick % 128)),
-                    SettingValue::Table { .. } | SettingValue::Sample { .. } => return,
+                    SettingValue::Table { .. } | SettingValue::Sample { .. } | SettingValue::Formula { .. } => return,
                 };
                 if let Ok(changed) = spec.with_setting(chosen.name, &change) {
                     let _ = document.replace(module, changed);

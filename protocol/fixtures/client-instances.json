@@ -199,6 +199,15 @@
                   },
                   "description": "The key it plays as recorded.",
                   "category": ""
+                },
+                {
+                  "name": "point 1 formula",
+                  "value": {
+                    "kind": "formula",
+                    "text": "t^2"
+                  },
+                  "description": "The curve, as a formula of t.",
+                  "category": "point 1"
                 }
               ]
             }

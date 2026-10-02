@@ -4,6 +4,7 @@
 
 use calmsynth_engine::about::{self, Part};
 use calmsynth_engine::kinds::{kinds, shortcuts};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
 
 #[test]
 #[ignore = "prints every kind's parts, for writing their descriptions"]
@@ -32,10 +33,26 @@ fn every_part_of_a_described_kind_is_described() {
             continue;
         };
         assert!(!described.text.is_empty(), "{} has no description", kind.name);
-        // The kind as the list makes it, and as each shortcut to it does: a setting one sum
-        // offers and another does not is described all the same.
-        let made = std::iter::once((kind.make)())
-            .chain(shortcuts().iter().filter(|s| s.of == kind.key).map(|s| s.make()));
+        // The kind as the list makes it, as each shortcut to it does, and with each of its
+        // choices made: a setting one choice offers and another does not is described all the
+        // same.
+        let made: Vec<_> = std::iter::once((kind.make)())
+            .chain(shortcuts().iter().filter(|s| s.of == kind.key).map(|s| s.make()))
+            .collect();
+        let chosen: Vec<_> = made
+            .iter()
+            .flat_map(|spec| {
+                spec.settings().into_iter().flat_map(move |setting| {
+                    let options = match setting.value {
+                        SettingValue::Choice { options, .. } => options.len(),
+                        _ => 0,
+                    };
+                    (0..options)
+                        .filter_map(move |option| spec.with_setting(setting.name, &SettingChange::Choice(option)).ok())
+                })
+            })
+            .collect();
+        let made = made.into_iter().chain(chosen);
         let mut parts = Vec::new();
         for spec in made {
             parts.extend(spec.inputs().iter().map(|input| (Part::Input, input.name)));

@@ -280,6 +280,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     SettingValue::Choice { chosen, options } => Value::from(options[chosen]),
                     SettingValue::Switch(on) => Value::from(on),
                     SettingValue::Key { value } => Value::from(value),
+                    SettingValue::Formula { text } => Value::from(text),
                     SettingValue::Table { name } => {
                         let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name)
                         else {
@@ -779,6 +780,12 @@ fn change(
             SettingChange::Choice(chosen)
         }
         SettingValue::Switch(_) => SettingChange::Switch(value.as_bool().ok_or_else(wrong)?),
+        // A formula is saved as it was typed, and worked out again when the patch is loaded.
+        SettingValue::Formula { .. } => {
+            let text = value.as_str().ok_or_else(wrong)?;
+            let table = calmsynth_wavetables::curve(text).map_err(|error| format!("{name}: {error}"))?;
+            SettingChange::Formula(Arc::from(table), text.to_string())
+        }
         SettingValue::Table { .. } => {
             let table = value
                 .get("table")

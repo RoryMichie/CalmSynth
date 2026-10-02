@@ -42,6 +42,25 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **A patch on Rory's other machine is renamed when it is loaded,** as every step is; a player who knew a module as "VA 1" finds it "VA1" without being told.
   * **Only Insert before asks for a range.** Insert beside connects straight to whatever the module beside it fed, making no modulation of its own, and was left as it was.
   * **The controller's older tests still say "osc 1" and "gain 1"** in the patches they make up, the controller only showing the names it is given; the tests new today say "VA1".
+* **The MSEG** (2 October 2026), where Rory gave the design (decided.md); what follows is Claude's:
+  * **"Start" is the level a point's segment starts from.** Rory's word, which Claude read so and said so twice; Rory did not correct it and did not confirm it.
+  * **No sustain point.** Claude asked twice whether a oneshot should wait at a point while its key is held, and Rory did not say; it is not built.
+  * **A point's start, length, and halfway are inputs,** so that a modulator moves one point; Rory said only that the speed can be modulated. Each has one channel, and the output is the same on both sides.
+  * **Key tracking is a switch,** where the VA oscillator's is a number, as Rory described turning it on; and there is no pitch input, a detune being a speed of 1.01 and an octave a speed of 2.
+  * **A length that is modulated changes how long the loop is,** and so its pitch with key tracking. A pulse whose width moves in tune wants two modulations, one point's length growing as the other's shrinks.
+  * **A speed below 0 is held at 0:** it does not play backwards. There is no phase input.
+  * **The range setting,** -1 to 1 or 0 to 1, which Claude put in its first reading and Rory did not speak to.
+  * **A new one is a triangle a second long with key tracking on,** restarting at every note; free, it has no key tracking, is for all voices, and never restarts.
+  * **A oneshot does not hold its voice,** as the sampler's does not: an envelope does that.
+  * **The halfway of a curved segment is how far of the way it has gone at half its time,** whichever way it goes, where an envelope's falling stage has it as the level left.
+  * **A formula's table is 1025 values read by straight lines,** so a jump inside a formula is a steep line and is not corrected as a point is; `rand` in one is drawn once, the same every time.
+  * **A point is corrected over the one sample either side of it,** as the VA oscillator's are; where a loop is so short at the pitch that several points fall in a sample, only the nearest behind and ahead are.
+  * **Removing a oneshot's first point drops its length,** there being no segment before it, and removing its last adds nothing to the one before, whose length is then not played.
+  * **A host's lane on a point follows the number and not the point:** after a split, the lane on "point 3 start" moves whatever is point 3 now.
+  * **The points setting takes at most 1024,** a guard as the splitter's.
+  * **Ctrl+L is Split point,** the l of split, S and P being taken; Delete removes a point on its own line only, not from inside it, where Delete does nothing as before.
+  * **The patch file crate depends on the wavetables crate,** for the formula's language, where it had not.
+  * **What an MSEG costs is not measured.** No benchmark plays one; a point is three inputs for every voice, filled once where nothing moves them.
 * **Middle C is C 4,** key 60, as most do, where Yamaha and some others call it C 3; and a sharp is spoken as a word, "C sharp 4", where "C#4" is read unevenly by screen readers. Typing takes either.
 * **The sampler's random start is in seconds and delays only,** each copy starting between the start point and so many seconds after, where the wavetable's random phase goes either way; a sample has no before its start to go to.
 * **The sampler's moving points** (Rory asked for the start, end, and loop points as inputs, 30 September 2026; what follows is Claude's). The crossfade became an input too, as once the fade is worked out as it plays a moving crossfade costs nothing more. The end point is not used in loop mode, where the loop's end is the end, and the loop is no longer held within the start and end points: a start after the loop's end goes round into the loop at once. The points are fractions of a frame, not rounded to one, so that a slow sweep moves smoothly and not in steps; they are 32-bit, as every input is, which is within a fifth of a frame at 48 kHz for a minute of sample and within three frames at ten minutes. The fade's gains keep their likeness r, measured on the full band at up to 256 places and only when the loop moves, rather than every frame of the fade: a moving loop measures again each sample it moves, at most 256 products a channel. Nudges are a hundredth of a second for the start and end points and a thousandth for the loop points and the crossfade.

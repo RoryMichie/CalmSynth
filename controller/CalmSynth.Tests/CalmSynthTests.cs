@@ -1290,6 +1290,106 @@ public sealed class PatchTreeTests
         ui.Expect("VA1 (3)");
     }
 
+    /// <summary>An MSEG of so many points, each a category of its start,
+    /// its length, and its curve; the first point's curve a formula.</summary>
+    private static Module Mseg(int points = 2) => new(7, "MSEG1", "MSEG", "", false, false, Voicing.Global, false,
+        [
+            Parameter("speed", 1, "times"),
+            .. Enumerable.Range(1, points).SelectMany(n => new[]
+            {
+                Parameter($"point {n} start", n, nudge: 0.1f) with { Category = $"point {n}" },
+                Parameter($"point {n} length", 0.5f, "seconds", 0.01f) with { Category = $"point {n}" },
+                Parameter($"point {n} halfway", 0.5f, used: false) with { Category = $"point {n}" },
+            }),
+        ],
+        [Out("audio")],
+        [
+            new Setting("points", new WholeValue(points, 2, 1024)),
+            .. Enumerable.Range(1, points).Select(n =>
+                new Setting($"point {n} curve", new ChoiceValue(n == 1 ? 1u : 0u, ["linear", "formula"])) with { Category = $"point {n}" }),
+            new Setting("point 1 formula", new FormulaValue("t^2")) with { Category = "point 1" },
+        ]);
+
+    /// <summary>The controller with the usual patch and an MSEG, the cursor on
+    /// the MSEG's first point.</summary>
+    private static (ShellTestUi, FakeLink) OnTheFirstPoint(int points = 2)
+    {
+        var (ui, link) = Start(Mseg(points));
+        ui.Type("M");
+        ui.Expect($"MSEG1 ({4 + points})");
+        // Its output, its speed, its voicing, and how many points it has; then the points.
+        ui.Press("right");
+        ui.Press("end");
+        for (var above = 1; above < points; above++)
+            ui.Press("up");
+        ui.Expect("point 1 (4)");
+        return (ui, link);
+    }
+
+    [Fact]
+    public void AFormulaIsTypedInABoxAndOneRefusedIsSaidInThePluginsWords()
+    {
+        var (ui, link) = OnTheFirstPoint();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Expect("start 1");
+        ui.Press("end");
+        ui.Expect("formula t^2");
+        ui.Press("enter");
+        ui.Expect("edit selected t^2");
+        ui.Press("ctrl+a");
+        ui.Type("t +");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(7, "point 1 formula", new FormulaChange("t +")), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "the formula ends where a value is wanted", null)));
+        ui.Wait(50);
+        ui.Expect("the formula ends where a value is wanted", "Bass tree view formula t^2");
+    }
+
+    [Fact]
+    public void ControlLSplitsAPointAndGoesToTheNewOne()
+    {
+        var (ui, link) = OnTheFirstPoint();
+        using var _ui = ui;
+        // From anything in the point, too: its length.
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("length 0.5 seconds");
+        ui.Press("ctrl+l");
+        Assert.Equal(new SplitPoint(7, 1), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Mseg(3)))));
+        ui.Wait(50);
+        ui.Expect("point 2 (3)");
+        // Off a point there is nothing to split.
+        ui.Press("left");
+        ui.Expect("MSEG1 (7)");
+        ui.Press("ctrl+l");
+        ui.Expect("Can only split a point of an MSEG.");
+        Assert.Single(link.Sent);
+    }
+
+    [Fact]
+    public void DeleteOnAPointRemovesItAndSaysSo()
+    {
+        var (ui, link) = OnTheFirstPoint(3);
+        using var _ui = ui;
+        ui.Press("down");
+        ui.Expect("point 2 (3)");
+        ui.Press("delete");
+        Assert.Equal(new RemovePoint(7, 2), Assert.Single(link.Sent));
+        // The third point is the second now, and its line is the one the cursor is on: said.
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Mseg(2)))));
+        ui.Wait(50);
+        ui.Expect("Point 2 removed.");
+        // One that is refused says why, and nothing of having been removed.
+        ui.Press("delete");
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, "an MSEG has at least two points", null)));
+        ui.Wait(50);
+        ui.Expect("an MSEG has at least two points");
+    }
+
     [Fact]
     public void AValueChangedInItsBoxIsReadOnceAsItBecame()
     {

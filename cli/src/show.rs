@@ -126,6 +126,7 @@ pub fn setting_value(value: &SettingValue) -> String {
         SettingValue::Switch { on } => (if *on { "on" } else { "off" }).into(),
         SettingValue::Table { name } => format!("wavetable {name}"),
         SettingValue::Key { value } => format!("{} (key {value})", calmsynth_dsp::pitch::key_name(*value)),
+        SettingValue::Formula { text } => format!("formula {text}"),
         SettingValue::Sample { name, missing, .. } => {
             if *missing {
                 format!("sample {name}, missing")

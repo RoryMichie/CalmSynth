@@ -163,6 +163,11 @@ fn sample_patch() -> Patch {
                     name: "root key".into(),
                     value: SettingValue::Key { value: 36 },
                     description: "The key it plays as recorded.".into(),
+                }, Setting {
+                    category: "point 1".into(),
+                    name: "point 1 formula".into(),
+                    value: SettingValue::Formula { text: "t^2".into() },
+                    description: "The curve, as a formula of t.".into(),
                 }],
             },
         ],
@@ -530,6 +535,14 @@ fn requests() {
         "request-remove-module",
         request(4, Command::RemoveModule { module: 2 }),
     );
+    check(
+        "request-split-point",
+        request(4, Command::SplitPoint { module: 2, point: 3 }),
+    );
+    check(
+        "request-remove-point",
+        request(4, Command::RemovePoint { module: 2, point: 3 }),
+    );
     for (name, place) in [
         ("between", Place::Between { connection: 0 }),
         ("before", Place::Before { module: 0, port: 0 }),
@@ -592,6 +605,7 @@ fn requests() {
         ("whole", SettingChange::Whole { value: 7 }),
         ("choice", SettingChange::Choice { chosen: 3 }),
         ("switch", SettingChange::Switch { on: true }),
+        ("formula", SettingChange::Formula { text: "t^2".into() }),
     ] {
         check(
             &format!("request-set-setting-{name}"),

@@ -13,7 +13,7 @@ use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
-    SummedVoices, WavetableOscillator, FmKit,
+    SummedVoices, WavetableOscillator, FmKit, Mseg,
 };
 
 /// A kind of module.
@@ -95,6 +95,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: OSCILLATORS,
             make: || Arc::new(crate::modules::Sampler::empty()),
+        },
+        Kind {
+            key: "mseg",
+            name: "MSEG",
+            title: "MSEG",
+            insertable: true,
+            category: OSCILLATORS,
+            make: || Arc::new(Mseg::triangle()),
         },
         Kind {
             key: "envelope",

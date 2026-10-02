@@ -267,6 +267,12 @@ internal sealed class PatchView(
         {
             app.Announce("Saved.");
         }
+        else if (_removing is var (removing, said) && reply.Id == removing)
+        {
+            app.Announce(said);
+        }
+        if (_removing?.Request == reply.Id)
+            _removing = null;
         if (reply.Id == _saving)
             _saving = null;
         if (reply.Id == _loading)
@@ -729,6 +735,7 @@ internal sealed class PatchView(
         TableValue table => table.Name,
         SampleValue sample => sample.Missing ? $"{sample.Name}, missing" : sample.Name,
         KeyValue key => KeyNames.Name(key.Value),
+        FormulaValue formula => formula.Text,
         _ => "",
     };
 
@@ -900,7 +907,32 @@ internal sealed class PatchView(
                 var next = at + 1 < _roots.Count ? _roots[at + 1] : at > 0 ? _roots[at - 1] : null;
                 Send(new RemoveModule(node.Module), next?.Key);
                 break;
+            case Part.Category when PointOf(node) is var (module, point):
+                // The points after it take its number and those that follow, so the node the
+                // cursor is on is the next point's, or, of the last, gone: said, as the line
+                // may be the same.
+                if (Send(new RemovePoint(module.Id, point), node.Key))
+                    _removing = (_requests, $"Point {point} removed.");
+                break;
         }
+    }
+
+    /// <summary>The request that removes a point, and what to say when it
+    /// is done: the point after takes its number, so the line the cursor
+    /// is on may not change.</summary>
+    private (ulong Request, string Said)? _removing;
+
+    /// <summary>The MSEG and the point the node is, or is in: a point is a
+    /// category of its module, "point 3", with its start, length, and curve
+    /// inside it.</summary>
+    private (Module Module, uint Point)? PointOf(PatchNode node)
+    {
+        var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
+        if (category?.Value is not { } named || ModuleOf(category) is not { Kind: "MSEG" } module
+            || !named.StartsWith("point ", StringComparison.Ordinal)
+            || !uint.TryParse(named["point ".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var point))
+            return null;
+        return (module, point);
     }
 
     public void Edit(PatchNode node)
@@ -1045,6 +1077,10 @@ internal sealed class PatchView(
                     else
                         app.Announce("Not a key. Type a note and octave, such as C 4, C sharp 4, or D flat 4, or a MIDI number.");
                 });
+                break;
+            case FormulaValue formula:
+                // One that cannot be read is refused in the plugin's words, back in the tree.
+                AskText(null, formula.Text, text => Change(new FormulaChange(text)));
                 break;
             case SwitchValue @switch:
                 // No dialog: the switch is heard changing where the player is.
@@ -1473,6 +1509,34 @@ internal sealed class PatchView(
             });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Split point",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('l')),
+            Execute = () =>
+            {
+                // On a point of an MSEG, or anything in it: a new point halfway along its
+                // segment, which takes the next number, and the cursor goes to it.
+                if (Cursor is { } node && PointOf(node) is var (module, point))
+                    Send(new SplitPoint(module.Id, point), $"m{module.Id}gpoint {point + 1}");
+                else
+                    app.Announce("Can only split a point of an MSEG.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Remove point",
+            Category = "Patch",
+            Execute = () =>
+            {
+                if (Cursor is { } node && PointOf(node) is var (_, point)
+                    && (node.Part == Part.Category ? node : node.Parent) is { } category)
+                    Delete(category);
+                else
+                    app.Announce("Can only remove a point of an MSEG.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Replace",
             Category = "Patch",
             Binding = KeyCombo.WithCtrl(Key.Char('r')),
@@ -1616,7 +1680,7 @@ internal sealed class PatchView(
 
     /// <summary>Words, in a box holding the ones they replace; nothing is
     /// sent where they are unchanged.</summary>
-    private void AskText(string name, string current, Action<string> done)
+    private void AskText(string? name, string current, Action<string> done)
     {
         var dialog = app.OpenDialog();
         var box = new EditBox(dialog, name, current);

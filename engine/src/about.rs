@@ -681,6 +681,27 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "MSEG",
+        text: "A multi-segment envelope generator that is also an oscillator: a shape you draw as points, as many as you like. Each point has a start, the level its segment begins at, a length in seconds, and a curve that says how the segment gets to the next point's start. Looping, the last point leads back to the first and the shape repeats, which makes a custom LFO. As a oneshot it plays through once and stays on the last point, which makes an envelope with any number of stages. With key tracking on, one second of the drawing becomes one cycle of the note, so a loop whose lengths add up to 1 second plays in tune as a waveform you drew: two square points make a square wave, two linear points a triangle. Split a point to put a new one halfway along its segment, and remove one with Delete.",
+        inputs: &[
+            ("speed", "How fast the drawing is played, in times: 1 plays the seconds as written, 2 twice as fast, 0.5 at half speed, and 0 stops it where it is. With key tracking on it works as a ratio of the note, so 2 is an octave up and 1.01 a slight detune. A connection that multiplies from 1 upward gives vibrato or a pitch sweep."),
+            ("point # start", "The level this point's segment starts from. Sound runs from -1 to 1, and an envelope usually from 0 to 1. The segment before this one ends here. Connect a modulator to move this one point of the shape while the rest stays."),
+            ("point # length", "How long this point's segment takes to reach the next point, in seconds of the drawing. With key tracking on, 1 second is one cycle of the note, so 0.5 is half a cycle. A length of 0 makes a jump straight to the next point. Changing a length changes how long the whole loop is, and so its pitch when it is tracking the keyboard."),
+            ("point # halfway", "For a curved segment, how far of the way to the next point it has gone at half its time, from 0 to 1. 0.5 is a straight line. Below 0.5 it starts slowly and finishes fast, and above 0.5 it starts fast and eases in."),
+        ],
+        outputs: &[("audio", "The drawn shape, as sound. Heard directly it is a waveform; connected to a parameter it is an LFO or an envelope. A modulation made from it takes its lowest from the range setting.")],
+        settings: &[
+            ("points", "How many points the shape has, from 2. A new point is added at the end, starting where the last one does. It cannot be lowered while a point that would be lost is still connected. To put a point in the middle, split the one before it."),
+            ("mode", "Loop goes round: after the last point's segment it returns to the first point and repeats. Oneshot plays through once and stays at the last point's start, ignoring the last point's length and curve."),
+            ("key tracking", "When on, the speed is multiplied by the frequency of the note in hertz, so one second of the drawing is one cycle of the note and the shape is played as a pitched waveform, one for each voice. When off, the seconds are played as written, for an LFO or an envelope."),
+            ("retrigger", "When the shape goes back to its first point. Every note restarts it with each note, as an envelope needs. First note restarts it only for a note played after silence. Free running ignores notes altogether, as a steady LFO does."),
+            ("range", "What the levels are taken to run between, which sets where a modulation made from the output puts its minimum. Use -1 to 1 for sound and for an LFO that swings both ways, and 0 to 1 for an envelope, so that a start of 0 leaves the parameter at its minimum."),
+            ("point # curve", "How this point's segment gets to the next point's start. Linear is a straight line. Square holds this point's level and jumps at the end. Slow start/end eases at both ends and joins its neighbours smoothly. Fast start covers most of the way at once and then eases in. Fast end barely moves and then rushes. Curved bends by its halfway. Steps is a staircase. Formula is a curve you type."),
+            ("point # steps", "How many treads the staircase has, from 2 to 64. Each tread lasts the same time, the first at this point's level, with a last jump to the next point."),
+            ("point # formula", "The curve as a formula of t, which runs from 0 at the start of the segment to 1 at its end. A result of 0 is this point's level and 1 is the next point's, and it may go outside them. For example t^2 starts slowly, sin(t * pi) rises to the next point's level and comes back, and t + 0.1 * sin(t * tau * 8) is a straight line with a wobble."),
+        ],
+    },
+    About {
         name: "classic FM kit",
         text: "A classic FM synthesizer in one module, in the manner of the DX7: a number of operators, each a sine or one of the TX81Z's waves at a ratio of the note, each feeding its output into the phase of an operator below it or into the kit's output, with feedback from itself or another operator. It makes the bells, electric pianos, basses, brass, and glassy pads that FM is known for, without the 32 fixed algorithms: you choose how many operators there are and what each one feeds. Every operator also has a phase input and an output of its own, so anything the settings do not reach is a connection, and two kits can be joined. Operators run from the highest numbered down to the first in one loop, so a kit costs about as much as that many sine oscillators and is never on a cycle.",
         inputs: &[

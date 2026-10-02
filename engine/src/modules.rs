@@ -57,6 +57,7 @@ pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
 pub use sampler::Sampler;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
+pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
 
 mod chaos;
 mod delays;
@@ -65,6 +66,7 @@ mod effects;
 mod filter;
 mod fm;
 mod logic;
+mod mseg;
 mod noise;
 mod probe;
 mod splitter;

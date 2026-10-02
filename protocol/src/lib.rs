@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 16;
+pub const PROTOCOL: u32 = 17;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -353,6 +353,11 @@ pub enum SettingValue {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relative: Option<String>,
     },
+    /// A formula, as the player typed it: the curve of an MSEG's segment, of `t` from 0 to 1.
+    /// Set by [`SettingChange::Formula`].
+    Formula {
+        text: String,
+    },
 }
 
 /// A new value for a setting; a wavetable is loaded by [`Command::LoadWavetable`] instead, and
@@ -364,6 +369,8 @@ pub enum SettingChange {
     Whole { value: i64 },
     Choice { chosen: u32 },
     Switch { on: bool },
+    /// A formula; one that cannot be read is refused in the words of why.
+    Formula { text: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -596,6 +603,21 @@ pub enum Command {
     Insert {
         place: Place,
         module_kind: String,
+    },
+    /// Splits a point of an MSEG in two: a new point halfway along its segment, at the level
+    /// the curve has there, each half half as long, by the same curve. `point` is the point's
+    /// number as its ports name it, from 1; the new point is the next number, and what was
+    /// connected to the points after it moves with them.
+    SplitPoint {
+        module: u32,
+        point: u32,
+    },
+    /// Takes a point of an MSEG out, its length going to the segment before it. What was
+    /// connected to it goes with it, and what was connected to the points after it moves with
+    /// them. An MSEG keeps two points.
+    RemovePoint {
+        module: u32,
+        point: u32,
     },
     Rename {
         module: u32,

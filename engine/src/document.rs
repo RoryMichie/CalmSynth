@@ -139,6 +139,14 @@ pub enum EditError {
     OutOfRange,
     /// A connection to one side was asked of an input with one channel.
     OneChannel,
+    /// A point was to be split or removed in a module that has no points.
+    NoPoints,
+    /// The module has no point of that number.
+    NoSuchPoint,
+    /// An MSEG has at least two points.
+    FewestPoints,
+    /// An MSEG has at most so many points.
+    MostPoints,
 }
 
 impl fmt::Display for EditError {
@@ -160,6 +168,10 @@ impl fmt::Display for EditError {
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
             Self::OneChannel => "that input has one channel, and no left or right",
+            Self::NoPoints => "that module has no points",
+            Self::NoSuchPoint => "the module has no such point",
+            Self::FewestPoints => "an MSEG has at least two points",
+            Self::MostPoints => "an MSEG has no more points than that",
         })
     }
 }
@@ -486,6 +498,56 @@ impl Document {
         placed.spec = spec;
         placed.generation += 1;
         Ok(())
+    }
+
+    /// Replaces a module's spec with one whose inputs have moved, as an MSEG's do when a point
+    /// is put in or taken out: input `n` of the old is input `moved[n]` of the new, or is gone.
+    /// A connection to an input that moved goes with it, and one to an input that is gone is
+    /// removed; the modules those came from are given back, for whoever asked to tidy after.
+    /// The new spec says where every input rests, so what the patch set is forgotten. Its
+    /// outputs are as they were. No connection changes which modules it joins, so the rule is
+    /// kept.
+    pub fn replace_moving(
+        &mut self,
+        id: ModuleId,
+        spec: Arc<dyn ModuleSpec>,
+        moved: &[Option<usize>],
+    ) -> Result<Vec<ModuleId>, EditError> {
+        if !self.modules.contains_key(&id) {
+            return Err(EditError::NoSuchModule);
+        }
+        let (inputs, outputs) = (spec.inputs().len(), spec.outputs().len());
+        let fits = self.connections.values().all(|connection| {
+            (connection.from.module != id || connection.from.port < outputs)
+                && (connection.to.module != id
+                    || moved
+                        .get(connection.to.port)
+                        .is_some_and(|new| new.is_none_or(|port| port < inputs)))
+        });
+        if !fits {
+            return Err(EditError::DifferentPorts);
+        }
+        let mut cut = Vec::new();
+        self.connections.retain(|_, connection| {
+            if connection.to.module != id {
+                return true;
+            }
+            match moved[connection.to.port] {
+                Some(port) => {
+                    connection.to.port = port;
+                    true
+                }
+                None => {
+                    cut.push(connection.from.module);
+                    false
+                }
+            }
+        });
+        self.rests.retain(|&(module, _), _| module != id);
+        let placed = self.modules.get_mut(&id).expect("looked for above");
+        placed.spec = spec;
+        placed.generation += 1;
+        Ok(cut)
     }
 
     /// What an input hears with nothing connected to it: what the patch sets, or else what its
