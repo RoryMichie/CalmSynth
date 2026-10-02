@@ -19,6 +19,8 @@ pub mod hilbert;
 pub mod files;
 pub mod ladder;
 pub mod line;
+pub mod mallet;
+pub mod modal;
 pub mod mseg;
 pub mod oscillator;
 pub mod oversample;

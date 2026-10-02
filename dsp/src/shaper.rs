@@ -23,7 +23,18 @@ pub enum Shape {
     Fold,
     /// tanh(x + bias) - tanh(bias): soft, lopsided by the bias, so that even harmonics come.
     Lopsided,
+    /// An electric piano's pickup: what a magnet and coil make of a tine swinging past them,
+    /// k (1 / (1 + bias^2) - 1 / (1 + (x + bias)^2)), with k = 8 / (3 sqrt 3) so that its
+    /// steepest slope is 1. The bias is how far to one side of the pickup the tine rests, in
+    /// units of the pickup's reach: at 0 the tine swings across its middle, each side alike, and
+    /// the note comes out an octave up, as a Rhodes's bell tone does; to one side the note
+    /// itself comes through, and with more drive, which is the tine nearer, its harmonics.
+    Pickup,
 }
+
+/// What makes the pickup's steepest slope 1: the slope of 1 / (1 + u^2) is steepest at u = 1 /
+/// sqrt 3, where it is 3 sqrt 3 / 8.
+const PICKUP: f64 = 1.539_600_717_839_002;
 
 impl Shape {
     fn f(self, x: f64, bias: f64) -> f64 {
@@ -32,6 +43,9 @@ impl Shape {
             Self::Hard => x.clamp(-1.0, 1.0),
             Self::Fold => (std::f64::consts::FRAC_PI_2 * x).sin(),
             Self::Lopsided => (x + bias).tanh() - bias.tanh(),
+            Self::Pickup => {
+                PICKUP * (1.0 / (1.0 + bias * bias) - 1.0 / (1.0 + (x + bias) * (x + bias)))
+            }
         }
     }
 
@@ -53,6 +67,7 @@ impl Shape {
             }
             Self::Fold => -(std::f64::consts::FRAC_PI_2 * x).cos() / std::f64::consts::FRAC_PI_2,
             Self::Lopsided => log_cosh(x + bias) - x * bias.tanh(),
+            Self::Pickup => PICKUP * (x / (1.0 + bias * bias) - libm::atan(x + bias)),
         }
     }
 }
@@ -143,12 +158,44 @@ mod tests {
     /// the host's oversampling does the rest.
     #[test]
     fn antialiasing_folds_back_less() {
-        for shape in [Shape::Soft, Shape::Hard, Shape::Fold, Shape::Lopsided] {
+        for shape in [Shape::Soft, Shape::Hard, Shape::Fold, Shape::Lopsided, Shape::Pickup] {
             let plain = folded(shape, false, 3013.0, 4.0);
             let smoothed = folded(shape, true, 3013.0, 4.0);
             let decibels = 10.0 * (smoothed / plain).log10();
             assert!(decibels < -5.0, "{shape:?}: only {decibels} dB less");
         }
+    }
+
+    /// A tine swinging across the middle of its pickup comes out an octave up, and one resting
+    /// to the side comes out at its own pitch; a small swing where the slope is steepest comes
+    /// through as it is.
+    #[test]
+    fn a_pickup_doubles_a_centred_tine_and_passes_one_to_the_side() {
+        let heard = |bias: f32, swing: f64| {
+            let mut shaper = Shaper::new();
+            let out: Vec<f64> = (0..4800)
+                .map(|k| {
+                    let x = swing * (std::f64::consts::TAU * 100.0 * k as f64 / 48_000.0).sin();
+                    f64::from(shaper.next(Shape::Pickup, x as f32, bias))
+                })
+                .collect();
+            let at = |hertz: f64| {
+                let (mut re, mut im) = (0.0, 0.0);
+                for (k, y) in out.iter().enumerate() {
+                    let w = std::f64::consts::TAU * hertz * k as f64 / 48_000.0;
+                    re += y * w.cos();
+                    im += y * w.sin();
+                }
+                2.0 * (re * re + im * im).sqrt() / out.len() as f64
+            };
+            (at(100.0), at(200.0))
+        };
+        let (own, octave) = heard(0.0, 0.5);
+        assert!(own < 1e-3 && octave > 0.1, "centred: {own} at its pitch, {octave} an octave up");
+        let (own, octave) = heard(1.0, 0.5);
+        assert!(own > 5.0 * octave, "to the side: {own} at its pitch, {octave} an octave up");
+        let (own, _) = heard(1.0 / 3.0f32.sqrt(), 0.01);
+        assert!((own / 0.01 - 1.0).abs() < 0.01, "a small swing comes through {} times", own / 0.01);
     }
 
     #[test]
