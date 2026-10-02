@@ -2,8 +2,8 @@
 
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
-use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, NoteSignals, Oscillator, Pan, Retrigger,
-    Shape, StageShape, SummedVoices, WavetableOscillator,
+use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
+    Resonator, ResonatorKind, Retrigger, Shape, StageShape, StringResonator, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Side, Voicing};
 use proptest::prelude::*;
@@ -39,6 +39,29 @@ pub enum Edit {
     },
     AddMacro {
         index: usize,
+    },
+    /// A resonator of the kind so far down its list, with a few modes, short of decay so that
+    /// voices end within a test.
+    AddResonator {
+        kind: usize,
+        modes: usize,
+        tracking: bool,
+        damper: bool,
+        decay: f32,
+    },
+    /// A mallet, which may bounce.
+    AddMallet {
+        hardness: f32,
+        noise: f32,
+        bounce_time: f32,
+        bounciness: f32,
+    },
+    /// A string with places and a unison.
+    AddString {
+        unison: usize,
+        strike: f32,
+        pickup: f32,
+        decay: f32,
     },
     AddNote,
     SetRest {
@@ -192,6 +215,55 @@ impl Edit {
             }
             Self::AddMacro { index } => {
                 document.add(Macro { index });
+            }
+            Self::AddResonator {
+                kind,
+                modes,
+                tracking,
+                damper,
+                decay,
+            } => {
+                const KINDS: [ResonatorKind; 7] = [
+                    ResonatorKind::Bar,
+                    ResonatorKind::Tine,
+                    ResonatorKind::Membrane,
+                    ResonatorKind::Plate,
+                    ResonatorKind::String,
+                    ResonatorKind::ClosedTube,
+                    ResonatorKind::Formula,
+                ];
+                let mut resonator = Resonator::new(KINDS[kind % KINDS.len()], modes);
+                (resonator.tracking, resonator.damper, resonator.decay) = (tracking, damper, decay);
+                document.add(resonator);
+            }
+            Self::AddMallet {
+                hardness,
+                noise,
+                bounce_time,
+                bounciness,
+            } => {
+                document.add(Mallet {
+                    hardness,
+                    noise,
+                    bounce_time,
+                    bounciness,
+                    ..Mallet::default()
+                });
+            }
+            Self::AddString {
+                unison,
+                strike,
+                pickup,
+                decay,
+            } => {
+                document.add(StringResonator {
+                    unison,
+                    strike,
+                    pickup,
+                    decay,
+                    lowest: 100.0,
+                    ..StringResonator::default()
+                });
             }
             Self::AddNote => {
                 document.add(NoteSignals);
@@ -549,6 +621,26 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             }
         ),
         1 => (0usize..3).prop_map(|index| Edit::AddMacro { index }),
+        2 => (0usize..7, 1usize..12, any::<(bool, bool)>(), 0.001f32..0.05).prop_map(
+            |(kind, modes, (tracking, damper), decay)| Edit::AddResonator {
+                kind,
+                modes,
+                tracking,
+                damper,
+                decay,
+            }
+        ),
+        2 => (100.0f32..8000.0, 0.0f32..1.0, 0.0f32..0.004, 0.0f32..0.9).prop_map(
+            |(hardness, noise, bounce_time, bounciness)| Edit::AddMallet {
+                hardness,
+                noise,
+                bounce_time,
+                bounciness,
+            }
+        ),
+        1 => (1usize..4, 0.0f32..1.0, 0.0f32..1.0, 0.001f32..0.05).prop_map(
+            |(unison, strike, pickup, decay)| Edit::AddString { unison, strike, pickup, decay }
+        ),
         1 => Just(Edit::AddNote),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),

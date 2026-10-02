@@ -538,9 +538,10 @@ impl ResonatorVoice {
         let decay = finite(decay, DECAYS.1).clamp(DECAYS.0, DECAYS.1);
         let damped = finite(damped, DECAYS.1).clamp(DECAYS.0, decay);
         let down = self.damper && !gate;
-        // What the damper adds where a mode moves all the way under it.
+        // What the damper adds where a mode moves all the way under it. A mode still at the
+        // damper rings on in the decay, so the decay is how long the part may hold its voice.
         let pressed = if down { f64::from(1.0 / damped - 1.0 / decay) } else { 0.0 };
-        self.rings = if down { damped } else { decay };
+        self.rings = decay;
         let stiffness = f64::from(finite(inharmonicity, 0.0).clamp(0.0, 0.1));
         let sides = if now[0] == now[1] { 1 } else { 2 };
         for channel in 0..sides {
