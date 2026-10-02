@@ -52,5 +52,29 @@
     { "name": "bounce", "formula": "1 - (1 - t) ^ 2 * abs(cos(tau * 2.5 * t))" },
     { "name": "wobble on the way", "formula": "t + 0.2 * sin(pi * t) * sin(tau * 6 * t)" },
     { "name": "ragged", "formula": "t + 0.2 * sin(pi * t) * rand" }
+  ],
+  "ratios": [
+    { "name": "whole multiples, as a string's", "formula": "n" },
+    { "name": "odd multiples, as a closed tube's", "formula": "2 * n - 1" },
+    { "name": "a stiff string, sharper the higher", "formula": "n * sqrt(1 + 0.001 * n ^ 2)" },
+    { "name": "nearly a free bar", "formula": "((2 * n + 1) / 3) ^ 2" },
+    { "name": "a marimba's bar, tuned to 1, 4, and 10", "formula": "(3 * n ^ 2 - 3 * n + 2) / 2" },
+    { "name": "spread wider than multiples, like a bell", "formula": "n ^ 1.5" },
+    { "name": "closing up, each nearer the last", "formula": "n ^ 0.7" },
+    { "name": "octaves", "formula": "2 ^ (n - 1)" },
+    { "name": "fifths stacked", "formula": "1.5 ^ (n - 1)" },
+    { "name": "golden ratios, never in tune with one another", "formula": "1.618 ^ (n - 1)" },
+    { "name": "multiples scattered a little", "formula": "n * (1 + 0.03 * rand)" }
+  ],
+  "levels": [
+    { "name": "every mode as it is", "formula": "1" },
+    { "name": "higher modes quieter, 6 dB an octave", "formula": "1 / n" },
+    { "name": "higher modes quieter, 12 dB an octave", "formula": "1 / n ^ 2" },
+    { "name": "only the odd-numbered modes", "formula": "n % 2" },
+    { "name": "only the first 8 modes", "formula": "n <= 8" },
+    { "name": "without the third mode", "formula": "n != 3" },
+    { "name": "a peak about the fifth mode", "formula": "1 + 3 * exp(-((n - 5) / 2) ^ 2)" },
+    { "name": "every other mode turned over", "formula": "(-1) ^ n" },
+    { "name": "scattered", "formula": "1 + 0.5 * rand" }
   ]
 }

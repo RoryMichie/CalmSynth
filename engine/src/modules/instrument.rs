@@ -544,6 +544,7 @@ impl ResonatorVoice {
         self.rings = decay;
         let stiffness = f64::from(finite(inharmonicity, 0.0).clamp(0.0, 0.1));
         let sides = if now[0] == now[1] { 1 } else { 2 };
+        let per_rate = 1.0 / self.rate;
         for channel in 0..sides {
             let lowest = f64::from(finite(hertz[channel], 440.0)).clamp(0.0, self.rate);
             let top_hertz = TOP_HERTZ.max(2.0 * lowest).min(0.45 * self.rate);
@@ -563,8 +564,8 @@ impl ResonatorVoice {
                         None => self.shapes.ratio(k, stiffness),
                     };
                     let at_hertz = lowest * ratio;
-                    cycles[l] = at_hertz / self.rate;
-                    falls[l] = (loss.at(at_hertz) + pressed * f64::from(self.damping[lane][l])) / self.rate;
+                    cycles[l] = at_hertz * per_rate;
+                    falls[l] = (loss.at(at_hertz) + pressed * f64::from(self.damping[lane][l])) * per_rate;
                     heard[l] = self.picked[lane][l] * modal::below_half_the_rate(cycles[l]);
                 }
                 self.tuned[channel][lane].set(&cycles, &falls, &self.drive[lane]);
@@ -629,20 +630,23 @@ impl Voice for ResonatorVoice {
             }
             let run = (self.due as usize).min(span - at);
             let quiet = |channel: &[f32]| channel[at..at + run].iter().all(|&x| x == 0.0);
-            if self.still && quiet(sound[0]) && quiet(sound[1]) {
+            let silence = [quiet(sound[0]), quiet(sound[1])];
+            if self.still && silence[0] && silence[1] {
                 for channel in out.iter_mut().take(channels) {
                     channel[at..at + run].fill(0.0);
                 }
             } else {
                 self.still = false;
                 for (channel, out) in out.iter_mut().enumerate().take(channels) {
-                    modal::run(
-                        &mut self.state[channel],
-                        &self.tuned[channel],
-                        &self.heard[channel],
-                        &sound[channel][at..at + run],
-                        &mut out[at..at + run],
-                    );
+                    let (state, tuned) = (&mut self.state[channel], &self.tuned[channel]);
+                    let (heard, out) = (&self.heard[channel], &mut out[at..at + run]);
+                    // With nothing put in, the modes ring on at two thirds of the work, and
+                    // give what they would for silence put in, to the bit.
+                    if silence[channel] {
+                        modal::ring(state, tuned, heard, out);
+                    } else {
+                        modal::run(state, tuned, heard, &sound[channel][at..at + run], out);
+                    }
                 }
             }
             self.due -= run as u32;

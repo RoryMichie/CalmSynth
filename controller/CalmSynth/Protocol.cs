@@ -163,9 +163,23 @@ public sealed record Setting(string Name, SettingValue Value, string Description
 [JsonDerivedType(typeof(FormulaValue), "formula")]
 public abstract record SettingValue;
 
-/// <summary>A formula as the player typed it, the curve of an MSEG's
-/// segment; set by a FormulaChange.</summary>
-public sealed record FormulaValue(string Text) : SettingValue;
+/// <summary>A formula as the player typed it, and what it is a formula of,
+/// left out where it is a curve; set by a FormulaChange.</summary>
+public sealed record FormulaValue(
+    string Text,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] FormulaAbout About = FormulaAbout.Curve) : SettingValue;
+
+/// <summary>What a formula setting is a formula of, which says what it may
+/// name, and so which snippets are offered beside its box: the curve of an
+/// MSEG's segment, of t; where a resonator's modes are, of n, the mode's
+/// number; or how strongly each of them sounds, of n likewise.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<FormulaAbout>))]
+public enum FormulaAbout
+{
+    [JsonStringEnumMemberName("curve")] Curve,
+    [JsonStringEnumMemberName("mode_ratio")] ModeRatio,
+    [JsonStringEnumMemberName("mode_level")] ModeLevel,
+}
 
 /// <summary>A key of the keyboard, as MIDI numbers keys, spoken by its
 /// name; set by a WholeChange.</summary>
@@ -457,7 +471,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 18;
+    public const uint Version = 19;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

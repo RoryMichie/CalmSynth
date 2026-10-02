@@ -1086,7 +1086,7 @@ internal sealed class PatchView(
                 break;
             case FormulaValue formula:
                 // One that cannot be read is refused in the plugin's words, back in the tree.
-                AskText(null, formula.Text, text => Change(new FormulaChange(text)), Snippets.Curve);
+                AskText(null, formula.Text, text => Change(new FormulaChange(text)), Snippets.For(formula.About));
                 break;
             case SwitchValue @switch:
                 // No dialog: the switch is heard changing where the player is.

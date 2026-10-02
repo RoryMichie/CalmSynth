@@ -378,7 +378,7 @@ fn a_formula_puts_the_modes_and_sets_their_levels() {
         "there is no t in a formula about modes; it has n, and the numbers pi, tau, and e"
     );
     assert_eq!(
-        set_setting(&mut patch, module, "level formula", formula("1 / (n - 4)")).unwrap_err(),
+        set_setting(&mut patch, module, "level formula", formula("sqrt(3 - n)")).unwrap_err(),
         "the formula is not a number at n = 4"
     );
     let settings = patch.module(module).unwrap().settings();

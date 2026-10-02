@@ -1369,6 +1369,57 @@ public sealed class PatchTreeTests
             Assert.Single(link.Sent));
     }
 
+    /// <summary>A resonator whose modes a formula places: its two formulas,
+    /// each of which says what it is a formula of.</summary>
+    private static Module Resonator() => new(7, "resonator1", "resonator", "", false, false, Voicing.PerVoice, false,
+        [Parameter("decay", 2, "seconds")],
+        [Out("audio")],
+        [
+            new Setting("ratio formula", new FormulaValue("n", FormulaAbout.ModeRatio)),
+            new Setting("level formula", new FormulaValue("1", FormulaAbout.ModeLevel)),
+        ]);
+
+    [Fact]
+    public void AResonatorsFormulasHaveSnippetsAboutModesBesideTheirBoxes()
+    {
+        var (ui, link) = Start(Resonator());
+        using var _ui = ui;
+        ui.Type("R");
+        ui.Expect("resonator1 (5)");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("level formula 1");
+        ui.Press("up");
+        ui.Expect("ratio formula n");
+        // Where the modes are: the list beside the box is of ratios.
+        ui.Press("enter");
+        ui.Expect("edit selected n");
+        ui.Press("tab");
+        ui.Expect("Snippets list whole multiples, as a string's alt s");
+        ui.Type("o");
+        ui.Expect("odd multiples, as a closed tube's");
+        ui.Press("enter");
+        ui.Expect("edit selected 2 * n - 1");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(7, "ratio formula", new FormulaChange("2 * n - 1")), Assert.Single(link.Sent));
+        link.Sent.Clear();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, null, null)));
+        ui.Wait(50);
+        // How strongly each sounds: the list is of levels. The tree, come back to, says so.
+        ui.Press("down");
+        ui.Expect("Bass tree view level formula 1");
+        ui.Press("enter");
+        ui.Expect("edit selected 1");
+        ui.Press("tab");
+        ui.Expect("Snippets list every mode as it is alt s");
+        ui.Type("o");
+        ui.Expect("only the odd-numbered modes");
+        ui.Press("enter");
+        ui.Expect("edit selected n % 2");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(7, "level formula", new FormulaChange("n % 2")), Assert.Single(link.Sent));
+    }
+
     [Fact]
     public void APointsHalfwayIsShownOnlyWhereThePluginSaysItIsUsed()
     {

@@ -74,7 +74,9 @@ pub fn curve(text: &str) -> Result<Vec<f32>, FormulaError> {
 /// A formula about a resonator's modes as a table: the formula of `n` for each mode's number
 /// from 1 to `count`, which is where each mode is, as a multiple of the pitch, or how strongly
 /// it sounds. Where it cannot be read, or is not a number for some mode, why, in words to be
-/// spoken.
+/// spoken. A value too large to hold is kept as it is, without end: the table is made for
+/// every mode there could be, and `2 ^ n` is past any number by the hundredth, where no part
+/// has a mode to play; the resonator plays no mode that is without end, nor one at 0 or below.
 pub fn modes(text: &str, count: usize) -> Result<Vec<f32>, FormulaError> {
     let formula = Formula::parse(text, About::Modes)?;
     let mut along = Along {
@@ -85,7 +87,7 @@ pub fn modes(text: &str, count: usize) -> Result<Vec<f32>, FormulaError> {
     for n in 1..=count {
         along.t = n as f64;
         let value = formula.value(&along) as f32;
-        if !value.is_finite() {
+        if value.is_nan() {
             return Err(FormulaError(format!("the formula is not a number at n = {n}")));
         }
         table.push(value);
@@ -111,7 +113,10 @@ mod tests {
             refused("amp(1)"),
             "there is no amp in a formula about modes; it has n, the mode's number, from 1"
         );
-        assert_eq!(refused("1 / (n - 3)"), "the formula is not a number at n = 3");
+        assert_eq!(refused("sqrt(2 - n)"), "the formula is not a number at n = 3");
+        // Past any number is kept, for the resonator to leave out.
+        assert_eq!(modes("1 / (n - 3)", 4).unwrap()[2], f32::INFINITY);
+        assert_eq!(modes("2 ^ (n - 1)", 200).unwrap()[199], f32::INFINITY);
     }
 
     #[test]

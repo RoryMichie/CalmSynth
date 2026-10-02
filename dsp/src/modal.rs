@@ -391,7 +391,7 @@ fn membrane(count: usize) -> Modes {
 /// and not at all from [`MOST_CYCLES`], so that one moved past it fades and does not click.
 #[inline]
 pub fn below_half_the_rate(cycles: f64) -> f32 {
-    ((MOST_CYCLES - cycles) / (MOST_CYCLES - 0.45)).clamp(0.0, 1.0) as f32
+    ((MOST_CYCLES - cycles) * 25.0).clamp(0.0, 1.0) as f32
 }
 
 /// How many times a second a mode at `hertz` falls 60 dB, for a part whose lowest mode, at
@@ -464,16 +464,13 @@ impl Tuned {
                 r * sin_of_phase(phase.wrapping_add(QUARTER)),
                 r * sin_of_phase(phase),
             );
-            // Along (s, 1 - c), which puts the response's zero at no frequency at all.
-            let (along, across) = (f64::from(s), 1.0 - f64::from(c));
+            // Along (s, 1 - c), which puts the response's zero at no frequency at all; 1 - c
+            // is exact in single precision, c being within a half of 1 wherever it matters.
+            let (along, across) = (s, 1.0 - c);
             let size = (along * along + across * across).sqrt();
-            let (ar, ai) = if size > 1e-12 {
-                (along / size, across / size)
-            } else {
-                (1.0, 0.0)
-            };
+            let driven = if size > 1e-12 { drive[l] / size } else { 0.0 };
             (self.c[l], self.s[l]) = (c, s);
-            (self.ar[l], self.ai[l]) = (drive[l] * ar as f32, drive[l] * ai as f32);
+            (self.ar[l], self.ai[l]) = (driven * along, driven * across);
         }
     }
 }
@@ -493,14 +490,38 @@ pub fn run(
         let x = if x.is_nan() { 0.0 } else { x.clamp(-1e6, 1e6) };
         let mut sums = [0.0f32; LANES];
         for ((lane, tuned), heard) in state.iter_mut().zip(tuned).zip(heard) {
-            for l in 0..LANES {
-                let (re, im) = (lane.re[l], lane.im[l]);
-                let turned_re = tuned.c[l] * re - tuned.s[l] * im + tuned.ar[l] * x;
-                let turned_im = tuned.s[l] * re + tuned.c[l] * im + tuned.ai[l] * x;
-                lane.re[l] = turned_re;
-                lane.im[l] = turned_im;
-                sums[l] += heard[l] * turned_re;
-            }
+            // Each line is the same arithmetic on four numbers side by side and nothing else,
+            // which is what the compiler turns into one instruction for the four.
+            let (re, im) = (lane.re, lane.im);
+            let turned_re: [f32; LANES] =
+                std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l] + tuned.ar[l] * x);
+            let turned_im: [f32; LANES] =
+                std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l] + tuned.ai[l] * x);
+            lane.re = turned_re;
+            lane.im = turned_im;
+            sums = std::array::from_fn(|l| sums[l] + heard[l] * turned_re[l]);
+        }
+        *out = (sums[0] + sums[1]) + (sums[2] + sums[3]);
+    }
+}
+
+/// As [`run`] with silence put in, which is most of what a struck part is given: the modes
+/// ring on and are heard, at two thirds of the arithmetic. What it gives is what [`run`] gives
+/// for a run of zeros, to the bit: the term left out adds nothing to a number, and where it
+/// would have made a zero of one sign a zero of the other, no sum that is heard can tell.
+#[inline]
+pub fn ring(state: &mut [Lane], tuned: &[Tuned], heard: &[[f32; LANES]], output: &mut [f32]) {
+    for out in output {
+        let mut sums = [0.0f32; LANES];
+        for ((lane, tuned), heard) in state.iter_mut().zip(tuned).zip(heard) {
+            let (re, im) = (lane.re, lane.im);
+            let turned_re: [f32; LANES] =
+                std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l]);
+            let turned_im: [f32; LANES] =
+                std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l]);
+            lane.re = turned_re;
+            lane.im = turned_im;
+            sums = std::array::from_fn(|l| sums[l] + heard[l] * turned_re[l]);
         }
         *out = (sums[0] + sums[1]) + (sums[2] + sums[3]);
     }
@@ -649,6 +670,30 @@ mod tests {
         }
         // Eight modes, each rung at 1 and none ever larger.
         assert!(most <= 8.0 * 1.0001, "{most}");
+    }
+
+    /// Ringing on with nothing put in is running with silence put in, to the bit, for modes
+    /// that play and modes that do not, from any state.
+    #[test]
+    fn ringing_on_is_running_on_silence_to_the_bit() {
+        let mut tuned = [Tuned::default(); 3];
+        tuned[0].set(&[0.01, 0.13, 0.31, 0.6], &[1e-5, 1e-3, 0.0, 0.0], &[1.0, 0.5, 0.25, 1.0]);
+        tuned[1].set(&[0.002, 0.25, 0.48, f64::NAN], &[1e-4; LANES], &[1.0; LANES]);
+        tuned[2].set(&[0.07; LANES], &[1e-2; LANES], &[0.0, -1.0, 1.0, 2.0]);
+        let heard = [[1.0f32, -0.5, 0.25, 1.0], [0.0, 1.0, 1.0, 1.0], [0.3; LANES]];
+        let mut ran = [Lane::default(); 3];
+        let burst: Vec<f32> = (0..40).map(|n| ((n * 7919 % 101) as f32 / 50.0) - 1.0).collect();
+        let mut out = vec![0.0f32; 40];
+        run(&mut ran, &tuned, &heard, &burst, &mut out);
+        // A mode at rest with a zero of the other sign in it, as a mode retuned to nothing has.
+        ran[1].re[3] = -0.0;
+        let mut rang = ran;
+        let (mut a, mut b) = (vec![0.0f32; 4000], vec![0.0f32; 4000]);
+        run(&mut ran, &tuned, &heard, &vec![0.0f32; 4000], &mut a);
+        ring(&mut rang, &tuned, &heard, &mut b);
+        for (n, (a, b)) in a.iter().zip(&b).enumerate() {
+            assert_eq!(a.to_bits(), b.to_bits(), "sample {n}");
+        }
     }
 
     #[test]

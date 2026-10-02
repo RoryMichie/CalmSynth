@@ -23,6 +23,10 @@ harness = false
 name = "mseg"
 harness = false
 
+[[bench]]
+name = "instrument"
+harness = false
+
 [dev-dependencies]
 calmsynth-dsp.workspace = true
 calmsynth-patchfile.workspace = true

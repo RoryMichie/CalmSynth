@@ -200,3 +200,32 @@ fn every_curve_snippet_goes_from_the_segments_level_to_the_next_points() {
         assert!(snippet.phase.is_none(), "{}", snippet.name);
     }
 }
+
+/// A resonator's snippets are formulas of n that give a number for every mode there can be;
+/// every ratio puts the first mode at the pitch and none below nothing, and the bar and the
+/// marimba's bar are where their names say.
+#[test]
+fn every_mode_snippet_is_a_number_for_every_mode_and_the_first_mode_is_at_the_pitch() {
+    let most = calmsynth_dsp::modal::MOST_MODES;
+    for kind in ["ratios", "levels"] {
+        let all = snippets(kind);
+        assert!(!all.is_empty());
+        for (n, snippet) in all.iter().enumerate() {
+            let table = calmsynth_wavetables::modes(&snippet.formula, most)
+                .unwrap_or_else(|why| panic!("{kind} snippet {}: {}", snippet.name, why.0));
+            assert_eq!(table.len(), most);
+            if kind == "ratios" {
+                assert!(close(table[0], 1.0, 0.04), "{}: the first mode at {}", snippet.name, table[0]);
+                assert!(table.iter().all(|&ratio| ratio > 0.0), "{}", snippet.name);
+            }
+            assert!(snippet.phase.is_none(), "{}", snippet.name);
+            assert!(all[..n].iter().all(|other| other.name != snippet.name), "{}", snippet.name);
+        }
+    }
+    let ratios = |name: &str| calmsynth_wavetables::modes(&named("ratios", name).formula, 4).unwrap();
+    assert_eq!(ratios("a marimba's bar, tuned to 1, 4, and 10")[..3], [1.0, 4.0, 10.0]);
+    let bar = ratios("nearly a free bar");
+    for (heard, wanted) in bar.iter().zip([1.0, 2.7565, 5.4039, 8.9330]) {
+        assert!(close(*heard, wanted, 0.08), "{bar:?}");
+    }
+}
