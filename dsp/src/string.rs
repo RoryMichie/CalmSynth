@@ -316,9 +316,13 @@ impl KarplusStrong {
 /// still points, which is why a string struck a seventh of the way along has no seventh partial.
 /// What is heard at a place is the same sum of what passes it. A place of 0, or of 1, or
 /// anything else that is not within the string, is no place at all: the sound goes through as it
-/// is, which is the string as it was before it had places.
+/// is, which is the string as it was before it had places, and nothing is kept of it.
 pub struct Place {
     line: Line,
+    /// Whether the line holds the sound that has lately passed: it does while there is a place,
+    /// and with none the sound is not kept, which costs nothing, and the line is cleared when
+    /// next there is one.
+    kept: bool,
 }
 
 impl Place {
@@ -326,6 +330,7 @@ impl Place {
     pub fn new(lowest: f32, rate: f32) -> Self {
         Self {
             line: Line::new(KarplusStrong::longest(lowest, rate)),
+            kept: false,
         }
     }
 
@@ -336,22 +341,46 @@ impl Place {
 
     /// Becomes what `other` is, allocating nothing.
     pub fn copy_from(&mut self, other: &Self) {
-        self.line.copy_from(&other.line);
+        self.kept = other.kept;
+        if other.kept {
+            self.line.copy_from(&other.line);
+        }
     }
 
     pub fn clear(&mut self) {
-        self.line.clear();
+        if self.kept {
+            self.line.clear();
+        }
+        self.kept = false;
     }
 
-    /// `x` as it is at `place`, from 0 to 1 along a string of `trip` samples to a period.
+    /// What [`Place::next`] does for sound given no place: the sound is not kept.
+    #[inline(always)]
+    pub fn none(&mut self) {
+        self.kept = false;
+    }
+
+    /// Whether `place` is a place along the string: above 0 and below 1.
+    #[inline(always)]
+    pub fn is_one(place: f32) -> bool {
+        place > 0.0 && place < 1.0
+    }
+
+    /// `x` as it is at `place`, from 0 to 1 along a string whose period is `rate` over `hertz`
+    /// samples. A place newly given starts from silence before it.
     #[inline]
-    pub fn next(&mut self, x: f32, place: f32, trip: f32) -> f32 {
-        self.line.push(x);
-        if place > 0.0 && place < 1.0 {
-            0.5 * (x - self.line.read(place * trip))
-        } else {
-            x
+    pub fn next(&mut self, x: f32, place: f32, hertz: f32, rate: f32) -> f32 {
+        if !Self::is_one(place) {
+            self.kept = false;
+            return x;
         }
+        if !self.kept {
+            self.line.clear();
+            self.kept = true;
+        }
+        self.line.push(x);
+        let trip = rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
+        0.5 * (x - self.line.read(place * trip))
     }
 }
 
@@ -365,7 +394,7 @@ mod tests {
     /// each partial comes out by sin(n pi place).
     #[test]
     fn a_place_drives_each_partial_by_how_far_it_moves_there() {
-        let trip = 100.0f32;
+        let hertz = RATE / 100.0;
         for place in [0.5f32, 1.0 / 7.0, 0.3] {
             let mut comb = Place::new(100.0, RATE);
             let out: Vec<f64> = (0..2000)
@@ -373,7 +402,7 @@ mod tests {
                     let x: f64 = (1..=8)
                         .map(|n| (std::f64::consts::TAU * f64::from(n) * k as f64 / 100.0).sin())
                         .sum();
-                    f64::from(comb.next(x as f32, place, trip))
+                    f64::from(comb.next(x as f32, place, hertz, RATE))
                 })
                 .collect();
             for n in 1..=8 {
@@ -391,8 +420,14 @@ mod tests {
         // No place at all: the sound as it is, to the bit.
         let mut comb = Place::new(100.0, RATE);
         for place in [0.0f32, 1.0, -0.2, f32::NAN] {
-            assert_eq!(comb.next(0.37, place, trip).to_bits(), 0.37f32.to_bits());
+            assert_eq!(comb.next(0.37, place, hertz, RATE).to_bits(), 0.37f32.to_bits());
         }
+        // A place given after none starts from silence, and not from what passed long before.
+        for _ in 0..300 {
+            comb.next(1.0, 0.5, hertz, RATE);
+        }
+        comb.next(1.0, 0.0, hertz, RATE);
+        assert_eq!(comb.next(1.0, 0.5, hertz, RATE), 0.5);
     }
 
     #[test]

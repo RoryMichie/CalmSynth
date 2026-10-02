@@ -101,10 +101,11 @@ struct StringVoice {
     /// Whether the right strings are the left, having heard the same in every bit since they
     /// were last still; while they are, only the left are run, and their sound copied.
     alike: bool,
-    /// How loud each channel has lately been, falling by `fall` a sample, for whether the
-    /// string still rings.
-    level: [f32; 2],
-    fall: f32,
+    /// For each channel, how many samples since it was last loud enough to hear; and within
+    /// how many the string is taken to ring still, two periods of its lowest note, as a wave
+    /// passes through nothing twice a period.
+    quiet_for: [u32; 2],
+    rings_within: u32,
     /// Samples since the key was let go, and the decay last heard, in seconds.
     released: u32,
     rings: f32,
@@ -229,9 +230,8 @@ impl ModuleSpec for StringResonator {
             ratios: vec![1.0; self.unison].into_boxed_slice(),
             detune_was: u32::MAX,
             alike: true,
-            level: [0.0; 2],
-            // A fiftieth of a second to fall by e, which rides over the string's own period.
-            fall: libm::expf(-50.0 / rate),
+            quiet_for: [u32::MAX; 2],
+            rings_within: (2.0 * rate / self.lowest.max(1.0)).ceil() as u32,
             released: 0,
             rings: 0.0,
             rate,
@@ -267,43 +267,66 @@ impl Voice for StringVoice {
             right.copy_from(left);
             let [left, right] = &mut self.picked;
             right.copy_from(left);
-            self.level[1] = self.level[0];
+            self.quiet_for[1] = self.quiet_for[0];
             self.alike = false;
         }
         let channels = if self.alike { 1 } else { 2 };
         let copies = self.ratios.len();
+        // One string with no places, the string as it was, goes by a loop with nothing else in
+        // it, which the compiler keeps in its registers; it gives what the loop below would.
+        let plain = copies == 1 && !strike.iter().chain(pickup).any(|&place| Place::is_one(place));
         let heard = outputs.stereo(0);
         for (channel, heard) in heard.into_iter().enumerate().take(channels) {
             let strings = &mut self.strings[channel];
             let (struck, picked) = (&mut self.struck[channel], &mut self.picked[channel]);
-            let mut level = self.level[channel];
-            for (at, out) in heard.iter_mut().enumerate() {
-                if detune[at].to_bits() != self.detune_was {
-                    // The outermost the detune either side of the note, the rest evenly between.
-                    self.detune_was = detune[at].to_bits();
-                    let detune = if detune[at].is_finite() { f64::from(detune[at]) } else { 0.0 };
-                    for (copy, ratio) in self.ratios.iter_mut().enumerate() {
-                        let along = if copies > 1 { 2.0 * copy as f64 / (copies - 1) as f64 - 1.0 } else { 0.0 };
-                        *ratio = calmsynth_dsp::pitch::exp2(along * detune / 12.0) as f32;
-                    }
+            if plain {
+                struck.none();
+                picked.none();
+                let string = &mut strings[0];
+                for (at, out) in heard.iter_mut().enumerate() {
+                    *out = string.next(
+                        sound[channel][at],
+                        pitch[channel][at],
+                        decay[at],
+                        top[at],
+                        inharmonicity[at],
+                    );
                 }
-                let hertz = pitch[channel][at];
-                let trip = self.rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
-                let x = struck.next(sound[channel][at], strike[at], trip);
-                let (decay, top, stiffness) = (decay[at], top[at], inharmonicity[at]);
-                let rung = if copies == 1 {
-                    strings[0].next(x, hertz, decay, top, stiffness)
-                } else {
-                    let mut sum = 0.0;
-                    for (string, &ratio) in strings.iter_mut().zip(self.ratios.iter()) {
-                        sum += string.next(x, hertz * ratio, decay, top, stiffness);
+            } else {
+                for (at, out) in heard.iter_mut().enumerate() {
+                    if copies > 1 && detune[at].to_bits() != self.detune_was {
+                        // The outermost the detune either side of the note, the rest evenly
+                        // between.
+                        self.detune_was = detune[at].to_bits();
+                        let detune = if detune[at].is_finite() { f64::from(detune[at]) } else { 0.0 };
+                        for (copy, ratio) in self.ratios.iter_mut().enumerate() {
+                            let along = 2.0 * copy as f64 / (copies - 1) as f64 - 1.0;
+                            *ratio = calmsynth_dsp::pitch::exp2(along * detune / 12.0) as f32;
+                        }
                     }
-                    sum / copies as f32
-                };
-                *out = picked.next(rung, pickup[at], trip);
-                level = out.abs().max(level * self.fall);
+                    let hertz = pitch[channel][at];
+                    let x = struck.next(sound[channel][at], strike[at], hertz, self.rate);
+                    let (decay, top, stiffness) = (decay[at], top[at], inharmonicity[at]);
+                    let rung = if copies == 1 {
+                        strings[0].next(x, hertz, decay, top, stiffness)
+                    } else {
+                        let mut sum = 0.0;
+                        for (string, &ratio) in strings.iter_mut().zip(self.ratios.iter()) {
+                            sum += string.next(x, hertz * ratio, decay, top, stiffness);
+                        }
+                        sum / copies as f32
+                    };
+                    *out = picked.next(rung, pickup[at], hertz, self.rate);
+                }
             }
-            self.level[channel] = level;
+            // How long since it was last loud enough to hear, for whether it still rings: a
+            // count of samples, so that it is the same however the samples are cut into spans,
+            // and found from the end of the span, which while it rings is at once.
+            let quiet = &mut self.quiet_for[channel];
+            *quiet = match heard.iter().rposition(|out| out.abs() >= STRING_HELD_ABOVE) {
+                Some(last) => (heard.len() - 1 - last) as u32,
+                None => quiet.saturating_add(heard.len() as u32),
+            };
         }
         if self.alike {
             let [left, right] = outputs.stereo(0);
@@ -316,8 +339,8 @@ impl Voice for StringVoice {
     /// sound that never stops going into it does not hold the voice for good.
     fn holds(&self) -> bool {
         let longest = 1.5 * f64::from(self.rings) * f64::from(self.rate);
-        let level = if self.alike { self.level[0] } else { self.level[0].max(self.level[1]) };
-        f64::from(self.released) < longest && level > STRING_HELD_ABOVE
+        let quiet = if self.alike { self.quiet_for[0] } else { self.quiet_for[0].min(self.quiet_for[1]) };
+        f64::from(self.released) < longest && quiet < self.rings_within
     }
 
     fn ended(&mut self) {
@@ -329,7 +352,7 @@ impl Voice for StringVoice {
         for place in self.struck.iter_mut().chain(&mut self.picked) {
             place.clear();
         }
-        self.level = [0.0; 2];
+        self.quiet_for = [u32::MAX; 2];
         self.alike = true;
     }
 }
