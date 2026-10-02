@@ -124,6 +124,9 @@ pub enum TableArg {
         #[arg(long, default_value_t = 256)]
         frames: u32,
     },
+    /// Calls the table something else: what the patch shows it as, and what a file saved from
+    /// the controller's editor is first named.
+    Rename { module: String, name: String },
     /// Writes the table to a WAV file, as Serum writes one.
     Save { module: String, file: PathBuf },
     /// Puts the table back as it was before its last change; on a live instance.
@@ -419,6 +422,7 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
                 frames,
             },
         ),
+        TableArg::Rename { module, name } => (find(&module)?, TableEdit::Rename { name }),
         TableArg::Undo { module } => (find(&module)?, TableEdit::Undo),
         TableArg::Show { .. } | TableArg::Save { .. } => unreachable!("only changes come here"),
     };

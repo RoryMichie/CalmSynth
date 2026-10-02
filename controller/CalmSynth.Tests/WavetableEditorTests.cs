@@ -349,6 +349,42 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
+    public void F2RenamesTheTableAndSaysSoOnceItIsDone()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("f2");
+        ui.Expect("Name edit selected sine to square");
+        ui.Type("vowel a");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new RenameEdit("vowel a")), link.Sent[^1]);
+        // Nothing until the plugin has renamed it: not the frames first.
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(1, Output(), Wavetable())));
+        ui.Wait(50);
+        ui.Expect("Renamed.");
+        Assert.Equal(new ReadTable(Table, 1), link.Sent[^1]);
+        Answer(ui, link, 3, Reading(1, 1) with { Name = "vowel a" });
+        ui.Expect("Frames list brightness 1, peak 1, 1 harmonic 1 of 2");
+
+        // The name it has is the one in the box, and left as it is nothing is asked.
+        ui.Press("f2");
+        ui.Expect("Name edit selected vowel a");
+        var sent = link.Sent.Count;
+        ui.Press("enter");
+        Assert.Equal(sent, link.Sent.Count);
+        ui.Expect("Frames list brightness 1, peak 1, 1 harmonic 1 of 2");
+
+        // A name of nothing keeps the dialog open.
+        ui.Press("f2");
+        ui.Press("backspace");
+        ui.Press("enter");
+        ui.Expect("Name: a name has something in it.");
+        Assert.Equal(sent, link.Sent.Count);
+    }
+
+    [Fact]
     public void AHarmonicIsSetInADialogAndSilencedByDelete()
     {
         var (ui, link) = Open();

@@ -88,6 +88,14 @@ pub fn made_table(
     surroundings: &Surroundings,
 ) -> Result<(Arc<Wavetable>, String), String> {
     let (current, name) = table_of(document, module)?;
+    // A name alone: the table itself is the one the module has, not a copy read from it.
+    if let TableEdit::Rename { name } = edit {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("a name has something in it".into());
+        }
+        return Ok((current, name.to_string()));
+    }
     let words = |error: calmsynth_wavetables::TableError| error.0;
     let read = |text: &str, about| Formula::parse(text, about).map_err(|error| error.0);
     let mut table = Table::from_wavetable(&current);
@@ -187,6 +195,7 @@ pub fn made_table(
                 |stem| stem.to_string_lossy().into_owned(),
             );
         }
+        TableEdit::Rename { .. } => unreachable!("a name alone was given back above"),
         TableEdit::Undo => {
             return Err("a table's changes are undone on an instance in a host".into());
         }

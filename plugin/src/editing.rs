@@ -61,6 +61,28 @@ pub type TablesBefore = HashMap<ModuleId, Vec<(Arc<Wavetable>, String)>>;
 /// engine for as long as it is played, and costs its memory after: 2 MB for 256 frames.
 const MOST_UNDONE: usize = 32;
 
+/// Plays a patch away from the host, one key held for so many seconds and let go, until it is
+/// silent, and writes what it played to a WAV file: at the rate and with the macros of where
+/// the patch is played.
+pub fn render(
+    document: &Document,
+    surroundings: &Surroundings,
+    key: u8,
+    seconds: f64,
+    velocity: f32,
+    path: &str,
+) -> Result<(), String> {
+    calmsynth_render::notes::held_to_file(
+        document,
+        surroundings.sample_rate.round() as u32,
+        &surroundings.macros,
+        key,
+        velocity,
+        seconds,
+        std::path::Path::new(path),
+    )
+}
+
 /// What a value from the host turned out to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heard {
@@ -190,6 +212,32 @@ impl Editing {
             let error = std::fs::write(path, calmsynth_patchfile::to_text(&saved))
                 .err()
                 .map(|error| format!("could not write the file: {error}"));
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+            };
+        }
+        // Rendering changes nothing. The link renders from a copy with the lock let go
+        // (link::rendered); here it is done as the patch stands, with every macro at 0.
+        if let protocol::Command::Render {
+            key,
+            seconds,
+            velocity,
+            path,
+        } = &request.command
+        {
+            let error = render(
+                &self.document,
+                &self.surroundings(Vec::new()),
+                *key,
+                *seconds,
+                *velocity,
+                path,
+            )
+            .err();
             return protocol::Reply {
                 id: request.id,
                 revision: self.revision,
@@ -1019,6 +1067,80 @@ mod tests {
             (none.error.as_deref(), none.table),
             (Some("that module has no wavetable"), None)
         );
+    }
+
+    #[test]
+    fn a_table_is_renamed_and_the_name_it_had_comes_back_by_undo() {
+        use protocol::{Command, TableEdit};
+        let (mut editing, _plans) = editing();
+        let wavetable = module_called(&editing.patch(), "WT1").id;
+        let name = |editing: &mut Editing| {
+            let read = ask(editing, Command::ReadTable { module: wavetable, frame: None });
+            let table = read.table.expect("a table");
+            (table.name, table.undo)
+        };
+        let change = |editing: &mut Editing, edit| {
+            ask(editing, Command::EditTable { module: wavetable, edit })
+        };
+        let (before, _) = name(&mut editing);
+        let renamed = change(&mut editing, TableEdit::Rename { name: "vowel a".into() });
+        assert_eq!((renamed.error, renamed.revision), (None, 1));
+        assert_eq!(name(&mut editing), ("vowel a".to_string(), 1));
+        // The patch names it so, for the tree and for a file saved.
+        let setting = module_called(&editing.patch(), "WT1").settings[0].value.clone();
+        assert_eq!(setting, protocol::SettingValue::Table { name: "vowel a".into() });
+        let refused = change(&mut editing, TableEdit::Rename { name: " ".into() });
+        assert_eq!(
+            (refused.error.as_deref(), refused.revision),
+            (Some("a name has something in it"), 1)
+        );
+        assert_eq!(change(&mut editing, TableEdit::Undo).error, None);
+        assert_eq!(name(&mut editing), (before, 0));
+    }
+
+    #[test]
+    fn the_patch_is_rendered_to_a_file_and_is_as_it_was() {
+        use protocol::Command;
+        let (mut editing, mut plans) = editing();
+        let path = std::env::temp_dir().join(format!("calmsynth-render-{}.wav", std::process::id()));
+        let render = |editing: &mut Editing, key, seconds| {
+            ask(
+                editing,
+                Command::Render {
+                    key,
+                    seconds,
+                    velocity: 0.8,
+                    path: path.to_string_lossy().into_owned(),
+                },
+            )
+        };
+        let reply = render(&mut editing, 45, 0.25);
+        assert_eq!((reply.error, reply.revision), (None, 0));
+        assert!(plans.pop().is_err(), "a rendering builds no plan for the audio thread");
+        let bytes = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let wav = calmsynth_dsp::files::read_wav_sample(&bytes).unwrap();
+        // At the planner's rate, both channels: the key held a quarter of a second, and, the
+        // starting patch having no envelope, a tenth of a second of the silence after it, the
+        // sound stopping within a chunk of the key.
+        assert_eq!((wav.rate, wav.channels.len()), (48_000.0, 2));
+        let length = wav.channels[0].len();
+        assert!((16_800..=16_832).contains(&length), "{length}");
+        let loudest = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
+        assert!(loudest(&wav.channels[0][..12_000]) > 0.1);
+        assert_eq!(loudest(&wav.channels[1][12_032..]), 0.0);
+
+        // What cannot be played is refused, and nothing written.
+        let refused = render(&mut editing, 45, 0.0);
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("a key is held for more than 0 and at most 600 seconds")
+        );
+        assert_eq!(
+            render(&mut editing, 200, 1.0).error.as_deref(),
+            Some("keys are numbered from 0 to 127")
+        );
+        assert!(!path.exists());
     }
 
     #[test]

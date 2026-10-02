@@ -2,14 +2,8 @@
 
 use std::path::Path;
 
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, Planner, Played, Reading};
-
-/// A key going down or up, at a time in seconds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Timed {
-    pub seconds: f64,
-    pub played: Played,
-}
+use calmsynth_engine::Played;
+pub use calmsynth_render::notes::{Rendered, Tail, Timed, render};
 
 /// A key by its name, C4 being 60 and A4 440 Hz, with sharps as # and flats as b; or its number.
 pub fn key(name: &str) -> Result<u8, String> {
@@ -144,119 +138,6 @@ pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
         return Err("the MIDI file has no notes".into());
     }
     Ok(timed)
-}
-
-/// How long to go on after the last thing played.
-#[derive(Clone, Copy, Debug)]
-pub enum Tail {
-    Seconds(f64),
-    /// Until half a second below -100 dB, or the most given.
-    UntilSilent { most: f64 },
-}
-
-pub struct Rendered {
-    pub rate: u32,
-    pub left: Vec<f32>,
-    pub right: Vec<f32>,
-    /// How many samples late the engine is, which have been taken off the start, as a host
-    /// compensating for it would.
-    pub latency: usize,
-    pub readings: Vec<Reading>,
-}
-
-/// Plays `played` on the patch at `rate` samples a second, with each macro given set from the
-/// start, macros numbered from 1.
-pub fn render(
-    document: &Document,
-    rate: u32,
-    played: &[Timed],
-    macros: &[(usize, f32)],
-    tail: Tail,
-) -> Result<Rendered, String> {
-    const BLOCK: usize = 512;
-    let mut events: Vec<Event> = Vec::new();
-    for &(number, value) in macros {
-        if number == 0 || number > MACROS {
-            return Err(format!("macros are numbered from 1 to {MACROS}"));
-        }
-        events.push(Event {
-            at: 0,
-            played: Played::Macro {
-                index: number - 1,
-                value: value.clamp(0.0, 1.0),
-            },
-        });
-    }
-    let sample = |seconds: f64| (seconds * f64::from(rate)).round().max(0.0) as usize;
-    let mut sorted = played.to_vec();
-    sorted.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
-    events.extend(sorted.iter().map(|t| Event {
-        at: sample(t.seconds),
-        played: t.played,
-    }));
-    let end = events.last().map_or(0, |e| e.at) + 1;
-
-    let mut engine = Engine::new();
-    engine.install(
-        Planner::new(EngineConfig {
-            sample_rate: f64::from(rate),
-        })
-        .plan(document),
-    );
-    let (mut left, mut right) = (Vec::new(), Vec::new());
-    let mut readings = Vec::new();
-    let mut pending = events.into_iter().peekable();
-    let mut block_events = Vec::new();
-    let mut quiet = 0usize;
-    let limit = match tail {
-        Tail::Seconds(s) => end + sample(s),
-        Tail::UntilSilent { most } => end + sample(most),
-    };
-    let quiet_enough = sample(0.5);
-    let mut done = 0;
-    while done < limit {
-        let block = BLOCK.min(limit - done);
-        block_events.clear();
-        while let Some(event) = pending.next_if(|e| e.at < done + block) {
-            block_events.push(Event {
-                at: event.at - done,
-                played: event.played,
-            });
-        }
-        let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
-        engine.process(&block_events, &mut l[..block], &mut r[..block]);
-        left.extend_from_slice(&l[..block]);
-        right.extend_from_slice(&r[..block]);
-        readings.extend(engine.take_readings().0);
-        done += block;
-        if let Tail::UntilSilent { .. } = tail {
-            for (l, r) in l[..block].iter().zip(&r[..block]) {
-                if l.abs() < 1e-5 && r.abs() < 1e-5 {
-                    quiet += 1;
-                } else {
-                    quiet = 0;
-                }
-            }
-            if done >= end && quiet >= quiet_enough {
-                // Keep a little of the silence, so an ending is heard as one.
-                let keep = done - quiet + sample(0.1).min(quiet);
-                left.truncate(keep);
-                right.truncate(keep);
-                break;
-            }
-        }
-    }
-    // Late as a host would hear it after compensating: from the first sample that is on time.
-    let latency = engine.latency();
-    left.drain(..latency.min(left.len()));
-    right.drain(..latency.min(right.len()));
-    Ok(Rendered {
-        rate,
-        left,
-        right,
-        latency,
-        readings,
-    })
 }
 
 #[cfg(test)]

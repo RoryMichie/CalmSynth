@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod notes;
 pub mod wav;
 
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Parallel, Planner, Reading, Serial};

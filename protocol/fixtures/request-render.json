@@ -1,0 +1,11 @@
+{
+  "type": "request",
+  "id": 11,
+  "command": {
+    "kind": "render",
+    "key": 45,
+    "seconds": 1.5,
+    "velocity": 0.8,
+    "path": "C:\\Renders\\Wobble A 2.wav"
+  }
+}

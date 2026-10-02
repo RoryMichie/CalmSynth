@@ -81,6 +81,10 @@ internal sealed class WavetableEditor
     /// <summary>Requests of the editor's awaiting their replies.</summary>
     private readonly HashSet<ulong> _mine = [];
     private ulong? _saving;
+    /// <summary>The request that renames the table, until its reply: the
+    /// name is in the dialog's title, which the cursor is never on, so the
+    /// outcome is said.</summary>
+    private ulong? _renaming;
     /// <summary>Whether the reading is held from a dialog's closing until
     /// the table it changed has been read back.</summary>
     private bool _held;
@@ -187,12 +191,18 @@ internal sealed class WavetableEditor
         {
             _app.Announce("Saved.");
         }
+        else if (reply.Id == _renaming)
+        {
+            _app.Announce("Renamed.");
+        }
         else if (reply.Table is { } table && reply.Id == _reading)
         {
             Show(table);
         }
         if (reply.Id == _saving)
             _saving = null;
+        if (reply.Id == _renaming)
+            _renaming = null;
         return true;
     }
 
@@ -490,6 +500,34 @@ internal sealed class WavetableEditor
         dialog.AnnounceOpened();
     }
 
+    /// <summary>The table called something else: what the patch shows it
+    /// as, and what a file saved from here is first named. Nothing is sent
+    /// where the name is as it was.</summary>
+    private void Rename()
+    {
+        var dialog = _app.OpenDialog();
+        var name = new EditBox(dialog, "Name", _table.Name);
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            var text = name.Text.Trim();
+            if (text.Length == 0)
+            {
+                _app.Announce("Name: a name has something in it.");
+                return;
+            }
+            dialog.Close();
+            if (text == _table.Name || Ask(new EditTable(_id, new RenameEdit(text))) is not { } sent)
+                return;
+            _renaming = sent;
+            _app.HoldReading();
+            _held = true;
+        };
+        _app.SetPrimary(ok);
+        name.Focus();
+        dialog.AnnounceOpened();
+    }
+
     private void EditHarmonic()
     {
         var (frame, harmonic) = (Frame, Harmonic);
@@ -656,6 +694,7 @@ internal sealed class WavetableEditor
             else
                 Edit(new UndoEdit());
         });
+        Add("Rename wavetable", KeyCombo.Plain(Key.F(2)), Rename);
         Add("Open wavetable", KeyCombo.WithCtrl(Key.Char('o')), Open);
         Add("Save wavetable", KeyCombo.WithCtrl(Key.Char('s')), Save);
         Add("Cut a recording into frames", null, Slice);

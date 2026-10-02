@@ -261,6 +261,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
+[JsonDerivedType(typeof(Render), "render")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
 [JsonDerivedType(typeof(SetFolders), "set_folders")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
@@ -302,6 +303,10 @@ public sealed record Replace(uint Module, string ModuleKind) : Command;
 public sealed record RenameInstance(string Name) : Command;
 public sealed record SavePatch(string Path) : Command;
 public sealed record LoadPatch(string Path) : Command;
+/// <summary>The patch played away from the host, one key held for so many
+/// seconds and let go, until it is silent, and written to a WAV file: at
+/// the instance's rate, with its macros where they are.</summary>
+public sealed record Render(byte Key, double Seconds, float Velocity, string Path) : Command;
 public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 
 /// <summary>Where the controller keeps wavetables and samples, each a
@@ -346,6 +351,7 @@ public enum TableAbout
 [JsonDerivedType(typeof(NormalizeEdit), "normalize")]
 [JsonDerivedType(typeof(ResampleEdit), "resample")]
 [JsonDerivedType(typeof(SliceEdit), "slice")]
+[JsonDerivedType(typeof(RenameEdit), "rename")]
 [JsonDerivedType(typeof(UndoEdit), "undo")]
 public abstract record TableEdit;
 
@@ -373,6 +379,8 @@ public sealed record SliceEdit(
     string Path,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Hertz,
     uint Frames) : TableEdit;
+/// <summary>The table called something else, its frames as they are.</summary>
+public sealed record RenameEdit(string Name) : TableEdit;
 public sealed record UndoEdit : TableEdit;
 
 /// <summary>A WAV file read by the plugin into a sampler, newly chosen.</summary>
@@ -449,7 +457,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 17;
+    public const uint Version = 18;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

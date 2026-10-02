@@ -267,6 +267,10 @@ internal sealed class PatchView(
         {
             app.Announce("Saved.");
         }
+        else if (reply.Id == _rendering)
+        {
+            app.Announce("Rendered.");
+        }
         else if (_removing is var (removing, said) && reply.Id == removing)
         {
             app.Announce(said);
@@ -275,6 +279,8 @@ internal sealed class PatchView(
             _removing = null;
         if (reply.Id == _saving)
             _saving = null;
+        if (reply.Id == _rendering)
+            _rendering = null;
         if (reply.Id == _loading)
         {
             _fresh = reply.Error is null;
@@ -1589,6 +1595,13 @@ internal sealed class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Render patch",
+            Category = "Patch",
+            Binding = KeyCombo.CtrlShift(Key.Char('r')),
+            Execute = RenderPatch,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Choose sample folder",
             Category = "Patch",
             Execute = ChooseSampleFolder,
@@ -1663,6 +1676,69 @@ internal sealed class PatchView(
             Remember(path);
             AfterClosing(() => _loading = SendAndGo(new LoadPatch(path)) ? _requests : null);
         });
+    }
+
+    // ── Rendering ──
+
+    /// <summary>The request that renders the patch to a file, until its
+    /// reply: the outcome is a file, which no widget shows, so it is said.</summary>
+    private ulong? _rendering;
+
+    /// <summary>The key a rendering holds: C 3 until the player says
+    /// another.</summary>
+    private byte RenderNote => (byte)Math.Clamp(settings.RenderNote ?? 48, 0, 127);
+
+    /// <summary>How long a rendering's key is held, at most, in seconds,
+    /// as the plugin has it.</summary>
+    private const double MostRendered = 600;
+
+    /// <summary>The patch played away from the host into a WAV file the
+    /// plugin writes: the note and how long it is held, then where the
+    /// file goes, which starts in the folder the last rendering went to,
+    /// named for the instance and the note.</summary>
+    private void RenderPatch()
+    {
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        var dialog = app.OpenDialog();
+        var note = new EditBox(dialog, "Note", KeyNames.Name(RenderNote));
+        var seconds = new EditBox(dialog, "Seconds", "1")
+        {
+            KeyHelp = "How long the key is held. The file goes on after it until the patch is silent, 30 seconds at most.",
+        };
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            if (KeyNames.FromName(note.Text) is not { } key)
+            {
+                app.Announce("Note: a note and octave, such as C 3 or F sharp 2, or a MIDI number.");
+                return;
+            }
+            if (!double.TryParse(seconds.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var held)
+                || !(held > 0 && held <= MostRendered))
+            {
+                app.Announce($"Seconds: a number above 0, {Number(MostRendered)} at most.");
+                return;
+            }
+            settings.RenderNote = key;
+            dialog.Close();
+            var name = $"{_tree?.Name ?? "patch"} {KeyNames.Name(key)}.wav";
+            files.PushSaveFile(Folder(settings.RenderFolder), name, path =>
+            {
+                if (path is null)
+                    return;
+                if (!path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                    path += ".wav";
+                settings.RenderFolder = Path.GetDirectoryName(path);
+                _rendering = Send(new Render(key, held, 0.8f, path)) ? _requests : null;
+            });
+        };
+        app.SetPrimary(ok);
+        note.Focus();
+        dialog.AnnounceOpened();
     }
 
     /// <summary>Runs <paramref name="then"/> once the file dialog that

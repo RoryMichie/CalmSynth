@@ -1,0 +1,189 @@
+//! Keys played on a patch at their times, for as long as the patch sounds: what the command line
+//! renders, and what an instance renders to a file.
+
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, Planner, Played, Reading};
+
+/// A key going down or up, at a time in seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timed {
+    pub seconds: f64,
+    pub played: Played,
+}
+
+/// How long to go on after the last thing played.
+#[derive(Clone, Copy, Debug)]
+pub enum Tail {
+    Seconds(f64),
+    /// Until half a second below -100 dB, or the most given.
+    UntilSilent { most: f64 },
+}
+
+pub struct Rendered {
+    pub rate: u32,
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+    /// How many samples late the engine is, which have been taken off the start, as a host
+    /// compensating for it would.
+    pub latency: usize,
+    pub readings: Vec<Reading>,
+}
+
+/// Plays `played` on the patch at `rate` samples a second, with each macro given set from the
+/// start, macros numbered from 1.
+pub fn render(
+    document: &Document,
+    rate: u32,
+    played: &[Timed],
+    macros: &[(usize, f32)],
+    tail: Tail,
+) -> Result<Rendered, String> {
+    const BLOCK: usize = 512;
+    let mut events: Vec<Event> = Vec::new();
+    for &(number, value) in macros {
+        if number == 0 || number > MACROS {
+            return Err(format!("macros are numbered from 1 to {MACROS}"));
+        }
+        events.push(Event {
+            at: 0,
+            played: Played::Macro {
+                index: number - 1,
+                value: value.clamp(0.0, 1.0),
+            },
+        });
+    }
+    let sample = |seconds: f64| (seconds * f64::from(rate)).round().max(0.0) as usize;
+    let mut sorted = played.to_vec();
+    sorted.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
+    events.extend(sorted.iter().map(|t| Event {
+        at: sample(t.seconds),
+        played: t.played,
+    }));
+    let end = events.last().map_or(0, |e| e.at) + 1;
+
+    let mut engine = Engine::new();
+    engine.install(
+        Planner::new(EngineConfig {
+            sample_rate: f64::from(rate),
+        })
+        .plan(document),
+    );
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    let mut readings = Vec::new();
+    let mut pending = events.into_iter().peekable();
+    let mut block_events = Vec::new();
+    let mut quiet = 0usize;
+    let limit = match tail {
+        Tail::Seconds(s) => end + sample(s),
+        Tail::UntilSilent { most } => end + sample(most),
+    };
+    let quiet_enough = sample(0.5);
+    let mut done = 0;
+    while done < limit {
+        let block = BLOCK.min(limit - done);
+        block_events.clear();
+        while let Some(event) = pending.next_if(|e| e.at < done + block) {
+            block_events.push(Event {
+                at: event.at - done,
+                played: event.played,
+            });
+        }
+        let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+        engine.process(&block_events, &mut l[..block], &mut r[..block]);
+        left.extend_from_slice(&l[..block]);
+        right.extend_from_slice(&r[..block]);
+        readings.extend(engine.take_readings().0);
+        done += block;
+        if let Tail::UntilSilent { .. } = tail {
+            for (l, r) in l[..block].iter().zip(&r[..block]) {
+                if l.abs() < 1e-5 && r.abs() < 1e-5 {
+                    quiet += 1;
+                } else {
+                    quiet = 0;
+                }
+            }
+            if done >= end && quiet >= quiet_enough {
+                // Keep a little of the silence, so an ending is heard as one.
+                let keep = done - quiet + sample(0.1).min(quiet);
+                left.truncate(keep);
+                right.truncate(keep);
+                break;
+            }
+        }
+    }
+    // Late as a host would hear it after compensating: from the first sample that is on time.
+    let latency = engine.latency();
+    left.drain(..latency.min(left.len()));
+    right.drain(..latency.min(right.len()));
+    Ok(Rendered {
+        rate,
+        left,
+        right,
+        latency,
+        readings,
+    })
+}
+
+/// How long a key is held to be rendered, at most, in seconds.
+pub const MOST_HELD: f64 = 600.0;
+
+/// How long a rendering goes on after its key is let go, at most, in seconds, where the patch
+/// has not fallen silent before.
+pub const MOST_TAIL: f64 = 30.0;
+
+/// One key held for `seconds` and let go, and the patch played until it is silent, or for
+/// [`MOST_TAIL`] seconds more.
+pub fn held(
+    document: &Document,
+    rate: u32,
+    macros: &[(usize, f32)],
+    key: u8,
+    velocity: f32,
+    seconds: f64,
+) -> Result<Rendered, String> {
+    if key > 127 {
+        return Err("keys are numbered from 0 to 127".into());
+    }
+    if !(seconds > 0.0 && seconds <= MOST_HELD) {
+        return Err(format!(
+            "a key is held for more than 0 and at most {MOST_HELD} seconds"
+        ));
+    }
+    if rate == 0 {
+        return Err("the patch is played nowhere yet".into());
+    }
+    let played = [
+        Timed {
+            seconds: 0.0,
+            played: Played::Pressed {
+                key,
+                velocity: velocity.clamp(0.0, 1.0),
+            },
+        },
+        Timed {
+            seconds,
+            played: Played::Released { key },
+        },
+    ];
+    // Macros beyond those there are were never the patch's to hear.
+    let macros: Vec<(usize, f32)> = macros
+        .iter()
+        .copied()
+        .filter(|(number, _)| (1..=MACROS).contains(number))
+        .collect();
+    render(document, rate, &played, &macros, Tail::UntilSilent { most: MOST_TAIL })
+}
+
+/// As [`held`], written to a WAV file of two channels of 32-bit floats.
+pub fn held_to_file(
+    document: &Document,
+    rate: u32,
+    macros: &[(usize, f32)],
+    key: u8,
+    velocity: f32,
+    seconds: f64,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    let rendered = held(document, rate, macros, key, velocity, seconds)?;
+    crate::wav::write(path, rendered.rate, &rendered.left, &rendered.right)
+        .map_err(|error| format!("could not write the file: {error}"))
+}

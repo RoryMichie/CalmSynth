@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 17;
+pub const PROTOCOL: u32 = 18;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -539,6 +539,9 @@ pub enum TableEdit {
         hertz: Option<f64>,
         frames: u32,
     },
+    /// Calls the table something else; its frames stay as they are. A name of nothing is
+    /// refused.
+    Rename { name: String },
     /// Puts the table back as it was before the last change to it, on an instance in a host.
     Undo,
 }
@@ -639,6 +642,15 @@ pub enum Command {
     },
     /// Replaces the patch with one read from a file. The instance keeps its name.
     LoadPatch {
+        path: String,
+    },
+    /// Plays the patch away from the host, one key held for so many seconds and let go, until
+    /// it is silent, and writes what it played to a WAV file: at the instance's rate, with its
+    /// macros where they are. Nothing in the patch changes, and the instance plays on.
+    Render {
+        key: u8,
+        seconds: f64,
+        velocity: f32,
         path: String,
     },
     SetRest {

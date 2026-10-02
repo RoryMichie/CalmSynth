@@ -466,6 +466,7 @@ pub fn edit_with(
             Ok(None)
         }
         Command::SavePatch { .. } => Err("the patch is saved elsewhere".into()),
+        Command::Render { .. } => Err("the patch is rendered elsewhere".into()),
         Command::Play { .. } | Command::StopNotes => {
             Err("keys are played on an instance, not a patch".into())
         }

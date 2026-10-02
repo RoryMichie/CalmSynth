@@ -467,6 +467,15 @@ fn tables() {
     );
     check("request-table-undo", request(41, TableEdit::Undo));
     check(
+        "request-table-rename",
+        request(
+            44,
+            TableEdit::Rename {
+                name: "vowel a".into(),
+            },
+        ),
+    );
+    check(
         "request-read-table",
         FromController::Request(Request {
             id: 42,
@@ -673,6 +682,18 @@ fn requests() {
             11,
             Command::LoadPatch {
                 path: r"C:\Patches\Wobble.calmsynth".into(),
+            },
+        ),
+    );
+    check(
+        "request-render",
+        request(
+            11,
+            Command::Render {
+                key: 45,
+                seconds: 1.5,
+                velocity: 0.8,
+                path: r"C:\Renders\Wobble A 2.wav".into(),
             },
         ),
     );

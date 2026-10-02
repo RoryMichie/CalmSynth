@@ -303,6 +303,47 @@ fn slowly(shared: &Shared, id: u64, module: u32, edit: &protocol::TableEdit) -> 
     }
 }
 
+/// A rendering takes as long as the patch takes to play: it is played from a copy of the patch
+/// with the lock let go, as a slow table edit is, with the macros where the host has them.
+/// Nothing is put back; the patch may have changed meanwhile, and the file is of the patch as
+/// it was when asked.
+fn rendered(
+    shared: &Shared,
+    id: u64,
+    key: u8,
+    seconds: f64,
+    velocity: f32,
+    path: &str,
+) -> protocol::Reply {
+    let macros = shared
+        .macros_set()
+        .into_iter()
+        .map(|set| (set.number as usize, set.value))
+        .collect();
+    let copied = shared
+        .editing
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|editing| (editing.document.clone(), editing.surroundings(macros)));
+    let Some((document, surroundings)) = copied else {
+        return not_running(id);
+    };
+    let error =
+        crate::editing::render(&document, &surroundings, key, seconds, velocity, path).err();
+    let editing = shared.editing.lock().expect("never poisoned");
+    match editing.as_ref() {
+        Some(editing) => protocol::Reply {
+            id,
+            revision: editing.revision,
+            error,
+            made: None,
+            table: None,
+        },
+        None => not_running(id),
+    }
+}
+
 /// Talks to one connected controller until it goes or the plugin stops.
 fn converse(shared: &Shared, mut stream: UnixStream) {
     if stream.set_read_timeout(Some(LOOK)).is_err() {
@@ -403,6 +444,12 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 {
                     slowly(shared, request.id, *module, edit)
                 }
+                protocol::Command::Render {
+                    key,
+                    seconds,
+                    velocity,
+                    path,
+                } => rendered(shared, request.id, *key, *seconds, *velocity, path),
                 _ => {
                     let mut editing = shared.editing.lock().expect("never poisoned");
                     match editing.as_mut() {

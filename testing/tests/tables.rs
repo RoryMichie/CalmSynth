@@ -207,6 +207,42 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
 }
 
 #[test]
+fn a_table_is_renamed_and_is_the_same_table() {
+    let (mut document, module) = patch();
+    change(&mut document, module, harmonics(1, 1, "1 / h", None)).unwrap();
+    let (before, name) = calmsynth_editing::table_of(&document, module).unwrap();
+    assert_eq!(name, "sine");
+    let rename = |name: &str| TableEdit::Rename { name: name.into() };
+    change(&mut document, module, rename("  vowel a ")).unwrap();
+    let (after, name) = calmsynth_editing::table_of(&document, module).unwrap();
+    // Its name, without the spaces about it; and the very table, not a copy read from it.
+    assert_eq!(name, "vowel a");
+    assert!(std::sync::Arc::ptr_eq(&before, &after));
+    assert_eq!(read(&document, module, 1).name, "vowel a");
+    // A patch saved keeps the name.
+    let saved = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&saved).unwrap()).unwrap();
+    let tables: Vec<String> = patch_message(&loaded, None, 0)
+        .patch
+        .modules
+        .iter()
+        .flat_map(|module| &module.settings)
+        .filter_map(|setting| match &setting.value {
+            calmsynth_protocol::SettingValue::Table { name } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tables, ["vowel a"]);
+    // A name of nothing is refused, and the name stays.
+    assert_eq!(
+        change(&mut document, module, rename("  ")).unwrap_err(),
+        "a name has something in it"
+    );
+    assert_eq!(read(&document, module, 1).name, "vowel a");
+    assert!(!calmsynth_editing::is_slow(&rename("x")));
+}
+
+#[test]
 fn a_patch_that_is_only_its_table_resamples_to_its_table() {
     let (mut document, module) = patch();
     // One frame: a sine, its octave as a cosine at half the level, and a fifth harmonic.

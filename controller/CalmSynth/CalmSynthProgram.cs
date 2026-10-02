@@ -284,6 +284,13 @@ public sealed class CalmSynthSettings
     /// resamples the patch at, as MIDI numbers keys; C 3 until it is set.</summary>
     public int? WavetableNote { get; set; }
 
+    /// <summary>Where a rendering of a patch was last saved.</summary>
+    public string? RenderFolder { get; set; }
+
+    /// <summary>The key a patch was last rendered at, as MIDI numbers
+    /// keys; C 3 until it is set.</summary>
+    public int? RenderNote { get; set; }
+
     /// <summary>Where a sample was last opened: not the sample folder,
     /// which only says where samples are kept (Rory, 30 September 2026).</summary>
     public string? SampleOpenFolder { get; set; }
