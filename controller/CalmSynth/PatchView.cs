@@ -37,8 +37,10 @@ internal sealed class PatchView(
     private bool _answered;
     /// <summary>The ends of a connection just asked for, the side of its
     /// input, and the links there were before it: when a modulation
-    /// appears between them, its dialog opens.</summary>
-    private (End From, End To, Side Side, HashSet<uint> Before)? _asking;
+    /// appears between them, its dialog opens. An insert before a
+    /// parameter asks for one too (Rory, 2 October 2026), from the module
+    /// it makes, which is not known until its reply.</summary>
+    private (End? From, End To, Side Side, HashSet<uint> Before)? _asking;
     /// <summary>The links as last built.</summary>
     private List<PatchLink> _links = [];
     private Patch? _patch;
@@ -198,7 +200,7 @@ internal sealed class PatchView(
         _fresh = false;
         if (_answered)
             Release();
-        if (_asking is var (from, to, side, existed))
+        if (_asking is ({ } from, var to, var side, var existed))
         {
             _asking = null;
             if (_links.FirstOrDefault(l => l.From == from && l.To == to && l.Side == side && l.Modulation is not null
@@ -258,6 +260,8 @@ internal sealed class PatchView(
         else if (reply.Made is { } made)
         {
             _landing = $"m{made}";
+            if (_asking is { From: null } asking)
+                _asking = asking with { From = new End(made, 0) };
         }
         else if (reply.Id == _saving)
         {
@@ -468,7 +472,7 @@ internal sealed class PatchView(
         }
 
         _roots.Clear();
-        foreach (var module in patch.Modules.Where(m => !through.ContainsKey(m.Id)))
+        foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id)).ToList(), links, through))
         {
             var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name);
             // Ports and settings in a category go under a node of it, after
@@ -592,6 +596,95 @@ internal sealed class PatchView(
         _roots.Add(polyphony);
         _nodes = kept;
         _tree?.Refresh();
+    }
+
+    /// <summary>The modules in the order of the roots, so that modules
+    /// connected to one another are near one another (Rory, 2 October
+    /// 2026). Sound flows downward: a module comes after everything that
+    /// feeds it, what feeds its sound first and then what moves its
+    /// parameters, in the order of its inputs, so that its modulators are
+    /// directly above it. The note is first. It is a walk back from the
+    /// output, depth first, over the connections that are not delayed, a
+    /// module placed where the walk first comes to it. A module the walk
+    /// does not reach, as it leads nowhere or only back round a cycle,
+    /// comes directly below the last of what feeds it, and at the bottom
+    /// where nothing placed does. The order is the patch's alone, and
+    /// changes only when its connections do.</summary>
+    internal static List<Module> Ordered(
+        IReadOnlyList<Module> shown, IReadOnlyList<PatchLink> links, IReadOnlyDictionary<uint, PatchLink> through)
+    {
+        var byId = shown.ToDictionary(module => module.Id);
+        var feeders = new Dictionary<uint, List<(bool Parameter, uint Port, uint Connection, uint From)>>();
+        foreach (var link in links)
+        {
+            // One into the minimum or maximum of a modulation shown as a
+            // connection feeds what that modulation moves.
+            var (to, delayed) = (link.To, link.Delayed);
+            for (var steps = 0; steps <= through.Count && through.TryGetValue(to.Module, out var moved); steps++)
+                (to, delayed) = (moved.To, delayed || moved.Delayed);
+            if (delayed || link.From.Module == to.Module || !byId.ContainsKey(link.From.Module)
+                || !byId.TryGetValue(to.Module, out var target))
+                continue;
+            if (!feeders.TryGetValue(to.Module, out var mine))
+                feeders[to.Module] = mine = [];
+            var parameter = to.Port < target.Inputs.Count && !target.Inputs[(int)to.Port].Audio;
+            mine.Add((parameter, to.Port, link.Connection, link.From.Module));
+        }
+        foreach (var mine in feeders.Values)
+            mine.Sort();
+
+        // After everything that feeds it, from `start` back; without
+        // recursion, as a patch may be a chain of thousands.
+        var reached = new HashSet<uint>();
+        void Walk(uint start, List<uint> order)
+        {
+            if (!reached.Add(start))
+                return;
+            var walking = new Stack<(uint Module, int Next)>();
+            walking.Push((start, 0));
+            while (walking.Count > 0)
+            {
+                var (module, next) = walking.Pop();
+                if (feeders.TryGetValue(module, out var mine) && next < mine.Count)
+                {
+                    walking.Push((module, next + 1));
+                    if (reached.Add(mine[next].From))
+                        walking.Push((mine[next].From, 0));
+                }
+                else
+                {
+                    order.Add(module);
+                }
+            }
+        }
+
+        var order = new List<uint>();
+        if (shown.FirstOrDefault(module => module is { Core: true, Kind: "note" }) is { } note)
+            Walk(note.Id, order);
+        if (shown.FirstOrDefault(module => module is { Core: true, Kind: "output" }) is { } output)
+            Walk(output.Id, order);
+        var unreached = new List<uint>();
+        foreach (var module in shown)
+            Walk(module.Id, unreached);
+        // Each of the rest below the last of what feeds it, after those
+        // put there before it; its own feeders among the rest are placed
+        // by then, the walk having put them first.
+        var below = new HashSet<uint>();
+        foreach (var module in unreached)
+        {
+            var at = feeders.TryGetValue(module, out var mine) ? mine.Max(feeder => order.IndexOf(feeder.From)) : -1;
+            if (at < 0)
+            {
+                order.Add(module);
+                continue;
+            }
+            for (at++; at < order.Count && below.Contains(order[at]); at++)
+            {
+            }
+            order.Insert(at, module);
+            below.Add(module);
+        }
+        return [.. order.Select(id => byId[id])];
     }
 
     /// <summary>A nudged value is forgotten once the patch has it.</summary>
@@ -1328,7 +1421,16 @@ internal sealed class PatchView(
                     if (where is null)
                         app.Announce(why);
                     else
-                        AskKind(kind => SendAndGo(new Insert(where, kind.Key)));
+                        AskKind(kind =>
+                        {
+                            // Before a parameter the new module modulates it, and the
+                            // modulation is asked about as one made with Shift is.
+                            if (SendAndGo(new Insert(where, kind.Key)) && where is Before before
+                                && _patch?.Modules.FirstOrDefault(m => m.Id == before.Module) is { } module
+                                && before.Port < module.Inputs.Count && !module.Inputs[(int)before.Port].Audio)
+                                _asking = (null, new End(before.Module, before.Port), Side.Both,
+                                    [.. _links.Select(l => l.Connection)]);
+                        });
                 },
             });
 

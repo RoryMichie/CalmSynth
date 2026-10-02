@@ -316,7 +316,7 @@ public sealed class ControllerTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Expect("Bass tree view output (1)");
+        ui.Expect("Bass tree view osc 1 (3)");
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public sealed class ControllerTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Expect("Bass tree view output (1)");
+        ui.Expect("Bass tree view osc 1 (3)");
         ui.Press("ctrl+i");
         ui.Expect("The instance hasn't said how it runs yet.");
         link.Heard.Enqueue(new LinkEvent.Informed(1, new Info(
@@ -422,9 +422,21 @@ public sealed class PatchTreeTests
             new Connection(14, new End(3, 0), new End(1, 0), false, Combines.Adds),
         ]);
 
-    /// <summary>The controller with one instance connected, focus on the
-    /// patch tree's first module; `more` are modules after the usual.</summary>
+    /// <summary>The controller with one instance connected, focus on osc 1
+    /// in the patch tree; `more` are modules after the usual. The roots are
+    /// in the order of the sound, a module's modulators above it: lfo 1,
+    /// osc 1, gain 1, voice sum, output, then `more` where nothing connects
+    /// them, and the polyphony.</summary>
     private static (ShellTestUi, FakeLink) Start(params Module[] more)
+    {
+        var (ui, link) = StartOnTheFirst(more);
+        ui.Press("down");
+        return (ui, link);
+    }
+
+    /// <summary>As <see cref="Start"/>, with focus where Tab puts it, on
+    /// the first of the roots, lfo 1.</summary>
+    private static (ShellTestUi, FakeLink) StartOnTheFirst(params Module[] more)
     {
         var link = new FakeLink();
         var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
@@ -508,9 +520,11 @@ public sealed class PatchTreeTests
     [Fact]
     public void TheTreeIsWalkedAsAStaircase()
     {
-        var (ui, _) = Start();
+        var (ui, _) = StartOnTheFirst();
         using var _ui = ui;
-        ui.Expect("Bass tree view osc 1 (5)");
+        ui.Expect("Bass tree view lfo 1 (5)");
+        ui.Press("down");
+        ui.Expect("osc 1 (5)");
         ui.Press("right");
         ui.Expect("audio out (1)");
         ui.Press("right");
@@ -565,10 +579,11 @@ public sealed class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         // lfo 1's output, then with Shift held to gain 1's gain input.
-        ui.Press("down");
+        ui.Press("up");
         ui.Press("right");
         ui.Down(KeyCombo.WithShift(Key.Shift));
         ui.Press("shift+left");
+        ui.Press("shift+down");
         ui.Press("shift+down");
         ui.Press("shift+right");
         ui.Press("shift+down");
@@ -1064,7 +1079,7 @@ public sealed class PatchTreeTests
         ui.Expect("frequency 2 Hz");
         // From lfo 1, the connection into the pitch leads nowhere to be seen, and says so.
         ui.Press("left");
-        ui.Press("down");
+        ui.Press("up");
         ui.Press("right");
         ui.Press("right");
         ui.Expect("osc 1 pitch, adds -1 to 1 semitones, not used");
@@ -1077,10 +1092,11 @@ public sealed class PatchTreeTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        ui.Press("down");
+        ui.Press("up");
         ui.Press("right");
         ui.Down(KeyCombo.WithShift(Key.Shift));
         ui.Press("shift+left");
+        ui.Press("shift+down");
         ui.Press("shift+down");
         ui.Press("shift+right");
         ui.Press("shift+down");
@@ -1109,6 +1125,169 @@ public sealed class PatchTreeTests
         ui.Press("up");
         ui.Press("enter");
         Assert.Equal([new SetRest(7, 2, 4), new SetCombines(16, Combines.Adds)], link.Sent.Skip(1));
+    }
+
+    [Fact]
+    public void InsertBeforeAParameterAsksForTheModulationsRangeAtOnce()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // On gain 1's gain: an LFO before it modulates it.
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("gain 0.5");
+        ui.Press("ctrl+b");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Before(4, 1), "lfo"), Assert.Single(link.Sent));
+        ui.ExpectNoSpeech();
+        // The plugin makes the LFO, and a modulation from it to the gain.
+        var patch = ThePatch(Osc(9, "lfo 2"));
+        var modulation = new Module(7, "mod 2", "modulation", "", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 1)], [Out("out", audio: false)], []);
+        var made = patch with
+        {
+            Modules = [.. patch.Modules, modulation],
+            Connections = [.. patch.Connections,
+                new Connection(15, new End(9, 0), new End(7, 0), false, Combines.Adds),
+                new Connection(16, new End(7, 0), new End(4, 1), false, Combines.Adds)],
+        };
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, 9)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, made)));
+        ui.Wait(50);
+        // The modulation's dialog, as one made with Shift has, and not the tree on the way.
+        ui.Expect("minimum edit selected 0");
+        ui.Press("tab");
+        ui.Press("ctrl+a");
+        ui.Type("2");
+        ui.Press("enter");
+        Assert.Equal([new SetRest(7, 2, 2)], link.Sent.Skip(1));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, made)));
+        ui.Wait(50);
+        // Back in the tree, once, on the new module, which is above the gain it moves.
+        ui.Expect("Bass tree view lfo 2 (5)");
+        ui.Press("down");
+        ui.Expect("gain 1 (4)");
+    }
+
+    [Fact]
+    public void InsertBeforeAnInputForSoundAsksNothing()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("audio in (1)");
+        ui.Press("ctrl+b");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Before(4, 0), "lfo"), Assert.Single(link.Sent));
+        // The plugin threads the new module into the sound: osc 1 into it, and it into gain 1.
+        var patch = ThePatch(Osc(9, "lfo 2") with { Inputs = [Sound("audio")] });
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, 9)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, patch with
+        {
+            Connections = [.. patch.Connections.Where(c => c.Id != 10),
+                new Connection(15, new End(1, 0), new End(9, 0), false, Combines.Adds),
+                new Connection(16, new End(9, 0), new End(4, 0), false, Combines.Adds)],
+        })));
+        ui.Wait(50);
+        ui.Expect("Bass tree view lfo 2 (4)");
+    }
+
+    /// <summary>A patch made out of order: two oscillators into a filter into
+    /// a gain into the voice sum and the output; an envelope on the filter's
+    /// cutoff and another, through a modulation, on the gain; a probe on the
+    /// filter; a delay from the gain back into the filter, delayed; and an
+    /// LFO connected to nothing.</summary>
+    private static Patch OutOfOrder(params Connection[] more)
+    {
+        Module Plain(uint id, string name, string kind, bool core = false) => new(id, name, kind, "", core, false,
+            Voicing.Follow, true, [Sound("audio"), Parameter("amount", 0)], [Out("audio")], []);
+        return new(null, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        [
+            Plain(0, "output", "output", core: true) with { Outputs = [] },
+            Plain(1, "free lfo1", "oscillator"),
+            Plain(2, "delay1", "delay"),
+            Plain(3, "voice sum", "summed voices", core: true),
+            Plain(4, "probe1", "probe") with { Outputs = [] },
+            Plain(5, "gain1", "gain"),
+            Plain(6, "env1", "envelope"),
+            new Module(7, "mod1", "modulation", "", false, true, Voicing.Follow, false,
+                [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 1)], [Out("out", audio: false)], []),
+            Plain(8, "filter1", "filter"),
+            Plain(9, "env2", "envelope"),
+            Plain(10, "VA2", "oscillator"),
+            Plain(11, "VA1", "oscillator"),
+            Plain(12, "note", "note", core: true) with { Inputs = [] },
+        ],
+        [
+            new Connection(1, new End(3, 0), new End(0, 0), false, Combines.Adds),
+            new Connection(2, new End(5, 0), new End(3, 0), false, Combines.Adds),
+            new Connection(3, new End(8, 0), new End(5, 0), false, Combines.Adds),
+            new Connection(4, new End(6, 0), new End(7, 0), false, Combines.Adds),
+            new Connection(5, new End(7, 0), new End(5, 1), false, Combines.Adds),
+            new Connection(6, new End(9, 0), new End(8, 1), false, Combines.Adds),
+            new Connection(7, new End(11, 0), new End(8, 0), false, Combines.Adds),
+            new Connection(8, new End(10, 0), new End(8, 0), false, Combines.Adds),
+            new Connection(9, new End(8, 0), new End(4, 0), false, Combines.Adds),
+            new Connection(10, new End(5, 0), new End(2, 0), false, Combines.Adds),
+            new Connection(11, new End(2, 0), new End(8, 0), true, Combines.Adds),
+            .. more,
+        ]);
+    }
+
+    [Fact]
+    public void TheRootsAreInTheOrderOfTheSoundWithAModulesModulatorsAboveIt()
+    {
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, OutOfOrder())));
+        ui.Wait(50);
+        ui.Press("tab");
+        // The note first; then each module after what feeds it, its sound before its
+        // modulators; the probe and the delay, which lead nowhere but back, below what feeds
+        // them; and the LFO nothing is connected to at the bottom, above the polyphony.
+        ui.Expect("Bass tree view note (1)");
+        foreach (var root in new[]
+                 {
+                     "VA1 (3)", "VA2 (3)", "env2 (3)", "filter1 (3)", "probe1 (2)", "env1 (3)", "gain1 (3)",
+                     "delay1 (3)", "voice sum (3)", "output (2)", "free lfo1 (3)", "polyphony 16 voices (3)",
+                 })
+        {
+            ui.Press("down");
+            ui.Expect(root);
+        }
+    }
+
+    [Fact]
+    public void AModuleConnectedMovesBesideWhatItFeedsAndTheCursorStaysOnIt()
+    {
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, OutOfOrder())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Type("F");
+        ui.Expect("free lfo1 (3)");
+        // Connected to VA2's amount, it is above VA2, and nothing is said of the move.
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            OutOfOrder(new Connection(12, new End(1, 0), new End(10, 1), false, Combines.Adds)))));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        ui.Press("down");
+        ui.Expect("VA2 (3)");
+        ui.Press("up");
+        ui.Press("up");
+        ui.Expect("VA1 (3)");
     }
 
     [Fact]
@@ -1326,7 +1505,7 @@ public sealed class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Filter(8, "filter 1")))));
         ui.Wait(50);
         // lfo 1's output, then with Shift held to the left of filter 1's cutoff.
-        ui.Press("down");
+        ui.Press("up");
         ui.Press("right");
         ui.Down(KeyCombo.WithShift(Key.Shift));
         ui.Press("shift+left");
@@ -1586,7 +1765,6 @@ public sealed class SampleTests
         Assert.Equal((null, sandbox.Root), (folders.Wavetables, folders.Samples));
         link.Sent.Clear();
         ui.Press("tab");
-        ui.Press("down");
         ui.Press("right");
         ui.Press("end");
         ui.Expect("sample none");
