@@ -35,7 +35,7 @@ In the wavetable editor (Ctrl+W on a wavetable oscillator):
 
 The wave and harmonic dialogs end with a first frame and a last frame. Both start as the frame under the cursor, so by default a formula writes one frame. Give a wider range and it writes every frame in it. A last frame beyond the end of the table makes the table longer. F1 in a formula's box reads a summary of this document.
 
-After the formula's box, or after the phase formula's in the harmonic dialog, is a list of snippets: formulas ready made, each said by its name. Tab reaches it, and Alt+S from anywhere in the dialog. Typed letters find a snippet, and Enter puts its formula in the box, in place of what was there, and goes to the box, which reads it; there it can be changed, a pulse's 0.25 to another width, before Enter makes the frames. A harmonic snippet fills the phase box too: with the phase formula a wave needs where it makes one, and with nothing where it changes what is there, so the phases stay. Control+Z in a box brings back what it held. Nearly every snippet is a formula from sections 5 to 7. The box Enter opens on an MSEG's formula has a list of its own, of curves.
+After the formula's box, or after the phase formula's in the harmonic dialog, is a list of snippets: formulas ready made, each said by its name. Tab reaches it, and Alt+S from anywhere in the dialog. Typed letters find a snippet, and Enter puts its formula in the box, in place of what was there, and goes to the box, which reads it; there it can be changed, a pulse's 0.25 to another width, before Enter makes the frames. A harmonic snippet fills the phase box too: with the phase formula a wave needs where it makes one, and with nothing where it changes what is there, so the phases stay. Control+Z in a box brings back what it held. Nearly every snippet is a formula from sections 5 to 7. The box Enter opens on an MSEG's formula has a list of its own, of curves, and those on a resonator's two formulas a list each, of where its modes are and of how strongly each sounds (section 11).
 
 From the command line:
 
@@ -290,6 +290,19 @@ The `max` in the fourth keeps the formula a number for a frame with no first har
 * Amplitudes may be anything, and a frame's peak may pass 1. Nothing clips inside a table; Normalize brings it back.
 * A frame played very low, where nearly all 1024 harmonics are in use, loses some of its top in the oscillator: about 3.5 dB at the 512th harmonic and 10 dB at the 820th. At ordinary pitches a wave keeps far fewer harmonics than that and nothing is lost.
 
-## 11. For whoever maintains this
+## 11. Formulas that are not about a wavetable
 
-The language is wavetables/src/formula.rs, a recursive-descent reader into a small tree, worked out against a scope that table.rs provides; its functions are libm's, so a formula gives the same table on every machine. The tests beside each hold everything section 3 and section 4 claim. Choices in the language that Rory has not yet confirmed are in open.md, under the wavetable editor.
+The same language is used in two other places, each with one name of its own in place of a wavetable's, and with the numbers `pi`, `tau`, and `e`, `rand`, and every function of section 3.3 but `wave`, `amp`, and `phase`, there being no table to read.
+
+* **The curve of an MSEG's segment** names `t`, how far through the segment's time, from 0 to 1. It gives how far of the way to the next point the level has gone: 0 at the segment's start and 1 at the next point's. `t ^ 2` starts slowly.
+* **A resonator's modes** name `n`, the mode's number, from 1. A resonator has two such formulas (3 October 2026).
+  * The ratio formula, which only the formula kind has, gives where mode n is, as a multiple of the resonator's pitch. `n` is the whole multiples, as a string has; `2 * n - 1` the odd ones, as a closed tube has; `(3 * n ^ 2 - 3 * n + 2) / 2` gives 1, 4, 10, and on, as a marimba's bar is tuned; `n ^ 1.5` spreads the modes wider than multiples, like a bell. The first mode is at the pitch when the formula gives 1 for it. A mode whose ratio is 0 or below is not played.
+  * The level formula, which every kind has, gives how strongly mode n sounds, as a multiplier of what it would be. `1` leaves every mode as it is; `1 / n` makes the higher ones quieter by 6 dB an octave; `n % 2` keeps the odd-numbered modes only; `n != 3` takes out the third.
+
+Both are worked out for every mode a resonator could have, 1024 of them, however many it has, so that the number of modes can be changed without typing the formula again. A formula that is not a number for some mode, as `sqrt(3 - n)` is not from the fourth, is refused, saying at which n. One that grows past any number, as `2 ^ n` does by the 128th mode, is taken, and the modes it cannot place are not played.
+
+Each has a list of snippets beside its box, as a wavetable's formulas have: Enter on the formula in the tree opens the box, Tab reaches the list, and Enter on a snippet puts it in the box.
+
+## 12. For whoever maintains this
+
+The language is wavetables/src/formula.rs, a recursive-descent reader into a small tree, worked out against a scope that table.rs provides, or curve.rs for a curve and for modes; its functions are libm's, so a formula gives the same table on every machine. The tests beside each hold everything section 3 and section 4 claim. Choices in the language that Rory has not yet confirmed are in open.md, under the wavetable editor.

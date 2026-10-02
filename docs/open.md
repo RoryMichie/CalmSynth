@@ -113,4 +113,44 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **The patch rendered is the patch as it was when asked,** a copy; an edit made meanwhile is not in the file.
   * **The command line was not given the command:** its own `render` plays notes and MIDI files, on a file or a live instance, by the same code.
 * **`analyze` measures pitch and harmonics from where the sound is first within 3 dB of its loudest** (2 October 2026; built.md, the command line), where Rory asked only that the fault be mended. For a pluck that is its peak, within a frame or two; for a held note it is the start. A swell is measured from 0.7 of the way up a straight attack. The envelope's line still says where the loudest 10 ms is, which on a held note is wherever the wave and the frames happen to line up.
+* **Instruments built from parts** (3 October 2026; built.md), where Rory settled the idea, separate modules, the names "strike point" and "pickup point" from 0 to 1, that the resonator and mallet were liked, and that nothing wait to be heard first. All else is Claude's:
+  * **What changes how patches made before today sound or run.** These are the ones to look at first.
+    * **A string holds its voice while it rings.** Until today a voice ended with its key unless an envelope held it, and a string plucked with no envelope was cut off at the key. Now it rings on until it is 90 dB under full scale, for at most one and a half of its decay. A patch whose envelope closes a gain after the string, as the piano's does, sounds as it did, and its voices last longer than can be heard, up to one and a half decays, which costs their processing and takes voices sooner when many notes are played.
+    * **A voice let go is stilled.** A string kept what rang in it when its voice ended, and the voice's next note began with that, at the new pitch, under the new note's envelope. It was a fault nobody had reported; the piano plays without it now. Every module is told (Module::voice_ended), and only the string, the resonator, and the mallet do anything. A delay or a comb for each voice still keeps what it held.
+    * **A mono patch that retriggers is not stilled** between notes, as its one voice is never let go: a string or a part rings on at the new note's pitch, as one string fretted afresh does. Stilling it there would click.
+    * **The string as it was costs a tenth more,** 10.9 ns a sample a voice against 9.9, for its new inputs and the count of how long since it was heard (tests.md).
+  * **The resonator's numbers.**
+    * **A blow of full scale half a millisecond long rings a mode at a quarter** (modal::DRIVE, 500 a second). It is a scale chosen and nothing physical: several modes together come to about full scale, and a noise of full scale put into a part of 2 seconds' decay comes out about half scale.
+    * **It is a band pass about each mode,** with nothing at no frequency: a part passes no offset and adds no rumble under its lowest mode. The other choice, a low pass about each mode, which is the part's displacement, makes every mode add to what is under it.
+    * **The loss grows as the square of the frequency** between and above the two decays, where the string module's is a one-pole filter through the same two points. Above 4 kHz a resonator's modes die faster than a string module's partials.
+    * **Retuned every 16 samples,** and not every sample as the filters are: a pitch moved at the rate of sound is heard in steps of a third of a millisecond. Retuning costs about 7 ns a mode, so every sample would be a hundred times a mode's ringing.
+    * **The longest ring is about 300 seconds at 48 kHz,** less at higher rates in proportion, whatever the decay says.
+    * **The strike point rests at 0.3 and the pickup point at 0.75,** where every kind sounds and none is at its plainest: a bar is richest heard at an end, a tine at its tip, a membrane struck off its centre.
+    * **A new resonator is a bar of 24 modes, decay 2 seconds, top decay 0.5;** the most modes are 1024, a guard, at which one voice of one part is 0.7 microseconds a sample, a third of a core for ten.
+    * **A plate's places run along its diagonal,** corner to corner, one number standing for two; a membrane's along a line from its centre, so only the modes that are the same either side of that line are ever rung. A second number for each would be two more inputs.
+    * **Places are a share of the part and not a length,** there being no lengths anywhere: the pitch says how big the part is.
+    * **The pitch is the lowest mode's,** for the formula kind too, whose formula gives multiples of it: `n` puts the first mode at the pitch, and a formula that gives 2 for the first mode plays an octave up.
+    * **The level formula multiplies what the places give,** for every kind; Pianoteq's "spectrum profile" is its like.
+    * **The damper is a setting and two inputs,** and follows the key by itself, where a decay moved by the note's gate through a modulation would do the plain case: the damper's place is what that cannot do.
+    * **The key tracking is a switch,** as the MSEG's, where an oscillator's is a number from 0 to 1.
+    * **It is in the filters,** beside the string and the comb, and the mallet in the oscillators beside the noise, there being no category for parts of instruments.
+    * **The two sides share their places and their decays,** and differ only by what goes in and by the pitch. Two pickup points, one a side, would be a width that costs nothing more.
+  * **The mallet's numbers.**
+    * **Hardness is in hertz,** one over how long the blow is in touch: a number a player can reason with, and one that velocity multiplies up, where a time would be divided. 1000 Hz to begin with, and a blow of amplitude 1 is full scale there, taller as it is harder.
+    * **A blow has the same area however hard,** so hardening it brightens and does not loudness the low modes; the other honest choice, the same energy, would quieten them 3 dB for every octave harder.
+    * **The note's velocity is in the blow of itself,** by two inputs that may be set to nothing: dynamics, 12 dB, and stiffening, 1 octave. Everything else in CalmSynth leaves velocity to be connected.
+    * **The blow is a raised cosine,** the same going as coming, where felt's is a little steeper going in.
+    * **Noise is under the same hump as the blow,** as long as the blow and no longer.
+    * **A bounce is a ball's:** one number, the bounciness, for both its strength and its time, and the first bounce sooner for a softer note, as from a lower drop. Pianoteq has four numbers for it.
+    * **The trigger strikes at the note's velocity,** there being no other to take.
+    * **A blow struck while another is being given takes its place.**
+  * **The pickup is a shape of the distortion** and not a module, so it has the distortion's drive, bias, mix, and oversampling, and is found as "pickup" in the insert list; it is named "distortion1" when inserted. It gives the flux and not its rate of change, which a real coil gives and which is brighter by 6 dB an octave.
+  * **The string's numbers.**
+    * **A place of 0 is no place,** the string as it was, and 0.001 is a place very near the end, which is nearly silent: a step between them that a player will meet. The other choice was to change what every patch made before sounds like.
+    * **A place given while the string rings starts from silence before it,** which is a small click if the string is loud.
+    * **Its unison is evenly spaced, to 8 strings, 0.03 semitones to begin with, with no blend and no spread between the sides,** where the oscillators' unisons have Vital's curve, blend, and spread, to 16.
+    * **The strike point is one for the whole unison,** at the note's own pitch.
+  * **A formula about modes is worked out for all 1024 modes there could be,** whatever the modes setting, so that the setting can change without the formula; so it cannot name how many modes there are, and one that is no number at the 900th mode is refused though the part has 24.
+  * **The snippets** for ratios and levels, which and what they are called.
+  * **The two patches** in patches, made and measured and not heard.
 * **Not built:** cycles through a delay run a chunk at a time (a delay promising a chunk of latency could stand for a cycle's delayed connection, so that loops of one's own are cheap), the OB-Xd and Surge's other filters, a digital mode for the delay that crossfades rather than bends when its time jumps, and saying derived numbers in the controller.
