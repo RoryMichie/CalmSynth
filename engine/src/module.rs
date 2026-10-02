@@ -2,7 +2,7 @@
 
 use std::fmt::Debug;
 
-use calmsynth_dsp::pitch;
+use calmsynth_dsp::{decibels, pitch};
 
 /// The most samples a module is ever asked for at once.
 pub const CHUNK: usize = 32;
@@ -86,6 +86,10 @@ pub enum Map {
     /// middle C at 440 Hz; between, the note moves the pitch by that share of its distance from
     /// the A.
     Pitch { tracking: f64 },
+    /// A gain in dB: the sum is in dB, and the module is given the gain they are, 10^(dB / 20).
+    /// So what adds, adds dB, and what multiplies scales the gain, through nothing to silence,
+    /// which no number of dB is (Rory, 2 October 2026).
+    Decibels,
 }
 
 impl Map {
@@ -93,6 +97,11 @@ impl Map {
     pub fn apply(self, sums: &mut [f32], note: &Note) {
         match self {
             Self::Nothing => {}
+            Self::Decibels => {
+                for sum in sums {
+                    *sum = decibels::gain(*sum);
+                }
+            }
             Self::Pitch { tracking } => {
                 let from = pitch::tracked(note.frequency, tracking);
                 for sum in sums {
@@ -329,6 +338,19 @@ impl Input {
             depth: (-1.0, 1.0),
             unit: "Hz",
             ..Self::stereo_parameter(name, rest, Combines::Adds)
+        }
+    }
+
+    /// A gain in dB, in one channel, resting at `rest` dB, which the module is given as the gain
+    /// the dB are. What is connected adds, in dB; a modulation made to it starts from 0 to 6 dB,
+    /// which is the 1 to 2 of one that multiplies, and a nudge is 1 dB.
+    pub const fn decibels(name: &'static str, rest: f32) -> Self {
+        Self {
+            map: Map::Decibels,
+            unit: "dB",
+            depth: (0.0, 6.0),
+            step: Some(1.0),
+            ..Self::parameter(name, rest, Combines::Adds)
         }
     }
 

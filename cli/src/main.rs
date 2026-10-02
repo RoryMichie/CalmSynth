@@ -68,6 +68,14 @@ enum Action {
     },
     /// Lists the instances connected to the controller.
     Instances,
+    /// Brings patch files saved by an earlier CalmSynth to the format this one writes. Each is
+    /// a file, or a folder, whose .calmsynth files are all brought over. A file as it was is
+    /// kept beside it with ".before" after its name, and one in this format already is left
+    /// alone. Loading a patch does the same without writing the file.
+    Migrate {
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+    },
     /// Plays notes or a MIDI file on a live instance, for whoever is listening to the host.
     Play {
         #[command(flatten)]
@@ -403,6 +411,7 @@ fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
+        Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
             let (_, _, instances) = session::LiveSession::instances()?;
             if instances.is_empty() {
@@ -583,7 +592,10 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     .map_err(|error| format!("line {}: {}", number + 1, error.render()))?;
                 if matches!(
                     parsed.action,
-                    Action::Batch { .. } | Action::New { .. } | Action::Instances
+                    Action::Batch { .. }
+                        | Action::New { .. }
+                        | Action::Instances
+                        | Action::Migrate { .. }
                 ) {
                     return Err(format!("line {}: not inside a batch", number + 1));
                 }
@@ -607,6 +619,77 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Brings each patch file, and each .calmsynth file of each folder, to the format this
+/// CalmSynth writes, saying of each what was done; a file that cannot be read is left as it is
+/// and the rest are gone on with.
+fn migrate(paths: &[PathBuf]) -> Result<(), String> {
+    let mut files = Vec::new();
+    for path in paths {
+        if path.is_dir() {
+            let entries = std::fs::read_dir(path)
+                .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+            let mut found: Vec<PathBuf> = entries
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|file| file.extension().is_some_and(|extension| extension == "calmsynth"))
+                .collect();
+            found.sort();
+            files.extend(found);
+        } else {
+            files.push(path.clone());
+        }
+    }
+    if files.is_empty() {
+        return Err("there are no patch files there".into());
+    }
+    let mut refused = 0;
+    for file in &files {
+        match migrate_file(file) {
+            Ok(Some((from, kept))) => println!(
+                "{}: brought from format {from} to format {}; as it was, it is kept in {}.",
+                file.display(),
+                calmsynth_patchfile::FORMAT,
+                kept.display()
+            ),
+            Ok(None) => println!(
+                "{}: in format {} already.",
+                file.display(),
+                calmsynth_patchfile::FORMAT
+            ),
+            Err(error) => {
+                refused += 1;
+                println!("{}: left as it is: {error}", file.display());
+            }
+        }
+    }
+    if refused == 0 {
+        Ok(())
+    } else {
+        Err(format!("{refused} of {} could not be brought over", files.len()))
+    }
+}
+
+/// Brings one patch file to this format: the format it was in and where it is kept as it was,
+/// or nothing where it is in this format already.
+fn migrate_file(file: &std::path::Path) -> Result<Option<(u32, PathBuf)>, String> {
+    let text = std::fs::read_to_string(file).map_err(|error| format!("could not read it: {error}"))?;
+    let saved = calmsynth_patchfile::from_text(&text)?;
+    if saved.calmsynth == calmsynth_patchfile::FORMAT {
+        return Ok(None);
+    }
+    // Loaded, which brings it over, and saved as a patch is saved now.
+    let patch = calmsynth_patchfile::load(&saved)?;
+    let now = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, saved.name.as_deref()));
+    let mut kept = file.as_os_str().to_owned();
+    kept.push(".before");
+    let kept = PathBuf::from(kept);
+    if kept.exists() {
+        return Err(format!("{} is there already", kept.display()));
+    }
+    std::fs::write(&kept, &text).map_err(|error| format!("could not keep it as it was: {error}"))?;
+    std::fs::write(file, now).map_err(|error| format!("could not write it: {error}"))?;
+    Ok(Some((saved.calmsynth, kept)))
 }
 
 fn is_edit(action: &Action) -> bool {

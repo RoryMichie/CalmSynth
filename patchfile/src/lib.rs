@@ -30,8 +30,15 @@ fn is_nothing(value: &f64) -> bool {
     *value == 0.0
 }
 
-/// The version of the format, which a file carries as its first field.
-pub const FORMAT: u32 = 1;
+mod migrate;
+
+pub use migrate::{input_now, migrated};
+
+/// The version of the format, which a file carries as its first field. It goes up when what a
+/// saved name or number means changes, and [`migrate`] then has a step from the format before:
+/// 2 since 2 October 2026, when a gain's "gain" became its "amplitude", the drives went into
+/// dB, and an envelope's halfways became shares and its stages timed unless they say.
+pub const FORMAT: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPatch {
@@ -484,6 +491,8 @@ pub fn load_finding(
             saved.calmsynth
         ));
     }
+    // One saved in an earlier format is brought to this one first, and read as this one.
+    let saved = &*migrated(saved);
     let tables = saved
         .tables
         .iter()

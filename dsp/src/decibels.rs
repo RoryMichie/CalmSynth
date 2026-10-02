@@ -11,6 +11,10 @@ pub const MOST: f32 = 200.0;
 /// machine. 0 dB is exactly 1, and not a number stays so.
 #[inline]
 pub fn gain(db: f32) -> f32 {
+    // Most dB are at rest at 0, where there is nothing to work out.
+    if db == 0.0 {
+        return 1.0;
+    }
     // 10^(dB / 20) is 2^(dB log2(10) / 20).
     exp2(f64::from(db.clamp(-MOST, MOST)) * (std::f64::consts::LOG2_10 / 20.0)) as f32
 }

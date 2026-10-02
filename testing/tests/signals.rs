@@ -196,6 +196,30 @@ fn a_gains_db_are_added_to_in_db_and_its_gain_is_multiplied() {
     });
 }
 
+/// What multiplies an input in dB scales the gain the dB are, as what multiplies a pitch scales
+/// its hertz: an envelope multiplying a gain's dB takes it down to silence, which no dB do.
+#[test]
+fn what_multiplies_db_scales_the_gain_they_are() {
+    let Bench {
+        mut patch,
+        oscillator,
+        envelope,
+        gain,
+        ..
+    } = bench();
+    patch
+        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
+        .unwrap();
+    patch.set_rest(gain.port(Gain::DB), -6.0).unwrap();
+    let closing = patch
+        .connect(envelope.port(0), gain.port(Gain::DB))
+        .unwrap();
+    patch.set_combines(closing.id, Combines::Multiplies).unwrap();
+    let (sound, level) = (alone(oscillator), alone(envelope));
+    let trim = calmsynth_dsp::decibels::gain(-6.0);
+    expect(&heard(&patch), |at| sound[at] * 0.5 * (trim * level[at]));
+}
+
 #[test]
 fn a_modulation_from_nothing_to_nothing_changes_nothing() {
     let Bench {

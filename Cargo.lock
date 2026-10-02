@@ -152,6 +152,7 @@ dependencies = [
  "calmsynth-dsp",
  "calmsynth-engine",
  "flate2",
+ "libm",
  "serde",
  "serde_json",
 ]

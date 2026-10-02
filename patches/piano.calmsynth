@@ -1,5 +1,5 @@
 {
-  "calmsynth": 1,
+  "calmsynth": 2,
   "name": "Piano",
   "voices": 32,
   "glide": {
@@ -28,7 +28,8 @@
       "voicing": "per_voice",
       "settings": {},
       "rests": {
-        "amplitude": 0.0
+        "amplitude": 0.0,
+        "dB": 0.0
       }
     },
     {
@@ -44,9 +45,12 @@
       },
       "rests": {
         "attack": 0.0005000000237487257,
+        "attack halfway": 0.5,
         "decay": 0.0020000000949949026,
+        "decay halfway": 0.5,
         "gate": 1.0,
         "release": 0.0020000000949949026,
+        "release halfway": 0.5,
         "sustain": 0.0
       }
     },
@@ -69,7 +73,8 @@
       "voicing": "follow",
       "settings": {},
       "rests": {
-        "amplitude": 0.0
+        "amplitude": 0.0,
+        "dB": 0.0
       }
     },
     {
@@ -301,7 +306,8 @@
       "voicing": "follow",
       "settings": {},
       "rests": {
-        "amplitude": 0.6000000238418579
+        "amplitude": 0.6000000238418579,
+        "dB": 0.0
       }
     },
     {
@@ -339,9 +345,12 @@
       },
       "rests": {
         "attack": 0.0,
+        "attack halfway": 0.5,
         "decay": 0.0,
+        "decay halfway": 0.5,
         "gate": 1.0,
         "release": 0.3499999940395355,
+        "release halfway": 0.5,
         "sustain": 1.0
       }
     },

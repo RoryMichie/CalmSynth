@@ -957,11 +957,20 @@ fn load_state(bytes: &[u8]) -> Result<(Option<SavedPatch>, Vec<f32>, Vec<SavedSl
         Some(patch) => Some(calmsynth_patchfile::from_text(patch)?),
         None => None,
     };
-    let slots = json
+    let mut slots: Vec<SavedSlot> = json
         .get("slots")
         .cloned()
         .and_then(|slots| serde_json::from_value(slots).ok())
         .unwrap_or_default();
+    // A slot names its input as the patch's format named it; the patch is brought to this
+    // format when it is loaded, and the slot's name with it.
+    if let Some(patch) = &patch {
+        for slot in &mut slots {
+            if let Some(rest) = &mut slot.rest {
+                *rest = calmsynth_patchfile::input_now(patch, &slot.module, rest).to_string();
+            }
+        }
+    }
     Ok((patch, macros, slots))
 }
 

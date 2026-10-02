@@ -8,7 +8,8 @@ publish.workspace = true
 [dependencies]
 calmsynth-dsp.workspace = true
 calmsynth-engine.workspace = true
-serde = { version = "1", features = ["derive"] }
+libm.workspace = true
+serde ={ version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 base64 = "0.22"
 flate2 = "1"

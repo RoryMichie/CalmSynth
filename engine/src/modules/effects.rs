@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::crossover::{Section, warped};
-use calmsynth_dsp::decibels;
 use calmsynth_dsp::oversample::{Factor, Oversampler};
 use calmsynth_dsp::shaper::{self, Shaper};
 use calmsynth_dsp::string::KarplusStrong;
@@ -14,7 +13,6 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
-use crate::modules::Decibels;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 #[inline(always)]
@@ -430,8 +428,8 @@ impl Voice for WidthVoice {
 
 // ── Distortion ──
 
-/// A waveshaper: the sound times the gain its drive is, the drive being in dB and added to by
-/// what is connected (Rory, 2 October 2026), through a shape, soft (tanh), hard (held at 1),
+/// A waveshaper: the sound times its drive, an input in dB that what is connected adds to and
+/// that the module is given as a gain (Rory, 2 October 2026), through a shape, soft (tanh), hard (held at 1),
 /// fold (sin, folding back past 1), or lopsided (tanh moved by the bias, for even harmonics),
 /// antialiased by its antiderivative, and mixed with the sound. A shape makes harmonics far above
 /// half the rate, which fold back as tones that are no harmonic of anything, so it is oversampled,
@@ -469,7 +467,6 @@ struct DistortionVoice {
     factor: Factor,
     channels: [Shaper; 2],
     oversamplers: [Oversampler; 2],
-    drive: Decibels,
 }
 
 impl ModuleSpec for Distortion {
@@ -517,11 +514,7 @@ impl ModuleSpec for Distortion {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("drive", self.drive, Combines::Adds)
-                .unit("dB")
-                .range(-24.0, 36.0)
-                .depth(0.0, 6.0)
-                .nudged_by(1.0),
+            Input::decibels("drive", self.drive).range(-24.0, 36.0),
             Input::parameter("bias", self.bias, Combines::Adds)
                 .range(-1.0, 1.0)
                 .used(self.shape == shaper::Shape::Lopsided),
@@ -551,7 +544,6 @@ impl ModuleSpec for Distortion {
             factor: self.oversampling,
             channels: [Shaper::new(); 2],
             oversamplers: [Oversampler::new(); 2],
-            drive: Decibels::new(),
         })
     }
 }
@@ -559,16 +551,14 @@ impl ModuleSpec for Distortion {
 impl Voice for DistortionVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Distortion::AUDIO);
-        let [db, bias, mix] = [Distortion::DRIVE, Distortion::BIAS, Distortion::MIX]
+        let [drive, bias, mix] = [Distortion::DRIVE, Distortion::BIAS, Distortion::MIX]
             .map(|port| inputs.mono(port));
-        let steady = self.drive.steady(db);
         let heard = outputs.stereo(0);
         for (channel, heard) in heard.into_iter().enumerate() {
             let shaper = &mut self.channels[channel];
             let oversampler = &mut self.oversamplers[channel];
             for (at, out) in heard.iter_mut().enumerate() {
-                let drive = steady.unwrap_or_else(|| decibels::gain(db[at]));
-                let (bias, mix, shape) = (bias[at], mix[at], self.shape);
+                let (drive, bias, mix, shape) = (drive[at], bias[at], mix[at], self.shape);
                 *out = oversampler.run(self.factor, sound[channel][at], |x| {
                     mixed(x, shaper.next(shape, x * drive, bias), mix)
                 });

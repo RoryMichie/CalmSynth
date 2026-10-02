@@ -1,6 +1,6 @@
 //! The modules a patch is made of.
 
-use calmsynth_dsp::{decibels, envelope, oscillator, pitch};
+use calmsynth_dsp::{envelope, oscillator, pitch};
 
 use std::sync::Arc;
 
@@ -417,7 +417,8 @@ pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
 /// 10^(dB / 20) (Rory, 2 October 2026). The amplitude is a plain multiplier, which can rest at
 /// 0, silence, as no number of dB can, so it is where an envelope goes; what is connected to it
 /// multiplies it unless the patch says otherwise, so that an envelope connected there shapes the
-/// sound. The dB is where a player says how loud, and what is connected to it adds, in dB. The
+/// sound. The dB is where a player says how loud, and what is connected to it adds, in dB; the
+/// module is given the gain they are, by the input's map, as a pitch is given hertz. The
 /// amplitude was called the gain until the dB came, when Rory judged that name, and "level",
 /// to lead a player's mind the wrong way.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -439,65 +440,12 @@ impl Gain {
             Input::audio("audio"),
             Input::parameter("amplitude", self.amplitude, Combines::Multiplies).range(0.0, 2.0),
             // Named for its unit, so it has none to be said after it.
-            Input::parameter("dB", 0.0, Combines::Adds)
-                .range(-60.0, 24.0)
-                .depth(-6.0, 6.0)
-                .nudged_by(1.0),
+            Input::decibels("dB", 0.0).unit("").range(-60.0, 24.0).depth(-6.0, 6.0),
         ]
     }
 }
 
-/// What an input in dB is heard as: the dB it last heard at rest and the gain they are, kept so
-/// that the power is worked out only when the dB have moved. dB seldom move, and where they do
-/// they are worked out sample by sample, to the same number, so that the bits are the same
-/// however time is cut.
-pub(crate) struct Decibels {
-    db: f32,
-    gain: f32,
-}
-
-impl Decibels {
-    pub(crate) const fn new() -> Self {
-        Self { db: 0.0, gain: 1.0 }
-    }
-
-    /// The one gain of a span whose dB do not move within it, or nothing where they do, each
-    /// sample then being [`decibels::gain`] of its own dB.
-    pub(crate) fn steady(&mut self, db: &[f32]) -> Option<f32> {
-        // Told without a branch for each sample, so that it is a few instructions for the span.
-        let first = db.first()?.to_bits();
-        if db.iter().fold(0, |moved, db| moved | (db.to_bits() ^ first)) != 0 {
-            return None;
-        }
-        if first != self.db.to_bits() {
-            self.db = f32::from_bits(first);
-            self.gain = decibels::gain(self.db);
-        }
-        Some(self.gain)
-    }
-
-    /// The gains of a span of dB, written to `gains`, which is as long.
-    pub(crate) fn gains(&mut self, db: &[f32], gains: &mut [f32]) {
-        match self.steady(db) {
-            Some(gain) => gains.fill(gain),
-            None => {
-                for (gain, &db) in gains.iter_mut().zip(db) {
-                    *gain = decibels::gain(db);
-                }
-            }
-        }
-    }
-}
-
-struct GainVoice {
-    db: Decibels,
-}
-
-impl GainVoice {
-    const fn new() -> Self {
-        Self { db: Decibels::new() }
-    }
-}
+struct GainVoice;
 
 impl ModuleSpec for Gain {
     fn name(&self) -> &'static str {
@@ -530,36 +478,21 @@ impl ModuleSpec for Gain {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, GainVoice::new)
+        Each::build(voices, || GainVoice)
     }
 }
 
 impl Voice for GainVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let amplitude = inputs.mono(Gain::AMPLITUDE);
-        let db = inputs.mono(Gain::DB);
+        // The dB as the gain they are, by the input's map: at 0 dB exactly 1, which leaves every
+        // bit as it was before there were dB.
+        let trim = inputs.mono(Gain::DB);
         let heard = inputs.stereo(Gain::AUDIO);
-        let steady = self.db.steady(db);
         for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {
-            let gained = made.iter_mut().zip(heard).zip(amplitude);
-            match steady {
-                // At 0 dB, as most gains are, the gain of the dB is exactly 1 and nothing more is
-                // multiplied by, which leaves every bit as it was before there were dB.
-                Some(trim) if trim == 1.0 => {
-                    for ((sample, &heard), &amplitude) in gained {
-                        *sample = heard * amplitude;
-                    }
-                }
-                Some(trim) => {
-                    for ((sample, &heard), &amplitude) in gained {
-                        *sample = heard * amplitude * trim;
-                    }
-                }
-                None => {
-                    for (((sample, &heard), &amplitude), &db) in gained.zip(db) {
-                        *sample = heard * amplitude * decibels::gain(db);
-                    }
-                }
+            let gained = made.iter_mut().zip(heard).zip(amplitude).zip(trim);
+            for (((sample, &heard), &amplitude), &trim) in gained {
+                *sample = heard * amplitude * trim;
             }
         }
     }
@@ -625,7 +558,7 @@ impl ModuleSpec for SummedVoices {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, GainVoice::new)
+        Each::build(voices, || GainVoice)
     }
 }
 
