@@ -120,6 +120,11 @@ pub struct Envelope {
     /// Seconds from the onset to the loudest moment, and how loud, in dB RMS over 10 ms.
     pub peak_after: f64,
     pub peak_db: f64,
+    /// Seconds from the onset to where it is first within 3 dB of its loudest, which is where
+    /// its pitch and harmonics are measured from: a held note is as loud as its loudest from
+    /// the start, and its loudest moment may be anywhere, its last among them.
+    #[serde(skip)]
+    pub loud_after: f64,
     /// Seconds from the onset until it has fallen for good to 60 dB below its peak.
     pub length: f64,
     /// Seconds after the onset, and the level then in dB from the peak.
@@ -213,6 +218,10 @@ fn envelope(sound: &Sound, mid: &[f32]) -> Option<Envelope> {
         .iter()
         .rposition(|&p| db(p, true) > peak_db - 60.0)
         .unwrap_or(peak_at);
+    let loud_at = powers[first..peak_at]
+        .iter()
+        .position(|&p| db(p, true) > peak_db - 3.0)
+        .map_or(peak_at, |frame| first + frame);
     let at = |frame: usize| frame as f64 * hop;
     let checkpoints = CHECKPOINTS
         .iter()
@@ -236,6 +245,7 @@ fn envelope(sound: &Sound, mid: &[f32]) -> Option<Envelope> {
         onset,
         peak_after: at(peak_at) - at(first),
         peak_db,
+        loud_after: at(loud_at) - at(first),
         length: at(last) - at(first),
         checkpoints,
         final_fall,
@@ -488,7 +498,7 @@ fn note_name(hertz: f64) -> String {
     }
 }
 
-/// The pitch over the sound from its peak to where it has fallen 30 dB, by YIN, frame by frame.
+/// The pitch over the sound from one sample to another, by YIN, frame by frame.
 fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pitch> {
     let longest = (f64::from(rate) / 30.0).ceil() as usize;
     let shortest = (f64::from(rate) / 4000.0).floor() as usize;
@@ -625,9 +635,9 @@ pub fn analyze(sound: &Sound, options: &Options) -> Report {
     let envelope = envelope(sound, &clean);
     let (pitch, harmonics, brightness) = match &envelope {
         Some(envelope) => {
-            let start = ((envelope.onset + envelope.peak_after) * f64::from(rate)) as usize;
+            let start = ((envelope.onset + envelope.loud_after) * f64::from(rate)) as usize;
             let end = ((envelope.onset + envelope.length) * f64::from(rate)) as usize;
-            // Measured from the peak, over at most two seconds.
+            // Measured from where it is first within 3 dB of its peak, over at most two seconds.
             let to = end.min(start + 2 * rate as usize).max(start);
             let pitch = pitch(&clean, rate, start, to);
             let harmonics = match &pitch {
@@ -889,6 +899,38 @@ mod tests {
         assert!(report.harmonics[1] < -60.0, "{:?}", report.harmonics);
         assert!((report.harmonics[2] + 12.04).abs() < 0.2, "{:?}", report.harmonics);
         assert_eq!(report.stereo.side_below_mid_db, None);
+    }
+
+    #[test]
+    fn a_held_note_loudest_at_its_end_is_still_heard_at_its_pitch() {
+        // A vowel's wave, its sixth harmonic the loudest, held with no envelope and cut off,
+        // swelling a little all the while: its loudest moment is its last, and from there to the
+        // end is too short to find a pitch in.
+        let rate = 48_000;
+        let harmonics = [0.13, 0.074, 0.064, 0.073, 0.124, 0.3, 0.104, 0.071, 0.085, 0.114];
+        let samples: Vec<f32> = (0..rate * 3 / 2)
+            .map(|i| {
+                let t = f64::from(i) / f64::from(rate);
+                let wave: f64 = harmonics
+                    .iter()
+                    .enumerate()
+                    .map(|(k, a)| a * (std::f64::consts::TAU * 110.0 * (k + 1) as f64 * t).sin())
+                    .sum();
+                (0.5 * (1.0 + 0.05 * t) * wave) as f32
+            })
+            .collect();
+        let sound = Sound {
+            rate,
+            left: samples.clone(),
+            right: samples,
+        };
+        let report = analyze(&sound, &options());
+        assert!(report.envelope.as_ref().unwrap().peak_after > 1.4);
+        let pitch = report.pitch.expect("a pitch");
+        assert!((pitch.hertz - 110.0).abs() < 0.1, "{}", pitch.hertz);
+        assert_eq!(pitch.note, "A2");
+        let sixth = 20.0 * (0.3f64 / 0.13).log10();
+        assert!((report.harmonics[4] - sixth).abs() < 0.3, "{:?}", report.harmonics);
     }
 
     #[test]
