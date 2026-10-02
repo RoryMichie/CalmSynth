@@ -35,6 +35,8 @@ In the wavetable editor (Ctrl+W on a wavetable oscillator):
 
 The wave and harmonic dialogs end with a first frame and a last frame. Both start as the frame under the cursor, so by default a formula writes one frame. Give a wider range and it writes every frame in it. A last frame beyond the end of the table makes the table longer. F1 in a formula's box reads a summary of this document.
 
+After the formula's box, or after the phase formula's in the harmonic dialog, is a list of snippets: formulas ready made, each said by its name. Tab reaches it, and Alt+S from anywhere in the dialog. Typed letters find a snippet, and Enter puts its formula in the box, in place of what was there, and goes to the box, which reads it; there it can be changed, a pulse's 0.25 to another width, before Enter makes the frames. A harmonic snippet fills the phase box too: with the phase formula a wave needs where it makes one, and with nothing where it changes what is there, so the phases stay. Control+Z in a box brings back what it held. Nearly every snippet is a formula from sections 5 to 7. The box Enter opens on an MSEG's formula has a list of its own, of curves.
+
 From the command line:
 
 ```text

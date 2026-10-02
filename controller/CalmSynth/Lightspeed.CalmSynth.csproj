@@ -47,6 +47,13 @@
     <InternalsVisibleTo Include="CalmSynth.Tests" />
   </ItemGroup>
 
+  <!-- The snippets beside a formula's box, built into the assembly so
+       that they ship inside what is signed; the Rust side's tests read
+       the same file (testing\tests\snippets.rs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="snippets.json" LogicalName="snippets.json" />
+  </ItemGroup>
+
   <!-- Conditioned so a missing checkout reaches Directory.Build.props'
        error, which names the variable, rather than an import failure. -->
   <Import Project="$(LightspeedRoot)build\Program.targets"

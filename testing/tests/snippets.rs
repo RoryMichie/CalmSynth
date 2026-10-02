@@ -1,0 +1,202 @@
+//! The snippets the controller offers beside a formula's box, controller/CalmSynth/snippets.json:
+//! every one is a formula the language takes, on one frame and over many; the classic waves
+//! among them are the waves they are named for; and every curve goes from the segment's level
+//! to the next point's.
+
+use calmsynth_editing::{edit, patch_message, read_table, starting_patch};
+use calmsynth_engine::{Document, ModuleId};
+use calmsynth_protocol::{Command, FrameMeasure, TableAbout, TableEdit};
+
+/// A snippet: its name, its formula, and the phase formula that goes with it, where it has one.
+struct Snippet {
+    name: String,
+    formula: String,
+    phase: Option<String>,
+}
+
+/// The snippets of one kind of formula, as the controller reads them.
+fn snippets(kind: &str) -> Vec<Snippet> {
+    let all: serde_json::Value =
+        serde_json::from_str(include_str!("../../controller/CalmSynth/snippets.json")).unwrap();
+    let text = |snippet: &serde_json::Value, key: &str| snippet[key].as_str().map(str::to_string);
+    all[kind]
+        .as_array()
+        .unwrap_or_else(|| panic!("no {kind} snippets"))
+        .iter()
+        .map(|snippet| Snippet {
+            name: text(snippet, "name").expect("a name"),
+            formula: text(snippet, "formula").expect("a formula"),
+            phase: text(snippet, "phase"),
+        })
+        .collect()
+}
+
+fn named(kind: &str, name: &str) -> Snippet {
+    snippets(kind)
+        .into_iter()
+        .find(|snippet| snippet.name == name)
+        .unwrap_or_else(|| panic!("no {kind} snippet called {name}"))
+}
+
+/// The starting patch with a wavetable oscillator in place of its oscillator: one frame, a sine.
+fn patch() -> (Document, ModuleId) {
+    let mut document = starting_patch();
+    let oscillator = patch_message(&document, None, 0)
+        .patch
+        .modules
+        .iter()
+        .find(|module| module.kind == "VA oscillator")
+        .expect("the starting patch's oscillator")
+        .id;
+    let made = edit(
+        &mut document,
+        Command::Replace {
+            module: oscillator,
+            module_kind: "wavetable".into(),
+        },
+    )
+    .unwrap()
+    .expect("the wavetable oscillator");
+    (document, made)
+}
+
+/// The snippet run over frames `first` to `last`, as its dialog would ask.
+fn run(
+    document: &mut Document,
+    module: ModuleId,
+    about: TableAbout,
+    snippet: &Snippet,
+    first: u32,
+    last: u32,
+) -> Result<(), String> {
+    edit(
+        document,
+        Command::EditTable {
+            module: module.number(),
+            edit: TableEdit::Formula {
+                about,
+                first,
+                last,
+                formula: snippet.formula.clone(),
+                phase: snippet.phase.clone(),
+            },
+        },
+    )
+    .map(drop)
+}
+
+fn frames(document: &Document, module: ModuleId) -> Vec<FrameMeasure> {
+    read_table(document, module, None, 0).unwrap().frames
+}
+
+fn close(a: f32, b: f32, within: f32) -> bool {
+    (a - b).abs() <= within
+}
+
+#[test]
+fn every_snippet_is_a_formula_the_table_takes_on_one_frame_and_over_many() {
+    for (kind, about) in [("harmonics", TableAbout::Harmonics), ("wave", TableAbout::Wave)] {
+        let all = snippets(kind);
+        assert!(!all.is_empty());
+        for snippet in &all {
+            // On a table of four saws, so that one that changes what is there has something.
+            let (mut document, module) = patch();
+            let saw = Snippet {
+                name: "saw".into(),
+                formula: "1 / h".into(),
+                phase: Some("0".into()),
+            };
+            run(&mut document, module, TableAbout::Harmonics, &saw, 1, 4).unwrap();
+            for (first, last) in [(2, 2), (1, 4), (3, 8)] {
+                if let Err(why) = run(&mut document, module, about, snippet, first, last) {
+                    panic!("{kind} snippet {}, frames {first} to {last}: {why}", snippet.name);
+                }
+            }
+            // A wave snippet has no phase formula to give.
+            assert!(about == TableAbout::Harmonics || snippet.phase.is_none(), "{}", snippet.name);
+        }
+        // A name is what the list says and what typed letters find: each its own.
+        for (n, snippet) in all.iter().enumerate() {
+            assert!(all[..n].iter().all(|other| other.name != snippet.name), "{}", snippet.name);
+        }
+    }
+}
+
+#[test]
+fn the_classic_waves_are_the_waves_they_are_named_for() {
+    let made = |kind: &str, about: TableAbout, name: &str| {
+        let (mut document, module) = patch();
+        run(&mut document, module, about, &named(kind, name), 1, 1).unwrap();
+        frames(&document, module)[0]
+    };
+    let harmonic = |name: &str| made("harmonics", TableAbout::Harmonics, name);
+
+    let sine = harmonic("sine");
+    assert_eq!((sine.harmonics, sine.highest), (1, 1));
+    assert!(close(sine.peak, 1.0, 1e-4));
+
+    // Full scale but for Gibbs' ripple at the jumps; every harmonic, and the odd ones alone.
+    let saw = harmonic("saw");
+    assert!(close(saw.peak, 1.18, 0.01) && close(saw.brightness, 4.6, 0.1), "{saw:?}");
+    assert!(close(saw.odd, 0.75, 0.01), "{saw:?}");
+    let square = harmonic("square");
+    assert!(close(square.peak, 1.18, 0.01) && close(square.brightness, 3.3, 0.1), "{square:?}");
+    assert!(close(square.odd, 1.0, 1e-6));
+
+    // No jump, so no ripple: full scale, and nearly all of it the first harmonic.
+    let triangle = harmonic("triangle");
+    assert!(close(triangle.peak, 1.0, 1e-3) && close(triangle.odd, 1.0, 1e-6), "{triangle:?}");
+    assert!(triangle.brightness < 1.1);
+
+    // A quarter wide: every fourth harmonic is missing. Up for a quarter of the cycle and down
+    // for the rest, 2 from top to bottom, so a level of the root of three quarters.
+    let pulse = harmonic("pulse, a quarter wide");
+    assert!(close(pulse.rms, 0.75f32.sqrt(), 0.01), "{pulse:?}");
+
+    // Every harmonic at its top at once, and so one sample at full scale.
+    let impulse = harmonic("impulse");
+    assert!(close(impulse.peak, 1.0, 1e-3) && impulse.highest == 1024, "{impulse:?}");
+
+    let wave = made("wave", TableAbout::Wave, "sine");
+    assert_eq!((wave.harmonics, wave.highest), (1, 1));
+    assert!(close(wave.peak, 1.0, 1e-4));
+}
+
+#[test]
+fn a_snippet_over_the_frames_makes_the_table_its_name_says() {
+    // One harmonic to a frame, climbing.
+    let (mut document, module) = patch();
+    let climbing = named("harmonics", "one harmonic to a frame");
+    run(&mut document, module, TableAbout::Harmonics, &climbing, 1, 5).unwrap();
+    let highest: Vec<u32> = frames(&document, module).iter().map(|frame| frame.highest).collect();
+    assert_eq!(highest, [1, 2, 3, 4, 5]);
+
+    // The first frame, a sine, played from once in the cycle to four times.
+    let (mut document, module) = patch();
+    let sweep = named("wave", "sync sweep of the first frame, over the frames");
+    run(&mut document, module, TableAbout::Wave, &sweep, 1, 4).unwrap();
+    let swept = frames(&document, module);
+    assert_eq!((swept[0].harmonics, swept[0].highest), (1, 1));
+    assert_eq!((swept[3].harmonics, swept[3].highest), (1, 4));
+    assert!(swept.iter().all(|frame| close(frame.peak, 1.0, 1e-3)), "{swept:?}");
+
+    // A saw that dulls: each frame less bright than the one before.
+    let (mut document, module) = patch();
+    let dulling = named("harmonics", "saw dulling to a sine, over the frames");
+    run(&mut document, module, TableAbout::Harmonics, &dulling, 1, 8).unwrap();
+    let dulled = frames(&document, module);
+    assert!(dulled.windows(2).all(|pair| pair[1].brightness < pair[0].brightness), "{dulled:?}");
+}
+
+#[test]
+fn every_curve_snippet_goes_from_the_segments_level_to_the_next_points() {
+    let all = snippets("curve");
+    assert!(!all.is_empty());
+    for snippet in &all {
+        let table = calmsynth_wavetables::curve(&snippet.formula)
+            .unwrap_or_else(|why| panic!("curve snippet {}: {}", snippet.name, why.0));
+        let (first, last) = (table[0], table[table.len() - 1]);
+        assert!(close(first, 0.0, 1e-6) && close(last, 1.0, 1e-6), "{}: {first} to {last}", snippet.name);
+        assert!(snippet.phase.is_none(), "{}", snippet.name);
+    }
+}

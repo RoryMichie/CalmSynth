@@ -198,6 +198,8 @@ public sealed class WavetableEditorTests
         ui.Press("tab");
         ui.Expect("Phase formula edit blank with help");
         ui.Press("tab");
+        ui.Expect("Snippets list sine alt s");
+        ui.Press("tab");
         ui.Expect("First frame edit selected 1");
         ui.Press("tab");
         ui.Expect("Last frame edit selected 1");
@@ -216,6 +218,74 @@ public sealed class WavetableEditorTests
         // The formula is there to mend when the dialog is opened again.
         ui.Press("ctrl+h");
         ui.Expect("Amplitude formula edit selected 1 / h with help");
+    }
+
+    [Fact]
+    public void ASnippetIsPutInTheFormulasBoxesByEnterAndTheBoxReadsIt()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+h");
+        ui.Type("1 / h");
+        ui.Press("tab");
+        ui.Type("rand");
+        // The snippets are beside the formulas' boxes: after them, and before the frames.
+        ui.Press("tab");
+        ui.Expect("Snippets list sine alt s");
+        // Typed letters find one by its name.
+        ui.Type("pu");
+        ui.Expect("pulse, a quarter wide");
+        // Enter puts its formulas in the boxes, both, and goes to the first, which reads it.
+        ui.Press("enter");
+        ui.Expect("Amplitude formula edit selected 4 / (pi * h) * sin(pi * h * 0.25) with help");
+        ui.Press("tab");
+        ui.Expect("Phase formula edit selected 0.25 with help");
+        // Control+Z in a box brings back what it held.
+        ui.Press("ctrl+z");
+        ui.Expect("rand");
+        ui.Press("ctrl+y");
+        ui.Expect("0.25");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(
+            TableAbout.Harmonics, 1, 1, "4 / (pi * h) * sin(pi * h * 0.25)", "0.25")), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void ASnippetThatChangesWhatIsThereLeavesThePhaseFormulaBlank()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+h");
+        ui.Press("tab");
+        ui.Type("0.25");
+        // Alt+S goes to the snippets from anywhere in the dialog.
+        ui.Press("alt+s");
+        ui.Expect("Snippets list sine alt s");
+        ui.Type("dull");
+        ui.Expect("dull by 6 dB an octave");
+        ui.Press("enter");
+        ui.Expect("Amplitude formula edit selected a * db(-6 * log2(h)) with help");
+        ui.Press("tab");
+        ui.Expect("Phase formula edit blank with help");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 1, "a * db(-6 * log2(h))")), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void AWaveFormulaHasItsOwnSnippets()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Press("tab");
+        ui.Expect("Snippets list sine alt s");
+        ui.Press("end");
+        ui.Expect("sync sweep of the first frame, over the frames");
+        ui.Press("enter");
+        ui.Expect("Wave formula edit selected wave(x * (1 + 3 * z), 1) with help");
+        // Enter in the box is still OK's.
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 1, "wave(x * (1 + 3 * z), 1)")), link.Sent[^1]);
     }
 
     [Fact]
@@ -239,6 +309,7 @@ public sealed class WavetableEditorTests
         using var _ui = ui;
         ui.Press("ctrl+f");
         ui.Type("x");
+        ui.Press("tab");
         ui.Press("tab");
         ui.Type("3");
         ui.Press("enter");

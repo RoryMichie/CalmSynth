@@ -335,11 +335,15 @@ internal sealed class WavetableEditor
         + "Everywhere: frame, the frame's number; frames, how many there are; z, from 0 at the first frame made to 1 at the last; "
         + "amp of h and phase of h, any harmonic as it is, or amp of h comma frame in another frame. ";
 
-    private const string WaveHelp = FormulaHelp
+    /// <summary>Said first, where the box has snippets beside it.</summary>
+    private const string SnippetsHelp =
+        "Alt+S goes to the snippets, formulas ready made: Enter on one puts it in the box. ";
+
+    private const string WaveHelp = SnippetsHelp + FormulaHelp
         + "A wave formula gives each sample: x is its place in the cycle, from 0 up to 1; w is the wave as it is there; "
         + "wave of x is the wave anywhere else. A sine is sin(tau * x).";
 
-    private const string HarmonicsHelp = FormulaHelp
+    private const string HarmonicsHelp = SnippetsHelp + FormulaHelp
         + "An amplitude formula gives each harmonic's amplitude, where 1 is full scale: h is its number, a its amplitude as it is, "
         + "p its phase as it is. A saw is 1 / h; a square is if(h % 2 == 1, 1 / h, 0). "
         + "A phase formula gives its phase in cycles: 0 is a sine, 0.25 a cosine. Left blank, the phases stay as they are.";
@@ -360,6 +364,7 @@ internal sealed class WavetableEditor
     {
         var dialog = _app.OpenDialog();
         var formula = new EditBox(dialog, "Wave formula", _memory.Wave) { KeyHelp = WaveHelp };
+        Snippets.Beside(dialog, Snippets.Wave, formula);
         var (first, last) = Range(dialog);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
@@ -380,6 +385,7 @@ internal sealed class WavetableEditor
         var dialog = _app.OpenDialog();
         var amplitude = new EditBox(dialog, "Amplitude formula", _memory.Amplitude) { KeyHelp = HarmonicsHelp };
         var phase = new EditBox(dialog, "Phase formula", _memory.Phase) { KeyHelp = HarmonicsHelp };
+        Snippets.Beside(dialog, Snippets.Harmonics, amplitude, phase);
         var (first, last) = Range(dialog);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>

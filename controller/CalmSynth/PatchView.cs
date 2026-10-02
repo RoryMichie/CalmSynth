@@ -1080,7 +1080,7 @@ internal sealed class PatchView(
                 break;
             case FormulaValue formula:
                 // One that cannot be read is refused in the plugin's words, back in the tree.
-                AskText(null, formula.Text, text => Change(new FormulaChange(text)));
+                AskText(null, formula.Text, text => Change(new FormulaChange(text)), Snippets.Curve);
                 break;
             case SwitchValue @switch:
                 // No dialog: the switch is heard changing where the player is.
@@ -1679,11 +1679,14 @@ internal sealed class PatchView(
         AskText("Name", module.Name, name => SendAndGo(new Rename(module.Id, name)));
 
     /// <summary>Words, in a box holding the ones they replace; nothing is
-    /// sent where they are unchanged.</summary>
-    private void AskText(string? name, string current, Action<string> done)
+    /// sent where they are unchanged. Where the words are a formula, its
+    /// snippets are in a list beside the box.</summary>
+    private void AskText(string? name, string current, Action<string> done, IReadOnlyList<Snippet>? snippets = null)
     {
         var dialog = app.OpenDialog();
         var box = new EditBox(dialog, name, current);
+        if (snippets is not null)
+            Snippets.Beside(dialog, snippets, box);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {

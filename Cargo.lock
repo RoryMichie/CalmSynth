@@ -204,6 +204,7 @@ dependencies = [
  "calmsynth-patchfile",
  "calmsynth-protocol",
  "calmsynth-render",
+ "calmsynth-wavetables",
  "libm",
  "proptest",
  "serde_json",

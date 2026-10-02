@@ -1347,6 +1347,29 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void ACurvesFormulaHasSnippetsBesideItsBox()
+    {
+        var (ui, link) = OnTheFirstPoint();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("formula t^2");
+        ui.Press("enter");
+        ui.Expect("edit selected t^2");
+        ui.Press("tab");
+        ui.Expect("Snippets list straight alt s");
+        ui.Type("b");
+        ui.Expect("bounce");
+        // Enter puts it in the box, and Enter there sends it.
+        ui.Press("enter");
+        ui.Expect("edit selected 1 - (1 - t) ^ 2 * abs(cos(tau * 2.5 * t))");
+        ui.Press("enter");
+        Assert.Equal(
+            new SetSetting(7, "point 1 formula", new FormulaChange("1 - (1 - t) ^ 2 * abs(cos(tau * 2.5 * t))")),
+            Assert.Single(link.Sent));
+    }
+
+    [Fact]
     public void APointsHalfwayIsShownOnlyWhereThePluginSaysItIsUsed()
     {
         var (ui, link) = OnTheFirstPoint();
