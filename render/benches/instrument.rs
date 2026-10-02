@@ -18,7 +18,8 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use calmsynth_engine::modules::{
-    Mallet, Noise, NoiseColour, Oscillator, Resonator, ResonatorKind, StringResonator, SummedVoices,
+    Bow, Breath, BreathKind, Mallet, Noise, NoiseColour, Oscillator, Resonator, ResonatorKind,
+    StringResonator, SummedVoices, Tube, TubeMouth,
 };
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, ModuleSpec, Planner, Played, Voicing};
 
@@ -209,6 +210,28 @@ fn main() {
     let part = patch.add(bar(64));
     patch.connect(part.port(0), end.port(SummedVoices::AUDIO)).unwrap();
     report("64 modes at rest, nothing ever put in", &patch, empty);
+
+    println!("\nThe parts that push back, each a cycle of two modules in every voice, run a sample at a time.");
+    let blown = |breath: Breath, tube: Tube| {
+        let (mut patch, end) = voice();
+        let breath = patch.add(breath);
+        let tube = patch.add(tube);
+        patch.connect(breath.port(0), tube.port(Tube::AUDIO)).unwrap();
+        patch.connect(tube.port(Tube::BACK), breath.port(Breath::BACK)).unwrap();
+        patch.connect(tube.port(Tube::SOUND), end.port(SummedVoices::AUDIO)).unwrap();
+        patch
+    };
+    report("A reed into a closed tube and back", &blown(Breath::default(), Tube::default()), empty);
+    let jet = Breath { kind: BreathKind::Jet, ..Breath::default() };
+    let open = Tube { mouth: TubeMouth::Open, ..Tube::default() };
+    report("A jet into an open tube and back", &blown(jet, open), empty);
+    let (mut patch, end) = voice();
+    let bow = patch.add(Bow::default());
+    let string = patch.add(StringResonator::default());
+    patch.connect(bow.port(0), string.port(StringResonator::AUDIO)).unwrap();
+    patch.connect(string.port(0), bow.port(Bow::STRING)).unwrap();
+    patch.connect(string.port(0), end.port(SummedVoices::AUDIO)).unwrap();
+    report("A bow on a string and back", &patch, empty);
 
     println!("\nThe string, fed noise the same on both sides.");
     let string = |unison: usize, strike: f32, pickup: f32| StringResonator {

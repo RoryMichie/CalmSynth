@@ -13,7 +13,7 @@ use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
-    SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind,
+    SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
 };
 
 /// A kind of module.
@@ -234,6 +234,30 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: DISTORTION,
             make: || Arc::new(Pickup::default()),
+        },
+        Kind {
+            key: "tube",
+            name: "tube",
+            title: "tube",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(Tube::default()),
+        },
+        Kind {
+            key: "breath",
+            name: "breath",
+            title: "breath",
+            insertable: true,
+            category: OSCILLATORS,
+            make: || Arc::new(Breath::default()),
+        },
+        Kind {
+            key: "bow",
+            name: "bow",
+            title: "bow",
+            insertable: true,
+            category: OSCILLATORS,
+            make: || Arc::new(Bow::default()),
         },
         Kind {
             key: "phaser",

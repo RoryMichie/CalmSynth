@@ -619,6 +619,51 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "tube",
+        text: "A tube, as a clarinet's or a flute's bore: a wave put in at the mouth travels to the bell and comes back turned over, duller and a little weaker, to be given back at the mouth. Blown by a breath, with the tube's back connected to the breath's back, the two make a cycle that sounds at the tube's pitch: with the mouth closed, as a reed closes it, the odd harmonics of a clarinet; open, as a flute's embouchure is, every harmonic. Its sound is what the bell lets out. It rings on a little after the breath stops. You can use it for clarinets, flutes, and pipes, or blow it with anything, a noise or a saw, for a tube that is not an instrument.",
+        inputs: &[
+            ("audio", "The wave going into the mouth: a breath's output, or any sound to send down the tube."),
+            ("pitch", "The note the tube plays, in semitones counted from the note being played, with a breath in a loop with it: its length. A reed pulls it a little flat."),
+            ("decay", "How long the tube rings for 60 dB when nothing blows it, in seconds: how little the walls and the bell lose each trip. Longer speaks more readily and holds its note more firmly."),
+            ("bell", "The bell's cutoff, in hertz. Below it the bell reflects the wave back up the tube, and above it lets it out into the room, so a lower bell is a duller, hollower tube and a higher one a brighter, thinner one."),
+        ],
+        outputs: &[
+            ("audio", "What the bell lets out: the tube's sound."),
+            ("back", "What comes back to the mouth after the trip to the bell and back. Connect it to a breath's back to blow the tube, which closes a cycle; the patch makes that connection a sample late, and the tube is made that sample shorter."),
+        ],
+        settings: &[
+            ("mouth", "Whether the mouth is closed, as a reed closes it, or open, as a flute's embouchure is. Closed, the wave turns over only at the bell, two trips make a cycle, and the tube plays its pitch with the odd harmonics only, like a clarinet. Open, it turns over at both ends, one trip is a cycle, and every harmonic is there, like a flute. A jet with a closed mouth, or a reed with an open one, is a tube that could not exist."),
+            ("lowest", LOWEST_NOTE),
+        ],
+    },
+    About {
+        name: "breath",
+        text: "A breath, which blows a tube: it hears what comes back from the tube at its back input and gives the wave that goes in. It blows while the key is held, at its pressure, starting and stopping over 15 milliseconds as a tongue does, so a patch of a breath and a tube needs no envelope. A reed is a clarinet's; a jet is a flute's, air across an edge. Blown harder, a tube overblows of itself: a flute jumps the octave, a clarinet the twelfth, and past that come squeals and multiphonics, which is where the instrument's limits are. Connect the breath to a tube and the tube's back to the breath's back.",
+        inputs: &[
+            ("pressure", "How hard the breath blows, where 1 is the pressure that shuts a reed. Below about 0.4 a reed does not speak; from 0.5 to 1 it plays; harder, it overblows, and harder still it chokes. A jet speaks softly from about 0.3 and jumps the octave as its travel shortens with the pressure."),
+            ("back", "What comes back from the tube: connect the tube's back output here."),
+            ("noise", "How much turbulence is in the breath, from 0 to 1, as a share of the pressure. A little is the air in a flute's tone; more is a breathy, overblown sound."),
+            ("pitch", "The note the jet is made for, in semitones counted from the note being played: its travel time is a share of this note's period. Set it as the tube's pitch is set. Only the jet uses it."),
+            ("jet", "The jet's travel time from the lips to the edge, as a share of the note's period at a pressure of a half, from 0.05 to 1; a third to begin with. Shorter favours the higher registers. Only the jet uses it."),
+        ],
+        outputs: &[("audio", "The wave the breath sends into the tube: connect it to a tube's audio input.")],
+        settings: &[
+            ("kind", "What blows: a reed, as a clarinet's, which shuts as the pressure across it rises and gives the odd harmonics with a closed tube; or a jet, as a flute's, air across an edge that switches sides, which gives every harmonic with an open tube."),
+            ("lowest", "The lowest note the jet is made for, in hertz. It sets how much memory the jet's travel takes, and changing it rebuilds the module."),
+        ],
+    },
+    About {
+        name: "bow",
+        text: "A bow, which bows a string: connect it to the string's audio input and the string's output to the bow's string input, which closes a cycle. While the key is held the bow moves at its velocity and presses with its force; the string sticks to it and tears loose over and over, which is how a bowed note sustains. Bowed too lightly or too slowly it whistles on a harmonic; too hard, it growls and crunches; too fast, it slips and falls silent. It bows the string at its end, so the string's strike point and pickup point are best left at 0. You can use it for bowed strings, or bow a resonator or anything else that rings.",
+        inputs: &[
+            ("velocity", "How fast the bow moves, where 1 is the speed at which the string itself moves at full scale. About a half sings from the low notes to the middle; the highest notes want more. Too slow whistles on a harmonic, and too fast slips and falls silent."),
+            ("force", "How hard the bow presses, from 0 to 1. Light is thin and whistling, heavy is rough and scratchy, and between, about a half, is the note."),
+            ("string", "The string moving under the bow: connect the string's output here."),
+        ],
+        outputs: &[("audio", "What the bow's friction adds to the string's motion: connect it to the string's audio input.")],
+        settings: &[],
+    },
+    About {
         name: "pickup",
         text: "A pickup, as an electric piano has: what a magnet and coil make of a tine swinging past them. A sound that swings a little way beside it comes through nearly as it is. One that swings far, or a pickup brought near, comes out with a bark of harmonics. A sound resting right in front of it comes out an octave up, like a bell. It makes no sound of its own. You can use it after a resonator's tine for electric pianos, or on any sound as a distortion that answers to how loud the sound is.",
         inputs: &[

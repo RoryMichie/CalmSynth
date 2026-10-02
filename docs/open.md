@@ -156,6 +156,18 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
     * **A place given while the string rings starts from silence before it,** which is a small click if the string is loud.
     * **Its unison is evenly spaced, to 8 strings, 0.03 semitones to begin with, with no blend and no spread between the sides,** where the oscillators' unisons have Vital's curve, blend, and spread, to 16.
     * **The strike point is one for the whole unison,** at the note's own pitch.
+  * **The parts that push back** (3 October 2026; built.md), all of it Claude's but that they were to be built:
+    * **The cycle is the player's to wire,** the tube's back to the breath's back and the string's output to the bow's string input, as any cycle is; the patch delays the closing connection by itself. A tube and a breath as one module would be a kit, which Rory said comes afterwards.
+    * **The tube is a sample shorter for the loop's delayed connection,** and so a sample sharp used alone, as a resonator fed noise; the alternative, a tube in tune alone and flat in a loop, was worse, a tube being made to be blown.
+    * **The tube's pitch is of the mouth setting,** half the trip closed and the whole trip open, with the reed and the jet each turning the wave over at the mouth as their physics has it; a jet on a closed tube or a reed on an open one plays what it plays.
+    * **A breath blows while the key is held,** on and off over 15 ms, as the mallet strikes of itself, so that the plainest patch sounds; an envelope through a modulation into the pressure shapes it further.
+    * **One pressure input blows both kinds,** the jet's pressure being 1.6 times it, so that 0.7 blows either; the jet's own curve is flat near 0.58 and clipped past 1.4, which is the ToolKit's.
+    * **The jet's travel shortens with the square root of the pressure,** a jet's speed going as the root of the pressure behind it, so the pitch rises with the pressure as a flute's does, 40 cents over its playing range; shortening in proportion gave 160 cents, too much to play, and a fixed travel none. Overblowing to the octave is by the jet input, not by pressure alone, which chokes first.
+    * **The jet's travel is a share of the period at a pressure of a half,** 0.55 to begin with, which lands within 15 cents at a pressure of 0.7; the ToolKit's 0.32 of the period, with its own bore and filter, gave the octave here.
+    * **The jet gives little of the even harmonics,** the second 37 dB down, where a flute's are strong: it is the ToolKit's jet, taken as it is; Verge's, or a jet with its own offset, would be fuller. Not pursued.
+    * **The reed's curve is fixed,** 0.7 less 0.3 of the difference, where a reed's stiffness could be an input.
+    * **The bow bows the string at its end,** the only place a separate module reaches; its sweet spot is a velocity of about a half at a force of a half, narrow, and the highest notes want more. A bow at a point along the string wants the string cut in two at the bow, which is a bowed string module or kit and not a bow.
+    * **The breath's and the bow's names, pressure, velocity, force, jet, bell,** and the "back" and "string" inputs.
   * **A formula about modes is worked out for all 1024 modes there could be,** whatever the modes setting, so that the setting can change without the formula; so it cannot name how many modes there are, and one that is no number at the 900th mode is refused though the part has 24.
   * **The snippets** for ratios and levels, which and what they are called.
   * **The two patches** in patches, made and measured and not heard.

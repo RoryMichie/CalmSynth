@@ -31,5 +31,6 @@ pub mod shaper;
 pub mod spectral;
 pub mod string;
 pub mod svf;
+pub mod tube;
 pub mod warp;
 pub mod wavetable;

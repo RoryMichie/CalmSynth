@@ -4,6 +4,7 @@ use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
     Pickup, Resonator, ResonatorKind, Retrigger, Shape, StageShape, StringResonator, SummedVoices, WavetableOscillator,
+    Bow, Breath, BreathKind, Tube, TubeMouth,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Side, Voicing};
 use proptest::prelude::*;
@@ -60,6 +61,23 @@ pub enum Edit {
     AddPickup {
         distance: f32,
         offset: f32,
+    },
+    /// A tube, closed or open at the mouth, short of decay.
+    AddTube {
+        open: bool,
+        decay: f32,
+        bell: f32,
+    },
+    /// A breath, a reed or a jet, at a pressure.
+    AddBreath {
+        jet: bool,
+        pressure: f32,
+        noise: f32,
+    },
+    /// A bow.
+    AddBow {
+        velocity: f32,
+        force: f32,
     },
     /// A string with places and a unison.
     AddString {
@@ -261,6 +279,27 @@ impl Edit {
                     offset,
                     ..Pickup::default()
                 });
+            }
+            Self::AddTube { open, decay, bell } => {
+                document.add(Tube {
+                    mouth: if open { TubeMouth::Open } else { TubeMouth::Closed },
+                    decay,
+                    bell,
+                    lowest: 100.0,
+                    ..Tube::default()
+                });
+            }
+            Self::AddBreath { jet, pressure, noise } => {
+                document.add(Breath {
+                    kind: if jet { BreathKind::Jet } else { BreathKind::Reed },
+                    pressure,
+                    noise,
+                    lowest: 100.0,
+                    ..Breath::default()
+                });
+            }
+            Self::AddBow { velocity, force } => {
+                document.add(Bow { velocity, force });
             }
             Self::AddString {
                 unison,
@@ -652,6 +691,11 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         ),
         1 => (0.0f32..1.0, -0.5f32..0.5)
             .prop_map(|(distance, offset)| Edit::AddPickup { distance, offset }),
+        1 => (any::<bool>(), 0.001f32..0.05, 200.0f32..8000.0)
+            .prop_map(|(open, decay, bell)| Edit::AddTube { open, decay, bell }),
+        1 => (any::<bool>(), 0.0f32..1.2, 0.0f32..0.5)
+            .prop_map(|(jet, pressure, noise)| Edit::AddBreath { jet, pressure, noise }),
+        1 => (0.0f32..1.5, 0.0f32..1.0).prop_map(|(velocity, force)| Edit::AddBow { velocity, force }),
         1 => (1usize..4, 0.0f32..1.0, 0.0f32..1.0, 0.001f32..0.05).prop_map(
             |(unison, strike, pickup, decay)| Edit::AddString { unison, strike, pickup, decay }
         ),
