@@ -24,6 +24,9 @@ internal enum Part
     /// <summary>The patch's polyphony, last of the roots: poly with so many
     /// voices, or mono, with glide or retriggering.</summary>
     Polyphony,
+    /// <summary>What the instance adds to the velocity of every note its
+    /// host plays, first of the roots: from -127 to 127.</summary>
+    VelocityAdd,
     /// <summary>Whether a mono patch's glide is by time or by rate.</summary>
     GlideBy,
     /// <summary>The glide's time or rate, as it is by.</summary>

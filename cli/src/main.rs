@@ -194,6 +194,11 @@ enum Action {
     Held { held: String },
     /// Seconds a key's release is held back before the patch hears it.
     ReleaseHold { seconds: f64 },
+    /// Live only: what the instance adds to the velocity of every note its host plays, from
+    /// -127 to 127 as MIDI counts velocity, for testing from a keyboard whose velocity cannot be
+    /// set. The instance's, not the patch's, and not saved.
+    #[command(allow_negative_numbers = true)]
+    VelocityAdd { add: i32 },
     /// Smart poly glide, and its chord window in seconds.
     SmartGlide {
         mode: SmartGlideArg,
@@ -984,6 +989,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             },
         },
         Action::ReleaseHold { seconds } => Command::SetReleaseHold { seconds },
+        Action::VelocityAdd { add } => Command::SetVelocityAdd { add },
         Action::SmartGlide { mode, window } => Command::SetPolyGlide {
             poly_glide: protocol::PolyGlide {
                 mode: match mode {

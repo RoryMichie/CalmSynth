@@ -75,7 +75,7 @@ impl FileSession {
 
 impl Session for FileSession {
     fn patch(&self) -> Patch {
-        calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0).patch
+        calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch
     }
 
     fn apply(&mut self, command: Command) -> Result<Option<u32>, String> {
@@ -359,7 +359,7 @@ mod tests {
             let (mut stream, _) = listener.accept().unwrap();
             let mut frames = calmsynth_protocol::Frames::new();
             let mut heard = Vec::new();
-            let mut patch = calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0);
+            let mut patch = calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0, 0);
             let mut buffer = [0u8; 4096];
             loop {
                 while let Some(message) = frames.next::<FromClient>() {

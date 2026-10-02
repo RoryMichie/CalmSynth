@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 19;
+pub const PROTOCOL: u32 = 20;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -164,6 +164,9 @@ pub struct PatchMessage {
 pub struct Patch {
     /// What the player called the instance, which is saved with its patch; null until they do.
     pub name: Option<String>,
+    /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
+    /// 0 for none, as MIDI counts velocity; the instance's, not the patch's, and not saved.
+    pub velocity_add: i32,
     pub voices: u32,
     /// Mono, and how; null where the patch is poly, with its voices.
     pub mono: Option<Mono>,
@@ -780,6 +783,12 @@ pub enum Command {
     /// Smart poly glide; a window below nothing is refused.
     SetPolyGlide {
         poly_glide: PolyGlide,
+    },
+    /// What the instance adds to the velocity of every note its host plays, from -127 to 127;
+    /// outside them it is refused. Not an edit to the patch, and refused where there is no
+    /// instance.
+    SetVelocityAdd {
+        add: i32,
     },
     /// Plays keys on the instance, each at its time after the request reaches the audio thread,
     /// as the host's notes are played; changes nothing in the patch.

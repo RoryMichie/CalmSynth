@@ -287,7 +287,7 @@ public sealed class ControllerTests
         Assert.IsType<ClientRefused>(clients.Sent[^1].Item2);
     }
 
-    private static PatchMessage OnePatch() => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+    private static PatchMessage OnePatch() => new(0, new Patch(null, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
@@ -402,7 +402,7 @@ public sealed class PatchTreeTests
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
     private static Patch ThePatch(params Module[] more) => ThePatch(null, more);
 
-    private static Patch ThePatch(string? name, params Module[] more) => new(name, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+    private static Patch ThePatch(string? name, params Module[] more) => new(name, 0, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
@@ -794,6 +794,35 @@ public sealed class PatchTreeTests
         ui.Press("home");
         ui.Press("enter");
         Assert.Equal(new SetHeld(null), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void TheVelocityAddIsFirstAndAWholeNumberFromMinus127To127()
+    {
+        var (ui, link) = StartOnTheFirst();
+        using var _ui = ui;
+        // Above the first module, and not where Tab lands.
+        ui.Press("up");
+        ui.Expect("MIDI velocity add 0");
+        ui.Press("ctrl+down");
+        Assert.Equal(new SetVelocityAdd(-1), link.Sent[^1]);
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("200");
+        ui.Press("enter");
+        ui.Expect("A whole number from -127 to 127.");
+        ui.Press("ctrl+a");
+        ui.Type("-20");
+        ui.Press("enter");
+        Assert.Equal(new SetVelocityAdd(-20), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { VelocityAdd = -20 })));
+        ui.Wait(50);
+        // Heard as the value alone, as a nudged node's arrival is.
+        ui.Expect("-20");
+        ui.Press("down");
+        ui.Press("up");
+        ui.Expect("MIDI velocity add -20");
     }
 
     [Fact]
@@ -1208,7 +1237,7 @@ public sealed class PatchTreeTests
     {
         Module Plain(uint id, string name, string kind, bool core = false) => new(id, name, kind, "", core, false,
             Voicing.Follow, true, [Sound("audio"), Parameter("amount", 0)], [Out("audio")], []);
-        return new(null, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        return new(null, 0, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
         [
             Plain(0, "output", "output", core: true) with { Outputs = [] },
             Plain(1, "free lfo1", "oscillator"),
@@ -1797,7 +1826,7 @@ public sealed class ReadingTests
             ]);
 
     private static PatchMessage Patched(string? name, params Module[] probes) =>
-        new(0, new Patch(name, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        new(0, new Patch(name, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
             [new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []), .. probes],
             []));
@@ -1907,7 +1936,7 @@ public sealed class SampleTests
     private static Hello Hello() =>
         new(Framing.Version, "CalmSynth", "0.1.0", "a", "Drums", [new Kind("sampler", "sampler", "oscillators", "A sampler.")]);
 
-    private static PatchMessage WithSample(SampleValue sample) => new(0, new Patch(null, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+    private static PatchMessage WithSample(SampleValue sample) => new(0, new Patch(null, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),

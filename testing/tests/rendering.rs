@@ -9,7 +9,7 @@ use calmsynth_render::notes::{MOST_TAIL, held};
 const RATE: u32 = 48_000;
 
 fn module(document: &Document, kind: &str) -> Module {
-    patch_message(document, None, 0)
+    patch_message(document, None, 0, 0)
         .patch
         .modules
         .into_iter()
@@ -70,7 +70,7 @@ fn enveloped(release: f32) -> Document {
     )
     .unwrap();
     // What is connected to an amplitude multiplies it unless told to add.
-    let connection = patch_message(&document, None, 0)
+    let connection = patch_message(&document, None, 0, 0)
         .patch
         .connections
         .into_iter()

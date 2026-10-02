@@ -3,6 +3,7 @@
   "revision": 3,
   "patch": {
     "name": "Bass",
+    "velocity_add": 20,
     "voices": 1,
     "mono": "glide",
     "glide": {

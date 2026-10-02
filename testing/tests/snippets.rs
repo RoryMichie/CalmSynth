@@ -41,7 +41,7 @@ fn named(kind: &str, name: &str) -> Snippet {
 /// The starting patch with a wavetable oscillator in place of its oscillator: one frame, a sine.
 fn patch() -> (Document, ModuleId) {
     let mut document = starting_patch();
-    let oscillator = patch_message(&document, None, 0)
+    let oscillator = patch_message(&document, None, 0, 0)
         .patch
         .modules
         .iter()

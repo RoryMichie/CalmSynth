@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_editing::Surroundings;
@@ -35,6 +36,9 @@ pub struct Editing {
     pub revision: u64,
     /// What the player called the instance, saved with the patch.
     pub name: Option<String>,
+    /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
+    /// read by the audio thread (link::Shared::velocity_add); the instance's, not the patch's.
+    pub velocity_add: Arc<AtomicI32>,
     /// New plans and rests set, to the audio thread, in order: a plan carries every rest set
     /// before it was built, and a rest set after it reaches the audio thread after it.
     pub to_audio: rtrb::Producer<ToAudio>,
@@ -311,6 +315,24 @@ impl Editing {
             };
         }
         // Naming the instance changes nothing the audio thread plays.
+        // What is added to the host's velocities is the instance's, not the patch's: nothing
+        // is built anew, and the next block has it.
+        if let protocol::Command::SetVelocityAdd { add } = &request.command {
+            let error = if !(-127..=127).contains(add) {
+                Some("a velocity add is from -127 to 127".to_string())
+            } else {
+                self.velocity_add.store(*add, Ordering::Relaxed);
+                self.revision += 1;
+                None
+            };
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+            };
+        }
         if let protocol::Command::RenameInstance { name } = &request.command {
             let name = name.trim();
             let error = if name.is_empty() {
@@ -506,7 +528,12 @@ impl Editing {
 
     /// The patch as the protocol has it.
     pub fn patch(&self) -> protocol::PatchMessage {
-        calmsynth_editing::patch_message(&self.document, self.name.as_deref(), self.revision)
+        calmsynth_editing::patch_message(
+            &self.document,
+            self.name.as_deref(),
+            self.velocity_add.load(Ordering::Relaxed),
+            self.revision,
+        )
     }
 }
 
@@ -530,6 +557,7 @@ mod tests {
             }),
             revision: 0,
             name: None,
+            velocity_add: Arc::new(AtomicI32::new(0)),
             to_audio,
             returned,
             to_play: rtrb::RingBuffer::new(16).0,
@@ -773,6 +801,41 @@ mod tests {
         );
         assert!(refused.error.is_some());
         assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
+    }
+
+    #[test]
+    fn a_velocity_add_reaches_the_audio_thread_and_the_patch_message_and_builds_no_plan() {
+        let (mut editing, mut plans) = editing();
+        let shared = Arc::clone(&editing.velocity_add);
+        let reply = ask(&mut editing, protocol::Command::SetVelocityAdd { add: -20 });
+        assert_eq!((reply.error, reply.revision), (None, 1));
+        assert_eq!(shared.load(Ordering::Relaxed), -20, "what the audio thread reads");
+        assert_eq!(editing.patch().patch.velocity_add, -20);
+        assert!(plans.pop().is_err(), "a velocity add builds no plan");
+        for add in [128, -128] {
+            let refused = ask(&mut editing, protocol::Command::SetVelocityAdd { add });
+            assert_eq!(
+                refused.error.as_deref(),
+                Some("a velocity add is from -127 to 127")
+            );
+            assert_eq!(refused.revision, 1);
+        }
+        assert_eq!(shared.load(Ordering::Relaxed), -20);
+        // A patch loaded over it is the patch's; the add is the instance's, and stays.
+        let saved = calmsynth_patchfile::save(&crate::patch::patch(), None);
+        let reply = ask(
+            &mut editing,
+            protocol::Command::LoadPatch {
+                path: {
+                    let path = std::env::temp_dir()
+                        .join(format!("calmsynth-velocity-{}.calmsynth", std::process::id()));
+                    std::fs::write(&path, calmsynth_patchfile::to_text(&saved)).unwrap();
+                    path.to_string_lossy().into_owned()
+                },
+            },
+        );
+        assert_eq!(reply.error, None);
+        assert_eq!(editing.patch().patch.velocity_add, -20);
     }
 
     #[test]

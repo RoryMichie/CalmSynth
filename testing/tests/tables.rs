@@ -8,7 +8,7 @@ use calmsynth_protocol::{Command, TableAbout, TableEdit, TableReading};
 /// The starting patch with its oscillator replaced by a wavetable oscillator, and that module.
 fn patch() -> (Document, ModuleId) {
     let mut document = starting_patch();
-    let oscillator = patch_message(&document, None, 0)
+    let oscillator = patch_message(&document, None, 0, 0)
         .patch
         .modules
         .iter()
@@ -222,7 +222,7 @@ fn a_table_is_renamed_and_is_the_same_table() {
     // A patch saved keeps the name.
     let saved = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&saved).unwrap()).unwrap();
-    let tables: Vec<String> = patch_message(&loaded, None, 0)
+    let tables: Vec<String> = patch_message(&loaded, None, 0, 0)
         .patch
         .modules
         .iter()
@@ -313,7 +313,7 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
     change(&mut document, module, resample(256)).unwrap();
     assert_eq!(read(&document, module, 256).frames.len(), 256);
     // A patch that plays nothing leaves the table as it was.
-    let voice_sum = patch_message(&document, None, 0)
+    let voice_sum = patch_message(&document, None, 0, 0)
         .patch
         .modules
         .iter()

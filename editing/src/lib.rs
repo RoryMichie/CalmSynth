@@ -48,10 +48,12 @@ pub fn starting_patch() -> Document {
     patch
 }
 
-/// The patch as the protocol has it, with the instance's name and the count of its changes.
+/// The patch as the protocol has it, with the instance's name, what it adds to the velocity of
+/// the notes its host plays, and the count of its changes.
 pub fn patch_message(
     document: &Document,
     name: Option<&str>,
+    velocity_add: i32,
     revision: u64,
 ) -> protocol::PatchMessage {
     let modules = document
@@ -125,6 +127,7 @@ pub fn patch_message(
         revision,
         patch: protocol::Patch {
             name: name.map(str::to_string),
+            velocity_add,
             voices: document.voices() as u32,
             mono: match document.polyphony() {
                 Polyphony::Poly(_) => None,
@@ -348,6 +351,9 @@ pub fn edit_with(
                 .map_err(words)
         }
         Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
+        Command::SetVelocityAdd { .. } => {
+            Err("the velocity is added by the plugin, to the notes its host plays".into())
+        }
         Command::SetFolders { .. } => Err("the folders are the plugin's to take, not the patch's".into()),
         Command::SetRest {
             module: id,

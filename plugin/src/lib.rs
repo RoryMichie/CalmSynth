@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fmt::Write as _;
 use std::io::{Read, Write as _};
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::{
@@ -97,6 +97,13 @@ fn macro_id(index: usize) -> u32 {
         hash = hash.wrapping_mul(31).wrapping_add(u32::from(byte));
     }
     hash & !(1 << 31)
+}
+
+/// A host's velocity, from 0 to 1, with what the instance adds to every one, from -127 to 127
+/// as MIDI counts velocity, kept within 0 and 1: a note pressed stays pressed, at 0 if the add
+/// takes it there, so that the whole range is reachable from any key.
+fn with_velocity_added(velocity: f32, add: i32) -> f32 {
+    (velocity + add as f32 / 127.0).clamp(0.0, 1.0)
 }
 
 /// What a request to the host's thread pool is to do: the shards, and the work.
@@ -232,6 +239,7 @@ impl DefaultPluginFactory for CalmSynth {
                 running: Running::default(),
                 readings: Mutex::new(None),
                 macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
+                velocity_add: Arc::new(AtomicI32::new(0)),
                 host: Some(host_for_link),
                 params: Arc::new(Params::default()),
                 from_host: Mutex::new(None),
@@ -435,6 +443,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             planner,
             revision,
             name,
+            velocity_add: Arc::clone(&shared.velocity_add),
             to_audio,
             returned,
             to_play: sends_to_play,
@@ -533,6 +542,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 });
             }
         }
+        // What the instance adds to the velocity of every note the host plays, for the block.
+        let velocity_add = self.instance.link.velocity_add.load(Ordering::Relaxed);
         for event in events.input {
             let at = (event.header().time() as usize).min(block.saturating_sub(1));
             let played = match event.as_core_event() {
@@ -540,7 +551,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 Some(CoreEventSpace::NoteOn(note)) => match note.key() {
                     Match::Specific(key) if key < 128 => Played::Pressed {
                         key: key as u8,
-                        velocity: note.velocity() as f32,
+                        velocity: with_velocity_added(note.velocity() as f32, velocity_add),
                     },
                     _ => continue,
                 },
@@ -553,7 +564,10 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     match status & 0xF0 {
                         0x90 if velocity > 0 => Played::Pressed {
                             key: key & 0x7F,
-                            velocity: f32::from(velocity) / 127.0,
+                            velocity: with_velocity_added(
+                                f32::from(velocity) / 127.0,
+                                velocity_add,
+                            ),
                         },
                         0x80 | 0x90 => Played::Released { key: key & 0x7F },
                         _ => continue,
@@ -1072,6 +1086,17 @@ mod tests {
         let again = calmsynth_render::render(&loaded, config, &[4800], &played).both();
         assert!(first.iter().any(|&s| s != 0.0), "it sounds");
         assert!(first.iter().zip(&again).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+
+    #[test]
+    fn a_velocity_add_moves_the_hosts_velocities_within_0_and_1() {
+        // 100 and 20 as MIDI counts them is 120.
+        let added = with_velocity_added(100.0 / 127.0, 20);
+        assert!((added * 127.0 - 120.0).abs() < 1e-4);
+        assert_eq!(with_velocity_added(100.0 / 127.0, 0), 100.0 / 127.0);
+        assert_eq!(with_velocity_added(100.0 / 127.0, 127), 1.0);
+        assert_eq!(with_velocity_added(100.0 / 127.0, -127), 0.0);
+        assert_eq!(with_velocity_added(1.0 / 127.0, -1), 0.0);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! for as long as a request takes.
 
 use std::io::{ErrorKind, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,10 @@ pub struct Shared {
     pub readings: Mutex<Option<rtrb::Consumer<Reading>>>,
     /// Each macro's value, from 0 to 1, as the bits of an f32.
     pub macros: Box<[AtomicU32]>,
+    /// What the instance adds to the velocity of every note its host plays, from -127 to 127
+    /// (Rory, 3 October 2026, for testing from a keyboard whose velocity cannot be set): set
+    /// by the editing side, read by the audio thread at each block, and not saved.
+    pub velocity_add: Arc<AtomicI32>,
     /// The host, for what may be asked of it from any thread: none in tests.
     pub host: Option<HostSharedHandle<'static>>,
     /// The host's parameters.
@@ -513,12 +517,14 @@ mod tests {
         };
         let (to_audio, mut plans) = rtrb::RingBuffer::new(8);
         let (_finished, returned) = rtrb::RingBuffer::new(8);
+        let velocity_add = Arc::new(AtomicI32::new(0));
         let shared = Arc::new(Shared {
             editing: Mutex::new(Some(Editing {
                 document: crate::patch::patch(),
                 planner: Planner::new(config),
                 revision: 0,
                 name: None,
+                velocity_add: Arc::clone(&velocity_add),
                 to_audio,
                 returned,
                 to_play: rtrb::RingBuffer::new(4).0,
@@ -535,6 +541,7 @@ mod tests {
             macros: (0..calmsynth_engine::MACROS)
                 .map(|_| AtomicU32::new(0))
                 .collect(),
+            velocity_add,
             host: None,
             params: Arc::new(Params::default()),
             from_host: Mutex::new(None),

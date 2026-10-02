@@ -91,9 +91,10 @@ public sealed record Reading(
     : FromPlugin;
 
 /// <summary>A patch, and what the player called the instance, null until
-/// they have.</summary>
+/// they have; and what the instance adds to the velocity of every note its
+/// host plays, from -127 to 127, the instance's and not the patch's.</summary>
 public sealed record Patch(
-    string? Name, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, PolyGlide PolyGlide,
+    string? Name, int VelocityAdd, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, PolyGlide PolyGlide,
     IReadOnlyList<Module> Modules,
     IReadOnlyList<Connection> Connections);
 
@@ -273,6 +274,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(Rename), "rename")]
 [JsonDerivedType(typeof(Replace), "replace")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
+[JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
 [JsonDerivedType(typeof(Render), "render")]
@@ -315,6 +317,9 @@ public sealed record RemovePoint(uint Module, uint Point) : Command;
 public sealed record Rename(uint Module, string Name) : Command;
 public sealed record Replace(uint Module, string ModuleKind) : Command;
 public sealed record RenameInstance(string Name) : Command;
+/// <summary>What the instance adds to the velocity of every note its host
+/// plays, from -127 to 127; the instance's, not the patch's.</summary>
+public sealed record SetVelocityAdd(int Add) : Command;
 public sealed record SavePatch(string Path) : Command;
 public sealed record LoadPatch(string Path) : Command;
 /// <summary>The patch played away from the host, one key held for so many
@@ -471,7 +476,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 19;
+    public const uint Version = 20;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

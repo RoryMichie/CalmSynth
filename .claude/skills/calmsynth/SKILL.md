@@ -31,7 +31,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
    - `save <file>` and `load <file>` write and read whole patches. For a large build it is often quicker to write the patch in a file, check it offline, and load it.
 4. Listen:
    - `render -o out.wav --notes "A2:1.5"` or `--midi file.mid`. Steps run one after another, a chord's keys are joined by `+`, `_` is a rest, and `:seconds` sets how long a step lasts. Live, the render uses the instance's rate and macros; `--macro 3=0.5` overrides a macro.
-   - Live only: `play --notes ...` or `play --midi ...` plays on the instance itself, for the player to hear in REAPER. `stop` releases everything `play` is holding.
+   - Live only: `velocity-add <n>` adds n, from -127 to 127, to the velocity of every note the host plays, before the patch hears it: the instance's, not the patch's, for testing a sound at velocities a keyboard cannot give; 0 puts it back. `play --notes ...` or `play --midi ...` plays on the instance itself, for the player to hear in REAPER. `stop` releases everything `play` is holding.
 5. Measure:
    - `analyze file.wav` reports level, envelope, pitch, harmonics, bands, brightness over time, and stereo.
    - `compare --against target.wav --notes ...` plays the patch at the target's rate, lines the two up and brings them to one loudness, then gives every measure as the patch against the target.

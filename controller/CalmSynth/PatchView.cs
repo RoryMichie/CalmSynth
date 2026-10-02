@@ -74,6 +74,9 @@ internal sealed class PatchView(
     {
         _unnamed = name;
         _tree = new PatchTree(parent, _patch?.Name ?? name, this, bindings);
+        // On the note, the first module, and not the velocity add above it.
+        if (_roots.Count > 1)
+            _tree.SelectNode(_roots[1]);
         AddCommands(_tree.Commands);
         SendFolders();
         return _tree;
@@ -173,6 +176,7 @@ internal sealed class PatchView(
 
     public void Apply(Patch patch)
     {
+        var first = _patch is null;
         _patch = patch;
         // A nudge is heard as the value it came to, and not the whole line.
         var cursor = _tree?.SelectedNode;
@@ -192,10 +196,16 @@ internal sealed class PatchView(
             nudging.Suppress();
             app.Announce(said);
         }
-        if (_fresh && _roots.Count > 0)
-            _tree?.SelectNode(_roots[0]);
+        // On the note, the first module, and not the velocity add above it:
+        // for the first patch and for one loaded.
+        if ((_fresh || first) && _roots.Count > 1)
+            _tree?.SelectNode(_roots[1]);
         else if (_landing is { } key && _nodes.TryGetValue(key, out var node))
             _tree?.SelectNode(node);
+        // A cursor whose node has gone would be re-seated on the first root,
+        // the velocity add: on the note instead.
+        else if (cursor is not null && !_nodes.ContainsKey(cursor.Key) && _roots.Count > 1)
+            _tree?.SelectNode(_roots[1]);
         _landing = null;
         _fresh = false;
         if (_answered)
@@ -441,7 +451,9 @@ internal sealed class PatchView(
             // Typed letters find modules, ports, and settings: a connection
             // carries the name of the module it leads to, and landing on it
             // was taken for landing on the module (Rory, 30 September 2026).
-            node.SkipsTypeahead = part is Part.Connection or Part.Side;
+            // The velocity add is skipped too, so that typing m finds an
+            // MSEG and not it.
+            node.SkipsTypeahead = part is Part.Connection or Part.Side or Part.VelocityAdd;
             if (node.Value != text)
                 node.Value = text;
             node.Children.Clear();
@@ -484,6 +496,15 @@ internal sealed class PatchView(
         }
 
         _roots.Clear();
+        // First, and belonging to no module: what the instance adds to the
+        // velocity of every note the host plays (Rory, 3 October 2026, for
+        // testing from a keyboard whose velocity cannot be set).
+        {
+            var add = Node("velocity-add", Part.VelocityAdd, NoModule, $"MIDI velocity add {patch.VelocityAdd}");
+            add.Said = patch.VelocityAdd.ToString(CultureInfo.InvariantCulture);
+            Arrived(add.Key, patch.VelocityAdd);
+            _roots.Add(add);
+        }
         foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id)).ToList(), links, through))
         {
             var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name);
@@ -985,6 +1006,18 @@ internal sealed class PatchView(
                         return true;
                     });
                     return;
+                case Part.VelocityAdd:
+                    AskNumber(patch.VelocityAdd, value =>
+                    {
+                        if (value < -127 || value > 127 || value != Math.Round(value))
+                        {
+                            app.Announce("A whole number from -127 to 127.");
+                            return false;
+                        }
+                        SendAndGo(new SetVelocityAdd((int)value));
+                        return true;
+                    });
+                    return;
                 case Part.ReleaseHold:
                     AskNumber(Math.Round(patch.ReleaseHold * 1000, 3), value =>
                     {
@@ -1264,6 +1297,10 @@ internal sealed class PatchView(
             return (_nudged.GetValueOrDefault(node.Key, Math.Round(windowed.PolyGlide.Window * 1000, 3)), 1,
                 value => new SetPolyGlide(windowed.PolyGlide with { Window = value / 1000 }),
                 new WholeValue(0, 0, long.MaxValue));
+        // The velocity add: by one, from -127 to 127.
+        if (node.Part == Part.VelocityAdd && _patch is { } added)
+            return (_nudged.GetValueOrDefault(node.Key, added.VelocityAdd), 1,
+                value => new SetVelocityAdd((int)value), new WholeValue(0, -127, 127));
         // The release hold: by a millisecond, and not below nothing.
         if (node.Part == Part.ReleaseHold && _patch is { } held)
             return (_nudged.GetValueOrDefault(node.Key, Math.Round(held.ReleaseHold * 1000, 3)), 1,

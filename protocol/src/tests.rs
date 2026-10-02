@@ -48,6 +48,7 @@ fn sample_patch() -> Patch {
     };
     Patch {
         name: Some("Bass".into()),
+        velocity_add: 20,
         voices: 1,
         mono: Some(Mono::Glide),
         glide: Glide {
@@ -789,6 +790,10 @@ fn requests() {
         ),
     );
     check("request-stop-notes", request(20, Command::StopNotes));
+    check(
+        "request-set-velocity-add",
+        request(21, Command::SetVelocityAdd { add: -20 }),
+    );
     check(
         "request-set-folders",
         request(
