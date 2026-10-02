@@ -54,8 +54,32 @@ pub enum SettingValue {
         absolute: Option<String>,
         relative: Option<String>,
     },
-    /// A formula, as the player typed it: the curve of an MSEG's segment.
-    Formula { text: String },
+    /// A formula, as the player typed it, and what it is a formula of.
+    Formula { text: String, about: FormulaAbout },
+}
+
+/// What a formula setting is a formula of, which says what it may name and how many values
+/// are worked out of it for the engine, which knows no formulas.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormulaAbout {
+    /// The curve of an MSEG's segment, of `t` from 0 to 1 along it: its value at
+    /// [`calmsynth_dsp::mseg::TABLE`] + 1 places, evenly from the start to the end.
+    Curve,
+    /// Where a resonator's modes are, of `n`, the mode's number from 1: each mode's frequency
+    /// as a multiple of the pitch, for every `n` up to [`calmsynth_dsp::modal::MOST_MODES`].
+    ModeRatio,
+    /// How strongly each of a resonator's modes sounds, of `n` likewise: 1 as it is.
+    ModeLevel,
+}
+
+impl FormulaAbout {
+    /// How many values the engine is handed for a formula of this kind.
+    pub fn places(self) -> usize {
+        match self {
+            Self::Curve => calmsynth_dsp::mseg::TABLE + 1,
+            Self::ModeRatio | Self::ModeLevel => calmsynth_dsp::modal::MOST_MODES,
+        }
+    }
 }
 
 /// A new value for a setting.
@@ -69,9 +93,10 @@ pub enum SettingChange {
     Table(Arc<Wavetable>, String),
     /// A sample.
     Sample(crate::samples::SampleChange),
-    /// A formula for a curve, worked out already, off the audio thread and outside the engine,
-    /// which knows no formulas: its value at [`calmsynth_dsp::mseg::TABLE`] + 1 places, evenly
-    /// from the start of a segment to its end; and the formula as it was typed.
+    /// A formula, worked out already, off the audio thread and outside the engine, which knows
+    /// no formulas: its value at as many places as the setting's [`FormulaAbout::places`], for a
+    /// curve evenly from the start of a segment to its end and for a resonator's modes at each
+    /// mode's number from 1; and the formula as it was typed.
     Formula(Arc<[f32]>, String),
 }
 
@@ -137,7 +162,10 @@ pub(crate) mod options {
     pub const PROBE_READS: &[&str] =
         &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
     pub const PROBE_WHENS: &[&str] = &["once", "every interval", "at trigger"];
-    pub const DISTORTIONS: &[&str] = &["soft", "hard", "fold", "lopsided"];
+    pub const DISTORTIONS: &[&str] = &["soft", "hard", "fold", "lopsided", "pickup"];
+    /// What a resonator is, in the order of modules::ResonatorKind.
+    pub const RESONATOR_KINDS: &[&str] =
+        &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];
     pub const EQ_BANDS: &[&str] = &["bell", "low shelf", "high shelf"];
     pub const PASSES: &[&str] = &["low pass", "high pass"];
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];

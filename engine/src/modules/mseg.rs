@@ -12,7 +12,7 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing, lasting,
 };
 use crate::modules::Retrigger;
-use crate::settings::{Reshape, Setting, SettingChange, SettingValue, options};
+use crate::settings::{FormulaAbout, Reshape, Setting, SettingChange, SettingValue, options};
 
 /// A wave drawn as points, as many as the player chooses. Each point has a start, the level its
 /// segment starts from; a length, in seconds; and a curve, which says how the segment gets from
@@ -278,6 +278,7 @@ impl ModuleSpec for Mseg {
                             .formula
                             .as_ref()
                             .map_or_else(|| "t".to_string(), |(text, _)| text.to_string()),
+                        about: FormulaAbout::Curve,
                     },
                 }),
                 _ => {}

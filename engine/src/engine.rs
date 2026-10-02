@@ -86,6 +86,9 @@ struct VoiceBoard {
     /// The numbers of the voices that are sounding, rising, in the first `count` places.
     sounding: [usize; MOST_RUNNING_VOICES],
     count: usize,
+    /// The numbers of the voices most lately let go, in the first `gone_count` places.
+    gone: [usize; MOST_RUNNING_VOICES],
+    gone_count: usize,
     notes: [Note; MOST_RUNNING_VOICES],
     keys: [u8; MOST_RUNNING_VOICES],
     /// For each voice, how many keys had been pressed before the one it plays.
@@ -119,6 +122,8 @@ impl VoiceBoard {
             held: None,
             sounding: [0; MOST_RUNNING_VOICES],
             count: 0,
+            gone: [0; MOST_RUNNING_VOICES],
+            gone_count: 0,
             notes: [Note::NONE; MOST_RUNNING_VOICES],
             keys: [0; MOST_RUNNING_VOICES],
             began: [0; MOST_RUNNING_VOICES],
@@ -306,9 +311,11 @@ impl VoiceBoard {
     }
 
     /// Lets go of every sounding voice that `finished` says has finished, but a fading voice
-    /// only once it has faded out, whatever its key and modules say.
+    /// only once it has faded out, whatever its key and modules say. The voices let go are kept
+    /// in [`VoiceBoard::gone`] until the next time, for their modules to be told.
     fn let_go(&mut self, finished: impl Fn(usize, &Note) -> bool) {
         let mut kept = 0;
+        self.gone_count = 0;
         for place in 0..self.count {
             let voice = self.sounding[place];
             let gone = match self.fades[voice] {
@@ -317,12 +324,19 @@ impl VoiceBoard {
             };
             if gone {
                 self.fades[voice] = None;
+                self.gone[self.gone_count] = voice;
+                self.gone_count += 1;
             } else {
                 self.sounding[kept] = voice;
                 kept += 1;
             }
         }
         self.count = kept;
+    }
+
+    /// The voices most lately let go, rising.
+    fn gone(&self) -> &[usize] {
+        &self.gone[..self.gone_count]
     }
 }
 
@@ -461,6 +475,9 @@ impl Engine {
             if self.into_chunk == 0 {
                 self.voices
                     .let_go(|voice, note| !note.gate && !running.holds(voice));
+                for &voice in self.voices.gone() {
+                    running.voice_ended(voice);
+                }
                 self.voices.glide_on();
                 if self.voices.gliding() {
                     let (chords, view) = self.voices.chords_and_view();

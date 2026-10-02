@@ -16,8 +16,9 @@
 //!   and `odd`, as [`crate::Measure`] has them;
 //! * a curve, of an MSEG's segment: `t`, how far through the segment's time, from 0 to 1, and
 //!   nothing else, there being no table;
+//! * a resonator's modes: `n`, the mode's number, from 1, and nothing else likewise;
 //!
-//! and everywhere but in a curve `frame`, the frame's number, from 1; `frames`, how many the table has; `z`,
+//! and everywhere but in a curve or among modes `frame`, the frame's number, from 1; `frames`, how many the table has; `z`,
 //! how far through the frames being made this one is, from 0 at the first to 1 at the last;
 //! `amp(h)` and `phase(h)`, any harmonic's amplitude and phase as they are now, or `amp(h,
 //! frame)` in another frame; `rand`, a number drawn afresh from -1 to 1; and the numbers `pi`,
@@ -43,6 +44,8 @@ pub enum About {
     Frame,
     /// The curve of an MSEG's segment: a share of the way for each share of its time.
     Curve,
+    /// A resonator's modes, one at a time: where each is, or how strongly it sounds.
+    Modes,
 }
 
 impl About {
@@ -52,7 +55,13 @@ impl About {
             Self::Harmonics => "a harmonics formula",
             Self::Frame => "a formula about frames",
             Self::Curve => "a curve formula",
+            Self::Modes => "a formula about modes",
         }
+    }
+
+    /// Whether there is a table behind the formula, for `wave`, `amp`, and `phase` to read.
+    fn has_table(self) -> bool {
+        !matches!(self, Self::Curve | Self::Modes)
     }
 
     fn names(self) -> &'static [(&'static str, Variable)] {
@@ -85,6 +94,7 @@ impl About {
                 ("odd", Variable::Odd),
             ],
             Self::Curve => &[("t", Variable::T)],
+            Self::Modes => &[("n", Variable::N)],
         }
     }
 }
@@ -109,6 +119,7 @@ pub enum Variable {
     Dc,
     Odd,
     T,
+    N,
 }
 
 /// What a formula is worked out against: the values of what it names, and the table as it was.
@@ -523,11 +534,16 @@ impl Reader {
             )));
         };
         if matches!(function, Function::Wave | Function::Amp | Function::Phase)
-            && self.about == About::Curve
+            && !self.about.has_table()
         {
-            return Err(FormulaError(format!(
-                "there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"
-            )));
+            return Err(FormulaError(match self.about {
+                About::Modes => format!(
+                    "there is no {name} in a formula about modes; it has n, the mode's number, from 1"
+                ),
+                _ => format!(
+                    "there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"
+                ),
+            }));
         }
         if function == Function::Wave && self.about != About::Wave {
             return Err(FormulaError(format!(

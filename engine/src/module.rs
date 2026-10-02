@@ -920,6 +920,15 @@ pub trait Module: Send {
         false
     }
 
+    /// The voice has been let go: its key is up and nothing holds it, or it was taken and has
+    /// faded out. It is not advanced again until a note is given to it, and whatever still rings
+    /// in it is to be stilled now, or the voice's next note would begin with the last one's
+    /// ringing at the new note's pitch: a string and a resonator forget what they hold. Most
+    /// modules do nothing. A global module is never told.
+    fn voice_ended(&mut self, voice: usize) {
+        let _ = voice;
+    }
+
     /// Hands over, and forgets, what the module has to tell the player since it was last asked.
     /// Asked after every span, of a module whose spec says it reports; nothing is allocated.
     fn report(&mut self, out: &mut dyn FnMut(Report)) {
@@ -944,6 +953,9 @@ pub trait Voice: Send {
     fn holds(&self) -> bool {
         false
     }
+
+    /// As [`Module::voice_ended`].
+    fn ended(&mut self) {}
 
     /// As [`Module::report`].
     fn report(&mut self, out: &mut dyn FnMut(Report)) {
@@ -990,6 +1002,10 @@ impl<V: Voice> Module for Each<V> {
 
     fn holds(&self, voice: usize) -> bool {
         self.voices[voice].holds()
+    }
+
+    fn voice_ended(&mut self, voice: usize) {
+        self.voices[voice].ended();
     }
 
     fn report(&mut self, out: &mut dyn FnMut(Report)) {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use calmsynth_dsp::crossover::{Section, warped};
 use calmsynth_dsp::oversample::{Factor, Oversampler};
 use calmsynth_dsp::shaper::{self, Shaper};
-use calmsynth_dsp::string::KarplusStrong;
+use calmsynth_dsp::string::{KarplusStrong, Place};
 
 use crate::document::EditError;
 use crate::module::{
@@ -29,6 +29,16 @@ fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
 /// in seconds, at its fundamental, and in its top decay at 4 kHz; and its inharmonicity, B,
 /// stretches its partials sharp as a stiff string's are. Its lowest note is a setting, as it
 /// sets the line it keeps.
+///
+/// Since 3 October 2026 (instruments built from parts, docs/decided.md): the strike point is
+/// where along the string the sound goes in, and the pickup point where it is heard, each from
+/// 0 to 1, by a comb (calmsynth_dsp::string::Place), and each at 0 no place at all, the string
+/// as it was. The unison is so many strings for the one note, as a piano has three, the
+/// outermost the detune either side of the note, in semitones, and the rest evenly between,
+/// added and divided by their number: they beat as a piano's do. And the string holds its
+/// voice while it rings on after its key, until it is 90 dB under full scale and for no longer
+/// than one and a half of its decay; a voice let go is stilled, so that its next note does not
+/// begin with the last one's ringing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StringResonator {
     pub pitch: f32,
@@ -37,7 +47,20 @@ pub struct StringResonator {
     pub inharmonicity: f32,
     /// The lowest note it can play, in hertz.
     pub lowest: f32,
+    /// Where it is struck and where it is heard, from 0 to 1 along it; 0 for nowhere.
+    pub strike: f32,
+    pub pickup: f32,
+    /// How many strings sound for the one note, from 1 to [`MOST_STRINGS`].
+    pub unison: usize,
+    /// How far the outermost of them are from the note, in semitones.
+    pub detune: f32,
 }
+
+/// The most strings to a note.
+pub const MOST_STRINGS: usize = 8;
+
+/// Below this amplitude a string no longer holds its voice: 90 dB under full scale.
+const STRING_HELD_ABOVE: f32 = 3.2e-5;
 
 impl StringResonator {
     pub const AUDIO: usize = 0;
@@ -45,6 +68,9 @@ impl StringResonator {
     pub const DECAY: usize = 2;
     pub const TOP_DECAY: usize = 3;
     pub const INHARMONICITY: usize = 4;
+    pub const STRIKE_POINT: usize = 5;
+    pub const PICKUP_POINT: usize = 6;
+    pub const DETUNE: usize = 7;
 }
 
 impl Default for StringResonator {
@@ -55,15 +81,34 @@ impl Default for StringResonator {
             top_decay: 0.5,
             inharmonicity: 0.0,
             lowest: 20.0,
+            strike: 0.0,
+            pickup: 0.0,
+            unison: 1,
+            detune: 0.03,
         }
     }
 }
 
 struct StringVoice {
-    strings: [KarplusStrong; 2],
-    /// Whether the right string is the left, having heard the same in every bit since it was
-    /// built; while it is, only the left is run, and its sound copied.
+    /// For each channel, the strings of its unison, and where they are struck and heard.
+    strings: [Box<[KarplusStrong]>; 2],
+    struck: [Place; 2],
+    picked: [Place; 2],
+    /// Each string's pitch over the note's, and the detune they were worked out from, to the
+    /// bit.
+    ratios: Box<[f32]>,
+    detune_was: u32,
+    /// Whether the right strings are the left, having heard the same in every bit since they
+    /// were last still; while they are, only the left are run, and their sound copied.
     alike: bool,
+    /// How loud each channel has lately been, falling by `fall` a sample, for whether the
+    /// string still rings.
+    level: [f32; 2],
+    fall: f32,
+    /// Samples since the key was let go, and the decay last heard, in seconds.
+    released: u32,
+    rings: f32,
+    rate: f32,
 }
 
 impl ModuleSpec for StringResonator {
@@ -72,14 +117,25 @@ impl ModuleSpec for StringResonator {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            category: "",
-            name: "lowest",
-            value: SettingValue::Number {
-                value: f64::from(self.lowest),
-                unit: "Hz",
+        vec![
+            Setting {
+                category: "",
+                name: "lowest",
+                value: SettingValue::Number {
+                    value: f64::from(self.lowest),
+                    unit: "Hz",
+                },
             },
-        }]
+            Setting {
+                category: "",
+                name: "unison",
+                value: SettingValue::Whole {
+                    value: self.unison as i64,
+                    least: 1,
+                    most: MOST_STRINGS as i64,
+                },
+            },
+        ]
     }
 
     fn with_setting(
@@ -95,11 +151,20 @@ impl ModuleSpec for StringResonator {
                 })),
                 _ => Err(EditError::OutOfRange),
             },
+            "unison" => Ok(Arc::new(Self {
+                unison: change.whole(1, MOST_STRINGS as i64)? as usize,
+                ..*self
+            })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
 
     fn inputs(&self) -> Vec<Input> {
+        let place = |name: &'static str, rest: f32| {
+            Input::parameter(name, rest, Combines::Adds)
+                .depth(0.0, 0.1)
+                .nudged_by(0.01)
+        };
         vec![
             Input::audio("audio"),
             Input::pitch("pitch", self.pitch, 1.0),
@@ -115,6 +180,14 @@ impl ModuleSpec for StringResonator {
                 .range(0.0, 0.1)
                 .depth(0.0, 0.001)
                 .nudged_by(0.0001),
+            place("strike point", self.strike),
+            place("pickup point", self.pickup),
+            Input::parameter("detune", self.detune, Combines::Adds)
+                .unit("semitones")
+                .range(0.0, 1.0)
+                .depth(0.0, 0.05)
+                .nudged_by(0.01)
+                .used(self.unison > 1),
         ]
     }
 
@@ -131,57 +204,133 @@ impl ModuleSpec for StringResonator {
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        let longest = KarplusStrong::longest(self.lowest, config.sample_rate as f32);
-        Each::<StringVoice>::memory(voices)
-            + voices * 2 * calmsynth_dsp::line::Line::storage_len(longest) * size_of::<f32>()
+        let rate = config.sample_rate as f32;
+        let longest = KarplusStrong::longest(self.lowest, rate);
+        let line = calmsynth_dsp::line::Line::storage_len(longest) * size_of::<f32>();
+        let strings = 2 * self.unison * (size_of::<KarplusStrong>() + line);
+        let places = 4 * Place::storage_len(self.lowest, rate) * size_of::<f32>();
+        let ratios = self.unison * size_of::<f32>();
+        Each::<StringVoice>::memory(voices) + voices * (strings + places + ratios)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
+        let strings = || {
+            (0..self.unison)
+                .map(|_| KarplusStrong::new(self.lowest, rate))
+                .collect::<Vec<_>>()
+                .into_boxed_slice()
+        };
+        let place = || Place::new(self.lowest, rate);
         Each::build(numbering.count, || StringVoice {
-            strings: [
-                KarplusStrong::new(self.lowest, rate),
-                KarplusStrong::new(self.lowest, rate),
-            ],
+            strings: [strings(), strings()],
+            struck: [place(), place()],
+            picked: [place(), place()],
+            ratios: vec![1.0; self.unison].into_boxed_slice(),
+            detune_was: u32::MAX,
             alike: true,
+            level: [0.0; 2],
+            // A fiftieth of a second to fall by e, which rides over the string's own period.
+            fall: libm::expf(-50.0 / rate),
+            released: 0,
+            rings: 0.0,
+            rate,
         })
     }
 }
 
 impl Voice for StringVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(StringResonator::AUDIO);
         // The pitch arrives in hertz, the map having taken it from semitones.
         let pitch = inputs.stereo(StringResonator::PITCH);
         let decay = inputs.mono(StringResonator::DECAY);
         let top = inputs.mono(StringResonator::TOP_DECAY);
         let inharmonicity = inputs.mono(StringResonator::INHARMONICITY);
+        let strike = inputs.mono(StringResonator::STRIKE_POINT);
+        let pickup = inputs.mono(StringResonator::PICKUP_POINT);
+        let detune = inputs.mono(StringResonator::DETUNE);
+        let span = inputs.span();
+        self.released = if note.gate { 0 } else { self.released.saturating_add(span as u32) };
+        if let Some(&decay) = decay.last() {
+            self.rings = if decay.is_finite() { decay.clamp(0.001, 1000.0) } else { 1000.0 };
+        }
         // The two sides alike, as a mono pluck makes them, the left is run and copied; the
         // first time they differ, the right takes up the left's state and goes its own way.
         let alike = crate::modules::same(sound[0], sound[1]) && crate::modules::same(pitch[0], pitch[1]);
         if self.alike && !alike {
             let [left, right] = &mut self.strings;
+            for (left, right) in left.iter().zip(right.iter_mut()) {
+                right.copy_from(left);
+            }
+            let [left, right] = &mut self.struck;
             right.copy_from(left);
+            let [left, right] = &mut self.picked;
+            right.copy_from(left);
+            self.level[1] = self.level[0];
             self.alike = false;
         }
         let channels = if self.alike { 1 } else { 2 };
+        let copies = self.ratios.len();
         let heard = outputs.stereo(0);
         for (channel, heard) in heard.into_iter().enumerate().take(channels) {
-            let string = &mut self.strings[channel];
+            let strings = &mut self.strings[channel];
+            let (struck, picked) = (&mut self.struck[channel], &mut self.picked[channel]);
+            let mut level = self.level[channel];
             for (at, out) in heard.iter_mut().enumerate() {
-                *out = string.next(
-                    sound[channel][at],
-                    pitch[channel][at],
-                    decay[at],
-                    top[at],
-                    inharmonicity[at],
-                );
+                if detune[at].to_bits() != self.detune_was {
+                    // The outermost the detune either side of the note, the rest evenly between.
+                    self.detune_was = detune[at].to_bits();
+                    let detune = if detune[at].is_finite() { f64::from(detune[at]) } else { 0.0 };
+                    for (copy, ratio) in self.ratios.iter_mut().enumerate() {
+                        let along = if copies > 1 { 2.0 * copy as f64 / (copies - 1) as f64 - 1.0 } else { 0.0 };
+                        *ratio = calmsynth_dsp::pitch::exp2(along * detune / 12.0) as f32;
+                    }
+                }
+                let hertz = pitch[channel][at];
+                let trip = self.rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
+                let x = struck.next(sound[channel][at], strike[at], trip);
+                let (decay, top, stiffness) = (decay[at], top[at], inharmonicity[at]);
+                let rung = if copies == 1 {
+                    strings[0].next(x, hertz, decay, top, stiffness)
+                } else {
+                    let mut sum = 0.0;
+                    for (string, &ratio) in strings.iter_mut().zip(self.ratios.iter()) {
+                        sum += string.next(x, hertz * ratio, decay, top, stiffness);
+                    }
+                    sum / copies as f32
+                };
+                *out = picked.next(rung, pickup[at], trip);
+                level = out.abs().max(level * self.fall);
             }
+            self.level[channel] = level;
         }
         if self.alike {
             let [left, right] = outputs.stereo(0);
             right.copy_from_slice(left);
         }
+    }
+
+    /// While it rings on after its key is let go: until it is 90 dB under full scale, and for no
+    /// longer than one and a half of its decay, in which it falls 90 dB of itself, so that a
+    /// sound that never stops going into it does not hold the voice for good.
+    fn holds(&self) -> bool {
+        let longest = 1.5 * f64::from(self.rings) * f64::from(self.rate);
+        let level = if self.alike { self.level[0] } else { self.level[0].max(self.level[1]) };
+        f64::from(self.released) < longest && level > STRING_HELD_ABOVE
+    }
+
+    fn ended(&mut self) {
+        for channel in &mut self.strings {
+            for string in channel.iter_mut() {
+                string.clear();
+            }
+        }
+        for place in self.struck.iter_mut().chain(&mut self.picked) {
+            place.clear();
+        }
+        self.level = [0.0; 2];
+        self.alike = true;
     }
 }
 
@@ -455,11 +604,12 @@ impl Distortion {
     pub const MIX: usize = 3;
 }
 
-const SHAPES: [shaper::Shape; 4] = [
+const SHAPES: [shaper::Shape; 5] = [
     shaper::Shape::Soft,
     shaper::Shape::Hard,
     shaper::Shape::Fold,
     shaper::Shape::Lopsided,
+    shaper::Shape::Pickup,
 ];
 
 struct DistortionVoice {
@@ -517,7 +667,7 @@ impl ModuleSpec for Distortion {
             Input::decibels("drive", self.drive).range(-24.0, 36.0),
             Input::parameter("bias", self.bias, Combines::Adds)
                 .range(-1.0, 1.0)
-                .used(self.shape == shaper::Shape::Lopsided),
+                .used(matches!(self.shape, shaper::Shape::Lopsided | shaper::Shape::Pickup)),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }

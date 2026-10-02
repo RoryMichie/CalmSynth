@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 18;
+pub const PROTOCOL: u32 = 19;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -353,11 +353,34 @@ pub enum SettingValue {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relative: Option<String>,
     },
-    /// A formula, as the player typed it: the curve of an MSEG's segment, of `t` from 0 to 1.
-    /// Set by [`SettingChange::Formula`].
+    /// A formula, as the player typed it, and what it is a formula of, left out where it is a
+    /// curve. Set by [`SettingChange::Formula`].
     Formula {
         text: String,
+        #[serde(default, skip_serializing_if = "FormulaAbout::is_curve")]
+        about: FormulaAbout,
     },
+}
+
+/// What a formula setting is a formula of, which says what it may name, and so which snippets
+/// a controller offers beside its box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FormulaAbout {
+    /// The curve of an MSEG's segment, of `t` from 0 to 1 along it.
+    #[default]
+    Curve,
+    /// Where a resonator's modes are, of `n`, the mode's number from 1, as multiples of its
+    /// pitch.
+    ModeRatio,
+    /// How strongly each of a resonator's modes sounds, of `n` likewise.
+    ModeLevel,
+}
+
+impl FormulaAbout {
+    fn is_curve(&self) -> bool {
+        *self == Self::Curve
+    }
 }
 
 /// A new value for a setting; a wavetable is loaded by [`Command::LoadWavetable`] instead, and

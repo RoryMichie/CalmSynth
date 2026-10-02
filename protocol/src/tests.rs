@@ -166,7 +166,7 @@ fn sample_patch() -> Patch {
                 }, Setting {
                     category: "point 1".into(),
                     name: "point 1 formula".into(),
-                    value: SettingValue::Formula { text: "t^2".into() },
+                    value: SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve },
                     description: "The curve, as a formula of t.".into(),
                 }],
             },

@@ -137,6 +137,14 @@ impl KarplusStrong {
         (rate / lowest.max(1.0)).ceil() as usize + 4
     }
 
+    /// Stills the string: silence, as when it was made, tuned as it is.
+    pub fn clear(&mut self) {
+        self.line.clear();
+        self.stages = [0.0; MOST_STAGES];
+        self.loss = 0.0;
+        self.dc = (0.0, 0.0);
+    }
+
     /// The loss filter's c and b for a trip of `trip` samples at w1, falling 60 dB in `decay`
     /// seconds there and in `top` at w_top.
     fn loss(trip: f64, w1: f64, w_top: f64, decay: f64, top: f64, rate: f64) -> (f64, f64) {
@@ -299,11 +307,108 @@ impl KarplusStrong {
     }
 }
 
+/// A place along a string, where it is struck or where it is heard, as a comb.
+///
+/// A blow at a place sets off a wave each way; the one that goes to the near end comes back
+/// turned over, later by the trip to that end and back, which is the place's share of the whole
+/// trip. So the sound and itself so much later, taken away, is what the string is given, and
+/// halved, partial n is driven by sin(n pi place): not at all where the place is one of its
+/// still points, which is why a string struck a seventh of the way along has no seventh partial.
+/// What is heard at a place is the same sum of what passes it. A place of 0, or of 1, or
+/// anything else that is not within the string, is no place at all: the sound goes through as it
+/// is, which is the string as it was before it had places.
+pub struct Place {
+    line: Line,
+}
+
+impl Place {
+    /// For a string whose lowest note is `lowest` hertz, at `rate`.
+    pub fn new(lowest: f32, rate: f32) -> Self {
+        Self {
+            line: Line::new(KarplusStrong::longest(lowest, rate)),
+        }
+    }
+
+    /// The samples of storage it takes.
+    pub fn storage_len(lowest: f32, rate: f32) -> usize {
+        Line::storage_len(KarplusStrong::longest(lowest, rate))
+    }
+
+    /// Becomes what `other` is, allocating nothing.
+    pub fn copy_from(&mut self, other: &Self) {
+        self.line.copy_from(&other.line);
+    }
+
+    pub fn clear(&mut self) {
+        self.line.clear();
+    }
+
+    /// `x` as it is at `place`, from 0 to 1 along a string of `trip` samples to a period.
+    #[inline]
+    pub fn next(&mut self, x: f32, place: f32, trip: f32) -> f32 {
+        self.line.push(x);
+        if place > 0.0 && place < 1.0 {
+            0.5 * (x - self.line.read(place * trip))
+        } else {
+            x
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const RATE: f32 = 48_000.0;
+
+    /// A string of 100 samples to a period fed a wave with every partial alike, through a place:
+    /// each partial comes out by sin(n pi place).
+    #[test]
+    fn a_place_drives_each_partial_by_how_far_it_moves_there() {
+        let trip = 100.0f32;
+        for place in [0.5f32, 1.0 / 7.0, 0.3] {
+            let mut comb = Place::new(100.0, RATE);
+            let out: Vec<f64> = (0..2000)
+                .map(|k| {
+                    let x: f64 = (1..=8)
+                        .map(|n| (std::f64::consts::TAU * f64::from(n) * k as f64 / 100.0).sin())
+                        .sum();
+                    f64::from(comb.next(x as f32, place, trip))
+                })
+                .collect();
+            for n in 1..=8 {
+                let (mut re, mut im) = (0.0, 0.0);
+                for (k, y) in out.iter().enumerate().skip(1000) {
+                    let w = std::f64::consts::TAU * f64::from(n) * k as f64 / 100.0;
+                    re += y * w.cos();
+                    im += y * w.sin();
+                }
+                let heard = 2.0 * (re * re + im * im).sqrt() / 1000.0;
+                let wanted = (std::f64::consts::PI * f64::from(n) * f64::from(place)).sin().abs();
+                assert!((heard - wanted).abs() < 0.01, "place {place}, partial {n}: {heard}, not {wanted}");
+            }
+        }
+        // No place at all: the sound as it is, to the bit.
+        let mut comb = Place::new(100.0, RATE);
+        for place in [0.0f32, 1.0, -0.2, f32::NAN] {
+            assert_eq!(comb.next(0.37, place, trip).to_bits(), 0.37f32.to_bits());
+        }
+    }
+
+    #[test]
+    fn a_string_cleared_is_silent_and_plays_as_new() {
+        let mut string = KarplusStrong::new(20.0, RATE);
+        let mut fresh = KarplusStrong::new(20.0, RATE);
+        for n in 0..5000 {
+            string.next(if n < 100 { 0.5 } else { 0.0 }, 220.0, 2.0, 0.5, 1e-3);
+        }
+        string.clear();
+        for n in 0..5000 {
+            let x = if n < 100 { 0.3 } else { 0.0 };
+            let (a, b) = (string.next(x, 220.0, 2.0, 0.5, 1e-3), fresh.next(x, 220.0, 2.0, 0.5, 1e-3));
+            assert_eq!(a.to_bits(), b.to_bits(), "sample {n}");
+        }
+    }
 
     fn pluck(hertz: f32, decay: f32, top: f32, stiffness: f32, samples: usize) -> Vec<f32> {
         let mut string = KarplusStrong::new(20.0, RATE);

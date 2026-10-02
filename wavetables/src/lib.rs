@@ -14,6 +14,6 @@ pub mod sound;
 mod table;
 pub mod wav;
 
-pub use curve::curve;
+pub use curve::{curve, modes};
 pub use formula::{About, Formula, FormulaError};
 pub use table::{Measure, SILENT, Table, TableError};

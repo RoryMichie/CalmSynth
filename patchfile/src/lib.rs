@@ -21,7 +21,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::samples::{CarriedSample, SampleAudio, SampleChange, SampleReference};
-use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::settings::{FormulaAbout, SettingChange, SettingValue};
 use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Side, Voicing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -280,7 +280,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     SettingValue::Choice { chosen, options } => Value::from(options[chosen]),
                     SettingValue::Switch(on) => Value::from(on),
                     SettingValue::Key { value } => Value::from(value),
-                    SettingValue::Formula { text } => Value::from(text),
+                    SettingValue::Formula { text, .. } => Value::from(text),
                     SettingValue::Table { name } => {
                         let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name)
                         else {
@@ -756,6 +756,20 @@ fn renamed(name: &str, value: &Value) -> (String, Value) {
     }
 }
 
+/// A formula setting's formula as the table the engine plays, which knows no formulas: a
+/// curve's along its segment, and a resonator's for each mode's number.
+pub fn formula_table(
+    text: &str,
+    about: FormulaAbout,
+) -> Result<Vec<f32>, calmsynth_wavetables::FormulaError> {
+    match about {
+        FormulaAbout::Curve => calmsynth_wavetables::curve(text),
+        FormulaAbout::ModeRatio | FormulaAbout::ModeLevel => {
+            calmsynth_wavetables::modes(text, about.places())
+        }
+    }
+}
+
 /// A saved setting's value as the change that puts it on a module whose setting is `now`, or
 /// none where the setting is to stay as the module is made: a sampler saved with no sample.
 fn change(
@@ -781,9 +795,9 @@ fn change(
         }
         SettingValue::Switch(_) => SettingChange::Switch(value.as_bool().ok_or_else(wrong)?),
         // A formula is saved as it was typed, and worked out again when the patch is loaded.
-        SettingValue::Formula { .. } => {
+        SettingValue::Formula { about, .. } => {
             let text = value.as_str().ok_or_else(wrong)?;
-            let table = calmsynth_wavetables::curve(text).map_err(|error| format!("{name}: {error}"))?;
+            let table = formula_table(text, *about).map_err(|error| format!("{name}: {error}"))?;
             SettingChange::Formula(Arc::from(table), text.to_string())
         }
         SettingValue::Table { .. } => {

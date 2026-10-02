@@ -16,7 +16,8 @@ use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
-use calmsynth_engine::settings::{Reshape, SettingChange, SettingValue};
+use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
+use calmsynth_patchfile::formula_table;
 use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, Side, Signal, Voicing};
 use calmsynth_protocol as protocol;
 
@@ -221,7 +222,14 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
             SettingValue::Switch(on) => protocol::SettingValue::Switch { on },
             SettingValue::Table { name } => protocol::SettingValue::Table { name },
             SettingValue::Key { value } => protocol::SettingValue::Key { value },
-            SettingValue::Formula { text } => protocol::SettingValue::Formula { text },
+            SettingValue::Formula { text, about } => protocol::SettingValue::Formula {
+                text,
+                about: match about {
+                    FormulaAbout::Curve => protocol::FormulaAbout::Curve,
+                    FormulaAbout::ModeRatio => protocol::FormulaAbout::ModeRatio,
+                    FormulaAbout::ModeLevel => protocol::FormulaAbout::ModeLevel,
+                },
+            },
             SettingValue::Sample {
                 name,
                 missing,
@@ -359,9 +367,18 @@ pub fn edit_with(
                 }
                 protocol::SettingChange::Switch { on } => SettingChange::Switch(on),
                 // A formula is worked out here, into the table the engine plays, and refused
-                // in its own words where it cannot be.
+                // in its own words where it cannot be. What it is a formula of is the setting's
+                // to say; a setting the module does not offer is a curve's, and refused below.
                 protocol::SettingChange::Formula { text } => {
-                    let table = calmsynth_wavetables::curve(&text).map_err(|error| error.to_string())?;
+                    let about = document
+                        .module(module(id))
+                        .and_then(|spec| spec.settings().into_iter().find(|s| s.name == setting))
+                        .and_then(|setting| match setting.value {
+                            SettingValue::Formula { about, .. } => Some(about),
+                            _ => None,
+                        })
+                        .unwrap_or(FormulaAbout::Curve);
+                    let table = formula_table(&text, about).map_err(|error| error.to_string())?;
                     SettingChange::Formula(Arc::from(table), text)
                 }
             };

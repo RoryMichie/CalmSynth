@@ -13,7 +13,7 @@ use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
-    SummedVoices, WavetableOscillator, FmKit, Mseg,
+    SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Resonator, ResonatorKind,
 };
 
 /// A kind of module.
@@ -210,6 +210,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(StringResonator::default()),
+        },
+        Kind {
+            key: "resonator",
+            name: "resonator",
+            title: "resonator",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(Resonator::new(ResonatorKind::Bar, 24)),
+        },
+        Kind {
+            key: "mallet",
+            name: "mallet",
+            title: "mallet",
+            insertable: true,
+            category: OSCILLATORS,
+            make: || Arc::new(Mallet::default()),
         },
         Kind {
             key: "phaser",
@@ -607,6 +623,7 @@ pub fn shortcuts() -> &'static [Shortcut] {
         to("hard clipper", DISTORTION, "distortion", &[("shape", "hard")]),
         to("wavefolder", DISTORTION, "distortion", &[("shape", "fold")]),
         to("lopsided shaper", DISTORTION, "distortion", &[("shape", "lopsided")]),
+        to("pickup", DISTORTION, "distortion", &[("shape", "pickup")]),
         to("and", GATES, "logic", &[("operator", "and")]),
         to("or", GATES, "logic", &[("operator", "or")]),
         to("xor", GATES, "logic", &[("operator", "xor")]),

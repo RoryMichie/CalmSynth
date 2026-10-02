@@ -222,6 +222,7 @@ pub fn render_one_sample_at_a_time(
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
         if time % CHUNK == 0 {
+            let before = sounding.clone();
             sounding.retain(|&voice| {
                 if let Some(done) = fades[voice] {
                     return done < fade_length;
@@ -230,6 +231,12 @@ pub fn render_one_sample_at_a_time(
                     || (0..ids.len())
                         .any(|module| placed[module].per_voice && modules[module].holds(voice))
             });
+            // A voice let go has its modules told, so that what rings in them is stilled.
+            for voice in before.into_iter().filter(|voice| !sounding.contains(voice)) {
+                for module in (0..ids.len()).filter(|&module| placed[module].per_voice) {
+                    modules[module].voice_ended(voice);
+                }
+            }
             for voice in 0..running {
                 if !sounding.contains(&voice) {
                     fades[voice] = None;

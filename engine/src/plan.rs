@@ -468,6 +468,17 @@ impl Handover {
         }
     }
 
+    /// The voice has been let go, and what rings in its modules is to be stilled.
+    pub(crate) fn voice_ended(&mut self, voice: usize) {
+        let shards = self.plan.shards;
+        let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
+        for (place, slot) in self.plan.slots.iter().enumerate() {
+            if slot.per_voice {
+                installed(&mut shard.modules[place]).voice_ended(own);
+            }
+        }
+    }
+
     /// Sets where an input rests, from the next sample: it moves there in a straight line over
     /// [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). Says whether the patch has the
     /// input.

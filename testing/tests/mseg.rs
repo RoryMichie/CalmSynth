@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use calmsynth_engine::gestures;
 use calmsynth_engine::modules::{Mseg, MsegCurve, MsegMode, MsegPoint, Oscillator, Retrigger, Shape};
-use calmsynth_engine::settings::{Reshape, SettingChange, SettingValue};
+use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_protocol as protocol;
@@ -298,7 +298,10 @@ fn a_segments_curve_may_be_a_formula_and_one_that_cannot_be_read_is_refused_in_w
     assert_eq!(set(&mut patch, "ln(t - 1)").unwrap_err(), "the formula is not a number at t = 0");
     // Refused, the formula is as it was.
     let formula = patch.module(module).unwrap().settings().into_iter().find(|s| s.name == "point 1 formula");
-    assert_eq!(formula.unwrap().value, SettingValue::Formula { text: "t^2".into() });
+    assert_eq!(
+        formula.unwrap().value,
+        SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve }
+    );
     // Saved and loaded, it is the same formula and the same sound.
     let saved = save(&patch, None);
     let loaded = load(&from_text(&to_text(&saved)).unwrap()).unwrap();

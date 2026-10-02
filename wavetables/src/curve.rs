@@ -8,7 +8,7 @@ use calmsynth_dsp::mseg::TABLE;
 
 use crate::formula::{About, Formula, FormulaError, Scope, Variable};
 
-/// Where along the segment the formula is being worked out, and its draws.
+/// Where along the segment the formula is being worked out, or at which mode, and its draws.
 struct Along {
     t: f64,
     random: Cell<u64>,
@@ -17,7 +17,7 @@ struct Along {
 impl Scope for Along {
     fn variable(&self, variable: Variable) -> f64 {
         match variable {
-            Variable::T => self.t,
+            Variable::T | Variable::N => self.t,
             _ => 0.0,
         }
     }
@@ -71,9 +71,48 @@ pub fn curve(text: &str) -> Result<Vec<f32>, FormulaError> {
     Ok(table)
 }
 
+/// A formula about a resonator's modes as a table: the formula of `n` for each mode's number
+/// from 1 to `count`, which is where each mode is, as a multiple of the pitch, or how strongly
+/// it sounds. Where it cannot be read, or is not a number for some mode, why, in words to be
+/// spoken.
+pub fn modes(text: &str, count: usize) -> Result<Vec<f32>, FormulaError> {
+    let formula = Formula::parse(text, About::Modes)?;
+    let mut along = Along {
+        t: 0.0,
+        random: Cell::new(0x4D4F_4445_9E37_79B9),
+    };
+    let mut table = Vec::with_capacity(count);
+    for n in 1..=count {
+        along.t = n as f64;
+        let value = formula.value(&along) as f32;
+        if !value.is_finite() {
+            return Err(FormulaError(format!("the formula is not a number at n = {n}")));
+        }
+        table.push(value);
+    }
+    Ok(table)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_formula_about_modes_is_worked_out_for_each_modes_number() {
+        assert_eq!(modes("2 * n - 1", 4).unwrap(), [1.0, 3.0, 5.0, 7.0]);
+        assert_eq!(modes("N % 2", 3).unwrap(), [1.0, 0.0, 1.0]);
+        assert_eq!(modes("1 + 0.1 * rand", 8).unwrap(), modes("1 + 0.1 * rand", 8).unwrap());
+        let refused = |text: &str| modes(text, 4).unwrap_err().0;
+        assert_eq!(
+            refused("t"),
+            "there is no t in a formula about modes; it has n, and the numbers pi, tau, and e"
+        );
+        assert_eq!(
+            refused("amp(1)"),
+            "there is no amp in a formula about modes; it has n, the mode's number, from 1"
+        );
+        assert_eq!(refused("1 / (n - 3)"), "the formula is not a number at n = 3");
+    }
 
     #[test]
     fn a_curve_is_its_formula_at_every_place() {
