@@ -205,7 +205,15 @@ pub struct Document {
     poly_glide: PolyGlide,
     next_module: u32,
     next_connection: u32,
+    /// Which patch this is: a number no other patch made in this process has, and that every
+    /// copy of this one keeps. Modules and connections are numbered from nothing in every new
+    /// patch, so a module's number says which module only within the patch and its copies; a
+    /// planner carries state from plan to plan by those numbers, and looks here first.
+    lineage: u64,
 }
+
+/// The next patch's lineage.
+static NEXT_LINEAGE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// A module as the patch has it.
 #[derive(Clone, Debug)]
@@ -242,11 +250,19 @@ impl Document {
             poly_glide: PolyGlide::default(),
             next_module: 0,
             next_connection: 0,
+            lineage: NEXT_LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         };
         document.output = document.add(Output {
             _made_by_the_document: (),
         });
         document
+    }
+
+    /// Which patch this is, among those made in this process: the same for a patch and every
+    /// copy of it, however edited since, and different for a patch made anew, as one loaded from
+    /// a file is. A planner carries nothing from a plan of one lineage into a plan of another.
+    pub fn lineage(&self) -> u64 {
+        self.lineage
     }
 
     pub fn output(&self) -> ModuleId {

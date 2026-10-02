@@ -254,6 +254,81 @@ fn a_change_of_rest_is_heard_and_builds_nothing() {
     assert_same_bits(&left, &expected);
 }
 
+/// Blocks of 64 samples played on `engine`, the events in the first.
+fn play(engine: &mut Engine, blocks: usize, events: &[calmsynth_engine::Event]) -> Vec<f32> {
+    let mut sound = Vec::new();
+    let (mut left, mut right) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+    for block in 0..blocks {
+        engine.process(if block == 0 { events } else { &[] }, &mut left, &mut right);
+        sound.extend_from_slice(&left);
+    }
+    sound
+}
+
+/// A patch loaded in place of another is another patch, though its modules are numbered from
+/// nothing as the other's were: nothing of the one before is carried into it. Until 3 October
+/// 2026 a module of the patch loaded took up the state of whichever module of the patch
+/// before had its number, of whatever kind, and the starting patch's saw played on inside a
+/// marimba (Rory, who heard it).
+#[test]
+fn a_patch_loaded_in_place_of_another_keeps_nothing_of_it() {
+    use calmsynth_engine::modules::{Mallet, Resonator, ResonatorKind, SummedVoices};
+    use calmsynth_engine::{Event, Played};
+    // The patch before: a saw for each voice into the summed voices.
+    let mut before = Document::new();
+    let saw = before.add(Oscillator::ratio(1.0).shaped(calmsynth_engine::modules::Shape::Saw));
+    let end = before.add(SummedVoices { amplitude: 0.25 });
+    let output = before.output();
+    before.connect(saw.port(0), end.port(SummedVoices::AUDIO)).unwrap();
+    before.connect(end.port(0), output.port(0)).unwrap();
+    // The patch loaded: its modules made in another order, so that the numbers the saw and the
+    // summed voices had are now the summed voices' and a mallet's.
+    let loaded = || {
+        let mut patch = Document::new();
+        let end = patch.add(SummedVoices { amplitude: 0.25 });
+        let mallet = patch.add(Mallet::default());
+        let bar = patch.add(Resonator::new(ResonatorKind::Bar, 6));
+        let output = patch.output();
+        patch.connect(mallet.port(0), bar.port(0)).unwrap();
+        patch.connect(bar.port(0), end.port(SummedVoices::AUDIO)).unwrap();
+        patch.connect(end.port(0), output.port(0)).unwrap();
+        patch
+    };
+    let pressed = |key| Event {
+        at: 0,
+        played: Played::Pressed { key, velocity: 1.0 },
+    };
+    let released = |key| Event {
+        at: 0,
+        played: Played::Released { key },
+    };
+    // A note on the patch before, let go and gone; then the other patch, and a note on it.
+    let mut planner = Planner::new(CONFIG);
+    let mut engine = Engine::new();
+    engine.install(planner.plan(&before));
+    play(&mut engine, 4, &[pressed(60)]);
+    play(&mut engine, 4, &[released(60)]);
+    engine.install(planner.plan(&loaded()));
+    let heard = play(&mut engine, 100, &[pressed(72)]);
+    // The same on an engine that never had the patch before.
+    let mut planner = Planner::new(CONFIG);
+    let mut engine = Engine::new();
+    engine.install(planner.plan(&loaded()));
+    play(&mut engine, 8, &[]);
+    let alone = play(&mut engine, 100, &[pressed(72)]);
+    assert_same_bits(&heard, &alone);
+    // And a patch edited is the same patch still: a copy of it changed keeps what sounds.
+    let probe = Probe::default();
+    let mut patch = Document::new();
+    patch.add(probe.clone());
+    let mut planner = Planner::new(CONFIG);
+    engine.install(planner.plan(&patch));
+    let mut edited = patch.clone();
+    edited.add(Oscillator::hertz(1.0));
+    engine.install(planner.plan(&edited));
+    assert_eq!(probe.built(), 1);
+}
+
 #[test]
 fn a_replaced_module_is_built_anew_and_keeps_its_name_and_connections() {
     let probe = Probe::default();

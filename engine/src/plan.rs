@@ -1149,6 +1149,9 @@ pub struct Planner {
     tasks: usize,
     slots: HashMap<ModuleId, SlotBefore>,
     rings: HashMap<ConnectionId, RingsBefore>,
+    /// The lineage of the patch last planned. A patch of another lineage is another patch,
+    /// whose modules' numbers mean other modules, and takes nothing from the plan before.
+    lineage: Option<u64>,
 }
 
 impl Planner {
@@ -1165,6 +1168,7 @@ impl Planner {
             tasks: tasks.max(1),
             slots: HashMap::new(),
             rings: HashMap::new(),
+            lineage: None,
         }
     }
 
@@ -1173,6 +1177,15 @@ impl Planner {
     }
 
     pub fn plan(&mut self, document: &Document) -> Box<Handover> {
+        // A patch that is not the one last planned, nor a copy of it edited, is built whole:
+        // its modules are numbered from nothing as the last one's were, and a number in common
+        // is no sign of a module in common. Carried by number, a patch loaded over another took
+        // up the other's modules, of whatever kind, in its own modules' places.
+        if self.lineage != Some(document.lineage()) {
+            self.slots.clear();
+            self.rings.clear();
+            self.lineage = Some(document.lineage());
+        }
         let ids: Vec<ModuleId> = document.modules().map(|(id, _)| id).collect();
         let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
         let settled = document.per_voice();
