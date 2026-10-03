@@ -1195,6 +1195,9 @@ struct SlotBefore {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum RingKey {
     Connection(ConnectionId),
+    /// A connection played past the summed voices ([`Document::connections_played`]): the
+    /// connection, and the sum's own that it follows.
+    Past(ConnectionId, ConnectionId),
     Link(ModuleId),
 }
 
@@ -1328,14 +1331,15 @@ impl Planner {
             key: RingKey,
         }
         let mut joined: Vec<Joined> = document
-            .connections()
-            .map(|(id, connection)| Joined {
+            .connections_played()
+            .into_iter()
+            .map(|(id, onward, connection)| Joined {
                 from: output_body[index_of[&connection.from.module]][connection.from.port],
                 to: input_body[index_of[&connection.to.module]][connection.to.port],
                 delayed: connection.delayed,
                 combines: connection.combines,
                 side: connection.side,
-                key: RingKey::Connection(id),
+                key: onward.map_or(RingKey::Connection(id), |onward| RingKey::Past(id, onward)),
             })
             .collect();
         for (module, halves) in body_of.iter().enumerate() {

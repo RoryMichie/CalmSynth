@@ -488,11 +488,13 @@ fn an_oscillator_inserted_beside_another_plays_as_it_does() {
 }
 
 
-/// The whole half of a module of two halves, already every voice summed, connected to the summed
-/// voices' sound joins the bus after the sum: an instrument kit inserted before the sum, or
-/// connected to it, lands on what the sum feeds, the output; a per-voice oscillator goes in.
+/// The whole half of a module of two halves, already every voice summed, goes into the summed
+/// voices' sound as anything does, an instrument kit inserted before the sum, connected to it, or
+/// put in an oscillator's place there, and the patch has it so; it is played added to what the
+/// sum gives once, so that three notes are not three times one (Rory, 4 October 2026: the voice
+/// sum's job is not to multiply). Before, the gestures moved such a connection past the sum.
 #[test]
-fn a_whole_half_connected_to_the_voice_sum_joins_the_bus_after_it() {
+fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
     use calmsynth_engine::modules::{InstrumentKit, Oscillator, SummedVoices};
     let mut patch = Document::new();
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
@@ -508,12 +510,16 @@ fn a_whole_half_connected_to_the_voice_sum_joins_the_bus_after_it() {
     gestures::connect(&mut patch, replaced.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     let third = gestures::replace(&mut patch, replaced, Arc::new(InstrumentKit::marimba())).unwrap();
     let wired = wiring(&patch);
-    assert!(wired.contains(&(third, InstrumentKit::AUDIO, output, 0)), "{wired:?}");
-    assert!(!wired.iter().any(|&(from, _, to, _)| from == third && to == sum), "{wired:?}");
-    assert!(wired.contains(&(kit, InstrumentKit::AUDIO, output, 0)), "{wired:?}");
-    assert!(wired.contains(&(second, InstrumentKit::STRINGS, output, 0)), "{wired:?}");
+    assert!(wired.contains(&(third, InstrumentKit::AUDIO, sum, SummedVoices::AUDIO)), "{wired:?}");
+    assert!(wired.contains(&(kit, InstrumentKit::AUDIO, sum, SummedVoices::AUDIO)), "{wired:?}");
+    assert!(wired.contains(&(second, InstrumentKit::STRINGS, sum, SummedVoices::AUDIO)), "{wired:?}");
     assert!(wired.contains(&(saw, 0, sum, SummedVoices::AUDIO)), "{wired:?}");
-    assert!(!wired.iter().any(|&(from, _, to, _)| (from == kit || from == second) && to == sum), "{wired:?}");
+    assert!(!wired.iter().any(|&(from, _, to, _)| (from == kit || from == second || from == third) && to == output), "{wired:?}");
+    // Played, each of the kits' connections goes to what the sum feeds, and the saw's stays.
+    let played = patch.connections_played();
+    assert!(played.iter().any(|(_, onward, c)| onward.is_some() && c.from.module == kit && c.to.module == output));
+    assert!(played.iter().any(|(_, onward, c)| onward.is_none() && c.from.module == saw && c.to.module == sum));
+    assert!(!played.iter().any(|(_, _, c)| c.from.module == kit && c.to.module == sum));
     // Three notes of the kit alone, inserted before the sum, are not three times as loud as one.
     let mut patch = Document::new();
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
@@ -536,4 +542,26 @@ fn a_whole_half_connected_to_the_voice_sum_joins_the_bus_after_it() {
     };
     let (one, three) = (peak(&render_notes(&[60])), peak(&render_notes(&[60, 64, 67])));
     assert!(three < 2.0 * one, "one note {one}, three {three}");
+    // And through the sum it is the kit straight to the output, sample for sample, its
+    // soundboard ringing on after its voices have ended.
+    let through = render_notes(&[60, 64, 67]);
+    let mut straight = Document::new();
+    let kit = straight.add(InstrumentKit::piano());
+    let output = straight.output();
+    straight.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+    let patch = straight;
+    let render_notes = |keys: &[u8]| {
+        let mut played: Vec<calmsynth_engine::Event> = keys
+            .iter()
+            .flat_map(|&key| {
+                [
+                    calmsynth_engine::Event { at: 0, played: calmsynth_engine::Played::Pressed { key, velocity: 0.7 } },
+                    calmsynth_engine::Event { at: 20_000, played: calmsynth_engine::Played::Released { key } },
+                ]
+            })
+            .collect();
+        played.sort_by_key(|event| event.at);
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played).left
+    };
+    assert_eq!(through, render_notes(&[60, 64, 67]));
 }

@@ -431,6 +431,53 @@ impl Document {
             .map(|(&id, &connection)| (id, connection))
     }
 
+    /// The connections as they are played, which is as they are made but for one kind. The whole
+    /// half of a module of two halves, an instrument kit's sound, is already every one of its
+    /// voices summed; connected to the sound of the summed voices it is added to what they give
+    /// once, as it is, whatever voices are sounding, and not handed to every voice to be summed
+    /// again, which would make it as many times louder as there are voices and step it down as
+    /// they end (Rory, 4 October 2026: the voice sum's job is not to multiply). So each such
+    /// connection is played as one from the same output to everything the sum feeds, in the
+    /// sum's own connection's way, and is given with that connection's name beside its own.
+    /// The patch keeps the connection as it was made, and the tree shows it so.
+    pub fn connections_played(&self) -> Vec<(ConnectionId, Option<ConnectionId>, Connection)> {
+        let mut played = Vec::new();
+        for (&id, &connection) in &self.connections {
+            let from = &self.modules[&connection.from.module];
+            let to = &self.modules[&connection.to.module];
+            let already_summed = from
+                .spec
+                .outputs()
+                .get(connection.from.port)
+                .is_some_and(|output| output.half == Half::Whole);
+            let into_sound = to
+                .spec
+                .inputs()
+                .get(connection.to.port)
+                .is_some_and(|input| input.audio);
+            if !(already_summed && into_sound && to.spec.sums_voices()) {
+                played.push((id, None, connection));
+                continue;
+            }
+            for (&onward_id, &onward) in &self.connections {
+                if onward.from.module == connection.to.module {
+                    played.push((
+                        id,
+                        Some(onward_id),
+                        Connection {
+                            from: connection.from,
+                            to: onward.to,
+                            side: onward.side,
+                            delayed: connection.delayed || onward.delayed,
+                            combines: onward.combines,
+                        },
+                    ));
+                }
+            }
+        }
+        played
+    }
+
     /// Adds a module, named by its kind and the first number no module of that name has: "VA1",
     /// "VA2"; or, for one of the kinds every patch has one of, by its kind alone.
     pub fn add(&mut self, spec: impl ModuleSpec + 'static) -> ModuleId {

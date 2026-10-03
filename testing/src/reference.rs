@@ -134,8 +134,9 @@ pub fn render_one_sample_at_a_time(
     }
     let index_of = |id| ids.iter().position(|&other| other == id).expect("a module");
     let mut wires: Vec<Wire> = document
-        .connections()
-        .map(|(_, connection)| {
+        .connections_played()
+        .into_iter()
+        .map(|(_, _, connection)| {
             let from = output_at(&placed, index_of(connection.from.module), connection.from.port)
                 .expect("an output of the document's");
             let to = input_at(&placed, index_of(connection.to.module), connection.to.port)
