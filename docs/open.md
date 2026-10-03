@@ -244,4 +244,9 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **A limit on the raising,** 24 dB to begin with: an upward compressor with none raises silence and noise without end. OTT is known for raising its noise floor a great deal, and may have none.
   * **One knee, and one attack and release, for both directions.** The raising comes in the release, as the sound falls, and goes in the attack.
   * **The reduction output's declared range is still 0 to 24,** so that patches modulated by it map as they did; the raising takes it below 0, which a modulation clamps or not as it does any modulator past its range.
+* **The multiband compressor** (4 October 2026). Rory asked for OTT with the splitter's bands; the rest is Claude's.
+  * **Its rests are OTT-flavoured, not OTT's.** The crossovers, 88 and 2500 Hz, are OTT's as Claude remembers them, unchecked; the thresholds, ratios, and times are Claude's, chosen to sound heavy at a depth of 1, and are to be set by ear. OTT gives each band its own times and ratios; here they are shared, and only thresholds and gain are a band's own.
+  * **Its band ports are "band k from",** where the splitter's are "band k up to": a band's ports must be at the end for a band to be added, and the first band, not the last, is the one with no edge to give.
+  * **No sidechain and no outputs of each band or its reduction,** which could be added.
+  * **Its cost:** 42 ns a band a sample (tests.md); best put after summed voices.
 * **Not built:** cycles through a delay run a chunk at a time (a delay promising a chunk of latency could stand for a cycle's delayed connection, so that loops of one's own are cheap), the OB-Xd and Surge's other filters, a digital mode for the delay that crossfades rather than bends when its time jumps, and saying derived numbers in the controller.

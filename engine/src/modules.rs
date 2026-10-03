@@ -45,6 +45,7 @@ pub use logic::{
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use probe::{Probe, ProbeReads, ProbeWhen};
 pub use splitter::Splitter;
+pub use multiband::{Multiband, MultibandBand};
 pub use delays::{Chorus, Comb, Delay, Echo, Flanger, PitchShifter};
 pub use reverb::Reverb;
 pub use tone::{EqBand, Formant, FrequencyShifter, Vocoder};
@@ -79,6 +80,7 @@ mod mseg;
 mod noise;
 mod probe;
 mod splitter;
+mod multiband;
 mod tone;
 mod random;
 mod reverb;

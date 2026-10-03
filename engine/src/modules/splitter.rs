@@ -26,7 +26,7 @@ pub struct Splitter {
     pub latency: f64,
 }
 
-const SPLITS: [Split; 3] = [Split::Exact, Split::LinkwitzRiley, Split::LinearPhase];
+pub(crate) const SPLITS: [Split; 3] = [Split::Exact, Split::LinkwitzRiley, Split::LinearPhase];
 
 /// The latency a linear-phase splitter starts with, and the least and most it may have.
 pub const LATENCY: f64 = 0.02;
@@ -73,25 +73,97 @@ impl Splitter {
         Self { split, ..self }
     }
 
-    /// How late the linear-phase bands are in samples, at least one.
-    fn late_by(&self, config: &EngineConfig) -> usize {
-        ((self.latency * config.sample_rate).round() as usize).max(1)
-    }
-
-    /// The scratch a voice keeps, in floats: the warped tops, a sample of every band, and then
-    /// a chunk of every band for each channel, gathered before the outputs are written.
+    /// The scratch a voice keeps beyond its splitting, in floats: a chunk of every band for each
+    /// channel, gathered before the outputs are written.
     fn scratch_len(&self) -> usize {
-        (self.bands - 1) + self.bands + 2 * self.bands * CHUNK
+        2 * self.bands * CHUNK
     }
 }
 
-struct SplitterVoice {
+/// How late linear-phase bands are in samples, at least one, for a latency in seconds.
+pub(crate) fn late_by(latency: f64, config: &EngineConfig) -> usize {
+    ((latency * config.sample_rate).round() as usize).max(1)
+}
+
+/// The splitting of a voice's two channels, a sample at a time, shared by the splitter and the
+/// multiband compressor: the filters of both channels, and the scratch of the warped tops and of
+/// a sample of every band.
+pub(crate) struct Splitting {
     split: Split,
-    bands: usize,
     period: f32,
     channels: [crossover::Splitter; 2],
     /// The linear-phase channels, where the split is linear phase.
     linear: Option<[LinearPhase; 2]>,
+    g: Box<[f32]>,
+    here: Box<[f32]>,
+}
+
+impl Splitting {
+    /// The bytes [`Splitting::new`] allocates, for so many bands, split so, `m` samples late
+    /// where linear phase.
+    pub(crate) fn memory(split: Split, bands: usize, m: usize) -> usize {
+        let crossovers = bands - 1;
+        let linear = match split {
+            Split::LinearPhase => 2 * LinearPhase::storage_len(m, crossovers) * size_of::<f32>(),
+            _ => 0,
+        };
+        let sections = 2 * crossover::Splitter::storage_len(crossovers) * size_of::<Section>();
+        linear + sections + (crossovers + bands) * size_of::<f32>()
+    }
+
+    /// For as many bands as one more than the tops, linear-phase kernels built for the tops,
+    /// which are gathered in its own scratch so that nothing else is allocated.
+    pub(crate) fn new(
+        split: Split,
+        tops: impl ExactSizeIterator<Item = f32>,
+        m: usize,
+        config: &EngineConfig,
+    ) -> Self {
+        let crossovers = tops.len();
+        let mut g = vec![0.0; crossovers].into_boxed_slice();
+        for (g, top) in g.iter_mut().zip(tops) {
+            *g = top;
+        }
+        Self {
+            split,
+            period: (1.0 / config.sample_rate) as f32,
+            channels: [(); 2].map(|()| {
+                let storage = vec![Section::default(); crossover::Splitter::storage_len(crossovers)];
+                crossover::Splitter::new(storage.into_boxed_slice(), crossovers)
+            }),
+            linear: (split == Split::LinearPhase).then(|| {
+                [(); 2].map(|()| {
+                    let storage = vec![0.0; LinearPhase::storage_len(m, crossovers)].into_boxed_slice();
+                    LinearPhase::new(storage, m, crossovers, config.sample_rate as f32, &g)
+                })
+            }),
+            g,
+            here: vec![0.0; crossovers + 1].into_boxed_slice(),
+        }
+    }
+
+    /// Splits a sample `x` of `channel`, each band's top in hertz as `top` gives it, and gives
+    /// every band's sample, lowest first.
+    #[inline]
+    pub(crate) fn split(&mut self, channel: usize, x: f32, top: impl Fn(usize) -> f32) -> &[f32] {
+        if let Some(linear) = &mut self.linear {
+            for (k, g) in self.g.iter_mut().enumerate() {
+                *g = top(k);
+            }
+            linear[channel].split(x, &self.g, &mut self.here);
+        } else {
+            for (k, g) in self.g.iter_mut().enumerate() {
+                *g = crossover::warped(top(k), self.period);
+            }
+            self.channels[channel].split(self.split, x, &self.g, &mut self.here);
+        }
+        &self.here
+    }
+}
+
+struct SplitterVoice {
+    bands: usize,
+    splitting: Splitting,
     scratch: Box<[f32]>,
 }
 
@@ -187,40 +259,22 @@ impl ModuleSpec for Splitter {
 
     fn latency(&self, config: &EngineConfig) -> usize {
         match self.split {
-            Split::LinearPhase => self.late_by(config),
+            Split::LinearPhase => late_by(self.latency, config),
             _ => 0,
         }
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        let crossovers = self.bands - 1;
-        let linear = match self.split {
-            Split::LinearPhase => {
-                2 * LinearPhase::storage_len(self.late_by(config), crossovers) * size_of::<f32>()
-            }
-            _ => 0,
-        };
-        let sections = 2 * crossover::Splitter::storage_len(crossovers) * size_of::<Section>();
+        let splitting = Splitting::memory(self.split, self.bands, late_by(self.latency, config));
         let scratch = self.scratch_len() * size_of::<f32>();
-        Each::<SplitterVoice>::memory(voices) + voices * (sections + linear + scratch)
+        Each::<SplitterVoice>::memory(voices) + voices * (splitting + scratch)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let (m, crossovers) = (self.late_by(config), self.bands - 1);
+        let m = late_by(self.latency, config);
         Each::build(numbering.count, || SplitterVoice {
-            split: self.split,
             bands: self.bands,
-            period: (1.0 / config.sample_rate) as f32,
-            channels: [(); 2].map(|()| {
-                let storage = vec![Section::default(); crossover::Splitter::storage_len(crossovers)];
-                crossover::Splitter::new(storage.into_boxed_slice(), crossovers)
-            }),
-            linear: (self.split == Split::LinearPhase).then(|| {
-                [(); 2].map(|()| {
-                    let storage = vec![0.0; LinearPhase::storage_len(m, crossovers)].into_boxed_slice();
-                    LinearPhase::new(storage, m, crossovers, config.sample_rate as f32, &self.tops)
-                })
-            }),
+            splitting: Splitting::new(self.split, self.tops.iter().copied(), m, config),
             scratch: vec![0.0; self.scratch_len()].into_boxed_slice(),
         })
     }
@@ -228,25 +282,14 @@ impl ModuleSpec for Splitter {
 
 impl Voice for SplitterVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (bands, crossovers) = (self.bands, self.bands - 1);
+        let bands = self.bands;
         let span = inputs.span();
         let sound = inputs.stereo(Splitter::AUDIO);
-        let (g, rest) = self.scratch.split_at_mut(crossovers);
-        let (here, split) = rest.split_at_mut(bands);
+        let split = &mut self.scratch;
         for channel in 0..2 {
             for at in 0..span {
-                if let Some(linear) = &mut self.linear {
-                    for (k, g) in g.iter_mut().enumerate() {
-                        *g = inputs.channel(Splitter::top(k), channel)[at];
-                    }
-                    linear[channel].split(sound[channel][at], g, here);
-                } else {
-                    for (k, g) in g.iter_mut().enumerate() {
-                        let top = inputs.channel(Splitter::top(k), channel)[at];
-                        *g = crossover::warped(top, self.period);
-                    }
-                    self.channels[channel].split(self.split, sound[channel][at], g, here);
-                }
+                let top = |k| inputs.channel(Splitter::top(k), channel)[at];
+                let here = self.splitting.split(channel, sound[channel][at], top);
                 for (band, &value) in here.iter().enumerate() {
                     split[(channel * bands + band) * CHUNK + at] = value;
                 }

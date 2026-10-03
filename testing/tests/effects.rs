@@ -677,3 +677,74 @@ fn a_disperser_mixed_to_nothing_is_the_sound() {
     let (dispersed, saw) = through(Disperser::default());
     assert!(dispersed.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
 }
+
+use calmsynth_engine::modules::{Multiband, Split};
+
+fn exact_multiband() -> Multiband {
+    Multiband {
+        split: Split::Exact,
+        ..Multiband::three()
+    }
+}
+
+#[test]
+fn a_multiband_compressor_of_no_depth_adds_up_to_the_sound() {
+    let (heard, saw) = through(Multiband {
+        depth: 0.0,
+        ..exact_multiband()
+    });
+    assert!(heard.iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-5));
+    let (heard, saw) = through(exact_multiband());
+    assert!(heard.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
+}
+
+#[test]
+fn a_multiband_compressor_holds_a_steady_band_to_the_compressors_curves() {
+    // A steady sound is all in the first band, the rest silent and raised to no more than it.
+    // The raising comes in the release, short here so that it has come in by the half second.
+    let mut multiband = Multiband {
+        knee: 0.0,
+        release: 0.05,
+        ratio: 4.0,
+        upward_ratio: 4.0,
+        ..exact_multiband()
+    };
+    multiband.bands[0].threshold = -18.0;
+    multiband.bands[0].upward_threshold = -30.0;
+    let x = 20.0 * 0.5f32.log10();
+    let expected = -18.0 + (x + 18.0) / 4.0;
+    let heard = 20.0 * steady_through(0.5, multiband.clone(), 0)[23_999].log10();
+    assert!((heard - expected).abs() < 0.01, "{heard} dB, not {expected}");
+    // -40 dB, 10 under the upward threshold, raised by three quarters of it.
+    let heard = 20.0 * steady_through(0.01, multiband.clone(), 0)[23_999].log10();
+    assert!((heard - -32.5).abs() < 0.01, "{heard} dB, not -32.5");
+    // The band's gain, the input gain, and the output gain: 6 dB in comes out 1.5 dB louder,
+    // and 3 dB of the band's gain and 2 of the output's are added after.
+    multiband.input_gain = 6.0;
+    multiband.output_gain = 2.0;
+    multiband.bands[0].gain = 3.0;
+    let expected = -18.0 + (x + 6.0 + 18.0) / 4.0 + 5.0;
+    let heard = 20.0 * steady_through(0.5, multiband, 0)[23_999].log10();
+    assert!((heard - expected).abs() < 0.01, "{heard} dB, not {expected}");
+}
+
+#[test]
+fn a_multiband_compressors_bands_come_and_go_at_the_end_of_its_ports() {
+    use calmsynth_engine::ModuleSpec;
+    use calmsynth_engine::settings::SettingChange;
+    let three = Multiband::three();
+    let five = three.with_setting("bands", &SettingChange::Whole(5)).unwrap();
+    let (before, after) = (three.inputs(), five.inputs());
+    assert!(before.iter().zip(&after).all(|(a, b)| a.name == b.name && a.rest == b.rest));
+    assert_eq!(after.len(), Multiband::band(5));
+    for band in 1..5 {
+        assert_eq!(after[Multiband::band(band)].name, format!("band {} from", band + 1));
+        assert_eq!(after[Multiband::threshold(band)].name, format!("band {} threshold", band + 1));
+    }
+    assert_eq!(after[Multiband::threshold(0)].name, "band 1 threshold");
+    // Each new band begins two octaves above the last, and they rise.
+    let froms: Vec<f32> = (1..5).map(|band| after[Multiband::band(band)].rest).collect();
+    assert_eq!(froms, [88.0, 2500.0, 10_000.0, 20_000.0]);
+    let two = five.with_setting("bands", &SettingChange::Whole(2)).unwrap();
+    assert_eq!(two.inputs().len(), Multiband::band(2));
+}

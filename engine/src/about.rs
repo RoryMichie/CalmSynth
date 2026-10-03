@@ -725,6 +725,32 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "multiband compressor",
+        text: "A multiband compressor that works the way OTT does. It splits the sound into bands by frequency, as the band splitter does, and compresses each band on its own, both downward and upward: loud parts are turned down, and quiet parts are brought up. Then it adds the bands back together. Since each band is evened out on its own, the result is dense, bright, and very even; heavily used, it is the hyper-compressed sound of modern bass music. It begins with OTT's three bands, split at 88 Hz and 2500 Hz, and can have as many as 1024. You can use it on basses and leads for aggression and detail, on pads and drums to bring up their tails, and when resampling a wavetable over and over, to stop the spectrum from drifting away.",
+        inputs: &[
+            ("audio", "The sound to be compressed."),
+            ("input gain", "How much the sound is turned up before it is split and compressed, in decibels. Turning it up pushes more of the sound over the thresholds, as OTT's input knob does."),
+            ("output gain", "How much the whole is turned up after the bands are added back together, in decibels."),
+            ("depth", "How much of the compression is heard, from 0 for none to 1 for all of it. Each band is mixed with itself uncompressed, so at 0 it is the bands added together as they were."),
+            ("ratio", "How strongly each band is turned down above its threshold. At 4, a band rising 4 dB above its threshold comes out only 1 dB above it; at 20 and beyond it is all but held at the threshold. At 1 there is no downward compression."),
+            ("upward ratio", "How strongly each band is brought up below its upward threshold. At 4, a band 4 dB under its upward threshold comes out only 1 dB under it. At 1 there is no upward compression."),
+            ("upward limit", "The most any band is brought up, in decibels, so that silence and noise are not raised without end."),
+            ("attack", "How quickly a band is turned down as it gets louder, and its raising let go, in seconds to go 60 dB of the way. This is about seven times the figure most compressors show."),
+            ("release", "How quickly a band is let back up, and raised again, as it gets quieter, in seconds to go 60 dB of the way."),
+            ("knee", "How gradually compression begins around each threshold, in decibels. At 0 it starts abruptly."),
+            ("band # from", "The frequency where this band begins and the one below it ends, in hertz."),
+            ("band # threshold", "The level, in decibels, above which this band is turned down."),
+            ("band # upward threshold", "The level, in decibels, below which this band is brought up."),
+            ("band # gain", "How much this band is turned up after it is compressed, in decibels. With the depth below 1, it turns up only the compressed part of the band."),
+        ],
+        outputs: &[("audio", "The compressed sound.")],
+        settings: &[
+            ("bands", "How many bands the sound is split into, from 2 to 1024; 3 to begin with. A new band begins two octaves above the one below it and is compressed as that one is. It cannot be lowered while a band that would be lost is still connected."),
+            ("sum", "How the bands are split, as in the band splitter. Exact bands slope gently and add back up to the original sound precisely. Linkwitz-Riley bands, where it begins, slope steeply and add up to the original's level with its phase turned a little. Linear-phase bands are steep and add back up precisely, but late, by the latency."),
+            ("latency", "How late the linear-phase bands are, in seconds, from 0.001 to 0.1; as in the band splitter."),
+        ],
+    },
+    About {
         name: "band splitter",
         text: "A band splitter, which divides a sound into 2 or more bands by frequency, each with an output of its own. Its bands can add up exactly to the original sound; can be Linkwitz-Riley crossovers, which are steeper; or can be linear phase, steep and adding up to the original sound a little late. You can use it to treat the lows, mids, and highs of a sound differently, such as distorting only the mids or widening only the highs, and then add the bands back together.",
         inputs: &[

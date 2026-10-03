@@ -40,7 +40,7 @@ impl Follower {
     pub const RELEASE: usize = 2;
 }
 
-struct FollowerVoice {
+pub(crate) struct FollowerVoice {
     level: f32,
     rate: f32,
     /// The times the coefficients were worked out for, and the coefficients.
@@ -48,7 +48,7 @@ struct FollowerVoice {
     left: [f32; 2],
 }
 
-fn seconds_input(name: &'static str, rest: f32, nudge: f32) -> Input {
+pub(crate) fn seconds_input(name: &'static str, rest: f32, nudge: f32) -> Input {
     Input::parameter(name, rest, Combines::Adds)
         .unit("seconds")
         .depth(0.0, 0.1)
@@ -95,8 +95,17 @@ impl ModuleSpec for Follower {
 }
 
 impl FollowerVoice {
+    pub(crate) fn new(rate: f32) -> Self {
+        Self {
+            level: 0.0,
+            rate,
+            heard: [f32::NAN; 2],
+            left: [0.0; 2],
+        }
+    }
+
     #[inline]
-    fn follow(&mut self, size: f32, attack: f32, release: f32) -> f32 {
+    pub(crate) fn follow(&mut self, size: f32, attack: f32, release: f32) -> f32 {
         if attack.to_bits() != self.heard[0].to_bits() {
             self.heard[0] = attack;
             self.left[0] = left_each_sample(attack, self.rate);
