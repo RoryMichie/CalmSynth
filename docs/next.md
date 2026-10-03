@@ -8,7 +8,7 @@ Everything below was built after Rory last listened, and is held by measurement 
 
 * **The kits' levels,** now that the kit evens its own keys (docs/kits/instrument-kit.md section 17): every preset should be about as loud on every key and as loud as the others. The marimba no longer falls away toward the top and nothing of it is over full scale.
 * **The clarinet from A1 to C7** (section 18), where it spoke from C3 to C5: demos/clarinet, 1 keys. Its middle should be as Rory liked it.
-* **The tubes, still to choose by ear** (section 20): demos/marimba with tubes and demos/marimba with strong tubes beside demos/marimba, on headphones, the laptop's speakers having shown Rory little difference. The piano's knock and damper noise Rory liked, and they are on. **The knock on a marimba,** Rory's thought of a futuristic bell: demos/marimba with knock and demos/marimba with loud knock.
+* **The marimba's tubes and the piano's knock and damper noise are on,** Rory having heard and liked each (section 20); demos/marimba with strong tubes is there if more of them is wanted. **The knock on a marimba,** Rory's thought of a futuristic bell: demos/marimba with knock and demos/marimba with loud knock.
 * **The surface, in the controller** (built.md, the kit's names; a pair as one line): the setting is "preset"; a pair is one line, "hardness 2170 Hz at C 4", with "bass" and "treble" inside; the soundboard's parts are spoken without its name. New inputs to find: prompt decay, jet offset and jet cutoff, soundboard strings level, knock, damper noise, and the tube's.
 * **REAPER's meter with the marimba:** the plugin's tasks now flush numbers too small to be normal (tests.md, the kits' cost), which may be what the worst blocks over 100 percent were.
 

@@ -592,6 +592,9 @@ impl InstrumentKit {
         let piano = Self::piano();
         Self {
             instrument: Instrument::Marimba,
+            // A tube under each bar, as a marimba has: Rory heard them on headphones on 4 October
+            // 2026 and found the sound richer and fuller, like a real instrument.
+            tubes: true,
             exciter: Exciter::RoundHammer,
             part: Part::Bar,
             part_modes: 24,
