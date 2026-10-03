@@ -398,9 +398,23 @@ impl Voice for StringVoice {
                     let rung = if copies == 1 {
                         ring(&mut strings[0], hertz)
                     } else {
+                        // The strings of the unison read in turn and then run side by side
+                        // (KarplusStrong::rest_many), which is what one after another gives, to
+                        // the bit, in a third of the time.
+                        let damper = Place::is_one(point).then_some((damped[at], point));
+                        let mut read = [0.0f32; MOST_STRINGS];
+                        let (first, others) = strings.split_first_mut().expect("a unison has a string");
+                        read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, stiffness, damper);
+                        // The first string fits its allpasses and the rest take its fit up,
+                        // being within the ten cents a fit is kept over.
+                        for (read, (string, &ratio)) in read[1..].iter_mut().zip(others.iter_mut().zip(&self.ratios[1..])) {
+                            string.adopt_fit(first);
+                            *read = string.read_tuned(hertz * ratio, decay, top, stiffness, damper);
+                        }
+                        KarplusStrong::rest_many(strings, x, &mut read[..copies]);
                         let mut sum = 0.0;
-                        for (string, &ratio) in strings.iter_mut().zip(self.ratios.iter()) {
-                            sum += ring(string, hertz * ratio);
+                        for &heard in &read[..copies] {
+                            sum += heard;
                         }
                         sum / copies as f32
                     };

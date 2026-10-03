@@ -38,9 +38,10 @@
 //! many as a period has room for, a third of its samples, up to MOST_STAGES; a is chosen so the
 //! worst error over the partials up to 5 kHz, at most the 24th, is least, by a ternary search,
 //! and the delay line makes the fundamental exact. Worst errors so fitted, at 32 stages: 1.4
-//! cents at C1, 2.0 at C2, 2.5 at C3, 1.6 at C4, and less above. Fitting takes tens of
-//! microseconds, so it is done again only where the pitch has moved 10 cents or the stiffness has
-//! changed; the line follows the pitch every sample. With no stiffness there are no stages, and
+//! cents at C1, 2.0 at C2, 2.5 at C3, 1.6 at C4, and less above. Fitting takes about 15
+//! microseconds (90 as first written), so it is done again only where the pitch has moved 10
+//! cents or the stiffness has changed, and the strings of a unison share one fit; the line
+//! follows the pitch every sample. With no stiffness there are no stages, and
 //! every partial is a whole multiple, as the loss filter's phase is the only thing to bend them
 //! and is allowed for. The line is read between samples by the Catmull-Rom cubic.
 //!
@@ -76,6 +77,9 @@ pub const TOP_HERTZ: f64 = 4000.0;
 
 /// The most allpasses that make the string stiff.
 pub const MOST_STAGES: usize = 32;
+
+/// The most strings [`KarplusStrong::rest_many`] runs side by side.
+pub const MOST_TOGETHER: usize = 8;
 
 /// One channel of a string.
 pub struct KarplusStrong {
@@ -113,6 +117,18 @@ fn allpass_delay(a: f64, w: f64) -> f64 {
     let (s, c) = (w.sin(), w.cos());
     -(libm::atan2(-s, a + c) - libm::atan2(-a * s, 1.0 + a * c)) / w
 }
+
+/// The same, given w's sine and cosine, by one arc tangent: the allpass's phase is that of
+/// (a + e^-jw)(1 + a e^jw) = 2a + (1 + a^2) cos w - j (1 - a^2) sin w, for the fit, which
+/// evaluates it for every partial at every step.
+fn allpass_delay_at(a: f64, s: f64, c: f64, w: f64) -> f64 {
+    -libm::atan2(s * (a * a - 1.0), 2.0 * a + c * (1.0 + a * a)) / w
+}
+
+/// How many steps the fit's golden-section search takes after its first two evaluations: the
+/// interval of a, at most 1.9 wide, is narrowed to about a millionth, where the ternary search
+/// of 40 steps before it reached a ten-millionth with two evaluations a step.
+const FIT_STEPS: usize = 28;
 
 /// The highest partial the allpasses are fitted to: the one nearest 5 kHz, from the second to
 /// the twenty-fourth, and below a third of the rate.
@@ -271,18 +287,43 @@ impl KarplusStrong {
         self.b = b as f32;
     }
 
+    /// Takes up the allpasses `from` was fitted with, for the other strings of a unison: the
+    /// fit is found once, for the first string, and the rest take it, being within the ten cents
+    /// over which a string keeps a fit anyway, at a cost of at most half a cent of worst error
+    /// at the piano's detune of 2.5 cents (a test); one further off than that fits its own at its
+    /// next sample. Nothing is done while the fits agree, which after the first sample they do.
+    pub fn adopt_fit(&mut self, from: &Self) {
+        if self.fitted.map(f32::to_bits) == from.fitted.map(f32::to_bits) {
+            return;
+        }
+        self.fitted = from.fitted;
+        for state in &mut self.stages[self.used.min(from.used)..from.used] {
+            *state = 0.0;
+        }
+        (self.used, self.a) = (from.used, from.a);
+        // Tuned again at its next sample, where its delay is found from the fit it has now.
+        self.heard = [f32::NAN; 4];
+    }
+
     /// How many allpasses, and their a, for a string of inharmonicity `stiffness`: the a whose
-    /// worst error over the partials fitted is least.
+    /// worst error over the partials fitted is least, by a golden-section search of
+    /// [`FIT_STEPS`] steps, one evaluation each, over partials whose sines, cosines, and loss
+    /// delays are worked out once. As first written, a ternary search of 40 steps with two
+    /// evaluations each and every partial's trigonometry done afresh in each, it took about 90
+    /// microseconds, and a chord of notes beginning in one block was a glitch (tests.md).
     fn fit(hertz: f64, stiffness: f64, b: f64, trip: f64, rate: f64) -> (usize, f64) {
+        use std::f64::consts::{PI, TAU};
         let stages = ((trip / 3.0).floor() as usize).min(MOST_STAGES);
         if stages == 0 {
             return (0, 0.0);
         }
         let m = stages as f64;
         let top = fitted_partial(hertz, rate);
-        let w1 = std::f64::consts::TAU / trip;
+        let w1 = TAU / trip;
         let stretch = |n: f64| ((1.0 + stiffness * n * n) / (1.0 + stiffness)).sqrt();
-        let line = |a: f64| trip - loss_delay(b, w1) - m * allpass_delay(a, w1);
+        let (s1, c1) = w1.sin_cos();
+        let loss1 = loss_delay(b, w1);
+        let line = |a: f64| trip - loss1 - m * allpass_delay_at(a, s1, c1, w1);
         // The most negative a that leaves the line two samples, by bisection.
         let mut low = -0.999f64;
         if line(low) < 2.0 {
@@ -297,18 +338,31 @@ impl KarplusStrong {
             }
             low = high;
         }
-        // The worst error, as a ratio of delays, over the partials fitted.
+        // Each partial fitted: its frequency, its sine and cosine, the loss filter's delay there,
+        // and the trip it is to make, trip / stretch(n); those near half the rate are left out.
+        let mut partials = [(0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64); 24];
+        let mut count = 0;
+        for n in 2..=top {
+            let n = f64::from(n);
+            let w = TAU * n * stretch(n) / trip;
+            if w >= PI * 0.95 {
+                continue;
+            }
+            let (s, c) = w.sin_cos();
+            partials[count] = (w, s, c, loss_delay(b, w), trip / stretch(n));
+            count += 1;
+        }
+        let partials = &partials[..count];
+        // The worst error over the partials fitted, as a share of the delay each is to make:
+        // (got - want) / want, which for an error of a few cents is its logarithm to a part in a
+        // million.
         let worst = |a: f64| {
             let d = line(a);
-            (2..=top)
-                .map(|n| {
-                    let n = f64::from(n);
-                    let w = std::f64::consts::TAU * n * stretch(n) / trip;
-                    if w >= std::f64::consts::PI * 0.95 {
-                        return 0.0;
-                    }
-                    let got = d + loss_delay(b, w) + m * allpass_delay(a, w);
-                    (got * stretch(n) / trip).ln().abs()
+            partials
+                .iter()
+                .map(|&(w, s, c, loss, want)| {
+                    let got = d + loss + m * allpass_delay_at(a, s, c, w);
+                    ((got - want) / want).abs()
                 })
                 .fold(0.0, f64::max)
         };
@@ -319,12 +373,21 @@ impl KarplusStrong {
             return (0, 0.0);
         }
         let mut high = if stiffness <= 0.0 { 0.9f64 } else { 0.0 };
-        for _ in 0..40 {
-            let (one, two) = (low + (high - low) / 3.0, high - (high - low) / 3.0);
-            if worst(one) < worst(two) {
+        const GOLDEN: f64 = 0.618_033_988_749_895;
+        let mut one = high - GOLDEN * (high - low);
+        let mut two = low + GOLDEN * (high - low);
+        let (mut at_one, mut at_two) = (worst(one), worst(two));
+        for _ in 0..FIT_STEPS {
+            if at_one < at_two {
                 high = two;
+                (two, at_two) = (one, at_one);
+                one = high - GOLDEN * (high - low);
+                at_one = worst(one);
             } else {
                 low = one;
+                (one, at_one) = (two, at_two);
+                two = low + GOLDEN * (high - low);
+                at_two = worst(two);
             }
         }
         (stages, 0.5 * (low + high))
@@ -335,9 +398,7 @@ impl KarplusStrong {
     /// to 0.1.
     #[inline]
     pub fn next(&mut self, x: f32, hertz: f32, decay: f32, top: f32, inharmonicity: f32) -> f32 {
-        self.tune(hertz, decay, top, inharmonicity);
-        // Read before the sample goes in: a delay of d is read d - 1 before the newest.
-        let out = self.line.read(self.delay - 1.0);
+        let out = self.read_tuned(hertz, decay, top, inharmonicity, None);
         self.rest(x, out)
     }
 
@@ -356,27 +417,81 @@ impl KarplusStrong {
         damped: f32,
         place: f32,
     ) -> f32 {
+        let out = self.read_tuned(hertz, decay, top, inharmonicity, Some((damped, place)));
+        self.rest(x, out)
+    }
+
+    /// The first half of a sample: the string tuned and read at its delay, with a damper
+    /// pressing where `damper` gives its damped decay and place, for [`KarplusStrong::rest`] or
+    /// [`KarplusStrong::rest_many`] to finish.
+    #[inline]
+    pub fn read_tuned(
+        &mut self,
+        hertz: f32,
+        decay: f32,
+        top: f32,
+        inharmonicity: f32,
+        damper: Option<(f32, f32)>,
+    ) -> f32 {
         self.tune(hertz, decay, top, inharmonicity);
+        // Read before the sample goes in: a delay of d is read d - 1 before the newest.
         let read = self.delay - 1.0;
         let out = self.line.read(read);
+        let Some((damped, place)) = damper else {
+            return out;
+        };
         // The nearer end's share of the trip, reaching no further than the line allows.
         let share = place.min(1.0 - place);
         let tap = (share * self.trip).min(read - 1.0).min(self.line.longest() - read);
         let damped = if damped.is_finite() { damped.clamp(0.001, 1000.0) } else { 1000.0 };
         let g_damped = Self::gain(f64::from(self.trip), f64::from(damped), f64::from(self.rate)) as f32;
         let k = (1.0 - g_damped / self.g1).clamp(0.0, 1.0);
-        let out = if tap > 0.0 && k > 0.0 {
+        if tap > 0.0 && k > 0.0 {
             (1.0 - 0.5 * k) * out + 0.25 * k * (self.line.read(read - tap) + self.line.read(read + tap))
         } else {
             out
-        };
-        self.rest(x, out)
+        }
+    }
+
+    /// The rest of a sample for several strings at once, each from what it read, `read`, which
+    /// is given back as what each is heard to say: the same arithmetic as [`KarplusStrong::rest`]
+    /// for each, to the bit, but the strings' allpass chains taken a stage at a time side by
+    /// side. One chain is a wait on each stage's result before the next can begin, about eight
+    /// cycles a stage, and a unison of three run one after another is three such waits; side by
+    /// side the processor has the three in flight at once (tests.md).
+    pub fn rest_many(strings: &mut [Self], x: f32, read: &mut [f32]) {
+        assert!(strings.len() <= MOST_TOGETHER && read.len() == strings.len());
+        let mut v = [0.0f32; MOST_TOGETHER];
+        let mut most = 0;
+        for (k, string) in strings.iter_mut().enumerate() {
+            let lossy = string.c * read[k] + string.b * string.loss;
+            string.loss = lossy;
+            v[k] = lossy;
+            most = most.max(string.used);
+        }
+        for stage in 0..most {
+            for (k, string) in strings.iter_mut().enumerate() {
+                if stage < string.used {
+                    let a = string.a;
+                    let y = a * v[k] + string.stages[stage];
+                    string.stages[stage] = v[k] - a * y;
+                    v[k] = y;
+                }
+            }
+        }
+        for (k, string) in strings.iter_mut().enumerate() {
+            string.line.push(x + v[k]);
+            let (last_in, last_out) = string.dc;
+            let heard = read[k] - last_in + string.dc_pole * last_out;
+            string.dc = (read[k], heard);
+            read[k] = heard;
+        }
     }
 
     /// The rest of a sample, from what was read: the loss, the stiffness, the line, and the
     /// offset taken out.
     #[inline(always)]
-    fn rest(&mut self, x: f32, out: f32) -> f32 {
+    pub fn rest(&mut self, x: f32, out: f32) -> f32 {
         let lossy = self.c * out + self.b * self.loss;
         self.loss = lossy;
         let (a, mut v) = (self.a, lossy);
@@ -750,6 +865,133 @@ mod survey {
                 line += &format!(" {n}:{:+.2}", 1200.0 * (got / wanted).log2());
             }
             println!("{line}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    /// The fit as first written, the oracle the fast one is held to: a ternary search of 40
+    /// steps, two evaluations each, every partial's trigonometry done afresh in each.
+    fn fit_by_ternary_search(hertz: f64, stiffness: f64, b: f64, trip: f64, rate: f64) -> (usize, f64) {
+        let stages = ((trip / 3.0).floor() as usize).min(MOST_STAGES);
+        if stages == 0 {
+            return (0, 0.0);
+        }
+        let m = stages as f64;
+        let top = fitted_partial(hertz, rate);
+        let w1 = std::f64::consts::TAU / trip;
+        let stretch = |n: f64| ((1.0 + stiffness * n * n) / (1.0 + stiffness)).sqrt();
+        let line = |a: f64| trip - loss_delay(b, w1) - m * allpass_delay(a, w1);
+        // The most negative a that leaves the line two samples, by bisection.
+        let mut low = -0.999f64;
+        if line(low) < 2.0 {
+            let mut high = 0.0;
+            for _ in 0..40 {
+                let middle = 0.5 * (low + high);
+                if line(middle) < 2.0 {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            low = high;
+        }
+        // The worst error, as a ratio of delays, over the partials fitted.
+        let worst = |a: f64| {
+            let d = line(a);
+            (2..=top)
+                .map(|n| {
+                    let n = f64::from(n);
+                    let w = std::f64::consts::TAU * n * stretch(n) / trip;
+                    if w >= std::f64::consts::PI * 0.95 {
+                        return 0.0;
+                    }
+                    let got = d + loss_delay(b, w) + m * allpass_delay(a, w);
+                    (got * stretch(n) / trip).ln().abs()
+                })
+                .fold(0.0, f64::max)
+        };
+        // With no stiffness, the stages are used only where the loss filter alone would put a
+        // partial half a cent out.
+        let half_cent = 0.5 / 1200.0 * std::f64::consts::LN_2;
+        if stiffness <= 0.0 && worst(0.0) < half_cent {
+            return (0, 0.0);
+        }
+        let mut high = if stiffness <= 0.0 { 0.9f64 } else { 0.0 };
+        for _ in 0..40 {
+            let (one, two) = (low + (high - low) / 3.0, high - (high - low) / 3.0);
+            if worst(one) < worst(two) {
+                high = two;
+            } else {
+                low = one;
+            }
+        }
+        (stages, 0.5 * (low + high))
+    }
+
+    /// The worst error over the partials fitted, in cents, of a chain of `used` allpasses of
+    /// coefficient `a` on a string of `trip` samples.
+    fn worst_cents(stiffness: f64, b: f64, trip: f64, rate: f64, used: usize, a: f64) -> f64 {
+        let hertz = rate / trip;
+        let m = used as f64;
+        let w1 = std::f64::consts::TAU / trip;
+        let stretch = |n: f64| ((1.0 + stiffness * n * n) / (1.0 + stiffness)).sqrt();
+        let d = trip - loss_delay(b, w1) - m * allpass_delay(a, w1);
+        (2..=fitted_partial(hertz, rate))
+            .map(|n| {
+                let n = f64::from(n);
+                let w = std::f64::consts::TAU * n * stretch(n) / trip;
+                let got = d + loss_delay(b, w) + m * allpass_delay(a, w);
+                1200.0 * (got * stretch(n) / trip).log2().abs()
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// The piano's string at a key: its stiffness, decay, and top decay as the patch's functions
+    /// of the key have them, and the loss filter's b for them.
+    fn piano_string(key: u8, rate: f64) -> (f64, f64, f64) {
+        let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+        let trip = rate / hertz;
+        let x = (f64::from(key) - 21.0) / 87.0;
+        let stiffness = 0.0001 * 100f64.powf(x);
+        let (decay, top) = (12.0 * 0.1f64.powf(x), 1.5 * 0.2f64.powf(x));
+        let w1 = std::f64::consts::TAU / trip;
+        let top_hertz = TOP_HERTZ.max(2.0 * hertz).min(0.45 * rate);
+        let w_top = std::f64::consts::TAU * top_hertz / rate;
+        let (_, b, _) = KarplusStrong::loss(trip, w1, w_top, decay, top, rate);
+        (hertz, stiffness, b)
+    }
+
+    /// The golden-section fit lands where the ternary search did, to a ten-thousandth of a,
+    /// over the piano's keys; and an outer string of a unison 2.5 cents off, given the middle
+    /// string's fit, is within six tenths of a cent of its own, measured at 0.06 to 0.47 over
+    /// the keys, the most at C5.
+    #[test]
+    fn the_fit_lands_where_the_ternary_search_did_and_a_unison_may_share_it() {
+        let rate = 48_000.0;
+        for key in [21u8, 33, 48, 60, 72, 84, 96, 108] {
+            let (hertz, stiffness, b) = piano_string(key, rate);
+            let trip = rate / hertz;
+            let (used, a) = KarplusStrong::fit(hertz, stiffness, b, trip, rate);
+            let (used_t, a_t) = fit_by_ternary_search(hertz, stiffness, b, trip, rate);
+            assert_eq!(used, used_t, "key {key}");
+            let own = worst_cents(stiffness, b, trip, rate, used, a);
+            let by_ternary = worst_cents(stiffness, b, trip, rate, used_t, a_t);
+            assert!((a - a_t).abs() < 1e-4, "key {key}: a {a} against {a_t}");
+            assert!(own < by_ternary + 0.01, "key {key}: {own} cents against {by_ternary}");
+            // The outer string of the unison, with the middle's fit.
+            let off = hertz * 2f64.powf(0.025 / 12.0);
+            let trip_off = rate / off;
+            let (used_off, a_off) = KarplusStrong::fit(off, stiffness, b, trip_off, rate);
+            let own_off = worst_cents(stiffness, b, trip_off, rate, used_off, a_off);
+            let shared = worst_cents(stiffness, b, trip_off, rate, used, a);
+            assert!(shared < own_off + 0.6, "key {key}: shared {shared} cents against own {own_off}");
+            println!(
+                "key {key}: {used} stages, a {a:.6} (ternary {a_t:.6}), worst {own:.2} cents (ternary {by_ternary:.2}); outer string shared {shared:.2} against own {own_off:.2}"
+            );
         }
     }
 }
