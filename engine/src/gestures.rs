@@ -492,10 +492,19 @@ pub fn replace(
         let (Some(from), Some(to)) = (end(was.from, &outputs), end(was.to, &inputs)) else {
             continue;
         };
-        // To the side it was, or to both where the new input has one channel.
-        let made = document
-            .connect_side(from, to, was.side)
-            .or_else(|_| document.connect(from, to));
+        // To the side it was, or to both where the new input has one channel. What the new
+        // module gives goes by the patch's rule for sound into the summed voices: an oscillator
+        // replaced by an instrument kit left the kit's whole half in the sum, heard once for
+        // each voice sounding, so that a note's ring stepped down as other voices ended (Rory,
+        // 4 October 2026).
+        let made = if was.from.module == module {
+            connect_joining_the_bus(document, from, to, was.side)
+                .or_else(|_| connect_joining_the_bus(document, from, to, Side::Both))
+        } else {
+            document
+                .connect_side(from, to, was.side)
+                .or_else(|_| document.connect(from, to))
+        };
         if let Ok(made) = made {
             document.set_combines(made.id, was.combines)?;
             if was.delayed && !made.delayed {

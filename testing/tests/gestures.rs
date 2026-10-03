@@ -503,7 +503,13 @@ fn a_whole_half_connected_to_the_voice_sum_joins_the_bus_after_it() {
     gestures::connect(&mut patch, second.port(InstrumentKit::STRINGS), sum.port(SummedVoices::AUDIO)).unwrap();
     let saw = patch.add(Oscillator::ratio(1.0));
     gestures::connect(&mut patch, saw.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    // An oscillator that fed the sum, replaced by a kit: the kit lands past the sum too.
+    let replaced = patch.add(Oscillator::ratio(1.0));
+    gestures::connect(&mut patch, replaced.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    let third = gestures::replace(&mut patch, replaced, Arc::new(InstrumentKit::marimba())).unwrap();
     let wired = wiring(&patch);
+    assert!(wired.contains(&(third, InstrumentKit::AUDIO, output, 0)), "{wired:?}");
+    assert!(!wired.iter().any(|&(from, _, to, _)| from == third && to == sum), "{wired:?}");
     assert!(wired.contains(&(kit, InstrumentKit::AUDIO, output, 0)), "{wired:?}");
     assert!(wired.contains(&(second, InstrumentKit::STRINGS, output, 0)), "{wired:?}");
     assert!(wired.contains(&(saw, 0, sum, SummedVoices::AUDIO)), "{wired:?}");
