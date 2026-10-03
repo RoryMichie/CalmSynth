@@ -285,7 +285,7 @@ impl Edit {
                 // A small board and a small part, as the reference takes their modes one at a
                 // time.
                 let kit = kit
-                    .with_setting("modes", &SettingChange::Whole(8))
+                    .with_setting("soundboard modes", &SettingChange::Whole(8))
                     .expect("8 modes")
                     .with_setting("part", &SettingChange::Choice(part % 8))
                     .expect("a part")

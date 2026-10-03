@@ -488,3 +488,36 @@ fn the_sympathetic_strings_ring_under_the_pedal() {
     }
     assert!(levels[0] > levels[1] + 1.0, "with the bank {:.1} dB, without {:.1}", levels[0], levels[1]);
 }
+
+/// A kit saved before 3 October 2026's renaming loads as it was: its "instrument" is its preset,
+/// its soundboard's "modes", "aspect", and inputs are found under the soundboard's name, and
+/// where they rested they rest.
+#[test]
+fn a_kit_saved_with_the_names_it_had_loads_as_it_was() {
+    use calmsynth_engine::modules::Instrument;
+    let mut patch = Document::new();
+    let kit = patch.add(InstrumentKit::of(Instrument::BowedString));
+    let output = patch.output();
+    patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+    let now = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let mut then = now.clone();
+    for (is, was) in [
+        ("\"preset\"", "\"instrument\""),
+        ("\"soundboard modes\"", "\"modes\""),
+        ("\"soundboard aspect\"", "\"aspect\""),
+        ("\"soundboard frequency\"", "\"frequency\""),
+        ("\"soundboard decay\"", "\"decay\""),
+        ("\"soundboard top decay\"", "\"top decay\""),
+        ("\"soundboard strike point\"", "\"strike point\""),
+        ("\"soundboard pickup point\"", "\"pickup point\""),
+        ("\"soundboard strings level\"", "\"strings level\""),
+        ("\"soundboard level\"", "\"level\""),
+    ] {
+        assert!(then.contains(is), "the saved kit has no {is}");
+        then = then.replace(is, was);
+    }
+    assert_ne!(then, now);
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&then).unwrap()).unwrap();
+    let again = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None));
+    assert_eq!(again, now);
+}

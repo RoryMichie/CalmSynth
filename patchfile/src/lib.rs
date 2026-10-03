@@ -583,7 +583,7 @@ pub fn load_finding(
             })?;
             // The file has the settings in alphabetical order; they are set in the order the
             // kind lists them, which is the order that makes sense of them: the instrument kit's
-            // "instrument" first, which starts the kit afresh, and then what the file changed of
+            // "preset" first, which starts the kit afresh, and then what the file changed of
             // it. A setting one choice of another offers and the rest do not, as the splitter's
             // latency is linear phase's alone, or that the kind does not list yet, is put off
             // until the others are set, and only then is one the module does not offer an error.
@@ -604,7 +604,7 @@ pub fn load_finding(
                     if SETTINGS_NOW_INPUTS.contains(&(module.kind.as_str(), name.as_str())) {
                         continue;
                     }
-                    let (name, value) = &renamed(name, value);
+                    let (name, value) = &renamed(&module.kind, name, value);
                     let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
                         if pass == 0 {
                             waiting.push((name.to_string(), value.clone()));
@@ -741,6 +741,14 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
             rests.insert("start point".into(), Value::from(start + offset));
         }
     }
+    // An input renamed since the patch was saved rests where it did under its old name.
+    for &(kind, was, is) in RENAMED_PORTS {
+        if kind == module.kind && !rests.contains_key(is) {
+            if let Some(value) = rests.remove(was) {
+                rests.insert(is.into(), value);
+            }
+        }
+    }
     let untracked = module.settings.get("key tracking").and_then(Value::as_f64) == Some(0.0);
     if untracked && !rests.contains_key("frequency") {
         if let Some(pitch) = rests.get("pitch").and_then(Value::as_f64) {
@@ -753,7 +761,19 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
 
 /// A setting as it is called now, where a patch saved on 29 September 2026 called it otherwise: an
 /// oscillator's "runs free" switch and an envelope's "begins again" became "retrigger".
-fn renamed(name: &str, value: &Value) -> (String, Value) {
+fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
+    // The instrument kit's "instrument" became "preset" on 3 October 2026, at Rory's word that
+    // a list of presets is what it is, and its soundboard's "modes" and "aspect" took the
+    // soundboard's name, as its inputs did.
+    if kind == "instrument kit" {
+        let now = match name {
+            "instrument" => "preset",
+            "modes" => "soundboard modes",
+            "aspect" => "soundboard aspect",
+            other => other,
+        };
+        return (now.to_string(), value.clone());
+    }
     match (name, value) {
         ("runs free", Value::Bool(free)) => (
             "retrigger".into(),
@@ -852,6 +872,15 @@ pub fn from_text(text: &str) -> Result<SavedPatch, String> {
 const RENAMED_PORTS: &[(&str, &str, &str)] = &[
     ("sample and hold", "random", "audio"),
     ("sampler", "start offset", "start point"),
+    // The instrument kit's soundboard, 3 October 2026: its inputs take its name, so that
+    // "decay" is not beside "bass decay" on the command line.
+    ("instrument kit", "frequency", "soundboard frequency"),
+    ("instrument kit", "decay", "soundboard decay"),
+    ("instrument kit", "top decay", "soundboard top decay"),
+    ("instrument kit", "strike point", "soundboard strike point"),
+    ("instrument kit", "pickup point", "soundboard pickup point"),
+    ("instrument kit", "level", "soundboard level"),
+    ("instrument kit", "strings level", "soundboard strings level"),
 ];
 
 /// Inputs there are no longer, the kind and the name, whose rests and connections a saved patch

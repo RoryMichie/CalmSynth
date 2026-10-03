@@ -291,6 +291,12 @@ fn bridge_takes(hertz: f32, decay: f32, prompt: f32, rate: f32) -> f32 {
     (1.0 - libm::pow(10.0, exponent)).clamp(0.0, 1.0) as f32
 }
 
+/// A setting's number as the shortest decimal that is this f32, 1.6 and not the 1.600000023841858
+/// that is its nearest f64.
+fn shortest(x: f32) -> f64 {
+    x.to_string().parse().unwrap_or_else(|_| f64::from(x))
+}
+
 /// The friction between bow and part for a difference of `difference` in their speeds, by
 /// `slope`, as the bow module has it from the Synthesis ToolKit's BowTable.
 #[inline]
@@ -784,7 +790,7 @@ impl ModuleSpec for InstrumentKit {
     fn settings(&self) -> Vec<Setting> {
         let mut settings = vec![
             Self::choice(
-                "instrument",
+                "preset",
                 "",
                 INSTRUMENTS.iter().position(|&i| i == self.instrument).unwrap_or(0),
                 options::INSTRUMENTS,
@@ -816,7 +822,7 @@ impl ModuleSpec for InstrumentKit {
                 category: "part",
                 name: "part aspect",
                 value: SettingValue::Number {
-                    value: f64::from(self.part_aspect),
+                    value: shortest(self.part_aspect),
                     unit: "",
                 },
             });
@@ -848,7 +854,7 @@ impl ModuleSpec for InstrumentKit {
             ),
             Setting {
                 category: "soundboard",
-                name: "modes",
+                name: "soundboard modes",
                 value: SettingValue::Whole {
                     value: self.modes as i64,
                     least: 1,
@@ -859,9 +865,9 @@ impl ModuleSpec for InstrumentKit {
         if self.body == KitBody::Plate {
             settings.push(Setting {
                 category: "soundboard",
-                name: "aspect",
+                name: "soundboard aspect",
                 value: SettingValue::Number {
-                    value: f64::from(self.aspect),
+                    value: shortest(self.aspect),
                     unit: "",
                 },
             });
@@ -900,7 +906,7 @@ impl ModuleSpec for InstrumentKit {
             }
         };
         Ok(Arc::new(match name {
-            "instrument" => Self::of(INSTRUMENTS[change.choice(options::INSTRUMENTS)?]),
+            "preset" => Self::of(INSTRUMENTS[change.choice(options::INSTRUMENTS)?]),
             "exciter" => Self {
                 exciter: EXCITERS[change.choice(options::EXCITERS)?],
                 ..changed
@@ -941,11 +947,11 @@ impl ModuleSpec for InstrumentKit {
                 body: BODIES[change.choice(options::BODIES)?],
                 ..changed
             },
-            "modes" => {
+            "soundboard modes" => {
                 let modes = change.whole(1, MOST_MODES as i64)? as usize;
                 changed.reshaped(modes, self.aspect)
             }
-            "aspect" => {
+            "soundboard aspect" => {
                 let aspect = aspect(change.number()?)?;
                 changed.reshaped(self.modes, aspect)
             }
@@ -963,7 +969,7 @@ impl ModuleSpec for InstrumentKit {
 
     /// The instrument setting starts the kit afresh, every rest where the instrument has it.
     fn forgets_rests(&self, name: &str, _: &SettingChange) -> Vec<usize> {
-        if name == "instrument" {
+        if name == "preset" {
             (0..self.inputs().len()).collect()
         } else {
             Vec::new()
@@ -1123,28 +1129,28 @@ impl ModuleSpec for InstrumentKit {
             seconds("bass damped decay", r.damped_decay.0, 0.1, 0.01).in_category(DAMPERS),
             seconds("treble damped decay", r.damped_decay.1, 0.1, 0.01).in_category(DAMPERS),
             number("width", r.width, (0.0, 0.5), 0.1).range(0.0, 1.0),
-            Input::frequency("frequency", r.board_frequency)
+            Input::frequency("soundboard frequency", r.board_frequency)
                 .used(board)
                 .in_category(BOARD)
                 .whole(),
-            seconds("decay", r.board_decay, 1.0, 0.1)
+            seconds("soundboard decay", r.board_decay, 1.0, 0.1)
                 .used(board)
                 .in_category(BOARD)
                 .whole(),
-            seconds("top decay", r.board_top_decay, 0.5, 0.05)
+            seconds("soundboard top decay", r.board_top_decay, 0.5, 0.05)
                 .used(board)
                 .in_category(BOARD)
                 .whole(),
-            place("strike point", r.board_strike)
+            place("soundboard strike point", r.board_strike)
                 .used(board)
                 .in_category(BOARD)
                 .whole(),
-            place("pickup point", r.board_pickup)
+            place("soundboard pickup point", r.board_pickup)
                 .used(board)
                 .in_category(BOARD)
                 .whole(),
-            db("level", r.board_level).used(board).in_category(BOARD).whole(),
-            db("strings level", r.strings_level).used(board).in_category(BOARD).whole(),
+            db("soundboard level", r.board_level).used(board).in_category(BOARD).whole(),
+            db("soundboard strings level", r.strings_level).used(board).in_category(BOARD).whole(),
             db("sympathetic level", r.sympathetic_level)
                 .used(self.sympathetic)
                 .in_category("sympathetic")

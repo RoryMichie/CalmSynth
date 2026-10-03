@@ -657,12 +657,12 @@ pub fn shortcuts() -> &'static [Shortcut] {
     const MATH: &str = "logic/math";
     const INSTRUMENT: &str = "kits/instrument kit";
     static SHORTCUTS: &[Shortcut] = &[
-        to("piano", INSTRUMENT, "instrument", &[("instrument", "piano")]),
-        to("marimba", INSTRUMENT, "instrument", &[("instrument", "marimba")]),
-        to("clarinet", INSTRUMENT, "instrument", &[("instrument", "clarinet")]),
-        to("flute", INSTRUMENT, "instrument", &[("instrument", "flute")]),
-        to("pan flute", INSTRUMENT, "instrument", &[("instrument", "pan flute")]),
-        to("bowed string", INSTRUMENT, "instrument", &[("instrument", "bowed string")]),
+        to("piano", INSTRUMENT, "instrument", &[("preset", "piano")]),
+        to("marimba", INSTRUMENT, "instrument", &[("preset", "marimba")]),
+        to("clarinet", INSTRUMENT, "instrument", &[("preset", "clarinet")]),
+        to("flute", INSTRUMENT, "instrument", &[("preset", "flute")]),
+        to("pan flute", INSTRUMENT, "instrument", &[("preset", "pan flute")]),
+        to("bowed string", INSTRUMENT, "instrument", &[("preset", "bowed string")]),
         to("sine", VA, "va", &[("shape", "sine")]),
         to("triangle", VA, "va", &[("shape", "triangle")]),
         to("saw", VA, "va", &[("shape", "saw")]),
