@@ -75,7 +75,10 @@ public sealed record FrameReading(uint Frame, IReadOnlyList<float> Amplitudes, I
 public sealed record Info(
     string Host, double SampleRate, uint LargestBlock, uint Latency, bool ThreadPool, uint Tasks,
     uint Voices, uint Sounding, ulong Memory, ulong Blocks, float Load, float WorstLoad,
-    IReadOnlyList<MacroValue>? Macros = null) : FromPlugin;
+    IReadOnlyList<MacroValue>? Macros = null,
+    // How long sound had been being made when the worst block began, in seconds from the
+    // first of the voices then sounding, and how many were sounding; nothing where none was.
+    float? WorstAfter = null, uint WorstSounding = 0) : FromPlugin;
 
 /// <summary>A macro not at 0: its number, from 1, and its value, from 0
 /// to 1.</summary>

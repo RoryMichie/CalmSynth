@@ -95,7 +95,37 @@ internal sealed class PatchView(
     /// <summary>How the instance is running, as it last said.</summary>
     private Info? _info;
 
-    public void Inform(Info info) => _info = info;
+    /// <summary>Whether the instance's last second had a block that took
+    /// longer to make than it sounds for.</summary>
+    private bool _over;
+
+    /// <summary>The instance says how it is running, once a second. A block
+    /// that took longer to make than it sounds for is said, without being
+    /// asked for (Rory, 4 October 2026): once when it first happens, and
+    /// not again until a second has passed with none, so that a patch too
+    /// heavy for the machine is not said every second.</summary>
+    public void Inform(Info info)
+    {
+        _info = info;
+        var over = info.WorstLoad > 1;
+        if (over && !_over)
+            app.Announce(OverLine(_tree?.Name ?? _patch?.Name, info));
+        _over = over;
+    }
+
+    /// <summary>What is said of a block over its time: how far over, and
+    /// where in the sound it fell, from the first of the voices then
+    /// sounding, with how many there were.</summary>
+    public static string OverLine(string? name, Info info)
+    {
+        var percent = (100 * info.WorstLoad).ToString("0", CultureInfo.InvariantCulture);
+        var where = info.WorstAfter is { } after
+            ? $", {after.ToString("0.##", CultureInfo.InvariantCulture)} seconds into the sound, "
+              + (info.WorstSounding == 1 ? "1 voice" : $"{info.WorstSounding} voices")
+            : ", with nothing sounding";
+        var named = string.IsNullOrEmpty(name) ? "" : $"{name}: ";
+        return $"{named}a block took {percent} percent of its time{where}.";
+    }
 
     /// <summary>What the instance last said of how it runs, a line to a
     /// fact, the numbers first.</summary>

@@ -131,6 +131,10 @@ pub struct Running {
     blocks: AtomicU64,
     load: AtomicU64,
     worst: AtomicU32,
+    /// For the worst block: the milliseconds sound had been being made when it began, or
+    /// u32::MAX where none was, and how many voices were sounding after it.
+    worst_after: AtomicU32,
+    worst_sounding: AtomicU32,
 }
 
 /// What the host set the instance up with, when it last activated it.
@@ -144,8 +148,12 @@ pub struct Setup {
 }
 
 impl Running {
-    /// Counts a block of `frames` samples that took `took` to make.
-    pub fn count_block(&self, took: Duration, frames: usize, sample_rate: f64) {
+    /// Counts a block of `frames` samples that took `took` to make. `after` is how long sound
+    /// had been being made when it began, in seconds from the first of the voices then
+    /// sounding, or nothing where none was; `sounding` is how many were sounding when it ended.
+    /// Both are kept for the worst block since the link last read, so that the controller can
+    /// say where in a sound a block over its time fell.
+    pub fn count_block(&self, took: Duration, frames: usize, sample_rate: f64, after: Option<f64>, sounding: u32) {
         if frames == 0 {
             return;
         }
@@ -153,7 +161,11 @@ impl Running {
         let millionths = (load * 1e6).min(f64::from(u32::MAX)) as u32;
         self.blocks.fetch_add(1, Ordering::Relaxed);
         self.load.fetch_add(u64::from(millionths), Ordering::Relaxed);
-        self.worst.fetch_max(millionths, Ordering::Relaxed);
+        if self.worst.fetch_max(millionths, Ordering::Relaxed) < millionths {
+            let after = after.map_or(u32::MAX, |seconds| (seconds * 1000.0).min(f64::from(u32::MAX - 1)) as u32);
+            self.worst_after.store(after, Ordering::Relaxed);
+            self.worst_sounding.store(sounding, Ordering::Relaxed);
+        }
     }
 
     /// What there is to tell, the counts started afresh.
@@ -162,6 +174,8 @@ impl Running {
         let blocks = self.blocks.swap(0, Ordering::Relaxed);
         let load = self.load.swap(0, Ordering::Relaxed);
         let worst = self.worst.swap(0, Ordering::Relaxed);
+        let worst_after = self.worst_after.swap(u32::MAX, Ordering::Relaxed);
+        let worst_sounding = self.worst_sounding.swap(0, Ordering::Relaxed);
         protocol::Info {
             host: setup.host,
             sample_rate: setup.sample_rate,
@@ -180,6 +194,8 @@ impl Running {
             },
             worst_load: worst as f32 / 1e6,
             macros: Vec::new(),
+            worst_after: (worst > 0 && worst_after != u32::MAX).then(|| worst_after as f32 / 1000.0),
+            worst_sounding,
         }
     }
 }
@@ -549,8 +565,8 @@ mod tests {
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);
         *shared.readings.lock().unwrap() = Some(to_send);
-        shared.running.count_block(Duration::from_millis(1), 48, 48_000.0);
-        shared.running.count_block(Duration::from_micros(250), 48, 48_000.0);
+        shared.running.count_block(Duration::from_millis(1), 48, 48_000.0, Some(0.25), 3);
+        shared.running.count_block(Duration::from_micros(250), 48, 48_000.0, None, 0);
         let link = {
             let (shared, path) = (Arc::clone(&shared), path.clone());
             std::thread::spawn(move || run(shared, path))
@@ -626,6 +642,8 @@ mod tests {
         };
         assert_eq!((info.host.as_str(), info.blocks), ("the test", 2));
         assert!((info.load - 0.625).abs() < 1e-4 && (info.worst_load - 1.0).abs() < 1e-4);
+        // The worst of them began a quarter of a second into the sound, with three voices.
+        assert_eq!((info.worst_after, info.worst_sounding), (Some(0.25), 3));
 
         // A probe's reading, as the audio thread hands it over: a range, one side not finite.
         probed

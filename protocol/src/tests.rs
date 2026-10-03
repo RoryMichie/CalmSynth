@@ -243,6 +243,8 @@ fn info() {
                 number: 3,
                 value: 0.5,
             }],
+            worst_after: Some(0.25),
+            worst_sounding: 3,
         }),
     );
 }

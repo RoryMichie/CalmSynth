@@ -330,6 +330,9 @@ pub struct Processor<'a> {
     instance: &'a Instance,
     engine: Engine,
     sample_rate: f64,
+    /// Samples since the first of the voices now sounding began, 0 where none is: where in a
+    /// sound a block fell, for the controller to say of one that went over its time.
+    sounding_for: u64,
     /// What was played in the block being made, gathered before it is made. Its room is made
     /// when the plugin is activated, and it never grows on the audio thread.
     played: Vec<Event>,
@@ -473,6 +476,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             instance,
             engine,
             sample_rate: audio_config.sample_rate,
+            sounding_for: 0,
             played: Vec::with_capacity(MOST_EVENTS),
             sent: vec![f32::NAN; MACROS].into_boxed_slice(),
             plans,
@@ -647,7 +651,10 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         running.voices.store(self.engine.voices() as u32, Ordering::Relaxed);
         running.sounding.store(self.engine.sounding() as u32, Ordering::Relaxed);
         running.memory.store(self.engine.memory() as u64, Ordering::Relaxed);
-        running.count_block(started.elapsed(), block, self.sample_rate);
+        let sounding = self.engine.sounding() as u32;
+        let after = (self.sounding_for > 0).then(|| self.sounding_for as f64 / self.sample_rate);
+        self.sounding_for = if sounding > 0 { self.sounding_for + block as u64 } else { 0 };
+        running.count_block(started.elapsed(), block, self.sample_rate, after, sounding);
         Ok(ProcessStatus::Continue)
     }
 }

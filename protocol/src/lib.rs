@@ -105,6 +105,12 @@ pub struct Info {
     /// Every macro not at 0, as the host has it now.
     #[serde(default)]
     pub macros: Vec<MacroValue>,
+    /// How long sound had been being made when the worst block began, in seconds from the first
+    /// of the voices then sounding, and how many were sounding; nothing where none was.
+    #[serde(default)]
+    pub worst_after: Option<f32>,
+    #[serde(default)]
+    pub worst_sounding: u32,
 }
 
 /// A macro's value: its number, from 1, and where it is, from 0 to 1.

@@ -355,6 +355,39 @@ public sealed class ControllerTests
         ui.Expect("memory 5.2 megabytes");
     }
 
+    /// <summary>A block that took longer to make than it sounds for is said
+    /// when the instance first tells of one, with where in the sound it
+    /// fell, and not again until a second has passed with none.</summary>
+    [Fact]
+    public void ABlockOverItsTimeIsSaidOnceUntilASecondWithoutOne()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        Info Told(float worst, float? after, uint sounding) => new(
+            "REAPER 7.42", 48000, 512, 0, true, 8, 16, sounding, 5_452_595, 750, 0.125f, worst,
+            WorstAfter: after, WorstSounding: sounding);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(0.5f, 0.1f, 3)));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(1.5f, 0.25f, 3)));
+        ui.Wait(50);
+        ui.Expect("Bass: a block took 150 percent of its time, 0.25 seconds into the sound, 3 voices.");
+        // Still over, a second later: not said again.
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(2.25f, 1.25f, 4)));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        // A second with none, and then one with nothing sounding.
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(0.4f, null, 0)));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(1.04f, null, 0)));
+        ui.Wait(50);
+        ui.Expect("Bass: a block took 104 percent of its time, with nothing sounding.");
+    }
+
     [Fact]
     public void AnInstanceThatLeavesTakesItsTreeWithIt()
     {

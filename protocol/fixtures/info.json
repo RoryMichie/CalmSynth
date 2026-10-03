@@ -17,5 +17,7 @@
       "number": 3,
       "value": 0.5
     }
-  ]
+  ],
+  "worst_after": 0.25,
+  "worst_sounding": 3
 }
