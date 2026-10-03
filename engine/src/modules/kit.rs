@@ -198,6 +198,9 @@ const BOW_BRIDGE: f32 = 0.9;
 /// less hard there, by 0.3 or by 0.12, the clarinet's C3 at its pressure of 0.7 was 25 dB down
 /// at a velocity of 0.1, too near where a reed begins to speak.
 const BREATH_HARDER: f32 = 0.3;
+/// The most of a part's motion that a reed, a jet, or a bow is given to feel: four times full
+/// scale, well over what any bore or string returns.
+const FELT_MOST: f32 = 4.0;
 /// What a jet's pressure is times the input's, as the breath has it.
 const JET_PRESSURE: f32 = 1.6;
 /// The jet's pressure at which its travel is the share of the period the jet input says: an
@@ -1320,6 +1323,7 @@ impl ModuleSpec for InstrumentKit {
                         last: [u32::MAX; 6],
                         due: 0,
                         still: true,
+                        yields: 0.0,
                     })
                 }
             };
@@ -1516,6 +1520,8 @@ struct ModalPart {
     due: u32,
     /// Whether every mode is at rest, exactly.
     still: bool,
+    /// How much of what goes in moves the part at the strike point at once, as tuned.
+    yields: f32,
 }
 
 /// A bore: what goes in at the mouth comes back after the trip, turned over, for the exciter,
@@ -1723,7 +1729,10 @@ impl KitVoice {
         let target = if gate { 1.0 } else { 0.0 };
         self.on += (target - self.on).clamp(-self.step, self.step);
         let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
-        let returned = finite(self.last_felt);
+        // Held within FELT_MOST: a bore or a string gives back less than it was given, but a
+        // part of modes rings up under a steady push, and a reed that hands back all it feels
+        // of one would feed it without end, as a reed on a membrane did, to 250 times full scale.
+        let returned = finite(self.last_felt).clamp(-FELT_MOST, FELT_MOST);
         match self.exciter {
             Exciter::Bow => {
                 let speed = finite(heard.velocity) * self.on;
@@ -2035,6 +2044,7 @@ impl ModalPart {
                 }
             }
         }
+        self.yields = modal::yields(&self.tuned, &self.felt);
     }
 
     /// One sample: the modes driven by the exciter and heard at the pickup point, and how far
@@ -2054,6 +2064,13 @@ impl ModalPart {
             heard: out[0],
             felt: modal::read(&self.state, &self.felt),
         }
+    }
+
+    /// How the part moves at the strike point at this sample before anything goes in, and how
+    /// much of what goes in moves it there at once: for an exciter that feels the part.
+    fn feel(&self) -> (f32, f32) {
+        let moves = if self.still { 0.0 } else { modal::ahead(&self.state, &self.tuned, &self.felt) };
+        (moves, self.yields)
     }
 
     fn rest(&mut self) {
@@ -2127,15 +2144,32 @@ impl Voice for KitVoice {
             // A felt hammer on strings feels them at this sample: its blow is found once the
             // strings are read, below, and here only whether one begins, and its draw.
             let felt_on_strings = self.exciter == Exciter::FeltHammer && matches!(self.part, KitPart::Strings(_));
+            let (decay, top) = self.damping(&heard, note.gate);
+            // A part of modes is felt at this sample too: tuned where it is due, and how it
+            // moves where the exciter acts, before the exciter acts, is what a reed or a bow
+            // hears and a felt hammer meets.
+            let mut on_modes = None;
+            if let KitPart::Modes(part) = &mut self.part {
+                if part.due == 0 {
+                    part.tune(&heard, decay, top, self.rate);
+                    part.due = RETUNED_EVERY;
+                }
+                part.due -= 1;
+                let (moves, yields) = part.feel();
+                self.last_felt = moves;
+                on_modes = Some((moves, yields));
+            }
             let x = if felt_on_strings {
                 self.blow_due(&heard, note)
+            } else if let (Exciter::FeltHammer, Some((moves, yields))) = (self.exciter, on_modes) {
+                let draw = self.blow_due(&heard, note);
+                self.blow.next_against(draw, moves, yields, heard.give)
             } else if self.exciter.strikes() {
                 self.blow(&heard, note)
             } else {
                 self.pending = false;
                 self.act(&heard, note.gate, note.velocity)
             };
-            let (decay, top) = self.damping(&heard, note.gate);
             self.rings = if heard.decay.is_finite() {
                 heard.decay.clamp(0.001, 1000.0)
             } else {
@@ -2160,14 +2194,7 @@ impl Voice for KitVoice {
                     strings.bowed(speed, slope, &heard, decay, top, self.rate)
                 }
                 KitPart::Strings(strings) => strings.sample(x, &heard, decay, top, self.rate),
-                KitPart::Modes(part) => {
-                    if part.due == 0 {
-                        part.tune(&heard, decay, top, self.rate);
-                        part.due = RETUNED_EVERY;
-                    }
-                    part.due -= 1;
-                    part.sample(x)
-                }
+                KitPart::Modes(part) => part.sample(x),
                 KitPart::Bore(bore) => bore.sample(x, bore_hertz, &heard, decay),
             };
             self.last_felt = given.felt;

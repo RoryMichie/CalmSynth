@@ -2,3 +2,4 @@
 *.wav
 /build
 /patches/stress/bloat.calmsynth
+__pycache__/

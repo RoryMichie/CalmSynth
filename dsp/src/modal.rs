@@ -538,6 +538,31 @@ pub fn read(state: &[Lane], weights: &[[f32; LANES]]) -> f32 {
     (sums[0] + sums[1]) + (sums[2] + sums[3])
 }
 
+/// What [`read`] will give after the next sample if silence is put in: the modes turned once
+/// and added by `weights`, with nothing turned. For an exciter that must know how the part moves
+/// where it acts before it says what it gives; what it then gives adds [`yields`] times itself.
+pub fn ahead(state: &[Lane], tuned: &[Tuned], weights: &[[f32; LANES]]) -> f32 {
+    let mut sums = [0.0f32; LANES];
+    for ((lane, tuned), weights) in state.iter().zip(tuned).zip(weights) {
+        sums = std::array::from_fn(|l| {
+            sums[l] + weights[l] * (tuned.c[l] * lane.re[l] - tuned.s[l] * lane.im[l])
+        });
+    }
+    (sums[0] + sums[1]) + (sums[2] + sums[3])
+}
+
+/// How much of a unit of sound put in is in what [`read`] gives at once, by `weights`: the
+/// modes' drives added by them.
+pub fn yields(tuned: &[Tuned], weights: &[[f32; LANES]]) -> f32 {
+    let mut sum = 0.0;
+    for (tuned, weights) in tuned.iter().zip(weights) {
+        for l in 0..LANES {
+            sum += weights[l] * tuned.ar[l];
+        }
+    }
+    sum
+}
+
 /// How loud the modes are as they stand, as the square of an amplitude: each mode's size by
 /// its share in `heard`, squared and added.
 pub fn loudness(state: &[Lane], heard: &[[f32; LANES]]) -> f32 {

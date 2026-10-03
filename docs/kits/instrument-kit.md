@@ -205,3 +205,12 @@ Built on 3 October 2026, overnight, Rory having asked Claude to finish the list 
 ## 18. The clarinet's range
 
 Built on 3 October 2026, overnight. The clarinet spoke from C3 to C5 alone (tests.md, the listening set): its bore's decay was 0.3 seconds and its bell 1500 Hz on every key, the parts patch's numbers. A bore of a low note is long, so a decay that is the same in seconds is a greater loss each trip, too great below C3 for the reed to keep it going; and above C5 the bell's cutoff was under the note, so little came back to the reed at all. Both are pairs now, each through what it was at C4 so that the middle, which Rory liked for its richness, is as it was: the decay 1.5 seconds at A0 to 0.041 at C8, the bell 535 Hz to 5350. The clarinet speaks in tune within 2 cents on every key from A1 to C7, held by the register test on seven of them. The flutes, which took the clarinet's decay, keep 0.3 seconds on every key.
+
+## 19. Every exciter feels a part of modes at the same sample
+
+Built on 3 October 2026, overnight. The hammer and the bow feel the strings at the sample they act (sections 12 and 14); a part of modes was still felt a sample late, with the exciter's own last push in what it felt. No preset has such a pairing, the marimba's round mallet feeling nothing, but any exciter on any part is what the kit offers. The choices, each Rory's to overrule:
+
+* **The part is felt first.** A part of modes is tuned and then asked how it moves at the strike point at this sample if nothing goes in, `modal::ahead`, and how much of what goes in moves it there at once, `modal::yields`; a reed and a bow act on the first, and a felt hammer meets the part as it meets the strings, as two bodies with the felt between (`Blow::next_against`).
+* **A bore is left a sample late:** its length has always allowed for that sample, so it is exact as it is.
+* **What an exciter feels is held within four times full scale.** A string or a bore gives back less than it was given, but a part of modes rings up under a steady push, and a reed, which hands back what it feels, fed a membrane without end: 250 times full scale at C2. Held, it peaks under full scale.
+* **Tried on seven pairings:** a felt hammer on a bar, a membrane, and a tine speaks in tune and evened on C2, C4, and C6; a reed on a bar likewise; a reed on a membrane is in tune within 12 cents and loud in the bass; a bow on a bar or a plate speaks at C2 and hardly or not at all above, its speed and force being the bowed string's and not a bar's. What the physics gives, as section 9 has it.
