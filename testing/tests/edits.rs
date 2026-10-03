@@ -356,5 +356,5 @@ fn a_replaced_module_is_built_anew_and_keeps_its_name_and_connections() {
     assert_eq!(refused, Err(calmsynth_engine::EditError::DifferentPorts));
     patch.disconnect(made.id).unwrap();
     patch.replace(listener, inputless).unwrap();
-    assert_eq!(patch.module(listener).unwrap().outputs().len(), 4);
+    assert_eq!(patch.module(listener).unwrap().outputs().len(), 5);
 }

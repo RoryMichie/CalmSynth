@@ -46,6 +46,28 @@
 //!
 //! What would put an offset into the loop is taken out of what the string gives out instead, by
 //! a high pass at 5 Hz outside the loop, which turns no partial's phase inside it.
+//!
+//! A damper (3 October 2026) presses on the string at a place along it, from 0 to 1, with the
+//! key up: each partial is damped by how far it moves there, sin^2(n pi place), so one with a
+//! still point at the damper rings on, as a resonator's modes are damped by their shape at the
+//! point. In the loop that is a comb on the loss, taken with no phase of its own: what is read
+//! from the line at the loop's delay d, and the line at d - p L and at d + p L either side of
+//! it, for the place's share p of the trip L,
+//!
+//! ```text
+//! out' = (1 - k/2) out + (k/4) (line[d - pL] + line[d + pL])
+//! => H(partial n) = 1 - k/2 + (k/2) cos(2 pi n p) = 1 - k sin^2(n pi p)
+//! ```
+//!
+//! real and from 0 to 1 for k from 0 to 1, so no partial is moved, only quietened; the two taps
+//! are the same distance either side of the loop's read, which is why there is no phase. k is
+//! what takes the loop's gain at the fundamental, g1, down to the gain of the damped decay,
+//! 1 - g_damped / g1, so a partial that moves fully at the damper falls 60 dB in the damped
+//! decay and one that is still there falls in the decay. A place and its mirror, p and 1 - p,
+//! damp alike, so the nearer end is used, and the tap reaches no further than the loop's delay
+//! allows: the line is made half as long again for a string that has a damper, and at the very
+//! top of the keyboard the tap is shortened to what fits. With no place, the damper is the loss
+//! filter alone, retuned to the damped decay.
 
 use crate::line::Line;
 
@@ -70,8 +92,11 @@ pub struct KarplusStrong {
     c: f32,
     b: f32,
     loss: f32,
-    /// The delay line's delay, in samples.
+    /// The delay line's delay, in samples; the whole trip, in samples; and the loop's gain at
+    /// the fundamental, for the damper.
     delay: f32,
+    trip: f32,
+    g1: f32,
     /// The high pass on what it gives out: its last input and output, and its pole.
     dc: (f32, f32),
     dc_pole: f32,
@@ -99,8 +124,14 @@ fn fitted_partial(hertz: f64, rate: f64) -> u32 {
 impl KarplusStrong {
     /// A string whose lowest note is `lowest` hertz, at `rate`.
     pub fn new(lowest: f32, rate: f32) -> Self {
+        Self::with_line(lowest, rate, Self::longest(lowest, rate))
+    }
+
+    /// The same, with a line that keeps `line` samples: [`KarplusStrong::longest_damped`] for a
+    /// string with a damper, whose taps reach past the trip.
+    pub fn with_line(lowest: f32, rate: f32, line: usize) -> Self {
         Self {
-            line: Line::new(Self::longest(lowest, rate)),
+            line: Line::new(line.max(Self::longest(lowest, rate))),
             heard: [f32::NAN; 4],
             fitted: [f32::NAN; 3],
             a: 0.0,
@@ -110,6 +141,8 @@ impl KarplusStrong {
             b: 0.0,
             loss: 0.0,
             delay: 2.0,
+            trip: 2.0,
+            g1: 0.0,
             dc: (0.0, 0.0),
             dc_pole: 1.0 - std::f32::consts::TAU * 5.0 / rate,
             rate,
@@ -129,12 +162,20 @@ impl KarplusStrong {
         self.b = other.b;
         self.loss = other.loss;
         self.delay = other.delay;
+        self.trip = other.trip;
+        self.g1 = other.g1;
         self.dc = other.dc;
     }
 
     /// The samples its line keeps, for its lowest note.
     pub fn longest(lowest: f32, rate: f32) -> usize {
         (rate / lowest.max(1.0)).ceil() as usize + 4
+    }
+
+    /// The samples the line of a string with a damper keeps: half as long again, for the
+    /// damper's tap past the trip.
+    pub fn longest_damped(lowest: f32, rate: f32) -> usize {
+        Self::longest(lowest, rate) * 3 / 2
     }
 
     /// Stills the string: silence, as when it was made, tuned as it is.
@@ -145,11 +186,16 @@ impl KarplusStrong {
         self.dc = (0.0, 0.0);
     }
 
+    /// The loop's gain for a trip of `trip` samples to fall 60 dB in `seconds`.
+    fn gain(trip: f64, seconds: f64, rate: f64) -> f64 {
+        libm::pow(10.0, -3.0 * trip / (rate * seconds))
+    }
+
     /// The loss filter's c and b for a trip of `trip` samples at w1, falling 60 dB in `decay`
-    /// seconds there and in `top` at w_top.
-    fn loss(trip: f64, w1: f64, w_top: f64, decay: f64, top: f64, rate: f64) -> (f64, f64) {
+    /// seconds there and in `top` at w_top; and its gain at w1.
+    fn loss(trip: f64, w1: f64, w_top: f64, decay: f64, top: f64, rate: f64) -> (f64, f64, f64) {
         const MOST: f64 = 0.99999;
-        let g1 = libm::pow(10.0, -3.0 * trip / (rate * decay)).min(MOST);
+        let g1 = Self::gain(trip, decay, rate).min(MOST);
         let top = top.min(decay);
         let g_top = libm::pow(10.0, -3.0 * trip / (rate * top));
         let (c1, c_top) = (w1.cos(), w_top.cos());
@@ -175,7 +221,7 @@ impl KarplusStrong {
             let m = MOST * MOST;
             b = root(m - g1 * g1, -2.0 * m + 2.0 * g1 * g1 * c1).min(b);
         }
-        (g1 * at(b), b)
+        (g1 * at(b), b, g1)
     }
 
     /// Tunes the loop where what it was tuned for has changed.
@@ -196,7 +242,9 @@ impl KarplusStrong {
         let top = finite(top, 1000.0).clamp(0.001, 1000.0);
         let top_hertz = TOP_HERTZ.max(2.0 * hertz).min(0.45 * rate);
         let w_top = std::f64::consts::TAU * top_hertz / rate;
-        let (c, b) = Self::loss(trip, w1, w_top, decay, top, rate);
+        let (c, b, g1) = Self::loss(trip, w1, w_top, decay, top, rate);
+        self.trip = trip as f32;
+        self.g1 = g1 as f32;
         let stiffness = finite(inharmonicity, 0.0).clamp(0.0, 0.1) as f32;
         // Fitting the allpasses takes a search, so it is done again only where the pitch has
         // moved 10 cents, the stiffness has changed, or the loss filter's pole has moved a
@@ -290,6 +338,45 @@ impl KarplusStrong {
         self.tune(hertz, decay, top, inharmonicity);
         // Read before the sample goes in: a delay of d is read d - 1 before the newest.
         let out = self.line.read(self.delay - 1.0);
+        self.rest(x, out)
+    }
+
+    /// As [`KarplusStrong::next`], with a damper pressing at `place`, from 0 to 1 along the
+    /// string, so that a partial that moves fully there falls 60 dB in `damped` seconds and
+    /// one still there in the decay (the module's documentation). The string must have been made
+    /// with a line of [`KarplusStrong::longest_damped`].
+    #[inline]
+    pub fn next_damped(
+        &mut self,
+        x: f32,
+        hertz: f32,
+        decay: f32,
+        top: f32,
+        inharmonicity: f32,
+        damped: f32,
+        place: f32,
+    ) -> f32 {
+        self.tune(hertz, decay, top, inharmonicity);
+        let read = self.delay - 1.0;
+        let out = self.line.read(read);
+        // The nearer end's share of the trip, reaching no further than the line allows.
+        let share = place.min(1.0 - place);
+        let tap = (share * self.trip).min(read - 1.0).min(self.line.longest() - read);
+        let damped = if damped.is_finite() { damped.clamp(0.001, 1000.0) } else { 1000.0 };
+        let g_damped = Self::gain(f64::from(self.trip), f64::from(damped), f64::from(self.rate)) as f32;
+        let k = (1.0 - g_damped / self.g1).clamp(0.0, 1.0);
+        let out = if tap > 0.0 && k > 0.0 {
+            (1.0 - 0.5 * k) * out + 0.25 * k * (self.line.read(read - tap) + self.line.read(read + tap))
+        } else {
+            out
+        };
+        self.rest(x, out)
+    }
+
+    /// The rest of a sample, from what was read: the loss, the stiffness, the line, and the
+    /// offset taken out.
+    #[inline(always)]
+    fn rest(&mut self, x: f32, out: f32) -> f32 {
         let lossy = self.c * out + self.b * self.loss;
         self.loss = lossy;
         let (a, mut v) = (self.a, lossy);
@@ -566,6 +653,38 @@ mod tests {
         assert!((fall(1.0) - 3.0).abs() < 1.0, "{}", fall(1.0));
         assert!((fall(32.0) - 30.0).abs() < 3.0, "{}", fall(32.0));
         assert!(fall(8.0) > fall(1.0) + 1.0 && fall(16.0) > fall(8.0), "{} {}", fall(8.0), fall(16.0));
+    }
+
+    /// Plucked, then damped at its middle from a second in: the fundamental, which moves fully
+    /// there, falls in the damped decay, and the second partial, still there, in the decay.
+    #[test]
+    fn a_damper_quietens_each_partial_by_how_far_it_moves_there() {
+        let hertz = 220.0f32;
+        let mut string = KarplusStrong::with_line(20.0, RATE, KarplusStrong::longest_damped(20.0, RATE));
+        let burst = (RATE / hertz) as usize;
+        let played: Vec<f32> = (0..120_000)
+            .map(|n| {
+                let x = if n < burst { ((n * 7919 % 101) as f32 / 50.0) - 1.0 } else { 0.0 };
+                if n < 48_000 {
+                    string.next(x, hertz, 6.0, 2.0, 0.0)
+                } else {
+                    string.next_damped(x, hertz, 6.0, 2.0, 0.0, 0.1, 0.5)
+                }
+            })
+            .collect();
+        let f1 = peak(&played, f64::from(hertz));
+        // Over a quarter of a second from 48 100 samples in: the fundamental 60 dB in 0.1
+        // seconds would be 150 dB, which the floor of the measurement cuts short, so at least
+        // 60; the second partial, with a decay of 6 seconds, 2.5 dB.
+        let fall = |n: f64| level(&played, f1 * n, 48_100) - level(&played, f1 * n, 48_100 + 12_000);
+        assert!(fall(1.0) > 60.0, "fundamental fell {} dB", fall(1.0));
+        assert!((fall(2.0) - 2.5).abs() < 1.5, "second partial fell {} dB", fall(2.0));
+        // Before the damper, the string is the string as it was, to the bit.
+        let mut plain = KarplusStrong::new(20.0, RATE);
+        for n in 0..48_000 {
+            let x = if n < burst { ((n * 7919 % 101) as f32 / 50.0) - 1.0 } else { 0.0 };
+            assert_eq!(plain.next(x, hertz, 6.0, 2.0, 0.0).to_bits(), played[n].to_bits(), "sample {n}");
+        }
     }
 
     #[test]

@@ -39,6 +39,12 @@ fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
 /// voice while it rings on after its key, until it is 90 dB under full scale and for no longer
 /// than one and a half of its decay; a voice let go is stilled, so that its next note does not
 /// begin with the last one's ringing.
+///
+/// A damper, where it has one, comes down when the key is let go, as the resonator's does: the
+/// string then falls in the damped decay, at every partial where the damper point is 0, no
+/// point, and otherwise by how far each partial moves at the point, so that one with a still
+/// point there rings on in the decay (calmsynth_dsp::string, the damper). A release the sustain
+/// pedal keeps is a key still down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StringResonator {
     pub pitch: f32,
@@ -54,6 +60,11 @@ pub struct StringResonator {
     pub unison: usize,
     /// How far the outermost of them are from the note, in semitones.
     pub detune: f32,
+    /// Whether a damper comes down when the key is let go; how long it then rings, in seconds;
+    /// and where along it the damper presses, from 0 to 1, 0 for no point.
+    pub damper: bool,
+    pub damped_decay: f32,
+    pub damper_point: f32,
 }
 
 /// The most strings to a note.
@@ -71,6 +82,27 @@ impl StringResonator {
     pub const STRIKE_POINT: usize = 5;
     pub const PICKUP_POINT: usize = 6;
     pub const DETUNE: usize = 7;
+    pub const DAMPED_DECAY: usize = 8;
+    pub const DAMPER_POINT: usize = 9;
+
+    /// The same, with a damper that falls when the key is let go.
+    pub fn damped(self, seconds: f32, point: f32) -> Self {
+        Self {
+            damper: true,
+            damped_decay: seconds,
+            damper_point: point,
+            ..self
+        }
+    }
+
+    /// The samples each string's line keeps: longer with a damper, for its taps.
+    fn line(&self, rate: f32) -> usize {
+        if self.damper {
+            KarplusStrong::longest_damped(self.lowest, rate)
+        } else {
+            KarplusStrong::longest(self.lowest, rate)
+        }
+    }
 }
 
 impl Default for StringResonator {
@@ -85,6 +117,9 @@ impl Default for StringResonator {
             pickup: 0.0,
             unison: 1,
             detune: 0.03,
+            damper: false,
+            damped_decay: 0.2,
+            damper_point: 0.0,
         }
     }
 }
@@ -110,6 +145,7 @@ struct StringVoice {
     released: u32,
     rings: f32,
     rate: f32,
+    damper: bool,
 }
 
 impl ModuleSpec for StringResonator {
@@ -136,6 +172,11 @@ impl ModuleSpec for StringResonator {
                     most: MOST_STRINGS as i64,
                 },
             },
+            Setting {
+                category: "",
+                name: "damper",
+                value: SettingValue::Switch(self.damper),
+            },
         ]
     }
 
@@ -154,6 +195,10 @@ impl ModuleSpec for StringResonator {
             },
             "unison" => Ok(Arc::new(Self {
                 unison: change.whole(1, MOST_STRINGS as i64)? as usize,
+                ..*self
+            })),
+            "damper" => Ok(Arc::new(Self {
+                damper: change.switch()?,
                 ..*self
             })),
             _ => Err(EditError::NoSuchSetting),
@@ -189,6 +234,12 @@ impl ModuleSpec for StringResonator {
                 .depth(0.0, 0.05)
                 .nudged_by(0.01)
                 .used(self.unison > 1),
+            Input::parameter("damped decay", self.damped_decay, Combines::Adds)
+                .unit("seconds")
+                .depth(0.0, 0.1)
+                .nudged_by(0.01)
+                .used(self.damper),
+            place("damper point", self.damper_point).used(self.damper),
         ]
     }
 
@@ -206,8 +257,7 @@ impl ModuleSpec for StringResonator {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let rate = config.sample_rate as f32;
-        let longest = KarplusStrong::longest(self.lowest, rate);
-        let line = calmsynth_dsp::line::Line::storage_len(longest) * size_of::<f32>();
+        let line = calmsynth_dsp::line::Line::storage_len(self.line(rate)) * size_of::<f32>();
         let strings = 2 * self.unison * (size_of::<KarplusStrong>() + line);
         let places = 4 * Place::storage_len(self.lowest, rate) * size_of::<f32>();
         let ratios = self.unison * size_of::<f32>();
@@ -216,9 +266,10 @@ impl ModuleSpec for StringResonator {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
+        let line = self.line(rate);
         let strings = || {
             (0..self.unison)
-                .map(|_| KarplusStrong::new(self.lowest, rate))
+                .map(|_| KarplusStrong::with_line(self.lowest, rate, line))
                 .collect::<Vec<_>>()
                 .into_boxed_slice()
         };
@@ -235,6 +286,7 @@ impl ModuleSpec for StringResonator {
             released: 0,
             rings: 0.0,
             rate,
+            damper: self.damper,
         })
     }
 }
@@ -250,7 +302,13 @@ impl Voice for StringVoice {
         let strike = inputs.mono(StringResonator::STRIKE_POINT);
         let pickup = inputs.mono(StringResonator::PICKUP_POINT);
         let detune = inputs.mono(StringResonator::DETUNE);
+        let damped = inputs.mono(StringResonator::DAMPED_DECAY);
+        let damper_point = inputs.mono(StringResonator::DAMPER_POINT);
         let span = inputs.span();
+        // The damper is down with the key up; with no point it is the loss retuned to the
+        // damped decay, which is never longer than the decay, and with one a comb on the loss.
+        let down = self.damper && !note.gate;
+        let pointed = down && damper_point.iter().any(|&place| Place::is_one(place));
         self.released = if note.gate { 0 } else { self.released.saturating_add(span as u32) };
         if let Some(&decay) = decay.last() {
             self.rings = if decay.is_finite() { decay.clamp(0.001, 1000.0) } else { 1000.0 };
@@ -274,7 +332,19 @@ impl Voice for StringVoice {
         let copies = self.ratios.len();
         // One string with no places, the string as it was, goes by a loop with nothing else in
         // it, which the compiler keeps in its registers; it gives what the loop below would.
-        let plain = copies == 1 && !strike.iter().chain(pickup).any(|&place| Place::is_one(place));
+        let plain = copies == 1
+            && !pointed
+            && !strike.iter().chain(pickup).any(|&place| Place::is_one(place));
+        // The decay and top decay as the loss hears them: the damped decay with the damper
+        // down and no point.
+        let damping = |at: usize| -> (f32, f32) {
+            if down && !Place::is_one(damper_point[at]) {
+                let damped = damped[at].min(decay[at]);
+                (damped, top[at].min(damped))
+            } else {
+                (decay[at], top[at])
+            }
+        };
         let heard = outputs.stereo(0);
         for (channel, heard) in heard.into_iter().enumerate().take(channels) {
             let strings = &mut self.strings[channel];
@@ -284,11 +354,12 @@ impl Voice for StringVoice {
                 picked.none();
                 let string = &mut strings[0];
                 for (at, out) in heard.iter_mut().enumerate() {
+                    let (decay, top) = damping(at);
                     *out = string.next(
                         sound[channel][at],
                         pitch[channel][at],
-                        decay[at],
-                        top[at],
+                        decay,
+                        top,
                         inharmonicity[at],
                     );
                 }
@@ -306,13 +377,22 @@ impl Voice for StringVoice {
                     }
                     let hertz = pitch[channel][at];
                     let x = struck.next(sound[channel][at], strike[at], hertz, self.rate);
-                    let (decay, top, stiffness) = (decay[at], top[at], inharmonicity[at]);
+                    let (decay, top) = damping(at);
+                    let stiffness = inharmonicity[at];
+                    let point = if down { damper_point[at] } else { 0.0 };
+                    let mut ring = |string: &mut KarplusStrong, hertz: f32| {
+                        if Place::is_one(point) {
+                            string.next_damped(x, hertz, decay, top, stiffness, damped[at], point)
+                        } else {
+                            string.next(x, hertz, decay, top, stiffness)
+                        }
+                    };
                     let rung = if copies == 1 {
-                        strings[0].next(x, hertz, decay, top, stiffness)
+                        ring(&mut strings[0], hertz)
                     } else {
                         let mut sum = 0.0;
                         for (string, &ratio) in strings.iter_mut().zip(self.ratios.iter()) {
-                            sum += string.next(x, hertz * ratio, decay, top, stiffness);
+                            sum += ring(string, hertz * ratio);
                         }
                         sum / copies as f32
                     };

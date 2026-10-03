@@ -601,9 +601,12 @@ static ABOUT: &[About] = &[
             ("strike point", "Where along the string the sound goes in, from 0 to 1. Each partial is driven by how far it moves there, so one with a still point at that place is missing: at 0.5, the middle, every even partial is gone, which sounds hollow, and a piano's hammers strike about an eighth of the way along, 0.125. At 0 the string has no strike point, and the sound goes into the whole of it, as it did before the string had one."),
             ("pickup point", "Where along the string it is heard, from 0 to 1, as the strike point is where it is struck. Near an end, at 0.1, it is thin and bright, as a guitar's bridge pickup is, and nearer the middle it is rounder. At 0 it has none, and the whole string is heard."),
             ("detune", "How far the outermost strings of the unison are from the note, in semitones, one flat and one sharp, with the rest evenly between. A piano's are a few hundredths of a semitone apart, which is its slow beating. Used with more than one string."),
+            ("damped decay", "How long the string rings once the key is let go, in seconds, where the damper presses on it. It is never longer than the decay. Used with the damper on."),
+            ("damper point", "Where along the string the damper comes down, from 0 to 1, with the same places as the strike point. Each partial is damped by how far it moves there, so a partial that is still at that place rings on in the decay: a string damped at its middle, 0.5, keeps its even partials, which is how a harmonic is played. At 0 the damper has no point and presses on the whole string, so every partial falls in the damped decay. Used with the damper on."),
         ],
         outputs: &[("audio", "The sound of the string.")],
         settings: &[
+            ("damper", "When on, a damper comes down when the key is let go, and the string then fades in its damped decay, as a piano's dampers do; the sustain pedal holds it off. When off, the string rings on after the key until it has died away, as a harp's does."),
             ("lowest", LOWEST_NOTE),
             ("unison", "How many strings sound for each note, from 1 to 8, as a piano has three for most of its notes. They are detuned from one another and beat together. Each costs as much as the string alone."),
         ],

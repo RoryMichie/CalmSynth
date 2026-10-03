@@ -239,6 +239,66 @@ fn a_string_plays_the_note() {
     assert!(cents.abs() < 0.5, "{hertz} Hz");
 }
 
+/// The level of `hertz` in dB over a tenth of a second from `from`, by one bin under a Hann
+/// window.
+fn level_at(played: &[f32], hertz: f64, from: usize) -> f64 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (n, &s) in played[from..from + 4800].iter().enumerate() {
+        let window = 0.5 - 0.5 * (std::f64::consts::TAU * n as f64 / 4800.0).cos();
+        let w = std::f64::consts::TAU * hertz * n as f64 / 48_000.0;
+        re += window * f64::from(s) * w.cos();
+        im += window * f64::from(s) * w.sin();
+    }
+    10.0 * (re * re + im * im).log10()
+}
+
+/// A string plucked by the impulse at A 220 and let go a second in, with the damper given.
+fn damped_string(string: StringResonator) -> Vec<f32> {
+    let (mut patch, impulse) = with_impulse();
+    let string = patch.add(string);
+    let output = patch.output();
+    patch.connect(impulse.port(0), string.port(StringResonator::AUDIO)).unwrap();
+    patch.connect(string.port(0), output.port(0)).unwrap();
+    let played = [
+        Event {
+            at: 0,
+            played: Played::Pressed { key: 57, velocity: 1.0 },
+        },
+        Event {
+            at: 48_000,
+            played: Played::Released { key: 57 },
+        },
+    ];
+    render(&patch, CONFIG, &[96_000], &played).left
+}
+
+#[test]
+fn a_strings_damper_comes_down_with_the_key() {
+    let long = StringResonator {
+        decay: 6.0,
+        top_decay: 2.0,
+        ..StringResonator::default()
+    };
+    // Over a quarter of a second after the key, the fundamental falls 2.5 dB with no damper,
+    // more than 60 dB damped at no point, and damped at the middle likewise while the second
+    // partial, still there, falls as with no damper.
+    let fall = |played: &[f32], n: f64| level_at(played, 220.0 * n, 48_100) - level_at(played, 220.0 * n, 60_100);
+    let free = damped_string(long);
+    let whole = damped_string(long.damped(0.1, 0.0));
+    let middle = damped_string(long.damped(0.1, 0.5));
+    assert!((fall(&free, 1.0) - 2.5).abs() < 1.5, "{}", fall(&free, 1.0));
+    assert!(fall(&whole, 1.0) > 60.0, "{}", fall(&whole, 1.0));
+    assert!(fall(&whole, 2.0) > 60.0, "{}", fall(&whole, 2.0));
+    assert!(fall(&middle, 1.0) > 60.0, "{}", fall(&middle, 1.0));
+    assert!((fall(&middle, 2.0) - fall(&free, 2.0)).abs() < 1.5, "{} and {}", fall(&middle, 2.0), fall(&free, 2.0));
+    // Before the key is let go, the damper changes nothing, to the bit; off, it is the
+    // string as it was.
+    calmsynth_testing::assert_same_bits(&free[..48_000], &whole[..48_000]);
+    calmsynth_testing::assert_same_bits(&free[..48_000], &middle[..48_000]);
+    let off = StringResonator { damper: false, ..long.damped(0.1, 0.5) };
+    calmsynth_testing::assert_same_bits(&free, &damped_string(off));
+}
+
 /// Two saws a fifth apart, one on each side, and where they meet: the sides differ, so that
 /// there is width to take away.
 fn two_sides() -> (Document, [ModuleId; 2]) {
