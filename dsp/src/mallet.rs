@@ -48,7 +48,15 @@ struct FeltShape {
 }
 
 impl FeltShape {
+    /// Found once for the whole program and kept: the integration takes about 2 ms, and until 3
+    /// October 2026 was done again for every felt blow made, which a voice let go did on the
+    /// audio thread, a block of 150 percent each time (tests.md, the instrument kit).
     fn find() -> Self {
+        static FOUND: std::sync::OnceLock<FeltShape> = std::sync::OnceLock::new();
+        *FOUND.get_or_init(Self::integrate)
+    }
+
+    fn integrate() -> Self {
         let (mut c, mut v, mut t) = (0.0f64, 1.0f64, 0.0f64);
         let dt = 1e-4;
         let p = f64::from(FELT);
@@ -139,6 +147,16 @@ impl Blow {
             BlowShape::Round => Self::default(),
             BlowShape::Felt => Self::felt(),
         }
+    }
+
+    /// Over and at rest, as when it was made, keeping how it is shaped: for a voice let go.
+    pub fn reset(&mut self) {
+        let (shape, felt) = (self.shape, self.felt);
+        *self = Self {
+            shape,
+            felt,
+            ..Self::default()
+        };
     }
 
     /// Begins a blow in touch for `length` samples, `peak` tall, with a share of `noise`. One
@@ -394,5 +412,24 @@ mod tests {
         let mut blow = Blow::default();
         blow.begin(f32::NAN, f32::INFINITY, f32::NAN);
         assert!(blow.next(0.3).is_finite());
+    }
+}
+
+#[cfg(test)]
+mod cost {
+    use super::*;
+
+    /// A survey: what making a felt blow costs, which is the felt's equation integrated.
+    /// `cargo test --release -p calmsynth-dsp felt_blow_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn survey_felt_blow_cost() {
+        let start = std::time::Instant::now();
+        let mut blows = Vec::new();
+        for _ in 0..20 {
+            blows.push(Blow::felt());
+        }
+        let each = start.elapsed().as_secs_f64() / 20.0;
+        println!("a felt blow made: {:.0} microseconds, {} blows", each * 1e6, blows.len());
     }
 }

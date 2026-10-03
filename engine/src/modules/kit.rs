@@ -930,11 +930,7 @@ impl Voice for KitVoice {
         self.struck.clear();
         self.felt_place.clear();
         self.last_struck = 0.0;
-        self.blow = Blow::shaped(if self.felt {
-            BlowShape::Felt
-        } else {
-            BlowShape::Round
-        });
+        self.blow.reset();
         self.bounces = None;
         self.pending = false;
         self.quiet_for = u32::MAX;

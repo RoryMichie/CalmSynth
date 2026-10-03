@@ -977,7 +977,7 @@ impl Voice for MalletVoice {
     }
 
     fn ended(&mut self) {
-        self.blow = if self.felt { Blow::felt() } else { Blow::default() };
+        self.blow.reset();
         self.bounces = None;
         self.pending = false;
     }

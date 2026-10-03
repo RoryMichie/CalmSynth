@@ -4,7 +4,10 @@
 //! string fits its allpasses then, and a chord's worth of fitting at once is what a glitch is
 //! made of. A second argument, a number, splits the voices among so many tasks on a pool of
 //! spinning threads, as the plugin does on the host's; without it everything runs on the one
-//! thread, which is what a profiler wants.
+//! thread, which is what a profiler wants. A third argument, `run`, plays a run of short notes in
+//! place of the held chord, a key pressed every block and let go eight blocks on, so that voices
+//! begin and end all the while: for what a note's start and a voice's end cost, which the held
+//! chord never shows.
 //!
 //! Built with symbols, and profiled by VTune's command line, whose reports are plain text:
 //!
@@ -31,6 +34,7 @@ fn main() {
         .nth(2)
         .map(|tasks| tasks.parse().expect("a number of tasks"))
         .unwrap_or(1);
+    let run = std::env::args().nth(3).is_some_and(|mode| mode == "run");
     let text = std::fs::read_to_string(path).expect("a readable file");
     let saved = calmsynth_patchfile::from_text(&text).expect("a patch file");
     let patch = calmsynth_patchfile::load(&saved).expect("a patch that loads");
@@ -59,10 +63,31 @@ fn main() {
     let first = first.elapsed().as_secs_f64();
     let start = std::time::Instant::now();
     let mut times = Vec::with_capacity(4_000_000);
+    let mut block_number = 0u64;
     while start.elapsed().as_secs_f64() < 10.0 {
+        let mut events = Vec::new();
+        if run {
+            let key = |n: u64| 36 + (n * 7 % 48) as u8;
+            events.push(Event {
+                at: 0,
+                played: Played::Pressed {
+                    key: key(block_number),
+                    velocity: 0.7,
+                },
+            });
+            if block_number >= 8 {
+                events.push(Event {
+                    at: 0,
+                    played: Played::Released {
+                        key: key(block_number - 8),
+                    },
+                });
+            }
+        }
+        block_number += 1;
         let began = std::time::Instant::now();
         engine.process_with(
-            &[],
+            &events,
             std::hint::black_box(&mut left),
             std::hint::black_box(&mut right),
             parallel,
