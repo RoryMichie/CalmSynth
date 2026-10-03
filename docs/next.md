@@ -6,6 +6,8 @@ What the next session is to do, written at the end of 3 October 2026 on the work
 
 Built on 3 October and measured, none of it heard; the order is the order of what would be most telling.
 
+* **The piano as the instrument kit has it,** patches/piano kit.calmsynth, built later on 3 October (docs/kits/instrument-kit.md; built.md): one module, with a room, where the parts patch had 29 modules a voice. It plays what the parts patch plays with the same numbers, to within the evening of the keys, which the kit measured for itself. Listen to it beside the parts patch below; if it is the same piano, the parts patch has done its work and the kit is where the piano goes on. Its settings and pairs are in the tree under hammer, strings, dampers, and soundboard; `describe` any of them.
+* **The parts patch's hammer is not what its function says** (found building the kit): the modulation from "hardness by key" kept a stale range, 200 to 3000 Hz mapped onto 150 to 9000, so the hammer the patch was voiced and measured with ran from about 450 Hz at A0 to 15 kHz at C8, and that is what the kit's hardness pair rests at. The patch is left as it was, since that is the sound that was measured; a modulation that follows its source's range when the source's settings change is a want (section 5).
 * **The piano,** patches/piano.calmsynth, re-voiced late on 3 October on the felt hammer that feels the string (built.md, the hammer made real), its soundboard made global later that day, which it was always meant to be: as the file had it, per voice after the summed voices, every sounding voice ran a board of its own on the same sound and they were added, so a chord's board was up to 27.6 dB louder than a single note's; a single note's is as it was, and a chord's is now the same, so **listen for the board under chords** first. And piano-demo.wav in the root, a phrase under the pedal, rendered on the workstation and not committed, as wav files are ignored; `calmsynth -p patches/piano.calmsynth render -o piano-demo.wav --notes "C3+G3:0.4* E4:0.4* G4:0.4* C5:1.5* _:0.5 C3+E3+G3+C5:3*" --velocity 0.7` makes one. What to listen for: whether the bass is thin or the top dull (built.md has the numbers; the hammer's hardness is `150 * 60 ^ x` of the key in "hardness by key", and the level a map in "level by key"); whether the damper is too quick at 0.12 seconds; whether the soundboard at -14 dB is heard at all, and whether the room is too much; whether three strings at 0.025 semitones beat as a piano's do. The pedal is MIDI controller 64, which REAPER's virtual keyboard may not send; `play --notes "C3* E3* G3* C4"` on the live instance plays a run under it.
 * **The sustain pedal** in any patch: an envelope's release held while it is down and heard when it comes up; the note module's `pedal` output in the tree.
 * **The function, the map, and the constant** in the tree: insert each, `describe` it, and see whether the entries of a map, "entry 3 in", read well under their categories.
@@ -20,22 +22,32 @@ Brought from 62.8 percent of a core for 24 held voices to 28.7, and a block in w
 * **The line reads, an eighth:** a Catmull-Rom cubic for each string and each place, five a sample; a linear read for the places changes bits and dulls the comb's top a little.
 * **The stress patches have not been run since,** nor the instrument bench; the figures in tests.md predate the day's engine changes, which should only have lowered them.
 
-## 3. Open from the piano
+## 3. The instrument kit's next steps
+
+Built on 3 October: the engine's module of two halves, and the kit's first step, the piano. In the order the design has them (docs/kits/instrument-kit.md):
+
+* **Hear the piano kit** beside the parts patch, and fix what the ear finds. Its cost: 24 held voices at a median of 12 percent of one thread and 5 on eight, where the parts patch stood at 28.7 and 10; a block in which 24 notes begin at 0.5 ms.
+* **The modal parts as options of the part setting:** bar, tine, membrane, plate, string, closed tube, formula, from the resonator's modes, with the mallet's bounces; the marimba, the chime, the electric piano's tine as kit patches.
+* **The pluck, the bow, the reed, and the jet as exciters,** and the tube as a part, from the parts that exist; the kit runs the two-way join in its own loop, no cycle in the engine.
+* **Sympathetic resonance and the duplex scale,** the whole half's second step, with a hidden link of a channel a key, which wants a Signal of more than two channels.
+* **Pan by key,** a stereo width for the bridge, where everything in the kit is mono today.
+
+## 4. Open from the piano
 
 * **A string instrument kit,** designed in docs/kits/string-instrument.md on 3 October 2026 at Rory's word, with a module of two halves, one for each voice and one for the whole, as the engine facility it needs; the name, the bass and treble pairs, and the first step's scope are Rory's to settle before it is built. Before the design, the want read: **a piano kit** would give what the patch cannot: sympathetic resonance and the duplex scale, which need every string present whether or not its key is down; strings per note by register, one, two, or three; no dampers in the top two octaves; the key and damper noises, which want a trigger on key-up; and a hammer that is thrown off by the string's returning wave, where the mallet's blow is fixed. docs/kits/piano.md would hold the design.
 * **Half-pedalling** and a damper that follows the pedal by its own input: the note module gives `pedal`, and the string's damper is a setting; a `damper` gate input would let a patch do both.
 * **The top's dullness was mostly the measure,** and what was left the felt hammer took back by 3 to 10 dB in the fourth to sixth partials (built.md). What remains for the ear: whether the give by key, half to 2, and the strike point by key, an eighth to a seventeenth, are right; they are a first guess from the physics.
 * **A second string module for the top two octaves,** with no damper, if the one-module piano is kept.
 
-## 4. Choices to overrule
+## 5. Choices to overrule
 
 All in open.md: the day's five tools under "The piano's tools", the piano under "The piano", the instruments of 3 October under their two entries, and the cost work under "The piano's cost", where the soundboard made global and the fit shared across a unison change what is heard, by design and by at most a third of a cent.
 
-## 5. Known wants, carried
+## 6. Known wants, carried
 
-A fuller jet; a reed's stiffness as an input; the felt's power as an input; the whole-note harmonics measure, which `analyze` gives, hides an onset, so an onset measure in `analyze`, the partials over the first few tens of milliseconds, would have saved a wrong diagnosis today; a bow at a point along the string; two-way joins between parts; blooming; a tube's tone holes and a brass player's lips; the map's `split-point` and `remove-point`; the manual, public-manual.md, which Rory and Claude filled out on the other machine on 3 October and which does not yet have the pedal, the function, the map, the constant, or the string's damper: Rory's words, so Rory's to add or to ask for.
+A modulation that follows its source's declared range when the source's settings change, where it keeps the range it was made with (the piano patch's hardness, above); a fuller jet; a reed's stiffness as an input; the felt's power as an input; the whole-note harmonics measure, which `analyze` gives, hides an onset, so an onset measure in `analyze`, the partials over the first few tens of milliseconds, would have saved a wrong diagnosis today; a bow at a point along the string; two-way joins between parts; blooming; a tube's tone holes and a brass player's lips; the map's `split-point` and `remove-point`; the manual, public-manual.md, which Rory and Claude filled out on the other machine on 3 October and which does not yet have the pedal, the function, the map, the constant, or the string's damper: Rory's words, so Rory's to add or to ask for.
 
-## 6. How to start
+## 7. How to start
 
 1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with CalmSynth off every track; `dotnet build` in controller. The CLAP and the controller were both built for protocol 21 on 3 October; a plugin and a controller that differ say so and go no further.
 2. Read docs/decided.md's last entry, the piano's tools, and this file.

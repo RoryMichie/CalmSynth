@@ -177,6 +177,9 @@ pub(crate) mod options {
     pub const BREATHS: &[&str] = &["reed", "jet"];
     /// How a mallet's blow is given, in the order of calmsynth_dsp::mallet::BlowShape.
     pub const BLOWS: &[&str] = &["round", "felt"];
+    /// The instrument kit's exciters, and what every note of it is heard through.
+    pub const EXCITERS: &[&str] = &["felt hammer", "round hammer"];
+    pub const BODIES: &[&str] = &["plate", "none"];
     /// What a resonator is, in the order of modules::ResonatorKind.
     pub const RESONATOR_KINDS: &[&str] =
         &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];

@@ -4,9 +4,9 @@ use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
     Pickup, Resonator, ResonatorKind, Retrigger, Shape, StageShape, StringResonator, SummedVoices, WavetableOscillator,
-    BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth,
+    BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth, InstrumentKit, Exciter, KitBody,
 };
-use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Side, Voicing};
+use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, ModuleSpec, Played, Side, Voicing};
 use proptest::prelude::*;
 
 use crate::TestOnlyDelay;
@@ -57,6 +57,13 @@ pub enum Edit {
         bounce_time: f32,
         bounciness: f32,
         felt: bool,
+    },
+    /// An instrument kit, a module of two halves: with a felt or a round hammer, so many strings
+    /// to a note, and a plate or no body.
+    AddInstrumentKit {
+        felt: bool,
+        strings: usize,
+        plate: bool,
     },
     /// A pickup, near or far, before the sound or to its side.
     AddPickup {
@@ -259,6 +266,17 @@ impl Edit {
                 let mut resonator = Resonator::new(KINDS[kind % KINDS.len()], modes);
                 (resonator.tracking, resonator.damper, resonator.decay) = (tracking, damper, decay);
                 document.add(resonator);
+            }
+            Self::AddInstrumentKit { felt, strings, plate } => {
+                let mut kit = InstrumentKit::piano();
+                kit.exciter = if felt { Exciter::FeltHammer } else { Exciter::RoundHammer };
+                kit.strings = strings;
+                kit.body = if plate { KitBody::Plate } else { KitBody::None };
+                // A small board, as the reference takes its modes one at a time.
+                let kit = kit
+                    .with_setting("modes", &calmsynth_engine::settings::SettingChange::Whole(8))
+                    .expect("8 modes");
+                document.add_named(kit, "kit".into());
             }
             Self::AddMallet {
                 hardness,
@@ -684,6 +702,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 decay,
             }
         ),
+        1 => (any::<bool>(), 1usize..=3, any::<bool>())
+            .prop_map(|(felt, strings, plate)| Edit::AddInstrumentKit { felt, strings, plate }),
         2 => (100.0f32..8000.0, 0.0f32..1.0, 0.0f32..0.004, 0.0f32..0.9, any::<bool>()).prop_map(
             |(hardness, noise, bounce_time, bounciness, felt)| Edit::AddMallet {
                 hardness,

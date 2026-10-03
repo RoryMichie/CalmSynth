@@ -14,7 +14,7 @@ use crate::modules::{
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
-    Constant, Function, Map,
+    Constant, Function, Map, InstrumentKit,
 };
 
 /// A kind of module.
@@ -75,6 +75,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: KITS,
             make: || Arc::new(FmKit::stack(2)),
+        },
+        Kind {
+            key: "instrument",
+            name: "instrument kit",
+            title: "instrument kit",
+            insertable: true,
+            category: KITS,
+            make: || Arc::new(InstrumentKit::piano()),
         },
         Kind {
             key: "wavetable",
