@@ -33,6 +33,19 @@ The resonator has a damper, damped decay and damper point, coming down with the 
 * **A damper point** is the open question: in the resonator each mode is damped by its shape at the point, so a mode still there rings on; in a delay-line string there are no modes to damp apart. A comb on the loss, as the strike point is a comb on the input, would damp partials by sin(n pi place) and leave those with a still point at the damper. Worth trying and measuring; if it does not fall out cleanly, the string's damper has no point and the description says so.
 * **The pedal** needs nothing here: a release kept by the pedal is a key still down to the string.
 
+### 1.4 A constant
+
+Rory, 3 October 2026: just really useful to have. One output; its value an input, resting at 1, so that it can be modulated, which makes it an offset and a summing point as well as a constant, as VCV Rack's is used. The output declares -1 to 1. Trivial to build.
+
+### 1.5 A map
+
+Rory, 3 October 2026: in the spirit of the MSEG with its unlimited points, but for discrete values. A signal in, looked up in a table, a value out; with interpolation modes for a signal between two entries, none by default, the nearest entry chosen. Claude's reading of the design, to be built as it says unless Rory says otherwise:
+
+* **Entries as the MSEG has points:** an `entries` setting from 1 up, each a category "entry 3" with two inputs, `in` and `out`, so a sequencer or a macro can move an entry while the patch plays; and `split-point`-like adding and removing need not come first, the count adding at the end as the splitter's bands do.
+* **Lookup,** a setting: `nearest`, the entry whose `in` is nearest the signal, which needs no order among the entries and so lets them be typed in any order and moved freely, a scan a sample; `step`, the entry at or below the signal, held; `linear`, a line between the two entries about it. Step and linear sort as they look up, which for the dozens of entries this will have is nothing.
+* **What it buys:** a pitch quantizer, a pitch in semitones in and entries at the notes of a scale, nearest snapping to the scale; velocity layers and key splits; a drum map onto a sampler's start point.
+* **Beside the function module (1.2):** the function is a formula for curves, the map a table for steps; they are two modules and not one.
+
 ## 2. The piano
 
 Voiced with the command line and measured, then heard. What it is made of, as far as can be seen now:
