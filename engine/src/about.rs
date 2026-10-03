@@ -725,6 +725,21 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "convolver",
+        text: "A convolver: the sound played through an impulse response, a recording of how a room, a speaker cabinet, a spring, or anything else answers a single click. Whatever the impulse response does to that click, the convolver does to the sound, so a recording of a hall puts the sound in that hall. It has no latency, and its cost grows with the length of the response: a second or two is light, and the longest, 30 seconds, is heavy. Begin with it after the voice sum, as a reverb. You can use it for real rooms and halls, guitar and bass cabinets, the colour of old equipment, and, with any short sound as the response, strange resonances and smears.",
+        inputs: &[
+            ("audio", "The sound to be convolved."),
+            ("gain", "How much the convolved sound is turned up or down, in decibels, before it is mixed."),
+            ("mix", "How much of the convolved sound is heard, from 0 for only the original to 1 for only the convolved. For a reverb, around 0.3."),
+        ],
+        outputs: &[("audio", "The sound through the impulse response.")],
+        settings: &[
+            ("sample", "The impulse response, a WAV file, chosen as a sampler's sample is. One channel is heard on both sides; two, each side its own. It is brought to the synthesizer's rate, and cut at 30 seconds."),
+            ("normalize", "When on, where it begins, the impulse response is brought to a standard loudness, so that noise comes out about as loud as it went in, whatever the file's own level. Off, it is as loud as the file."),
+            ("embedded", "When on, the impulse response is saved inside the patch file, so that the patch carries it wherever it goes."),
+        ],
+    },
+    About {
         name: "multiband compressor",
         text: "A multiband compressor that works the way OTT does. It splits the sound into bands by frequency, as the band splitter does, and compresses each band on its own, both downward and upward: loud parts are turned down, and quiet parts are brought up. Then it adds the bands back together. Since each band is evened out on its own, the result is dense, bright, and very even; heavily used, it is the hyper-compressed sound of modern bass music. It begins with OTT's three bands, split at 88 Hz and 2500 Hz, and can have as many as 1024. You can use it on basses and leads for aggression and detail, on pads and drums to bring up their tails, and when resampling a wavetable over and over, to stop the spectrum from drifting away.",
         inputs: &[

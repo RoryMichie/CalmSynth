@@ -15,6 +15,7 @@
 #![deny(unsafe_code)]
 
 pub mod analog;
+pub mod convolve;
 pub mod crossover;
 pub mod decibels;
 pub mod delay;

@@ -58,7 +58,13 @@ fn a_module_takes_the_memory_it_declares() {
     let a_macro = Macro { index: 2 };
     let linear_phase = Splitter::new(5).summed(Split::LinearPhase);
     let linkwitz_riley = Splitter::new(12).summed(Split::LinkwitzRiley);
-    let specs: [&dyn ModuleSpec; 18] = [
+    // Convolvers whose responses end in each part of the convolution, one at another rate.
+    let response = |frames: usize, rate: f64| {
+        let audio = calmsynth_engine::samples::SampleAudio::new(vec![vec![0.5; frames]; 2], rate, None, None);
+        calmsynth_engine::modules::Convolver::with(std::sync::Arc::new(audio), Default::default())
+    };
+    let (short_room, long_room) = (response(1000, 48_000.0), response(20_000, 44_100.0));
+    let specs: [&dyn ModuleSpec; 20] = [
         &NoteSignals,
         &a_macro,
         &modulation,
@@ -75,6 +81,8 @@ fn a_module_takes_the_memory_it_declares() {
         &TestOnlyDelay { samples: 5000 },
         &linear_phase,
         &linkwitz_riley,
+        &short_room,
+        &long_room,
         empty.module(empty.output()).unwrap(),
         empty.module(empty.output()).unwrap(),
     ];

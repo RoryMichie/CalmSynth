@@ -12,7 +12,7 @@ use crate::settings::{SettingChange, SettingValue};
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, DiodeLadder, Disperser, Korg35, Comb, PitchShifter, Vocoder,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, DiodeLadder, Disperser, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
     Constant, Function, Map, InstrumentKit,
 };
@@ -347,6 +347,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: EFFECTS,
             make: || Arc::new(Multiband::default()),
+        },
+        Kind {
+            key: "convolver",
+            name: "convolver",
+            title: "convolver",
+            insertable: true,
+            category: EFFECTS,
+            make: || Arc::new(Convolver::empty()),
         },
         Kind {
             key: "level follower",

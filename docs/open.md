@@ -254,4 +254,11 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **Measured against the slope, not flattened and then tilted:** each harmonic over the slope's amplitude is what is smoothed, so a table already on the slope is left as it is whatever the width, and a comb's pattern finer than the width is kept.
   * **Its rests:** a saw's slope, -6 dB an octave; all the way; half an octave. A frame keeps its power, so flattening a frame leaves it about as loud; normalize after if a peak of 1 is wanted.
   * **No key of its own** in the wavetable editor; it is in the palette as Flatten. A key could be given it if it is used in every pass.
+* **The convolver** (4 October 2026). Rory asked for a convolver; the rest is Claude's.
+  * **Three parts, of 32 and 1024,** chosen where the cost, about 4 x 1024 / 32 + 2N / 1024 multiply-adds a sample for N taps, is least for a response of a second or two; a fourth part of larger blocks would make responses past ten seconds cheaper, and is not built.
+  * **Its setting is "sample",** as the sampler's, so that every way of choosing, finding, and embedding a file works for it unchanged; its description calls it the impulse response.
+  * **Normalize on, mix 1, and global,** to begin with. A cabinet wants a mix of 1; a reverb about 0.3, which its description says.
+  * **Two channels at most:** a response of four, true stereo, each input side heard through both outputs, is not taken; its first two channels are.
+  * **Cut at 30 seconds,** where a voice's state is about 47 MB.
+  * **A voice's state is not cleared when a note begins,** which per voice would carry the last note's tail into the next; clearing it at once would be a spike of the whole state's size on the audio thread.
 * **Not built:** cycles through a delay run a chunk at a time (a delay promising a chunk of latency could stand for a cycle's delayed connection, so that loops of one's own are cheap), the OB-Xd and Surge's other filters, a digital mode for the delay that crossfades rather than bends when its time jumps, and saying derived numbers in the controller.
