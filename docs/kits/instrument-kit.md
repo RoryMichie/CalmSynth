@@ -88,3 +88,16 @@ Built on 3 October 2026, later still. The choices, each Rory's to overrule:
 * **Cost:** 24 voices held, one thread, the clarinet at a median of 3.6 percent, the flute 5.1, the bowed string 6.8, where the parts patches ran their two-way join as a cycle a sample at a time.
 
 What is open after it: sympathetic resonance and the duplex scale; pan by key; a body of tubes for the marimba; a pluck as a displacement; the breath's and bow's remaining wants, a bow at a point along the string among them, which the kit's strike point could become.
+
+## 10. The fourth and fifth steps: the sympathetic strings, and the width
+
+Built on 3 October 2026, later still. The choices, each Rory's to overrule:
+
+* **The sympathetic strings are a bank in the whole half,** every key's string from A0 to C8 as so many modes, 8 to begin with, a setting, tuned as the key's own string is from the kit's pairs as they rest when it is built, driven by the bridge, the sum of every note before it is placed, and heard everywhere; a key's string is free while any voice holds the key, while the pedal is down, or above the dampers' reach, and damped otherwise, and a string going free or damped is tuned again to its decay or its damped decay. The bank's level is a whole-half input in dB, "sympathetic level", at -40 for the piano: free under the pedal the bank is a tank of 704 long modes, and at 0 dB it stood 26 dB over the strings themselves on the phrase the kits are rendered with. The piano has it on; the other instruments off.
+* **Which keys are free the whole half learns from the patch's notes,** which the engine now gives a global module (`Voices::of_patch`, `patch_notes`): every sounding voice's key, gate, and pedal. The design had a hidden channel a key down the link; that would have been 128 channels of zeros written for every voice every span, about a twentieth of a core, where the planner and the reference both hold the notes already.
+* **The strings of the keys being played are in the bank too,** ringing in sympathy with the others at the bank's level, since excluding them would make the bank jump as notes come and go; at -40 dB it is not heard against the note itself.
+* **The duplex scale is not built:** the aliquot strings above the dampers' reach are, in effect, the bank's strings above "dampers to", always free; the extra short strings a piano has at the far side of the bridge, tuned to harmonics, are not.
+* **The width** places each note left or right by its key, the bass end to the left and the treble to the right, the middle in the middle, by the pan module's law, the far side coming down and the near side staying; a module-level input from 0 to 1, 0.5 for the piano and the marimba, 0 for the blown and bowed. The link became three channels for it, the note placed and the note whole, the latter for the board and the bank: `Signal::Many`, for a link alone.
+* **Cost:** the piano, 24 voices held, from a median of 12.1 percent of one thread to 14.0 with the bank, every damped string still run; its gating could skip keys at rest.
+
+What is open after it: the bank's strings' live pairs, which follow the kit's rests only at a plan; a body of tubes for the marimba; a pluck as a displacement set on the string; a bow at a point along the string; the duplex strings; and the open questions of section 6.

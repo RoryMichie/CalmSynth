@@ -566,7 +566,7 @@ pub fn render_one_sample_at_a_time(
 
             for &voice in advancing {
                 modules[module].process(
-                    &Voices::new(&[voice], heard, &macros),
+                    &Voices::of_patch(&[voice], heard, &macros, &sounding, &notes),
                     Inputs::new(
                         &inputs[module],
                         Layout::new(&here.input_firsts, here.voices),

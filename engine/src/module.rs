@@ -43,6 +43,10 @@ pub enum Signal {
     Stereo,
     /// One channel.
     Mono,
+    /// So many channels, for the hidden link of a module of two halves alone ([`half_ports`]):
+    /// never a port the patch sees, and a connection copies channel for channel between two
+    /// ports of the same number.
+    Many(usize),
 }
 
 impl Signal {
@@ -50,6 +54,7 @@ impl Signal {
         match self {
             Self::Stereo => 2,
             Self::Mono => 1,
+            Self::Many(channels) => channels,
         }
     }
 }
@@ -621,7 +626,7 @@ pub fn half_ports(spec: &dyn ModuleSpec, half: Half) -> HalfPorts {
         let signal = match link {
             1 => Signal::Mono,
             2 => Signal::Stereo,
-            _ => panic!("a link of {link} channels: a link has one or two"),
+            _ => Signal::Many(link),
         };
         match half {
             Half::Voice => {
@@ -742,6 +747,12 @@ pub struct Voices<'a> {
     sounding: &'a [usize],
     notes: &'a [Note],
     macros: &'a [f32; MACROS],
+    /// The patch's sounding voices and every voice's note, for a global module, whose own voice
+    /// is one and whose note is the latest key: the whole half of an instrument kit needs to
+    /// know which keys are held, for the dampers of its sympathetic strings. A per-voice module
+    /// is given its own voices here.
+    patch_sounding: &'a [usize],
+    patch_notes: &'a [Note],
 }
 
 impl<'a> Voices<'a> {
@@ -752,7 +763,33 @@ impl<'a> Voices<'a> {
             sounding,
             notes,
             macros,
+            patch_sounding: sounding,
+            patch_notes: notes,
         }
+    }
+
+    /// For a global module: its one voice and the note it is given, and besides them the
+    /// patch's sounding voices and every voice's note, which [`Voices::patch_notes`] gives.
+    pub fn of_patch(
+        sounding: &'a [usize],
+        notes: &'a [Note],
+        macros: &'a [f32; MACROS],
+        patch_sounding: &'a [usize],
+        patch_notes: &'a [Note],
+    ) -> Self {
+        Self {
+            sounding,
+            notes,
+            macros,
+            patch_sounding,
+            patch_notes,
+        }
+    }
+
+    /// The notes of the patch's sounding voices, in the order of their numbers: for a global
+    /// module, every key down or ringing; for a per-voice module, its own.
+    pub fn patch_notes(&self) -> impl Iterator<Item = &'a Note> + '_ {
+        self.patch_sounding.iter().map(|&voice| &self.patch_notes[voice])
     }
 
     /// What the host has most lately set a macro to, from 0 to 1.
@@ -997,6 +1034,17 @@ impl VoiceOutputs<'_> {
         self.buffers
             .get_disjoint_mut(places)
             .expect("the two channels of a port are two buffers")
+            .map(|buffer| &mut buffer[from..to])
+    }
+
+    /// Where the three channels of an output of three are written, at once: a module of two
+    /// halves' link of three channels (Signal::Many).
+    pub fn channel_three(&mut self, port: usize) -> [&mut [f32]; 3] {
+        let places = [0, 1, 2].map(|channel| self.layout.buffer(port, channel, self.voice));
+        let (from, to) = (self.from, self.to);
+        self.buffers
+            .get_disjoint_mut(places)
+            .expect("the three channels of a port are three buffers")
             .map(|buffer| &mut buffer[from..to])
     }
 

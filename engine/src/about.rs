@@ -906,12 +906,14 @@ static ABOUT: &[About] = &[
             ("treble level", "How loud the part is at the treble end, in decibels."),
             ("bass damped decay", "How long a string at the bass end rings once its damper comes down, in seconds, which is never longer than the decay. The damper comes down when the key is let go and the pedal is up."),
             ("treble damped decay", "How long a string at the treble end rings once its damper comes down, in seconds."),
+            ("width", "How far the keys are spread left and right, from 0 to 1: the bass end of the keyboard to the left and the treble to the right, the middle in the middle, as a piano is heard from the keyboard. 0 is mono."),
             ("frequency", "The soundboard's lowest mode, in hertz. A piano's board resonates from about 80 Hz up."),
             ("decay", "How long the soundboard rings before it is 60 dB down, in seconds; short, as a board is heavy and damped."),
             ("top decay", "How long the soundboard's modes at 4 kHz last, in seconds, never longer than its decay."),
             ("strike point", "Where along the soundboard the strings drive it, from 0 to 1, as the resonator's strike point: a mode is driven by how far it moves there."),
             ("pickup point", "Where along the soundboard it is heard, from 0 to 1: a mode is heard by how far it moves there."),
             ("level", "How loud the soundboard is beside the strings, in decibels. At 0 it is as loud as they are; a piano is heard through its board alone, but the strings' own sound carries the attack, so the board sits under them."),
+            ("sympathetic level", "How loud the sympathetic strings are, in decibels: the strings of every key, ringing in sympathy with what is played wherever their dampers are up, which is the halo under a piano's pedal. Used with sympathetic on."),
         ],
         outputs: &[
             ("audio", "The instrument: the strings and the soundboard together, every note summed."),
@@ -931,6 +933,8 @@ static ABOUT: &[About] = &[
             ("body", "What every note is heard through: a plate, as a soundboard, or none, the strings as they are."),
             ("modes", "How many modes the soundboard has, from 1. More is a fuller board at more cost; 48 is plenty for a piano."),
             ("aspect", "The soundboard's length over its width, from 1, a square, to 16. It sets where the plate's modes fall."),
+            ("sympathetic", "Whether every key's string rings in sympathy with what is played, as a piano's do: a string is free to ring while its key is held, while the pedal is down, or above the dampers' reach, and damped otherwise. Each string is a few modes tuned as the key's own string is, from the part's pairs as they rest; it costs about a fiftieth of a core with the pedal down."),
+            ("sympathetic modes", "How many modes each sympathetic string has, from 1 to 64. 8 is plenty for the halo; more is brighter and dearer."),
         ],
     },
 ];

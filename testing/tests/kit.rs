@@ -374,3 +374,46 @@ fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
         assert!(cents.abs() < 50.0, "{instrument:?}: {cents} cents out at A3");
     }
 }
+
+/// The sympathetic strings: with C4 held under the pedal, the G5 string, which C4's third partial
+/// drives, rings in the output more with the bank than without; and the bank's kit is as the
+/// reference has it with the pedal in play.
+#[test]
+fn the_sympathetic_strings_ring_under_the_pedal() {
+    fn level(piece: &[f32], hertz: f64) -> f64 {
+        let (mut re, mut im, mut weight) = (0.0, 0.0, 0.0);
+        let n = piece.len() as f64;
+        for (k, &sample) in piece.iter().enumerate() {
+            let window = 0.5 - 0.5 * (std::f64::consts::TAU * k as f64 / n).cos();
+            let w = std::f64::consts::TAU * hertz * k as f64 / 48_000.0;
+            re += window * f64::from(sample) * w.cos();
+            im += window * f64::from(sample) * w.sin();
+            weight += window;
+        }
+        2.0 * (re * re + im * im).sqrt() / weight
+    }
+    let played = vec![
+        Event { at: 0, played: Played::Pedal { down: true } },
+        pressed(10, 60),
+        released(30_000, 60),
+        Event { at: 40_000, played: Played::Pedal { down: false } },
+    ];
+    let mut levels = Vec::new();
+    for on in [true, false] {
+        let mut patch = Document::new();
+        let mut kit = InstrumentKit::piano();
+        kit.body = calmsynth_engine::modules::KitBody::None;
+        let kit = kit.with_setting("sympathetic", &SettingChange::Switch(on)).unwrap();
+        let module = patch.add_named(kit, "kit".into());
+        let output = patch.output();
+        patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+        let out = render(&patch, CONFIG, &[64; 750], &played).left;
+        // The second half second of the held note, at G5's fundamental.
+        levels.push(20.0 * level(&out[24_000..48_000], 783.99).log10());
+        if on {
+            let reference = render_one_sample_at_a_time(&patch, CONFIG, 48_000, &played);
+            assert_same_bits(&out, &reference[0]);
+        }
+    }
+    assert!(levels[0] > levels[1] + 1.0, "with the bank {:.1} dB, without {:.1}", levels[0], levels[1]);
+}

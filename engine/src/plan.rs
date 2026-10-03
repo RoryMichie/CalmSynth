@@ -967,7 +967,7 @@ fn step_global(
     }
 
     installed(&mut modules[slot]).process(
-        &Voices::new(sounding, notes, playing.macros),
+        &Voices::of_patch(sounding, notes, playing.macros, playing.sounding, playing.notes),
         Inputs::new(
             &inputs[place.inputs.clone()],
             Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
