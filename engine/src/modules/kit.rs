@@ -566,8 +566,10 @@ impl InstrumentKit {
                 board_level: -14.0,
                 strings_level: 0.0,
                 width: 0.5,
-                knock: -60.0,
-                damper_noise: -60.0,
+                // Rory heard the knock and liked it, 4 October 2026: on, with the damper's fall,
+                // as the listening set had them.
+                knock: -18.0,
+                damper_noise: -24.0,
                 tube_level: 0.0,
                 tube_decay: 0.25,
                 // Every key's string free under the pedal is a tank of 704 long modes: at 0 dB it
@@ -600,6 +602,8 @@ impl InstrumentKit {
             sympathetic: false,
             rests: Rests {
                 width: 0.5,
+                knock: -60.0,
+                damper_noise: -60.0,
                 hardness: (600.0, 3000.0),
                 dynamics: 14.0,
                 stiffening: 1.0,
@@ -722,6 +726,7 @@ impl InstrumentKit {
                 decay: (6.0, 0.8),
                 top_decay: (0.05, 0.02),
                 strike_point: (BOW_POINT, BOW_POINT),
+                damper_noise: -60.0,
                 // Quieter the higher the note, 13 dB from C2 to C6 as it comes, so the level
                 // rises toward the treble to sit with the rest.
                 level: (0.0, 0.0),
