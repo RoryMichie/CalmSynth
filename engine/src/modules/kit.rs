@@ -266,6 +266,22 @@ fn between(bass: f32, treble: f32, t: f32) -> f32 {
     }
 }
 
+/// What the bridge takes each trip of what a note's strings do together, so that together they
+/// fall 60 dB in `prompt` seconds where each alone falls in `decay`: 1 - g_prompt / g_decay, g
+/// the loop's gain for a decay, 10^(-3 P / (rate T)); nothing where the prompt decay is the
+/// longer.
+fn bridge_takes(hertz: f32, decay: f32, prompt: f32, rate: f32) -> f32 {
+    let finite = |x: f32, otherwise: f64| if x.is_finite() { f64::from(x) } else { otherwise };
+    let period = f64::from(rate) / finite(hertz, 440.0).max(1.0);
+    let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
+    let prompt = finite(prompt, 1000.0).clamp(0.001, 1000.0);
+    if prompt >= decay {
+        return 0.0;
+    }
+    let exponent = -3.0 * period / f64::from(rate) * (1.0 / prompt - 1.0 / decay);
+    (1.0 - libm::pow(10.0, exponent)).clamp(0.0, 1.0) as f32
+}
+
 /// The friction between bow and part for a difference of `difference` in their speeds, by
 /// `slope`, as the bow module has it from the Synthesis ToolKit's BowTable.
 #[inline]
@@ -332,6 +348,8 @@ pub struct Rests {
     pub stiffness: (f32, f32),
     pub decay: (f32, f32),
     pub top_decay: (f32, f32),
+    /// How long a note's strings ring together before they part, for 60 dB.
+    pub prompt_decay: (f32, f32),
     pub strike_point: (f32, f32),
     pub pickup_point: (f32, f32),
     pub bell: (f32, f32),
@@ -418,28 +436,30 @@ impl InstrumentKit {
     pub const TREBLE_DECAY: usize = 20;
     pub const BASS_TOP_DECAY: usize = 21;
     pub const TREBLE_TOP_DECAY: usize = 22;
-    pub const BASS_STRIKE_POINT: usize = 23;
-    pub const TREBLE_STRIKE_POINT: usize = 24;
-    pub const BASS_PICKUP_POINT: usize = 25;
-    pub const TREBLE_PICKUP_POINT: usize = 26;
-    pub const BASS_BELL: usize = 27;
-    pub const TREBLE_BELL: usize = 28;
-    pub const BASS_LEVEL: usize = 29;
-    pub const TREBLE_LEVEL: usize = 30;
-    pub const BASS_DAMPED_DECAY: usize = 31;
-    pub const TREBLE_DAMPED_DECAY: usize = 32;
-    pub const WIDTH: usize = 33;
+    pub const BASS_PROMPT_DECAY: usize = 23;
+    pub const TREBLE_PROMPT_DECAY: usize = 24;
+    pub const BASS_STRIKE_POINT: usize = 25;
+    pub const TREBLE_STRIKE_POINT: usize = 26;
+    pub const BASS_PICKUP_POINT: usize = 27;
+    pub const TREBLE_PICKUP_POINT: usize = 28;
+    pub const BASS_BELL: usize = 29;
+    pub const TREBLE_BELL: usize = 30;
+    pub const BASS_LEVEL: usize = 31;
+    pub const TREBLE_LEVEL: usize = 32;
+    pub const BASS_DAMPED_DECAY: usize = 33;
+    pub const TREBLE_DAMPED_DECAY: usize = 34;
+    pub const WIDTH: usize = 35;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 34;
+    pub const VOICE_INPUTS: usize = 36;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 34;
-    pub const BOARD_DECAY: usize = 35;
-    pub const BOARD_TOP_DECAY: usize = 36;
-    pub const BOARD_STRIKE_POINT: usize = 37;
-    pub const BOARD_PICKUP_POINT: usize = 38;
-    pub const BOARD_LEVEL: usize = 39;
-    pub const SYMPATHETIC_LEVEL: usize = 40;
+    pub const BOARD_FREQUENCY: usize = 36;
+    pub const BOARD_DECAY: usize = 37;
+    pub const BOARD_TOP_DECAY: usize = 38;
+    pub const BOARD_STRIKE_POINT: usize = 39;
+    pub const BOARD_PICKUP_POINT: usize = 40;
+    pub const BOARD_LEVEL: usize = 41;
+    pub const SYMPATHETIC_LEVEL: usize = 42;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
     const LINK: usize = 7;
@@ -504,8 +524,9 @@ impl InstrumentKit {
                 force: 0.5,
                 detune: 0.025,
                 stiffness: (0.000214, 0.00502),
-                decay: (8.2, 1.7),
-                top_decay: (1.15, 0.38),
+                decay: (50.0, 3.0),
+                top_decay: (6.0, 1.0),
+                prompt_decay: (20.0, 1.2),
                 strike_point: (0.107, 0.0666),
                 pickup_point: (0.75, 0.75),
                 bell: (1500.0, 1500.0),
@@ -521,7 +542,7 @@ impl InstrumentKit {
                 // Every key's string free under the pedal is a tank of 704 long modes: at 0 dB it
                 // stands 26 dB over the strings themselves on the phrase the kits are rendered
                 // with, where a piano's halo sits well under them.
-                sympathetic_level: -40.0,
+                sympathetic_level: -50.0,
             },
             part_shapes: None,
             shapes: Arc::new(Modes::new(Body::Plate { aspect }, modes)),
@@ -1042,6 +1063,14 @@ impl ModuleSpec for InstrumentKit {
             seconds("treble top decay", r.top_decay.1, 0.5, 0.05)
                 .used(!bore)
                 .in_category(PART),
+            seconds("bass prompt decay", r.prompt_decay.0, 1.0, 0.1)
+                .range(0.0, 60.0)
+                .used(strings && self.strings > 1)
+                .in_category(PART),
+            seconds("treble prompt decay", r.prompt_decay.1, 1.0, 0.1)
+                .range(0.0, 60.0)
+                .used(strings && self.strings > 1)
+                .in_category(PART),
             place("bass strike point", r.strike_point.0)
                 .used(!bore)
                 .in_category(PART),
@@ -1160,6 +1189,8 @@ impl ModuleSpec for InstrumentKit {
                     felt_place: Place::new(LOWEST, rate),
                     ratios: [1.0; MOST_STRINGS],
                     detune_was: u32::MAX,
+                    bridge: 0.0,
+                    bridge_heard: [u32::MAX; 3],
                     quiet_for: u32::MAX,
                     rings_within: (2.0 * rate / LOWEST).ceil() as u32,
                 }),
@@ -1242,6 +1273,7 @@ impl ModuleSpec for InstrumentKit {
                 tuned: vec![Tuned::default(); Self::KEYS * per_key].into_boxed_slice(),
                 heard: vec![[0.0; LANES]; Self::KEYS * per_key].into_boxed_slice(),
                 undamped: [false; Self::KEYS],
+                played: [false; Self::KEYS],
                 dampers_to: self.dampers_to,
                 rests: self.rests,
                 rate: config.sample_rate,
@@ -1251,7 +1283,7 @@ impl ModuleSpec for InstrumentKit {
             for key in 0..Self::KEYS {
                 let free = BASS_KEY as usize + key > usize::from(self.dampers_to);
                 bank.undamped[key] = free;
-                bank.tune(key, free);
+                bank.tune(key, free, false);
             }
             bank
         });
@@ -1314,6 +1346,7 @@ struct Heard {
     stiffness: f32,
     decay: f32,
     top_decay: f32,
+    prompt_decay: f32,
     strike_point: f32,
     pickup_point: f32,
     bell: f32,
@@ -1339,6 +1372,10 @@ struct StringsPart {
     felt_place: Place,
     ratios: [f32; MOST_STRINGS],
     detune_was: u32,
+    /// How much of what the strings do together the bridge takes each trip, and the pitch, the
+    /// decay, and the prompt decay it was found from, to the bit.
+    bridge: f32,
+    bridge_heard: [u32; 3],
     /// Samples since the strings were last loud enough to hear, and within how many they are
     /// taken to ring still.
     quiet_for: u32,
@@ -1438,6 +1475,7 @@ impl KitVoice {
             stiffness: pair(InstrumentKit::BASS_STIFFNESS, InstrumentKit::TREBLE_STIFFNESS),
             decay: pair(InstrumentKit::BASS_DECAY, InstrumentKit::TREBLE_DECAY),
             top_decay: pair(InstrumentKit::BASS_TOP_DECAY, InstrumentKit::TREBLE_TOP_DECAY),
+            prompt_decay: pair(InstrumentKit::BASS_PROMPT_DECAY, InstrumentKit::TREBLE_PROMPT_DECAY),
             strike_point: pair(
                 InstrumentKit::BASS_STRIKE_POINT,
                 InstrumentKit::TREBLE_STRIKE_POINT,
@@ -1668,7 +1706,14 @@ impl StringsPart {
         let rung = if copies == 1 {
             first.rest(x, read[0])
         } else {
-            KarplusStrong::rest_many(strings, x, &mut read[..copies]);
+            // The bridge: what the strings of a note do together moves it, and it takes that
+            // from each, so they ring together for the prompt decay and apart for the decay.
+            let now = [hertz.to_bits(), decay.to_bits(), heard.prompt_decay.to_bits()];
+            if now != self.bridge_heard {
+                self.bridge_heard = now;
+                self.bridge = bridge_takes(hertz, decay, heard.prompt_decay, rate);
+            }
+            KarplusStrong::rest_coupled(strings, x, &mut read[..copies], self.bridge);
             let mut sum = 0.0;
             for &heard in &read[..copies] {
                 sum += heard;
@@ -2012,6 +2057,9 @@ struct Bank {
     tuned: Box<[Tuned]>,
     heard: Box<[[f32; LANES]]>,
     undamped: [bool; InstrumentKit::KEYS],
+    /// Which keys a sounding voice holds: their strings are the voices' own, and the bank's
+    /// string for such a key is not driven, though it rings on with what it has.
+    played: [bool; InstrumentKit::KEYS],
     dampers_to: u8,
     rests: Rests,
     rate: f64,
@@ -2021,8 +2069,11 @@ struct Bank {
 }
 
 impl Bank {
-    /// Tunes key `key`'s string, A0 being 0, damped or free.
-    fn tune(&mut self, key: usize, free: bool) {
+    /// Tunes key `key`'s string, A0 being 0, damped or free, and driven by the bridge or, where
+    /// a voice is playing the key, not: the voice's strings are that string, and a second one
+    /// driven at its own pitch for as long as the note lasts would build far over the rest, 4 dB
+    /// on a held C3 with the bank at -40 dB as the listening set measured it.
+    fn tune(&mut self, key: usize, free: bool, played: bool) {
         let midi = BASS_KEY + key as f32;
         let t = along(midi);
         let r = &self.rests;
@@ -2054,7 +2105,7 @@ impl Bank {
                 heard[l] = below;
                 // Driven where the key's own string is struck, a string being heard everywhere.
                 let struck = if strike > 0.0 && strike < 1.0 { self.shapes.shape(k, strike) } else { 1.0 };
-                drive[l] = struck * self.shapes.weight(k) * per_sample * below;
+                drive[l] = if played { 0.0 } else { struck * self.shapes.weight(k) * per_sample * below };
             }
             let at = key * self.per_key + lane;
             self.tuned[at].set(&cycles, &falls, &drive);
@@ -2078,9 +2129,10 @@ impl Bank {
         }
         for key in 0..InstrumentKit::KEYS {
             let now = pedal || free[key] || BASS_KEY as usize + key > usize::from(self.dampers_to);
-            if now != self.undamped[key] {
+            if now != self.undamped[key] || free[key] != self.played[key] {
                 self.undamped[key] = now;
-                self.tune(key, now);
+                self.played[key] = free[key];
+                self.tune(key, now, free[key]);
             }
         }
     }

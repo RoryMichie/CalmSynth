@@ -431,6 +431,9 @@ fn the_sympathetic_strings_ring_under_the_pedal() {
         let mut patch = Document::new();
         let mut kit = InstrumentKit::piano();
         kit.body = calmsynth_engine::modules::KitBody::None;
+        // The bank at -30 dB, where the piano has it at -50: at the piano's own level the note's
+        // third partial, ringing as long as it now does, hides what the bank adds at G5.
+        kit.rests.sympathetic_level = -30.0;
         let kit = kit.with_setting("sympathetic", &SettingChange::Switch(on)).unwrap();
         let module = patch.add_named(kit, "kit".into());
         let output = patch.output();

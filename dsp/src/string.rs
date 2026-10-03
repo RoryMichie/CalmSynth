@@ -460,6 +460,17 @@ impl KarplusStrong {
     /// cycles a stage, and a unison of three run one after another is three such waits; side by
     /// side the processor has the three in flight at once (tests.md).
     pub fn rest_many(strings: &mut [Self], x: f32, read: &mut [f32]) {
+        Self::rest_coupled(strings, x, read, 0.0);
+    }
+
+    /// As [`KarplusStrong::rest_many`], with the strings joined at a bridge that takes `takes`,
+    /// from 0 to 1, of what they do together each trip (Weinreich's coupled piano strings, the
+    /// resistive part): the mean of what comes back round the strings' loops, times `takes`, is
+    /// taken from each. What the strings do alike then falls faster, by a gain of 1 - takes a
+    /// trip, and what they do against one another is untouched; struck alike and a little out
+    /// of tune, they give a note that falls quickly at first and slowly after, as a piano's
+    /// does. With `takes` at 0 it is `rest_many` to the bit.
+    pub fn rest_coupled(strings: &mut [Self], x: f32, read: &mut [f32], takes: f32) {
         assert!(strings.len() <= MOST_TOGETHER && read.len() == strings.len());
         let mut v = [0.0f32; MOST_TOGETHER];
         for (k, string) in strings.iter_mut().enumerate() {
@@ -487,6 +498,16 @@ impl KarplusStrong {
                         v[k] = y;
                     }
                 }
+            }
+        }
+        if takes > 0.0 {
+            let mut together = 0.0;
+            for &back in &v[..strings.len()] {
+                together += back;
+            }
+            let taken = takes * together / strings.len() as f32;
+            for back in &mut v[..strings.len()] {
+                *back -= taken;
             }
         }
         for (k, string) in strings.iter_mut().enumerate() {
