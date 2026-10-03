@@ -39,7 +39,7 @@ use calmsynth_dsp::mallet::{self, Blow, BlowShape};
 use calmsynth_dsp::modal::{self, Body, LANES, Lane, Loss, MOST_MODES, Modes, Tuned};
 use calmsynth_dsp::pitch::exp2;
 use calmsynth_dsp::string::{KarplusStrong, Place, TOP_HERTZ};
-use calmsynth_dsp::tube::{Bore, Mouth, jet, reed_reflection};
+use calmsynth_dsp::tube::{Bore, JetTuning, Mouth, jet_switch, jet_tuning, reed_reflection};
 
 use crate::document::EditError;
 use crate::module::{
@@ -142,14 +142,16 @@ pub enum Instrument {
     Marimba,
     Clarinet,
     Flute,
+    PanFlute,
     BowedString,
 }
 
-const INSTRUMENTS: [Instrument; 5] = [
+const INSTRUMENTS: [Instrument; 6] = [
     Instrument::Piano,
     Instrument::Marimba,
     Instrument::Clarinet,
     Instrument::Flute,
+    Instrument::PanFlute,
     Instrument::BowedString,
 ];
 
@@ -185,6 +187,17 @@ const TONGUE: f32 = 0.015;
 
 /// What a jet's pressure is times the input's, as the breath has it.
 const JET_PRESSURE: f32 = 1.6;
+/// The jet's pressure at which its travel is the share of the period the jet input says: an
+/// input of 0.7.
+const JET_REST: f32 = 0.7 * JET_PRESSURE;
+/// How far the breath's turbulence stirs where the jet rests, at any noise: 60 dB under the
+/// edge's width, not heard, and what a jet on the edge itself begins from.
+const JET_STIR: f32 = 0.001;
+/// The flutes' levels, in dB at the bass and the treble end: a jet's bore is louder the higher
+/// the note, about 9 dB from C4 to C7, so the level falls toward the treble, and the pan
+/// flute's fuller wave is 4 dB down on the flute's.
+const FLUTE_LEVEL: (f32, f32) = (-6.0, -20.0);
+const PAN_FLUTE_LEVEL: (f32, f32) = (-10.0, -24.0);
 
 /// The strings' level over the keys as measured for the kit itself on 3 October 2026 (tests.md,
 /// the instrument kit): the key in semitones from A4, and the dB that bring every note's blend of
@@ -307,6 +320,8 @@ pub struct Rests {
     pub bounciness: f32,
     pub pressure: f32,
     pub jet: f32,
+    pub jet_offset: f32,
+    pub jet_cutoff: f32,
     pub velocity: f32,
     pub force: f32,
     pub detune: f32,
@@ -388,37 +403,39 @@ impl InstrumentKit {
     pub const BOUNCINESS: usize = 9;
     pub const PRESSURE: usize = 10;
     pub const JET: usize = 11;
-    pub const VELOCITY: usize = 12;
-    pub const FORCE: usize = 13;
-    pub const DETUNE: usize = 14;
-    pub const BASS_STIFFNESS: usize = 15;
-    pub const TREBLE_STIFFNESS: usize = 16;
-    pub const BASS_DECAY: usize = 17;
-    pub const TREBLE_DECAY: usize = 18;
-    pub const BASS_TOP_DECAY: usize = 19;
-    pub const TREBLE_TOP_DECAY: usize = 20;
-    pub const BASS_STRIKE_POINT: usize = 21;
-    pub const TREBLE_STRIKE_POINT: usize = 22;
-    pub const BASS_PICKUP_POINT: usize = 23;
-    pub const TREBLE_PICKUP_POINT: usize = 24;
-    pub const BASS_BELL: usize = 25;
-    pub const TREBLE_BELL: usize = 26;
-    pub const BASS_LEVEL: usize = 27;
-    pub const TREBLE_LEVEL: usize = 28;
-    pub const BASS_DAMPED_DECAY: usize = 29;
-    pub const TREBLE_DAMPED_DECAY: usize = 30;
-    pub const WIDTH: usize = 31;
+    pub const JET_OFFSET: usize = 12;
+    pub const JET_CUTOFF: usize = 13;
+    pub const VELOCITY: usize = 14;
+    pub const FORCE: usize = 15;
+    pub const DETUNE: usize = 16;
+    pub const BASS_STIFFNESS: usize = 17;
+    pub const TREBLE_STIFFNESS: usize = 18;
+    pub const BASS_DECAY: usize = 19;
+    pub const TREBLE_DECAY: usize = 20;
+    pub const BASS_TOP_DECAY: usize = 21;
+    pub const TREBLE_TOP_DECAY: usize = 22;
+    pub const BASS_STRIKE_POINT: usize = 23;
+    pub const TREBLE_STRIKE_POINT: usize = 24;
+    pub const BASS_PICKUP_POINT: usize = 25;
+    pub const TREBLE_PICKUP_POINT: usize = 26;
+    pub const BASS_BELL: usize = 27;
+    pub const TREBLE_BELL: usize = 28;
+    pub const BASS_LEVEL: usize = 29;
+    pub const TREBLE_LEVEL: usize = 30;
+    pub const BASS_DAMPED_DECAY: usize = 31;
+    pub const TREBLE_DAMPED_DECAY: usize = 32;
+    pub const WIDTH: usize = 33;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 32;
+    pub const VOICE_INPUTS: usize = 34;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 32;
-    pub const BOARD_DECAY: usize = 33;
-    pub const BOARD_TOP_DECAY: usize = 34;
-    pub const BOARD_STRIKE_POINT: usize = 35;
-    pub const BOARD_PICKUP_POINT: usize = 36;
-    pub const BOARD_LEVEL: usize = 37;
-    pub const SYMPATHETIC_LEVEL: usize = 38;
+    pub const BOARD_FREQUENCY: usize = 34;
+    pub const BOARD_DECAY: usize = 35;
+    pub const BOARD_TOP_DECAY: usize = 36;
+    pub const BOARD_STRIKE_POINT: usize = 37;
+    pub const BOARD_PICKUP_POINT: usize = 38;
+    pub const BOARD_LEVEL: usize = 39;
+    pub const SYMPATHETIC_LEVEL: usize = 40;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
     const LINK: usize = 7;
@@ -436,6 +453,7 @@ impl InstrumentKit {
             Instrument::Marimba => Self::marimba(),
             Instrument::Clarinet => Self::clarinet(),
             Instrument::Flute => Self::flute(),
+            Instrument::PanFlute => Self::pan_flute(),
             Instrument::BowedString => Self::bowed_string(),
         }
     }
@@ -475,7 +493,9 @@ impl InstrumentKit {
                 bounce_time: 0.0,
                 bounciness: 0.5,
                 pressure: 0.7,
-                jet: 0.55,
+                jet: 0.5,
+                jet_offset: 0.2,
+                jet_cutoff: 1.0,
                 velocity: 0.5,
                 force: 0.5,
                 detune: 0.025,
@@ -575,8 +595,10 @@ impl InstrumentKit {
         }
     }
 
-    /// A flute: a jet across the mouth of a bore open there, as patches/flute.calmsynth has it:
-    /// pressure 0.7, the jet's travel 0.55 of the period, noise 0.05, the bell at 3000 Hz.
+    /// A concert flute: a jet across the mouth of a bore open there, at a pressure of 0.7, its
+    /// travel half the period, resting 0.2 off the edge and following the bore up to the note
+    /// itself, which between them give the second harmonic 13 to 16 dB under the first and the
+    /// rest falling away above; noise 0.05, the bell at 3000 Hz.
     pub fn flute() -> Self {
         let clarinet = Self::clarinet();
         Self {
@@ -584,14 +606,31 @@ impl InstrumentKit {
             exciter: Exciter::Jet,
             mouth: Mouth::Open,
             rests: Rests {
-                jet: 0.55,
+                jet: 0.5,
+                jet_offset: 0.2,
+                jet_cutoff: 1.0,
                 bell: (3000.0, 3000.0),
-                // A jet's bore is about 14 dB louder than a reed's on the phrase both are
-                // rendered with, before its level.
-                level: (-12.0, -12.0),
+                level: FLUTE_LEVEL,
                 ..clarinet.rests
             },
             ..clarinet
+        }
+    }
+
+    /// A pan flute: the flute's jet resting nearer the edge and following the bore far up, so
+    /// that the odd harmonics stand alone, hollow and near a square wave: the flute as the kit
+    /// first had it, which Rory heard as a pan flute and liked.
+    pub fn pan_flute() -> Self {
+        let flute = Self::flute();
+        Self {
+            instrument: Instrument::PanFlute,
+            rests: Rests {
+                jet_offset: 0.1,
+                jet_cutoff: 16.0,
+                level: PAN_FLUTE_LEVEL,
+                ..flute.rests
+            },
+            ..flute
         }
     }
 
@@ -957,6 +996,15 @@ impl ModuleSpec for InstrumentKit {
                 .range(0.05, 1.0)
                 .used(jet)
                 .in_category(EXCITER),
+            number("jet offset", r.jet_offset, (0.0, 0.1), 0.01)
+                .range(0.0, 1.0)
+                .used(jet)
+                .in_category(EXCITER),
+            number("jet cutoff", r.jet_cutoff, (0.0, 1.0), 0.25)
+                .unit("times the note")
+                .range(0.25, 64.0)
+                .used(jet)
+                .in_category(EXCITER),
             number("velocity", r.velocity, (0.0, 0.1), 0.05)
                 .range(0.0, 1.0)
                 .used(bow)
@@ -1137,7 +1185,13 @@ impl ModuleSpec for InstrumentKit {
                 step: 1.0 / (TONGUE * rate).max(1.0),
                 jet_line: (self.exciter == Exciter::Jet).then(|| Line::new(Bore::longest(LOWEST, rate))),
                 block: (0.0, 0.0),
-                block_pole: 1.0 - std::f32::consts::TAU * 10.0 / rate,
+                // At 2 Hz: at 10, its lead at a low note's first harmonic, more than at those above
+                // it, set the harmonics against the bore and flattened a pan flute's C3 by 12 cents.
+                block_pole: 1.0 - std::f32::consts::TAU * 2.0 / rate,
+                jet_filtered: 0.0,
+                jet_tuning: JetTuning { stretch: 1.0, pole: 0.0, lag: 0.0 },
+                jet_heard: [u32::MAX; 5],
+                jet_due: 0,
                 random: seed(number),
                 part,
                 last_felt: 0.0,
@@ -1245,6 +1299,8 @@ struct Heard {
     bounciness: f32,
     pressure: f32,
     jet: f32,
+    jet_offset: f32,
+    jet_cutoff: f32,
     velocity: f32,
     force: f32,
     detune: f32,
@@ -1331,6 +1387,12 @@ struct KitVoice {
     jet_line: Option<Line>,
     block: (f32, f32),
     block_pole: f32,
+    /// The jet's low pass's state; how the jet and the bore are tuned together, what that was
+    /// heard from, to the bit, and the samples until it is next looked at.
+    jet_filtered: f32,
+    jet_tuning: JetTuning,
+    jet_heard: [u32; 5],
+    jet_due: u32,
     random: u64,
     part: KitPart,
     /// The part where the exciter acts, a sample ago.
@@ -1361,6 +1423,8 @@ impl KitVoice {
             bounciness: mono(InstrumentKit::BOUNCINESS),
             pressure: mono(InstrumentKit::PRESSURE),
             jet: mono(InstrumentKit::JET),
+            jet_offset: mono(InstrumentKit::JET_OFFSET),
+            jet_cutoff: mono(InstrumentKit::JET_CUTOFF),
             velocity: mono(InstrumentKit::VELOCITY),
             force: mono(InstrumentKit::FORCE),
             detune: mono(InstrumentKit::DETUNE),
@@ -1507,22 +1571,45 @@ impl KitVoice {
                     let difference = returned - blown;
                     return blown + difference * reed_reflection(difference);
                 }
-                // The Synthesis ToolKit's flute, as the breath has it: the jet bent by half of
-                // what returns, turned over again at the open mouth, its travel a share of the
-                // period, shorter as the breath is harder; half of what returns reflected there.
+                // The jet: half of what returns reflected at the open mouth, and half bending
+                // the jet, which after its travel, low passed, is on one side of the edge or the
+                // other by where it rests and how far it is bent, as hard as it is blown. The
+                // travel is a share of the period at a pressure of 0.7, shorter as the breath is
+                // harder; the bore is as long as tunes the two together (tube::jet_tuning),
+                // looked at every 16 samples.
                 let (last_in, last_out) = self.block;
                 let temp = -returned - last_in + self.block_pole * last_out;
                 self.block = (-returned, temp);
-                let blown = blown * JET_PRESSURE;
-                let bent = blown - 0.5 * temp;
-                let hertz = heard.hertz;
-                let period = self.rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
+                let hertz = if heard.hertz.is_finite() { heard.hertz.max(1.0) } else { 440.0 };
                 let share = finite(heard.jet).clamp(0.05, 1.0);
-                let travel = share * period * (1.0 / blown.max(0.1)).sqrt();
+                if self.jet_due == 0 {
+                    let now = [hertz, share, heard.jet_cutoff, heard.decay, heard.bell].map(f32::to_bits);
+                    if now != self.jet_heard {
+                        self.jet_heard = now;
+                        self.jet_tuning = jet_tuning(
+                            hertz,
+                            self.rate,
+                            share,
+                            heard.jet_cutoff,
+                            heard.decay,
+                            heard.bell,
+                            self.block_pole,
+                        );
+                    }
+                    self.jet_due = RETUNED_EVERY;
+                }
+                self.jet_due -= 1;
+                let breath = (finite(heard.pressure) * JET_PRESSURE).clamp(0.1, 4.0 * JET_PRESSURE);
+                let travel = share * (self.rate / hertz) * (JET_REST / breath).sqrt() - self.jet_tuning.lag;
                 let line = self.jet_line.as_mut().expect("a jet has its line");
-                let arrived = line.read(travel);
-                line.push(bent);
-                jet(arrived) + 0.5 * temp
+                let arrived = line.read((travel - 1.0).max(1.0));
+                line.push(-0.5 * temp);
+                let pole = self.jet_tuning.pole;
+                self.jet_filtered = (1.0 - pole) * arrived + pole * self.jet_filtered;
+                // A breath of turbulence on where the jet rests, so that one resting on the
+                // edge itself still has something to begin from.
+                let rests = finite(heard.jet_offset).clamp(0.0, 1.0) + JET_STIR * turbulence;
+                blown * JET_PRESSURE * jet_switch(self.jet_filtered + rests) + 0.5 * temp
             }
             _ => 0.0,
         }
@@ -1691,8 +1778,8 @@ impl ModalPart {
 impl BorePart {
     /// One sample: the exciter's wave in at the mouth, what comes back there for the exciter,
     /// and what the bell lets out.
-    fn sample(&mut self, x: f32, heard: &Heard, decay: f32) -> Given {
-        let (back, sound) = self.bore.next(x, heard.hertz, decay, heard.bell);
+    fn sample(&mut self, x: f32, hertz: f32, heard: &Heard, decay: f32) -> Given {
+        let (back, sound) = self.bore.next(x, hertz, decay, heard.bell);
         Given {
             heard: sound,
             felt: back,
@@ -1752,6 +1839,12 @@ impl Voice for KitVoice {
             } else {
                 1000.0
             };
+            // A jet's bore is as long as tunes the jet and the bore together.
+            let bore_hertz = if self.exciter == Exciter::Jet {
+                heard.hertz / self.jet_tuning.stretch
+            } else {
+                heard.hertz
+            };
             let given = match &mut self.part {
                 KitPart::Strings(strings) => strings.sample(x, &heard, decay, top, self.rate),
                 KitPart::Modes(part) => {
@@ -1762,7 +1855,7 @@ impl Voice for KitVoice {
                     part.due -= 1;
                     part.sample(x)
                 }
-                KitPart::Bore(bore) => bore.sample(x, &heard, decay),
+                KitPart::Bore(bore) => bore.sample(x, bore_hertz, &heard, decay),
             };
             self.last_felt = given.felt;
             let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level));
@@ -1839,6 +1932,8 @@ impl Voice for KitVoice {
             line.clear();
         }
         self.block = (0.0, 0.0);
+        self.jet_filtered = 0.0;
+        self.jet_due = 0;
     }
 }
 

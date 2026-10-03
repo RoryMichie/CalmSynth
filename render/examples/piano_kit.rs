@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Instrument::Marimba, "Marimba kit", "marimba-kit.wav"),
         (Instrument::Clarinet, "Clarinet kit", "clarinet-kit.wav"),
         (Instrument::Flute, "Flute kit", "flute-kit.wav"),
+        (Instrument::PanFlute, "Pan flute kit", "pan-flute-kit.wav"),
         (Instrument::BowedString, "Bowed string kit", "bowed-kit.wav"),
     ] {
         let mut patch = Document::new();
@@ -41,6 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Instrument::Marimba => "marimba kit.calmsynth",
             Instrument::Clarinet => "clarinet kit.calmsynth",
             Instrument::Flute => "flute kit.calmsynth",
+            Instrument::PanFlute => "pan flute kit.calmsynth",
             Instrument::BowedString => "bowed string kit.calmsynth",
         };
         let saved = calmsynth_patchfile::save(&patch, Some(name));

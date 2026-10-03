@@ -346,6 +346,7 @@ fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
     for (instrument, exciter, speaks) in [
         (Instrument::Clarinet, None, true),
         (Instrument::Flute, None, true),
+        (Instrument::PanFlute, None, true),
         (Instrument::BowedString, None, true),
         (Instrument::Piano, Some(Exciter::Pluck), false),
     ] {

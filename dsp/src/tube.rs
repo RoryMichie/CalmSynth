@@ -155,6 +155,85 @@ pub fn jet(bent: f32) -> f32 {
     (bent * bent * bent - bent).clamp(-1.0, 1.0)
 }
 
+/// How steeply the kit's jet switches sides: the slope of [`jet_switch`] where the jet rests on
+/// the edge.
+pub const JET_GAIN: f32 = 3.0;
+
+/// What a jet of air gives the bore for how far it is displaced from the edge, as a flute
+/// maker's measurements have it (Fletcher; Verge): all of it to one side or the other, the
+/// hyperbolic tangent of the displacement, so a jet that rests off the edge spends longer on one
+/// side than the other and gives the even harmonics, where one resting on the edge gives the
+/// odd ones alone.
+#[inline]
+pub fn jet_switch(displaced: f32) -> f32 {
+    let displaced = if displaced.is_finite() { displaced } else { 0.0 };
+    libm::tanhf(JET_GAIN * displaced)
+}
+
+/// How a jet and an open bore are tuned together so that they speak at the note.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JetTuning {
+    /// The bore's trip over the note's period.
+    pub stretch: f32,
+    /// The pole of the jet's low pass, c / (1 - pole z^-1) with c = 1 - pole.
+    pub pole: f32,
+    /// What the low pass delays the note by, in samples, which comes off the jet's travel.
+    pub lag: f32,
+}
+
+/// Tunes a jet's loop. The loop is the bore's trip, D samples, with all that turns the wave on
+/// the way, H in all, and at the mouth half of what returns reflected and half bending the jet,
+/// which answers after its travel with a gain g: it speaks where
+///
+/// ```text
+/// H e^(-jwD) (1/2 - g e^(-j theta)) = 1,    theta = tau * share
+/// ```
+///
+/// The size says what g the jet settles at, whatever its curve, g = cos(theta) / 2 +
+/// sqrt(cos^2(theta) / 4 - 1/4 + 1/H^2), and the angle then says how long the trip must be for
+/// the note: D = P (1 + phi / tau), phi the angle of 1/2 - g e^(-j theta). A travel of half the
+/// period has phi at 0 and the bore at the note's own length; a shorter travel wants a longer
+/// bore. `share` is the jet's travel, low pass and all, as a share of the period; `cutoff` the
+/// low pass, in multiples of the note; `decay` and `bell` the bore's; `block_pole` the pole of
+/// the high pass on what returns.
+pub fn jet_tuning(hertz: f32, rate: f32, share: f32, cutoff: f32, decay: f32, bell: f32, block_pole: f32) -> JetTuning {
+    use std::f64::consts::TAU;
+    let finite = |x: f32, otherwise: f64| if x.is_finite() { f64::from(x) } else { otherwise };
+    let rate = f64::from(rate);
+    let hertz = finite(hertz, 440.0).clamp(1.0, 0.45 * rate);
+    let period = rate / hertz;
+    let w = TAU / period;
+    let (sin, cos) = (libm::sin(w), libm::cos(w));
+    // A one-pole low pass's size and angle at the note.
+    let low_pass = |pole: f64| {
+        let (re, im) = (1.0 - pole * cos, pole * sin);
+        ((1.0 - pole) / libm::sqrt(re * re + im * im), -libm::atan2(im, re))
+    };
+    let bell = finite(bell, 1500.0).clamp(20.0, 0.45 * rate);
+    let (bell_size, _) = low_pass(libm::exp(-TAU * bell / rate));
+    // The high pass on what returns: (1 - z^-1) / (1 - p z^-1), which leads.
+    let p = f64::from(block_pole);
+    let (block_re, block_im) = (1.0 - p * cos, p * sin);
+    let block_size = libm::sqrt((1.0 - cos) * (1.0 - cos) + sin * sin) / libm::sqrt(block_re * block_re + block_im * block_im);
+    let block_lead = libm::atan2(sin, 1.0 - cos) - libm::atan2(block_im, block_re);
+    let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
+    let loss = libm::pow(10.0, -3.0 * period / (rate * decay)).min(0.99999);
+    let h = (loss * bell_size * block_size).clamp(0.05, 0.99999);
+    let theta = TAU * finite(share, 0.5).clamp(0.05, 1.0);
+    let c = libm::cos(theta);
+    let g = 0.5 * c + libm::sqrt(0.25 * c * c - 0.25 + 1.0 / (h * h));
+    let phi = libm::atan2(g * libm::sin(theta), 0.5 - g * c);
+    let trip = period * (1.0 + phi / TAU) + block_lead / w;
+    let cutoff = finite(cutoff, 64.0).clamp(0.25, 64.0) * hertz;
+    let pole = libm::exp(-TAU * cutoff.min(0.45 * rate) / rate);
+    let (_, angle) = low_pass(pole);
+    JetTuning {
+        stretch: (trip / period).clamp(0.5, 2.0) as f32,
+        pole: pole as f32,
+        lag: (-angle / w) as f32,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +297,58 @@ mod tests {
             let even = level(piece, 2.0 * heard);
             assert!(odd > 4.0 * even, "{hertz} Hz: third {odd}, second {even}");
         }
+    }
+
+    /// A jet on an open bore, as the instrument kit runs them: the travel a share of the period
+    /// less the low pass's lag, the bore stretched as the tuning says, the bore a sample late.
+    fn jetted(hertz: f32, share: f32, offset: f32, cutoff: f32, samples: usize) -> Vec<f32> {
+        let pole = 1.0 - std::f32::consts::TAU * 10.0 / RATE;
+        let tuning = jet_tuning(hertz, RATE, share, cutoff, 0.3, 3000.0, pole);
+        let mut bore = Bore::new(20.0, RATE, Mouth::Open);
+        let mut line = Line::new(Bore::longest(20.0, RATE));
+        let (mut back, mut block, mut filtered) = (0.0f32, (0.0f32, 0.0f32), 0.0f32);
+        (0..samples)
+            .map(|n| {
+                let on = (n as f32 / (0.015 * RATE)).min(1.0);
+                let temp = -back - block.0 + pole * block.1;
+                block = (-back, temp);
+                let travel = share * RATE / hertz - tuning.lag;
+                let arrived = line.read((travel - 1.0).max(1.0));
+                line.push(-0.5 * temp);
+                filtered = (1.0 - tuning.pole) * arrived + tuning.pole * filtered;
+                let x = 1.12 * on * jet_switch(filtered + offset) + 0.5 * temp;
+                let (returned, sound) = bore.next(x, hertz / tuning.stretch, 0.3, 3000.0);
+                back = returned;
+                sound
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_jet_speaks_at_the_note_whatever_its_travel_and_its_offset_gives_the_even_harmonics() {
+        for hertz in [130.81f32, 261.63, 523.25, 1046.5, 2093.0] {
+            // The concert flute and the pan flute, as the kit has them, and a shorter travel.
+            for (share, offset, cutoff, within) in [(0.5, 0.2, 1.0, 6.0), (0.5, 0.1, 16.0, 15.0), (0.4, 0.2, 1.0, 15.0)] {
+                let sound = jetted(hertz, share, offset, cutoff, 48_000);
+                let piece = &sound[24_000..];
+                let loud = piece.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+                assert!(loud > 0.05, "{hertz} Hz, travel {share}: it does not speak, {loud}");
+                let heard = peak(piece, f64::from(hertz));
+                let cents = 1200.0 * (heard / f64::from(hertz)).log2();
+                assert!(cents.abs() < within, "{hertz} Hz, travel {share}, cutoff {cutoff}: {cents} cents out");
+            }
+        }
+        // Off the edge and low passed, the second harmonic is within 20 dB of the first; on the
+        // edge nearly, and not low passed, it is more than 25 dB under it.
+        let second = |offset: f32, cutoff: f32| {
+            let sound = jetted(261.63, 0.5, offset, cutoff, 48_000);
+            let piece = &sound[24_000..];
+            let heard = peak(piece, 261.63);
+            20.0 * (level(piece, 2.0 * heard) / level(piece, heard)).log10()
+        };
+        let (concert, pan) = (second(0.2, 1.0), second(0.1, 16.0));
+        assert!(concert > -20.0, "a concert flute's second harmonic is {concert} dB");
+        assert!(pan < -25.0, "a pan flute's second harmonic is {pan} dB");
     }
 
     #[test]

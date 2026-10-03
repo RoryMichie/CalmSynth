@@ -182,7 +182,7 @@ pub(crate) mod options {
     pub const PARTS: &[&str] =
         &["strings", "bar", "tine", "membrane", "plate", "modal string", "closed tube", "bore"];
     pub const BODIES: &[&str] = &["plate", "none"];
-    pub const INSTRUMENTS: &[&str] = &["piano", "marimba", "clarinet", "flute", "bowed string"];
+    pub const INSTRUMENTS: &[&str] = &["piano", "marimba", "clarinet", "flute", "pan flute", "bowed string"];
     /// What a resonator is, in the order of modules::ResonatorKind.
     pub const RESONATOR_KINDS: &[&str] =
         &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];
