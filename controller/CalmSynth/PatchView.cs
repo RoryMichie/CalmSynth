@@ -965,6 +965,20 @@ internal sealed class PatchView(
             app.Announce("Can only connect from an input, an output, or a modulation.");
         if (from is null || node is null || ReferenceEquals(from, node) || !_nodes.ContainsKey(from.Key))
             return;
+        // From an output to a module: its one audio input, where it has one in use and no other
+        // (Rory, 4 October 2026). From a module it stays refused, there being many outputs.
+        if (from.Part == Part.Output && node.Part == Part.Module && ModuleOf(node) is { } target)
+        {
+            var audio = target.Inputs.Select((input, port) => (input, port))
+                .Where(pair => pair.input.Audio && pair.input.Used).ToList();
+            if (audio.Count == 1)
+                Connect(new End(from.Module, from.Port), new End(target.Id, (uint)audio[0].port), Side.Both, afterDialog: false);
+            else
+                app.Announce(audio.Count == 0
+                    ? $"{target.Name} has no audio input; nothing connected."
+                    : $"{target.Name} has {audio.Count} audio inputs; end on one of them.");
+            return;
+        }
         if (!Connects(node))
         {
             app.Announce("Not a port; nothing connected.");

@@ -1656,6 +1656,43 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void FromAnOutputAModuleWithOneAudioInputTakesItThere()
+    {
+        var two = new Module(7, "vocoder 1", "vocoder", "", false, false, Voicing.Follow, false,
+            [Sound("carrier"), Sound("modulator")], [Out("audio")], []);
+        var none = new Module(8, "lfo 2", "LFO", "", false, false, Voicing.Follow, false,
+            [Parameter("rate", 1)], [Out("out", audio: false)], []);
+        var (ui, link) = Start(two, none);
+        using var _ui = ui;
+        // osc 1's output, then with Shift held out of it and down to voice sum, a module.
+        ui.Press("right");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+left");
+        ui.Press("shift+down");
+        ui.Press("shift+down");
+        ui.Expect("voice sum (2)");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new Connect(new End(1, 0), new End(5, 0)), Assert.Single(link.Sent));
+        // None, and two audio inputs: said, and nothing sent. The added modules are last but
+        // for the polyphony.
+        foreach (var (steps, said) in new[] { (1, "lfo 2 has no audio input; nothing connected."),
+            (2, "vocoder 1 has 2 audio inputs; end on one of them.") })
+        {
+            ui.Press("home");
+            ui.Press("down");
+            ui.Press("right");
+            ui.Down(KeyCombo.WithShift(Key.Shift));
+            ui.Press("shift+left");
+            ui.Press("shift+end");
+            for (var step = 0; step < steps; step++)
+                ui.Press("shift+up");
+            ui.Up(KeyCombo.Plain(Key.Shift));
+            ui.Expect(said);
+        }
+        Assert.Single(link.Sent);
+    }
+
+    [Fact]
     public void ShiftWhereNothingCanBeConnectedSaysSo()
     {
         var (ui, link) = Start();
