@@ -4,6 +4,7 @@ description = "A patch as a file: what a host saves, and what the controller loa
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 calmsynth-dsp.workspace = true

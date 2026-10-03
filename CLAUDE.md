@@ -25,7 +25,7 @@ When something is decided, proposed, or built, record it in the matching file in
 
 In brief; decided.md has each in full.
 
-* **GPL-3.** Code may be ported straight from Surge XT and Vital.
+* **GPL-3.0-only.** Code may be ported straight from Surge XT and Vital; CREDITS.md lists every file that is, and a new port is added there.
 * **The DSP core knows nothing of hosts, formats, or the controller.** The plugin is by clack.
 * **The interface is out of process,** over a Unix domain socket in %LOCALAPPDATA%\CalmSynth, because every host has focus quirks in plugin windows. The controller shows each instance as a tree; the tree gestures are Rory's design, in decided.md.
 * **Host automation reaches macros only** (1024 of them). Module parameters are internal to the patch.

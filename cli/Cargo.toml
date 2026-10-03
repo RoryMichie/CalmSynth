@@ -4,6 +4,7 @@ description = "Builds, plays, and measures CalmSynth patches from the command li
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [[bin]]
 name = "calmsynth"

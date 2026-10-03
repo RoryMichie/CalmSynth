@@ -4,6 +4,7 @@ description = "For tests only. Nothing here is part of the synthesizer."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 calmsynth-dsp.workspace = true

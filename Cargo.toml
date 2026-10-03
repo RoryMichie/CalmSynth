@@ -6,6 +6,7 @@ members = ["cli", "dsp", "editing", "engine", "patchfile", "plugin", "protocol",
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "GPL-3.0-only"
 
 [workspace.dependencies]
 calmsynth-dsp = { path = "dsp" }

@@ -4,6 +4,7 @@ description = "The edits a controller asks for, made on a patch, and the patch a
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 calmsynth-dsp.workspace = true
