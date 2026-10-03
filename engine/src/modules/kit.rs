@@ -193,6 +193,11 @@ const BOW_NEAREST: f32 = 0.02;
 /// part of the string between bow and bridge kept whatever was caught in it while the bow held
 /// the string, and a pattern seven periods long was heard under the high notes, 24 dB under C6.
 const BOW_BRIDGE: f32 = 0.9;
+/// How much harder a breath blows for a harder note, as a share of its pressure for each unit of
+/// velocity over 0.7: 1.09 of the pressure at the hardest. Under 0.7 it blows as it is: blown
+/// less hard there, by 0.3 or by 0.12, the clarinet's C3 at its pressure of 0.7 was 25 dB down
+/// at a velocity of 0.1, too near where a reed begins to speak.
+const BREATH_HARDER: f32 = 0.3;
 /// What a jet's pressure is times the input's, as the breath has it.
 const JET_PRESSURE: f32 = 1.6;
 /// The jet's pressure at which its travel is the share of the period the jet input says: an
@@ -204,8 +209,8 @@ const JET_STIR: f32 = 0.001;
 /// The flutes' levels, in dB at the bass and the treble end: a jet's bore is louder the higher
 /// the note, about 9 dB from C4 to C7, so the level falls toward the treble, and the pan
 /// flute's fuller wave is 4 dB down on the flute's.
-const FLUTE_LEVEL: (f32, f32) = (-6.0, -20.0);
-const PAN_FLUTE_LEVEL: (f32, f32) = (-10.0, -24.0);
+const FLUTE_LEVEL: (f32, f32) = (-2.0, -16.0);
+const PAN_FLUTE_LEVEL: (f32, f32) = (-6.0, -20.0);
 
 /// The strings' level over the keys as measured for the kit itself on 3 October 2026 (tests.md,
 /// the instrument kit): the key in semitones from A4, and the dB that bring every note's blend of
@@ -619,7 +624,9 @@ impl InstrumentKit {
                 decay: (0.3, 0.3),
                 top_decay: (0.3, 0.3),
                 bell: (1500.0, 1500.0),
-                level: (0.0, 0.0),
+                // 4 dB up for the dynamics, which have a note at a velocity of 0.7 that much
+                // under the hardest.
+                level: (4.0, 4.0),
                 damped_decay: (0.1, 0.1),
                 ..piano.rests
             },
@@ -695,7 +702,7 @@ impl InstrumentKit {
                 strike_point: (BOW_POINT, BOW_POINT),
                 // Quieter the higher the note, 13 dB from C2 to C6 as it comes, so the level
                 // rises toward the treble to sit with the rest.
-                level: (-12.0, 3.0),
+                level: (-8.0, 7.0),
                 // The body: a plate of many modes that ring so briefly they run together, heard
                 // in place of the string, which takes the sawtooth's edge off as an instrument's
                 // body does: from A5 up the sound from 4 to 8 kHz was 6 to 13 dB under the whole
@@ -1014,7 +1021,6 @@ impl ModuleSpec for InstrumentKit {
             db("dynamics", r.dynamics)
                 .range(0.0, 60.0)
                 .depth(0.0, 6.0)
-                .used(strikes)
                 .in_category(EXCITER),
             number("stiffening", r.stiffening, (0.0, 1.0), 0.1)
                 .unit("octaves")
@@ -1632,7 +1638,7 @@ impl KitVoice {
     /// What a bow, a reed, or a jet gives at this sample, while the key is held and for the 15
     /// ms it takes to lift or stop, from what it feels of the part: the bow's and the breath's
     /// arithmetic, one voice of it.
-    fn act(&mut self, heard: &Heard, gate: bool) -> f32 {
+    fn act(&mut self, heard: &Heard, gate: bool, velocity: f32) -> f32 {
         let target = if gate { 1.0 } else { 0.0 };
         self.on += (target - self.on).clamp(-self.step, self.step);
         let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
@@ -1647,7 +1653,10 @@ impl KitVoice {
             Exciter::Reed | Exciter::Jet => {
                 // One draw a sample, turbulence in the breath.
                 let turbulence = draw(&mut self.random) as f32;
-                let blown = (finite(heard.pressure) * self.on).clamp(0.0, 4.0);
+                // A note harder than 0.7 is blown a little harder, which brightens it; a softer
+                // one is blown as it is and is only quieter, so that it still speaks.
+                let harder = 1.0 + BREATH_HARDER * (finite(velocity).clamp(0.0, 1.0) - 0.7).max(0.0);
+                let blown = (finite(heard.pressure) * harder * self.on).clamp(0.0, 4.0);
                 let blown = blown * (1.0 + finite(heard.noise).clamp(0.0, 1.0) * turbulence);
                 if self.exciter == Exciter::Reed {
                     let difference = returned - blown;
@@ -2000,7 +2009,17 @@ impl Voice for KitVoice {
             self.released.saturating_add(span as u32)
         };
         let evened_by = if self.settings.evened { evened(key) } else { 0.0 };
-        let gain_standing = standing.then(|| decibels::gain(evened_by + heard.level));
+        // A hammer's or a pluck's blow is softer for a softer note; a breath or a bow, which has
+        // no blow, is quieter by the same dynamics here.
+        let (strikes, velocity) = (self.exciter.strikes(), note.velocity);
+        let softer = move |heard: &Heard| {
+            if strikes || !heard.dynamics.is_finite() || !velocity.is_finite() {
+                0.0
+            } else {
+                -heard.dynamics.max(0.0) * (1.0 - velocity.clamp(0.0, 1.0))
+            }
+        };
+        let gain_standing = standing.then(|| decibels::gain(evened_by + heard.level + softer(&heard)));
         // The note placed left or right by its key, by the width, as the pan module places: the
         // bass end to the left and the treble to the right, the middle of the keyboard in the
         // middle; the far side comes down and the near side stays. The third channel is the
@@ -2033,7 +2052,7 @@ impl Voice for KitVoice {
                 self.blow(&heard, note)
             } else {
                 self.pending = false;
-                self.act(&heard, note.gate)
+                self.act(&heard, note.gate, note.velocity)
             };
             let (decay, top) = self.damping(&heard, note.gate);
             self.rings = if heard.decay.is_finite() {
@@ -2071,7 +2090,7 @@ impl Voice for KitVoice {
                 KitPart::Bore(bore) => bore.sample(x, bore_hertz, &heard, decay),
             };
             self.last_felt = given.felt;
-            let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level));
+            let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level + softer(&heard)));
             if !standing {
                 sides = placed(heard.width);
             }

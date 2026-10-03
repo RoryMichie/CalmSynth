@@ -878,7 +878,7 @@ static ABOUT: &[About] = &[
             ("pitch", PITCH),
             ("bass hardness", "How hard the hammer is at the bass end of the keyboard, in hertz, as the mallet's hardness: the blow is in touch for one over this, and what it strikes is driven fully up to about half of it. 150 is a soft bass hammer."),
             ("treble hardness", "How hard the hammer is at the treble end, in hertz. 9000 is a hard treble hammer; a key between the ends takes the geometric line between the two."),
-            ("dynamics", "How much softer the softest note is struck than the hardest, in decibels. At 0 every note is struck alike."),
+            ("dynamics", "How much softer the softest note is than the hardest, in decibels. A hammer or a pluck strikes that much more gently; a breath or a bow, which does not strike, is that much quieter, and the hardest notes are blown a little harder, which brightens them. At 0 every note is alike in loudness."),
             ("stiffening", "How much less hard the hammer is for the softest note than for the hardest, in octaves, as felt is harder the further it is pressed in. This is what makes loud notes brighter."),
             ("noise", "How much of the blow is noise, from 0 to 1: the rasp of the felt."),
             ("bass give", "How far the string moves the felt at the bass end, 0 for a string that does not move and 1 as the string is. Used with the felt hammer."),
