@@ -131,6 +131,12 @@ impl Voice for FollowerVoice {
 /// have, across a soft knee so many dB wide, the reduction reached in its attack and let go in its
 /// release, each in seconds to go 60 dB of the way, worked out in dB as Giannoulis, Massberg, and
 /// Reiss set it out; then raised by the makeup. Both sides are turned down alike, by the louder.
+///
+/// Since 4 October 2026 (decided.md) it compresses upward too, as OTT does: below its upward
+/// threshold the sound is raised, falling 1 dB for every upward ratio dB it would have, across the
+/// same knee, and raised by no more than the upward limit, so that silence and a noise floor are
+/// not raised without end. An upward ratio of 1 does nothing, and is where it rests. The raising
+/// is let go in the attack, as a sound rises, and comes in the release, as it falls.
 /// With its sidechain on, it listens to the sidechain input instead of the sound. Its reduction,
 /// in dB, is an output too.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -142,6 +148,9 @@ pub struct Compressor {
     pub knee: f32,
     pub makeup: f32,
     pub sidechain: bool,
+    pub upward_threshold: f32,
+    pub upward_ratio: f32,
+    pub upward_limit: f32,
 }
 
 impl Compressor {
@@ -153,6 +162,9 @@ impl Compressor {
     pub const KNEE: usize = 5;
     pub const MAKEUP: usize = 6;
     pub const SIDECHAIN: usize = 7;
+    pub const UPWARD_THRESHOLD: usize = 8;
+    pub const UPWARD_RATIO: usize = 9;
+    pub const UPWARD_LIMIT: usize = 10;
     /// The reduction output.
     pub const REDUCTION: usize = 1;
 }
@@ -167,6 +179,9 @@ impl Default for Compressor {
             knee: 6.0,
             makeup: 0.0,
             sidechain: false,
+            upward_threshold: -40.0,
+            upward_ratio: 1.0,
+            upward_limit: 24.0,
         }
     }
 }
@@ -188,6 +203,22 @@ pub fn compressed(x: f32, threshold: f32, ratio: f32, knee: f32) -> f32 {
     } else {
         threshold + over / ratio
     }
+}
+
+/// The dB a sound of `x` dB is raised by, below `threshold` by the `ratio` across a `knee`, and by
+/// no more than `limit`: the mirror of [`compressed`].
+#[inline]
+pub fn raised(x: f32, threshold: f32, ratio: f32, knee: f32, limit: f32) -> f32 {
+    let ratio = ratio.max(1.0);
+    let under = threshold - x;
+    let by = if 2.0 * under < -knee {
+        0.0
+    } else if knee > 0.0 && 2.0 * under.abs() <= knee {
+        (1.0 - 1.0 / ratio) * (under + knee / 2.0).powi(2) / (2.0 * knee)
+    } else {
+        (1.0 - 1.0 / ratio) * under
+    };
+    by.min(limit.max(0.0))
 }
 
 impl ModuleSpec for Compressor {
@@ -240,6 +271,13 @@ impl ModuleSpec for Compressor {
             decibels("knee", self.knee),
             decibels("makeup", self.makeup),
             Input::audio("sidechain").used(self.sidechain),
+            decibels("upward threshold", self.upward_threshold).in_category("upward"),
+            Input::parameter("upward ratio", self.upward_ratio, Combines::Adds)
+                .range(1.0, 20.0)
+                .depth(0.0, 2.0)
+                .nudged_by(0.5)
+                .in_category("upward"),
+            decibels("upward limit", self.upward_limit).in_category("upward"),
         ]
     }
 
@@ -283,13 +321,16 @@ impl Voice for CompressorVoice {
         } else {
             Compressor::AUDIO
         });
-        let [threshold, ratio, attack, release, knee, makeup] = [
+        let [threshold, ratio, attack, release, knee, makeup, up_threshold, up_ratio, up_limit] = [
             Compressor::THRESHOLD,
             Compressor::RATIO,
             Compressor::ATTACK,
             Compressor::RELEASE,
             Compressor::KNEE,
             Compressor::MAKEUP,
+            Compressor::UPWARD_THRESHOLD,
+            Compressor::UPWARD_RATIO,
+            Compressor::UPWARD_LIMIT,
         ]
         .map(|port| inputs.mono(port));
         let mut reduction = [0.0f32; crate::module::CHUNK];
@@ -302,7 +343,9 @@ impl Voice for CompressorVoice {
                 } else {
                     -200.0
                 };
-                let target = x - compressed(x, threshold[at], ratio[at], knee[at].max(0.0));
+                let knee = knee[at].max(0.0);
+                let target = x - compressed(x, threshold[at], ratio[at], knee)
+                    - raised(x, up_threshold[at], up_ratio[at], knee, up_limit[at]);
                 // The reduction rises in the attack and falls in the release.
                 let reduced = self.follower.follow(target, attack[at], release[at]);
                 let gain = libm::powf(10.0, (makeup[at] - reduced) / 20.0);

@@ -416,6 +416,35 @@ fn a_compressor_holds_a_steady_sound_to_its_curve() {
 }
 
 #[test]
+fn a_compressor_raises_a_quiet_sound_to_its_upward_curve_and_no_further_than_its_limit() {
+    use calmsynth_engine::modules::raised;
+    // 0.01 is -40 dB; under -30 dB by 4 to 1, hard, it is raised by three quarters of 10 dB.
+    let compressor = Compressor {
+        knee: 0.0,
+        upward_threshold: -30.0,
+        upward_ratio: 4.0,
+        ..Compressor::default()
+    };
+    assert!((raised(-40.0, -30.0, 4.0, 0.0, 24.0) - 7.5).abs() < 1e-5);
+    let heard = 20.0 * steady_through(0.01, compressor, 0)[23_999].log10();
+    assert!((heard - -32.5).abs() < 0.01, "{heard} dB, not -32.5");
+    let reduction = steady_through(0.01, compressor, Compressor::REDUCTION);
+    assert!((reduction[23_999] - -7.5).abs() < 0.01, "{}", reduction[23_999]);
+    // -80 dB would be raised by 37.5; the limit holds it to 24.
+    let heard = 20.0 * steady_through(1e-4, compressor, 0)[23_999].log10();
+    assert!((heard - -56.0).abs() < 0.01, "{heard} dB, not -56");
+    // The knee meets both lines, and an upward ratio of 1, where it rests, does nothing.
+    let (t, r, k) = (-30.0, 4.0, 6.0);
+    assert!((raised(t + k / 2.0, t, r, k, 24.0)).abs() < 1e-6);
+    assert!((raised(t - k / 2.0, t, r, k, 24.0) - 0.75 * k / 2.0).abs() < 1e-5);
+    assert_eq!(raised(-100.0, t, 1.0, k, 24.0), 0.0);
+    assert_eq!(
+        steady_through(0.01, Compressor::default(), 0),
+        steady_through(0.01, Compressor { upward_threshold: 0.0, ..Compressor::default() }, 0)
+    );
+}
+
+#[test]
 fn a_follower_rises_60_db_of_the_way_in_its_attack() {
     let level = steady_through(1.0, Follower { attack: 0.01, release: 0.1 }, 0);
     // 480 samples: the 480th has 1 / 1000 of the way left.

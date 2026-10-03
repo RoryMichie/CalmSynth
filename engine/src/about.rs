@@ -455,7 +455,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "compressor",
-        text: "A feed-forward compressor, after Giannoulis, Massberg, and Reiss, with a soft knee. When the sound rises above the threshold, it turns the sound down by the ratio, and then makeup gain brings the whole back up. Both sides are turned down together, so the stereo image holds still. It can also listen to a sidechain instead of its own sound. You can use it to even out dynamics, add punch, glue sounds together, or duck one sound under another.",
+        text: "A feed-forward compressor, after Giannoulis, Massberg, and Reiss, with a soft knee. When the sound rises above the threshold, it turns the sound down by the ratio, and then makeup gain brings the whole back up. It can also compress upward, raising sound that falls below a second, lower threshold, which is half of what OTT does. Both sides are turned down together, so the stereo image holds still. It can also listen to a sidechain instead of its own sound. You can use it to even out dynamics, add punch, glue sounds together, or duck one sound under another.",
         inputs: &[
             ("audio", "The sound to be compressed."),
             ("threshold", "The level, in decibels, above which the compressor begins to work."),
@@ -465,10 +465,13 @@ static ABOUT: &[About] = &[
             ("knee", "How gradually compression begins around the threshold, in decibels. At 0 it starts abruptly, and wider knees ease in smoothly."),
             ("makeup", "How much the sound is turned up after compressing, in decibels, to make up for what was taken away."),
             ("sidechain", "The sound the compressor listens to when its sidechain setting is on. A kick drum here makes the compressor duck the main sound in time with it."),
+            ("upward threshold", "The level, in decibels, below which the compressor raises the sound: upward compression, as OTT does. Quiet tails, room, and faint partials are brought up toward it."),
+            ("upward ratio", "How strongly quiet sound is raised. At 4, a sound 4 dB under the upward threshold comes out only 1 dB under it. At 1, where it begins, there is no upward compression at all."),
+            ("upward limit", "The most the sound is raised, in decibels, so that silence and noise are not raised without end. 24 to begin with."),
         ],
         outputs: &[
             ("audio", "The compressed sound."),
-            ("reduction", "How much the sound is being turned down at each moment, in decibels. It can drive other modulation, such as a filter that closes whenever the sound is compressed."),
+            ("reduction", "How much the sound is being turned down at each moment, in decibels; below 0 where upward compression is raising it. It can drive other modulation, such as a filter that closes whenever the sound is compressed."),
         ],
         settings: &[("sidechain", "When on, the compressor listens to its sidechain input to decide how much to turn the sound down, instead of listening to the sound itself.")],
     },

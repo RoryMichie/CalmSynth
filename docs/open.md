@@ -240,4 +240,8 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **A mix,** as the phaser and distortion have, 1 to begin with. At a half it is a still phaser.
   * **Among the filters,** not the effects, being one.
   * **At most 1024 stages,** the splitter's guard. At 3.6 ns a stage a stereo sample (tests.md), 1024 is about a fifth of a core for each voice that sounds, and 8 under a five-hundredth.
+* **Upward compression** (4 October 2026). The rest is Claude's.
+  * **A limit on the raising,** 24 dB to begin with: an upward compressor with none raises silence and noise without end. OTT is known for raising its noise floor a great deal, and may have none.
+  * **One knee, and one attack and release, for both directions.** The raising comes in the release, as the sound falls, and goes in the attack.
+  * **The reduction output's declared range is still 0 to 24,** so that patches modulated by it map as they did; the raising takes it below 0, which a modulation clamps or not as it does any modulator past its range.
 * **Not built:** cycles through a delay run a chunk at a time (a delay promising a chunk of latency could stand for a cycle's delayed connection, so that loops of one's own are cheap), the OB-Xd and Surge's other filters, a digital mode for the delay that crossfades rather than bends when its time jumps, and saying derived numbers in the controller.

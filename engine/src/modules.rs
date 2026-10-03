@@ -48,7 +48,7 @@ pub use splitter::Splitter;
 pub use delays::{Chorus, Comb, Delay, Echo, Flanger, PitchShifter};
 pub use reverb::Reverb;
 pub use tone::{EqBand, Formant, FrequencyShifter, Vocoder};
-pub use dynamics::{Compressor, Follower, compressed};
+pub use dynamics::{Compressor, Follower, compressed, raised};
 pub use calmsynth_dsp::eq::Band as EqResponse;
 pub use effects::{Crusher, Distortion, MOST_STRINGS, Phaser, StringResonator, Width};
 pub use instrument::{Mallet, ModeFormula, Pickup, Resonator, ResonatorKind};
