@@ -780,6 +780,24 @@ impl<'a> VoiceInputs<'a> {
     pub fn channel(&self, port: usize, channel: usize) -> &'a [f32] {
         &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
     }
+
+    /// What a mono input hears where it hears the same for the whole span, which a parameter
+    /// nobody is moving does: the value, or nothing where it moves within the span. Exact, by
+    /// [`steady`], so a module may work out once a span what it would otherwise work out for
+    /// every sample, and give the same bits.
+    pub fn steady(&self, port: usize) -> Option<f32> {
+        steady(self.mono(port))
+    }
+}
+
+/// The one value a run of samples holds, or nothing where they differ: every sample compared to
+/// the first, bit for bit, which for a span of 32 is a few nanoseconds.
+pub fn steady(samples: &[f32]) -> Option<f32> {
+    let first = *samples.first()?;
+    samples
+        .iter()
+        .all(|sample| sample.to_bits() == first.to_bits())
+        .then_some(first)
 }
 
 /// The output ports of a module for one span, laid out as its inputs are.

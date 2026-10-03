@@ -115,6 +115,38 @@ struct Port {
     sources: Range<usize>,
     /// The first of its connections that multiply, among `sources`.
     multiplying: usize,
+    /// Whether any of its connections comes from within the module's own cycle, for a module on
+    /// one: such an input is taken a sample at a time with the module, and the rest once a span.
+    inside: bool,
+}
+
+/// How much of a module's step to take. A module in chunks takes the whole step at once. One
+/// on a cycle advances a sample at a time, but what it hears from outside the cycle is complete
+/// for the span before the cycle begins, so those inputs are taken once over the span, and only
+/// the inputs from within the cycle are taken with each sample: the same bits, as every input
+/// is filled sample by sample either way, and far less of the plumbing, which for a string of ten
+/// inputs and a hammer on a cycle was a sixth of the piano's cost (tests.md).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Whole,
+    /// The inputs from outside the cycle, over the span; the module is not advanced.
+    FromOutside,
+    /// The inputs from within the cycle, and the module advanced.
+    WithinCycle,
+}
+
+impl Step {
+    fn takes(self, port: &Port) -> bool {
+        match self {
+            Self::Whole => true,
+            Self::FromOutside => !port.inside,
+            Self::WithinCycle => port.inside,
+        }
+    }
+
+    fn advances(self) -> bool {
+        self != Self::FromOutside
+    }
 }
 
 /// A run of slots that are scheduled together.
@@ -604,14 +636,17 @@ impl Handover {
             if !phase.side_by_side {
                 for group in &plan.groups[phase.groups.clone()] {
                     if group.one_sample_at_a_time {
+                        for slot in group.slots.clone() {
+                            step_here(plan, slot, 0, span, main, shards, playing, rests, Step::FromOutside);
+                        }
                         for sample in 0..span {
                             for slot in group.slots.clone() {
-                                step_here(plan, slot, sample, sample + 1, main, shards, playing, rests);
+                                step_here(plan, slot, sample, sample + 1, main, shards, playing, rests, Step::WithinCycle);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_here(plan, slot, 0, span, main, shards, playing, rests);
+                            step_here(plan, slot, 0, span, main, shards, playing, rests, Step::Whole);
                         }
                     }
                 }
@@ -620,20 +655,23 @@ impl Handover {
             let groups = &plan.groups[phase.groups.clone()];
             let slots = groups[0].slots.start..groups[groups.len() - 1].slots.end;
             for slot in slots.clone() {
-                prepare(plan, slot, 0, span, main, shards, playing);
+                prepare(plan, slot, 0, span, main, shards, playing, Step::Whole);
             }
             let (prepared, macros) = (&main.prepared[..], playing.macros);
             parallel.each(shards, &|shard| {
                 for group in groups {
                     if group.one_sample_at_a_time {
+                        for slot in group.slots.clone() {
+                            step_voices(plan, slot, 0, span, shard, prepared, macros, rests, Step::FromOutside);
+                        }
                         for sample in 0..span {
                             for slot in group.slots.clone() {
-                                step_voices(plan, slot, sample, sample + 1, shard, prepared, macros, rests);
+                                step_voices(plan, slot, sample, sample + 1, shard, prepared, macros, rests, Step::WithinCycle);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, macros, rests);
+                            step_voices(plan, slot, 0, span, shard, prepared, macros, rests, Step::Whole);
                         }
                     }
                 }
@@ -658,15 +696,18 @@ fn step_here(
     shards: &mut [Shard],
     playing: &Playing<'_>,
     rests: &[Rest],
+    step: Step,
 ) {
     if plan.slots[slot].per_voice {
-        prepare(plan, slot, from, to, main, shards, playing);
+        prepare(plan, slot, from, to, main, shards, playing, step);
         for shard in shards.iter_mut() {
-            step_voices(plan, slot, from, to, shard, &main.prepared, playing.macros, rests);
+            step_voices(plan, slot, from, to, shard, &main.prepared, playing.macros, rests, step);
         }
-        finish(plan, slot, from, to, main, shards, playing);
+        if step.advances() {
+            finish(plan, slot, from, to, main, shards, playing);
+        }
     } else {
-        step_global(plan, slot, from, to, main, shards, playing, rests);
+        step_global(plan, slot, from, to, main, shards, playing, rests, step);
     }
 }
 
@@ -680,6 +721,7 @@ fn prepare(
     main: &mut Main,
     shards: &[Shard],
     playing: &Playing<'_>,
+    step: Step,
 ) {
     let Main {
         rings,
@@ -691,6 +733,9 @@ fn prepare(
     let one = &mut one[from..to];
     for &live in &plan.live[plan.slots[slot].live.clone()] {
         let port = &plan.ports[live];
+        if !step.takes(port) {
+            continue;
+        }
         for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
             if source.across == Across::Level {
                 continue;
@@ -748,6 +793,7 @@ fn step_voices(
     prepared: &[Buffer],
     macros: &[f32; MACROS],
     rests: &[Rest],
+    step: Step,
 ) {
     let Shard {
         modules,
@@ -765,6 +811,9 @@ fn step_voices(
 
     for &live in &plan.live[place.live.clone()] {
         let (port, rest) = (&plan.ports[live], &rests[live]);
+        if !step.takes(port) {
+            continue;
+        }
         for channel in 0..port.channels {
             let first = port.first + channel * place.voices;
             for &voice in sounding {
@@ -812,6 +861,9 @@ fn step_voices(
             }
         }
     }
+    if !step.advances() {
+        return;
+    }
 
     installed(&mut modules[slot]).process(
         &Voices::new(sounding, &notes[..], macros),
@@ -854,6 +906,7 @@ fn step_global(
     shards: &[Shard],
     playing: &Playing<'_>,
     rests: &[Rest],
+    step: Step,
 ) {
     let Main {
         modules,
@@ -870,6 +923,9 @@ fn step_global(
 
     for &live in &plan.live[place.live.clone()] {
         let (port, rest) = (&plan.ports[live], &rests[live]);
+        if !step.takes(port) {
+            continue;
+        }
         for channel in 0..port.channels {
             let first = port.first + channel;
             fill_rest(&mut inputs[first][from..to], rest, from);
@@ -901,6 +957,9 @@ fn step_global(
                 port.take_through_map(inputs, first, sounding, notes, from..to, rest);
             }
         }
+    }
+    if !step.advances() {
+        return;
     }
 
     installed(&mut modules[slot]).process(
@@ -1368,6 +1427,7 @@ impl Planner {
                     map: input.map,
                     sources: 0..0,
                     multiplying: 0,
+                    inside: false,
                 });
             }
             firsts.extend(input_firsts);
@@ -1480,6 +1540,15 @@ impl Planner {
             port.multiplying = sources.len() + adding.len();
             sources.extend(adding);
             sources.extend(multiplying);
+        }
+        for group in groups.iter().filter(|group| group.one_sample_at_a_time) {
+            for slot in group.slots.clone() {
+                for port in slots[slot].ports.clone() {
+                    ports[port].inside = sources[ports[port].sources.clone()]
+                        .iter()
+                        .any(|source| group.slots.contains(&source.from));
+                }
+            }
         }
         let mut live = Vec::new();
         for slot in &mut slots {

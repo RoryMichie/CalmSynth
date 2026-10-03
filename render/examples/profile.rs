@@ -1,5 +1,8 @@
 //! Plays a patch file for ten seconds with every voice held, for a profiler to watch, and prints
-//! the mean share of each block's real time it took.
+//! the mean share of each block's real time it took, with the median, the 99th percentile, and
+//! the worst, and what the first block cost, the one in which every voice's note begins: a
+//! string fits its allpasses then, and a chord's worth of fitting at once is what a glitch is
+//! made of.
 //!
 //! Built with symbols, and profiled by VTune's command line, whose reports are plain text:
 //!
@@ -34,13 +37,32 @@ fn main() {
             },
         })
         .collect();
+    let block_seconds = 64.0 / 48_000.0;
+    let first = std::time::Instant::now();
     engine.process(&chord, &mut left, &mut right);
+    let first = first.elapsed().as_secs_f64();
     let start = std::time::Instant::now();
-    let mut blocks = 0u64;
+    let mut times = Vec::with_capacity(4_000_000);
     while start.elapsed().as_secs_f64() < 10.0 {
+        let began = std::time::Instant::now();
         engine.process(&[], std::hint::black_box(&mut left), std::hint::black_box(&mut right));
-        blocks += 1;
+        times.push(began.elapsed().as_secs_f64());
     }
-    let real = blocks as f64 * 64.0 / 48_000.0;
-    println!("{blocks} blocks, a mean of {:.1} percent", 100.0 * 10.0 / real);
+    let blocks = times.len();
+    let real = blocks as f64 * block_seconds;
+    times.sort_by(f64::total_cmp);
+    let percent = |seconds: f64| 100.0 * seconds / block_seconds;
+    println!(
+        "{blocks} blocks, a mean of {:.1} percent; median {:.1}, 99th percentile {:.1}, worst {:.1}",
+        100.0 * 10.0 / real,
+        percent(times[blocks / 2]),
+        percent(times[blocks * 99 / 100]),
+        percent(times[blocks - 1]),
+    );
+    println!(
+        "the first block, with {} notes beginning: {:.0} microseconds, {:.0} percent",
+        chord.len(),
+        first * 1e6,
+        percent(first)
+    );
 }

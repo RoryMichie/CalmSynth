@@ -188,23 +188,42 @@ impl ModuleSpec for Function {
     }
 }
 
+impl FunctionVoice {
+    /// The formula at `x`, read from the table between its places.
+    #[inline]
+    fn at(&self, x: f32) -> f32 {
+        // Held to the range; a value that is not a number goes to the low end.
+        let x = x.max(self.low).min(self.high);
+        let place = (x + 1.0) * TABLE as f32;
+        let whole = (place as usize).min(FUNCTION_PLACES - 2);
+        let t = place - whole as f32;
+        let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
+        let (a, b) = (finite(self.table[whole]), finite(self.table[whole + 1]));
+        a + (b - a) * t
+    }
+}
+
 impl Voice for FunctionVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let x = inputs.stereo(Function::X);
         let [left, right] = outputs.stereo(0);
-        let table = &self.table;
-        for (channel, made) in [left, right].into_iter().enumerate() {
+        // An x that stands for the span, as a key does, is read once; a right that is the left
+        // is copied.
+        let alike = crate::modules::same(x[0], x[1]);
+        for (channel, made) in [left, right].into_iter().enumerate().take(if alike { 1 } else { 2 }) {
             let x = x[channel];
-            for (at, sample) in made.iter_mut().enumerate() {
-                // Held to the range; a value that is not a number goes to the low end.
-                let x = x[at].max(self.low).min(self.high);
-                let place = (x + 1.0) * TABLE as f32;
-                let whole = (place as usize).min(FUNCTION_PLACES - 2);
-                let t = place - whole as f32;
-                let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
-                let (a, b) = (finite(table[whole]), finite(table[whole + 1]));
-                *sample = a + (b - a) * t;
+            match crate::module::steady(x) {
+                Some(x) => made.fill(self.at(x)),
+                None => {
+                    for (sample, &x) in made.iter_mut().zip(x) {
+                        *sample = self.at(x);
+                    }
+                }
             }
+        }
+        if alike {
+            let [left, right] = outputs.stereo(0);
+            right.copy_from_slice(left);
         }
     }
 }
@@ -374,8 +393,9 @@ impl Default for Map {
 }
 
 struct MapVoice {
-    entries: usize,
     lookup: Lookup,
+    /// The entries as they are heard, gathered for the lookup: one in and out for each.
+    now: Box<[(f32, f32)]>,
 }
 
 impl ModuleSpec for Map {
@@ -469,29 +489,29 @@ impl ModuleSpec for Map {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<MapVoice>::memory(voices)
+        Each::<MapVoice>::memory(voices) + voices * self.entries.len() * size_of::<(f32, f32)>()
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || MapVoice {
-            entries: self.entries.len(),
             lookup: self.lookup,
+            now: vec![(0.0, 0.0); self.entries.len()].into_boxed_slice(),
         })
     }
 }
 
 impl MapVoice {
-    /// The entry for `x` at sample `at`, by the lookup: a scan of the entries, which needs no
+    /// The entry for `x` among `entries`, by the lookup: a scan of the entries, which needs no
     /// order among them. Ties go to the first entry.
     #[inline]
-    fn look_up(&self, inputs: &VoiceInputs<'_>, x: f32, at: usize) -> f32 {
-        let entry_in = |k: usize| inputs.mono(Map::entry_in(k))[at];
-        let entry_out = |k: usize| inputs.mono(Map::entry_out(k))[at];
-        match self.lookup {
+    fn look_up(lookup: Lookup, entries: &[(f32, f32)], x: f32) -> f32 {
+        let entry_in = |k: usize| entries[k].0;
+        let entry_out = |k: usize| entries[k].1;
+        match lookup {
             Lookup::Nearest => {
                 let mut best = 0;
                 let mut nearest = f32::INFINITY;
-                for k in 0..self.entries {
+                for k in 0..entries.len() {
                     let distance = (entry_in(k) - x).abs();
                     if distance < nearest {
                         nearest = distance;
@@ -505,7 +525,7 @@ impl MapVoice {
                 // least of all, and with none above, the greatest of all.
                 let (mut below, mut above) = (None, None);
                 let (mut lowest, mut highest) = (0, 0);
-                for k in 0..self.entries {
+                for k in 0..entries.len() {
                     let here = entry_in(k);
                     if here < entry_in(lowest) {
                         lowest = k;
@@ -520,7 +540,7 @@ impl MapVoice {
                         above = Some(k);
                     }
                 }
-                match (self.lookup, below, above) {
+                match (lookup, below, above) {
                     (_, None, _) => entry_out(lowest),
                     (Lookup::Step, Some(b), _) | (_, Some(b), None) => entry_out(b),
                     (_, Some(b), Some(a)) => {
@@ -538,11 +558,44 @@ impl Voice for MapVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let x = inputs.stereo(Map::IN);
         let [left, right] = outputs.stereo(0);
-        for (channel, made) in [left, right].into_iter().enumerate() {
-            let x = x[channel];
-            for (at, sample) in made.iter_mut().enumerate() {
-                *sample = self.look_up(&inputs, x[at], at);
+        let lookup = self.lookup;
+        // The entries gathered once a span where none moves within it, which is nearly always,
+        // and once a sample where one does: reading each of them through the layout for every
+        // sample, several times over in the scan, was most of what the map cost (tests.md). An
+        // in that stands for the span, as a key does, is looked up once.
+        let standing = (0..self.now.len()).all(|k| {
+            match (inputs.steady(Map::entry_in(k)), inputs.steady(Map::entry_out(k))) {
+                (Some(entry_in), Some(entry_out)) => {
+                    self.now[k] = (entry_in, entry_out);
+                    true
+                }
+                _ => false,
             }
+        });
+        let alike = crate::modules::same(x[0], x[1]);
+        for (channel, made) in [left, right].into_iter().enumerate().take(if alike { 1 } else { 2 }) {
+            let x = x[channel];
+            if standing {
+                match crate::module::steady(x) {
+                    Some(x) => made.fill(Self::look_up(lookup, &self.now, x)),
+                    None => {
+                        for (sample, &x) in made.iter_mut().zip(x) {
+                            *sample = Self::look_up(lookup, &self.now, x);
+                        }
+                    }
+                }
+            } else {
+                for (at, sample) in made.iter_mut().enumerate() {
+                    for (k, now) in self.now.iter_mut().enumerate() {
+                        *now = (inputs.mono(Map::entry_in(k))[at], inputs.mono(Map::entry_out(k))[at]);
+                    }
+                    *sample = Self::look_up(lookup, &self.now, x[at]);
+                }
+            }
+        }
+        if alike {
+            let [left, right] = outputs.stereo(0);
+            right.copy_from_slice(left);
         }
     }
 }
