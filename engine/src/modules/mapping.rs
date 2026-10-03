@@ -303,7 +303,9 @@ const LOOKUPS: [Lookup; 3] = [Lookup::Nearest, Lookup::Step, Lookup::Linear];
 /// with, lets the entries be typed in any order and moved freely; step and linear look up by
 /// order, found as they look. A pitch in semitones in and entries at the notes of a scale is a
 /// quantizer; velocity layers, key splits, and a drum map onto a sampler's start point are
-/// others. The output declares the lowest and highest of the entries' `out` rests.
+/// others. The output declares the lowest and highest of the entries' `out` rests, as they
+/// rest in the patch ([`ModuleSpec::output_range`]), so that a modulation made from it has
+/// its ends.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Map {
     /// Each entry's `in` and `out`, where they rest.
@@ -347,6 +349,17 @@ impl Map {
 
     fn category(entry: usize) -> &'static str {
         lasting(&format!("entry {}", entry + 1))
+    }
+
+    /// The lowest and highest of some outs; 0 to 0 of none.
+    fn reach(outs: impl Iterator<Item = f32>) -> (f32, f32) {
+        let mut lowest = f32::INFINITY;
+        let mut highest = f32::NEG_INFINITY;
+        for out in outs {
+            lowest = lowest.min(out);
+            highest = highest.max(out);
+        }
+        if lowest > highest { (0.0, 0.0) } else { (lowest, highest) }
     }
 
     fn part_name(entry: usize, part: &str) -> &'static str {
@@ -433,13 +446,18 @@ impl ModuleSpec for Map {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        let mut lowest = f32::INFINITY;
-        let mut highest = f32::NEG_INFINITY;
-        for &(_, out) in &self.entries {
-            lowest = lowest.min(out);
-            highest = highest.max(out);
-        }
+        let (lowest, highest) = Self::reach(self.entries.iter().map(|&(_, out)| out));
         vec![Output::stereo("out", lowest, highest).sound()]
+    }
+
+    /// The lowest and highest of the entries' outs as they rest in the patch, which is what a
+    /// modulation made from the map takes as its ends.
+    fn output_range(&self, _: usize, rests: &[f32]) -> (f32, f32) {
+        let outs = (0..self.entries.len()).filter_map(|k| rests.get(Self::entry_out(k)).copied());
+        if rests.len() < Self::entry_out(self.entries.len() - 1) + 1 {
+            return Self::reach(self.entries.iter().map(|&(_, out)| out));
+        }
+        Self::reach(outs)
     }
 
     fn voicing(&self) -> Voicing {

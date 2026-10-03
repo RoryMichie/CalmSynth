@@ -285,6 +285,30 @@ fn a_maps_entries_are_a_setting_that_adds_at_the_end() {
 }
 
 #[test]
+fn a_maps_range_is_its_entries_outs_as_they_rest_and_a_modulation_takes_it() {
+    let mut patch = Document::new();
+    let map = patch.add(Map::new());
+    assert_eq!(patch.output_range(map.port(0)), Some((0.0, 1.0)));
+    patch.set_rest(map.port(Map::entry_out(0)), -28.8).unwrap();
+    patch.set_rest(map.port(Map::entry_out(1)), 3.0).unwrap();
+    assert_eq!(patch.output_range(map.port(0)), Some((-28.8, 3.0)));
+    // A modulation made from it maps those ends onto its minimum and maximum: the map's own
+    // numbers, when they are asked for.
+    let gain = patch.add(calmsynth_engine::modules::Gain { amplitude: 1.0 });
+    let made = patch.modulate(map.port(0), gain.port(calmsynth_engine::modules::Gain::DB), -28.8, 3.0).unwrap();
+    let settings = patch.module(made.modulation).unwrap().settings();
+    let number = |name: &str| match settings.iter().find(|s| s.name == name).unwrap().value {
+        SettingValue::Number { value, .. } => value as f32,
+        _ => panic!("a number"),
+    };
+    assert_eq!((number("lowest"), number("highest")), (-28.8, 3.0));
+    // The patch message says the range as it stands.
+    let message = calmsynth_editing::patch_message(&patch, None, 0, 0);
+    let said = message.patch.modules.iter().find(|m| m.kind == "map").unwrap();
+    assert_eq!((said.outputs[0].lowest, said.outputs[0].highest), (-28.8, 3.0));
+}
+
+#[test]
 fn logic_gives_every_operator_its_truth_table() {
     // a is a square of 100 Hz and b one of 200 Hz: in each quarter of a's cycle the two are
     // open and open, open and shut, shut and open, and shut and shut.

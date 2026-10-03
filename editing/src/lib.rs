@@ -96,15 +96,20 @@ pub fn patch_message(
             outputs: spec
                 .outputs()
                 .into_iter()
-                .map(|output| protocol::Output {
+                .enumerate()
+                .map(|(port, output)| {
+                    let (lowest, highest) = document
+                        .output_range(id.port(port))
+                        .unwrap_or((output.lowest, output.highest));
+                    protocol::Output {
                     name: output.name.to_string(),
                     stereo: output.signal == Signal::Stereo,
                     audio: output.audio,
-                    lowest: output.lowest,
-                    highest: output.highest,
+                    lowest,
+                    highest,
                     description: about(spec.name(), Part::Output, output.name),
                     category: output.category.to_string(),
-                })
+                }})
                 .collect(),
         })
         .collect();

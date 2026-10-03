@@ -566,6 +566,29 @@ impl Document {
         Ok(cut)
     }
 
+    /// Where each of a module's inputs rests, in the order of its spec's inputs: what the patch
+    /// sets, or else what the spec says. Empty for a module the patch does not have.
+    pub fn rests_of(&self, module: ModuleId) -> Vec<f32> {
+        let Some(placed) = self.modules.get(&module) else {
+            return Vec::new();
+        };
+        placed
+            .spec
+            .inputs()
+            .iter()
+            .enumerate()
+            .map(|(port, input)| self.rests.get(&(module, port)).copied().unwrap_or(input.rest))
+            .collect()
+    }
+
+    /// The lowest and highest an output reaches as the patch stands, by
+    /// [`ModuleSpec::output_range`] with where the module's inputs rest.
+    pub fn output_range(&self, output: End) -> Option<(f32, f32)> {
+        let placed = self.modules.get(&output.module)?;
+        placed.spec.outputs().get(output.port)?;
+        Some(placed.spec.output_range(output.port, &self.rests_of(output.module)))
+    }
+
     /// What an input hears with nothing connected to it: what the patch sets, or else what its
     /// module's spec says.
     pub fn rest(&self, input: End) -> Option<f32> {
@@ -685,11 +708,12 @@ impl Document {
             .modules
             .get(&from.module)
             .ok_or(EditError::NoSuchModule)?;
-        let output = *source
+        source
             .spec
             .outputs()
             .get(from.port)
             .ok_or(EditError::NoSuchPort)?;
+        let (lowest, highest) = source.spec.output_range(from.port, &self.rests_of(from.module));
         let destination = self
             .modules
             .get(&to.module)
@@ -704,8 +728,8 @@ impl Document {
             return Err(EditError::OneChannel);
         }
         let modulation = self.add(Modulation {
-            lowest: output.lowest,
-            highest: output.highest,
+            lowest,
+            highest,
             minimum,
             maximum,
         });

@@ -1133,6 +1133,17 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     fn outputs(&self) -> Vec<Output>;
 
+    /// The lowest and highest an output reaches, given where each of the module's inputs rests
+    /// in the patch, in the order of [`ModuleSpec::inputs`]: what the output declares, unless
+    /// the range depends on the rests, as a map's does on its entries' outs. A modulation made
+    /// from the output takes its ends from this, and the patch message says it.
+    fn output_range(&self, port: usize, rests: &[f32]) -> (f32, f32) {
+        let _ = rests;
+        self.outputs()
+            .get(port)
+            .map_or((0.0, 0.0), |output| (output.lowest, output.highest))
+    }
+
     /// What a module of this kind is when it is added to a patch.
     fn voicing(&self) -> Voicing;
 

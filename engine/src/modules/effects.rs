@@ -380,7 +380,7 @@ impl Voice for StringVoice {
                     let (decay, top) = damping(at);
                     let stiffness = inharmonicity[at];
                     let point = if down { damper_point[at] } else { 0.0 };
-                    let mut ring = |string: &mut KarplusStrong, hertz: f32| {
+                    let ring = |string: &mut KarplusStrong, hertz: f32| {
                         if Place::is_one(point) {
                             string.next_damped(x, hertz, decay, top, stiffness, damped[at], point)
                         } else {
