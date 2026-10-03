@@ -1,6 +1,6 @@
 # CalmSynth: Next
 
-What the next session is to do, written early on 4 October 2026 on the workstation, at the end of the session that heard the instrument kit with Rory by its listening set and then, at Rory's word, worked through the night alone. Everything here is Rory's to reorder or strike.
+What the next session is to do, written early on 4 October 2026 on the workstation, at the end of the session that heard the instrument kit with Rory by its listening set and then, at Rory's word, worked through the night alone, and added to through 4 October as Rory tried what was built, until Rory closed the session. Everything here is Rory's to reorder or strike.
 
 ## 1. To hear
 
@@ -19,6 +19,8 @@ The laptop wants `git pull`, `.\build-clap.ps1` with CalmSynth off every track, 
 * **The voice sum adds one signal once** (decided.md, the voice sum's job is not to multiply): an instrument kit, or any module for all voices, connects into the summed voices as anything does, is heard once whatever is played, and sounds with no key held. A patch with a module for all voices in the sum sounds otherwise than it did.
 * **The function's memory, its range of anything, and formulas as programs** (built.md): the settings "memory" and "reset" and the input "reset", `m` in a function's formula, and the range "any". Following a pad's loudness with a noise over it is the level follower's job, as Rory took it; a signal that is the loudest of the voices' still cannot be made.
 * **The piano's knock and the marimba's tubes are on,** at Rory's ear.
+* **The kit offers only the settings of what it has** (built.md), and **the sympathetic strings are louder, in dB beside the strings, and follow the pairs as they are moved**: the piano's level is 0 dB, as loud as the strings under the pedal, set by measure and for Rory's ear, -3 or -6 being the steps down. The patch file is format 4.
+* **Not yet measured:** many functions with a memory in one patch, which the stress patches would say; and whether REAPER's meter still shows blocks over 100 percent.
 
 ## 2. What is not done, and why
 
