@@ -315,6 +315,47 @@ fn a_voice_let_go_is_stilled_so_its_next_note_begins_clean() {
     }
 }
 
+/// A felt hammer into a string struck 0.12 of the way along, the string's struck output fed
+/// back to the hammer, so that the hammer feels it; `give` says how much.
+fn felt_piano(give: f32, stiffness: f32) -> Document {
+    let mut patch = Document::new();
+    let hammer = patch.add(Mallet { hardness: 3000.0, give, ..Mallet::default() }.felt());
+    let string = patch.add(StringResonator {
+        strike: 0.12,
+        decay: 2.0,
+        top_decay: 1.0,
+        inharmonicity: stiffness,
+        ..StringResonator::default()
+    });
+    let output = patch.output();
+    patch.connect(hammer.port(0), string.port(StringResonator::AUDIO)).unwrap();
+    patch.connect(string.port(0), output.port(0)).unwrap();
+    let back = patch.connect(string.port(StringResonator::STRUCK), hammer.port(Mallet::STRING)).unwrap();
+    patch.set_delayed(back.id, true).unwrap();
+    patch
+}
+
+#[test]
+fn a_felt_hammer_thrown_off_by_the_string_strikes_brighter_at_the_top() {
+    // C7, where the near end's wave comes back several times in one contact.
+    let played = [pressed(0, 96, 1.0)];
+    let (still, felt) = (felt_piano(0.0, 0.0), felt_piano(1.5, 0.0));
+    let still_sound = render(&still, CONFIG, &[24_000], &played).left;
+    let felt_sound = render(&felt, CONFIG, &[24_000], &played).left;
+    assert!(felt_sound.iter().all(|s| s.is_finite()));
+    let piece = |sound: &[f32]| sound[1000..13_000].to_vec();
+    let (still_piece, felt_piece) = (piece(&still_sound), piece(&felt_sound));
+    let hertz = 2093.0;
+    let second = |piece: &[f32]| decibels(level(piece, peak(piece, 2.0 * hertz)), level(piece, peak(piece, hertz)));
+    assert!(second(&felt_piece) > second(&still_piece) + 3.0, "{} against {}", second(&felt_piece), second(&still_piece));
+    // The cycle is held to the reference, bit for bit, in blocks of any size.
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&felt, CONFIG, 4032, &played).concat();
+    let engine = render(&felt, CONFIG, &[64; 63], &played).both();
+    assert_same_bits(&engine, &reference);
+    let cut = render(&felt, CONFIG, &[1, 31, 32, 33, 700, 3235], &played).both();
+    assert_same_bits(&engine, &cut);
+}
+
 #[test]
 fn a_damper_stills_what_moves_under_it_and_leaves_the_rest_ringing() {
     let mut string = Resonator::new(ResonatorKind::String, 16).damped(0.05, 0.5);

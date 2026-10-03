@@ -52,6 +52,7 @@ pub use dynamics::{Compressor, Follower, compressed};
 pub use calmsynth_dsp::eq::Band as EqResponse;
 pub use effects::{Crusher, Distortion, MOST_STRINGS, Phaser, StringResonator, Width};
 pub use instrument::{Mallet, ModeFormula, Pickup, Resonator, ResonatorKind};
+pub use calmsynth_dsp::mallet::BlowShape;
 pub use wind::{Bow, Breath, BreathKind, Tube};
 pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use calmsynth_dsp::shaper::Shape as DistortionShape;

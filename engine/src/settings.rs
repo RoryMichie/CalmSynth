@@ -175,6 +175,8 @@ pub(crate) mod options {
     pub const MOUTHS: &[&str] = &["closed", "open"];
     /// What a breath blows with, in the order of modules::BreathKind.
     pub const BREATHS: &[&str] = &["reed", "jet"];
+    /// How a mallet's blow is given, in the order of calmsynth_dsp::mallet::BlowShape.
+    pub const BLOWS: &[&str] = &["round", "felt"];
     /// What a resonator is, in the order of modules::ResonatorKind.
     pub const RESONATOR_KINDS: &[&str] =
         &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];

@@ -29,19 +29,22 @@
       "settings": {},
       "rests": {
         "amplitude": 1.0,
-        "dB": 6.0
+        "dB": 0.0
       }
     },
     {
       "kind": "mallet",
       "name": "hammer",
       "voicing": "per_voice",
-      "settings": {},
+      "settings": {
+        "blow": "felt"
+      },
       "rests": {
         "amplitude": 1.0,
         "bounce time": 0.0,
         "bounciness": 0.5,
         "dynamics": 14.0,
+        "give": 0.0,
         "hardness": 0.0,
         "noise": 0.029999999329447746,
         "stiffening": 1.5,
@@ -103,7 +106,7 @@
         "inharmonicity": 0.0,
         "pickup point": 0.0,
         "pitch": 0.0,
-        "strike point": 0.11999999731779099,
+        "strike point": 0.0,
         "top decay": 0.0
       }
     },
@@ -280,37 +283,37 @@
       },
       "rests": {
         "entry 1 in": -48.0,
-        "entry 1 out": -0.0,
+        "entry 1 out": 5.0,
         "entry 10 in": 3.0,
-        "entry 10 out": -19.299999237060547,
+        "entry 10 out": -10.100000381469727,
         "entry 11 in": 8.0,
-        "entry 11 out": -21.200000762939453,
+        "entry 11 out": -11.100000381469727,
         "entry 12 in": 15.0,
-        "entry 12 out": -23.100000381469727,
+        "entry 12 out": -13.199999809265137,
         "entry 13 in": 20.0,
-        "entry 13 out": -24.899999618530273,
+        "entry 13 out": -18.399999618530273,
         "entry 14 in": 27.0,
-        "entry 14 out": -26.799999237060547,
+        "entry 14 out": -15.100000381469727,
         "entry 15 in": 32.0,
-        "entry 15 out": -27.799999237060547,
+        "entry 15 out": -17.299999237060547,
         "entry 16 in": 39.0,
-        "entry 16 out": -28.799999237060547,
+        "entry 16 out": -14.800000190734863,
         "entry 2 in": -45.0,
-        "entry 2 out": -1.0,
+        "entry 2 out": 5.199999809265137,
         "entry 3 in": -40.0,
-        "entry 3 out": -3.0999999046325684,
+        "entry 3 out": 2.5,
         "entry 4 in": -33.0,
-        "entry 4 out": -6.199999809265137,
+        "entry 4 out": 0.800000011920929,
         "entry 5 in": -28.0,
-        "entry 5 out": -8.300000190734863,
+        "entry 5 out": -0.800000011920929,
         "entry 6 in": -21.0,
-        "entry 6 out": -11.100000381469727,
+        "entry 6 out": -3.0,
         "entry 7 in": -16.0,
-        "entry 7 out": -12.399999618530273,
+        "entry 7 out": -3.9000000953674316,
         "entry 8 in": -9.0,
-        "entry 8 out": -15.0,
+        "entry 8 out": -5.199999809265137,
         "entry 9 in": -4.0,
-        "entry 9 out": -16.799999237060547,
+        "entry 9 out": -6.599999904632568,
         "in": 0.0
       }
     },
@@ -335,6 +338,82 @@
       "rests": {
         "maximum": 0.0,
         "minimum": -28.799999237060547
+      }
+    },
+    {
+      "kind": "function",
+      "name": "strike point by key",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.12 * 0.5 ^ x",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "x": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod10",
+      "voicing": "follow",
+      "settings": {
+        "highest": 58.0,
+        "lowest": -69.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod11",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.11999999731779099,
+        "lowest": 0.05999999865889549
+      },
+      "rests": {
+        "maximum": 0.11999999731779099,
+        "minimum": 0.05999999865889549
+      }
+    },
+    {
+      "kind": "function",
+      "name": "give by key",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * 4 ^ x",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "x": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod12",
+      "voicing": "follow",
+      "settings": {
+        "highest": 58.0,
+        "lowest": -69.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod13",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
       }
     }
   ],
@@ -659,6 +738,114 @@
       "to": [
         "voice sum",
         "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "strings",
+        "struck"
+      ],
+      "to": [
+        "hammer",
+        "string"
+      ],
+      "delayed": true,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "key"
+      ],
+      "to": [
+        "mod10",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod10",
+        "modulation"
+      ],
+      "to": [
+        "strike point by key",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "strike point by key",
+        "out"
+      ],
+      "to": [
+        "mod11",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod11",
+        "modulation"
+      ],
+      "to": [
+        "strings",
+        "strike point"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "key"
+      ],
+      "to": [
+        "mod12",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod12",
+        "modulation"
+      ],
+      "to": [
+        "give by key",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "give by key",
+        "out"
+      ],
+      "to": [
+        "mod13",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod13",
+        "modulation"
+      ],
+      "to": [
+        "hammer",
+        "give"
       ],
       "delayed": false,
       "combines": "adds"

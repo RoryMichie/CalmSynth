@@ -4,7 +4,7 @@ use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
     Pickup, Resonator, ResonatorKind, Retrigger, Shape, StageShape, StringResonator, SummedVoices, WavetableOscillator,
-    Bow, Breath, BreathKind, Tube, TubeMouth,
+    BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, Played, Side, Voicing};
 use proptest::prelude::*;
@@ -56,6 +56,7 @@ pub enum Edit {
         noise: f32,
         bounce_time: f32,
         bounciness: f32,
+        felt: bool,
     },
     /// A pickup, near or far, before the sound or to its side.
     AddPickup {
@@ -264,12 +265,14 @@ impl Edit {
                 noise,
                 bounce_time,
                 bounciness,
+                felt,
             } => {
                 document.add(Mallet {
                     hardness,
                     noise,
                     bounce_time,
                     bounciness,
+                    blow: if felt { BlowShape::Felt } else { BlowShape::Round },
                     ..Mallet::default()
                 });
             }
@@ -681,12 +684,13 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 decay,
             }
         ),
-        2 => (100.0f32..8000.0, 0.0f32..1.0, 0.0f32..0.004, 0.0f32..0.9).prop_map(
-            |(hardness, noise, bounce_time, bounciness)| Edit::AddMallet {
+        2 => (100.0f32..8000.0, 0.0f32..1.0, 0.0f32..0.004, 0.0f32..0.9, any::<bool>()).prop_map(
+            |(hardness, noise, bounce_time, bounciness, felt)| Edit::AddMallet {
                 hardness,
                 noise,
                 bounce_time,
                 bounciness,
+                felt,
             }
         ),
         1 => (0.0f32..1.0, -0.5f32..0.5)

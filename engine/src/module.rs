@@ -892,6 +892,23 @@ impl VoiceOutputs<'_> {
             .expect("two ports are two buffers")
             .map(|buffer| &mut buffer[from..to])
     }
+
+    /// Both channels of two stereo ports at once, each port's left and right.
+    pub fn stereo_pair(&mut self, first: usize, second: usize) -> [[&mut [f32]; 2]; 2] {
+        let places = [
+            self.layout.buffer(first, 0, self.voice),
+            self.layout.buffer(first, 1, self.voice),
+            self.layout.buffer(second, 0, self.voice),
+            self.layout.buffer(second, 1, self.voice),
+        ];
+        let (from, to) = (self.from, self.to);
+        let [a, b, c, d] = self
+            .buffers
+            .get_disjoint_mut(places)
+            .expect("two stereo ports are four buffers")
+            .map(|buffer| &mut buffer[from..to]);
+        [[a, b], [c, d]]
+    }
 }
 
 /// A running module: its state for every voice it has, and the code that advances them.

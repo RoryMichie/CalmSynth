@@ -604,7 +604,10 @@ static ABOUT: &[About] = &[
             ("damped decay", "How long the string rings once the key is let go, in seconds, where the damper presses on it. It is never longer than the decay. Used with the damper on."),
             ("damper point", "Where along the string the damper comes down, from 0 to 1, with the same places as the strike point. Each partial is damped by how far it moves there, so a partial that is still at that place rings on in the decay: a string damped at its middle, 0.5, keeps its even partials, which is how a harmonic is played. At 0 the damper has no point and presses on the whole string, so every partial falls in the damped decay. Used with the damper on."),
         ],
-        outputs: &[("audio", "The sound of the string.")],
+        outputs: &[
+            ("audio", "The sound of the string."),
+            ("struck", "What the string does where it is struck: the sound put in, as the strike point has it, with what comes back to that point from the ends. Connect it to a felt mallet's string input so the hammer feels the string; the patch runs the two as a cycle, a sample late."),
+        ],
         settings: &[
             ("damper", "When on, a damper comes down when the key is let go, and the string then fades in its damped decay, as a piano's dampers do; the sustain pedal holds it off. When off, the string rings on after the key until it has died away, as a harp's does."),
             ("lowest", LOWEST_NOTE),
@@ -649,9 +652,11 @@ static ABOUT: &[About] = &[
             ("bounce time", "How long after the blow the mallet falls back onto what it struck, in seconds, for the hardest note. A softer note bounces sooner, as from a lower drop. At 0 it does not bounce."),
             ("bounciness", "What each bounce keeps of the one before, from 0 to 0.95, both in strength and in the time to the next, as a dropped ball's bounces quicken and fade. Used with a bounce time above 0."),
             ("trigger", "A gate that strikes when it opens, as well as each note, so a square LFO here plays a roll. It opens when its signal rises to 0.5, and closes when it falls below 0.45."),
+            ("string", "What the string does where it is struck: connect the string's struck output here, and the felt feels it. A string that gives way under the hammer lengthens and softens the blow, and its returning wave, which in the treble comes back several times during one contact, chops the force into bumps that carry far above the hardness, as a real hammer's does. The patch runs the two as a cycle, a sample late. Used with the felt blow."),
+            ("give", "How far the string moves the felt, 0 for a string that does not move, 1 as the string is, and more for a lighter string that gives more under the hammer, as a piano's treble strings do. Used with the felt blow."),
         ],
         outputs: &[("audio", "The blow: a short pulse, the same on both sides.")],
-        settings: &[],
+        settings: &[("blow", "How the blow is given. Round is one smooth hump, whose spectrum falls away steeply above the hardness: a soft mallet on a bar. Felt is the pulse a hammer of felt makes: felt is a hardening spring, its force the compression to the power 2.5, so the blow rises steeply, peaks sharply, and keeps far more above the hardness, which is where a piano's upper partials come from; and the felt feels the string at its string input. Both last one over the hardness against a string that does not move, and peak the same.")],
     },
     About {
         name: "tube",

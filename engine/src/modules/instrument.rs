@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::decibels;
-use calmsynth_dsp::mallet::{self, Blow};
+use calmsynth_dsp::mallet::{self, Blow, BlowShape};
 use calmsynth_dsp::modal::{self, Body, LANES, Lane, Loss, MOST_MODES, Modes, Tuned};
 use calmsynth_dsp::oversample::{Factor, Oversampler};
 use calmsynth_dsp::pitch::exp2;
@@ -704,6 +704,10 @@ pub struct Mallet {
     pub amplitude: f32,
     /// In hertz.
     pub hardness: f32,
+    /// How the blow is given: the round hump, or the felt's law, which feels the string.
+    pub blow: BlowShape,
+    /// How far the string, where it is struck, moves the felt: 0 for not at all.
+    pub give: f32,
     /// In dB.
     pub dynamics: f32,
     /// In octaves.
@@ -723,13 +727,27 @@ impl Mallet {
     pub const BOUNCE_TIME: usize = 5;
     pub const BOUNCINESS: usize = 6;
     pub const TRIGGER: usize = 7;
+    pub const STRING: usize = 8;
+    pub const GIVE: usize = 9;
+
+    /// The same, striking by the felt's law.
+    pub fn felt(self) -> Self {
+        Self {
+            blow: BlowShape::Felt,
+            ..self
+        }
+    }
 }
+
+const BLOWS: [BlowShape; 2] = [BlowShape::Round, BlowShape::Felt];
 
 impl Default for Mallet {
     fn default() -> Self {
         Self {
             amplitude: 1.0,
             hardness: mallet::REFERENCE,
+            blow: BlowShape::Round,
+            give: 1.0,
             dynamics: 12.0,
             stiffening: 1.0,
             noise: 0.0,
@@ -760,6 +778,8 @@ struct Bounces {
 
 struct MalletVoice {
     blow: Blow,
+    /// Whether the blow is the felt's, which feels the string.
+    felt: bool,
     bounces: Option<Bounces>,
     /// Whether a note has begun and its blow is still to be struck, at the next sample.
     pending: bool,
@@ -810,7 +830,33 @@ impl ModuleSpec for Mallet {
         "mallet"
     }
 
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting {
+            category: "",
+            name: "blow",
+            value: SettingValue::Choice {
+                chosen: BLOWS.iter().position(|&b| b == self.blow).unwrap_or(0),
+                options: options::BLOWS,
+            },
+        }]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match name {
+            "blow" => Ok(Arc::new(Self {
+                blow: BLOWS[change.choice(options::BLOWS)?],
+                ..*self
+            })),
+            _ => Err(EditError::NoSuchSetting),
+        }
+    }
+
     fn inputs(&self) -> Vec<Input> {
+        let felt = self.blow == BlowShape::Felt;
         vec![
             Input::parameter("amplitude", self.amplitude, Combines::Multiplies),
             Input::parameter("hardness", self.hardness, Combines::Adds)
@@ -839,6 +885,12 @@ impl ModuleSpec for Mallet {
                 .depth(0.0, 0.1)
                 .nudged_by(0.05),
             Input::gate("trigger", 0.0, Combines::Adds),
+            Input::audio("string").used(felt),
+            Input::parameter("give", self.give, Combines::Adds)
+                .range(0.0, 4.0)
+                .depth(0.0, 1.0)
+                .nudged_by(0.1)
+                .used(felt),
         ]
     }
 
@@ -864,7 +916,8 @@ impl ModuleSpec for Mallet {
             let number = numbering.number(voice) + 1;
             voice += 1;
             MalletVoice {
-                blow: Blow::default(),
+                blow: Blow::shaped(self.blow),
+                felt: self.blow == BlowShape::Felt,
                 bounces: None,
                 pending: false,
                 trigger: Gate::default(),
@@ -878,6 +931,8 @@ impl ModuleSpec for Mallet {
 impl Voice for MalletVoice {
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let trigger = inputs.mono(Mallet::TRIGGER);
+        let string = inputs.stereo(Mallet::STRING)[0];
+        let give = inputs.mono(Mallet::GIVE);
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
             let opened = self.trigger.hear(trigger[at]);
@@ -903,7 +958,11 @@ impl Voice for MalletVoice {
             // A draw for each sample of a blow, whether it has noise in it or not, so that the
             // noise input does not move where in its stream the voice is.
             let noise = if self.blow.going() { draw(&mut self.random) as f32 } else { 0.0 };
-            left[at] = self.blow.next(noise);
+            left[at] = if self.felt {
+                self.blow.next_felt(noise, string[at], give[at])
+            } else {
+                self.blow.next(noise)
+            };
         }
         right.copy_from_slice(left);
     }
@@ -918,7 +977,7 @@ impl Voice for MalletVoice {
     }
 
     fn ended(&mut self) {
-        self.blow = Blow::default();
+        self.blow = if self.felt { Blow::felt() } else { Blow::default() };
         self.bounces = None;
         self.pending = false;
     }

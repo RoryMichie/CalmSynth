@@ -40,6 +40,11 @@ fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
 /// than one and a half of its decay; a voice let go is stilled, so that its next note does not
 /// begin with the last one's ringing.
 ///
+/// The string gives out a second sound, `struck`: what it does where it is struck, the sound put
+/// in as the strike point's comb has it, with what comes back to the point from the ends, for a
+/// felt mallet that feels the string (the mallet's documentation). Connected back to the
+/// mallet's string input it closes a cycle, which the patch runs a sample late.
+///
 /// A damper, where it has one, comes down when the key is let go, as the resonator's does: the
 /// string then falls in the damped decay, at every partial where the damper point is 0, no
 /// point, and otherwise by how far each partial moves at the point, so that one with a still
@@ -74,6 +79,7 @@ pub const MOST_STRINGS: usize = 8;
 const STRING_HELD_ABOVE: f32 = 3.2e-5;
 
 impl StringResonator {
+    pub const STRUCK: usize = 1;
     pub const AUDIO: usize = 0;
     pub const PITCH: usize = 1;
     pub const DECAY: usize = 2;
@@ -125,10 +131,12 @@ impl Default for StringResonator {
 }
 
 struct StringVoice {
-    /// For each channel, the strings of its unison, and where they are struck and heard.
+    /// For each channel, the strings of its unison, where they are struck and heard, and the
+    /// strike point again for what the string does there.
     strings: [Box<[KarplusStrong]>; 2],
     struck: [Place; 2],
     picked: [Place; 2],
+    felt: [Place; 2],
     /// Each string's pitch over the note's, and the detune they were worked out from, to the
     /// bit.
     ratios: Box<[f32]>,
@@ -244,7 +252,7 @@ impl ModuleSpec for StringResonator {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![Output::audio("audio")]
+        vec![Output::audio("audio"), Output::audio("struck")]
     }
 
     fn voicing(&self) -> Voicing {
@@ -259,7 +267,7 @@ impl ModuleSpec for StringResonator {
         let rate = config.sample_rate as f32;
         let line = calmsynth_dsp::line::Line::storage_len(self.line(rate)) * size_of::<f32>();
         let strings = 2 * self.unison * (size_of::<KarplusStrong>() + line);
-        let places = 4 * Place::storage_len(self.lowest, rate) * size_of::<f32>();
+        let places = 6 * Place::storage_len(self.lowest, rate) * size_of::<f32>();
         let ratios = self.unison * size_of::<f32>();
         Each::<StringVoice>::memory(voices) + voices * (strings + places + ratios)
     }
@@ -278,6 +286,7 @@ impl ModuleSpec for StringResonator {
             strings: [strings(), strings()],
             struck: [place(), place()],
             picked: [place(), place()],
+            felt: [place(), place()],
             ratios: vec![1.0; self.unison].into_boxed_slice(),
             detune_was: u32::MAX,
             alike: true,
@@ -325,6 +334,8 @@ impl Voice for StringVoice {
             right.copy_from(left);
             let [left, right] = &mut self.picked;
             right.copy_from(left);
+            let [left, right] = &mut self.felt;
+            right.copy_from(left);
             self.quiet_for[1] = self.quiet_for[0];
             self.alike = false;
         }
@@ -345,26 +356,23 @@ impl Voice for StringVoice {
                 (decay[at], top[at])
             }
         };
-        let heard = outputs.stereo(0);
-        for (channel, heard) in heard.into_iter().enumerate().take(channels) {
+        let [heard, felt_out] = outputs.stereo_pair(0, StringResonator::STRUCK);
+        for (channel, (heard, felt_out)) in heard.into_iter().zip(felt_out).enumerate().take(channels) {
             let strings = &mut self.strings[channel];
-            let (struck, picked) = (&mut self.struck[channel], &mut self.picked[channel]);
+            let (struck, picked, felt) = (&mut self.struck[channel], &mut self.picked[channel], &mut self.felt[channel]);
             if plain {
                 struck.none();
                 picked.none();
+                felt.none();
                 let string = &mut strings[0];
-                for (at, out) in heard.iter_mut().enumerate() {
+                for (at, (out, at_strike)) in heard.iter_mut().zip(felt_out.iter_mut()).enumerate() {
                     let (decay, top) = damping(at);
-                    *out = string.next(
-                        sound[channel][at],
-                        pitch[channel][at],
-                        decay,
-                        top,
-                        inharmonicity[at],
-                    );
+                    let x = sound[channel][at];
+                    *out = string.next(x, pitch[channel][at], decay, top, inharmonicity[at]);
+                    *at_strike = x + *out;
                 }
             } else {
-                for (at, out) in heard.iter_mut().enumerate() {
+                for (at, (out, at_strike)) in heard.iter_mut().zip(felt_out.iter_mut()).enumerate() {
                     if copies > 1 && detune[at].to_bits() != self.detune_was {
                         // The outermost the detune either side of the note, the rest evenly
                         // between.
@@ -397,6 +405,9 @@ impl Voice for StringVoice {
                         sum / copies as f32
                     };
                     *out = picked.next(rung, pickup[at], hertz, self.rate);
+                    // What the string does where it is struck: the sound put in, as the strike
+                    // point's comb has it, and what comes back there from the ends.
+                    *at_strike = x + felt.next(rung, strike[at], hertz, self.rate);
                 }
             }
             // How long since it was last loud enough to hear, for whether it still rings: a
@@ -410,6 +421,8 @@ impl Voice for StringVoice {
         }
         if self.alike {
             let [left, right] = outputs.stereo(0);
+            right.copy_from_slice(left);
+            let [left, right] = outputs.stereo(StringResonator::STRUCK);
             right.copy_from_slice(left);
         }
     }
@@ -429,7 +442,7 @@ impl Voice for StringVoice {
                 string.clear();
             }
         }
-        for place in self.struck.iter_mut().chain(&mut self.picked) {
+        for place in self.struck.iter_mut().chain(&mut self.picked).chain(&mut self.felt) {
             place.clear();
         }
         self.quiet_for = [u32::MAX; 2];

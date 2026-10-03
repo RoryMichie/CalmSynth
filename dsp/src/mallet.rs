@@ -13,8 +13,71 @@
 //! A share of noise may be mixed into the pulse, under the same hump: the rasp of felt and the
 //! click of wood, which reaches far above where the pulse itself has anything, and makes no two
 //! blows alike.
+//!
+//! The felt blow (3 October 2026) is the pulse a hammer of felt makes instead of the round hump:
+//! felt is a hardening spring, its force the compression to the power [`FELT`], about 2.5, so
+//! the pulse rises steeply, peaks sharply, and its spectrum falls off at nearer 12 dB an octave
+//! above the hardness than the hump's 18; that is where a real treble's second and third partials
+//! live. It is the motion of a mass on that spring,
+//!
+//! ```text
+//! M c'' = -K c^p, c(0) = 0, c'(0) = v0
+//! ```
+//!
+//! solved a sample at a time, with K, M, and v0 chosen so that against a string that does not
+//! move the contact lasts 1 / hardness and the force peaks at the amplitude, as the hump's does:
+//! the same equation with K = M = v0 = 1 has a contact T_p and a peak force f_p, found once by
+//! integrating it, and the blow is that solution scaled in time and force. And the felt feels
+//! the string: the compression is the hammer's position less the string's where it is struck,
+//! times the string's give, so a string that gives way under the hammer lengthens and softens
+//! the blow, as a softer spring in series would, and its
+//! returning wave, which in the treble comes back several times during one contact, chops the
+//! force into bumps that carry far above the hump's corner, as a real hammer's does.
 
 use crate::oscillator::{Phase, offset_of, sin_of_phase};
+
+/// The felt's law: force is compression to this power.
+pub const FELT: f32 = 2.5;
+
+/// What the felt's equation does with K = M = v0 = 1: its contact, in its own time, and its
+/// peak force, found by integrating it finely once; the blow is this scaled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FeltShape {
+    contact: f32,
+    peak: f32,
+}
+
+impl FeltShape {
+    fn find() -> Self {
+        let (mut c, mut v, mut t) = (0.0f64, 1.0f64, 0.0f64);
+        let dt = 1e-4;
+        let p = f64::from(FELT);
+        let mut peak = 0.0f64;
+        // Leapfrog, which keeps the energy, until the compression comes back to nothing.
+        loop {
+            let force = if c > 0.0 { libm::pow(c, p) } else { 0.0 };
+            peak = peak.max(force);
+            v -= force * dt;
+            c += v * dt;
+            t += dt;
+            if c <= 0.0 && v < 0.0 {
+                break;
+            }
+        }
+        Self {
+            contact: t as f32,
+            peak: peak as f32,
+        }
+    }
+}
+
+/// How the blow is given: the round hump, or the felt's law.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BlowShape {
+    #[default]
+    Round,
+    Felt,
+}
 
 /// The hardness, in hertz, at which a blow of amplitude 1 peaks at full scale.
 pub const REFERENCE: f32 = 1000.0;
@@ -46,20 +109,101 @@ pub struct Blow {
     /// The share of it that is noise, from 0 to 1.
     noise: f32,
     going: bool,
+    shape: BlowShape,
+    /// The felt's equation with K = M = v0 = 1, found once; and for the blow going, the
+    /// hammer's position and velocity, its spring K and mass M, and the last force given.
+    felt: Option<FeltShape>,
+    position: f32,
+    velocity: f32,
+    k: f32,
+    m: f32,
+    force: f32,
 }
 
+/// How many steps a sample of the felt's equation is taken in, for a contact of a few samples.
+const FELT_STEPS: u32 = 4;
+
 impl Blow {
+    /// A blow given by the felt's law.
+    pub fn felt() -> Self {
+        Self {
+            shape: BlowShape::Felt,
+            felt: Some(FeltShape::find()),
+            ..Self::default()
+        }
+    }
+
+    /// A blow given as `shape` says.
+    pub fn shaped(shape: BlowShape) -> Self {
+        match shape {
+            BlowShape::Round => Self::default(),
+            BlowShape::Felt => Self::felt(),
+        }
+    }
+
     /// Begins a blow in touch for `length` samples, `peak` tall, with a share of `noise`. One
-    /// already going is given up for it.
+    /// already going is given up for it. A felt blow lasts so long and peaks so against a
+    /// string that does not move.
     pub fn begin(&mut self, length: f32, peak: f32, noise: f32) {
         let finite = |x: f32, otherwise: f32| if x.is_finite() { x } else { otherwise };
+        let length = finite(length, 2.0).max(2.0);
+        let peak = finite(peak, 0.0);
+        let (shape, felt) = (self.shape, self.felt);
         *self = Self {
             given: 0,
-            length: finite(length, 2.0).max(2.0),
-            peak: finite(peak, 0.0),
+            length,
+            peak,
             noise: finite(noise, 0.0).clamp(0.0, 1.0),
             going: true,
+            shape,
+            felt,
+            ..Self::default()
         };
+        if let Some(found) = felt {
+            // Time scaled so the contact is the length, and force so the peak is the peak: with
+            // c = xi(beta t), beta = T_p / length, K = peak / f_p, M = K / beta^2, v0 = beta.
+            let beta = found.contact / length;
+            self.k = peak / found.peak;
+            self.m = self.k / (beta * beta);
+            self.velocity = beta;
+        }
+    }
+
+    /// The felt blow's next sample against a string whose displacement where it is struck is
+    /// `string`, felt by `give` (0 for a string that does not move): what the hammer gives,
+    /// which is nothing once it has left. The blow ends when the hammer leaves going away, or
+    /// after four contacts' worth of time, so that a string moving away from it does not keep it
+    /// for ever.
+    #[inline]
+    pub fn next_felt(&mut self, draw: f32, string: f32, give: f32) -> f32 {
+        if !self.going {
+            return 0.0;
+        }
+        let Some(_) = self.felt else {
+            return self.next(draw);
+        };
+        let string = if string.is_finite() { string } else { 0.0 };
+        let give = if give.is_finite() { give.max(0.0) } else { 0.0 };
+        let dt = 1.0 / FELT_STEPS as f32;
+        let mut force = 0.0;
+        for _ in 0..FELT_STEPS {
+            let compression = self.position - give * string;
+            force = if compression > 0.0 {
+                self.k * compression * compression * compression.sqrt()
+            } else {
+                0.0
+            };
+            self.velocity -= force / self.m * dt;
+            self.position += self.velocity * dt;
+        }
+        self.given += 1;
+        let compression = self.position - give * string;
+        if (compression <= 0.0 && self.velocity < 0.0) || self.given as f32 > 4.0 * self.length {
+            self.going = false;
+        }
+        self.force = force;
+        let noise = self.noise * (3.0f32.sqrt() * draw);
+        force * ((1.0 - self.noise) + noise)
     }
 
     /// Whether it has more to give.
@@ -73,11 +217,15 @@ impl Blow {
     }
 
     /// The blow's next sample; nothing once it is over. `draw` is a number from -1 to 1, a
-    /// new one for each sample, used where the blow has noise in it.
+    /// new one for each sample, used where the blow has noise in it. A felt blow given this way
+    /// is against a string that does not move.
     #[inline]
     pub fn next(&mut self, draw: f32) -> f32 {
         if !self.going {
             return 0.0;
+        }
+        if self.shape == BlowShape::Felt {
+            return self.next_felt(draw, 0.0, 0.0);
         }
         // Read at the middle of the sample, so that the hump is the same either way round.
         let along = (self.given as f32 + 0.5) / self.length;
@@ -171,6 +319,71 @@ mod tests {
         }
         let ratio = noisy_power / clean_power;
         assert!((0.5..2.0).contains(&ratio), "{ratio}");
+    }
+
+    fn felt_blow(hardness: f32, give: impl Fn(f32) -> f32) -> Vec<f32> {
+        let mut blow = Blow::felt();
+        blow.begin(contact(hardness, RATE), height(hardness, RATE), 0.0);
+        let mut out = Vec::new();
+        let mut string = 0.0;
+        while blow.going() {
+            let force = blow.next_felt(0.0, string, 1.0);
+            string = give(force);
+            out.push(force);
+        }
+        out
+    }
+
+    fn spectrum_at(pulse: &[f32], hertz: f64) -> f64 {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (n, &sample) in pulse.iter().enumerate() {
+            let w = std::f64::consts::TAU * hertz * (n as f64 + 0.5) / f64::from(RATE);
+            re += f64::from(sample) * w.cos();
+            im += f64::from(sample) * w.sin();
+        }
+        (re * re + im * im).sqrt()
+    }
+
+    /// Against a string that does not move, the felt blow lasts its contact and peaks as the
+    /// hump does, and it is sharper: far more of it above twice the hardness.
+    #[test]
+    fn a_felt_blow_lasts_its_contact_peaks_at_its_height_and_is_sharper() {
+        let felt = felt_blow(500.0, |_| 0.0);
+        let hump = blow(500.0);
+        assert!((felt.len() as f32 - 96.0).abs() <= 2.0, "{} samples", felt.len());
+        let peak = felt.iter().fold(0.0f32, |m, s| m.max(*s));
+        assert!((peak - 0.5).abs() < 0.02, "{peak}");
+        assert!(felt.iter().all(|&s| s >= 0.0));
+        let below = spectrum_at(&felt, 10.0);
+        let sharper = spectrum_at(&felt, 1000.0) / below;
+        let rounder = spectrum_at(&hump, 1000.0) / spectrum_at(&hump, 10.0);
+        assert!(sharper > 0.08 && sharper > 5.0 * rounder, "{sharper} against {rounder}");
+        // The shape is the same whatever the hardness, scaled.
+        let hard = felt_blow(4000.0, |_| 0.0);
+        assert!((hard.len() as f32 - 12.0).abs() <= 2.0, "{} samples", hard.len());
+        let hard_peak = hard.iter().fold(0.0f32, |m, s| m.max(*s));
+        assert!((hard_peak - 4.0).abs() < 0.3, "{hard_peak}");
+    }
+
+    /// A string that gives way under the hammer lengthens and softens the blow, as a softer
+    /// spring in series would; one that comes back at it shortens and hardens it.
+    #[test]
+    fn a_felt_blow_feels_the_string() {
+        let still = felt_blow(500.0, |_| 0.0);
+        let giving = felt_blow(500.0, |force| 0.5 * force);
+        let still_peak = still.iter().fold(0.0f32, |m, s| m.max(*s));
+        let giving_peak = giving.iter().fold(0.0f32, |m, s| m.max(*s));
+        assert!(giving.len() > still.len(), "{} against {}", giving.len(), still.len());
+        assert!(giving_peak < 0.9 * still_peak, "{giving_peak} against {still_peak}");
+        // A wave coming back: the string pushed towards the hammer makes more force, sooner.
+        let pushed = felt_blow(500.0, |force| -0.5 * force);
+        let pushed_peak = pushed.iter().fold(0.0f32, |m, s| m.max(*s));
+        assert!(pushed_peak > still_peak, "{pushed_peak} against {still_peak}");
+        assert!(pushed.len() < still.len(), "{} against {}", pushed.len(), still.len());
+        // It always ends, even against a string that runs away.
+        let away = felt_blow(500.0, |_| 1000.0);
+        assert!(away.len() <= 4 * 96 + 1);
+        assert!(away.iter().all(|s| s.is_finite()));
     }
 
     #[test]
