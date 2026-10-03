@@ -527,6 +527,17 @@ pub fn ring(state: &mut [Lane], tuned: &[Tuned], heard: &[[f32; LANES]], output:
     }
 }
 
+/// What the modes add up to as they stand, each by its share in `weights`: how far the part
+/// moves at a place, given each mode's shape there, for an exciter that feels it (the instrument
+/// kit's felt hammer). What [`run`] gives for the sample just taken, read again elsewhere.
+pub fn read(state: &[Lane], weights: &[[f32; LANES]]) -> f32 {
+    let mut sums = [0.0f32; LANES];
+    for (lane, weights) in state.iter().zip(weights) {
+        sums = std::array::from_fn(|l| sums[l] + weights[l] * lane.re[l]);
+    }
+    (sums[0] + sums[1]) + (sums[2] + sums[3])
+}
+
 /// How loud the modes are as they stand, as the square of an amplitude: each mode's size by
 /// its share in `heard`, squared and added.
 pub fn loudness(state: &[Lane], heard: &[[f32; LANES]]) -> f32 {

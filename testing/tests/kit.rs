@@ -284,3 +284,30 @@ fn survey_into_the_sum() {
         }
     }
 }
+
+/// A part of modes: the marimba, a bar under a round mallet, is as the reference has it, with and
+/// without a board, and a tine, a membrane, and a plate too; and a marimba's note rings and
+/// lets its voice go.
+#[test]
+fn a_kit_of_modes_is_as_the_reference_has_it() {
+    use calmsynth_engine::modules::Instrument;
+    for (part, body) in [(1usize, "none"), (1, "plate"), (2, "none"), (3, "none"), (4, "none"), (5, "none"), (6, "none")] {
+        let mut patch = Document::new();
+        let mut kit = InstrumentKit::of(Instrument::Marimba);
+        kit.part_modes = 12;
+        let kit = kit
+            .with_setting("part", &SettingChange::Choice(part))
+            .unwrap()
+            .with_setting("body", &SettingChange::Choice(["plate", "none"].iter().position(|&b| b == body).unwrap()))
+            .unwrap();
+        let module = patch.add_named(kit, "kit".into());
+        let output = patch.output();
+        patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+        let engine = render(&patch, CONFIG, &[64; 80], &played());
+        let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
+        assert_same_bits(&engine.left, &reference[0]);
+        let peak = engine.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        // Sound, and a number: a membrane under the marimba's mallet and level peaks at 5.
+        assert!(peak > 0.001 && peak < 50.0, "part {part} with {body}: peak {peak}");
+    }
+}

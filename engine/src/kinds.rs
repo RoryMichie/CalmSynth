@@ -655,7 +655,10 @@ pub fn shortcuts() -> &'static [Shortcut] {
     const SPLITTER: &str = "filters/band splitter";
     const GATES: &str = "logic/gates";
     const MATH: &str = "logic/math";
+    const INSTRUMENT: &str = "kits/instrument kit";
     static SHORTCUTS: &[Shortcut] = &[
+        to("piano", INSTRUMENT, "instrument", &[("instrument", "piano")]),
+        to("marimba", INSTRUMENT, "instrument", &[("instrument", "marimba")]),
         to("sine", VA, "va", &[("shape", "sine")]),
         to("triangle", VA, "va", &[("shape", "triangle")]),
         to("saw", VA, "va", &[("shape", "saw")]),

@@ -179,7 +179,9 @@ pub(crate) mod options {
     pub const BLOWS: &[&str] = &["round", "felt"];
     /// The instrument kit's exciters, and what every note of it is heard through.
     pub const EXCITERS: &[&str] = &["felt hammer", "round hammer"];
+    pub const PARTS: &[&str] = &["strings", "bar", "tine", "membrane", "plate", "modal string", "closed tube"];
     pub const BODIES: &[&str] = &["plate", "none"];
+    pub const INSTRUMENTS: &[&str] = &["piano", "marimba"];
     /// What a resonator is, in the order of modules::ResonatorKind.
     pub const RESONATOR_KINDS: &[&str] =
         &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];

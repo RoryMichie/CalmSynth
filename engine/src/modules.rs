@@ -61,7 +61,7 @@ pub use calmsynth_dsp::crossover::Split;
 pub use wavetable::WavetableOscillator;
 pub use sampler::Sampler;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
-pub use kit::{Exciter, InstrumentKit, KitBody};
+pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
 pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
 

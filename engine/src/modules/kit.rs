@@ -1,22 +1,27 @@
 //! The instrument kit (docs/kits/instrument-kit.md): an exciter driving a part for each note,
-//! and a body every note shares, in one module of two halves. The first step, 3 October 2026, is
+//! and a body every note shares, in one module of two halves. The first step, 3 October 2026, was
 //! the piano built from parts the same day, as one module: a hammer, one to three strings for
-//! each note with dampers, and a plate soundboard; the exciters and parts of the other instruments
-//! come as options of the same settings.
+//! each note with dampers, and a plate soundboard. The second step, the same day, made the part
+//! a setting: the strings, or a bar, a tine, a membrane, a plate, a string of modes, or a closed
+//! tube, the resonator's parts (calmsynth_dsp::modal), under the same hammer and dampers; and an
+//! instrument setting that starts the kit as a piano or a marimba, which is what the kinds list
+//! offers as shortcuts.
 //!
 //! The voice half is run for each sounding voice: the hammer strikes at the note, feels the
-//! string where it strikes a sample late, and gives its force through the strike point's comb
-//! into the strings, which are read in turn and run side by side as the string module's unison
-//! is (calmsynth_dsp::string); what they give, evened over the keys and tilted by the level pair,
-//! goes down the link, summed over the voices, to the whole half. The whole half is the bridge:
-//! it gives the strings out as they are, and through a plate of modes as the resonator has them
-//! (calmsynth_dsp::modal), at the soundboard's level.
+//! part where it strikes a sample late, and gives its force into the part; strings through the
+//! strike point's comb, read in turn and run side by side as the string module's unison is
+//! (calmsynth_dsp::string), a part of modes by how far each mode moves at the strike point. What
+//! the part gives, evened over the keys for the strings and tilted by the level pair, goes down
+//! the link, summed over the voices, to the whole half. The whole half is the bridge: it gives
+//! the parts out as they are, and through a plate of modes as the resonator has them, at the
+//! soundboard's level.
 //!
 //! Everything the piano patch made a function of the key is a pair of inputs here, one at the
 //! bass end of the keyboard and one at the treble, A0 and C8: a key between takes the geometric
 //! line between the two where both are above 0, and the straight line otherwise, and a key
-//! outside is held at the end. The level over the keys is evened by the curve measured for the
-//! piano patch, LEVEL_BY_KEY, which the level pair tilts.
+//! outside is held at the end. The strings' level over the keys is evened by the curve measured
+//! for the kit, LEVEL_BY_KEY, which the level pair tilts; a part of modes has the level pair
+//! alone.
 
 use std::sync::Arc;
 
@@ -38,27 +43,75 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// What strikes or plucks the part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exciter {
-    /// A hammer of felt, which feels the string (calmsynth_dsp::mallet, the felt blow).
+    /// A hammer of felt, which feels the part (calmsynth_dsp::mallet, the felt blow).
     FeltHammer,
-    /// A hammer whose blow is the round hump, which does not feel the string.
+    /// A hammer whose blow is the round hump, which does not feel the part.
     RoundHammer,
 }
 
 const EXCITERS: [Exciter; 2] = [Exciter::FeltHammer, Exciter::RoundHammer];
+
+/// What is struck for each note.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// One to three strings as lines (calmsynth_dsp::string), with places and a damper.
+    Strings,
+    /// The resonator's parts, as modes (calmsynth_dsp::modal).
+    Bar,
+    Tine,
+    Membrane,
+    Plate,
+    ModalString,
+    ClosedTube,
+}
+
+const PARTS: [Part; 7] = [
+    Part::Strings,
+    Part::Bar,
+    Part::Tine,
+    Part::Membrane,
+    Part::Plate,
+    Part::ModalString,
+    Part::ClosedTube,
+];
+
+impl Part {
+    /// The modal body, for a part of modes.
+    fn body(self, aspect: f32) -> Option<Body> {
+        match self {
+            Self::Strings => None,
+            Self::Bar => Some(Body::Bar),
+            Self::Tine => Some(Body::Tine),
+            Self::Membrane => Some(Body::Membrane),
+            Self::Plate => Some(Body::Plate { aspect }),
+            Self::ModalString => Some(Body::String),
+            Self::ClosedTube => Some(Body::ClosedTube),
+        }
+    }
+}
 
 /// What every note is heard through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KitBody {
     /// A plate of modes, a soundboard.
     Plate,
-    /// Nothing: the strings as they are.
+    /// Nothing: the parts as they are.
     None,
 }
 
 const BODIES: [KitBody; 2] = [KitBody::Plate, KitBody::None];
 
-/// How often the soundboard's modes are retuned where an input has moved, in samples, counted
-/// from when the kit was built, as the resonator's are: the same whatever the spans.
+/// What the kit starts as: every setting and every rest at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Instrument {
+    Piano,
+    Marimba,
+}
+
+const INSTRUMENTS: [Instrument; 2] = [Instrument::Piano, Instrument::Marimba];
+
+/// How often a part's or the soundboard's modes are retuned where an input has moved, in samples,
+/// counted from when the kit was built, as the resonator's are: the same whatever the spans.
 const RETUNED_EVERY: u32 = 16;
 
 /// The lowest and highest keys of the keyboard, A0 and C8, where the pairs' ends are.
@@ -71,16 +124,18 @@ const LOWEST: f32 = 20.0;
 /// The most strings to a note.
 pub const MOST_STRINGS: usize = 3;
 
-/// Below this amplitude the strings no longer hold their voice: 90 dB under full scale.
+/// Below this amplitude the strings no longer hold their voice: 90 dB under full scale; and the
+/// same as the square of an amplitude, for a part of modes.
 const HELD_ABOVE: f32 = 3.2e-5;
+const HELD_ABOVE_SQUARED: f32 = 1e-9;
 
 /// The most a bounce keeps of the blow before it, and the faintest bounce played, as the mallet
 /// has them.
 const MOST_BOUNCINESS: f32 = 0.95;
 const FAINTEST_BOUNCE: f32 = 0.001;
 
-/// The level over the keys as measured for the kit itself on 3 October 2026 (tests.md, the
-/// instrument kit): the key in semitones from A4, and the dB that bring every note's blend of
+/// The strings' level over the keys as measured for the kit itself on 3 October 2026 (tests.md,
+/// the instrument kit): the key in semitones from A4, and the dB that bring every note's blend of
 /// peak and RMS, half each, alike at one blow of 0.8, within what the measure resolves. Read
 /// between the entries, and held at the ends. It began as the piano patch's map, measured the
 /// same way for the piano built from parts, and was measured again for the kit's own hammer by
@@ -145,20 +200,28 @@ fn between(bass: f32, treble: f32, t: f32) -> f32 {
 /// The instrument kit. The fields are its settings and where its inputs rest.
 #[derive(Clone)]
 pub struct InstrumentKit {
+    /// What it started as, which the instrument setting says and sets.
+    pub instrument: Instrument,
     pub exciter: Exciter,
+    pub part: Part,
+    /// A part of modes: how many, 1 to [`MOST_MODES`], and a plate's length over its width.
+    pub part_modes: usize,
+    pub part_aspect: f32,
     /// The most strings to a note, 1 to [`MOST_STRINGS`], and the keys from which a note has two
     /// and three, where the most allows.
     pub strings: usize,
     pub two_from: u8,
     pub three_from: u8,
-    /// The highest key with a damper; above it the strings ring until they die.
+    /// The highest key with a damper; above it the part rings until it dies.
     pub dampers_to: u8,
     pub body: KitBody,
     /// The soundboard's modes, 1 to [`MOST_MODES`], and a plate's length over its width.
     pub modes: usize,
     pub aspect: f32,
     pub rests: Rests,
-    /// The soundboard's modes, made whenever a setting that says what they are is set.
+    /// The part's modes, for a part of modes, and the soundboard's, each made whenever a setting
+    /// that says what they are is set.
+    part_shapes: Option<Arc<Modes>>,
     shapes: Arc<Modes>,
 }
 
@@ -179,6 +242,7 @@ pub struct Rests {
     pub decay: (f32, f32),
     pub top_decay: (f32, f32),
     pub strike_point: (f32, f32),
+    pub pickup_point: (f32, f32),
     pub level: (f32, f32),
     pub damped_decay: (f32, f32),
     pub board_frequency: f32,
@@ -192,7 +256,11 @@ pub struct Rests {
 impl std::fmt::Debug for InstrumentKit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("InstrumentKit")
+            .field("instrument", &self.instrument)
             .field("exciter", &self.exciter)
+            .field("part", &self.part)
+            .field("part_modes", &self.part_modes)
+            .field("part_aspect", &self.part_aspect)
             .field("strings", &self.strings)
             .field("two_from", &self.two_from)
             .field("three_from", &self.three_from)
@@ -207,7 +275,11 @@ impl std::fmt::Debug for InstrumentKit {
 
 impl PartialEq for InstrumentKit {
     fn eq(&self, other: &Self) -> bool {
-        self.exciter == other.exciter
+        self.instrument == other.instrument
+            && self.exciter == other.exciter
+            && self.part == other.part
+            && self.part_modes == other.part_modes
+            && self.part_aspect == other.part_aspect
             && self.strings == other.strings
             && self.two_from == other.two_from
             && self.three_from == other.three_from
@@ -240,25 +312,35 @@ impl InstrumentKit {
     pub const TREBLE_TOP_DECAY: usize = 16;
     pub const BASS_STRIKE_POINT: usize = 17;
     pub const TREBLE_STRIKE_POINT: usize = 18;
-    pub const BASS_LEVEL: usize = 19;
-    pub const TREBLE_LEVEL: usize = 20;
-    pub const BASS_DAMPED_DECAY: usize = 21;
-    pub const TREBLE_DAMPED_DECAY: usize = 22;
+    pub const BASS_PICKUP_POINT: usize = 19;
+    pub const TREBLE_PICKUP_POINT: usize = 20;
+    pub const BASS_LEVEL: usize = 21;
+    pub const TREBLE_LEVEL: usize = 22;
+    pub const BASS_DAMPED_DECAY: usize = 23;
+    pub const TREBLE_DAMPED_DECAY: usize = 24;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 23;
+    pub const VOICE_INPUTS: usize = 25;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 23;
-    pub const BOARD_DECAY: usize = 24;
-    pub const BOARD_TOP_DECAY: usize = 25;
-    pub const BOARD_STRIKE_POINT: usize = 26;
-    pub const BOARD_PICKUP_POINT: usize = 27;
-    pub const BOARD_LEVEL: usize = 28;
+    pub const BOARD_FREQUENCY: usize = 25;
+    pub const BOARD_DECAY: usize = 26;
+    pub const BOARD_TOP_DECAY: usize = 27;
+    pub const BOARD_STRIKE_POINT: usize = 28;
+    pub const BOARD_PICKUP_POINT: usize = 29;
+    pub const BOARD_LEVEL: usize = 30;
     /// The link's place among the whole body's inputs.
     const LINK: usize = 6;
     // The outputs, both of the whole half; the voice body's one output is the link.
     pub const AUDIO: usize = 0;
     pub const STRINGS: usize = 1;
+
+    /// The kit as `instrument` starts it.
+    pub fn of(instrument: Instrument) -> Self {
+        match instrument {
+            Instrument::Piano => Self::piano(),
+            Instrument::Marimba => Self::marimba(),
+        }
+    }
 
     /// The piano, as patches/piano.calmsynth had it from parts. The patch's functions of the
     /// key ran over the whole MIDI range, 0 to 127, so what they came to at A0 and C8 is what the
@@ -270,7 +352,11 @@ impl InstrumentKit {
     pub fn piano() -> Self {
         let (modes, aspect) = (48, 1.6);
         Self {
+            instrument: Instrument::Piano,
             exciter: Exciter::FeltHammer,
+            part: Part::Strings,
+            part_modes: 24,
+            part_aspect: 1.5,
             strings: 3,
             two_from: 30,
             three_from: 43,
@@ -292,6 +378,7 @@ impl InstrumentKit {
                 decay: (8.2, 1.7),
                 top_decay: (1.15, 0.38),
                 strike_point: (0.107, 0.0666),
+                pickup_point: (0.75, 0.75),
                 level: (0.0, 0.0),
                 damped_decay: (0.12, 0.12),
                 board_frequency: 85.0,
@@ -301,7 +388,56 @@ impl InstrumentKit {
                 board_pickup: 0.65,
                 board_level: -14.0,
             },
+            part_shapes: None,
             shapes: Arc::new(Modes::new(Body::Plate { aspect }, modes)),
+        }
+    }
+
+    /// A marimba: a bar of 24 modes for each note, struck near its middle by a round mallet of
+    /// yarn, softer in the bass, heard everywhere, ringing a second and a half in the bass and a
+    /// third of one at the top, with no dampers and no board; the resonator tubes under the bars
+    /// are to come. Claude's first numbers, from the marimba patch of 3 October 2026 and the
+    /// physics, not measured against a marimba.
+    pub fn marimba() -> Self {
+        let piano = Self::piano();
+        Self {
+            instrument: Instrument::Marimba,
+            exciter: Exciter::RoundHammer,
+            part: Part::Bar,
+            part_modes: 24,
+            part_aspect: 1.5,
+            strings: 1,
+            dampers_to: 0,
+            body: KitBody::None,
+            rests: Rests {
+                hardness: (600.0, 3000.0),
+                dynamics: 14.0,
+                stiffening: 1.0,
+                noise: 0.02,
+                stiffness: (0.0, 0.0),
+                decay: (1.5, 0.3),
+                top_decay: (0.6, 0.15),
+                strike_point: (0.45, 0.45),
+                pickup_point: (0.3, 0.3),
+                // A bar of modes under this mallet is about 24 dB under the piano's strings
+                // before its level, measured on the phrase both are rendered with.
+                level: (18.0, 18.0),
+                damped_decay: (0.1, 0.1),
+                ..piano.rests
+            },
+            part_shapes: Some(Arc::new(Modes::new(Body::Bar, 24))),
+            ..piano
+        }
+    }
+
+    /// The same, with its part found again for these settings.
+    fn with_part(self, part: Part, modes: usize, aspect: f32) -> Self {
+        Self {
+            part,
+            part_modes: modes,
+            part_aspect: aspect,
+            part_shapes: part.body(aspect).map(|body| Arc::new(Modes::new(body, modes))),
+            ..self
         }
     }
 
@@ -322,6 +458,19 @@ impl InstrumentKit {
             value: SettingValue::Key { value },
         }
     }
+
+    fn choice(
+        name: &'static str,
+        category: &'static str,
+        chosen: usize,
+        options: &'static [&'static str],
+    ) -> Setting {
+        Setting {
+            category,
+            name,
+            value: SettingValue::Choice { chosen, options },
+        }
+    }
 }
 
 impl ModuleSpec for InstrumentKit {
@@ -331,16 +480,47 @@ impl ModuleSpec for InstrumentKit {
 
     fn settings(&self) -> Vec<Setting> {
         let mut settings = vec![
+            Self::choice(
+                "instrument",
+                "",
+                INSTRUMENTS.iter().position(|&i| i == self.instrument).unwrap_or(0),
+                options::INSTRUMENTS,
+            ),
+            Self::choice(
+                "exciter",
+                "hammer",
+                EXCITERS.iter().position(|&e| e == self.exciter).unwrap_or(0),
+                options::EXCITERS,
+            ),
+            Self::choice(
+                "part",
+                "part",
+                PARTS.iter().position(|&p| p == self.part).unwrap_or(0),
+                options::PARTS,
+            ),
             Setting {
-                category: "hammer",
-                name: "exciter",
-                value: SettingValue::Choice {
-                    chosen: EXCITERS.iter().position(|&e| e == self.exciter).unwrap_or(0),
-                    options: options::EXCITERS,
+                category: "part",
+                name: "part modes",
+                value: SettingValue::Whole {
+                    value: self.part_modes as i64,
+                    least: 1,
+                    most: MOST_MODES as i64,
                 },
             },
+        ];
+        if self.part == Part::Plate {
+            settings.push(Setting {
+                category: "part",
+                name: "part aspect",
+                value: SettingValue::Number {
+                    value: f64::from(self.part_aspect),
+                    unit: "",
+                },
+            });
+        }
+        settings.extend([
             Setting {
-                category: "strings",
+                category: "part",
                 name: "strings",
                 value: SettingValue::Whole {
                     value: self.strings as i64,
@@ -348,17 +528,15 @@ impl ModuleSpec for InstrumentKit {
                     most: MOST_STRINGS as i64,
                 },
             },
-            Self::key_setting("two strings from", self.two_from, "strings"),
-            Self::key_setting("three strings from", self.three_from, "strings"),
+            Self::key_setting("two strings from", self.two_from, "part"),
+            Self::key_setting("three strings from", self.three_from, "part"),
             Self::key_setting("dampers to", self.dampers_to, "dampers"),
-            Setting {
-                category: "soundboard",
-                name: "body",
-                value: SettingValue::Choice {
-                    chosen: BODIES.iter().position(|&b| b == self.body).unwrap_or(0),
-                    options: options::BODIES,
-                },
-            },
+            Self::choice(
+                "body",
+                "soundboard",
+                BODIES.iter().position(|&b| b == self.body).unwrap_or(0),
+                options::BODIES,
+            ),
             Setting {
                 category: "soundboard",
                 name: "modes",
@@ -368,7 +546,7 @@ impl ModuleSpec for InstrumentKit {
                     most: MOST_MODES as i64,
                 },
             },
-        ];
+        ]);
         if self.body == KitBody::Plate {
             settings.push(Setting {
                 category: "soundboard",
@@ -389,11 +567,31 @@ impl ModuleSpec for InstrumentKit {
     ) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let changed = self.clone();
         let key = || change.whole(0, 127).map(|key| key as u8);
+        let aspect = |given: f64| -> Result<f32, EditError> {
+            if (1.0..=16.0).contains(&given) {
+                Ok(given as f32)
+            } else {
+                Err(EditError::OutOfRange)
+            }
+        };
         Ok(Arc::new(match name {
+            "instrument" => Self::of(INSTRUMENTS[change.choice(options::INSTRUMENTS)?]),
             "exciter" => Self {
                 exciter: EXCITERS[change.choice(options::EXCITERS)?],
                 ..changed
             },
+            "part" => {
+                let part = PARTS[change.choice(options::PARTS)?];
+                changed.with_part(part, self.part_modes, self.part_aspect)
+            }
+            "part modes" => {
+                let modes = change.whole(1, MOST_MODES as i64)? as usize;
+                changed.with_part(self.part, modes, self.part_aspect)
+            }
+            "part aspect" => {
+                let aspect = aspect(change.number()?)?;
+                changed.with_part(self.part, self.part_modes, aspect)
+            }
             "strings" => Self {
                 strings: change.whole(1, MOST_STRINGS as i64)? as usize,
                 ..changed
@@ -418,19 +616,27 @@ impl ModuleSpec for InstrumentKit {
                 let modes = change.whole(1, MOST_MODES as i64)? as usize;
                 changed.reshaped(modes, self.aspect)
             }
-            "aspect" => match change.number()? {
-                aspect if (1.0..=16.0).contains(&aspect) => {
-                    changed.reshaped(self.modes, aspect as f32)
-                }
-                _ => return Err(EditError::OutOfRange),
-            },
+            "aspect" => {
+                let aspect = aspect(change.number()?)?;
+                changed.reshaped(self.modes, aspect)
+            }
             _ => return Err(EditError::NoSuchSetting),
         }))
+    }
+
+    /// The instrument setting starts the kit afresh, every rest where the instrument has it.
+    fn forgets_rests(&self, name: &str, _: &SettingChange) -> Vec<usize> {
+        if name == "instrument" {
+            (0..self.inputs().len()).collect()
+        } else {
+            Vec::new()
+        }
     }
 
     fn inputs(&self) -> Vec<Input> {
         let r = &self.rests;
         let felt = self.exciter == Exciter::FeltHammer;
+        let strings = self.part == Part::Strings;
         let board = self.body != KitBody::None;
         let number = |name: &'static str, rest: f32, depth: (f32, f32), nudge: f32| {
             Input::parameter(name, rest, Combines::Adds)
@@ -458,7 +664,7 @@ impl ModuleSpec for InstrumentKit {
                 .nudged_by(0.0001)
         };
         const HAMMER: &str = "hammer";
-        const STRINGS: &str = "strings";
+        const PART: &str = "part";
         const DAMPERS: &str = "dampers";
         const BOARD: &str = "soundboard";
         vec![
@@ -489,22 +695,32 @@ impl ModuleSpec for InstrumentKit {
             number("detune", r.detune, (0.0, 0.05), 0.01)
                 .unit("semitones")
                 .range(0.0, 1.0)
-                .used(self.strings > 1)
-                .in_category(STRINGS),
-            stiffness("bass stiffness", r.stiffness.0).in_category(STRINGS),
-            stiffness("treble stiffness", r.stiffness.1).in_category(STRINGS),
+                .used(strings && self.strings > 1)
+                .in_category(PART),
+            stiffness("bass stiffness", r.stiffness.0)
+                .used(strings || self.part == Part::ModalString)
+                .in_category(PART),
+            stiffness("treble stiffness", r.stiffness.1)
+                .used(strings || self.part == Part::ModalString)
+                .in_category(PART),
             seconds("bass decay", r.decay.0, 1.0, 0.1)
                 .range(0.0, 60.0)
-                .in_category(STRINGS),
+                .in_category(PART),
             seconds("treble decay", r.decay.1, 1.0, 0.1)
                 .range(0.0, 60.0)
-                .in_category(STRINGS),
-            seconds("bass top decay", r.top_decay.0, 0.5, 0.05).in_category(STRINGS),
-            seconds("treble top decay", r.top_decay.1, 0.5, 0.05).in_category(STRINGS),
-            place("bass strike point", r.strike_point.0).in_category(STRINGS),
-            place("treble strike point", r.strike_point.1).in_category(STRINGS),
-            db("bass level", r.level.0).in_category(STRINGS),
-            db("treble level", r.level.1).in_category(STRINGS),
+                .in_category(PART),
+            seconds("bass top decay", r.top_decay.0, 0.5, 0.05).in_category(PART),
+            seconds("treble top decay", r.top_decay.1, 0.5, 0.05).in_category(PART),
+            place("bass strike point", r.strike_point.0).in_category(PART),
+            place("treble strike point", r.strike_point.1).in_category(PART),
+            place("bass pickup point", r.pickup_point.0)
+                .used(!strings)
+                .in_category(PART),
+            place("treble pickup point", r.pickup_point.1)
+                .used(!strings)
+                .in_category(PART),
+            db("bass level", r.level.0).in_category(PART),
+            db("treble level", r.level.1).in_category(PART),
             seconds("bass damped decay", r.damped_decay.0, 0.1, 0.01).in_category(DAMPERS),
             seconds("treble damped decay", r.damped_decay.1, 0.1, 0.01).in_category(DAMPERS),
             Input::frequency("frequency", r.board_frequency)
@@ -556,10 +772,19 @@ impl ModuleSpec for InstrumentKit {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let rate = config.sample_rate as f32;
-        let line = Line::storage_len(KarplusStrong::longest(LOWEST, rate)) * size_of::<f32>();
-        let strings = MOST_STRINGS * (size_of::<KarplusStrong>() + line);
-        let places = 2 * Place::storage_len(LOWEST, rate) * size_of::<f32>();
-        Each::<KitVoice>::memory(voices) + voices * (strings + places)
+        let each = match self.part_shapes {
+            None => {
+                let line =
+                    Line::storage_len(KarplusStrong::longest(LOWEST, rate)) * size_of::<f32>();
+                MOST_STRINGS * (size_of::<KarplusStrong>() + line)
+                    + 2 * Place::storage_len(LOWEST, rate) * size_of::<f32>()
+            }
+            Some(_) => {
+                let lanes = self.part_modes.div_ceil(LANES);
+                lanes * (size_of::<Lane>() + size_of::<Tuned>() + 3 * size_of::<[f32; LANES]>())
+            }
+        };
+        Each::<KitVoice>::memory(voices) + voices * each
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -568,6 +793,36 @@ impl ModuleSpec for InstrumentKit {
         Each::build(numbering.count, || {
             let number = numbering.number(voice) + 1;
             voice += 1;
+            let part = match &self.part_shapes {
+                None => KitPart::Strings(StringsPart {
+                    strings: (0..MOST_STRINGS)
+                        .map(|_| KarplusStrong::new(LOWEST, rate))
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                    copies: 1,
+                    struck: Place::new(LOWEST, rate),
+                    felt_place: Place::new(LOWEST, rate),
+                    ratios: [1.0; MOST_STRINGS],
+                    detune_was: u32::MAX,
+                    quiet_for: u32::MAX,
+                    rings_within: (2.0 * rate / LOWEST).ceil() as u32,
+                }),
+                Some(shapes) => {
+                    let lanes = self.part_modes.div_ceil(LANES);
+                    KitPart::Modes(ModalPart {
+                        shapes: Arc::clone(shapes),
+                        modes: self.part_modes,
+                        state: vec![Lane::default(); lanes].into_boxed_slice(),
+                        tuned: vec![Tuned::default(); lanes].into_boxed_slice(),
+                        heard: vec![[0.0; LANES]; lanes].into_boxed_slice(),
+                        drive: vec![[0.0; LANES]; lanes].into_boxed_slice(),
+                        felt: vec![[0.0; LANES]; lanes].into_boxed_slice(),
+                        last: [u32::MAX; 6],
+                        due: 0,
+                        still: true,
+                    })
+                }
+            };
             KitVoice {
                 blow: Blow::shaped(match self.exciter {
                     Exciter::FeltHammer => BlowShape::Felt,
@@ -577,19 +832,9 @@ impl ModuleSpec for InstrumentKit {
                 bounces: None,
                 pending: false,
                 random: seed(number),
-                strings: (0..MOST_STRINGS)
-                    .map(|_| KarplusStrong::new(LOWEST, rate))
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-                copies: 1,
-                struck: Place::new(LOWEST, rate),
-                felt_place: Place::new(LOWEST, rate),
+                part,
                 last_struck: 0.0,
-                ratios: [1.0; MOST_STRINGS],
-                detune_was: u32::MAX,
                 damped: false,
-                quiet_for: u32::MAX,
-                rings_within: (2.0 * rate / LOWEST).ceil() as u32,
                 released: 0,
                 rings: 0.0,
                 settings: VoiceSettings {
@@ -597,6 +842,7 @@ impl ModuleSpec for InstrumentKit {
                     two_from: self.two_from,
                     three_from: self.three_from,
                     dampers_to: self.dampers_to,
+                    evened: self.part == Part::Strings,
                 },
                 rate,
             }
@@ -635,6 +881,8 @@ struct VoiceSettings {
     two_from: u8,
     three_from: u8,
     dampers_to: u8,
+    /// Whether the keys are evened by the strings' table.
+    evened: bool,
 }
 
 /// The bounces still to come, as the mallet has them.
@@ -662,8 +910,50 @@ struct Heard {
     decay: f32,
     top_decay: f32,
     strike_point: f32,
+    pickup_point: f32,
     level: f32,
     damped_decay: f32,
+}
+
+/// The strings of a note: one to three lines with the strike point's comb on what goes in and
+/// the comb at the strike point on what comes round, for what the hammer feels.
+struct StringsPart {
+    strings: Box<[KarplusStrong]>,
+    /// How many of them sound for this note, from its key.
+    copies: usize,
+    struck: Place,
+    felt_place: Place,
+    ratios: [f32; MOST_STRINGS],
+    detune_was: u32,
+    /// Samples since the strings were last loud enough to hear, and within how many they are
+    /// taken to ring still.
+    quiet_for: u32,
+    rings_within: u32,
+}
+
+/// A part of modes, as the resonator has them, driven at the strike point and heard at the
+/// pickup point, the felt feeling it at the strike point.
+struct ModalPart {
+    shapes: Arc<Modes>,
+    modes: usize,
+    state: Box<[Lane]>,
+    tuned: Box<[Tuned]>,
+    /// For each mode, how far it moves at the pickup point, how hard the blow drives it at the
+    /// strike point, and how far it moves at the strike point, for the felt.
+    heard: Box<[[f32; LANES]]>,
+    drive: Box<[[f32; LANES]]>,
+    felt: Box<[[f32; LANES]]>,
+    /// What the inputs were heard as when the modes were last tuned, to the bit.
+    last: [u32; 6],
+    /// Samples until the inputs are next looked at.
+    due: u32,
+    /// Whether every mode is at rest, exactly.
+    still: bool,
+}
+
+enum KitPart {
+    Strings(StringsPart),
+    Modes(ModalPart),
 }
 
 struct KitVoice {
@@ -673,23 +963,11 @@ struct KitVoice {
     /// Whether a note has begun and its blow is still to be struck, at the next sample.
     pending: bool,
     random: u64,
-    strings: Box<[KarplusStrong]>,
-    /// How many of them sound for this note, from its key.
-    copies: usize,
-    /// The strike point's comb on what goes in, and the comb at the strike point on what comes
-    /// round, for what the hammer feels.
-    struck: Place,
-    felt_place: Place,
-    /// The string where it is struck, a sample ago.
+    part: KitPart,
+    /// The part where it is struck, a sample ago.
     last_struck: f32,
-    ratios: [f32; MOST_STRINGS],
-    detune_was: u32,
     /// Whether this note's key has a damper.
     damped: bool,
-    /// Samples since the strings were last loud enough to hear, and within how many they are
-    /// taken to ring still.
-    quiet_for: u32,
-    rings_within: u32,
     /// Samples since the key was let go, and the decay last heard, in seconds.
     released: u32,
     rings: f32,
@@ -719,6 +997,10 @@ impl KitVoice {
             strike_point: pair(
                 InstrumentKit::BASS_STRIKE_POINT,
                 InstrumentKit::TREBLE_STRIKE_POINT,
+            ),
+            pickup_point: pair(
+                InstrumentKit::BASS_PICKUP_POINT,
+                InstrumentKit::TREBLE_PICKUP_POINT,
             ),
             level: mono(InstrumentKit::BASS_LEVEL)
                 + (mono(InstrumentKit::TREBLE_LEVEL) - mono(InstrumentKit::BASS_LEVEL)) * t,
@@ -766,21 +1048,35 @@ impl KitVoice {
         }
     }
 
-    /// How many strings the note at `key` has, and whether it has a damper.
+    /// What the note at `key` has: so many strings, and a damper or none.
     fn for_key(&mut self, key: u8) {
-        let by_register = if key < self.settings.two_from {
-            1
-        } else if key < self.settings.three_from {
-            2
-        } else {
-            3
-        };
-        self.copies = by_register.min(self.settings.strings).max(1);
         self.damped = key <= self.settings.dampers_to;
-        // The strings' pitches are for so many strings: found again at the next sample.
-        self.detune_was = u32::MAX;
+        if let KitPart::Strings(strings) = &mut self.part {
+            let by_register = if key < self.settings.two_from {
+                1
+            } else if key < self.settings.three_from {
+                2
+            } else {
+                3
+            };
+            strings.copies = by_register.min(self.settings.strings).max(1);
+            // The strings' pitches are for so many strings: found again at the next sample.
+            strings.detune_was = u32::MAX;
+        }
     }
 
+    /// The decay and top decay as the part hears them: the damped decay with the damper down.
+    fn damping(&self, heard: &Heard, gate: bool) -> (f32, f32) {
+        if self.damped && !gate {
+            let damped = heard.damped_decay.min(heard.decay);
+            (damped, heard.top_decay.min(damped))
+        } else {
+            (heard.decay, heard.top_decay)
+        }
+    }
+}
+
+impl StringsPart {
     /// The strings' pitches over the note's, from the detune: the outermost the detune either
     /// side, the rest evenly between, as the string module has them.
     fn retune(&mut self, detune: f32) {
@@ -800,6 +1096,138 @@ impl KitVoice {
             };
         }
     }
+
+    /// One sample: the force in through the strike point's comb, the strings read in turn and
+    /// run together, what they give, and what the strings do where they are struck.
+    fn sample(&mut self, force: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> (f32, f32) {
+        if heard.detune.to_bits() != self.detune_was {
+            self.retune(heard.detune);
+        }
+        let hertz = heard.hertz;
+        let x = self.struck.next(force, heard.strike_point, hertz, rate);
+        let copies = self.copies;
+        let mut read = [0.0f32; MOST_STRINGS];
+        let strings = &mut self.strings[..copies];
+        let (first, others) = strings.split_first_mut().expect("a note has a string");
+        read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
+        let ratios = &self.ratios[1..copies];
+        for (read, (string, &ratio)) in read[1..copies]
+            .iter_mut()
+            .zip(others.iter_mut().zip(ratios))
+        {
+            string.adopt_fit(first);
+            *read = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
+        }
+        let rung = if copies == 1 {
+            first.rest(x, read[0])
+        } else {
+            KarplusStrong::rest_many(strings, x, &mut read[..copies]);
+            let mut sum = 0.0;
+            for &heard in &read[..copies] {
+                sum += heard;
+            }
+            sum / copies as f32
+        };
+        let struck = x + self.felt_place.next(rung, heard.strike_point, hertz, rate);
+        (rung, struck)
+    }
+
+    fn clear(&mut self) {
+        for string in self.strings.iter_mut() {
+            string.clear();
+        }
+        self.struck.clear();
+        self.felt_place.clear();
+        self.quiet_for = u32::MAX;
+    }
+}
+
+impl ModalPart {
+    /// Tunes the modes to `heard`, where anything has moved since they were last tuned.
+    fn tune(&mut self, heard: &Heard, decay: f32, top: f32, rate: f32) {
+        let now = [
+            heard.hertz.to_bits(),
+            decay.to_bits(),
+            top.to_bits(),
+            heard.stiffness.to_bits(),
+            heard.strike_point.to_bits(),
+            heard.pickup_point.to_bits(),
+        ];
+        if now == self.last {
+            return;
+        }
+        let places_moved = now[4..] != self.last[4..];
+        self.last = now;
+        let (modes, lanes) = (self.modes, self.modes.div_ceil(LANES));
+        let rate = f64::from(rate);
+        if places_moved {
+            let per_sample = (modal::DRIVE / rate) as f32;
+            for k in 0..lanes * LANES {
+                let (lane, l) = (k / LANES, k % LANES);
+                if k >= modes {
+                    (self.heard[lane][l], self.drive[lane][l], self.felt[lane][l]) = (0.0, 0.0, 0.0);
+                    continue;
+                }
+                let struck = self.shapes.shape(k, heard.strike_point);
+                self.heard[lane][l] = self.shapes.shape(k, heard.pickup_point);
+                self.drive[lane][l] = struck * self.shapes.weight(k) * per_sample;
+                self.felt[lane][l] = struck;
+            }
+        }
+        let finite = |x: f32, otherwise: f32| if x.is_finite() { x } else { otherwise };
+        let decay = f64::from(finite(decay, 1000.0).clamp(0.001, 1000.0));
+        let top = f64::from(finite(top, 1000.0).clamp(0.001, 1000.0));
+        let lowest = f64::from(finite(heard.hertz, 440.0)).clamp(0.0, rate);
+        let top_hertz = TOP_HERTZ.max(2.0 * lowest).min(0.45 * rate);
+        let loss = Loss::new(decay, top, lowest, top_hertz);
+        let stiffness = f64::from(finite(heard.stiffness, 0.0).clamp(0.0, 0.1));
+        let per_rate = 1.0 / rate;
+        for lane in 0..lanes {
+            let mut cycles = [1.0f64; LANES];
+            let mut falls = [0.0f64; LANES];
+            let mut below = [0.0f32; LANES];
+            for l in 0..LANES {
+                let k = lane * LANES + l;
+                if k >= modes {
+                    continue;
+                }
+                let at_hertz = lowest * self.shapes.ratio(k, stiffness);
+                cycles[l] = at_hertz * per_rate;
+                falls[l] = loss.at(at_hertz) * per_rate;
+                below[l] = modal::below_half_the_rate(cycles[l]);
+            }
+            // A mode past half the rate is driven and heard as nothing.
+            let drive: [f32; LANES] = std::array::from_fn(|l| self.drive[lane][l] * below[l]);
+            self.tuned[lane].set(&cycles, &falls, &drive);
+            for l in 0..LANES {
+                if below[l] == 0.0 {
+                    self.heard[lane][l] = 0.0;
+                    self.felt[lane][l] = 0.0;
+                }
+            }
+        }
+    }
+
+    /// One sample: the modes driven by the force and heard at the pickup point, and how far the
+    /// part moves at the strike point, for the felt.
+    fn sample(&mut self, force: f32) -> (f32, f32) {
+        if force == 0.0 && self.still {
+            return (0.0, 0.0);
+        }
+        self.still = false;
+        let mut out = [0.0f32; 1];
+        if force == 0.0 {
+            modal::ring(&mut self.state, &self.tuned, &self.heard, &mut out);
+        } else {
+            modal::run(&mut self.state, &self.tuned, &self.heard, &[force], &mut out);
+        }
+        (out[0], modal::read(&self.state, &self.felt))
+    }
+
+    fn rest(&mut self) {
+        self.state.fill(Lane::default());
+        self.still = true;
+    }
 }
 
 impl Voice for KitVoice {
@@ -817,6 +1245,8 @@ impl Voice for KitVoice {
         } else {
             self.released.saturating_add(span as u32)
         };
+        let evened_by = if self.settings.evened { evened(key) } else { 0.0 };
+        let gain_standing = standing.then(|| decibels::gain(evened_by + heard.level));
         let [link_left, link_right] = outputs.stereo(0);
         for at in 0..span {
             if standing {
@@ -829,6 +1259,9 @@ impl Voice for KitVoice {
                 self.for_key(note.key);
                 self.strike(&heard, note.velocity, 1.0);
                 self.let_fall(&heard, note.velocity);
+                if let KitPart::Modes(part) = &mut self.part {
+                    part.due = 0;
+                }
             } else if let Some(mut bounces) = self.bounces {
                 bounces.countdown = bounces.countdown.saturating_sub(1);
                 if bounces.countdown == 0 {
@@ -843,9 +1276,6 @@ impl Voice for KitVoice {
                     self.bounces = Some(bounces);
                 }
             }
-            if heard.detune.to_bits() != self.detune_was {
-                self.retune(heard.detune);
-            }
             // The hammer: a draw for each sample of a blow, whether or not it has noise in it.
             let noise = if self.blow.going() {
                 draw(&mut self.random) as f32
@@ -857,83 +1287,82 @@ impl Voice for KitVoice {
             } else {
                 self.blow.next(noise)
             };
-            // Through the strike point's comb into the strings, which are read in turn and run
-            // together; the damper down is the loss retuned to the damped decay.
-            let hertz = heard.hertz;
-            let x = self.struck.next(force, heard.strike_point, hertz, self.rate);
-            let down = self.damped && !note.gate;
-            let (decay, top) = if down {
-                let damped = heard.damped_decay.min(heard.decay);
-                (damped, heard.top_decay.min(damped))
-            } else {
-                (heard.decay, heard.top_decay)
-            };
+            let (decay, top) = self.damping(&heard, note.gate);
             self.rings = if heard.decay.is_finite() {
                 heard.decay.clamp(0.001, 1000.0)
             } else {
                 1000.0
             };
-            let copies = self.copies;
-            let mut read = [0.0f32; MOST_STRINGS];
-            let strings = &mut self.strings[..copies];
-            let (first, others) = strings.split_first_mut().expect("a note has a string");
-            read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
-            let ratios = &self.ratios[1..copies];
-            for (read, (string, &ratio)) in read[1..copies]
-                .iter_mut()
-                .zip(others.iter_mut().zip(ratios))
-            {
-                string.adopt_fit(first);
-                *read = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
-            }
-            let rung = if copies == 1 {
-                first.rest(x, read[0])
-            } else {
-                KarplusStrong::rest_many(strings, x, &mut read[..copies]);
-                let mut sum = 0.0;
-                for &heard in &read[..copies] {
-                    sum += heard;
+            let (given, struck) = match &mut self.part {
+                KitPart::Strings(strings) => strings.sample(force, &heard, decay, top, self.rate),
+                KitPart::Modes(part) => {
+                    if part.due == 0 {
+                        part.tune(&heard, decay, top, self.rate);
+                        part.due = RETUNED_EVERY;
+                    }
+                    part.due -= 1;
+                    part.sample(force)
                 }
-                sum / copies as f32
             };
-            // What the string does where it is struck, for the hammer at the next sample.
-            self.last_struck = x + self.felt_place.next(rung, heard.strike_point, hertz, self.rate);
-            let out = rung * decibels::gain(evened(key) + heard.level);
+            self.last_struck = struck;
+            let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level));
+            let out = given * gain;
             link_left[at] = out;
             link_right[at] = out;
         }
-        self.quiet_for = match link_left.iter().rposition(|out| out.abs() >= HELD_ABOVE) {
-            Some(last) => (span - 1 - last) as u32,
-            None => self.quiet_for.saturating_add(span as u32),
-        };
+        match &mut self.part {
+            KitPart::Strings(strings) => {
+                strings.quiet_for = match link_left.iter().rposition(|out| out.abs() >= HELD_ABOVE) {
+                    Some(last) => (span - 1 - last) as u32,
+                    None => strings.quiet_for.saturating_add(span as u32),
+                };
+            }
+            KitPart::Modes(part) => {
+                // Modes far below anything heard are put at rest, so that a part left alone
+                // costs nothing; looked at where a span ends on the grid, which is the same
+                // however the spans are cut.
+                if !part.still && part.due == 0 && modal::size(&part.state) < 1e-30 {
+                    part.rest();
+                }
+            }
+        }
     }
 
     fn note_on(&mut self, _: bool) {
         self.pending = true;
     }
 
-    /// While the hammer is still to strike or in touch, and while the strings ring on after the
-    /// key: until they are 90 dB under full scale, and for no longer than one and a half of their
+    /// While the hammer is still to strike or in touch, and while the part rings on after the
+    /// key: until it is 90 dB under full scale, and for no longer than one and a half of its
     /// decay.
     fn holds(&self) -> bool {
         if self.pending || self.blow.going() || self.bounces.is_some() {
             return true;
         }
         let longest = 1.5 * f64::from(self.rings) * f64::from(self.rate);
-        f64::from(self.released) < longest && self.quiet_for < self.rings_within
+        if f64::from(self.released) >= longest {
+            return false;
+        }
+        match &self.part {
+            KitPart::Strings(strings) => strings.quiet_for < strings.rings_within,
+            KitPart::Modes(part) => {
+                !part.still && modal::loudness(&part.state, &part.heard) > HELD_ABOVE_SQUARED
+            }
+        }
     }
 
     fn ended(&mut self) {
-        for string in self.strings.iter_mut() {
-            string.clear();
+        match &mut self.part {
+            KitPart::Strings(strings) => strings.clear(),
+            KitPart::Modes(part) => {
+                part.rest();
+                part.due = 0;
+            }
         }
-        self.struck.clear();
-        self.felt_place.clear();
         self.last_struck = 0.0;
         self.blow.reset();
         self.bounces = None;
         self.pending = false;
-        self.quiet_for = u32::MAX;
     }
 }
 

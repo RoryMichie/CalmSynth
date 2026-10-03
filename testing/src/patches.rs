@@ -64,6 +64,8 @@ pub enum Edit {
         felt: bool,
         strings: usize,
         plate: bool,
+        /// Which part, among the part setting's options.
+        part: usize,
     },
     /// A pickup, near or far, before the sound or to its side.
     AddPickup {
@@ -267,14 +269,20 @@ impl Edit {
                 (resonator.tracking, resonator.damper, resonator.decay) = (tracking, damper, decay);
                 document.add(resonator);
             }
-            Self::AddInstrumentKit { felt, strings, plate } => {
+            Self::AddInstrumentKit { felt, strings, plate, part } => {
+                use calmsynth_engine::settings::SettingChange;
                 let mut kit = InstrumentKit::piano();
                 kit.exciter = if felt { Exciter::FeltHammer } else { Exciter::RoundHammer };
                 kit.strings = strings;
                 kit.body = if plate { KitBody::Plate } else { KitBody::None };
-                // A small board, as the reference takes its modes one at a time.
+                // A small board and a small part, as the reference takes their modes one at a
+                // time.
                 let kit = kit
-                    .with_setting("modes", &calmsynth_engine::settings::SettingChange::Whole(8))
+                    .with_setting("modes", &SettingChange::Whole(8))
+                    .expect("8 modes")
+                    .with_setting("part", &SettingChange::Choice(part % 7))
+                    .expect("a part")
+                    .with_setting("part modes", &SettingChange::Whole(8))
                     .expect("8 modes");
                 let name = document.first_free_name(kit.short_name());
                 document.add_named(kit, name);
@@ -703,8 +711,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 decay,
             }
         ),
-        1 => (any::<bool>(), 1usize..=3, any::<bool>())
-            .prop_map(|(felt, strings, plate)| Edit::AddInstrumentKit { felt, strings, plate }),
+        1 => (any::<bool>(), 1usize..=3, any::<bool>(), 0usize..7)
+            .prop_map(|(felt, strings, plate, part)| Edit::AddInstrumentKit { felt, strings, plate, part }),
         2 => (100.0f32..8000.0, 0.0f32..1.0, 0.0f32..0.004, 0.0f32..0.9, any::<bool>()).prop_map(
             |(hardness, noise, bounce_time, bounciness, felt)| Edit::AddMallet {
                 hardness,
