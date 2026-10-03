@@ -347,9 +347,11 @@ impl Voice for ShifterVoice {
 /// A vocoder: the modulator, a voice or a drum, split into bands spread evenly in octaves from
 /// low to high, how loud each band is followed as a follower follows, with an attack and release
 /// in seconds to go 60 dB of the way; and the carrier, a saw or a chord, split into the same
-/// bands, each turned up and down by the modulator's. The bands, 4 to 32, are a setting; each is
-/// as wide as the spacing, so they meet at their -3 dB points. The modulator is heard as one
-/// channel, the carrier in two.
+/// bands, each turned up and down by the modulator's. The bands, 4 to 1024 since 4 October 2026
+/// (Rory; the most a guard, as the splitter's is), are a setting; each is as wide as the spacing,
+/// so they meet at their -3 dB points, and so many bands are narrow and ring: a band's Q is about
+/// 1.44 over its width in octaves, and it rings for about Q / (pi f) seconds. Their
+/// filters are boxed with the voice. The modulator is heard as one channel, the carrier in two.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vocoder {
     pub bands: usize,
@@ -366,7 +368,7 @@ impl Vocoder {
     pub const HIGH: usize = 3;
     pub const ATTACK: usize = 4;
     pub const RELEASE: usize = 5;
-    pub const MOST_BANDS: usize = 32;
+    pub const MOST_BANDS: usize = 1024;
 }
 
 impl Default for Vocoder {
@@ -383,11 +385,17 @@ impl Default for Vocoder {
 
 struct VocoderVoice {
     bands: usize,
-    modulators: [Svf; Vocoder::MOST_BANDS],
-    carriers: [[Svf; Vocoder::MOST_BANDS]; 2],
-    levels: [f32; Vocoder::MOST_BANDS],
+    /// Each band's modulator filter, its carrier filters, a channel each, and its level.
+    each: Box<[VocoderBand]>,
     period: f32,
     rate: f32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct VocoderBand {
+    modulator: Svf,
+    carriers: [Svf; 2],
+    level: f32,
 }
 
 impl ModuleSpec for Vocoder {
@@ -451,15 +459,13 @@ impl ModuleSpec for Vocoder {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<VocoderVoice>::memory(voices)
+        Each::<VocoderVoice>::memory(voices) + voices * self.bands * size_of::<VocoderBand>()
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || VocoderVoice {
             bands: self.bands,
-            modulators: [Svf::new(); Vocoder::MOST_BANDS],
-            carriers: [[Svf::new(); Vocoder::MOST_BANDS]; 2],
-            levels: [0.0; Vocoder::MOST_BANDS],
+            each: vec![VocoderBand::default(); self.bands].into_boxed_slice(),
             period: (1.0 / config.sample_rate) as f32,
             rate: config.sample_rate as f32,
         })
@@ -491,15 +497,15 @@ impl Voice for VocoderVoice {
             let modulator = 0.5 * (ml[at] + mr[at]);
             let mut out = [0.0f32; 2];
             let mut hertz = lo;
-            for band in 0..bands {
+            for band in self.each.iter_mut() {
                 let g = fast_tan(std::f32::consts::PI * (hertz * self.period).clamp(0.0, 0.499));
-                let (v1, _) = self.modulators[band].tick(modulator, g, k);
+                let (v1, _) = band.modulator.tick(modulator, g, k);
                 let size = (k * v1).abs();
-                let level = &mut self.levels[band];
+                let level = &mut band.level;
                 let left = if size > *level { rise } else { fall };
                 *level = size + (*level - size) * left;
                 for (channel, out) in out.iter_mut().enumerate() {
-                    let (c1, _) = self.carriers[channel][band].tick(carrier[channel][at], g, k);
+                    let (c1, _) = band.carriers[channel].tick(carrier[channel][at], g, k);
                     *out += k * c1 * *level;
                 }
                 hertz *= step;

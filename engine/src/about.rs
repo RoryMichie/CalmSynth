@@ -499,7 +499,7 @@ static ABOUT: &[About] = &[
             ("release", "How quickly each band follows the modulator getting quieter, in seconds. Longer releases sound smoother but less clear."),
         ],
         outputs: &[("audio", "The carrier, shaped by the modulator.")],
-        settings: &[("bands", "How many bands the sounds are split into, from 4 to 32. More bands sound clearer and more intelligible, and cost more processing.")],
+        settings: &[("bands", "How many bands the sounds are split into, from 4 to 1024; 16 to begin with. More bands sound clearer and more intelligible, and cost more processing, in proportion. Past a hundred or so the bands are so narrow that they ring, and the carrier takes on the modulator's very pitches, a smeared, resonant, spectral sound: 1024 bands from 100 Hz to 8 kHz ring for most of a second at the bottom.")],
     },
     About {
         name: "filter",

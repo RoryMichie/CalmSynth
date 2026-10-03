@@ -249,4 +249,5 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **Its band ports are "band k from",** where the splitter's are "band k up to": a band's ports must be at the end for a band to be added, and the first band, not the last, is the one with no edge to give.
   * **No sidechain and no outputs of each band or its reduction,** which could be added.
   * **Its cost:** 42 ns a band a sample (tests.md); best put after summed voices.
+* **The vocoder's most is 1024,** the splitter's guard, and its least still 4 (4 October 2026). Its bands are as wide as their spacing however many there are, so many bands are narrow and ring; a width of its own, so that many bands could stay broad, could be added.
 * **Not built:** cycles through a delay run a chunk at a time (a delay promising a chunk of latency could stand for a cycle's delayed connection, so that loops of one's own are cheap), the OB-Xd and Surge's other filters, a digital mode for the delay that crossfades rather than bends when its time jumps, and saying derived numbers in the controller.

@@ -551,10 +551,10 @@ fn a_pitch_shifter_an_octave_up_is_mostly_the_octave() {
 
 #[test]
 fn a_vocoder_is_silent_where_its_modulator_is() {
-    let render_with = |modulated: bool| {
+    let render_with = |modulated: bool, bands: usize| {
         let mut patch = Document::new();
         let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
-        let vocoder = patch.add(Vocoder::default());
+        let vocoder = patch.add(Vocoder { bands, ..Vocoder::default() });
         let output = patch.output();
         patch.connect(saw.port(0), vocoder.port(Vocoder::CARRIER)).unwrap();
         if modulated {
@@ -564,11 +564,20 @@ fn a_vocoder_is_silent_where_its_modulator_is() {
         patch.connect(vocoder.port(0), output.port(0)).unwrap();
         render(&patch, CONFIG, &[9600], &[pressed(0)]).left
     };
-    let silent = render_with(false);
+    let silent = render_with(false, 16);
     assert!(silent.iter().all(|&s| s == 0.0));
-    let spoken = render_with(true);
+    let spoken = render_with(true, 16);
     let loudest = spoken[4800..].iter().fold(0.0f32, |most, s| most.max(s.abs()));
     assert!(loudest > 0.05 && loudest < 2.0, "{loudest}");
+    // With the most bands, each about 0.006 of an octave, the saw's harmonics and the square's,
+    // at odd multiples of one and a half times the note, share almost none: it is quieter, and
+    // still finite and sounding.
+    let silent = render_with(false, Vocoder::MOST_BANDS);
+    assert!(silent.iter().all(|&s| s == 0.0));
+    let spoken = render_with(true, Vocoder::MOST_BANDS);
+    assert!(spoken.iter().all(|s| s.is_finite()));
+    let loudest = spoken[4800..].iter().fold(0.0f32, |most, s| most.max(s.abs()));
+    assert!(loudest > 1e-4 && loudest < 2.0, "{loudest}");
 }
 
 /// What of a 3700 Hz sine through a distortion driven four times over folds back: all its energy
