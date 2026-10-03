@@ -457,6 +457,29 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
+    public void FlatteningAsksItsSlopeAmountAndWidthAndRefusesOneOutOfRange()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+shift+p");
+        ui.Type("flatten");
+        ui.Press("enter");
+        ui.Expect("Slope in dB an octave edit selected -6");
+        ui.Press("tab");
+        ui.Type("2");
+        ui.Press("enter");
+        ui.Expect("Amount: from 0 to 1.");
+        var sent = link.Sent.Count;
+        ui.Press("shift+tab");
+        ui.Type("-3");
+        ui.Press("tab");
+        ui.Type("0.5");
+        ui.Press("enter");
+        Assert.Equal(sent + 1, link.Sent.Count);
+        Assert.Equal(new EditTable(Table, new FlattenEdit(1, 2, -3, 0.5, 0.5)), link.Sent[^1]);
+    }
+
+    [Fact]
     public void LinesAreSaidToFourFigures()
     {
         Assert.Equal("silent", WavetableEditor.FrameLine(new FrameMeasure(0, 0, 0, 0, 0, 0, 0)));

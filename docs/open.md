@@ -250,4 +250,8 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **No sidechain and no outputs of each band or its reduction,** which could be added.
   * **Its cost:** 42 ns a band a sample (tests.md); best put after summed voices.
 * **The vocoder's most is 1024,** the splitter's guard, and its least still 4 (4 October 2026). Its bands are as wide as their spacing however many there are, so many bands are narrow and ring; a width of its own, so that many bands could stay broad, could be added.
+* **Flattening a table** (4 October 2026). Rory left the flattener to Claude.
+  * **Measured against the slope, not flattened and then tilted:** each harmonic over the slope's amplitude is what is smoothed, so a table already on the slope is left as it is whatever the width, and a comb's pattern finer than the width is kept.
+  * **Its rests:** a saw's slope, -6 dB an octave; all the way; half an octave. A frame keeps its power, so flattening a frame leaves it about as loud; normalize after if a peak of 1 is wanted.
+  * **No key of its own** in the wavetable editor; it is in the palette as Flatten. A key could be given it if it is used in every pass.
 * **Not built:** cycles through a delay run a chunk at a time (a delay promising a chunk of latency could stand for a cycle's delayed connection, so that loops of one's own are cheap), the OB-Xd and Surge's other filters, a digital mode for the delay that crossfades rather than bends when its time jumps, and saying derived numbers in the controller.

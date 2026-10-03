@@ -175,6 +175,21 @@ pub fn made_table(
             .map_err(words)?,
         TableEdit::Resize { frames } => table.resize(*frames as usize).map_err(words)?,
         TableEdit::Normalize { each } => table.normalize(*each).map_err(words)?,
+        TableEdit::Flatten {
+            first,
+            last,
+            slope,
+            amount,
+            width,
+        } => table
+            .flatten(
+                place(*first, "frames")?,
+                place(*last, "frames")?,
+                *slope,
+                *amount,
+                *width,
+            )
+            .map_err(words)?,
         TableEdit::Resample {
             key,
             seconds,

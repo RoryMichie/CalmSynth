@@ -373,6 +373,7 @@ public enum TableAbout
 [JsonDerivedType(typeof(MoveEdit), "move")]
 [JsonDerivedType(typeof(ResizeEdit), "resize")]
 [JsonDerivedType(typeof(NormalizeEdit), "normalize")]
+[JsonDerivedType(typeof(FlattenEdit), "flatten")]
 [JsonDerivedType(typeof(ResampleEdit), "resample")]
 [JsonDerivedType(typeof(SliceEdit), "slice")]
 [JsonDerivedType(typeof(RenameEdit), "rename")]
@@ -394,6 +395,10 @@ public sealed record RemoveEdit(uint First, uint Last) : TableEdit;
 public sealed record MoveEdit(uint From, uint To) : TableEdit;
 public sealed record ResizeEdit(uint Frames) : TableEdit;
 public sealed record NormalizeEdit(bool Each) : TableEdit;
+/// <summary>Frames First to Last brought toward a slope of Slope dB an
+/// octave, each harmonic measured against it over Width octaves about it
+/// and moved Amount of the way, from 0 to 1.</summary>
+public sealed record FlattenEdit(uint First, uint Last, double Slope, double Amount, double Width) : TableEdit;
 /// <summary>The patch played, one key for so many seconds, and cut into
 /// so many frames, each a period of the note.</summary>
 public sealed record ResampleEdit(byte Key, double Seconds, uint Frames, float Velocity) : TableEdit;
@@ -488,7 +493,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 21;
+    public const uint Version = 22;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

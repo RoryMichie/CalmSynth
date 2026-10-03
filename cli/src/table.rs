@@ -98,6 +98,24 @@ pub enum TableArg {
         #[arg(long)]
         each: bool,
     },
+    /// Brings frames toward a slope, taking out a tilt that crept in, as by resampling over and
+    /// over, and keeping what is finer than the width: each harmonic is measured against the
+    /// slope over the width about it and moved the amount of the way; each frame keeps its power.
+    Flatten {
+        module: String,
+        /// The slope, in dB an octave: -6 a saw's, 0 every harmonic alike, -12 a triangle's.
+        #[arg(long, default_value_t = -6.0, allow_hyphen_values = true)]
+        slope: f64,
+        /// How far each harmonic is moved toward it in dB, from 0 to 1.
+        #[arg(long, default_value_t = 1.0)]
+        amount: f64,
+        /// The octaves each harmonic is measured over; detail finer than this is kept.
+        #[arg(long, default_value_t = 0.5)]
+        width: f64,
+        /// Which frames: a range, or all, which is the default.
+        #[arg(long)]
+        frames: Option<String>,
+    },
     /// Plays the patch, one key held, and makes the table from what it plays: frames evenly
     /// spaced through it, each a period of the note, brought to a peak of 1.
     Resample {
@@ -394,6 +412,26 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         TableArg::Move { module, from, to } => (find(&module)?, TableEdit::Move { from, to }),
         TableArg::Resize { module, frames } => (find(&module)?, TableEdit::Resize { frames }),
         TableArg::Normalize { module, each } => (find(&module)?, TableEdit::Normalize { each }),
+        TableArg::Flatten {
+            module,
+            slope,
+            amount,
+            width,
+            frames: range,
+        } => {
+            let found = find(&module)?;
+            let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
+            (
+                found,
+                TableEdit::Flatten {
+                    first,
+                    last,
+                    slope,
+                    amount,
+                    width,
+                },
+            )
+        }
         TableArg::Resample {
             module,
             note,

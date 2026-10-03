@@ -500,6 +500,45 @@ internal sealed class WavetableEditor
         dialog.AnnounceOpened();
     }
 
+    /// <summary>Every frame, or the one in the list, brought toward a slope:
+    /// the tilt that creeps in when a table is resampled over and over taken
+    /// out, and what is finer than the width kept.</summary>
+    private void Flatten()
+    {
+        var dialog = _app.OpenDialog();
+        var slope = new EditBox(dialog, "Slope in dB an octave", "-6");
+        var amount = new EditBox(dialog, "Amount", "1");
+        var width = new EditBox(dialog, "Width in octaves", "0.5");
+        var only = new CheckBox(dialog, "This frame only");
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            if (Number(slope) is not { } s || Number(amount) is not { } a || Number(width) is not { } w)
+                return;
+            if (s < -48 || s > 48)
+            {
+                _app.Announce("Slope: from -48 to 48 dB an octave; -6 is a saw's.");
+                return;
+            }
+            if (a < 0 || a > 1)
+            {
+                _app.Announce("Amount: from 0 to 1.");
+                return;
+            }
+            if (w < 0 || w > 4)
+            {
+                _app.Announce("Width: from 0 to 4 octaves.");
+                return;
+            }
+            dialog.Close();
+            var (first, last) = only.Checked ? (Frame, Frame) : (1u, (uint)_table.Frames.Count);
+            EditAndGo(new EditTable(_id, new FlattenEdit(first, last, s, a, w)));
+        };
+        _app.SetPrimary(ok);
+        slope.Focus();
+        dialog.AnnounceOpened();
+    }
+
     /// <summary>The table called something else: what the patch shows it
     /// as, and what a file saved from here is first named. Nothing is sent
     /// where the name is as it was.</summary>
@@ -687,6 +726,7 @@ internal sealed class WavetableEditor
         Add("Frame count", KeyCombo.WithCtrl(Key.Char('l')), Resize);
         Add("Normalize", KeyCombo.WithCtrl(Key.Char('n')), () => Edit(new NormalizeEdit(false)));
         Add("Normalize each frame", null, () => Edit(new NormalizeEdit(true)));
+        Add("Flatten", null, Flatten);
         Add("Undo", KeyCombo.WithCtrl(Key.Char('z')), () =>
         {
             if (_table.Undo == 0)

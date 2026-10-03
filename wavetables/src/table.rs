@@ -496,6 +496,83 @@ impl Table {
         }
         Ok(())
     }
+
+    /// Brings the spectrum of frames `first` to `last` toward a slope of `slope` dB an octave,
+    /// -6.02 a saw's, 0 every harmonic alike: each harmonic's amplitude over the slope's, its
+    /// level against the slope, is measured as the root mean square of those within `width`
+    /// octaves about it, from 0 for itself alone, and the harmonic is moved `amount` of the way
+    /// there in dB, from 0, nothing, to 1, all the way. So a tilt that came in, as by resampling
+    /// over and over, is taken out, and what is finer than the width, a comb's holes and peaks,
+    /// is kept. Each frame keeps its power, the sum of its harmonics' squares; phases and the
+    /// wave's distance from nothing stay. A harmonic at [`SILENT`] or below is a transform's
+    /// rounding and is neither measured nor moved, and a frame with nothing louder is left.
+    pub fn flatten(
+        &mut self,
+        first: usize,
+        last: usize,
+        slope: f64,
+        amount: f64,
+        width: f64,
+    ) -> Result<(), TableError> {
+        self.check_range(first, last, false)?;
+        if !(-48.0..=48.0).contains(&slope) {
+            return refused("the slope is from -48 to 48 dB an octave");
+        }
+        if !(0.0..=1.0).contains(&amount) {
+            return refused("the amount is from 0 to 1");
+        }
+        if !(0.0..=4.0).contains(&width) {
+            return refused("the width is from 0 to 4 octaves");
+        }
+        // dB an octave in powers of the harmonic's number: 20 log10(2) dB is a factor of 2.
+        let power = slope / (20.0 * std::f64::consts::LOG10_2);
+        let half_width = libm::exp2(width / 2.0);
+        for frame in &mut self.frames[first..=last] {
+            // Each harmonic's square over the slope's, and their running sums, from harmonic 1.
+            let mut squares = vec![0.0f64; MOST_HARMONICS + 1];
+            let mut power_before = 0.0;
+            for harmonic in 1..=MOST_HARMONICS {
+                let amplitude = harmonic_of(frame[harmonic], harmonic).0;
+                if amplitude > SILENT {
+                    let over = amplitude / libm::pow(harmonic as f64, power);
+                    squares[harmonic] = over * over;
+                    power_before += amplitude * amplitude;
+                }
+            }
+            if power_before == 0.0 {
+                continue;
+            }
+            // And how many are heard up to each, so that the mean is over those heard: the
+            // silent ones in a window are not counted.
+            let (mut sums, mut heard) = (vec![0.0f64; MOST_HARMONICS + 1], vec![0usize; MOST_HARMONICS + 1]);
+            for harmonic in 1..=MOST_HARMONICS {
+                sums[harmonic] = sums[harmonic - 1] + squares[harmonic];
+                heard[harmonic] = heard[harmonic - 1] + usize::from(squares[harmonic] > 0.0);
+            }
+            let mut gains = vec![1.0f64; MOST_HARMONICS + 1];
+            let mut power_after = 0.0;
+            for harmonic in 1..=MOST_HARMONICS {
+                if squares[harmonic] == 0.0 {
+                    continue;
+                }
+                let h = harmonic as f64;
+                let low = (libm::ceil(h / half_width - 1e-9) as usize).clamp(1, harmonic);
+                let high = (libm::floor(h * half_width + 1e-9) as usize).clamp(harmonic, MOST_HARMONICS);
+                let count = (heard[high] - heard[low - 1]) as f64;
+                let level = libm::sqrt((sums[high] - sums[low - 1]) / count);
+                gains[harmonic] = libm::pow(level, -amount);
+                let amplitude = harmonic_of(frame[harmonic], harmonic).0 * gains[harmonic];
+                power_after += amplitude * amplitude;
+            }
+            let keep = libm::sqrt(power_before / power_after);
+            for harmonic in 1..=MOST_HARMONICS {
+                if squares[harmonic] > 0.0 {
+                    frame[harmonic] = frame[harmonic].scale((gains[harmonic] * keep) as f32);
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// How far `frame` is through the frames from `first` to `last`, from 0 to 1.
@@ -980,5 +1057,81 @@ mod tests {
         // As a sine it is nothing at every sample, and so nothing.
         table.set_harmonic(0, MOST_HARMONICS, 0.5, 0.0);
         assert_eq!(table.harmonic(0, MOST_HARMONICS).0, 0.0);
+    }
+
+    /// Every harmonic's amplitude in dB against the slope, relative to the first's.
+    fn against_slope(table: &Table, frame: usize, slope: f64) -> Vec<f64> {
+        let power = slope / (20.0 * std::f64::consts::LOG10_2);
+        let first = table.harmonic(frame, 1).0;
+        (1..MOST_HARMONICS)
+            .map(|h| 20.0 * (table.harmonic(frame, h).0 / first / (h as f64).powf(power)).log10())
+            .collect()
+    }
+
+    fn power(table: &Table, frame: usize) -> f64 {
+        (1..=MOST_HARMONICS).map(|h| table.harmonic(frame, h).0.powi(2)).sum()
+    }
+
+    #[test]
+    fn flattening_brings_a_tilted_saw_to_the_slope_and_keeps_its_power_and_phases() {
+        // A saw tilted 3 dB an octave brighter, every harmonic at a phase of its own.
+        let mut table = Table::silent(2);
+        let tilted = "h ^ -0.5";
+        table.harmonic_formula(0, 1, &harmonics(tilted), Some(&harmonics("frac(h * 0.618)"))).unwrap();
+        let before = table.clone();
+        // At a width of nothing each harmonic is its own measure, and the slope is met exactly.
+        table.flatten(0, 0, -6.0206, 1.0, 0.0).unwrap();
+        assert!(against_slope(&table, 0, -6.0206).iter().all(|db| db.abs() < 1e-3));
+        assert!(close(power(&table, 0), power(&before, 0), 1e-6 * power(&before, 0)));
+        for h in [1, 2, 7, 300] {
+            assert!(close(table.harmonic(0, h).1, before.harmonic(0, h).1, 1e-5), "harmonic {h}");
+        }
+        // The frame not flattened is as it was.
+        assert_eq!(table.frames[1], before.frames[1]);
+        // At a half octave the slope is met to a fraction of a dB, the window's own tilt.
+        let mut wide = before.clone();
+        wide.flatten(0, 0, -6.0206, 1.0, 0.5).unwrap();
+        let worst = against_slope(&wide, 0, -6.0206).iter().fold(0.0f64, |w, db| w.max(db.abs()));
+        assert!(worst < 0.5, "{worst} dB");
+        // Half the amount is half the way, in dB.
+        let mut half = before.clone();
+        half.flatten(0, 0, -6.0206, 0.5, 0.0).unwrap();
+        let tilt = |t: &Table| 20.0 * (t.harmonic(0, 512).0 / t.harmonic(0, 1).0).log10();
+        let (from, to) = (tilt(&before), tilt(&table));
+        assert!(close(tilt(&half), (from + to) / 2.0, 1e-3), "{} {from} {to}", tilt(&half));
+    }
+
+    #[test]
+    fn flattening_keeps_what_is_finer_than_its_width_and_does_nothing_at_no_amount() {
+        // A saw with every third harmonic gone, and the rest every other one 6 dB down.
+        let mut table = Table::silent(1);
+        let comb = "if(h % 3 == 0, 0, if(h % 2 == 0, 0.5, 1) / h)";
+        table.harmonic_formula(0, 0, &harmonics(comb), None).unwrap();
+        let before = table.clone();
+        table.flatten(0, 0, -6.0206, 0.0, 1.0).unwrap();
+        assert_eq!(table, before);
+        // Already on the slope, taken over an octave: the holes stay holes and the pattern stays.
+        table.flatten(0, 0, -6.0206, 1.0, 1.0).unwrap();
+        for h in (3..300).step_by(3) {
+            assert!(table.harmonic(0, h).0 <= SILENT, "harmonic {h}");
+        }
+        for h in [100usize, 103, 199, 202] {
+            let ratio = table.harmonic(0, h + 1).0 / table.harmonic(0, h).0;
+            let was = before.harmonic(0, h + 1).0 / before.harmonic(0, h).0;
+            assert!(close(ratio, was, 0.02 * was), "{h}: {ratio} not {was}");
+        }
+    }
+
+    #[test]
+    fn flattening_refuses_what_it_cannot_do() {
+        let mut table = Table::silent(2);
+        assert!(table.flatten(0, 2, -6.0, 1.0, 0.5).is_err());
+        assert!(table.flatten(1, 0, -6.0, 1.0, 0.5).is_err());
+        assert!(table.flatten(0, 1, -60.0, 1.0, 0.5).is_err());
+        assert!(table.flatten(0, 1, -6.0, 1.5, 0.5).is_err());
+        assert!(table.flatten(0, 1, -6.0, 1.0, f64::NAN).is_err());
+        // Silence stays silence.
+        table.flatten(0, 1, -6.0, 1.0, 0.5).unwrap();
+        assert_eq!(table, Table::silent(2));
     }
 }

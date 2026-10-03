@@ -12,6 +12,7 @@ Everything below was built after Rory last listened, and is held by measurement 
 * **The surface, in the controller** (built.md, the kit's names; a pair as one line): the setting is "preset"; a pair is one line, "hardness 2170 Hz at C 4", with "bass" and "treble" inside; the soundboard's parts are spoken without its name. New inputs to find: prompt decay, jet offset and jet cutoff, soundboard strings level, knock, damper noise, and the tube's.
 * **The disperser** (built.md), new on 4 October 2026: in the filters; on a drum or a pluck, 8 to 64 stages, a Q from 1 to 8, for a zap. Its choices are in open.md.
 * **Upward and multiband compression** (built.md), new on 4 October 2026: the compressor's upward inputs, and the multiband compressor in the effects, whose rests want setting by ear against OTT (open.md).
+* **Flattening, and protocol 22** (built.md): the clap and the controller must both be rebuilt, the protocol having moved. Flatten is in the wavetable editor's palette; tried on Rory's own resampling, with the brightness by `table show` before and after.
 * **REAPER's meter with the marimba:** the plugin's tasks now flush numbers too small to be normal (tests.md, the kits' cost), which may be what the worst blocks over 100 percent were.
 
 The laptop wants `git pull`, `.\build-clap.ps1` with CalmSynth off every track, and `dotnet build` in controller. The workstation has all three built at the last commit.

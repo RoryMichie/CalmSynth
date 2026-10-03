@@ -470,6 +470,19 @@ fn tables() {
     );
     check("request-table-undo", request(41, TableEdit::Undo));
     check(
+        "request-table-flatten",
+        request(
+            45,
+            TableEdit::Flatten {
+                first: 1,
+                last: 256,
+                slope: -6.0,
+                amount: 0.75,
+                width: 0.5,
+            },
+        ),
+    );
+    check(
         "request-table-rename",
         request(
             44,

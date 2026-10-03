@@ -1,0 +1,16 @@
+{
+  "type": "request",
+  "id": 45,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "flatten",
+      "first": 1,
+      "last": 256,
+      "slope": -6.0,
+      "amount": 0.75,
+      "width": 0.5
+    }
+  }
+}

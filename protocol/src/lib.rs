@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 21;
+pub const PROTOCOL: u32 = 22;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -562,6 +562,16 @@ pub enum TableEdit {
     Resize { frames: u32 },
     /// Brings the table's highest peak to 1, or with `each` every frame's own.
     Normalize { each: bool },
+    /// Brings frames `first` to `last` toward a slope of `slope` dB an octave, each harmonic
+    /// measured against it over `width` octaves about it and moved `amount` of the way, from 0
+    /// to 1; each frame keeps its power. Since version 22.
+    Flatten {
+        first: u32,
+        last: u32,
+        slope: f64,
+        amount: f64,
+        width: f64,
+    },
     /// Plays the patch, one key for so many seconds, and makes the table from what it played:
     /// so many frames, each a period of the note, evenly spaced through it, the whole brought
     /// to a peak of 1.
