@@ -4,14 +4,32 @@ User Manual
 Last updated 2026-10-03 by Rory A. Michie
 
 # 1. Introduction
-Note to sighted users: unfortunately, it is not usable from a GUI. I am blind and unable to add this functionality, and I figure you have other similar options if you want a plugin like this anyway. For free alternatives, you can try Surge XT, VCVRack (likely the closest relative to CalmSynth) and Vital for a modern serum-like.
-CalmSynth is a screen-reader-friendly modular synthesizer, in the manner of PhasePlant or Eurorack.
+Note to sighted users: unfortunately, it is not usable from a GUI. I am blind and unable to add this functionality, and I figure you have other similar options if you want a plugin like this anyway. For free alternatives, you can try Surge XT, VCV Rack (likely the closest relative to CalmSynth) and Vital for a modern Serum-like.
+CalmSynth is a screen-reader-friendly modular synthesizer, in the manner of Phase Plant or Eurorack.
 It is a powerful synth in its own right, with lots of modern oscillators, filters and effects to choose from, packaged with a bespoke accessible interface that helps you stay in flow. No more losing your spot in the UI because you went to play the VMK!
-Some of its standout offerings include a sampler, wavetable editor, MSEG, and infinite modulation possibilities. Any parameter is modulatable. There is no concept of an LFO because you simply use any oscillator you want. This is how a synth really works at the lowest level, and to be clear it's technology the sighted have had access to for decades in a DAW. Modular architectures have been around since the sixties, if we're talking about physical examples.
+Some of its standout offerings include a sampler, wavetable editor, MSEG, physical modelling parts, and infinite modulation possibilities. Any parameter is modulatable. There is no concept of an LFO because you simply use any oscillator you want. This is how a synth really works at the lowest level, and to be clear it's technology the sighted have had access to for decades in a DAW. Modular architectures have been around since the sixties, if we're talking about physical examples.
 
-## 1.1. Feature Lists
-<module list>
-<others>
+## 1.1. Feature list
+
+* A CLAP plugin for Windows, tested in REAPER, with its interface in a separate program, the CalmSynth controller, which runs inside Lightspeed and shows every instance as a tree.
+* A free patch graph: any output into any input, feedback loops included. Every parameter is a port; a connection to a parameter becomes a modulation with its own depth.
+* Every value in natural units: hertz, seconds, semitones, decibels, plain multipliers. What you type is what you get.
+* Up to 64 voices, or mono with glide, or mono retriggering; smart poly glide between chords; a limit on notes held; a release hold.
+* 1024 macros, which the host can automate; module parameters are internal to the patch.
+* Oscillators: a virtual analogue oscillator with four shapes, a wavetable oscillator with unison and phase and spectral warps, a sampler with loops and unison, an MSEG that is an oscillator, an LFO or an envelope depending on how you play it, noise in three colours, and sample and hold.
+* The classic FM kit: a chunk of a DX7 with as many operators as you like, each with its own ratio, index, feedback and wave.
+* Filters: a state-variable filter with five responses, a ladder filter, a diode ladder, the Korg 35, an EQ band, a formant filter, a comb, and a band splitter.
+* Physical modelling parts: a Karplus-Strong string with stiffness, strike and pickup points and a unison; a resonator that is a bar, a tine, a drum skin, a plate, a string, a tube or a formula; a mallet that strikes; a pickup; a tube that is a clarinet's or a flute's bore, and a breath, reed or jet, that blows it; and a bow.
+* Distortion: soft and hard clipping, wavefolding, a lopsided shaper, a bit crusher, and the pickup, all antialiased and oversampled.
+* Effects: delay, echo, chorus, flanger, phaser, reverb, frequency shifter, pitch shifter, vocoder, and compressor.
+* Mixing: gain, pan, and width.
+* Modulators: an envelope with timed or exponential stages and curves, a level follower, macros, an alternator, and a Lorenz attractor.
+* Logic: comparator, flip-flop, counter, probability gate, and, or, xor and their inversions, min, max, difference, absolute value and crossfade.
+* A probe, for reading what any signal is doing.
+* A wavetable editor: frames and harmonics, formulas for waves, harmonics and sorting, resampling the patch into a table, and cutting a recording into frames.
+* Patches saved as readable text files; wavetables saved as WAV files other synthesizers read.
+* Rendering a patch to a WAV file from the controller.
+* A command line, `calmsynth`, that does everything the controller does on a patch file or a live instance, renders, plays, and measures sound, written for working with an AI assistant.
 
 # 2. Getting Started
 By this point, you should have installed the CalmSynth controller in Lightspeed. CalmSynth.clap should be placed wherever you store your CLAP plugins, which on Windows is here by default:
@@ -20,36 +38,194 @@ C:\Program Files\Common Files\CLAP
 
 This chapter will explain the basics of the user interface. If you are not familiar with modular synths, don't worry - the next one includes a small tutorial.
 
-Once you open the Calmsynth controller, instances of the plugin will connect to it automatically. If you accidentally close it or open instances before the controller is active, fear not: Calmsynth instances are rather hardy, and will repeatedly try connecting until they find a controller. If their connection is severed, they will go back to retrying.
+Once you open the CalmSynth controller, instances of the plugin will connect to it automatically. If you accidentally close it or open instances before the controller is active, fear not: CalmSynth instances are rather hardy, and will repeatedly try connecting until they find a controller. If their connection is severed, they will go back to retrying.
 
-Note that you can use Calmsynth without a controller connected, but it's not usually recommended. If you need to play live or use a project and you don't have Lightspeed, then automation and such will still function properly.
+Note that you can use CalmSynth without a controller connected, but it's not usually recommended. If you need to play live or use a project and you don't have Lightspeed, then automation and such will still function properly.
 
-Pressing tab moves between instances, and pressing f3 renames an instance. Use control+s to save a patch, control+o to load one, and control+r to render the patch as a wav file.
+## 2.1. Instances and the tree
 
-Your modules are in a tree view. Each module has a spot on the root level.
+Pressing Tab moves between instances, and pressing F3 renames an instance. Use Ctrl+S to save a patch, Ctrl+O to load one, and Ctrl+Shift+R to render the patch as a WAV file. Ctrl+I reads information about the instance: its host and thread pool, its processing load, how many voices are sounding, memory, sample rate and block size, latency, and the macros that are not at zero.
 
-Pressing the right arrow opens up a module, and shows its parameters and ports. Some modules also have submodules, so pressing right arrow opens them up.
+Your modules are in a tree view. Each module has a spot on the root level. The tree is sorted so that connected modules sit near one another: sound flows downward, and a module's modulators sit directly above it.
+
+Pressing the right arrow opens up a module, and shows its parameters and ports. Some modules also have submodules, such as the operators of the FM kit or the points of an MSEG, so pressing right arrow opens them up too.
 
 If you hear a bracketed number after something, it means there are items inside. Press right arrow to access them.
 
-Pressing alt space on a module or parameter reads its description. Pressing enter on a parameter allows you to change its value precisely. Pressing control+up or down arrow allows you to nudge a parameter's value.
+Above the modules sits one line that belongs to the instance rather than the patch: MIDI velocity add, which adds a number from -127 to 127 to the velocity of every note the host plays before the patch hears it. It is for testing a sound at velocities a virtual keyboard cannot give, and is not saved with the patch. Below the modules is the polyphony, described in chapter 4.
 
-IF a port or parameter has a bracketed number, it means something is connected to it. The tree of modules is effectively endless because you can press right arrow to jump "through" a conection.
+## 2.2. Parameters and connections
 
-To sever a connection or delete a module, press delete. The graph will be reconstituted automatically for you.
+Pressing Alt+Space on a module or parameter reads its description. Pressing Enter on a parameter allows you to change its value precisely. Pressing Ctrl+Up or Ctrl+Down nudges a parameter's value.
 
-For example: you have osc>filter>voice sum. We therefore have a transitive edge between osc and voice sum; deleting filter will directly connect osc to voice sum, so osc is not lonely.
+If a port or parameter has a bracketed number, it means something is connected to it. The tree of modules is effectively endless because you can press right arrow to jump "through" a connection.
 
-To create a new connection, hold down shift on the starting port. Then navigate, using multiletter nav or with the arrow keys, to the target point, and release shift.
+To sever a connection or delete a module, press Delete. The graph will be reconstituted automatically for you.
 
-If it is a direct audio connection (voltage), you will immediately hear the numbre of connections to the input port increase by 1. Or, if the input port is a parameter, you will be placed in a dialog box where you can set the depth of the modulation.
+For example: you have osc > filter > voice sum. We therefore have a transitive edge between osc and voice sum; deleting filter will directly connect osc to voice sum, so osc is not lonely.
 
-If you want to modify the depth of modulations later, you can press enter on a connection.
+To create a new connection, hold down Shift on the starting port. Then navigate, using multiletter navigation or with the arrow keys, to the target point, and release Shift.
+
+If it is a direct audio connection (voltage), you will immediately hear the number of connections to the input port increase by 1. Or, if the input port is a parameter, you will be placed in a dialog box where you can set the depth of the modulation.
+
+If you want to modify the depth of modulations later, you can press Enter on a connection. The dialog has the minimum and maximum the modulation reaches, in the parameter's own units, and whether it adds to the parameter or multiplies it.
+
+A connection that would close a loop is made "delayed": one sample of latency, which is what makes feedback possible. You will hear the word delayed after it. Modules in a loop are worked one sample at a time, which costs more than the rest of the patch, so a loop is a thing to build on purpose.
+
+## 2.3. Inserting modules
 
 There are a few ways to insert new modules, each serving slightly different functions. They are accessible from the command palette or with shortcuts:
-* Insert Before (control+b) is used when the cursor is on an input port i. Connections to i are rerouted through the new module.
-* Insert Between (control+t) is similar, but is used on a connection rather than a whole input port. The sister connections will be unaffected.
-* Insert Beside (control+e) is used to create sister modules. Place your cursor on a module m; the connections running to m's ports will be duplicated on the ports of the new module.
-* Insert Free (control+f) creates a module with no connections at all. It often initializes them with different starting settings, like giving oscillators frequencies and turning off their keytracking - preparing them to be used to modulate other things, rather than output as sound.
+* Insert Before (Ctrl+B) is used when the cursor is on an input port i. Connections to i are rerouted through the new module.
+* Insert Between (Ctrl+T) is similar, but is used on a connection rather than a whole input port. The sister connections will be unaffected.
+* Insert Beside (Ctrl+E) is used to create sister modules. Place your cursor on a module m; the connections running to m's ports will be duplicated on the ports of the new module.
+* Insert Free (Ctrl+F) creates a module with no connections at all. It often initializes them with different starting settings, like giving oscillators frequencies and turning off their key tracking - preparing them to be used to modulate other things, rather than output as sound.
 
-Finally, f2 renames a module.
+The letters are unusual, so here is how to remember them: B is taken by before, so beside takes its second letter, E, and between its third, T.
+
+Each of these opens a list of module kinds, grouped by category, which typed letters search. Some entries are shortcuts to a kind with a setting already chosen: "saw" is the VA oscillator with its shape set to saw, "low pass" the state-variable filter with that response.
+
+Ctrl+R replaces the module under the cursor with another kind, keeping its name and whatever connections the new kind has ports for. Finally, F2 renames a module.
+
+# 3. A small tutorial: a filtered pluck
+
+A new instance starts with the barest patch that makes a sound: a saw oscillator, VA1, straight into the voice sum, with no envelope, so a note sounds while its key is held. The voice sum is the end of each voice; everything after it is heard once for all voices together.
+
+1. Open VA1 with the right arrow and listen to its parameters: pitch, in semitones from the note you play; phase; and its shape setting. Press Enter on the shape to make it a square if you like.
+2. Open the voice sum. Its amplitude is a plain multiplier, resting at 0.25 so that four notes together cannot pass full scale. Put the cursor on amplitude and press Ctrl+B, Insert Before, then choose envelope. The envelope is now connected to the amplitude. Set the amplitude to 0 by pressing Enter on it and typing 0: the envelope alone now opens the voice, which is the right way round. In CalmSynth an envelope adds to a multiplier that rests at nothing; it does not multiply one that rests at full.
+3. Open the envelope and set its decay to 0.5 seconds and its sustain to 0. Play a note: a pluck.
+4. Go back to the connection from VA1 to the voice sum, press Ctrl+T, Insert Between, and choose low pass. Set its cutoff to 800 Hz.
+5. Put the cursor on the filter's cutoff and press Ctrl+B to insert a second envelope before it. The dialog that opens is the modulation's depth: set the maximum to 3000, so the envelope opens the filter by up to 3000 Hz above its cutoff. Shorten this envelope's decay to 0.2 seconds for a snappy attack.
+6. For movement, press Ctrl+F, Insert Free, and choose sine. It arrives as a 2 Hz sine for all voices, ready to modulate. Hold Shift on its audio output, go to the filter's cutoff, and release Shift; give the modulation a minimum of -200 and a maximum of 200.
+7. Save the patch with Ctrl+S.
+
+Every module's description, on Alt+Space, says what each parameter is in these terms, and the units are always said after the number.
+
+# 4. The patch's settings
+
+The last lines of the tree belong to the patch as a whole.
+
+* Polyphony: so many voices, from 2 to 64; mono with glide; or mono retriggering. Mono with glide keeps a stack of the keys held and slides between them; retriggering starts each note afresh.
+* Glide: by time, in seconds, or by rate, in semitones per second.
+* Notes held: how many notes a poly patch holds at once, or all. A note beyond the limit releases the one held longest, which rings out through its envelopes.
+* Release hold: how long, in milliseconds, every key's release is held back before the patch hears it, so that a chord played soon after can take over the notes.
+* Smart glide: off, retargeting, or nearest, with a chord window in milliseconds. With it on, a chord played within the window glides from the voices of the chord before.
+
+Macros are modules of their own, under modulators: a macro module reads one of the 1024 macros the host can automate, and you connect it where you want. Automation in the host reaches macros only; everything else lives in the patch.
+
+# 5. Modules
+
+Every module is described in full on Alt+Space, with every input, output and setting. This chapter is the short version, by category.
+
+## 5.1. Oscillators
+
+* VA oscillator: sine, triangle, saw, or square, with aliasing corrected. Pitch in semitones from the note, or with key tracking at 0 a frequency in hertz, which is how it serves as an LFO.
+* Wavetable oscillator: plays a table of frames, each a cycle kept as harmonics. Frame position, up to 16 unison copies with detune, blend and spread, phase warps (sync, formant, quantize, bend, squeeze, pulse width) and spectral warps (vocode, formant scale, harmonic stretch and more). Ctrl+W opens its editor, chapter 6.
+* Sampler: plays a WAV, FLAC, MP3, Vorbis or Opus file at its root key, one-shot or looped, with start, end, loop and crossfade points that can move while it plays, unison, and a random start.
+* MSEG: a wave drawn as points, each with a start level, a length in seconds and a curve, which can be a formula. With key tracking on, a second of the drawing is one cycle of the note, so a loop whose lengths add up to one second is in tune. With key tracking off it is an LFO, or in oneshot mode an envelope. Ctrl+L splits a point, Delete removes one.
+* Noise: white, pink or brown, in stereo or the same both sides.
+* Sample and hold: a random value, or its input, taken at a rate, with the oscillators' pitch and retrigger controls.
+* Mallet, breath and bow: the exciters of the physical modelling parts, chapter 7.
+
+## 5.2. Kits
+
+* Classic FM kit: as many operators as you set, each with a ratio or fixed frequency, an index in radians, feedback, a destination (the output or an operator below it), a feedback source and one of the TX81Z's eight waves. Every operator also has a phase input and an output of its own, so anything the knobs do not reach is a connection.
+
+## 5.3. Filters
+
+* Filter: a state-variable filter, low pass, band pass, high pass, notch or peak, with cutoff, Q and key tracking. Its coefficients are worked out every sample, so it can be swept at audio rate.
+* Ladder filter: the classic four-pole ladder, low pass 24 or 12 dB, band pass, or high pass, with drive in dB.
+* Diode ladder: 6, 12, 18 or 24 dB, the TB-303's kind.
+* Korg 35: low pass or high pass, with saturation.
+* EQ band: bell, low shelf or high shelf.
+* Formant filter: a vowel from 0 to 1 and a shift.
+* Comb: a delay one period long fed back, ringing at the note and its harmonics, or turned negative at the odd ones.
+* Band splitter: two or more bands, exact, Linkwitz-Riley or linear phase, each with an output of its own.
+* String, resonator and tube: the resonating parts of the physical models, chapter 7.
+
+## 5.4. Distortion
+
+Soft clipper, hard clipper, wavefolder and lopsided shaper are one module, the distortion, with a shape setting, a drive in dB, a bias for the lopsided shape, a mix and an oversampling setting. The bit crusher rounds every sample to so many bits. The pickup is an electric piano's, chapter 7.
+
+## 5.5. Effects
+
+Delay (a plain line, with a time that bends pitch like tape when moved), echo (feedback delay with dB a repeat, filters and ping pong), chorus, flanger, phaser, reverb, frequency shifter, pitch shifter, vocoder (its carrier and modulator two inputs), and compressor. Effects start as global modules, after the voice sum.
+
+## 5.6. Mixing
+
+Gain has two inputs that multiply together: amplitude, a plain multiplier where an envelope goes, and dB, where you set how loud something is. Pan places a sound from -1 to 1. Width narrows or widens the stereo image, with a frequency below which it is mono.
+
+## 5.7. Modulators
+
+* Envelope: attack, decay, sustain, release, with a gate input, three modes (gated, one-shot, looping), timed or exponential decay and release, and a halfway input for each stage's curve. Its end output is a gate for one sample when the release finishes.
+* Level follower: the loudness of a sound, from 0 to 1, with attack and release times.
+* Macro: one of the host's 1024 macros.
+* Alternator: gives each note the next step of a sequence, in turn or at random: with two steps it is a flip-flop of notes.
+* Lorenz: the Lorenz attractor's three outputs, chaotic modulation at a speed you set.
+
+## 5.8. Logic
+
+Comparator, flip-flop, counter, probability gate, the gates and, or, xor and their inversions (nand, nor, xnor, not), and the math module's min, max, difference, absolute value and crossfade. Gates open at 0.5 and close below 0.45, so a wavering signal does not flutter. Inputs that take a signal straight, such as a gate's, are never turned into modulations.
+
+## 5.9. Debugging
+
+The probe reads a signal and tells you about it: its value, mean, range, peak, RMS, the note it is nearest, or its frequency, once, at an interval, or when triggered.
+
+# 6. The wavetable editor
+
+Press Ctrl+W anywhere in a wavetable oscillator. The editor is a dialog of two lists.
+
+* Frames: one line per frame, each said by its brightness, peak and number of harmonics. A new oscillator's table is one frame, a sine.
+* Harmonics: all 1024 harmonics of the frame the cursor is on, each with its number, amplitude and phase. Typed digits find a harmonic by its number.
+
+Enter on a frame goes to its harmonics. Enter on a harmonic opens its amplitude and phase to type. Delete removes a frame, or silences a harmonic.
+
+The commands, on keys and in the palette:
+
+* Wave formula (Ctrl+F): type a formula of x, from 0 to 1 through the cycle, and the frames you choose are written sample by sample. `sin(tau * x)` is a sine.
+* Harmonic formula (Ctrl+H): an amplitude formula of h, the harmonic's number, and a phase formula under it; leave the phase blank to keep the phases as they are. `1 / h` is a saw, `if(h % 2 == 1, 1 / h, 0)` a square.
+* Both dialogs end with a first and last frame, which start at the frame under the cursor, and have a list of snippets beside the box: ready-made formulas, found by typed letters, which Enter puts in the box.
+* Sort frames (Ctrl+T): by brightness, level, peak, crest, number of harmonics, highest harmonic, odd share, first harmonic, or a formula, least first or greatest.
+* Resample patch (Ctrl+R): plays the whole patch at a note you choose for so many seconds and cuts the result into frames, effects included. Doing it again on its own result is fair game.
+* Hear frame (Ctrl+P): plays the note with the oscillator on the frame under the cursor.
+* Duplicate frame (Ctrl+D), move frame earlier and later (Ctrl+Up and Ctrl+Down), frame count (Ctrl+L), normalize (Ctrl+N) and normalize each frame, undo (Ctrl+Z), rename (F2).
+* Open and save (Ctrl+O and Ctrl+S): wavetables are WAV files that other synthesizers read.
+* Cut a recording into frames, from the palette: a file and then its pitch, left blank to find it. Whatever repeats at a steady rate becomes a table played at that rate with key tracking off.
+
+Formulas may use `+ - * / % ^`, comparisons, `and`, `or`, `not`, `if(test, then, otherwise)`, and the usual functions: sin, cos, tanh, exp, ln, log2, sqrt, abs, floor, min, max, clamp, lerp, db and more. `frame`, `frames` and `z` (0 at the first frame made, 1 at the last) let one formula write a range of frames that change along the way. `a`, `p`, `w`, `amp(h)`, `phase(h)` and `wave(x)` read the table as it is, so a formula can change what is there rather than replace it. F1 in a formula's box reads a summary.
+
+# 7. Instruments built from parts
+
+These modules model what an instrument is made of, and you wire them as the instrument is built. Every number is physical: a hardness in hertz, a decay in seconds to fall 60 dB, a place along a string from 0 to 1.
+
+## 7.1. The parts
+
+* Mallet (oscillators): one blow for each note, a pulse as long as the mallet is in touch with what it strikes. Hardness is in hertz: 200 is soft felt, 1000 rubber, 5000 wood, and the blow drives what it strikes fully up to about half that frequency. Louder notes are struck harder and brighter by the dynamics (in dB) and stiffening (in octaves) inputs. There is a noise share, a bounce time and bounciness for a mallet left to fall, and a trigger gate that strikes too.
+* Resonator (filters): a part of an instrument as its modes. Its kind is a bar, a tine (a bar held at one end, an electric piano's), a membrane (a drum skin), a plate, a string, a closed tube, or a formula of n, the mode's number, that says where the modes are. Decay and top decay in seconds; strike point and pickup point from 0 to 1 along the part, which drive and hear each mode by how far it moves there, so a string struck a seventh of the way along has no seventh partial; a damper that comes down with the key, with its own decay and point. With key tracking off it is a body at a fixed frequency: put one after the voice sum for a soundboard every note shares.
+* String (filters): a Karplus-Strong string made stiff, with decay, top decay, inharmonicity, strike point and pickup point (0 for none), and a unison of up to 8 strings a detune apart, as a piano has three.
+* Pickup (distortion): an electric piano's pickup. Distance is how far off it is (nearer bends the sound more, into a bark of harmonics), offset how far to one side the sound rests: at 0 the note comes out an octave up, like a bell.
+* Tube (filters): a clarinet's or a flute's bore. Its mouth setting is closed (odd harmonics) or open (every harmonic); its decay says how readily it speaks and its bell how bright it is. It has two outputs: audio, the sound at the bell, and back, what returns to the mouth.
+* Breath (oscillators): a reed or a jet. It blows while the key is held at its pressure, starting and stopping over 15 ms as a tongue does. A reed plays from a pressure of about 0.5 and overblows past 1.5; a jet speaks from 0.6 and chokes from 0.9, and its jet input, the travel share, picks the register: 0.3 plays the octave.
+* Bow (oscillators): velocity and force. A bow sings at about a half of each; slower whistles on a harmonic, faster slips and falls silent.
+
+## 7.2. Wiring them
+
+Struck and plucked instruments are one-way chains and need no envelope, because a string or a resonator holds its voice while it rings on after the key:
+
+* Mallet into resonator into voice sum: a marimba, a bell, a drum.
+* Mallet into string into voice sum, with a resonator body after the voice sum: a piano in outline.
+* Mallet into resonator (tine) into pickup into voice sum: an electric piano.
+
+Blown and bowed instruments push back, so they are a loop of two modules:
+
+* Breath audio into tube audio, tube audio into voice sum, and the tube's back output into the breath's back input. That last connection closes a cycle and is made delayed by itself.
+* Bow audio into string audio, string audio into voice sum, and the string's output into the bow's string input.
+
+Blow or bow too hard and the instrument does what a real one does: it overblows, squeals or chokes. Finding where the limits are is part of the point.
+
+Example patches ship with the repository: marimba, electric piano, clarinet, flute and bowed string.
+
+# 8. Rendering and the command line
+
+Ctrl+Shift+R renders the patch to a WAV file: it asks a note and how long it is held, then where the file goes, and plays the patch away from the host until it is silent.
+
+The command line, `calmsynth.exe`, does everything the controller does on a patch file or on a live instance through the controller, and more: it renders notes or MIDI files offline, plays notes on a live instance, and measures a WAV (level, envelope, pitch, harmonics, spectrum) or compares the patch against a target recording. It is written so that an AI assistant can build and voice sounds with you; `calmsynth help` lists its commands.
