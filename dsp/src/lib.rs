@@ -4,9 +4,15 @@
 //! plugins. Where a primitive needs storage, the caller hands it in.
 //!
 //! Transcendental functions come from `libm` and not from the platform's C library, so that the
-//! same patch gives the same samples on every machine.
+//! same patch gives the same samples on every machine, with one exception: the string's allpass
+//! chains use the fused multiply-add where the processor has it (string::chains), which rounds
+//! once where two instructions round twice, so a machine with it and one without differ in the
+//! last bits; speed before determinism across machines, as decided.md has it.
+//!
+//! Unsafe code is denied, and allowed in one place: calling a function compiled for the fused
+//! instruction once the processor has said it has it.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 pub mod analog;
 pub mod crossover;

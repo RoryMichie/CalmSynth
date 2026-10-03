@@ -462,20 +462,30 @@ impl KarplusStrong {
     pub fn rest_many(strings: &mut [Self], x: f32, read: &mut [f32]) {
         assert!(strings.len() <= MOST_TOGETHER && read.len() == strings.len());
         let mut v = [0.0f32; MOST_TOGETHER];
-        let mut most = 0;
         for (k, string) in strings.iter_mut().enumerate() {
             let lossy = string.c * read[k] + string.b * string.loss;
             string.loss = lossy;
             v[k] = lossy;
-            most = most.max(string.used);
         }
-        for stage in 0..most {
-            for (k, string) in strings.iter_mut().enumerate() {
-                if stage < string.used {
-                    let a = string.a;
-                    let y = a * v[k] + string.stages[stage];
-                    string.stages[stage] = v[k] - a * y;
-                    v[k] = y;
+        // Strings fitted alike, as a unison's are once they share a fit, go as lanes: one
+        // chain of vector arithmetic for all of them. Otherwise each goes in turn, a stage at a
+        // time, the processor overlapping them.
+        let first = &strings[0];
+        let alike = strings
+            .iter()
+            .all(|string| string.a.to_bits() == first.a.to_bits() && string.used == first.used);
+        if alike {
+            chains::lanes(strings, &mut v);
+        } else {
+            let most = strings.iter().map(|string| string.used).max().unwrap_or(0);
+            for stage in 0..most {
+                for (k, string) in strings.iter_mut().enumerate() {
+                    if stage < string.used {
+                        let a = string.a;
+                        let y = a * v[k] + string.stages[stage];
+                        string.stages[stage] = v[k] - a * y;
+                        v[k] = y;
+                    }
                 }
             }
         }
@@ -494,18 +504,139 @@ impl KarplusStrong {
     pub fn rest(&mut self, x: f32, out: f32) -> f32 {
         let lossy = self.c * out + self.b * self.loss;
         self.loss = lossy;
-        let (a, mut v) = (self.a, lossy);
-        for state in &mut self.stages[..self.used] {
-            let y = a * v + *state;
-            *state = v - a * y;
-            v = y;
-        }
+        let v = chains::one(self.a, &mut self.stages[..self.used], lossy);
         self.line.push(x + v);
         // The offset taken out of what it gives out.
         let (last_in, last_out) = self.dc;
         let heard = out - last_in + self.dc_pole * last_out;
         self.dc = (out, heard);
         heard
+    }
+}
+
+/// The allpass chains, as arithmetic: one string's chain, and the chains of strings fitted alike
+/// as lanes. Each is written twice, once plainly and once with the fused multiply-add, which the
+/// processor is asked for at run time: a stage is y = a v + s, s = v - a y, and the next stage
+/// waits on y, so a chain of 32 is 32 waits, of about eight cycles for a multiply and then an add
+/// and four for the one fused instruction. The fused result is rounded once where the plain is
+/// rounded twice, so the two differ in their last bits, and a machine without the instruction,
+/// before 2013 or so, gives different bits from one with it: speed before determinism across
+/// machines, as decided.md has it, and the same bits on any one machine.
+#[allow(unsafe_code)]
+mod chains {
+    use super::MOST_TOGETHER;
+    use super::KarplusStrong;
+
+    #[inline(always)]
+    fn one_plain(a: f32, stages: &mut [f32], mut v: f32) -> f32 {
+        for state in stages {
+            let y = a * v + *state;
+            *state = v - a * y;
+            v = y;
+        }
+        v
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "fma")]
+    fn one_fused(a: f32, stages: &mut [f32], mut v: f32) -> f32 {
+        for state in stages {
+            let y = a.mul_add(v, *state);
+            *state = (-a).mul_add(y, v);
+            v = y;
+        }
+        v
+    }
+
+    /// One string's chain: what comes out, the states advanced.
+    #[inline]
+    pub fn one(a: f32, stages: &mut [f32], v: f32) -> f32 {
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("fma") {
+            // SAFETY: the processor has just said it has the instruction.
+            return unsafe { one_fused(a, stages, v) };
+        }
+        one_plain(a, stages, v)
+    }
+
+    /// The lanes, plainly: `L` of them, 4 where the strings are four or fewer, which is one
+    /// vector, and 8 otherwise. What goes down the chain, `v`, is a local, so that it stays in
+    /// registers from stage to stage; through memory, as it first was, each stage waited on a
+    /// store and a load as well as the arithmetic, and the lanes came out slower than the
+    /// strings in turn (tests.md).
+    #[inline(always)]
+    fn lanes_plain<const L: usize>(strings: &mut [KarplusStrong], into: &mut [f32; MOST_TOGETHER]) {
+        let (a, used, n) = (strings[0].a, strings[0].used, strings.len());
+        let mut v = [0.0f32; L];
+        v.copy_from_slice(&into[..L]);
+        let mut s = [0.0f32; L];
+        for stage in 0..used {
+            for k in 0..n {
+                s[k] = strings[k].stages[stage];
+            }
+            let mut y = [0.0f32; L];
+            for k in 0..L {
+                y[k] = a * v[k] + s[k];
+            }
+            for k in 0..L {
+                s[k] = v[k] - a * y[k];
+            }
+            v = y;
+            for k in 0..n {
+                strings[k].stages[stage] = s[k];
+            }
+        }
+        into[..L].copy_from_slice(&v);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "fma")]
+    fn lanes_fused<const L: usize>(strings: &mut [KarplusStrong], into: &mut [f32; MOST_TOGETHER]) {
+        let (a, used, n) = (strings[0].a, strings[0].used, strings.len());
+        let mut v = [0.0f32; L];
+        v.copy_from_slice(&into[..L]);
+        let mut s = [0.0f32; L];
+        for stage in 0..used {
+            for k in 0..n {
+                s[k] = strings[k].stages[stage];
+            }
+            let mut y = [0.0f32; L];
+            for k in 0..L {
+                y[k] = a.mul_add(v[k], s[k]);
+            }
+            for k in 0..L {
+                s[k] = (-a).mul_add(y[k], v[k]);
+            }
+            v = y;
+            for k in 0..n {
+                strings[k].stages[stage] = s[k];
+            }
+        }
+        into[..L].copy_from_slice(&v);
+    }
+
+    /// The chains of strings fitted alike, the same a and as many stages, as lanes: `v` holds
+    /// what goes into each and is left holding what comes out; lanes past the strings are left
+    /// at whatever they hold.
+    #[inline]
+    pub fn lanes(strings: &mut [KarplusStrong], v: &mut [f32; MOST_TOGETHER]) {
+        let four = strings.len() <= 4;
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("fma") {
+            // SAFETY: the processor has just said it has the instruction.
+            return unsafe {
+                if four {
+                    lanes_fused::<4>(strings, v)
+                } else {
+                    lanes_fused::<8>(strings, v)
+                }
+            };
+        }
+        if four {
+            lanes_plain::<4>(strings, v);
+        } else {
+            lanes_plain::<8>(strings, v);
+        }
     }
 }
 
@@ -992,6 +1123,101 @@ mod fit_tests {
             println!(
                 "key {key}: {used} stages, a {a:.6} (ternary {a_t:.6}), worst {own:.2} cents (ternary {by_ternary:.2}); outer string shared {shared:.2} against own {own_off:.2}"
             );
+        }
+    }
+
+    /// The worst error in cents over the partials fitted, for a chain whose delay at w is
+    /// `chain(w)`, the line taking up the rest at the fundamental.
+    fn worst_cents_of(stiffness: f64, b: f64, trip: f64, rate: f64, chain: &dyn Fn(f64) -> f64) -> f64 {
+        let hertz = rate / trip;
+        let w1 = std::f64::consts::TAU / trip;
+        let stretch = |n: f64| ((1.0 + stiffness * n * n) / (1.0 + stiffness)).sqrt();
+        let d = trip - loss_delay(b, w1) - chain(w1);
+        (2..=fitted_partial(hertz, rate))
+            .map(|n| {
+                let n = f64::from(n);
+                let w = std::f64::consts::TAU * n * stretch(n) / trip;
+                if w >= std::f64::consts::PI * 0.95 {
+                    return 0.0;
+                }
+                let got = d + loss_delay(b, w) + chain(w);
+                1200.0 * (got * stretch(n) / trip).log2().abs()
+            })
+            .fold(0.0, f64::max)
+    }
+
+    fn golden(mut low: f64, mut high: f64, steps: usize, f: &dyn Fn(f64) -> f64) -> f64 {
+        const G: f64 = 0.618_033_988_749_895;
+        let (mut one, mut two) = (high - G * (high - low), low + G * (high - low));
+        let (mut f1, mut f2) = (f(one), f(two));
+        for _ in 0..steps {
+            if f1 < f2 {
+                high = two;
+                (two, f2) = (one, f1);
+                one = high - G * (high - low);
+                f1 = f(one);
+            } else {
+                low = one;
+                (one, f1) = (two, f2);
+                two = low + G * (high - low);
+                f2 = f(two);
+            }
+        }
+        0.5 * (low + high)
+    }
+
+    /// A survey, not a test: the worst error over the piano's keys for chains of so many
+    /// identical stages, and for chains of two groups of stages with a coefficient each.
+    /// `cargo test -p calmsynth-dsp survey_stages -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn survey_stages() {
+        let rate = 48_000.0;
+        println!("key  trip  B        | identical stages: 2, 4, 8, 16, 32 (cents) | two groups: 2, 4, 8 (cents)");
+        for key in [21u8, 27, 33, 39, 45, 51, 57, 63, 69, 75, 81, 87, 93, 99, 105] {
+            let (hertz, stiffness, b) = piano_string(key, rate);
+            let trip = rate / hertz;
+            let most = ((trip / 3.0).floor() as usize).min(MOST_STAGES);
+            let mut line = format!("{key:3}  {trip:6.1}  {stiffness:.5} |");
+            for m in [2usize, 4, 8, 16, 32] {
+                if m > most {
+                    line += "      -";
+                    continue;
+                }
+                let mf = m as f64;
+                let worst = |a: f64| worst_cents_of(stiffness, b, trip, rate, &|w| mf * allpass_delay(a, w));
+                let a = golden(-0.999, 0.0, 40, &worst);
+                line += &format!(" {:6.2}", worst(a));
+            }
+            line += " |";
+            for m in [2usize, 4, 8] {
+                if m > most {
+                    line += "      -";
+                    continue;
+                }
+                let half = (m / 2) as f64;
+                let worst2 = |a1: f64, a2: f64| {
+                    worst_cents_of(stiffness, b, trip, rate, &|w| half * (allpass_delay(a1, w) + allpass_delay(a2, w)))
+                };
+                // A grid, then coordinate descent by golden sections.
+                let (mut best, mut best_at) = (f64::INFINITY, (0.0, 0.0));
+                for i in 0..40 {
+                    for j in 0..=i {
+                        let (a1, a2) = (-0.999 + 0.999 * f64::from(i) / 40.0, -0.999 + 0.999 * f64::from(j) / 40.0);
+                        let e = worst2(a1, a2);
+                        if e < best {
+                            (best, best_at) = (e, (a1, a2));
+                        }
+                    }
+                }
+                let (mut a1, mut a2) = best_at;
+                for _ in 0..4 {
+                    a1 = golden((a1 - 0.05).max(-0.999), (a1 + 0.05).min(0.0), 30, &|x| worst2(x, a2));
+                    a2 = golden((a2 - 0.05).max(-0.999), (a2 + 0.05).min(0.0), 30, &|x| worst2(a1, x));
+                }
+                line += &format!(" {:6.2}", worst2(a1, a2));
+            }
+            println!("{line}");
         }
     }
 }
