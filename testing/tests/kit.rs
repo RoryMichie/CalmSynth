@@ -174,3 +174,113 @@ fn survey_evening() {
         println!("    ({key:.1}, {:.1}),", old + (target - blend));
     }
 }
+
+/// A survey of the kit's loudness: one note alike whatever the patch's voices; the same note
+/// after a note of another register on the same voice; chords of so many notes; and a run of
+/// the same note among others, each peak.
+/// `cargo test -p calmsynth-testing --test kit loudness -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn survey_loudness() {
+    let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let rms = |x: &[f32]| 20.0 * (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt().log10();
+    let note = |at: usize, key: u8, held: usize| [pressed(at, key), released(at + held, key)];
+    for voices in [1usize, 4, 24] {
+        let mut patch = kit_patch("plate");
+        patch.set_voices(voices).unwrap();
+        let out = render(&patch, CONFIG, &[64; 750], &note(0, 60, 24_000)).left;
+        println!("voices {voices}: C4 alone peak {:.4}, rms {:.1} dB", peak(&out), rms(&out[..24_000]));
+    }
+    // The same voice, another register before.
+    let mut patch = kit_patch("plate");
+    patch.set_voices(1).unwrap();
+    let mut played = note(0, 24, 4_000).to_vec();
+    played.extend(note(48_000, 60, 24_000));
+    let out = render(&patch, CONFIG, &[64; 1200], &played).left;
+    println!("C4 after C1 on the one voice: peak {:.4}, rms {:.1} dB", peak(&out[48_000..]), rms(&out[48_000..72_000]));
+    let mut played = note(0, 96, 4_000).to_vec();
+    played.extend(note(48_000, 60, 24_000));
+    let out = render(&patch, CONFIG, &[64; 1200], &played).left;
+    println!("C4 after C7 on the one voice: peak {:.4}, rms {:.1} dB", peak(&out[48_000..]), rms(&out[48_000..72_000]));
+    // Chords.
+    for count in [1usize, 2, 4, 8] {
+        let patch = kit_patch("plate");
+        let keys = [60u8, 64, 67, 72, 48, 52, 55, 76];
+        let mut played: Vec<Event> = keys[..count].iter().flat_map(|&key| note(0, key, 24_000)).collect();
+        played.sort_by_key(|event| event.at);
+        let out = render(&patch, CONFIG, &[64; 750], &played).left;
+        println!("chord of {count}: peak {:.4}, rms {:.1} dB", peak(&out), rms(&out[..24_000]));
+    }
+    // A run: C4 twenty times, with other notes between, on four voices.
+    let mut patch = kit_patch("plate");
+    patch.set_voices(4).unwrap();
+    let mut played = Vec::new();
+    for n in 0..20 {
+        let at = n * 6_000;
+        played.extend(note(at, 60, 2_000));
+        played.extend(note(at + 3_000, [36u8, 84, 48, 72][n % 4], 2_000));
+    }
+    played.sort_by_key(|event| event.at);
+    let out = render(&patch, CONFIG, &[64; 1875], &played).left;
+    let peaks: Vec<String> = (0..20).map(|n| format!("{:.3}", peak(&out[n * 6_000..n * 6_000 + 3_000]))).collect();
+    println!("C4 run peaks: {}", peaks.join(" "));
+}
+
+/// Under the plugin's conditions: 24 voices split among eight shards, run truly side by side, a
+/// phrase of chords and runs with the pedal, and a plan made again half way; the same bits as
+/// one shard.
+#[test]
+fn the_kit_on_eight_shards_is_the_kit_on_one() {
+    use calmsynth_render::render_split;
+    use calmsynth_testing::Threads;
+    let mut patch = kit_patch("plate");
+    patch.set_voices(24).unwrap();
+    let mut played = Vec::new();
+    for n in 0..12usize {
+        let at = n * 2_000;
+        for (k, key) in [48u8, 55, 64, 67, 72, 76].iter().enumerate() {
+            if (n + k) % 3 != 0 {
+                played.push(pressed(at + k * 50, *key));
+                played.push(released(at + 1_500 + k * 50, *key));
+            }
+        }
+    }
+    played.push(Event { at: 100, played: Played::Pedal { down: true } });
+    played.push(Event { at: 14_000, played: Played::Pedal { down: false } });
+    played.sort_by_key(|event| event.at);
+    let samples = 26_000;
+    let one = render_split(&patch, CONFIG, &[64; 26_000 / 64 + 1][..samples / 64], &played, 1, &calmsynth_engine::Serial);
+    let eight = render_split(&patch, CONFIG, &[64; 26_000 / 64 + 1][..samples / 64], &played, 8, &Threads);
+    assert_same_bits(&eight.left, &one.left);
+    let peak = one.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(peak > 0.05 && peak < 1.5, "peak {peak}");
+}
+
+/// A survey: the kit's whole output connected into the summed voices, as an insert in the
+/// controller would wire it: one note against three.
+/// `cargo test -p calmsynth-testing --test kit into_the_sum -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn survey_into_the_sum() {
+    use calmsynth_engine::modules::SummedVoices;
+    let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    for into_sum in [false, true] {
+        let mut patch = Document::new();
+        let kit = patch.add(InstrumentKit::piano());
+        let sum = patch.add(SummedVoices { amplitude: 1.0 });
+        let output = patch.output();
+        if into_sum {
+            patch.connect(kit.port(InstrumentKit::AUDIO), sum.port(SummedVoices::AUDIO)).unwrap();
+            patch.connect(sum.port(0), output.port(0)).unwrap();
+        } else {
+            patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+        }
+        for count in [1usize, 3] {
+            let keys = [60u8, 64, 67];
+            let mut played: Vec<Event> = keys[..count].iter().flat_map(|&key| [pressed(0, key), released(24_000, key)]).collect();
+            played.sort_by_key(|event| event.at);
+            let out = render(&patch, CONFIG, &[64; 750], &played).left;
+            println!("{}: {count} note(s) peak {:.3}", if into_sum { "into the sum" } else { "to the output" }, peak(&out));
+        }
+    }
+}

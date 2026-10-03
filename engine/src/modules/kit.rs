@@ -777,6 +777,8 @@ impl KitVoice {
         };
         self.copies = by_register.min(self.settings.strings).max(1);
         self.damped = key <= self.settings.dampers_to;
+        // The strings' pitches are for so many strings: found again at the next sample.
+        self.detune_was = u32::MAX;
     }
 
     /// The strings' pitches over the note's, from the detune: the outermost the detune either

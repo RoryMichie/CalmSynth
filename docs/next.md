@@ -26,7 +26,7 @@ Brought from 62.8 percent of a core for 24 held voices to 28.7, and a block in w
 
 Built on 3 October: the engine's module of two halves, and the kit's first step, the piano. In the order the design has them (docs/kits/instrument-kit.md):
 
-* **Hear the piano kit** beside the parts patch, and fix what the ear finds. Its cost: 24 held voices at a median of 12 percent of one thread and 5 on eight, where the parts patch stood at 28.7 and 10; a block in which 24 notes begin at 0.5 ms.
+* **Hear the piano kit** beside the parts patch, and fix what the ear finds. Rory's first report, volumes random and rising with the voices, was the kit's output wired into the summed voices by the insert, every voice hearing the whole and the sum adding it again; the gestures now route a whole half's output past the sum. A kit already in a patch that way should be reconnected to the output, or the patch made again; patches/piano kit.calmsynth was always wired past the sum. Its cost: 24 held voices at a median of 12 percent of one thread and 5 on eight, where the parts patch stood at 28.7 and 10; a block in which 24 notes begin at 0.5 ms.
 * **The modal parts as options of the part setting:** bar, tine, membrane, plate, string, closed tube, formula, from the resonator's modes, with the mallet's bounces; the marimba, the chime, the electric piano's tine as kit patches.
 * **The pluck, the bow, the reed, and the jet as exciters,** and the tube as a part, from the parts that exist; the kit runs the two-way join in its own loop, no cycle in the engine.
 * **Sympathetic resonance and the duplex scale,** the whole half's second step, with a hidden link of a channel a key, which wants a Signal of more than two channels.

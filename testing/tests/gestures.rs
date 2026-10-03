@@ -487,3 +487,47 @@ fn an_oscillator_inserted_beside_another_plays_as_it_does() {
     assert_eq!(patch.voicing(gain), Some(Voicing::Follow));
 }
 
+
+/// The whole half of a module of two halves, already every voice summed, connected to the summed
+/// voices' sound joins the bus after the sum: an instrument kit inserted before the sum, or
+/// connected to it, lands on what the sum feeds, the output; a per-voice oscillator goes in.
+#[test]
+fn a_whole_half_connected_to_the_voice_sum_joins_the_bus_after_it() {
+    use calmsynth_engine::modules::{InstrumentKit, Oscillator, SummedVoices};
+    let mut patch = Document::new();
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    let kit = gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(InstrumentKit::piano())).unwrap();
+    let second = patch.add(InstrumentKit::piano());
+    gestures::connect(&mut patch, second.port(InstrumentKit::STRINGS), sum.port(SummedVoices::AUDIO)).unwrap();
+    let saw = patch.add(Oscillator::ratio(1.0));
+    gestures::connect(&mut patch, saw.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    let wired = wiring(&patch);
+    assert!(wired.contains(&(kit, InstrumentKit::AUDIO, output, 0)), "{wired:?}");
+    assert!(wired.contains(&(second, InstrumentKit::STRINGS, output, 0)), "{wired:?}");
+    assert!(wired.contains(&(saw, 0, sum, SummedVoices::AUDIO)), "{wired:?}");
+    assert!(!wired.iter().any(|&(from, _, to, _)| (from == kit || from == second) && to == sum), "{wired:?}");
+    // Three notes of the kit alone, inserted before the sum, are not three times as loud as one.
+    let mut patch = Document::new();
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(InstrumentKit::piano())).unwrap();
+    let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let render_notes = |keys: &[u8]| {
+        let mut played: Vec<calmsynth_engine::Event> = keys
+            .iter()
+            .flat_map(|&key| {
+                [
+                    calmsynth_engine::Event { at: 0, played: calmsynth_engine::Played::Pressed { key, velocity: 0.7 } },
+                    calmsynth_engine::Event { at: 20_000, played: calmsynth_engine::Played::Released { key } },
+                ]
+            })
+            .collect();
+        played.sort_by_key(|event| event.at);
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played).left
+    };
+    let (one, three) = (peak(&render_notes(&[60])), peak(&render_notes(&[60, 64, 67])));
+    assert!(three < 2.0 * one, "one note {one}, three {three}");
+}

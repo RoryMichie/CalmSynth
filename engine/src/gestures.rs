@@ -7,8 +7,8 @@
 
 use std::sync::Arc;
 
-use crate::document::{ConnectionId, Document, EditError, End, ModuleId, Side};
-use crate::module::ModuleSpec;
+use crate::document::{Connected, ConnectionId, Document, EditError, End, ModuleId, Side};
+use crate::module::{Half, ModuleSpec};
 
 /// Where a new module goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +31,54 @@ pub enum Insert {
 
 fn spec(document: &Document, module: ModuleId) -> Result<&dyn ModuleSpec, EditError> {
     document.module(module).ok_or(EditError::NoSuchModule)
+}
+
+/// Connects sound to sound with one rule of the patch's: the whole half of a module of two
+/// halves, which is already every voice summed, connected to the summed voices' sound joins the
+/// bus after the sum instead, going to whatever the sum feeds, or to the output where it feeds
+/// nothing yet. Every voice would otherwise hear the one signal and the sum add it once for each
+/// voice sounding, so that three notes of an instrument kit played three times as loud as one
+/// (tests.md, the instrument kit). Anything else goes in as asked, a global oscillator a player
+/// has put beside its sister included (Rory, 30 September 2026, insert before with no input for
+/// sound).
+fn connect_joining_the_bus(
+    document: &mut Document,
+    from: End,
+    to: End,
+    side: Side,
+) -> Result<Connected, EditError> {
+    let destination = spec(document, to.module)?;
+    let input = *destination
+        .inputs()
+        .get(to.port)
+        .ok_or(EditError::NoSuchPort)?;
+    let source = spec(document, from.module)?;
+    let output = *source
+        .outputs()
+        .get(from.port)
+        .ok_or(EditError::NoSuchPort)?;
+    if !(destination.sums_voices() && input.audio && output.half == Half::Whole) {
+        return document.connect_side(from, to, side);
+    }
+    let mut fed: Vec<End> = document
+        .connections()
+        .filter(|(_, connection)| connection.from.module == to.module)
+        .map(|(_, connection)| connection.to)
+        .collect();
+    if fed.is_empty() {
+        fed.push(document.output().port(0));
+    }
+    let mut made = None;
+    for target in fed {
+        match document.connect_side(from, target, side) {
+            Ok(connected) => {
+                made.get_or_insert(connected);
+            }
+            Err(EditError::AlreadyConnected) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    made.ok_or(EditError::AlreadyConnected)
 }
 
 /// Connects an output to an input: straight, where both are sound or the input takes its signal straight, and
@@ -57,7 +105,7 @@ pub fn connect_side(
         .get(to.port)
         .ok_or(EditError::NoSuchPort)?;
     if (output.audio && input.audio) || input.straight {
-        document.connect_side(from, to, side).map(drop)
+        connect_joining_the_bus(document, from, to, side).map(drop)
     } else {
         let (minimum, maximum) = input.depth;
         document
@@ -313,7 +361,7 @@ pub fn insert(
             let was = document.connection(connection).expect("checked");
             document.disconnect(connection)?;
             document.connect(was.from, added.port(input.expect("checked")))?;
-            let made = document.connect_side(added.port(0), was.to, was.side)?;
+            let made = connect_joining_the_bus(document, added.port(0), was.to, was.side)?;
             document.set_combines(made.id, was.combines)?;
         }
         Insert::Before(end) if parameter => connect(document, added.port(0), end)?,
@@ -328,7 +376,7 @@ pub fn insert(
                     document.connect(came.from, added.port(input))?;
                 }
             }
-            document.connect(added.port(0), end)?;
+            connect_joining_the_bus(document, added.port(0), end, Side::Both)?;
         }
         Insert::Beside(module) => {
             let leaving: Vec<crate::Connection> = document
@@ -338,7 +386,7 @@ pub fn insert(
                 .collect();
             for went in leaving {
                 let port = went.from.port.min(outputs - 1);
-                if let Ok(made) = document.connect_side(added.port(port), went.to, went.side) {
+                if let Ok(made) = connect_joining_the_bus(document, added.port(port), went.to, went.side) {
                     document.set_combines(made.id, went.combines)?;
                 }
             }

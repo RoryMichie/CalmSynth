@@ -276,7 +276,8 @@ impl Edit {
                 let kit = kit
                     .with_setting("modes", &calmsynth_engine::settings::SettingChange::Whole(8))
                     .expect("8 modes");
-                document.add_named(kit, "kit".into());
+                let name = document.first_free_name(kit.short_name());
+                document.add_named(kit, name);
             }
             Self::AddMallet {
                 hardness,
