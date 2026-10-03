@@ -23,6 +23,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 3 {
         to_format_3(&mut patch);
     }
+    if patch.calmsynth < 4 {
+        to_format_4(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -50,6 +53,27 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
     }
     module.to_string()
 }
+
+/// From format 3 to format 4, the change of 4 October 2026: an instrument kit's sympathetic
+/// level is in dB beside its strings, 0 where the bank under the pedal is as loud as they are,
+/// where it was the dB of the bank's modes, of which -44.5 was that loud. A kit saved before
+/// sounds as it did: its level is 44.5 dB more. One that does not say its level had the
+/// preset's of the time, -50 for a kit saved since 3 October's last change to it, and is given
+/// it, since the preset has moved.
+fn to_format_4(patch: &mut SavedPatch) {
+    for module in &mut patch.modules {
+        if module.kind == "instrument kit" {
+            let was = module.rests.get("sympathetic level").and_then(Value::as_f64).unwrap_or(-50.0);
+            module
+                .rests
+                .insert("sympathetic level".into(), Value::from((was + SYMPATHETIC_WAS) as f32));
+        }
+    }
+}
+
+/// What format 4 adds to an instrument kit's sympathetic level: the engine's
+/// `SYMPATHETIC_AT_0_DB`, turned about.
+const SYMPATHETIC_WAS: f64 = 44.5;
 
 /// The kinds whose "gain" became their "amplitude" in format 2.
 fn has_amplitude(kind: &str) -> bool {

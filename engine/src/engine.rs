@@ -400,6 +400,7 @@ impl Engine {
         if let Some(before) = self.running.as_mut() {
             handover.carry_from(before);
         }
+        handover.tell_rests();
         let (polyphony, glide) = handover.plan().polyphony();
         if handover.plan().running_voices() != self.voices.voices
             || polyphony.is_mono() != self.voices.polyphony.is_mono()

@@ -487,9 +487,10 @@ fn the_sympathetic_strings_ring_under_the_pedal() {
         let mut patch = Document::new();
         let mut kit = InstrumentKit::piano();
         kit.body = calmsynth_engine::modules::KitBody::None;
-        // The bank at -30 dB, where the piano has it at -50: at the piano's own level the note's
-        // third partial, ringing as long as it now does, hides what the bank adds at G5.
-        kit.rests.sympathetic_level = -30.0;
+        // The bank 14.5 dB over the strings, where the piano has it level with them: at the
+        // piano's own level the note's third partial, ringing as long as it does, hides what
+        // the bank adds at G5.
+        kit.rests.sympathetic_level = 14.5;
         let kit = kit.with_setting("sympathetic", &SettingChange::Switch(on)).unwrap();
         let module = patch.add_named(kit, "kit".into());
         let output = patch.output();
@@ -575,4 +576,67 @@ fn the_kit_offers_the_settings_of_what_it_has() {
     assert!(plate.settings().iter().any(|setting| setting.name == "part aspect"));
     assert!(InstrumentKit::marimba().with_setting("strings", &SettingChange::Whole(2)).is_ok());
     assert!(InstrumentKit::marimba().with_setting("mouth", &SettingChange::Choice(1)).is_ok());
+}
+
+/// The sympathetic strings follow the strings' decay as it is moved, before the patch is built
+/// again (Rory, 4 October 2026): with the pedal down and a note let ring, the decay pair set
+/// short while it plays, by a rest as a knob gives it, takes the bank's ring away, where it
+/// rang on as the preset had it; and the engine has it as the reference does, to the bit.
+#[test]
+fn the_sympathetic_strings_follow_a_decay_moved_while_playing() {
+    let build = || {
+        let mut patch = Document::new();
+        let mut kit = InstrumentKit::piano();
+        kit.body = calmsynth_engine::modules::KitBody::None;
+        // Heard well over the strings, so that what is left when they are short is the bank's.
+        kit.rests.sympathetic_level = 12.0;
+        let module = patch.add_named(Arc::new(kit), "kit".into());
+        let output = patch.output();
+        patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+        (patch, module)
+    };
+    let (patch, module) = build();
+    let rest = |at: usize, port: usize, value: f32| Event { at, played: Played::Rest { input: module.port(port), value } };
+    let ringing = vec![
+        Event { at: 0, played: Played::Pedal { down: true } },
+        pressed(10, 60),
+        released(4_000, 60),
+    ];
+    let mut shortened = ringing.clone();
+    shortened.extend([
+        rest(8_000, InstrumentKit::BASS_DECAY, 0.2),
+        rest(8_000, InstrumentKit::TREBLE_DECAY, 0.05),
+    ]);
+    let rms = |x: &[f32]| (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
+    let rang = render(&patch, CONFIG, &[64; 750], &ringing).left;
+    let cut = render(&patch, CONFIG, &[64; 750], &shortened).left;
+    // The same until the decay is moved, and then far quieter: the strings and the bank both.
+    assert_same_bits(&rang[..8_000], &cut[..8_000]);
+    let (still, gone) = (rms(&rang[40_000..48_000]), rms(&cut[40_000..48_000]));
+    assert!(gone < 0.01 * still, "ringing on {still}, with the decay moved {gone}");
+    let reference = render_one_sample_at_a_time(&patch, CONFIG, 20_000, &shortened);
+    assert_same_bits(&cut[..20_000], &reference[0]);
+    // And a kit whose patch has the decay short from the start is built so: the bank is the
+    // patch's and not the preset's.
+    let (mut short, module) = build();
+    short.set_rest(module.port(InstrumentKit::BASS_DECAY), 0.2).unwrap();
+    short.set_rest(module.port(InstrumentKit::TREBLE_DECAY), 0.05).unwrap();
+    let from_the_start = render(&short, CONFIG, &[64; 750], &ringing).left;
+    assert!(rms(&from_the_start[40_000..48_000]) < 0.01 * still);
+}
+
+/// A kit saved before its sympathetic level was in dB beside its strings sounds as it did: a
+/// file of format 3 with the level at -50, as the piano had it, loads at -5.5.
+#[test]
+fn a_kit_saved_with_its_old_sympathetic_level_sounds_as_it_did() {
+    let mut patch = Document::new();
+    let kit = patch.add(InstrumentKit::piano());
+    let output = patch.output();
+    patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::SYMPATHETIC_LEVEL), -50.0).unwrap();
+    let mut saved = calmsynth_patchfile::save(&patch, None);
+    saved.calmsynth = 3;
+    let loaded = calmsynth_patchfile::load(&saved).unwrap();
+    let (id, _) = loaded.modules().find(|(_, spec)| spec.name() == "instrument kit").unwrap();
+    assert_eq!(loaded.rest(id.port(InstrumentKit::SYMPATHETIC_LEVEL)), Some(-5.5));
 }

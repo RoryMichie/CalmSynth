@@ -26,7 +26,7 @@ The laptop wants `git pull`, `.\build-clap.ps1` with CalmSynth off every track, 
 * **The pan flute is up to 7 cents sharp at the top,** its bell's low pass; left by choice (open.md).
 * **A piano heard through its soundboard alone** (section 20): a plate of modes is 5 to 8 dB uneven from key to key as one. It wants another kind of body.
 * **Half-pedalling:** the pedal is a switch through the engine, the plugin, and the protocol, and a half pedal is a number.
-* **The sympathetic strings do not follow the pairs as they are moved,** only as the preset has them; **a pluck is still a blow and not a displacement; the duplex strings are not built.**
+* **A pluck is still a blow and not a displacement; the duplex strings are not built.** The sympathetic strings follow the pairs now, and are louder, at Rory's ask (built.md).
 * **The evening follows a kit's settings and its preset's rests,** not where its inputs rest now (section 17): a kit moved far from its preset is evened as the preset was. If that is met in use, the measure could take the patch's rests where a kit is planned.
 * **Nudging a pair's own line** to move both its ends is not built; Rory has not been asked.
 

@@ -222,6 +222,19 @@ pub fn render_one_sample_at_a_time(
             Half::Whole => specs[here.module].build_whole(&config),
         })
         .collect();
+    // Where each input rests, told to its module's bodies that play for all voices, as the
+    // engine tells them when a plan begins.
+    for here in 0..placed.len() {
+        for (port, own) in placed[here].document_ports.clone().into_iter().enumerate() {
+            let Some(own) = own else { continue };
+            let value = placed[here].rests[port].target();
+            for other in 0..placed.len() {
+                if placed[other].module == placed[here].module && !placed[other].per_voice {
+                    modules[other].rest_moved(own, value);
+                }
+            }
+        }
+    }
     let buffers =
         |ports: &[usize], voices: usize| vec![[0.0; CHUNK]; ports.iter().sum::<usize>() * voices];
     let mut inputs: Vec<Vec<Buffer>> = placed
@@ -485,6 +498,11 @@ pub fn render_one_sample_at_a_time(
                     if let Some(module) = ids.iter().position(|&id| id == input.module) {
                         if let Some((body, port)) = input_at(&placed, module, input.port) {
                             placed[body].rests[port].set(value, rest_glide_samples(config.sample_rate));
+                            for other in 0..placed.len() {
+                                if placed[other].module == module && !placed[other].per_voice {
+                                    modules[other].rest_moved(input.port, value);
+                                }
+                            }
                         }
                     }
                 }

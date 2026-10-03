@@ -198,6 +198,12 @@ const BOW_BRIDGE: f32 = 0.9;
 /// less hard there, by 0.3 or by 0.12, the clarinet's C3 at its pressure of 0.7 was 25 dB down
 /// at a velocity of 0.1, too near where a reed begins to speak.
 const BREATH_HARDER: f32 = 0.3;
+/// What the sympathetic strings' level of 0 dB is, in dB of what the modes give for what goes
+/// in: where the bank under the pedal is as loud as the strings that ring it, measured on the
+/// piano as it starts, a phrase of five notes and a chord with the pedal down, the bank's RMS
+/// against the strings'. The bank is 704 modes each answering whatever is near it, so its own
+/// dB said nothing a player could reason with: at -50 of them it was 5.5 dB under the strings.
+pub const SYMPATHETIC_AT_0_DB: f32 = -44.5;
 /// The most of a part's motion that a reed, a jet, or a bow is given to feel: four times full
 /// scale, well over what any bore or string returns.
 const FELT_MOST: f32 = 4.0;
@@ -575,7 +581,9 @@ impl InstrumentKit {
                 // Every key's string free under the pedal is a tank of 704 long modes: at 0 dB it
                 // stands 26 dB over the strings themselves on the phrase the kits are rendered
                 // with, where a piano's halo sits well under them.
-                sympathetic_level: -50.0,
+                // As loud as the strings under the pedal: Rory, 4 October 2026, found the level
+                // of the day before, 5.5 dB under them, not loud enough.
+                sympathetic_level: 0.0,
             },
             part_shapes: None,
             shapes: Arc::new(Modes::new(Body::Plate { aspect }, modes)),
@@ -1469,6 +1477,7 @@ impl ModuleSpec for InstrumentKit {
                 rate: config.sample_rate,
                 still: true,
                 due: RETUNED_EVERY,
+                stale: false,
             };
             for key in 0..Self::KEYS {
                 let free = BASS_KEY as usize + key > usize::from(self.dampers_to);
@@ -2508,6 +2517,8 @@ struct Bank {
     still: bool,
     /// Samples until the bank is next looked at for having come to rest, on the grid.
     due: u32,
+    /// Whether a pair the strings are tuned by has been moved since they were tuned.
+    stale: bool,
 }
 
 impl Bank {
@@ -2558,6 +2569,12 @@ impl Bank {
     /// Which keys are free this span: those a sounding voice holds, every key while the pedal is
     /// down, and those above the dampers' reach; a key whose state has changed is tuned again.
     fn follow(&mut self, voices: &Voices<'_>) {
+        // A pair moved since the strings were tuned: every string is tuned again, as it is.
+        if std::mem::take(&mut self.stale) {
+            for key in 0..InstrumentKit::KEYS {
+                self.tune(key, self.undamped[key], self.played[key]);
+            }
+        }
         let mut free = [false; InstrumentKit::KEYS];
         let mut pedal = false;
         for note in voices.patch_notes() {
@@ -2583,7 +2600,9 @@ impl Bank {
     /// sample, to `out`; in runs on the grid, where it is looked at for having come to rest, so
     /// that the samples are the same however the spans are cut.
     fn run(&mut self, input: &[f32], out: &mut [f32], level: &[f32]) {
-        let gain_of = |level: f32| decibels::gain(if level.is_finite() { level } else { -1000.0 });
+        let gain_of = |level: f32| {
+            decibels::gain(if level.is_finite() { level + SYMPATHETIC_AT_0_DB } else { -1000.0 })
+        };
         let steady_gain = crate::module::steady(level).map(gain_of);
         let mut at = 0;
         while at < input.len() {
@@ -2700,6 +2719,33 @@ impl KitWhole {
 }
 
 impl Module for KitWhole {
+    /// The sympathetic strings are every key's string as the kit's pairs have it, and the pairs
+    /// are the voice half's inputs, which this half does not hear: where one of them rests is
+    /// told here, and the strings are tuned again at the next span (Rory, 4 October 2026: they
+    /// are to follow a change before the patch is built again). Until this they were tuned by
+    /// where the preset had the pairs, whatever the patch had done with them.
+    fn rest_moved(&mut self, port: usize, value: f32) {
+        let Some(bank) = &mut self.bank else { return };
+        let rests = &mut bank.rests;
+        let pair = match port {
+            InstrumentKit::BASS_DECAY => &mut rests.decay.0,
+            InstrumentKit::TREBLE_DECAY => &mut rests.decay.1,
+            InstrumentKit::BASS_TOP_DECAY => &mut rests.top_decay.0,
+            InstrumentKit::TREBLE_TOP_DECAY => &mut rests.top_decay.1,
+            InstrumentKit::BASS_DAMPED_DECAY => &mut rests.damped_decay.0,
+            InstrumentKit::TREBLE_DAMPED_DECAY => &mut rests.damped_decay.1,
+            InstrumentKit::BASS_STIFFNESS => &mut rests.stiffness.0,
+            InstrumentKit::TREBLE_STIFFNESS => &mut rests.stiffness.1,
+            InstrumentKit::BASS_STRIKE_POINT => &mut rests.strike_point.0,
+            InstrumentKit::TREBLE_STRIKE_POINT => &mut rests.strike_point.1,
+            _ => return,
+        };
+        if pair.to_bits() != value.to_bits() {
+            *pair = value;
+            bank.stale = true;
+        }
+    }
+
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
         let span = inputs.span();
         let link = inputs.voice(0);

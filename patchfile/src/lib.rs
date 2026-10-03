@@ -39,8 +39,10 @@ pub use migrate::{input_now, migrated, module_now};
 /// 2 since 2 October 2026, when a gain's "gain" became its "amplitude", the drives went into
 /// dB, and an envelope's halfways became shares and its stages timed unless they say; and 3
 /// since later that day, when the names the synthesizer gives modules lost the space before
-/// their numbers, "VA1", and a wavetable oscillator became "WT" and a Korg 35 "korg".
-pub const FORMAT: u32 = 3;
+/// their numbers, "VA1", and a wavetable oscillator became "WT" and a Korg 35 "korg"; and 4
+/// since 4 October 2026, when an instrument kit's sympathetic level came to be in dB beside its
+/// strings.
+pub const FORMAT: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPatch {

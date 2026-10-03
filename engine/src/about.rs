@@ -927,7 +927,7 @@ static ABOUT: &[About] = &[
             ("soundboard pickup point", "Where along the soundboard it is heard, from 0 to 1: a mode is heard by how far it moves there."),
             ("soundboard level", "How loud the soundboard is beside the strings, in decibels. At 0 it is as loud as they are; a piano is heard through its board alone, but the strings' own sound carries the attack, so the board sits under them."),
             ("soundboard strings level", "How loud the part itself is in the audio output beside the soundboard, in decibels: 0 as it comes, and at -60 not heard at all, so that the instrument is heard through its soundboard alone, as a real one is. The bowed string starts so, its soundboard a body that takes the edge off the bowed string's sawtooth. The strings output is the part alone whatever this says. Used with a soundboard."),
-            ("sympathetic level", "How loud the sympathetic strings are, in decibels: the strings of every key, ringing in sympathy with what is played wherever their dampers are up, which is the halo under a piano's pedal. Used with sympathetic on."),
+            ("sympathetic level", "How loud the sympathetic strings are beside the strings that ring them, in decibels. At 0, with the pedal down, they are about as loud as the notes themselves, a full halo; -6 is a lighter one, and -20 hardly there. With the pedal up only the strings above the dampers and those of keys held are free, and they are some 15 dB quieter than with it down. Used with sympathetic strings."),
         ],
         outputs: &[
             ("audio", "The instrument: the strings and the soundboard together, every note summed."),

@@ -1131,6 +1131,16 @@ pub trait Module: Send {
     fn report(&mut self, out: &mut dyn FnMut(Report)) {
         let _ = out;
     }
+
+    /// Where one of the module's inputs rests has been set, or is as a plan begins: `port` is the
+    /// input by the module's own number for it, whichever of its bodies hears it. Told to a body
+    /// that plays for all voices, so that the whole half of a module of two halves knows where
+    /// the inputs of its voice half rest, which it does not hear: an instrument kit's
+    /// sympathetic strings are tuned by its strings' decays. It is the rest that is told, where
+    /// it is going and not on its way there, and never what is connected. Nothing is allocated.
+    fn rest_moved(&mut self, port: usize, value: f32) {
+        let _ = (port, value);
+    }
 }
 
 /// One voice of a module, for modules that compute their voices one at a time.

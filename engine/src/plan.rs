@@ -530,7 +530,33 @@ impl Handover {
         if !std::mem::replace(&mut self.unsettled[port], true) {
             self.settling += 1;
         }
+        self.tell_rest(input.module, input.port, value);
         true
+    }
+
+    /// Tells the module's bodies that play for all voices where one of its inputs rests
+    /// ([`Module::rest_moved`]).
+    fn tell_rest(&mut self, module: ModuleId, port: usize, value: f32) {
+        for (place, slot) in self.plan.slots.iter().enumerate() {
+            if slot.module == module && !slot.per_voice {
+                installed(&mut self.main.modules[place]).rest_moved(port, value);
+            }
+        }
+    }
+
+    /// Tells every module's bodies that play for all voices where each of its inputs rests, as
+    /// a plan begins to run: where each is going, as the patch or what came before has it.
+    pub(crate) fn tell_rests(&mut self) {
+        for place in 0..self.plan.slots.len() {
+            let module = self.plan.slots[place].module;
+            let ports = self.plan.slots[place].ports.clone();
+            for (at, index) in ports.enumerate() {
+                if let Some(port) = self.plan.slots[place].document_ports[at] {
+                    let value = self.rests[index].target();
+                    self.tell_rest(module, port, value);
+                }
+            }
+        }
     }
 
     /// Fills the buffers of every input that hears its rest and nothing else, where its rest has
