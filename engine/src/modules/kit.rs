@@ -206,54 +206,38 @@ const JET_REST: f32 = 0.7 * JET_PRESSURE;
 /// How far the breath's turbulence stirs where the jet rests, at any noise: 60 dB under the
 /// edge's width, not heard, and what a jet on the edge itself begins from.
 const JET_STIR: f32 = 0.001;
-/// The flutes' levels, in dB at the bass and the treble end: a jet's bore is louder the higher
-/// the note, about 9 dB from C4 to C7, so the level falls toward the treble, and the pan
-/// flute's fuller wave is 4 dB down on the flute's.
-const FLUTE_LEVEL: (f32, f32) = (-2.0, -16.0);
-const PAN_FLUTE_LEVEL: (f32, f32) = (-6.0, -20.0);
 
-/// The strings' level over the keys as measured for the kit itself on 3 October 2026 (tests.md,
-/// the instrument kit): the key in semitones from A4, and the dB that bring every note's blend of
-/// peak and RMS, half each, alike at one blow of 0.8, within what the measure resolves. Read
-/// between the entries, and held at the ends. It began as the piano patch's map, measured the
-/// same way for the piano built from parts, and was measured again for the kit's own hammer by
-/// testing/tests/kit.rs's `survey_evening`, which prints the table to paste here.
-const LEVEL_BY_KEY: [(f32, f32); 16] = [
-    (-48.0, 3.7),
-    (-45.0, 3.9),
-    (-40.0, 1.0),
-    (-33.0, 0.5),
-    (-28.0, -1.7),
-    (-21.0, -4.1),
-    (-16.0, -5.1),
-    (-9.0, -7.1),
-    (-4.0, -8.4),
-    (3.0, -9.7),
-    (8.0, -10.1),
-    (15.0, -11.2),
-    (20.0, -11.5),
-    (27.0, -13.2),
-    (32.0, -15.0),
-    (39.0, -18.0),
-];
+/// How the kit evens its keys: it measures itself. A kit as it is set, its inputs where the
+/// preset has them, is played one key at a time, every third key from A0 to C8, at a velocity of
+/// 0.7 with nothing else sounding, and what it gives is measured as the mean, in dB, of its peak
+/// and its RMS over the first [`EVENED_OVER`] seconds, from [`EVENED_FROM`] seconds for an
+/// exciter that does not strike; each key's level is then what brings that to
+/// [`EVENED_TO`]. So every preset, and any exciter put on any part, is about as loud on every
+/// key and as loud as the others, and the level pair is a player's own tilt on top. It is
+/// measured where a kit so set is first built, away from the audio thread, and kept for every
+/// kit set alike; changing where an input rests does not measure again, so that a harder hammer
+/// or a harder breath is still louder. Between the keys measured the dB are read in a straight
+/// line.
+const EVENED_KEYS: usize = 30;
+const EVENED_EVERY: f32 = 3.0;
+const EVENED_OVER: f64 = 0.4;
+const EVENED_FROM: f64 = 0.15;
+/// What the piano came to, by the same measure, with the table it had by hand and its level
+/// at 3 dB, on 3 October 2026.
+const EVENED_TO: f32 = -22.4;
+/// The most the evening will raise or lower a key: a key that does not speak is not brought up
+/// out of nothing.
+const EVENED_WITHIN: f32 = 36.0;
 
-/// The dB that even a key's level, from [`LEVEL_BY_KEY`].
-fn evened(key: f32) -> f32 {
-    let x = key - 69.0;
-    let (first, last) = (LEVEL_BY_KEY[0], LEVEL_BY_KEY[LEVEL_BY_KEY.len() - 1]);
-    if x <= first.0 {
-        return first.1;
-    }
-    if x >= last.0 {
-        return last.1;
-    }
-    for pair in LEVEL_BY_KEY.windows(2) {
-        let ((from, low), (to, high)) = (pair[0], pair[1]);
-        if x <= to {
-            return low + (high - low) * (x - from) / (to - from);
-        }
-    }
-    last.1
+/// The dB that even each of [`EVENED_KEYS`] keys.
+type Evening = [f32; EVENED_KEYS];
+
+/// The dB that even a key's level, from a kit's evening.
+fn evened(evening: &Evening, key: f32) -> f32 {
+    let at = ((key - BASS_KEY) / EVENED_EVERY).clamp(0.0, (EVENED_KEYS - 1) as f32);
+    let below = (at.floor() as usize).min(EVENED_KEYS - 2);
+    let share = at - below as f32;
+    evening[below] + (evening[below + 1] - evening[below]) * share
 }
 
 /// Where a key is between the bass end of the keyboard and the treble, from 0 to 1.
@@ -333,6 +317,9 @@ pub struct InstrumentKit {
     /// modes each.
     pub sympathetic: bool,
     pub sympathetic_modes: usize,
+    /// Whether the kit evens its own keys by measuring itself (the evening, above). Not a
+    /// setting and not saved: on for every kit, and off only for the kit that is being measured.
+    pub evens: bool,
     pub rests: Rests,
     /// The part's modes, for a part of modes, the soundboard's, and the sympathetic strings',
     /// each made whenever a setting that says what they are is set.
@@ -402,6 +389,7 @@ impl std::fmt::Debug for InstrumentKit {
             .field("aspect", &self.aspect)
             .field("sympathetic", &self.sympathetic)
             .field("sympathetic_modes", &self.sympathetic_modes)
+            .field("evens", &self.evens)
             .field("rests", &self.rests)
             .finish_non_exhaustive()
     }
@@ -424,6 +412,7 @@ impl PartialEq for InstrumentKit {
             && self.aspect == other.aspect
             && self.sympathetic == other.sympathetic
             && self.sympathetic_modes == other.sympathetic_modes
+            && self.evens == other.evens
             && self.rests == other.rests
     }
 }
@@ -525,6 +514,7 @@ impl InstrumentKit {
             aspect,
             sympathetic: true,
             sympathetic_modes: 8,
+            evens: true,
             rests: Rests {
                 pitch: 0.0,
                 hardness: (450.0, 15000.0),
@@ -548,7 +538,7 @@ impl InstrumentKit {
                 strike_point: (0.107, 0.0666),
                 pickup_point: (0.75, 0.75),
                 bell: (1500.0, 1500.0),
-                level: (3.0, 3.0),
+                level: (0.0, 0.0),
                 damped_decay: (0.12, 0.12),
                 board_frequency: 85.0,
                 board_decay: 0.6,
@@ -599,7 +589,7 @@ impl InstrumentKit {
                 pickup_point: (0.3, 0.3),
                 // A bar of modes under this mallet is about 24 dB under the piano's strings
                 // before its level, measured on the phrase both are rendered with.
-                level: (18.0, 18.0),
+                level: (0.0, 0.0),
                 damped_decay: (0.1, 0.1),
                 ..piano.rests
             },
@@ -630,9 +620,7 @@ impl InstrumentKit {
                 decay: (0.3, 0.3),
                 top_decay: (0.3, 0.3),
                 bell: (1500.0, 1500.0),
-                // 4 dB up for the dynamics, which have a note at a velocity of 0.7 that much
-                // under the hardest.
-                level: (4.0, 4.0),
+                level: (0.0, 0.0),
                 damped_decay: (0.1, 0.1),
                 ..piano.rests
             },
@@ -656,7 +644,7 @@ impl InstrumentKit {
                 jet_offset: 0.2,
                 jet_cutoff: 1.0,
                 bell: (3000.0, 3000.0),
-                level: FLUTE_LEVEL,
+                level: (0.0, 0.0),
                 ..clarinet.rests
             },
             ..clarinet
@@ -673,7 +661,7 @@ impl InstrumentKit {
             rests: Rests {
                 jet_offset: 0.1,
                 jet_cutoff: 16.0,
-                level: PAN_FLUTE_LEVEL,
+                level: (0.0, 0.0),
                 ..flute.rests
             },
             ..flute
@@ -708,7 +696,7 @@ impl InstrumentKit {
                 strike_point: (BOW_POINT, BOW_POINT),
                 // Quieter the higher the note, 13 dB from C2 to C6 as it comes, so the level
                 // rises toward the treble to sit with the rest.
-                level: (-8.0, 7.0),
+                level: (0.0, 0.0),
                 // The body: a plate of many modes that ring so briefly they run together, heard
                 // in place of the string, which takes the sawtooth's edge off as an instrument's
                 // body does: from A5 up the sound from 4 to 8 kHz was 6 to 13 dB under the whole
@@ -748,6 +736,86 @@ impl InstrumentKit {
             sympathetic_shapes: Arc::new(Modes::new(Body::String, modes)),
             ..self
         }
+    }
+
+    /// The kit's evening: measured the first time a kit set as this one is asks, and kept.
+    fn evening(&self) -> Arc<Evening> {
+        use std::collections::HashMap;
+        use std::sync::{Mutex, OnceLock};
+        static KEPT: OnceLock<Mutex<HashMap<u64, Arc<Evening>>>> = OnceLock::new();
+        // A kit set alike is found by the hash of how it prints, hashed as it is printed, so
+        // that finding one allocates nothing: a build is held to the memory it declares.
+        struct Hashed(std::collections::hash_map::DefaultHasher);
+        impl std::fmt::Write for Hashed {
+            fn write_str(&mut self, text: &str) -> std::fmt::Result {
+                std::hash::Hasher::write(&mut self.0, text.as_bytes());
+                Ok(())
+            }
+        }
+        let mut hashed = Hashed(std::collections::hash_map::DefaultHasher::new());
+        let _ = std::fmt::Write::write_fmt(&mut hashed, format_args!("{self:?}"));
+        let key = std::hash::Hasher::finish(&hashed.0);
+        let kept = KEPT.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Some(found) = kept.lock().expect("no measuring panics").get(&key) {
+            return Arc::clone(found);
+        }
+        // Measured outside the lock: a second kit set alike may measure too, to the same end.
+        let measured = Arc::new(self.measure());
+        Arc::clone(kept.lock().expect("no measuring panics").entry(key).or_insert(measured))
+    }
+
+    /// Plays the kit a key at a time, with one voice, no evening, and no sympathetic strings,
+    /// and gives what evens each key (the evening, above).
+    fn measure(&self) -> Evening {
+        use crate::document::Document;
+        use crate::engine::{Engine, Event, Played};
+        use crate::plan::Planner;
+        const RATE: f64 = 48_000.0;
+        const BLOCK: usize = 64;
+        let alone = Self { evens: false, ..self.clone() }.with_sympathetic(false, self.sympathetic_modes);
+        let strikes = alone.exciter.strikes();
+        let mut patch = Document::new();
+        if patch.set_voices(1).is_err() {
+            return [0.0; EVENED_KEYS];
+        }
+        let kit = patch.add(alone);
+        let output = patch.output();
+        if patch.connect(kit.port(Self::AUDIO), output.port(0)).is_err() {
+            return [0.0; EVENED_KEYS];
+        }
+        let samples = (EVENED_OVER * RATE) as usize;
+        let from = if strikes { 0 } else { (EVENED_FROM * RATE) as usize };
+        let mut evening = [0.0f32; EVENED_KEYS];
+        let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+        for (point, gain) in evening.iter_mut().enumerate() {
+            let key = (BASS_KEY + point as f32 * EVENED_EVERY) as u8;
+            let mut engine = Engine::new();
+            engine.install(Planner::new(EngineConfig { sample_rate: RATE }).plan(&patch));
+            let (mut peak, mut squares, mut counted) = (0.0f32, 0.0f64, 0usize);
+            let mut at = 0;
+            while at < samples {
+                let pressed = [Event { at: 0, played: Played::Pressed { key, velocity: 0.7 } }];
+                engine.process(if at == 0 { &pressed } else { &[] }, &mut left, &mut right);
+                for (k, (&l, &r)) in left.iter().zip(&right).enumerate() {
+                    if at + k < from {
+                        continue;
+                    }
+                    let x = 0.5 * (l + r);
+                    peak = peak.max(x.abs());
+                    squares += f64::from(x * x);
+                    counted += 1;
+                }
+                at += BLOCK;
+            }
+            let rms = (squares / counted.max(1) as f64).sqrt() as f32;
+            *gain = if peak.is_finite() && peak > 1e-5 && rms > 0.0 {
+                let blend = 0.5 * (20.0 * peak.log10() + 20.0 * rms.log10());
+                (EVENED_TO - blend).clamp(-EVENED_WITHIN, EVENED_WITHIN)
+            } else {
+                0.0
+            };
+        }
+        evening
     }
 
     /// The same, with its soundboard's modes found again for these settings.
@@ -1205,6 +1273,7 @@ impl ModuleSpec for InstrumentKit {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
+        let evening = self.evens.then(|| self.evening());
         let mut voice = 0;
         Each::build(numbering.count, || {
             let number = numbering.number(voice) + 1;
@@ -1269,6 +1338,7 @@ impl ModuleSpec for InstrumentKit {
                 jet_heard: [u32::MAX; 5],
                 jet_due: 0,
                 random: seed(number),
+                evening: evening.clone(),
                 part,
                 last_felt: 0.0,
                 damped: false,
@@ -1279,7 +1349,6 @@ impl ModuleSpec for InstrumentKit {
                     two_from: self.two_from,
                     three_from: self.three_from,
                     dampers_to: self.dampers_to,
-                    evened: self.part == Part::Strings,
                 },
                 rate,
             }
@@ -1351,8 +1420,6 @@ struct VoiceSettings {
     two_from: u8,
     three_from: u8,
     dampers_to: u8,
-    /// Whether the keys are evened by the strings' table.
-    evened: bool,
 }
 
 /// The bounces still to come, as the mallet has them.
@@ -1481,6 +1548,8 @@ struct KitVoice {
     jet_heard: [u32; 5],
     jet_due: u32,
     random: u64,
+    /// The dB that even the kit's keys, where it evens them.
+    evening: Option<Arc<Evening>>,
     part: KitPart,
     /// The part where the exciter acts, a sample ago.
     last_felt: f32,
@@ -2014,7 +2083,7 @@ impl Voice for KitVoice {
         } else {
             self.released.saturating_add(span as u32)
         };
-        let evened_by = if self.settings.evened { evened(key) } else { 0.0 };
+        let evened_by = self.evening.as_deref().map_or(0.0, |evening| evened(evening, key));
         // A hammer's or a pluck's blow is softer for a softer note; a breath or a bow, which has
         // no blow, is quieter by the same dynamics here.
         let (strikes, velocity) = (self.exciter.strikes(), note.velocity);

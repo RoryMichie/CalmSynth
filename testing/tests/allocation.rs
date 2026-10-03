@@ -85,6 +85,10 @@ fn a_module_takes_the_memory_it_declares() {
         .collect();
     let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
     for spec in specs {
+        // Built once before it is counted: what a kind finds once and keeps for every module of
+        // it, as the instrument kit's evening is measured the first time a kit set so is built,
+        // is not the module's memory.
+        drop(spec.build(&CONFIG, Numbering::all(1)));
         for voices in [1, 5, 64] {
             let (_module, counted) = measure(|| spec.build(&CONFIG, Numbering::all(voices)));
             let declared = spec.memory(&CONFIG, voices);

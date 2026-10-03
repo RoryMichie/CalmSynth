@@ -147,34 +147,48 @@ fn survey_bisect() {
     }
 }
 
-/// A survey: the kit's level at one blow over the keys the piano's map had, as the blend of peak
-/// and RMS, half each, and the evening table that would bring them alike, as Rust to paste.
-/// `cargo test -p calmsynth-testing --test kit evening -- --ignored --nocapture`
+/// The kit evens its own keys by measuring itself: every preset, played a key at a time at a
+/// velocity of 0.7, comes to within 4 dB of the same level on every third key from C2 to C7 that
+/// it speaks on, by the measure the evening uses, and the presets are within 4 dB of one
+/// another. Before, each had a level set by hand, the marimba fell 17 dB from C2 to C7, and the
+/// piano's table was pasted from a survey.
 #[test]
-#[ignore]
-fn survey_evening() {
-    let kit = kit_patch("none");
-    let keys: [i32; 16] = [-48, -45, -40, -33, -28, -21, -16, -9, -4, 3, 8, 15, 20, 27, 32, 39];
-    let old: [f32; 16] = [5.0, 5.2, 2.5, 0.8, -0.8, -3.0, -3.9, -5.2, -6.6, -10.1, -11.1, -13.2, -18.4, -15.1, -17.3, -14.8];
-    let mut blends = Vec::new();
-    for &key in &keys {
-        let midi = (key + 69) as u8;
-        let played = [
-            Event { at: 0, played: Played::Pressed { key: midi, velocity: 0.8 } },
-            Event { at: 48_000, played: Played::Released { key: midi } },
-        ];
-        let out = render(&kit, CONFIG, &[64; 750], &played).left;
-        let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-        let rms = (out.iter().map(|s| s * s).sum::<f32>() / out.len() as f32).sqrt();
-        let blend = 0.5 * (20.0 * peak.log10() + 20.0 * rms.log10());
-        println!("key {key:4}: peak {:.1} dB, rms {:.1} dB, blend {blend:.1}", 20.0 * peak.log10(), 20.0 * rms.log10());
-        blends.push(blend);
+fn every_preset_is_as_loud_on_every_key_and_as_the_others() {
+    use calmsynth_engine::modules::Instrument;
+    let mut means = Vec::new();
+    for instrument in [
+        Instrument::Piano,
+        Instrument::Marimba,
+        Instrument::Flute,
+        Instrument::PanFlute,
+        Instrument::BowedString,
+    ] {
+        let strikes = matches!(instrument, Instrument::Piano | Instrument::Marimba);
+        let mut patch = Document::new();
+        patch.set_voices(1).unwrap();
+        let mut kit = InstrumentKit::of(instrument);
+        // The bank is not in what the evening measures.
+        kit.sympathetic = false;
+        let kit = patch.add(kit);
+        let output = patch.output();
+        patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+        let mut blends = Vec::new();
+        for key in (36..=96).step_by(6) {
+            let played = [Event { at: 0, played: Played::Pressed { key, velocity: 0.7 } }];
+            let out = render(&patch, CONFIG, &[64; 300], &played).left;
+            let piece = &out[if strikes { 0 } else { 7200 }..19_200];
+            let peak = piece.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
+            blends.push(0.5 * (20.0 * peak.log10() + 20.0 * rms.log10()));
+        }
+        let mean = blends.iter().sum::<f32>() / blends.len() as f32;
+        for (blend, key) in blends.iter().zip((36..=96).step_by(6)) {
+            assert!((blend - mean).abs() < 4.0, "{instrument:?} at key {key}: {blend:.1} dB, its mean {mean:.1}");
+        }
+        means.push((instrument, mean));
     }
-    let target = blends.iter().sum::<f32>() / blends.len() as f32;
-    println!("target {target:.1} dB; the table:");
-    for ((key, old), blend) in keys.iter().zip(&old).zip(&blends) {
-        println!("    ({key:.1}, {:.1}),", old + (target - blend));
-    }
+    let (least, most) = means.iter().fold((f32::MAX, f32::MIN), |(l, m), &(_, x)| (l.min(x), m.max(x)));
+    assert!(most - least < 4.0, "the presets' levels: {means:?}");
 }
 
 /// A survey of the kit's loudness: one note alike whatever the patch's voices; the same note
