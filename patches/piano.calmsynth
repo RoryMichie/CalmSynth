@@ -227,7 +227,7 @@
     {
       "kind": "resonator",
       "name": "soundboard",
-      "voicing": "per_voice",
+      "voicing": "global",
       "settings": {
         "aspect": 1.600000023841858,
         "damper": false,
