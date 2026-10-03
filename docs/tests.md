@@ -265,3 +265,5 @@ The piano as the instrument kit has it, patches/piano kit.calmsynth, against the
 * **Bowed string:** in its register only near A3: C3 sounds its twelfth, C4 its octave, E5 two octaves up, and C4, G4, and A4 squeal at nine to ten times the key in passing; the same level at every velocity.
 
 The flute after the jet was made over (docs/kits/instrument-kit.md section 11): C3 to C7 at 0, +2, +2, +1, and -2 cents, by RMS within 2 dB, no note of any test in another register; the pan flute at -1, +1, +4, +7, and +6 cents. The rest stands as found.
+
+The bowed string after the bow was put at a point on the strings (docs/kits/instrument-kit.md section 12): fourteen keys from E1 to C7 each in its own register, 0 to 6 cents sharp, at a velocity of 0.15 and a force of 0.5 with the top decay 0.3 to 0.05 seconds; the same at 0.25 and 0.8; at 0.25 and 0.5, five keys of fourteen on a harmonic; and with the top decay at 2 seconds, eight or more of fourteen whatever the bow. The listening set's seven tests with no flag. kit.rs holds the flutes and the bowed string to each C of their keyboards.

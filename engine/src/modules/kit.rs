@@ -185,6 +185,10 @@ const FAINTEST_BOUNCE: f32 = 0.001;
 /// bow and the breath have it.
 const TONGUE: f32 = 0.015;
 
+/// Where a bow rests on the strings with no strike point given, as a share of the string from
+/// the bridge, and the nearest to the bridge it may come.
+const BOW_POINT: f32 = 0.127;
+const BOW_NEAREST: f32 = 0.02;
 /// What a jet's pressure is times the input's, as the breath has it.
 const JET_PRESSURE: f32 = 1.6;
 /// The jet's pressure at which its travel is the share of the period the jet input says: an
@@ -634,9 +638,11 @@ impl InstrumentKit {
         }
     }
 
-    /// A bowed string: a bow at a velocity and force of a half on one string, stiff by 0.0002,
-    /// ringing 4 seconds with its top for 2, as patches/bowed.calmsynth has it, bowed at its end
-    /// with no strike point; damped when the key is up, as a finger lifting does.
+    /// A bowed string: a bow at a velocity of 0.15 and a force of a half, an eighth of the way
+    /// along one string, stiff by 0.0002, ringing 6 seconds in the bass to 0.8 at the top, with
+    /// its top for 0.3 to 0.05: a string whose top rings long squeals under a bow, the corner
+    /// that should go round once a period breaking into many. Damped when the key is up, as a
+    /// finger lifting does.
     pub fn bowed_string() -> Self {
         let piano = Self::piano();
         Self {
@@ -649,14 +655,15 @@ impl InstrumentKit {
             sympathetic: false,
             rests: Rests {
                 width: 0.0,
-                velocity: 0.5,
+                velocity: 0.15,
                 force: 0.5,
                 stiffness: (0.0002, 0.0002),
-                decay: (4.0, 4.0),
-                top_decay: (2.0, 2.0),
-                strike_point: (0.0, 0.0),
-                // A bowed string at full scale's motion is loud: 14 dB down to sit with the rest.
-                level: (-14.0, -14.0),
+                decay: (6.0, 0.8),
+                top_decay: (0.3, 0.05),
+                strike_point: (BOW_POINT, BOW_POINT),
+                // Quieter the higher the note, 13 dB from C2 to C6 as it comes, so the level
+                // rises toward the treble to sit with the rest.
+                level: (-20.0, 3.0),
                 damped_decay: (0.3, 0.3),
                 ..piano.rests
             },
@@ -1674,6 +1681,54 @@ impl StringsPart {
         }
     }
 
+    /// One sample of the strings under a bow at the strike point, the bow moving at `speed`
+    /// and pressing by `slope`: the string in two parts at the bow, as a bowed string is (Smith;
+    /// the Synthesis ToolKit's Bowed), in the one loop the strings have. With nv what the bow
+    /// gives, F the loop's loss and stiffness, P the period, and b the bow's share of the string
+    /// from the bridge, what goes round is
+    ///
+    /// ```text
+    /// L(t) = F[L(t - P)] + nv(t) - nv(t - (1 - b) P)
+    /// ```
+    ///
+    /// and the string's speed under the bow, before the bow acts, is what comes back from the
+    /// nut, F[L(t - P)] - nv(t - (1 - b) P), less what comes back from the bridge, L(t - b P),
+    /// that short part taken without the loss. The bow gives the difference between its speed
+    /// and the string's times the friction at that difference, which sticks the string to the
+    /// bow until the corner comes round and slips it: all at this sample, nothing a sample late.
+    /// A unison's other strings are given what the first is.
+    fn bowed(&mut self, speed: f32, slope: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> Given {
+        if heard.detune.to_bits() != self.detune_was {
+            self.retune(heard.detune);
+        }
+        let hertz = heard.hertz;
+        let point = if heard.strike_point > 0.0 {
+            heard.strike_point.clamp(BOW_NEAREST, 0.5)
+        } else {
+            BOW_POINT
+        };
+        let copies = self.copies;
+        let (first, others) = self.strings[..copies].split_first_mut().expect("a note has a string");
+        let out = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
+        let back = first.returned(out);
+        let gave = self.struck.ago(1.0 - point, hertz, rate);
+        let string = back - gave - first.tap(point * first.trip());
+        let difference = speed - string;
+        let gives = difference * friction(difference, slope);
+        self.struck.keep(gives);
+        let x = gives - gave;
+        let mut rung = first.keep(x, back, out);
+        for (string, &ratio) in others.iter_mut().zip(&self.ratios[1..copies]) {
+            string.adopt_fit(first);
+            let out = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
+            rung += string.rest(x, out);
+        }
+        Given {
+            heard: rung / copies as f32,
+            felt: string,
+        }
+    }
+
     fn clear(&mut self) {
         for string in self.strings.iter_mut() {
             string.clear();
@@ -1846,6 +1901,12 @@ impl Voice for KitVoice {
                 heard.hertz
             };
             let given = match &mut self.part {
+                KitPart::Strings(strings) if self.exciter == Exciter::Bow => {
+                    let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
+                    let speed = finite(heard.velocity) * self.on;
+                    let slope = 5.0 - 4.0 * finite(heard.force).clamp(0.0, 1.0);
+                    strings.bowed(speed, slope, &heard, decay, top, self.rate)
+                }
                 KitPart::Strings(strings) => strings.sample(x, &heard, decay, top, self.rate),
                 KitPart::Modes(part) => {
                     if part.due == 0 {

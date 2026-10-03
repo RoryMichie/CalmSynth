@@ -502,9 +502,36 @@ impl KarplusStrong {
     /// offset taken out.
     #[inline(always)]
     pub fn rest(&mut self, x: f32, out: f32) -> f32 {
+        let v = self.returned(out);
+        self.keep(x, v, out)
+    }
+
+    /// What was read as it comes back round the loop, through the loss and the stiffness: the
+    /// first part of [`KarplusStrong::rest`], for whatever must know it before it says what goes
+    /// in, as a bow must; [`KarplusStrong::keep`] is the rest.
+    #[inline(always)]
+    pub fn returned(&mut self, out: f32) -> f32 {
         let lossy = self.c * out + self.b * self.loss;
         self.loss = lossy;
-        let v = chains::one(self.a, &mut self.stages[..self.used], lossy);
+        chains::one(self.a, &mut self.stages[..self.used], lossy)
+    }
+
+    /// The loop as it was `delay` samples ago, at least 2, before this sample goes in: what went
+    /// round then, for a bow or a finger part of the way along.
+    #[inline(always)]
+    pub fn tap(&self, delay: f32) -> f32 {
+        self.line.read((delay - 1.0).max(1.0))
+    }
+
+    /// The whole trip round the loop, in samples, as last tuned.
+    pub fn trip(&self) -> f32 {
+        self.trip
+    }
+
+    /// The last part of a sample: `x` goes in with what [`KarplusStrong::returned`] gave, and
+    /// what was read is given out with its offset taken out.
+    #[inline(always)]
+    pub fn keep(&mut self, x: f32, v: f32, out: f32) -> f32 {
         self.line.push(x + v);
         // The offset taken out of what it gives out.
         let (last_in, last_out) = self.dc;
@@ -714,6 +741,25 @@ impl Place {
         self.line.push(x);
         let trip = rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
         0.5 * (x - self.line.read(place * trip))
+    }
+
+    /// What was kept `share` of a period of `hertz` ago, at least 2 samples, before this
+    /// sample's is kept by [`Place::keep`]: for a bow, which must know what it gave that long
+    /// ago before it says what it gives now. Starts from silence, as [`Place::next`] does.
+    #[inline]
+    pub fn ago(&mut self, share: f32, hertz: f32, rate: f32) -> f32 {
+        if !self.kept {
+            self.line.clear();
+            self.kept = true;
+        }
+        let trip = rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
+        self.line.read((share * trip - 1.0).max(1.0))
+    }
+
+    /// Keeps `x` for [`Place::ago`].
+    #[inline(always)]
+    pub fn keep(&mut self, x: f32) {
+        self.line.push(x);
     }
 }
 

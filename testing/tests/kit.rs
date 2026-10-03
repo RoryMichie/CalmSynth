@@ -373,6 +373,33 @@ fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
         let heard = peak(piece, 220.0);
         let cents = 1200.0 * (heard / 220.0).log2();
         assert!(cents.abs() < 50.0, "{instrument:?}: {cents} cents out at A3");
+        // The flutes and the bowed string over their keyboards: each C in tune within 15 cents
+        // and in its own register, no harmonic more than 12 dB over the first. The listening
+        // set of 3 October found the flute 15 to 44 cents flat and the bowed string on its
+        // twelfth at C3, its octave at C4, and two octaves up at E5.
+        let keys: &[u8] = match instrument {
+            Instrument::Flute | Instrument::PanFlute => &[48, 60, 72, 84, 96],
+            Instrument::BowedString => &[36, 48, 60, 72, 76, 84],
+            _ => &[],
+        };
+        for &key in keys {
+            let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+            let one_note = [pressed(0, key), released(48_000, key)];
+            let out = render(&patch, CONFIG, &[64; 750], &one_note).left;
+            let piece = &out[24_000..48_000];
+            let heard = peak(piece, hertz);
+            let cents = 1200.0 * (heard / hertz).log2();
+            assert!(cents.abs() < 15.0, "{instrument:?}: {cents} cents out at key {key}");
+            let first = level(piece, heard);
+            for harmonic in 2..=12 {
+                let at = heard * f64::from(harmonic);
+                if at > 20_000.0 {
+                    break;
+                }
+                let over = 20.0 * (level(piece, at) / first).log10();
+                assert!(over < 12.0, "{instrument:?} at key {key}: harmonic {harmonic} is {over} dB over the first");
+            }
+        }
     }
 }
 
