@@ -409,6 +409,40 @@ fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
     }
 }
 
+/// The felt hammer on the piano's strings, the hammer and the strings as two bodies: the top of
+/// the keyboard is even from key to key, and a key is louder by a steady step for each step of
+/// velocity. The listening set of 3 October found, with the hammer feeling the string a sample
+/// late and taking its speed for where it was, peaks from -13.5 dB at D6 to 0.6 over full scale
+/// at C8 at one velocity, 10 dB between neighbours, and C6 rising 25 dB from a velocity of 0.4 to
+/// 0.85.
+#[test]
+fn the_felt_hammer_is_even_over_the_top_keys_and_over_velocity() {
+    let kit = kit_patch("none");
+    let peak_of = |key: u8, velocity: f32| {
+        let played = [
+            Event { at: 0, played: Played::Pressed { key, velocity } },
+            Event { at: 12_000, played: Played::Released { key } },
+        ];
+        let out = render(&kit, CONFIG, &[64; 250], &played).left;
+        20.0 * out.iter().fold(0.0f32, |m, s| m.max(s.abs())).log10()
+    };
+    let top: Vec<f32> = (84..=108).map(|key| peak_of(key, 0.7)).collect();
+    for (pair, key) in top.windows(2).zip(84..) {
+        let step = (pair[1] - pair[0]).abs();
+        assert!(step < 3.0, "keys {key} and {}: {:.1} and {:.1} dB", key + 1, pair[0], pair[1]);
+    }
+    let (least, most) = top.iter().fold((f32::MAX, f32::MIN), |(l, m), &p| (l.min(p), m.max(p)));
+    assert!(most - least < 6.0, "the top two octaves' peaks run from {least:.1} to {most:.1} dB");
+    assert!(most < 0.0, "a key is over full scale at {most:.1} dB");
+    for key in [36u8, 60, 84, 96] {
+        let levels: Vec<f32> = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0].iter().map(|&v| peak_of(key, v)).collect();
+        for pair in levels.windows(2) {
+            let step = pair[1] - pair[0];
+            assert!((1.0..7.0).contains(&step), "key {key}: a step of velocity is {step:.1} dB, of {levels:?}");
+        }
+    }
+}
+
 /// The sympathetic strings: with C4 held under the pedal, the G5 string, which C4's third partial
 /// drives, rings in the output more with the bank than without; and the bank's kit is as the
 /// reference has it with the pedal in play.

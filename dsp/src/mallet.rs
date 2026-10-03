@@ -131,6 +131,9 @@ pub struct Blow {
     k: f32,
     m: f32,
     force: f32,
+    /// How far the part has moved under the hammer since the blow began, in the hammer's own
+    /// measure, for [`Blow::next_against`].
+    part: f32,
 }
 
 /// How many steps a sample of the felt's equation is taken in, for a contact of a few samples.
@@ -225,6 +228,60 @@ impl Blow {
         }
         self.given += 1;
         let compression = self.position - give * string;
+        if (compression <= 0.0 && self.velocity < 0.0) || self.given as f32 > 4.0 * self.length {
+            self.going = false;
+        }
+        self.force = force;
+        let noise = self.noise * (3.0f32.sqrt() * draw);
+        force * ((1.0 - self.noise) + noise)
+    }
+
+    /// The felt blow's next sample against a part that moves: the hammer and the part as two
+    /// bodies with the felt between them, which is what they are. `speed` is how fast the part
+    /// is moving where it is struck before the hammer acts at this sample, from the waves that
+    /// come to that point; `yields` is how much faster each unit of the hammer's force makes it
+    /// move at once, a half for a string struck at a point, the force going both ways along it.
+    /// How far the part has moved since the blow began is the sum of its speed, and the felt
+    /// is pressed by how far the hammer has come less `give` of that:
+    ///
+    /// ```text
+    /// part += (speed + yields * force) / (length * peak / 4)
+    /// compression = position - give * part,    force = K compression^2.5
+    /// ```
+    ///
+    /// taken in the same steps as the hammer. The measure is the blow's own: against a part
+    /// that does not move the hammer's force sums to about length * peak / 2 over the contact,
+    /// so with `yields` at a half and `give` at 1 the part has moved, by the end, about as far
+    /// as the hammer's own travel into the felt. So a blow that is twice as hard moves a part
+    /// twice as far and is the same blow, and the force is always back on the hammer, which
+    /// can only lose what the part takes: where [`Blow::next_felt`] felt the part's speed a
+    /// sample late and took it for where the part was, and could be fed by a wave coming back.
+    #[inline]
+    pub fn next_against(&mut self, draw: f32, speed: f32, yields: f32, give: f32) -> f32 {
+        if !self.going {
+            return 0.0;
+        }
+        let Some(_) = self.felt else {
+            return self.next(draw);
+        };
+        let speed = if speed.is_finite() { speed } else { 0.0 };
+        let give = if give.is_finite() { give.max(0.0) } else { 0.0 };
+        let dt = 1.0 / FELT_STEPS as f32;
+        let measure = 4.0 / (self.length * self.peak.abs()).max(1e-20);
+        let mut force = 0.0;
+        for _ in 0..FELT_STEPS {
+            let compression = self.position - give * self.part;
+            force = if compression > 0.0 {
+                self.k * compression * compression * compression.sqrt()
+            } else {
+                0.0
+            };
+            self.velocity -= force / self.m * dt;
+            self.position += self.velocity * dt;
+            self.part += (speed + yields * force) * measure * dt;
+        }
+        self.given += 1;
+        let compression = self.position - give * self.part;
         if (compression <= 0.0 && self.velocity < 0.0) || self.given as f32 > 4.0 * self.length {
             self.going = false;
         }

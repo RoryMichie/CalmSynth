@@ -214,22 +214,22 @@ const PAN_FLUTE_LEVEL: (f32, f32) = (-10.0, -24.0);
 /// same way for the piano built from parts, and was measured again for the kit's own hammer by
 /// testing/tests/kit.rs's `survey_evening`, which prints the table to paste here.
 const LEVEL_BY_KEY: [(f32, f32); 16] = [
-    (-48.0, 4.6),
-    (-45.0, 3.7),
-    (-40.0, 2.0),
-    (-33.0, 1.1),
-    (-28.0, -0.3),
-    (-21.0, -2.3),
-    (-16.0, -3.5),
-    (-9.0, -4.9),
-    (-4.0, -6.3),
-    (3.0, -7.5),
-    (8.0, -13.9),
-    (15.0, -17.1),
-    (20.0, -16.5),
-    (27.0, -15.9),
-    (32.0, -14.6),
-    (39.0, -14.6),
+    (-48.0, 3.7),
+    (-45.0, 3.9),
+    (-40.0, 1.0),
+    (-33.0, 0.5),
+    (-28.0, -1.7),
+    (-21.0, -4.1),
+    (-16.0, -5.1),
+    (-9.0, -7.1),
+    (-4.0, -8.4),
+    (3.0, -9.7),
+    (8.0, -10.1),
+    (15.0, -11.2),
+    (20.0, -11.5),
+    (27.0, -13.2),
+    (32.0, -15.0),
+    (39.0, -18.0),
 ];
 
 /// The dB that even a key's level, from [`LEVEL_BY_KEY`].
@@ -537,7 +537,7 @@ impl InstrumentKit {
                 strike_point: (0.107, 0.0666),
                 pickup_point: (0.75, 0.75),
                 bell: (1500.0, 1500.0),
-                level: (0.0, 0.0),
+                level: (3.0, 3.0),
                 damped_decay: (0.12, 0.12),
                 board_frequency: 85.0,
                 board_decay: 0.6,
@@ -1215,6 +1215,8 @@ impl ModuleSpec for InstrumentKit {
                     detune_was: u32::MAX,
                     bridge: 0.0,
                     bridge_heard: [u32::MAX; 3],
+                    read: [0.0; MOST_STRINGS],
+                    gave: 0.0,
                     quiet_for: u32::MAX,
                     rings_within: (2.0 * rate / LOWEST).ceil() as u32,
                 }),
@@ -1401,6 +1403,10 @@ struct StringsPart {
     /// decay, and the prompt decay it was found from, to the bit.
     bridge: f32,
     bridge_heard: [u32; 3],
+    /// Between [`StringsPart::feel`] and [`StringsPart::finish`]: what the strings read, and
+    /// what was put in a trip to the near end ago.
+    read: [f32; MOST_STRINGS],
+    gave: f32,
     /// Samples since the strings were last loud enough to hear, and within how many they are
     /// taken to ring still.
     quiet_for: u32,
@@ -1587,6 +1593,16 @@ impl KitVoice {
     /// What a hammer or a pluck gives at this sample: its blow, struck at the note and at its
     /// bounces, feeling the part where the felt does.
     fn blow(&mut self, heard: &Heard, note: &Note) -> f32 {
+        let noise = self.blow_due(heard, note);
+        match self.exciter {
+            Exciter::FeltHammer => self.blow.next_felt(noise, self.last_felt, heard.give),
+            _ => self.blow.next(noise),
+        }
+    }
+
+    /// Begins the blow that is due at this sample, the note's or a bounce's, and gives the
+    /// sample's draw for the blow's noise.
+    fn blow_due(&mut self, heard: &Heard, note: &Note) -> f32 {
         if self.pending {
             self.pending = false;
             self.strike(heard, note.velocity, 1.0);
@@ -1606,14 +1622,10 @@ impl KitVoice {
             }
         }
         // A draw for each sample of a blow, whether or not it has noise in it.
-        let noise = if self.blow.going() {
+        if self.blow.going() {
             draw(&mut self.random) as f32
         } else {
             0.0
-        };
-        match self.exciter {
-            Exciter::FeltHammer => self.blow.next_felt(noise, self.last_felt, heard.give),
-            _ => self.blow.next(noise),
         }
     }
 
@@ -1749,6 +1761,66 @@ impl StringsPart {
             heard: rung,
             felt: x + self.felt_place.next(rung, heard.strike_point, hertz, rate),
         }
+    }
+
+    /// The first half of a sample for a hammer that must feel the strings before it acts: the
+    /// strings read, and how fast they move at the strike point before anything goes in, with
+    /// how much of what goes in moves them there at once. At a strike point the speed is what
+    /// comes round the loop, as the point's comb has it, less what was put in a trip to the near
+    /// end ago, which comes back turned over; what goes in moves the point by half of itself,
+    /// the other half going the other way. With no strike point it is the loop itself and the
+    /// whole of what goes in.
+    fn feel(&mut self, heard: &Heard, decay: f32, top: f32, rate: f32) -> (f32, f32) {
+        if heard.detune.to_bits() != self.detune_was {
+            self.retune(heard.detune);
+        }
+        let hertz = heard.hertz;
+        let copies = self.copies;
+        let (first, others) = self.strings[..copies].split_first_mut().expect("a note has a string");
+        self.read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
+        let mut round = first.heard(self.read[0]);
+        for (k, (string, &ratio)) in others.iter_mut().zip(&self.ratios[1..copies]).enumerate() {
+            string.adopt_fit(first);
+            self.read[k + 1] = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
+            round += string.heard(self.read[k + 1]);
+        }
+        let round = round / copies as f32;
+        if Place::is_one(heard.strike_point) {
+            self.gave = self.struck.ago(heard.strike_point, hertz, rate);
+            let comes = self.felt_place.next(round, heard.strike_point, hertz, rate);
+            (comes - 0.5 * self.gave, 0.5)
+        } else {
+            self.struck.none();
+            self.felt_place.none();
+            (round, 1.0)
+        }
+    }
+
+    /// The second half, after [`StringsPart::feel`]: `x` goes in through the strike point and
+    /// the strings run.
+    fn finish(&mut self, x: f32, heard: &Heard, decay: f32, rate: f32) -> Given {
+        let hertz = heard.hertz;
+        let x = if Place::is_one(heard.strike_point) {
+            self.struck.keep(x);
+            0.5 * (x - self.gave)
+        } else {
+            x
+        };
+        let copies = self.copies;
+        let strings = &mut self.strings[..copies];
+        let rung = if copies == 1 {
+            strings[0].rest(x, self.read[0])
+        } else {
+            let now = [hertz.to_bits(), decay.to_bits(), heard.prompt_decay.to_bits()];
+            if now != self.bridge_heard {
+                self.bridge_heard = now;
+                self.bridge = bridge_takes(hertz, decay, heard.prompt_decay, rate);
+            }
+            let read = &mut self.read[..copies];
+            KarplusStrong::rest_coupled(strings, x, read, self.bridge);
+            read.iter().sum::<f32>() / copies as f32
+        };
+        Given { heard: rung, felt: 0.0 }
     }
 
     /// One sample of the strings under a bow at the strike point, the bow moving at `speed`
@@ -1952,7 +2024,12 @@ impl Voice for KitVoice {
                     part.due = 0;
                 }
             }
-            let x = if self.exciter.strikes() {
+            // A felt hammer on strings feels them at this sample: its blow is found once the
+            // strings are read, below, and here only whether one begins, and its draw.
+            let felt_on_strings = self.exciter == Exciter::FeltHammer && matches!(self.part, KitPart::Strings(_));
+            let x = if felt_on_strings {
+                self.blow_due(&heard, note)
+            } else if self.exciter.strikes() {
                 self.blow(&heard, note)
             } else {
                 self.pending = false;
@@ -1971,6 +2048,11 @@ impl Voice for KitVoice {
                 heard.hertz
             };
             let given = match &mut self.part {
+                KitPart::Strings(strings) if felt_on_strings => {
+                    let (speed, yields) = strings.feel(&heard, decay, top, self.rate);
+                    let blow = self.blow.next_against(x, speed, yields, heard.give);
+                    strings.finish(blow, &heard, decay, self.rate)
+                }
                 KitPart::Strings(strings) if self.exciter == Exciter::Bow => {
                     let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
                     let speed = finite(heard.velocity) * self.on;

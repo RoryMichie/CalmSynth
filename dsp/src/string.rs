@@ -544,6 +544,13 @@ impl KarplusStrong {
         self.line.read((delay - 1.0).max(1.0))
     }
 
+    /// What [`KarplusStrong::keep`] will give out for what was read, `out`, before it is kept:
+    /// for whatever must hear the string before it says what goes in.
+    #[inline(always)]
+    pub fn heard(&self, out: f32) -> f32 {
+        out - self.dc.0 + self.dc_pole * self.dc.1
+    }
+
     /// The whole trip round the loop, in samples, as last tuned.
     pub fn trip(&self) -> f32 {
         self.trip
