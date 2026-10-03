@@ -659,9 +659,11 @@ impl InstrumentKit {
         }
     }
 
-    /// A bowed string: a bow at a velocity of 0.15 and a force of a half, an eighth of the way
-    /// along one string, stiff by 0.0002, ringing 6 seconds in the bass to 0.8 at the top, with
-    /// its top for 0.3 to 0.05: a string whose top rings long squeals under a bow, the corner
+    /// A bowed string: a bow at a velocity of 0.2 and a force of 0.9, an eighth of the way
+    /// along one string with no stiffness, since a bow holds a string to whole multiples of its
+    /// note and a stiff string's partials, a little sharp of them, ring on beside the bowed ones,
+    /// shrill and metallic, as Rory heard them at 0.0002; ringing 6 seconds in the bass to 0.8 at
+    /// the top, with its top for 0.05 to 0.02: a string whose top rings long squeals under a bow, the corner
     /// that should go round once a period breaking into many. Damped when the key is up, as a
     /// finger lifting does.
     pub fn bowed_string() -> Self {
@@ -676,15 +678,15 @@ impl InstrumentKit {
             sympathetic: false,
             rests: Rests {
                 width: 0.0,
-                velocity: 0.15,
-                force: 0.5,
-                stiffness: (0.0002, 0.0002),
+                velocity: 0.2,
+                force: 0.9,
+                stiffness: (0.0, 0.0),
                 decay: (6.0, 0.8),
-                top_decay: (0.3, 0.05),
+                top_decay: (0.05, 0.02),
                 strike_point: (BOW_POINT, BOW_POINT),
                 // Quieter the higher the note, 13 dB from C2 to C6 as it comes, so the level
                 // rises toward the treble to sit with the rest.
-                level: (-20.0, 3.0),
+                level: (-22.0, 1.0),
                 damped_decay: (0.3, 0.3),
                 ..piano.rests
             },

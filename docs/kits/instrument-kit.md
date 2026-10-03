@@ -132,6 +132,16 @@ Built on 3 October 2026, later still. The listening set had the bowed string in 
 * **A bow on a part of modes or on a bore is as it was,** the bow module's arithmetic a sample late with its own force in it; whether those squeal has not been measured. The part read first and the exciter acting on what it reads at the same sample, as the strings now do for the bow, is the way for them and for the hammer, whose lateness is the piano's uneven top (tests.md, the listening set).
 * **The level rises toward the treble,** -20 to 3 dB: the bowed string is quieter the higher the note. Within 6 dB by RMS from C2 to C6, the ends the quieter; a stopgap, as the flutes' is.
 
+### 12.1 Rory's second report: shrill and metallic at the top end
+
+Rory, the same day, on the demos of section 12: even more weird, with lots of shrill metallic resonance at the top end. The listening set had passed them, since it asked only whether the first harmonic was the strongest and in tune. What was found, and Claude's choices:
+
+* **The stiffness.** The bowed string was stiff by 0.0002, a number from the parts patch. A bow holds a string to whole multiples of its note; a stiff string's own partials are a little sharp of those, and each slip of the bow rings them beside the bowed ones. Measured on a held note with no room, as the share of the sound not within 3 percent of a harmonic: -11 dB at A2 and A3 and -13 at A4, with as much sound from 2 to 4 kHz as from 500 Hz to 1 kHz. With no stiffness, -22 to -27 dB. The bowed string has no stiffness now.
+* **The top decay is 0.05 seconds to 0.02,** shorter again: at 0.3 to 0.05 with no stiffness the low notes sat on their seventh and ninth harmonics.
+* **The bow at 0.2 and a force of 0.9,** where it was 0.15 and a half: of six pairs tried, the one whose low notes are cleanest in their first second. Settled, every key from G2 to E6 is -21 dB or better off its harmonics, first harmonic strongest, within 4 cents. **C2 is not clean:** -13 dB settled and -3 in its first half second, where it takes long to find its note; the bottom octave is still rough.
+* **The high notes are a bare sawtooth,** as a bowed string is before its body: from A5 up, the sound from 4 to 8 kHz is 11 to 13 dB under the whole, and the loop's loss does not move it, the bow forcing the corner. A body, or a width to the bow, is what would take it down; neither is built, and whether it is wanted is for Rory's ear.
+* **The listening set measures it now:** for the blown and bowed kits, each held note's share of sound off its harmonics, flagged over -12 dB (demos/make.py).
+
 ## 13. The piano's decay, and its strings joined at the bridge
 
 Built on 3 October 2026, later still, from Rory's report (decided.md): the piano the weakest of the kit's instruments, at times a palm-muted guitar. What was found, and the choices, each Rory's to overrule:
