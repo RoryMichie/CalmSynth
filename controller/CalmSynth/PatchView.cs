@@ -313,6 +313,25 @@ internal sealed class PatchView(
         return $"{Number(value)} {unit}";
     }
 
+    /// <summary>What a pair comes to at middle C: its ends are at A0 and C8,
+    /// keys 21 and 108, and a key between takes the geometric line where
+    /// both ends are above nothing, and the straight line otherwise and for
+    /// decibels, which are a logarithm already. The instrument kit's rule
+    /// (docs/kits/instrument-kit.md, section 7), kept here beside it.</summary>
+    internal static double AtMiddleC(double bass, double treble, string unit)
+    {
+        const double along = (60.0 - 21.0) / (108.0 - 21.0);
+        var at = unit != "dB" && bass > 0 && treble > 0
+            ? bass * Math.Pow(treble / bass, along)
+            : bass + (treble - bass) * along;
+        // To three figures: it is worked out, not set, and is heard to place
+        // the pair, where its ends are heard exactly.
+        if (at == 0 || !double.IsFinite(at))
+            return 0;
+        var scale = Math.Pow(10, 2 - Math.Floor(Math.Log10(Math.Abs(at))));
+        return Math.Round(at * scale) / scale;
+    }
+
     private void Build()
     {
         if (_patch is not { } patch)
@@ -539,6 +558,37 @@ internal sealed class PatchView(
                 node.Children.AddRange(Connections(key, module, (uint)i, output: true));
                 Under(output.Category).Add(node);
             }
+            // A parameter with a bass end and a treble end, "bass hardness" and
+            // "treble hardness" in one category, is one line, "hardness", saying
+            // what it comes to at middle C, with its ends inside it as "bass" and
+            // "treble" (Rory, 3 October 2026, for the instrument kit's pairs).
+            var pairs = new Dictionary<string, PatchNode>();
+            PatchNode? PairOf(Input input, string shown, out string end)
+            {
+                end = "";
+                foreach (var (mine, other) in new[] { ("bass ", "treble "), ("treble ", "bass ") })
+                {
+                    if (input.Audio || !shown.StartsWith(mine, StringComparison.Ordinal) || shown.Length == mine.Length)
+                        continue;
+                    var what = shown[mine.Length..];
+                    var twin = module.Inputs.FirstOrDefault(i => i.Used && !i.Audio && i.Category == input.Category
+                        && Within(i.Category, i.Name) == other + what);
+                    if (twin is null)
+                        return null;
+                    end = mine.TrimEnd();
+                    var pairKey = $"{input.Category}/{what}";
+                    if (!pairs.TryGetValue(pairKey, out var pair))
+                    {
+                        var (bass, treble) = mine == "bass " ? (input, twin) : (twin, input);
+                        pair = Node($"m{module.Id}q{pairKey}", Part.Pair, module.Id,
+                            $"{what} {WithUnit(AtMiddleC(bass.Rest, treble.Rest, input.Unit), input.Unit)} at C 4");
+                        pairs[pairKey] = pair;
+                        Under(input.Category).Add(pair);
+                    }
+                    return pair;
+                }
+                return null;
+            }
             for (var i = 0; i < module.Inputs.Count; i++)
             {
                 var input = module.Inputs[i];
@@ -547,6 +597,9 @@ internal sealed class PatchView(
                     continue;
                 var key = $"m{module.Id}i{i}";
                 var shown = Within(input.Category, input.Name);
+                var pair = PairOf(input, shown, out var end);
+                if (pair is not null)
+                    shown = end;
                 var text = input.Audio ? $"{shown} in" : $"{shown} {WithUnit(input.Rest, input.Unit)}";
                 var node = Node(key, Part.Input, module.Id, text);
                 node.Port = (uint)i;
@@ -568,7 +621,7 @@ internal sealed class PatchView(
                         branch.Children.AddRange(Connections(sideKey, module, (uint)i, output: false, side));
                         node.Children.Add(branch);
                     }
-                Under(input.Category).Add(node);
+                (pair?.Children ?? Under(input.Category)).Add(node);
             }
             if (!module.VoicingFixed)
                 root.Children.Add(Node($"m{module.Id}v", Part.Voicing, module.Id, $"voicing {Spoken(module.Voicing)}"));
@@ -778,6 +831,9 @@ internal sealed class PatchView(
         var part = node.Part switch
         {
             Part.Input or Part.Side when node.Port < module.Inputs.Count => module.Inputs[(int)node.Port].Description,
+            // A pair's is its bass end's, which says what the pair is.
+            Part.Pair when node.Children.FirstOrDefault(c => c.Part == Part.Input) is { } bass
+                && bass.Port < module.Inputs.Count => module.Inputs[(int)bass.Port].Description,
             Part.Output when node.Port < module.Outputs.Count => module.Outputs[(int)node.Port].Description,
             Part.Setting => module.Settings.FirstOrDefault(s => s.Name == node.Setting)?.Description ?? "",
             _ => "",
@@ -865,6 +921,7 @@ internal sealed class PatchView(
             {
                 Part.Connection => "A plain connection can't be modulated.",
                 Part.Category => "Not a port; the ports are inside.",
+                Part.Pair => "Not a port; its bass and treble are inside.",
                 _ => "Settings can't be modulated.",
             });
     }

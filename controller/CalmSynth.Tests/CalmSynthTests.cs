@@ -465,6 +465,59 @@ public sealed class PatchTreeTests
             new Setting("operator 1 shape", new ChoiceValue(0, ["sine", "saw"])) with { Category = "operator 1" },
         ]);
 
+    /// <summary>A kit with pairs: a hardness in hertz, whose middle C is on the
+    /// geometric line, and a level in decibels, on the straight one, each one
+    /// line with its bass and treble inside; and a bass with no treble, which
+    /// is left as it is.</summary>
+    private static Module Paired() => new(7, "kit 1", "instrument kit", "A kit.", false, false, Voicing.PerVoice, true,
+        [
+            Parameter("pitch", 0, "semitones", 1),
+            Parameter("bass hardness", 450, "Hz") with { Category = "exciter", Description = "How hard the hammer is at the bass end." },
+            Parameter("treble hardness", 15000, "Hz") with { Category = "exciter" },
+            Parameter("noise", 0.03f) with { Category = "exciter" },
+            Parameter("bass level", -20, "dB") with { Category = "part" },
+            Parameter("treble level", 3, "dB") with { Category = "part" },
+            Parameter("bass drum", 1) with { Category = "part" },
+        ],
+        [Out("audio")], []);
+
+    [Fact]
+    public void ABassAndATrebleAreOneLineSayingMiddleCWithTheEndsInside()
+    {
+        var (ui, _) = Start(Paired());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("kit 1 (4)");
+        ui.Press("right");
+        ui.Expect("audio out");
+        ui.Press("down");
+        ui.Expect("pitch 0 semitones");
+        ui.Press("down");
+        ui.Expect("exciter (2)");
+        ui.Press("right");
+        // 450 Hz at A0 to 15 kHz at C8 on the geometric line, 450 * (15000 / 450) ^ (39 / 87),
+        // which is 2167.1, said to three figures.
+        ui.Expect("hardness 2170 Hz at C 4 (2)");
+        ui.Press("right");
+        ui.Expect("bass 450 Hz");
+        ui.Press("down");
+        ui.Expect("treble 15000 Hz");
+        ui.Press("left");
+        ui.Expect("hardness 2170 Hz at C 4 (2)");
+        ui.Press("down");
+        ui.Expect("noise 0.03");
+        ui.Press("left");
+        ui.Expect("exciter (2)");
+        ui.Press("down");
+        ui.Expect("part (2)");
+        ui.Press("right");
+        // -20 dB to 3 on the straight line: -20 + 23 * 39 / 87, which is -9.6897.
+        ui.Expect("level -9.69 dB at C 4 (2)");
+        ui.Press("down");
+        ui.Expect("bass drum 1");
+    }
+
     [Fact]
     public void PortsInACategoryAreUnderItAndSpokenWithoutItsName()
     {

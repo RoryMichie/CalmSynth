@@ -13,6 +13,10 @@ internal enum Part
     /// <summary>A category of a module's ports and settings, named by the
     /// module, "operator 3", with them inside it.</summary>
     Category,
+    /// <summary>A parameter that has a bass end and a treble end, the two
+    /// inputs "bass hardness" and "treble hardness" as one line, "hardness",
+    /// saying what it comes to at middle C, with the two ends inside it.</summary>
+    Pair,
     /// <summary>Whether the module plays for each voice, for all at
     /// once, or as its inputs do; for a module whose nature does not
     /// settle it.</summary>
