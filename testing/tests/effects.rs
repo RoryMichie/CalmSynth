@@ -595,3 +595,56 @@ fn oversampling_a_distortion_folds_back_far_less() {
         assert!(decibels < most, "{shape:?}: {decibels} dB");
     }
 }
+
+use calmsynth_engine::modules::Disperser;
+
+/// A second's impulse response of `disperser`, the impulse at the first sample.
+fn dispersed(disperser: Disperser) -> Vec<f32> {
+    let (mut patch, impulse) = with_impulse();
+    let effect = patch.add(disperser);
+    let output = patch.output();
+    patch.connect(impulse.port(0), effect.port(Disperser::AUDIO)).unwrap();
+    patch.connect(effect.port(0), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[48_000], &[pressed(0)]).left
+}
+
+/// The response at w, from 0 to pi, by the transform of an impulse response.
+fn response_at(heard: &[f32], w: f64) -> (f64, f64) {
+    heard.iter().enumerate().fold((0.0, 0.0), |(re, im), (n, &y)| {
+        let (s, c) = (w * n as f64).sin_cos();
+        (re + f64::from(y) * c, im - f64::from(y) * s)
+    })
+}
+
+#[test]
+fn a_disperser_keeps_every_level_and_delays_its_frequency_by_four_q_a_stage() {
+    for (stages, frequency, q) in [(8, 500.0f32, 1.0f32), (64, 2000.0, 0.5), (1, 100.0, 4.0)] {
+        let heard = dispersed(Disperser { stages, frequency, q, mix: 1.0 });
+        for f in [40.0f64, 100.0, 500.0, 2000.0, 9000.0, 18_000.0] {
+            let (re, im) = response_at(&heard, std::f64::consts::TAU * f / 48_000.0);
+            let level = (re * re + im * im).sqrt();
+            assert!((level - 1.0).abs() < 1e-3, "{stages} at {frequency} Hz: {f} Hz is {level}");
+        }
+        // The group delay at the frequency, each stage's 4 Q / sin(w0) samples, by the phase a
+        // little either side.
+        let w0 = std::f64::consts::TAU * f64::from(frequency) / 48_000.0;
+        let dw = 1e-5;
+        let phase = |w: f64| {
+            let (re, im) = response_at(&heard, w);
+            im.atan2(re)
+        };
+        let mut turned = phase(w0 + dw) - phase(w0 - dw);
+        turned -= std::f64::consts::TAU * (turned / std::f64::consts::TAU).round();
+        let delay = -turned / (2.0 * dw);
+        let expected = stages as f64 * 4.0 * f64::from(q) / w0.sin();
+        assert!((delay / expected - 1.0).abs() < 2e-3, "{stages} at {frequency} Hz: {delay} samples, not {expected}");
+    }
+}
+
+#[test]
+fn a_disperser_mixed_to_nothing_is_the_sound() {
+    let (dry, saw) = through(Disperser { mix: 0.0, ..Disperser::default() });
+    assert_eq!(dry, saw);
+    let (dispersed, saw) = through(Disperser::default());
+    assert!(dispersed.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
+}

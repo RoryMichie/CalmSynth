@@ -736,6 +736,18 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "disperser",
+        text: "A disperser: the sound passed through a chain of allpass filters, all at one frequency. It leaves the level of every frequency as it was and changes only when each one arrives: frequencies near the chosen one are delayed the most, so a sharp attack is drawn out into a chirp, a laser-like zap or a springy smear, that sweeps toward the frequency from above and below. Each stage delays the frequency by about 0.64 times the Q divided by the frequency, in seconds, so 8 stages at 500 Hz with a Q of 1 hold it back by about 10 milliseconds. You can use it on drums and plucks for zaps and lasers, on basses to soften or reshape their attack, and on anything to change its character without changing its tone.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("frequency", "The frequency the stages are centred on, in hertz: the one delayed the most."),
+            ("Q", "How narrow each stage is, from 0.1 to 25; Phase Plant's Disperser calls it pinch. Higher Q delays a narrower band of frequencies by more, and rings like a spring; lower Q spreads a smaller delay over more of the sound."),
+            ("mix", "How much of the dispersed sound is heard, from 0 for only the original to 1 for only the dispersed. In between, the two partly cancel, which carves notches like a phaser's that stay still."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[("stages", "How many allpass filters are in the chain, from 1 to 1024; 8 to begin with. Each is second order, so the chain is an allpass of twice that order. More stages draw the chirp out longer, and each costs a little processing on every sample.")],
+    },
+    About {
         name: "VA oscillator",
         text: "A virtual analogue oscillator with four shapes: sine, triangle, saw, and square. It uses polyBLEP to smooth the corners of the saw and square, so that high notes do not alias. It sounds bright and exact, like a clean analogue synthesizer that never drifts out of tune. You can use it for basses, leads, and pads, or turn its key tracking off and use it as an LFO.",
         inputs: &[("pitch", PITCH), ("phase", PHASE), ("frequency", FREQUENCY)],

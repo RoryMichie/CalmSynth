@@ -10,6 +10,7 @@
 //! high pass  s^2 / D
 //! notch      (s^2 + 1) / D
 //! peak       (1 - s^2) / D    (the low pass less the high pass)
+//! allpass    (s^2 - k s + 1) / D   (the sound less twice the band pass)
 //! ```
 //!
 //! and, being the bilinear transform of it, it has that response exactly at the frequency
@@ -39,6 +40,27 @@ pub fn fast_tan(x: f32) -> f32 {
         / (-135_135.0 + x2 * (62_370.0 + x2 * (-3_150.0 + x2 * 28.0)))
 }
 
+/// What a sample of the filter needs of its cutoff and Q, worked out once and shared by every
+/// filter at the same cutoff and Q, as a chain of allpasses all at one frequency.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Coefficients {
+    a1: f32,
+    a2: f32,
+    a3: f32,
+    twice_k: f32,
+}
+
+impl Coefficients {
+    /// For the cutoff warped as g = tan(pi f / rate), and the Q, held from [`LEAST_Q`] to
+    /// [`MOST_Q`].
+    #[inline(always)]
+    pub fn new(g: f32, q: f32) -> Self {
+        let k = 1.0 / q.clamp(LEAST_Q, MOST_Q);
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        Self { a1, a2: g * a1, a3: g * g * a1, twice_k: 2.0 * k }
+    }
+}
+
 /// One channel of the filter: its two integrators' state.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Svf {
@@ -64,6 +86,19 @@ impl Svf {
         self.ic1 = 2.0 * v1 - self.ic1;
         self.ic2 = 2.0 * v2 - self.ic2;
         (v1, v2)
+    }
+
+    /// Advances by one sample of `x` as an allpass, (s^2 - k s + 1) / D: the sound less twice
+    /// the band pass, its level 1 at every frequency and its phase turned by a half cycle at the
+    /// cutoff. The coefficients are worked out once for every filter that shares them.
+    #[inline(always)]
+    pub fn allpass(&mut self, x: f32, c: &Coefficients) -> f32 {
+        let v3 = x - self.ic2;
+        let v1 = c.a1 * self.ic1 + c.a2 * v3;
+        let v2 = self.ic2 + c.a2 * self.ic1 + c.a3 * v3;
+        self.ic1 = 2.0 * v1 - self.ic1;
+        self.ic2 = 2.0 * v2 - self.ic2;
+        x - c.twice_k * v1
     }
 
     /// Filters `input` into `output`, a sample at a time, with the cutoff in hertz times `scale`
@@ -184,6 +219,47 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// The allpass's response at w, from 0 to pi, by the transform of its impulse response.
+    fn allpass_response(g: f32, q: f32, w: f64) -> (f64, f64) {
+        let c = Coefficients::new(g, q);
+        let mut filter = Svf::new();
+        let (mut re, mut im) = (0.0, 0.0);
+        for n in 0..200_000 {
+            let y = f64::from(filter.allpass(if n == 0 { 1.0 } else { 0.0 }, &c));
+            re += y * (w * n as f64).cos();
+            im -= y * (w * n as f64).sin();
+        }
+        (re, im)
+    }
+
+    #[test]
+    fn the_allpass_is_level_everywhere_and_delays_most_at_its_cutoff() {
+        let rate = 48_000.0f64;
+        for (cutoff, q) in [(1000.0f64, 0.7071f32), (300.0, 4.0), (5000.0, 0.5)] {
+            let w0 = 2.0 * std::f64::consts::PI * cutoff / rate;
+            let g = (w0 / 2.0).tan() as f32;
+            for f in [50.0f64, 300.0, 1000.0, 3100.0, 12_000.0, 20_000.0] {
+                let (re, im) = allpass_response(g, q, 2.0 * std::f64::consts::PI * f / rate);
+                let level = (re * re + im * im).sqrt();
+                assert!((level - 1.0).abs() < 1e-4, "{cutoff} Hz, Q {q}: {f} Hz is {level}");
+            }
+            // The group delay at the cutoff, 4 Q / sin(w0) samples, the analog 4 Q / w0 brought
+            // through the bilinear transform: by the phase a little either side.
+            let dw = 1e-4;
+            let phase = |w: f64| {
+                let (re, im) = allpass_response(g, q, w);
+                im.atan2(re)
+            };
+            let mut turned = phase(w0 + dw) - phase(w0 - dw);
+            if turned > std::f64::consts::PI {
+                turned -= 2.0 * std::f64::consts::PI;
+            }
+            let delay = -turned / (2.0 * dw);
+            let expected = 4.0 * f64::from(q) / w0.sin();
+            assert!((delay / expected - 1.0).abs() < 1e-3, "{cutoff} Hz, Q {q}: {delay} samples, not {expected}");
         }
     }
 
