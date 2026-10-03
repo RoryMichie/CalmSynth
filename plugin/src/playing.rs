@@ -18,12 +18,14 @@ pub enum ToPlay {
     Stop,
 }
 
-/// The keys waiting to be played, in order of their samples, and which are held down. Its room
-/// is made when the plugin is activated, and it never grows on the audio thread.
+/// The keys waiting to be played, in order of their samples, and which are held down, and
+/// whether the pedal is. Its room is made when the plugin is activated, and it never grows on
+/// the audio thread.
 pub struct Schedule {
     /// Each key and the sample of the stream it is played at, in order.
     waiting: VecDeque<(u64, Played)>,
     held: [bool; 128],
+    pedal: bool,
     /// The sample of the stream the next block begins at.
     clock: u64,
 }
@@ -33,6 +35,7 @@ impl Default for Schedule {
         Self {
             waiting: VecDeque::with_capacity(MOST_WAITING),
             held: [false; 128],
+            pedal: false,
             clock: 0,
         }
     }
@@ -61,6 +64,13 @@ impl Schedule {
                         });
                     }
                 }
+                // The pedal a client pressed comes up too, so the releases are heard.
+                if std::mem::take(&mut self.pedal) && played.len() < most {
+                    played.push(Event {
+                        at: 0,
+                        played: Played::Pedal { down: false },
+                    });
+                }
             }
         }
     }
@@ -77,6 +87,7 @@ impl Schedule {
             match key {
                 Played::Pressed { key, .. } => self.held[usize::from(key & 0x7F)] = true,
                 Played::Released { key } => self.held[usize::from(key & 0x7F)] = false,
+                Played::Pedal { down } => self.pedal = down,
                 _ => {}
             }
             played.push(Event {

@@ -23,6 +23,13 @@ pub enum Played {
     /// over [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). An input the patch does not
     /// have is left alone.
     Rest { input: End, value: f32 },
+    /// The sustain pedal went down, or came up. While it is down every key's release is kept
+    /// back, as the release hold keeps one for a time, and when it comes up every release kept
+    /// is heard at that sample, in the order of the keys; a key pressed again while its release
+    /// is kept has the release first. So every patch has the pedal with nothing wired, which is
+    /// what a piano's dampers do; the note module says when it is down, for a patch that wants
+    /// more.
+    Pedal { down: bool },
 }
 
 /// Something a player did, and when.
@@ -69,6 +76,8 @@ pub struct Engine {
     held_back: [Option<u64>; 256],
     holding: usize,
     hold: u64,
+    /// The sustain pedal: whether it is down, and the keys whose releases it keeps.
+    pedal: Pedal,
     /// What modules have told the player and nobody has yet taken, in room made when the engine
     /// was; and how many were dropped for want of it.
     readings: Vec<Reading>,
@@ -100,6 +109,8 @@ struct VoiceBoard {
     pressed: u64,
     /// The note a global module hears.
     global: [Note; 1],
+    /// Whether the sustain pedal is down, which every note is told.
+    pedal: bool,
     /// What each macro was most lately set to.
     macros: [f32; MACROS],
     polyphony: Polyphony,
@@ -131,6 +142,7 @@ impl VoiceBoard {
             fade_length: 1,
             pressed: 0,
             global: [Note::NONE],
+            pedal: false,
             macros: [0.0; MACROS],
             polyphony: Polyphony::Poly(1),
             glide: Glide {
@@ -183,6 +195,15 @@ impl VoiceBoard {
         self.chords.clear();
         self.global[0].gate = false;
         self.mono.clear();
+    }
+
+    /// The pedal went down or came up: every note is told.
+    fn set_pedal(&mut self, down: bool) {
+        self.pedal = down;
+        for note in &mut self.notes {
+            note.pedal = down;
+        }
+        self.global[0].pedal = down;
     }
 
     /// The glide, where the patch is mono and glides.
@@ -291,6 +312,7 @@ impl VoiceBoard {
             key,
             velocity,
             gate: true,
+            pedal: self.pedal,
         };
         self.notes[voice] = note;
         self.keys[voice] = key;
@@ -356,6 +378,7 @@ impl Engine {
             held_back: [None; 256],
             holding: 0,
             hold: 0,
+            pedal: Pedal::default(),
             readings: Vec::with_capacity(MOST_READINGS),
             dropped: 0,
         }
@@ -486,13 +509,13 @@ impl Engine {
                 }
             }
             // Releases held back and due now, in the order of their keys, before what is played
-            // now.
+            // now; under the pedal, each is kept instead.
             if self.holding > 0 {
                 for key in 0..=u8::MAX {
                     if self.held_back[usize::from(key)].is_some_and(|due| due <= self.now) {
                         self.held_back[usize::from(key)] = None;
                         self.holding -= 1;
-                        play(&mut self.voices, running, Played::Released { key }, self.now);
+                        self.pedal.release(&mut self.voices, running, key, self.now);
                     }
                 }
             }
@@ -508,11 +531,11 @@ impl Engine {
                         // Pressed again while its release is held back: the release first.
                         if self.held_back[usize::from(key)].take().is_some() {
                             self.holding -= 1;
-                            play(&mut self.voices, running, Played::Released { key }, self.now);
+                            self.pedal.release(&mut self.voices, running, key, self.now);
                         }
-                        play(&mut self.voices, running, event.played, self.now);
+                        self.pedal.play(&mut self.voices, running, event.played, self.now);
                     }
-                    played => play(&mut self.voices, running, played, self.now),
+                    played => self.pedal.play(&mut self.voices, running, played, self.now),
                 }
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
@@ -540,7 +563,72 @@ impl Engine {
         // is played late and not lost.
         for event in events {
             debug_assert!(block == 0, "an event falls on a sample of its block");
-            play(&mut self.voices, running, event.played, self.now);
+            self.pedal.play(&mut self.voices, running, event.played, self.now);
+        }
+    }
+}
+
+/// The sustain pedal: whether it is down, and for each key whether its release is kept, with
+/// how many are. A release kept is heard when the pedal comes up, in the order of the keys, or
+/// just before its key is pressed again.
+struct Pedal {
+    down: bool,
+    kept: [bool; 256],
+    keeping: usize,
+}
+
+impl Default for Pedal {
+    fn default() -> Self {
+        Self {
+            down: false,
+            kept: [false; 256],
+            keeping: 0,
+        }
+    }
+}
+
+impl Pedal {
+    /// A key's release, as the patch is to hear it now: kept while the pedal is down, and
+    /// played otherwise.
+    fn release(&mut self, voices: &mut VoiceBoard, running: &mut Handover, key: u8, now: u64) {
+        if self.down {
+            if !std::mem::replace(&mut self.kept[usize::from(key)], true) {
+                self.keeping += 1;
+            }
+        } else {
+            play(voices, running, Played::Released { key }, now);
+        }
+    }
+
+    /// What was played, with the pedal between it and the patch: a release while the pedal is
+    /// down is kept; a key pressed again while its release is kept has the release first; the
+    /// pedal coming up plays every release kept, in the order of the keys.
+    fn play(&mut self, voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u64) {
+        match played {
+            Played::Released { key } => self.release(voices, running, key, now),
+            Played::Pressed { key, .. } => {
+                if std::mem::take(&mut self.kept[usize::from(key)]) {
+                    self.keeping -= 1;
+                    play(voices, running, Played::Released { key }, now);
+                }
+                play(voices, running, played, now);
+            }
+            Played::Pedal { down } => {
+                if down == self.down {
+                    return;
+                }
+                self.down = down;
+                voices.set_pedal(down);
+                if !down && self.keeping > 0 {
+                    for key in 0..=u8::MAX {
+                        if std::mem::take(&mut self.kept[usize::from(key)]) {
+                            self.keeping -= 1;
+                            play(voices, running, Played::Released { key }, now);
+                        }
+                    }
+                }
+            }
+            played => play(voices, running, played, now),
         }
     }
 }
@@ -616,6 +704,8 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
         Played::Rest { input, value } => {
             running.set_rest(input, value);
         }
+        // The pedal is between the keys and this, in [`Pedal::play`].
+        Played::Pedal { .. } => {}
     }
 }
 
@@ -662,6 +752,7 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
                     key,
                     velocity: voices.notes[voice].velocity,
                     gate: true,
+                    pedal: voices.pedal,
                 };
                 if fresh {
                     running.note_moved(voice);

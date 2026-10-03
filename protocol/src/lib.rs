@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 20;
+pub const PROTOCOL: u32 = 21;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -119,8 +119,14 @@ pub struct MacroValue {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayedNote {
     pub seconds: f64,
+    /// The key, as MIDI numbers them; left out for the pedal.
+    #[serde(default)]
     pub key: u8,
     pub velocity: Option<f32>,
+    /// The sustain pedal going down, true, or coming up, false, at that time, in place of a key:
+    /// the key and velocity are then not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pedal: Option<bool>,
 }
 
 /// The first message a plugin sends.
@@ -378,6 +384,8 @@ pub enum FormulaAbout {
     ModeRatio,
     /// How strongly each of a resonator's modes sounds, of `n` likewise.
     ModeLevel,
+    /// A function module's function of its input, `x`.
+    Function,
 }
 
 impl FormulaAbout {

@@ -784,8 +784,9 @@ pub fn patch() -> impl Strategy<Value = Document> {
 
 /// Any playing over so many samples, in order of time: a few keys, pressed and released with no
 /// regard to whether they were held, so that keys are pressed twice, released unpressed, and
-/// pressed in greater number than a patch has voices; macros; and rests set, of whatever inputs
-/// the first few modules have, or none, as a knob turned while the patch plays.
+/// pressed in greater number than a patch has voices; the sustain pedal, pressed and lifted
+/// likewise; macros; and rests set, of whatever inputs the first few modules have, or none, as
+/// a knob turned while the patch plays.
 pub fn playing(samples: usize) -> impl Strategy<Value = Vec<Event>> {
     let played = prop_oneof![
         3 => (0u8..6, 0.1f32..1.0).prop_map(|(key, velocity)| Played::Pressed {
@@ -793,6 +794,7 @@ pub fn playing(samples: usize) -> impl Strategy<Value = Vec<Event>> {
             velocity,
         }),
         2 => (0u8..6).prop_map(|key| Played::Released { key: 57 + 2 * key }),
+        1 => any::<bool>().prop_map(|down| Played::Pedal { down }),
         1 => (0usize..3, -0.2f32..1.2).prop_map(|(index, value)| Played::Macro { index, value }),
         2 => (0u32..8, 0usize..5, -1.0f32..2.0).prop_map(|(module, port, value)| Played::Rest {
             input: ModuleId::from_number(module).port(port),

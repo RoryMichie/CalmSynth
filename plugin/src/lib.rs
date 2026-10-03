@@ -570,6 +570,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                             ),
                         },
                         0x80 | 0x90 => Played::Released { key: key & 0x7F },
+                        // The sustain pedal, controller 64: down from 64 up.
+                        0xB0 if key == 64 => Played::Pedal { down: velocity >= 64 },
                         _ => continue,
                     }
                 }

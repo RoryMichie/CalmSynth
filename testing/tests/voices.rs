@@ -437,6 +437,98 @@ fn a_key_pressed_again_while_its_release_is_held_back_is_released_first() {
     assert_same_bits(&held, &render(&plain, CONFIG, &[8000], &by_hand).both());
 }
 
+fn pedal(at: usize, down: bool) -> Event {
+    Event {
+        at,
+        played: Played::Pedal { down },
+    }
+}
+
+#[test]
+fn a_release_under_the_pedal_is_heard_when_the_pedal_comes_up() {
+    let patch = voice_patch(Voicing::Follow);
+    let under = [pedal(0, true), pressed(0, 57), released(1000, 57), pedal(3400, false)];
+    let held = render(&patch, CONFIG, &[64; 100], &under).both();
+    let later = render(&patch, CONFIG, &[6400], &[pressed(0, 57), released(3400, 57)]).both();
+    assert_same_bits(&held, &later);
+    // Two keys kept come up together, in the order of their keys, as one pressed then does.
+    let two = [
+        pedal(0, true),
+        pressed(0, 60),
+        pressed(0, 57),
+        released(500, 60),
+        released(1000, 57),
+        pedal(2000, false),
+    ];
+    let by_hand = [pressed(0, 60), pressed(0, 57), released(2000, 57), released(2000, 60)];
+    assert_same_bits(
+        &render(&patch, CONFIG, &[100; 40], &two).both(),
+        &render(&patch, CONFIG, &[4000], &by_hand).both(),
+    );
+}
+
+#[test]
+fn a_key_pressed_again_under_the_pedal_is_released_first() {
+    let patch = voice_patch(Voicing::Follow);
+    let played = [
+        pedal(0, true),
+        pressed(0, 57),
+        released(1000, 57),
+        pressed(2000, 57),
+        pedal(3000, false),
+        released(3500, 57),
+    ];
+    let by_hand = [pressed(0, 57), released(2000, 57), pressed(2000, 57), released(3500, 57)];
+    assert_same_bits(
+        &render(&patch, CONFIG, &[8000], &played).both(),
+        &render(&patch, CONFIG, &[8000], &by_hand).both(),
+    );
+}
+
+#[test]
+fn the_pedal_with_nothing_to_keep_changes_nothing() {
+    let patch = voice_patch(Voicing::Follow);
+    let pedalled = [
+        pedal(0, false),
+        pressed(0, 57),
+        pedal(500, true),
+        pedal(600, true),
+        pedal(800, false),
+        released(1000, 57),
+        pedal(1500, false),
+    ];
+    assert_same_bits(
+        &render(&patch, CONFIG, &[4000], &pedalled).both(),
+        &render(&patch, CONFIG, &[4000], &[pressed(0, 57), released(1000, 57)]).both(),
+    );
+}
+
+#[test]
+fn a_release_held_back_and_due_under_the_pedal_is_kept() {
+    let plain = voice_patch(Voicing::Follow);
+    let mut holding = plain.clone();
+    holding.set_release_hold(0.05).unwrap();
+    // Due at 3400, under the pedal, so heard at 5000.
+    let played = [pressed(0, 57), pedal(500, true), released(1000, 57), pedal(5000, false)];
+    assert_same_bits(
+        &render(&holding, CONFIG, &[8000], &played).both(),
+        &render(&plain, CONFIG, &[8000], &[pressed(0, 57), released(5000, 57)]).both(),
+    );
+}
+
+#[test]
+fn the_note_module_says_while_the_pedal_is_down() {
+    let mut patch = Document::new();
+    let note = patch.add(NoteSignals);
+    let output = patch.output();
+    patch.connect(note.port(NoteSignals::PEDAL), output.port(0)).unwrap();
+    let played = [pressed(0, 57), pedal(100, true), pedal(300, false), released(400, 57)];
+    let left = render(&patch, CONFIG, &[500], &played).left;
+    assert!(left[..100].iter().all(|&s| s == 0.0));
+    assert!(left[100..300].iter().all(|&s| s == 1.0));
+    assert!(left[300..500].iter().all(|&s| s == 0.0));
+}
+
 #[test]
 fn in_a_mono_patch_a_key_pressed_within_the_hold_is_legato() {
     use calmsynth_engine::polyphony::Polyphony;

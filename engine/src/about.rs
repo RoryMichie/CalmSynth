@@ -200,6 +200,37 @@ static ABOUT: &[About] = &[
         settings: &[("operator", "What is done. Min gives the smaller of a and b, and max the larger. On signals from 0 to 1, min works like a soft and, and max like a soft or. Difference gives a minus b. Absolute value gives a without its sign. Crossfade blends from a to b by the mix.")],
     },
     About {
+        name: "function",
+        text: "A function, which gives a formula of its input. You type the formula of x, such as x ^ 2 or 0.0001 * 100 ^ x, and the output is that formula of whatever comes in. A modulation from the keyboard or a velocity is a straight line, and many of an instrument's numbers bend: a piano's inharmonicity is about 0.0001 in the bass and 0.01 at the top, a hundredfold, and its decays and hammers bend likewise. The function is how to bend them. To bring the note's key, from -69 to 58, to 0 to 1, modulate x with a minimum of 0 and a maximum of 1, which is what a modulation does with any modulator's declared ends; the output then declares the formula's lowest and highest over the range, so the modulation made from the function knows its ends too. Where the formula is not a number, as the square root of a negative is not, the output is 0.",
+        inputs: &[("x", "What the formula is a formula of, taken as it is. Modulate it from 0 to 1 to bring a key or a velocity to the range.")],
+        outputs: &[("out", "The formula of x, held to the formula's lowest and highest over the range.")],
+        settings: &[
+            ("formula", "The formula of x, as the wavetable and MSEG formulas are written: x ^ 2 and sqrt(x) for velocity curves, 1 - x to turn it over, if(x < 0.5, 0, 1) for a switch, 0.0001 * 100 ^ x for a piano's inharmonicity over the keyboard. The snippets beside the box have these. It is worked out once, when typed, into a table of 2049 places from -1 to 1, and playing it is a read."),
+            ("range", "What x runs over: -1 to 1, or 0 to 1. Outside it, the ends are held. The output's declared lowest and highest are the formula over the range, so choose the range the input will use."),
+        ],
+    },
+    About {
+        name: "map",
+        text: "A map, which looks its input up in a table of entries and gives the entry's value: a table for steps, where the function is a formula for curves. Each entry is an in and an out, both inputs, so a macro or a sequencer can move an entry while the patch plays, and the number of entries is a setting, adding at the end. A pitch in semitones in and entries at the notes of a scale is a pitch quantizer; entries at velocities are velocity layers; entries at keys are key splits; entries at drum keys with a sampler's start points as their outs are a drum map.",
+        inputs: &[
+            ("in", "The signal to look up, taken as it is."),
+            ("entry # in", "Where this entry is: the input value it stands for."),
+            ("entry # out", "What the map gives for this entry."),
+        ],
+        outputs: &[("out", "The entry found for the input. It declares the lowest and highest of the entries' outs.")],
+        settings: &[
+            ("entries", "How many entries there are, from 1. One added is one past the last, in and out; one taken away is forgotten."),
+            ("lookup", "How the input is found among the entries. Nearest takes the entry whose in is nearest, which needs no order among the entries, so they can be typed in any order and moved freely; it snaps a pitch to a scale. Step takes the entry with the greatest in at or below the input, and holds it, which makes layers and splits. Linear draws a straight line between the entries either side of the input, which makes a curve of a few points. Below every entry, step and linear give the lowest entry's out, and above every entry, the highest's."),
+        ],
+    },
+    About {
+        name: "constant",
+        text: "A constant: a number given out, which rests at 1. Its value is an input, so it can be modulated, which makes it an offset and a summing point as well as a constant: connect two modulators to its value and the output is their sum, or modulate it to move a number that nothing else gives. The output declares -1 to 1.",
+        inputs: &[("value", "The number given out, resting at 1. Whatever is connected adds to it.")],
+        outputs: &[("out", "The value, as it is.")],
+        settings: &[],
+    },
+    About {
         name: "counter",
         text: "A counter, or clock divider. It counts the times its trigger opens, and lets through one in every so many. It also gives out where it is in the count. You can use it to make slower rhythms from faster ones, or to step through a sequence of values.",
         inputs: &[
@@ -250,6 +281,7 @@ static ABOUT: &[About] = &[
             ("gate", "1 while the key is held, and 0 once it is released."),
             ("key", "The key played, in whole semitones counted from the A at 440 Hz. It jumps straight to each new key, even while the pitch glides."),
             ("pitch", "The pitch of the note, in semitones counted from the A at 440 Hz. It glides smoothly between keys when glide is on."),
+            ("pedal", "1 while the sustain pedal is down and 0 when it is up. The pedal works without this: while it is down, every key's release is kept back, so the gate stays open and envelopes and dampers hold, and when it comes up every kept release is heard at once. This output is for a patch that wants more, such as a damper that follows the pedal and not only the key."),
         ],
         settings: &[],
     },

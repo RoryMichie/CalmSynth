@@ -61,9 +61,11 @@ pub use wavetable::WavetableOscillator;
 pub use sampler::Sampler;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
+pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
 
 mod chaos;
 mod delays;
+mod mapping;
 mod dynamics;
 mod effects;
 mod filter;
@@ -1085,8 +1087,9 @@ impl Voice for EnvelopeVoice {
 
 /// The note being played, as signals: its velocity, from 0 to 1; its gate, 1 while its key is
 /// held and 0 after; its key, the key played in whole semitones from the A above middle C,
-/// which moves at once to a key glided to; and its pitch, in semitones from the same A, which
-/// glides. Per voice, each voice
+/// which moves at once to a key glided to; its pitch, in semitones from the same A, which
+/// glides; and the pedal, 1 while the sustain pedal is down, which is the patch's and not the
+/// note's. Per voice, each voice
 /// hears its own note; global, the note most lately pressed, with a gate open while any key is
 /// held. Every module is told its note without this; the note module is for sending the note
 /// where a connection can take it, such as velocity to a level.
@@ -1102,6 +1105,8 @@ impl NoteSignals {
     pub const KEY: usize = 2;
     /// The pitch, which glides.
     pub const PITCH: usize = 3;
+    /// The sustain pedal, 1 while it is down.
+    pub const PEDAL: usize = 4;
 }
 
 struct NoteVoice;
@@ -1130,6 +1135,7 @@ impl ModuleSpec for NoteSignals {
             // The keys of a keyboard, from its lowest to its highest.
             OutputPort::mono("key", -69.0, 58.0).sound(),
             OutputPort::mono("pitch", -69.0, 58.0).sound(),
+            OutputPort::mono("pedal", 0.0, 1.0).sound(),
         ]
     }
 
@@ -1160,6 +1166,7 @@ impl Voice for NoteVoice {
         outputs.mono(NoteSignals::GATE).fill(gate);
         outputs.mono(NoteSignals::KEY).fill(key);
         outputs.mono(NoteSignals::PITCH).fill(pitch);
+        outputs.mono(NoteSignals::PEDAL).fill(if note.pedal { 1.0 } else { 0.0 });
     }
 }
 

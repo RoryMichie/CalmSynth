@@ -13,17 +13,19 @@ internal sealed record Snippet(string Name, string Formula, string? Phase = null
 /// Rust side's tests run through the formula language, every one.</summary>
 internal static class Snippets
 {
-    private sealed record Book(Snippet[] Harmonics, Snippet[] Wave, Snippet[] Curve, Snippet[] Ratios, Snippet[] Levels);
+    private sealed record Book(Snippet[] Harmonics, Snippet[] Wave, Snippet[] Curve, Snippet[] Ratios, Snippet[] Levels, Snippet[] Function);
 
     private static readonly Book All = Load();
 
     /// <summary>For a formula setting, by what it is a formula of: the curve
-    /// of an MSEG's segment, of t, or a resonator's modes, of n, where they
-    /// are or how strongly each sounds.</summary>
+    /// of an MSEG's segment, of t; a resonator's modes, of n, where they
+    /// are or how strongly each sounds; or a function module's function of
+    /// x.</summary>
     public static IReadOnlyList<Snippet> For(FormulaAbout about) => about switch
     {
         FormulaAbout.ModeRatio => All.Ratios,
         FormulaAbout.ModeLevel => All.Levels,
+        FormulaAbout.Function => All.Function,
         _ => All.Curve,
     };
 

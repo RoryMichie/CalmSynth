@@ -173,13 +173,15 @@ public sealed record FormulaValue(
 /// <summary>What a formula setting is a formula of, which says what it may
 /// name, and so which snippets are offered beside its box: the curve of an
 /// MSEG's segment, of t; where a resonator's modes are, of n, the mode's
-/// number; or how strongly each of them sounds, of n likewise.</summary>
+/// number; how strongly each of them sounds, of n likewise; or a function
+/// module's function of its input, x.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<FormulaAbout>))]
 public enum FormulaAbout
 {
     [JsonStringEnumMemberName("curve")] Curve,
     [JsonStringEnumMemberName("mode_ratio")] ModeRatio,
     [JsonStringEnumMemberName("mode_level")] ModeLevel,
+    [JsonStringEnumMemberName("function")] Function,
 }
 
 /// <summary>A key of the keyboard, as MIDI numbers keys, spoken by its
@@ -429,7 +431,14 @@ public sealed record SetPolyGlide(PolyGlide PolyGlide) : Command;
 /// audio thread takes the request up; a velocity of null releases.</summary>
 public sealed record Play(IReadOnlyList<PlayedNote> Notes) : Command;
 public sealed record StopNotes : Command;
-public sealed record PlayedNote(double Seconds, byte Key, float? Velocity);
+/// <summary>A key going down or up at a time, or, with Pedal given, the
+/// sustain pedal going down (true) or coming up (false) then, the key and
+/// velocity not read.</summary>
+public sealed record PlayedNote(
+    double Seconds,
+    byte Key,
+    float? Velocity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Pedal = null);
 
 /// <summary>What a client, such as the command line, sends on the
 /// controller's second socket.</summary>
@@ -476,7 +485,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 20;
+    public const uint Version = 21;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -1,6 +1,6 @@
-//! The curve of an MSEG's segment, made from a formula: the formula worked out at every place of
-//! a table, once, when it is typed, so that playing it is a read and the audio thread never
-//! meets a formula.
+//! The curve of an MSEG's segment, made from a formula, and a function module's function: the
+//! formula worked out at every place of a table, once, when it is typed, so that playing it is a
+//! read and the audio thread never meets a formula.
 
 use std::cell::Cell;
 
@@ -8,7 +8,8 @@ use calmsynth_dsp::mseg::TABLE;
 
 use crate::formula::{About, Formula, FormulaError, Scope, Variable};
 
-/// Where along the segment the formula is being worked out, or at which mode, and its draws.
+/// Where along the segment the formula is being worked out, at which mode, or at what input,
+/// and its draws.
 struct Along {
     t: f64,
     random: Cell<u64>,
@@ -17,7 +18,7 @@ struct Along {
 impl Scope for Along {
     fn variable(&self, variable: Variable) -> f64 {
         match variable {
-            Variable::T | Variable::N => self.t,
+            Variable::T | Variable::N | Variable::X => self.t,
             _ => 0.0,
         }
     }
@@ -95,9 +96,60 @@ pub fn modes(text: &str, count: usize) -> Result<Vec<f32>, FormulaError> {
     Ok(table)
 }
 
+/// How many places a function's table has: the formula of `x` at [`FUNCTION_TABLE`] + 1
+/// places, evenly from -1 to 1, so that from 0 to 1 it has as many as a curve.
+pub const FUNCTION_TABLE: usize = 2 * TABLE;
+
+/// A function formula as a table: the formula of `x` at [`FUNCTION_TABLE`] + 1 places, evenly
+/// from -1 to 1. A place where the formula is not a number, as the square root of a negative is
+/// not, is kept so, and the function module gives 0 there: the table is worked out over -1 to 1
+/// whatever the module's range, which the engine applies, and `sqrt(x)` is a function over 0 to
+/// 1. Where the formula cannot be read, or is not a number anywhere from -1 to 1, why, in words
+/// to be spoken.
+pub fn function(text: &str) -> Result<Vec<f32>, FormulaError> {
+    let formula = Formula::parse(text, About::Function)?;
+    let mut along = Along {
+        t: 0.0,
+        random: Cell::new(0x4655_4E43_9E37_79B9),
+    };
+    let mut table = Vec::with_capacity(FUNCTION_TABLE + 1);
+    for place in 0..=FUNCTION_TABLE {
+        along.t = place as f64 / TABLE as f64 - 1.0;
+        table.push(formula.value(&along) as f32);
+    }
+    if !table.iter().any(|value| value.is_finite()) {
+        return Err(FormulaError(
+            "the formula is not a number anywhere from -1 to 1".into(),
+        ));
+    }
+    Ok(table)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_function_is_its_formula_of_x_from_minus_one_to_one() {
+        let table = function("x ^ 2").unwrap();
+        assert_eq!(table.len(), FUNCTION_TABLE + 1);
+        assert_eq!((table[0], table[TABLE / 2], table[TABLE], table[FUNCTION_TABLE]), (1.0, 0.25, 0.0, 1.0));
+        // Not a number below 0, kept so; a number above.
+        let root = function("sqrt(x)").unwrap();
+        assert!(root[0].is_nan() && root[TABLE] == 0.0 && root[FUNCTION_TABLE] == 1.0);
+        assert_eq!(function("1 + 0.1 * rand").unwrap(), function("1 + 0.1 * rand").unwrap());
+        let refused = |text: &str| function(text).unwrap_err().0;
+        assert_eq!(
+            refused("t"),
+            "there is no t in a function formula; it has x, and the numbers pi, tau, and e"
+        );
+        assert_eq!(
+            refused("wave(1)"),
+            "there is no wave in a function formula; it has x, the input"
+        );
+        assert_eq!(refused("sqrt(-1 - x ^ 2)"), "the formula is not a number anywhere from -1 to 1");
+        assert_eq!(refused(""), "the formula is empty");
+    }
 
     #[test]
     fn a_formula_about_modes_is_worked_out_for_each_modes_number() {

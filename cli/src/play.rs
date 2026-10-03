@@ -49,11 +49,26 @@ pub fn key(name: &str) -> Result<u8, String> {
 
 /// Notes written out: steps one after another, each a chord of keys joined by + or a rest
 /// written _, and each held for `length` seconds, or for the seconds after a colon; `gap`
-/// seconds of nothing between steps. "C3+E3+G3 F3+A3+C4:2 _ G2".
+/// seconds of nothing between steps. "C3+E3+G3 F3+A3+C4:2 _ G2". A step ending in * is played
+/// with the sustain pedal down: the pedal goes down as the first of a run of marked steps
+/// begins, and comes up as the step after the last of them would begin, so "C3* E3* G3" holds
+/// C3 and E3 until G3 is played.
 pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Timed>, String> {
     let mut timed = Vec::new();
     let mut at = 0.0;
+    let mut pedal = false;
     for step in text.split_whitespace() {
+        let (step, marked) = match step.strip_suffix('*') {
+            Some(step) => (step, true),
+            None => (step, false),
+        };
+        if marked != pedal {
+            pedal = marked;
+            timed.push(Timed {
+                seconds: at,
+                played: Played::Pedal { down: marked },
+            });
+        }
         let (keys, held) = match step.split_once(':') {
             Some((keys, held)) => (
                 keys,
@@ -79,13 +94,20 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
         }
         at += held + gap;
     }
-    if timed.is_empty() {
+    if pedal {
+        timed.push(Timed {
+            seconds: at,
+            played: Played::Pedal { down: false },
+        });
+    }
+    if !timed.iter().any(|t| matches!(t.played, Played::Pressed { .. })) {
         return Err("no notes to play".into());
     }
     Ok(timed)
 }
 
-/// The notes of a MIDI file, every track and channel together, timed by its tempo map.
+/// The notes of a MIDI file, every track and channel together, timed by its tempo map, with
+/// the sustain pedal, controller 64, down from 64 up.
 pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
     use midly::{MetaMessage, MidiMessage, Timing, TrackEventKind};
     let bytes =
@@ -129,6 +151,14 @@ pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
                         played: Played::Released { key: key.as_int() },
                     })
                 }
+                MidiMessage::Controller { controller, value } if controller.as_int() == 64 => {
+                    timed.push(Timed {
+                        seconds,
+                        played: Played::Pedal {
+                            down: value.as_int() >= 64,
+                        },
+                    })
+                }
                 _ => {}
             },
             _ => {}
@@ -170,5 +200,20 @@ mod tests {
         assert_eq!(pressed, [(48, 0.0), (52, 0.0), (55, 2.0)]);
         let last = played.iter().map(|t| t.seconds).fold(0.0, f64::max);
         assert_eq!(last, 4.0);
+    }
+
+    #[test]
+    fn a_run_of_marked_steps_is_played_with_the_pedal_down() {
+        let played = notes("C3* E3:0.5* G3 C4*", 1.0, 0.0, 0.5).unwrap();
+        let pedal: Vec<_> = played
+            .iter()
+            .filter_map(|t| match t.played {
+                Played::Pedal { down } => Some((t.seconds, down)),
+                _ => None,
+            })
+            .collect();
+        // Down as C3 begins, up as G3 begins, down again as C4 begins, and up at the end.
+        assert_eq!(pedal, [(0.0, true), (1.5, false), (2.5, true), (3.5, false)]);
+        assert!(notes("*", 1.0, 0.0, 0.5).is_err());
     }
 }

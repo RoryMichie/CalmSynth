@@ -14,6 +14,7 @@ use crate::modules::{
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, DiodeLadder, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
+    Constant, Function, Map,
 };
 
 /// A kind of module.
@@ -465,6 +466,30 @@ pub fn kinds() -> &'static [Kind] {
                     operator: MathOperator::Min,
                 })
             },
+        },
+        Kind {
+            key: "function",
+            name: "function",
+            title: "function",
+            insertable: true,
+            category: LOGIC,
+            make: || Arc::new(Function::identity()),
+        },
+        Kind {
+            key: "map",
+            name: "map",
+            title: "map",
+            insertable: true,
+            category: LOGIC,
+            make: || Arc::new(Map::new()),
+        },
+        Kind {
+            key: "constant",
+            name: "constant",
+            title: "constant",
+            insertable: true,
+            category: MODULATORS,
+            make: || Arc::new(Constant::default()),
         },
         Kind {
             key: "counter",

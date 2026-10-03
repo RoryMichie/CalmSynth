@@ -189,6 +189,36 @@ fn a_snippet_over_the_frames_makes_the_table_its_name_says() {
 }
 
 #[test]
+fn every_function_snippet_is_a_formula_of_x_that_is_a_number_somewhere() {
+    let all = snippets("function");
+    assert!(!all.is_empty());
+    for snippet in &all {
+        let table = calmsynth_wavetables::function(&snippet.formula)
+            .unwrap_or_else(|why| panic!("function snippet {}: {}", snippet.name, why.0));
+        // Each is a number over 0 to 1, where a key or a velocity brought there plays it.
+        let from = table.len() / 2;
+        assert!(table[from..].iter().all(|v| v.is_finite()), "{}", snippet.name);
+        assert!(snippet.phase.is_none(), "{}", snippet.name);
+    }
+    for (n, snippet) in all.iter().enumerate() {
+        assert!(all[..n].iter().all(|other| other.name != snippet.name), "{}", snippet.name);
+    }
+    // The ones named for what they reach, measured.
+    let at = |name: &str, x: f32| {
+        let table = calmsynth_wavetables::function(&named("function", name).formula).unwrap();
+        table[((x + 1.0) * 1024.0).round() as usize]
+    };
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-5 * b.abs().max(1.0);
+    assert!(close(at("a piano's inharmonicity over the keyboard, 0.0001 to 0.01", 0.0), 0.0001));
+    assert!(close(at("a piano's inharmonicity over the keyboard, 0.0001 to 0.01", 1.0), 0.01));
+    assert!(close(at("a piano's decay over the keyboard, 10 seconds to 1", 0.0), 10.0));
+    assert!(close(at("a piano's decay over the keyboard, 10 seconds to 1", 1.0), 1.0));
+    assert!(close(at("a hundredfold, 1 to 100", 1.0), 100.0));
+    assert_eq!(at("a switch at a half", 0.25), 0.0);
+    assert_eq!(at("a switch at a half", 0.75), 1.0);
+}
+
+#[test]
 fn every_curve_snippet_goes_from_the_segments_level_to_the_next_points() {
     let all = snippets("curve");
     assert!(!all.is_empty());

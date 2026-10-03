@@ -757,7 +757,8 @@ fn renamed(name: &str, value: &Value) -> (String, Value) {
 }
 
 /// A formula setting's formula as the table the engine plays, which knows no formulas: a
-/// curve's along its segment, and a resonator's for each mode's number.
+/// curve's along its segment, a resonator's for each mode's number, and a function's from -1
+/// to 1.
 pub fn formula_table(
     text: &str,
     about: FormulaAbout,
@@ -767,6 +768,7 @@ pub fn formula_table(
         FormulaAbout::ModeRatio | FormulaAbout::ModeLevel => {
             calmsynth_wavetables::modes(text, about.places())
         }
+        FormulaAbout::Function => calmsynth_wavetables::function(text),
     }
 }
 

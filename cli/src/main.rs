@@ -323,8 +323,10 @@ struct RenderArgs {
 /// What is played, and how.
 #[derive(Args, Clone)]
 pub struct Playing {
-    /// Notes, step after step: a chord's keys joined by +, _ for a rest, and :seconds after a
-    /// step to hold it longer or shorter than --length. "C3+E3+G3 F3+A3+C4:2 _ G2".
+    /// Notes, step after step: a chord's keys joined by +, _ for a rest, :seconds after a
+    /// step to hold it longer or shorter than --length, and * after a step for the sustain
+    /// pedal, down from the first marked step until the step after the last of a run of them.
+    /// "C3+E3+G3 F3+A3+C4:2 _ G2", "C3* E3* G3* C4".
     #[arg(long, short, conflicts_with = "midi")]
     notes: Option<String>,
     /// A MIDI file to play instead.
@@ -553,11 +555,19 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                         seconds: timed.seconds,
                         key,
                         velocity: Some(velocity),
+                        pedal: None,
                     }),
                     calmsynth_engine::Played::Released { key } => Some(protocol::PlayedNote {
                         seconds: timed.seconds,
                         key,
                         velocity: None,
+                        pedal: None,
+                    }),
+                    calmsynth_engine::Played::Pedal { down } => Some(protocol::PlayedNote {
+                        seconds: timed.seconds,
+                        key: 0,
+                        velocity: None,
+                        pedal: Some(down),
                     }),
                     _ => None,
                 })

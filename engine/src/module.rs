@@ -571,6 +571,10 @@ pub struct Note {
     pub velocity: f32,
     /// Whether the key is held.
     pub gate: bool,
+    /// Whether the sustain pedal is down, which is the patch's and not the voice's: while it is,
+    /// the engine keeps every key's release back, so the gate stays open, and the note module
+    /// says so for a patch that wants to do something of its own with it.
+    pub pedal: bool,
 }
 
 impl Note {
@@ -579,6 +583,7 @@ impl Note {
         key: 69,
         velocity: 0.0,
         gate: false,
+        pedal: false,
     };
 }
 

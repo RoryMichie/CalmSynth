@@ -1398,6 +1398,34 @@ public sealed class PatchTreeTests
             Assert.Single(link.Sent));
     }
 
+    /// <summary>A function module: its formula says it is a function of x.</summary>
+    private static Module FunctionModule() => new(7, "fn1", "function", "", false, false, Voicing.Follow, false,
+        [Parameter("x", 0, "")],
+        [Out("out")],
+        [new Setting("formula", new FormulaValue("x", FormulaAbout.Function))]);
+
+    [Fact]
+    public void AFunctionsFormulaHasSnippetsOfXBesideItsBox()
+    {
+        var (ui, link) = Start(FunctionModule());
+        using var _ui = ui;
+        ui.Type("F");
+        ui.Expect("fn1 (4)");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("formula x");
+        ui.Press("enter");
+        ui.Expect("edit selected x");
+        ui.Press("tab");
+        ui.Expect("Snippets list as it is alt s");
+        ui.Type("t");
+        ui.Expect("turned over");
+        ui.Press("enter");
+        ui.Expect("edit selected 1 - x");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(7, "formula", new FormulaChange("1 - x")), Assert.Single(link.Sent));
+    }
+
     /// <summary>A resonator whose modes a formula places: its two formulas,
     /// each of which says what it is a formula of.</summary>
     private static Module Resonator() => new(7, "resonator1", "resonator", "", false, false, Voicing.PerVoice, false,

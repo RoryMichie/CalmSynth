@@ -74,7 +74,7 @@ pub fn render_one_sample_at_a_time(
     played: &[Event],
 ) -> [Vec<f32>; 2] {
     let hold = (document.release_hold() * config.sample_rate).round() as usize;
-    let played = &hold_back(played, hold);
+    let played = &pedalled(&hold_back(played, hold));
     let ids: Vec<_> = document.modules().map(|(id, _)| id).collect();
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
     let settled = document.per_voice();
@@ -208,6 +208,7 @@ pub fn render_one_sample_at_a_time(
     let mut fades: Vec<Option<u32>> = vec![None; running];
     let mut pressed = 0;
     let mut global = [Note::NONE];
+    let mut pedal = false;
     let mut macros = [0.0f32; MACROS];
     let legato = (polyphony == Polyphony::MonoGlide).then_some(document.glide());
     let mut mono = Mono::new();
@@ -284,6 +285,7 @@ pub fn render_one_sample_at_a_time(
                         key,
                         velocity: notes[voice].velocity,
                         gate: true,
+                        pedal,
                     };
                     if fresh {
                         for module in 0..ids.len() {
@@ -311,7 +313,7 @@ pub fn render_one_sample_at_a_time(
                         continue;
                     }
                     Played::Released { key } => chords.release(key),
-                    Played::Macro { .. } | Played::Rest { .. } => {}
+                    Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } => {}
                 }
             }
             let event = Event { at: time, played };
@@ -411,6 +413,7 @@ pub fn render_one_sample_at_a_time(
                         key,
                         velocity,
                         gate: true,
+                        pedal,
                     };
                     gliders[voice].jump(key);
                     keys[voice] = key;
@@ -446,6 +449,12 @@ pub fn render_one_sample_at_a_time(
                         if let Some(rest) = placed[module].rests.get_mut(input.port) {
                             rest.set(value, rest_glide_samples(config.sample_rate));
                         }
+                    }
+                }
+                Played::Pedal { down } => {
+                    pedal = down;
+                    for note in notes.iter_mut().chain(global.iter_mut()) {
+                        note.pedal = down;
                     }
                 }
             }
@@ -655,10 +664,55 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
                 }
                 heard.push(*event);
             }
-            Played::Macro { .. } | Played::Rest { .. } => heard.push(*event),
+            Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } => {
+                heard.push(*event)
+            }
         }
     }
     due_by(usize::MAX, &mut pending, &mut heard);
+    heard
+}
+
+/// What is played with the sustain pedal between the keys and the patch, as the patch hears it:
+/// a release while the pedal is down is kept; a key pressed again while its release is kept has
+/// the release then, just before; and the pedal coming up is followed, at its sample, by every
+/// release kept, in the order of the keys. A pedal already where it is put changes nothing.
+fn pedalled(played: &[Event]) -> Vec<Event> {
+    let mut heard = Vec::new();
+    let mut down = false;
+    let mut kept = [false; 256];
+    for event in played {
+        match event.played {
+            Played::Released { key } if down => kept[usize::from(key)] = true,
+            Played::Pressed { key, .. } => {
+                if std::mem::take(&mut kept[usize::from(key)]) {
+                    heard.push(Event {
+                        at: event.at,
+                        played: Played::Released { key },
+                    });
+                }
+                heard.push(*event);
+            }
+            Played::Pedal { down: now } => {
+                if now == down {
+                    continue;
+                }
+                down = now;
+                heard.push(*event);
+                if !down {
+                    for key in 0..=u8::MAX {
+                        if std::mem::take(&mut kept[usize::from(key)]) {
+                            heard.push(Event {
+                                at: event.at,
+                                played: Played::Released { key },
+                            });
+                        }
+                    }
+                }
+            }
+            _ => heard.push(*event),
+        }
+    }
     heard
 }
 

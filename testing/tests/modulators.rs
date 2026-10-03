@@ -1,12 +1,13 @@
 //! The envelope's modes and end, modulators giving out sound, and the modules of comparing,
-//! arithmetic, logic, counting, chance, and chaos.
+//! arithmetic, logic, counting, chance, and chaos; and the function, the map, and the constant.
 
 use calmsynth_engine::gestures;
 use calmsynth_engine::modules::{
-    Comparator, Counter, Envelope, EnvelopeCurves, EnvelopeMode, Logic, LogicOperator, Lorenz, Math, MathOperator,
-    Oscillator, ProbabilityGate, Retrigger, Shape,
+    Comparator, Constant, Counter, Envelope, EnvelopeCurves, EnvelopeMode, Function, FunctionRange, Logic,
+    LogicOperator, Lookup, Lorenz, Map, Math, MathOperator, Oscillator, ProbabilityGate, Retrigger, Shape,
 };
-use calmsynth_engine::{Document, End, EngineConfig, Event, ModuleId, Played, Voicing};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::{Document, End, EngineConfig, Event, ModuleId, ModuleSpec, Played, Voicing};
 use calmsynth_render::render;
 
 const CONFIG: EngineConfig = EngineConfig {
@@ -152,6 +153,135 @@ fn math_does_what_its_operator_says() {
     assert_eq!(math(MathOperator::Difference, 0.25, -0.5, 0.0), 0.75);
     assert_eq!(math(MathOperator::Absolute, -0.75, 0.5, 0.0), 0.75);
     assert_eq!(math(MathOperator::Crossfade, 0.0, 1.0, 0.25), 0.25);
+}
+
+/// A function of `text` over `range`, as the patch file works it out, given `x` at rest.
+fn function(text: &str, range: FunctionRange, x: f32) -> f32 {
+    let mut patch = Document::new();
+    let table = calmsynth_wavetables::function(text).unwrap();
+    let function = patch.add(Function::of(text, table, range));
+    patch.set_rest(function.port(Function::X), x).unwrap();
+    heard(&mut patch, function.port(0), 32, &[])[31]
+}
+
+#[test]
+fn a_function_is_its_formula_of_x_held_to_its_range() {
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
+    assert!(close(function("x ^ 2", FunctionRange::Unipolar, 0.5), 0.25));
+    assert!(close(function("1 - x", FunctionRange::Unipolar, 0.25), 0.75));
+    assert!(close(function("0.0001 * 100 ^ x", FunctionRange::Unipolar, 1.0), 0.01));
+    // Between two places of the table, a straight line.
+    assert!(close(function("x", FunctionRange::Bipolar, -0.33333), -0.33333));
+    // Outside the range the ends are held: at 0 for 0 to 1, and at -1 for -1 to 1.
+    assert!(close(function("x ^ 3", FunctionRange::Unipolar, -0.5), 0.0));
+    assert!(close(function("x ^ 3", FunctionRange::Bipolar, -0.5), -0.125));
+    assert!(close(function("x", FunctionRange::Unipolar, 2.0), 1.0));
+    // Where the formula is not a number, 0.
+    assert!(close(function("sqrt(x)", FunctionRange::Bipolar, -0.5), 0.0));
+    assert!(close(function("sqrt(x)", FunctionRange::Bipolar, 0.25), 0.5));
+    // A switch, sharp to within a place of the table.
+    assert!(close(function("if(x < 0.5, 0, 1)", FunctionRange::Unipolar, 0.49), 0.0));
+    assert!(close(function("if(x < 0.5, 0, 1)", FunctionRange::Unipolar, 0.51), 1.0));
+}
+
+#[test]
+fn a_function_declares_its_lowest_and_highest_over_its_range() {
+    let ends = |text: &str, range| {
+        let table = calmsynth_wavetables::function(text).unwrap();
+        let function = Function::of(text, table, range);
+        let output = &function.outputs()[0];
+        (output.lowest, output.highest)
+    };
+    assert_eq!(ends("1 - x", FunctionRange::Unipolar), (0.0, 1.0));
+    assert_eq!(ends("1 - x", FunctionRange::Bipolar), (0.0, 2.0));
+    assert_eq!(ends("x ^ 2", FunctionRange::Bipolar), (0.0, 1.0));
+    let (low, high) = ends("0.0001 * 100 ^ x", FunctionRange::Unipolar);
+    assert!((low - 0.0001).abs() < 1e-6 && (high - 0.01).abs() < 1e-6);
+    // Not a number below 0 plays as 0, which the ends count.
+    assert_eq!(ends("sqrt(x) + 1", FunctionRange::Bipolar), (0.0, 2.0));
+    // A new function is x, to the bit as the formula x makes it, and its setting says so.
+    let identity = Function::identity();
+    assert_eq!(identity.formula.1.to_vec(), calmsynth_wavetables::function("x").unwrap());
+    assert_eq!((identity.outputs()[0].lowest, identity.outputs()[0].highest), (0.0, 1.0));
+    assert!(matches!(&identity.settings()[0].value, SettingValue::Formula { text, .. } if text == "x"));
+    // A range set changes the ends, keeping the formula.
+    let bipolar = identity.with_setting("range", &SettingChange::Choice(0)).unwrap();
+    assert_eq!((bipolar.outputs()[0].lowest, bipolar.outputs()[0].highest), (-1.0, 1.0));
+    // A table of the wrong length is refused.
+    assert!(identity.with_setting("formula", &SettingChange::Formula(std::sync::Arc::from(vec![0.0; 3]), "x".into())).is_err());
+}
+
+#[test]
+fn a_constant_gives_its_value_and_what_is_added_to_it() {
+    let mut patch = Document::new();
+    let constant = patch.add(Constant::default());
+    assert_eq!(heard(&mut patch, constant.port(0), 32, &[])[31], 1.0);
+    let mut patch = Document::new();
+    let constant = patch.add(Constant::default());
+    patch.set_rest(constant.port(Constant::VALUE), 0.25).unwrap();
+    // Two modulators summed on it: two constants of 1 added to the quarter are 2.25.
+    let one = patch.add(Constant::default());
+    let other = patch.add(Constant::default());
+    patch.connect(one.port(0), constant.port(Constant::VALUE)).unwrap();
+    patch.connect(other.port(0), constant.port(Constant::VALUE)).unwrap();
+    assert_eq!(heard(&mut patch, constant.port(0), 32, &[])[31], 2.25);
+    let (lowest, highest) = (Constant::default().outputs()[0].lowest, Constant::default().outputs()[0].highest);
+    assert_eq!((lowest, highest), (-1.0, 1.0));
+}
+
+/// A map of `entries`, looked up by `lookup`, given `x` at rest.
+fn map(entries: &[(f32, f32)], lookup: Lookup, x: f32) -> f32 {
+    let mut patch = Document::new();
+    let map = patch.add(Map::of(entries.to_vec(), lookup));
+    patch.set_rest(map.port(Map::IN), x).unwrap();
+    heard(&mut patch, map.port(0), 32, &[])[31]
+}
+
+#[test]
+fn a_map_looks_its_input_up_by_nearest_step_or_line() {
+    // A major scale's notes, typed out of order, as a quantizer: nearest snaps to the scale.
+    let scale = [(0.0, 0.0), (4.0, 4.0), (2.0, 2.0), (7.0, 7.0), (5.0, 5.0), (9.0, 9.0), (11.0, 11.0), (12.0, 12.0)];
+    assert_eq!(map(&scale, Lookup::Nearest, 0.4), 0.0);
+    assert_eq!(map(&scale, Lookup::Nearest, 1.2), 2.0);
+    assert_eq!(map(&scale, Lookup::Nearest, 6.4), 7.0);
+    assert_eq!(map(&scale, Lookup::Nearest, 30.0), 12.0);
+    assert_eq!(map(&scale, Lookup::Nearest, -30.0), 0.0);
+    // A tie goes to the first entry typed.
+    assert_eq!(map(&[(0.0, 10.0), (2.0, 20.0)], Lookup::Nearest, 1.0), 10.0);
+    assert_eq!(map(&[(2.0, 20.0), (0.0, 10.0)], Lookup::Nearest, 1.0), 20.0);
+    // Velocity layers: step holds the entry at or below.
+    let layers = [(0.0, 1.0), (0.5, 2.0), (0.8, 3.0)];
+    assert_eq!(map(&layers, Lookup::Step, 0.49), 1.0);
+    assert_eq!(map(&layers, Lookup::Step, 0.5), 2.0);
+    assert_eq!(map(&layers, Lookup::Step, 0.95), 3.0);
+    assert_eq!(map(&layers, Lookup::Step, -1.0), 1.0);
+    // A curve of three points: linear draws lines between them, and holds the ends beyond.
+    let points = [(1.0, 10.0), (0.0, 0.0), (2.0, 40.0)];
+    assert_eq!(map(&points, Lookup::Linear, 0.5), 5.0);
+    assert_eq!(map(&points, Lookup::Linear, 1.5), 25.0);
+    assert_eq!(map(&points, Lookup::Linear, 1.0), 10.0);
+    assert_eq!(map(&points, Lookup::Linear, -3.0), 0.0);
+    assert_eq!(map(&points, Lookup::Linear, 5.0), 40.0);
+    // One entry alone is given for everything.
+    assert_eq!(map(&[(3.0, 7.0)], Lookup::Linear, -2.0), 7.0);
+    assert_eq!(map(&[(3.0, 7.0)], Lookup::Step, 9.0), 7.0);
+}
+
+#[test]
+fn a_maps_entries_are_a_setting_that_adds_at_the_end() {
+    let map = Map::new();
+    assert_eq!(map.inputs().len(), 5);
+    assert_eq!(map.inputs()[Map::entry_in(1)].name, "entry 2 in");
+    assert_eq!(map.inputs()[Map::entry_out(1)].category, "entry 2");
+    let four = map.with_setting("entries", &SettingChange::Whole(4)).unwrap();
+    assert_eq!(four.inputs().len(), 9);
+    // One past the last, in and out.
+    assert_eq!((four.inputs()[Map::entry_in(3)].rest, four.inputs()[Map::entry_out(3)].rest), (3.0, 3.0));
+    let output = &four.outputs()[0];
+    assert_eq!((output.lowest, output.highest), (0.0, 3.0));
+    let one = four.with_setting("entries", &SettingChange::Whole(1)).unwrap();
+    assert_eq!(one.inputs().len(), 3);
+    assert!(map.with_setting("entries", &SettingChange::Whole(0)).is_err());
 }
 
 #[test]

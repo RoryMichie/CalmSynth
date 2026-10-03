@@ -231,6 +231,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
                     FormulaAbout::Curve => protocol::FormulaAbout::Curve,
                     FormulaAbout::ModeRatio => protocol::FormulaAbout::ModeRatio,
                     FormulaAbout::ModeLevel => protocol::FormulaAbout::ModeLevel,
+                    FormulaAbout::Function => protocol::FormulaAbout::Function,
                 },
             },
             SettingValue::Sample {

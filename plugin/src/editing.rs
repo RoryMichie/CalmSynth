@@ -261,12 +261,13 @@ impl Editing {
             } else {
                 for note in notes {
                     let key = note.key & 0x7F;
-                    let played = match note.velocity {
-                        Some(velocity) => Played::Pressed {
+                    let played = match (note.pedal, note.velocity) {
+                        (Some(down), _) => Played::Pedal { down },
+                        (None, Some(velocity)) => Played::Pressed {
                             key,
                             velocity: velocity.clamp(0.0, 1.0),
                         },
-                        None => Played::Released { key },
+                        (None, None) => Played::Released { key },
                     };
                     let _ = self.to_play.push(crate::playing::ToPlay::Note {
                         seconds: note.seconds,
@@ -579,6 +580,7 @@ mod tests {
             seconds,
             key: 60,
             velocity,
+            pedal: None,
         };
         let reply = ask(
             &mut editing,

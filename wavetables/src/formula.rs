@@ -46,6 +46,8 @@ pub enum About {
     Curve,
     /// A resonator's modes, one at a time: where each is, or how strongly it sounds.
     Modes,
+    /// A function module's formula of its input, x.
+    Function,
 }
 
 impl About {
@@ -56,12 +58,13 @@ impl About {
             Self::Frame => "a formula about frames",
             Self::Curve => "a curve formula",
             Self::Modes => "a formula about modes",
+            Self::Function => "a function formula",
         }
     }
 
     /// Whether there is a table behind the formula, for `wave`, `amp`, and `phase` to read.
     fn has_table(self) -> bool {
-        !matches!(self, Self::Curve | Self::Modes)
+        !matches!(self, Self::Curve | Self::Modes | Self::Function)
     }
 
     fn names(self) -> &'static [(&'static str, Variable)] {
@@ -95,6 +98,7 @@ impl About {
             ],
             Self::Curve => &[("t", Variable::T)],
             Self::Modes => &[("n", Variable::N)],
+            Self::Function => &[("x", Variable::X)],
         }
     }
 }
@@ -539,6 +543,9 @@ impl Reader {
             return Err(FormulaError(match self.about {
                 About::Modes => format!(
                     "there is no {name} in a formula about modes; it has n, the mode's number, from 1"
+                ),
+                About::Function => format!(
+                    "there is no {name} in a function formula; it has x, the input"
                 ),
                 _ => format!(
                     "there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"

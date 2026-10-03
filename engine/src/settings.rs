@@ -70,6 +70,10 @@ pub enum FormulaAbout {
     ModeRatio,
     /// How strongly each of a resonator's modes sounds, of `n` likewise: 1 as it is.
     ModeLevel,
+    /// A function module's function of its input, `x`: its value at twice
+    /// [`calmsynth_dsp::mseg::TABLE`] + 1 places, evenly from -1 to 1, whatever the module's
+    /// range, which is applied by the module; a place where it is not a number is kept so.
+    Function,
 }
 
 impl FormulaAbout {
@@ -78,6 +82,7 @@ impl FormulaAbout {
         match self {
             Self::Curve => calmsynth_dsp::mseg::TABLE + 1,
             Self::ModeRatio | Self::ModeLevel => calmsynth_dsp::modal::MOST_MODES,
+            Self::Function => 2 * calmsynth_dsp::mseg::TABLE + 1,
         }
     }
 }
@@ -95,8 +100,9 @@ pub enum SettingChange {
     Sample(crate::samples::SampleChange),
     /// A formula, worked out already, off the audio thread and outside the engine, which knows
     /// no formulas: its value at as many places as the setting's [`FormulaAbout::places`], for a
-    /// curve evenly from the start of a segment to its end and for a resonator's modes at each
-    /// mode's number from 1; and the formula as it was typed.
+    /// curve evenly from the start of a segment to its end, for a resonator's modes at each
+    /// mode's number from 1, and for a function evenly from -1 to 1; and the formula as it was
+    /// typed.
     Formula(Arc<[f32]>, String),
 }
 
@@ -158,6 +164,8 @@ pub(crate) mod options {
     pub const SAMPLE_MODES: &[&str] = &["one-shot", "loop"];
     pub const MATH_OPERATORS: &[&str] =
         &["min", "max", "difference", "absolute value", "crossfade"];
+    /// How a map looks its input up among its entries, in the order of modules::Lookup.
+    pub const LOOKUPS: &[&str] = &["nearest", "step", "linear"];
     pub const LOGIC_OPERATORS: &[&str] = &["and", "or", "xor", "a"];
     pub const PROBE_READS: &[&str] =
         &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
