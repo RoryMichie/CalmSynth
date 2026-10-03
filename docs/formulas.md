@@ -303,6 +303,17 @@ Both are worked out for every mode a resonator could have, 1024 of them, however
 
 Each has a list of snippets beside its box, as a wavetable's formulas have: Enter on the formula in the tree opens the box, Tab reaches the list, and Enter on a snippet puts it in the box.
 
+### 11.1 A function's memory, and any range
+
+A function's formula is of `x`, and of `m`. Its table is the formula from -1 to 1, read as the function plays. Two things a table cannot be, and for those the formula is run as it is typed, a sample at a time, as a short program:
+
+* **Range any.** `x` is whatever comes in: `440 * 2 ^ (x / 12)` of a key in semitones is its frequency, and `x ^ 2` of 5 is 25. With the range at -1 to 1 or 0 to 1 the ends are held, as before.
+* **Memory formula.** `m` is what the formula gave at the sample before, so a formula can lean on its own past: `max(x, m)` is the highest so far; `max(abs(x), m * 0.9995)` is a peak that falls away, which follows how loud a sound is; `m + (x - m) * 0.01` moves a hundredth of the way to x each sample, which smooths it; `m + x` counts up. With the memory at max or min the function gives the highest or lowest its formula has come to, with no `m` to write. With the memory off, `m` is 0.
+
+The memory is forgotten as the reset setting says: at each note, at a note played with every key up, or when the reset input rises. Then `m` is 0, and max and min take the next value they are given.
+
+`rand` cannot be in a formula that is run as it is typed: it would be drawn afresh at every sample. Such a formula plays from its table.
+
 ## 12. For whoever maintains this
 
 The language is wavetables/src/formula.rs, a recursive-descent reader into a small tree, worked out against a scope that table.rs provides, or curve.rs for a curve and for modes; its functions are libm's, so a formula gives the same table on every machine. The tests beside each hold everything section 3 and section 4 claim. Choices in the language that Rory has not yet confirmed are in open.md, under the wavetable editor.

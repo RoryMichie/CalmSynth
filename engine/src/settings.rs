@@ -104,6 +104,10 @@ pub enum SettingChange {
     /// mode's number from 1, and for a function evenly from -1 to 1; and the formula as it was
     /// typed.
     Formula(Arc<[f32]>, String),
+    /// A function's formula as a program for the audio thread as well (calmsynth_dsp::program),
+    /// made where the table is: for a function whose input runs over any range, or that has a
+    /// memory its formula hears, neither of which a table can be.
+    Program(Arc<calmsynth_dsp::program::Program>, Arc<[f32]>, String),
 }
 
 /// A change to the parts a module has so many of, by a setting: an MSEG's points (Rory, 2
@@ -206,6 +210,9 @@ pub(crate) mod options {
     pub const MSEG_MODES: &[&str] = &["loop", "oneshot"];
     /// What an MSEG's levels run between, which is what it declares as its lowest and highest.
     pub const MSEG_RANGES: &[&str] = &["-1 to 1", "0 to 1"];
+    pub const FUNCTION_RANGES: &[&str] = &["-1 to 1", "0 to 1", "any"];
+    pub const FUNCTION_MEMORIES: &[&str] = &["off", "max", "min", "formula"];
+    pub const FUNCTION_RESETS: &[&str] = &["each note", "all notes released", "reset input"];
     /// The FM kit's waves, the TX81Z's eight, in the order of modules::FmWave.
     pub const FM_WAVES: &[&str] = &[
         "sine",

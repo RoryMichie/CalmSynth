@@ -202,11 +202,16 @@ static ABOUT: &[About] = &[
     About {
         name: "function",
         text: "A function, which gives a formula of its input. You type the formula of x, such as x ^ 2 or 0.0001 * 100 ^ x, and the output is that formula of whatever comes in. A modulation from the keyboard or a velocity is a straight line, and many of an instrument's numbers bend: a piano's inharmonicity is about 0.0001 in the bass and 0.01 at the top, a hundredfold, and its decays and hammers bend likewise. The function is how to bend them. To bring the note's key, from -69 to 58, to 0 to 1, modulate x with a minimum of 0 and a maximum of 1, which is what a modulation does with any modulator's declared ends; the output then declares the formula's lowest and highest over the range, so the modulation made from the function knows its ends too. Where the formula is not a number, as the square root of a negative is not, the output is 0.",
-        inputs: &[("x", "What the formula is a formula of, taken as it is. Modulate it from 0 to 1 to bring a key or a velocity to the range.")],
+        inputs: &[
+            ("x", "What the formula is a formula of, taken as it is. Modulate it from 0 to 1 to bring a key or a velocity to the range."),
+            ("reset", "Forgets the memory when it rises through a half: a square LFO, a gate, or a counter here empties it in time. Used where the memory is reset by the reset input."),
+        ],
         outputs: &[("out", "The formula of x, held to the formula's lowest and highest over the range.")],
         settings: &[
             ("formula", "The formula of x, as the wavetable and MSEG formulas are written: x ^ 2 and sqrt(x) for velocity curves, 1 - x to turn it over, if(x < 0.5, 0, 1) for a switch, 0.0001 * 100 ^ x for a piano's inharmonicity over the keyboard. The snippets beside the box have these. It is worked out once, when typed, into a table of 2049 places from -1 to 1, and playing it is a read."),
-            ("range", "What x runs over: -1 to 1, or 0 to 1. Outside it, the ends are held. The output's declared lowest and highest are the formula over the range, so choose the range the input will use."),
+            ("range", "What x runs over: -1 to 1, or 0 to 1, outside which the ends are held; or any, where the formula is worked out as it is typed for whatever comes in, a key as a key or a frequency in hertz, which costs a little more than the read it otherwise is. The output's declared lowest and highest are the formula over the range, and from -1 to 1 for any, so choose the range the input will use."),
+            ("memory", "What the function remembers of what it has given. Off, it remembers nothing. Max, it gives the highest the formula has come to since it was last reset, and min the lowest: the hardest note of a phrase, or the furthest a wheel has been pushed. Formula, the formula hears what it gave at the sample before as m: max(x, m * 0.9995) is a peak that falls away, m + (x - m) * 0.01 smooths, and m + x counts up."),
+            ("reset", "When the memory is forgotten: each note, when a note begins on its voice; all notes released, when a note begins with no key held before it, so that a phrase played joined up shares one memory; or the reset input, when that rises. Offered where there is a memory."),
         ],
     },
     About {

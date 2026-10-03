@@ -14,6 +14,12 @@ Everything below was built after Rory last listened, and is held by measurement 
 
 The laptop wants `git pull`, `.\build-clap.ps1` with CalmSynth off every track, and `dotnet build` in controller. The workstation has all three built at the last commit.
 
+## 1.1 Built on 4 October with Rory, to be used
+
+* **The voice sum adds one signal once** (decided.md, the voice sum's job is not to multiply): an instrument kit, or any module for all voices, connects into the summed voices as anything does, is heard once whatever is played, and sounds with no key held. A patch with a module for all voices in the sum sounds otherwise than it did.
+* **The function's memory, its range of anything, and formulas as programs** (built.md): the settings "memory" and "reset" and the input "reset", `m` in a function's formula, and the range "any". Following a pad's loudness with a noise over it is the level follower's job, as Rory took it; a signal that is the loudest of the voices' still cannot be made.
+* **The piano's knock and the marimba's tubes are on,** at Rory's ear.
+
 ## 2. What is not done, and why
 
 * **The bow's friction.** Friedlander's, tried twice and not in (section 15): in tune within a cent on every key in a copy of the loop, and on the kit's string unsettled from E6 up, the difference not found; a shorter top decay at the treble did not mend it. So the bowed string is 3 to 4 cents sharp, from its short top decay (tests.md, why the bowed string and the pan flute are sharp), and takes about 30 periods to settle on any key, half a second at C2. The next thing to try is the copy and the kit side by side on one key, E6, a sample at a time.

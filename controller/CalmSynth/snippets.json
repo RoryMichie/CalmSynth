@@ -90,6 +90,12 @@
     { "name": "squared, keeping the sign", "formula": "x * abs(x)" },
     { "name": "the cube, soft in the middle", "formula": "x ^ 3" },
     { "name": "rounded off, as a soft clipper", "formula": "tanh(2 * x) / tanh(2)" },
-    { "name": "in sixteen steps", "formula": "floor(x * 16) / 16" }
+    { "name": "in sixteen steps", "formula": "floor(x * 16) / 16" },
+    { "name": "with a memory: the highest so far", "formula": "max(x, m)" },
+    { "name": "with a memory: the lowest so far", "formula": "min(x, m)" },
+    { "name": "with a memory: a peak that falls away", "formula": "max(abs(x), m * 0.9995)" },
+    { "name": "with a memory: smoothed", "formula": "m + (x - m) * 0.01" },
+    { "name": "with a memory: counting up", "formula": "m + x" },
+    { "name": "over any range: a key as hertz", "formula": "440 * 2 ^ (x / 12)" }
   ]
 }

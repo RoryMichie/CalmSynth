@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::mseg::TABLE;
+use calmsynth_dsp::program::{Keeps, Program, SPAN};
 
 use crate::document::EditError;
 use crate::module::{
@@ -15,29 +16,61 @@ use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue, option
 
 // ── The function ──
 
-/// What a function's input runs over, outside which the ends are held: what the module declares
-/// as its lowest and highest is the function over this.
+/// What a function's input runs over: what the module declares as its lowest and highest is the
+/// function over this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FunctionRange {
-    /// From -1 to 1.
+    /// From -1 to 1, the ends held outside it.
     Bipolar,
     /// From 0 to 1: a key or a velocity brought there by a modulation.
     Unipolar,
+    /// Anything: the formula is worked out as it is typed, of whatever comes in, and declares
+    /// what it reaches from -1 to 1.
+    Any,
 }
 
-/// A function: a signal in, `x`, and a formula of it out, worked into a table of
-/// [`FUNCTION_PLACES`] places evenly from -1 to 1 when the formula is typed, so that playing it
-/// is a read between two places; a formula that is not a number at a place gives 0 there. The
-/// range says what `x` runs over, -1 to 1 or 0 to 1; outside it the ends are held. The output
+/// What a function remembers of what it has given (Rory, 4 October 2026).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FunctionMemory {
+    Off,
+    /// The highest the formula has given since it was last reset is what is given.
+    Max,
+    /// The lowest.
+    Min,
+    /// The formula hears what it gave at the sample before, as `m`.
+    Formula,
+}
+
+/// When a function's memory is forgotten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FunctionReset {
+    /// When a note begins on this voice.
+    EachNote,
+    /// When a note begins with no key held before it.
+    AllReleased,
+    /// When the reset input rises through a half.
+    Input,
+}
+
+/// A function: a signal in, `x`, and a formula of it out. The formula is worked into a table of
+/// [`FUNCTION_PLACES`] places evenly from -1 to 1 when it is typed, so that playing it is a read
+/// between two places; a formula that is not a number at a place gives 0 there. The range says
+/// what `x` runs over, -1 to 1 or 0 to 1, outside which the ends are held, or any, where the
+/// formula is run as a program on whatever comes in (calmsynth_dsp::program). The output
 /// declares its lowest and highest from the table over the range, so that a modulation made
-/// from it knows its ends. A modulation into `x` with a minimum of 0 and a maximum of 1 brings
-/// anything to 0 to 1 by the modulator's declared ends: the note's key, from -69 to 58, among
-/// them. A new one is the function `x`.
+/// from it knows its ends. A memory keeps the highest or the lowest the formula has given, or
+/// gives the formula its own last value as `m`, until it is reset, by a note, by a note after
+/// every key was up, or by an input. A new one is the function `x`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
     /// The formula as it was typed and the table made of it.
     pub formula: (Arc<str>, Arc<[f32]>),
+    /// The formula as a program, where whoever made the table made one: without it the range
+    /// any is -1 to 1 and the memory of a formula is the formula alone.
+    pub program: Option<Arc<Program>>,
     pub range: FunctionRange,
+    pub memory: FunctionMemory,
+    pub reset: FunctionReset,
 }
 
 /// How many places a function's table has: the formula at every place from -1 to 1, as many
@@ -46,6 +79,7 @@ pub const FUNCTION_PLACES: usize = 2 * TABLE + 1;
 
 impl Function {
     pub const X: usize = 0;
+    pub const RESET: usize = 1;
 
     /// The function `x` over 0 to 1: its table made here, place by place, as the formula `x`
     /// would make it, to the bit, so that a patch saved and loaded plays the same.
@@ -60,15 +94,25 @@ impl Function {
     pub fn of(text: &str, table: Vec<f32>, range: FunctionRange) -> Self {
         Self {
             formula: (Arc::from(text), Arc::from(table)),
+            program: None,
             range,
+            memory: FunctionMemory::Off,
+            reset: FunctionReset::EachNote,
         }
     }
 
     fn ends(&self) -> (f32, f32) {
         match self.range {
-            FunctionRange::Bipolar => (-1.0, 1.0),
+            FunctionRange::Bipolar | FunctionRange::Any => (-1.0, 1.0),
             FunctionRange::Unipolar => (0.0, 1.0),
         }
+    }
+
+    /// Whether the formula is run as a program: where its input runs over any range, or its
+    /// memory is its formula's to hear, and there is a program of it.
+    fn runs(&self) -> bool {
+        self.program.is_some()
+            && (self.range == FunctionRange::Any || self.memory == FunctionMemory::Formula)
     }
 
     /// The lowest and highest the function reaches over the range, counting only the places
@@ -97,6 +141,15 @@ struct FunctionVoice {
     table: Arc<[f32]>,
     low: f32,
     high: f32,
+    /// The program and its registers, where the formula is run as one.
+    program: Option<(Arc<Program>, Box<[f32]>)>,
+    memory: FunctionMemory,
+    reset: FunctionReset,
+    /// What is remembered, for each side; whether it is to be forgotten at the next sample;
+    /// and whether the reset input was over a half at the last.
+    kept: [f32; 2],
+    forget: bool,
+    reset_was_high: bool,
 }
 
 impl ModuleSpec for Function {
@@ -109,7 +162,7 @@ impl ModuleSpec for Function {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![
+        let mut settings = vec![
             Setting {
                 category: "",
                 name: "formula",
@@ -125,11 +178,41 @@ impl ModuleSpec for Function {
                     chosen: match self.range {
                         FunctionRange::Bipolar => 0,
                         FunctionRange::Unipolar => 1,
+                        FunctionRange::Any => 2,
                     },
-                    options: options::MSEG_RANGES,
+                    options: options::FUNCTION_RANGES,
                 },
             },
-        ]
+            Setting {
+                category: "",
+                name: "memory",
+                value: SettingValue::Choice {
+                    chosen: match self.memory {
+                        FunctionMemory::Off => 0,
+                        FunctionMemory::Max => 1,
+                        FunctionMemory::Min => 2,
+                        FunctionMemory::Formula => 3,
+                    },
+                    options: options::FUNCTION_MEMORIES,
+                },
+            },
+        ];
+        // How the memory is reset, offered where there is one.
+        if self.memory != FunctionMemory::Off {
+            settings.push(Setting {
+                category: "",
+                name: "reset",
+                value: SettingValue::Choice {
+                    chosen: match self.reset {
+                        FunctionReset::EachNote => 0,
+                        FunctionReset::AllReleased => 1,
+                        FunctionReset::Input => 2,
+                    },
+                    options: options::FUNCTION_RESETS,
+                },
+            });
+        }
+        settings
     }
 
     fn with_setting(
@@ -142,14 +225,36 @@ impl ModuleSpec for Function {
             "formula" => match change {
                 SettingChange::Formula(table, text) if table.len() == FUNCTION_PLACES => {
                     changed.formula = (Arc::from(text.as_str()), Arc::clone(table));
+                    changed.program = None;
                 }
-                SettingChange::Formula(..) => return Err(EditError::OutOfRange),
+                SettingChange::Program(program, table, text) if table.len() == FUNCTION_PLACES => {
+                    changed.formula = (Arc::from(text.as_str()), Arc::clone(table));
+                    changed.program = Some(Arc::clone(program));
+                }
+                SettingChange::Formula(..) | SettingChange::Program(..) => return Err(EditError::OutOfRange),
                 _ => return Err(EditError::WrongKindOfValue),
             },
             "range" => {
-                changed.range = match change.choice(options::MSEG_RANGES)? {
+                changed.range = match change.choice(options::FUNCTION_RANGES)? {
                     0 => FunctionRange::Bipolar,
-                    _ => FunctionRange::Unipolar,
+                    1 => FunctionRange::Unipolar,
+                    _ => FunctionRange::Any,
+                }
+            }
+            "memory" => {
+                changed.memory = match change.choice(options::FUNCTION_MEMORIES)? {
+                    0 => FunctionMemory::Off,
+                    1 => FunctionMemory::Max,
+                    2 => FunctionMemory::Min,
+                    _ => FunctionMemory::Formula,
+                }
+            }
+            // Kept and settable whatever the memory, so that a patch file loads in any order.
+            "reset" => {
+                changed.reset = match change.choice(options::FUNCTION_RESETS)? {
+                    0 => FunctionReset::EachNote,
+                    1 => FunctionReset::AllReleased,
+                    _ => FunctionReset::Input,
                 }
             }
             _ => return Err(EditError::NoSuchSetting),
@@ -158,7 +263,11 @@ impl ModuleSpec for Function {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        vec![Input::straight("x", 0.0)]
+        let by_input = self.memory != FunctionMemory::Off && self.reset == FunctionReset::Input;
+        vec![
+            Input::straight("x", 0.0),
+            Input::straight("reset", 0.0).used(by_input),
+        ]
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -175,20 +284,43 @@ impl ModuleSpec for Function {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<FunctionVoice>::memory(voices)
+        let registers = match (&self.program, self.runs()) {
+            (Some(program), true) => program.registers() * SPAN * size_of::<f32>(),
+            _ => 0,
+        };
+        Each::<FunctionVoice>::memory(voices) + voices * registers
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let (low, high) = self.ends();
+        let runs = self.runs();
         Each::build(numbering.count, || FunctionVoice {
             table: Arc::clone(&self.formula.1),
             low,
             high,
+            program: self.program.as_ref().filter(|_| runs).map(|program| {
+                (Arc::clone(program), vec![0.0; program.registers() * SPAN].into_boxed_slice())
+            }),
+            memory: self.memory,
+            reset: self.reset,
+            kept: [FunctionVoice::nothing_kept(self.memory); 2],
+            forget: false,
+            reset_was_high: false,
         })
     }
 }
 
 impl FunctionVoice {
+    /// What a memory holds before it has been given anything: under everything for the
+    /// highest, over everything for the lowest, and 0 for a formula's `m`.
+    fn nothing_kept(memory: FunctionMemory) -> f32 {
+        match memory {
+            FunctionMemory::Max => f32::NEG_INFINITY,
+            FunctionMemory::Min => f32::INFINITY,
+            FunctionMemory::Off | FunctionMemory::Formula => 0.0,
+        }
+    }
+
     /// The formula at `x`, read from the table between its places.
     #[inline]
     fn at(&self, x: f32) -> f32 {
@@ -201,27 +333,104 @@ impl FunctionVoice {
         let (a, b) = (finite(self.table[whole]), finite(self.table[whole + 1]));
         a + (b - a) * t
     }
-}
 
-impl Voice for FunctionVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let x = inputs.stereo(Function::X);
-        let [left, right] = outputs.stereo(0);
-        // An x that stands for the span, as a key does, is read once; a right that is the left
-        // is copied.
-        let alike = crate::modules::same(x[0], x[1]);
-        for (channel, made) in [left, right].into_iter().enumerate().take(if alike { 1 } else { 2 }) {
-            let x = x[channel];
-            match crate::module::steady(x) {
-                Some(x) => made.fill(self.at(x)),
-                None => {
-                    for (sample, &x) in made.iter_mut().zip(x) {
-                        *sample = self.at(x);
+    /// One side over a run of samples in which nothing is reset: the formula of each, by the
+    /// program or the table, and what the memory makes of it.
+    fn run(&mut self, x: &[f32], made: &mut [f32], side: usize) {
+        let mut kept = self.kept[side];
+        match &mut self.program {
+            Some((program, registers)) => {
+                let keeps = match self.memory {
+                    FunctionMemory::Max => Keeps::Highest,
+                    FunctionMemory::Min => Keeps::Lowest,
+                    FunctionMemory::Off | FunctionMemory::Formula => Keeps::Last,
+                };
+                if self.memory == FunctionMemory::Off && program.hears_memory() {
+                    // With no memory, m is 0 at every sample.
+                    for (sample, x) in made.iter_mut().zip(x) {
+                        kept = 0.0;
+                        program.run(std::slice::from_ref(x), std::slice::from_mut(sample), &mut kept, keeps, registers);
+                    }
+                } else {
+                    for (x, made) in x.chunks(SPAN).zip(made.chunks_mut(SPAN)) {
+                        program.run(x, made, &mut kept, keeps, registers);
                     }
                 }
             }
+            None => match self.memory {
+                FunctionMemory::Off | FunctionMemory::Formula => match crate::module::steady(x) {
+                    // An x that stands for the run, as a key does, is read once.
+                    Some(x) => made.fill(self.at(x)),
+                    None => {
+                        for (sample, &x) in made.iter_mut().zip(x) {
+                            *sample = self.at(x);
+                        }
+                    }
+                },
+                FunctionMemory::Max => {
+                    for (sample, &x) in made.iter_mut().zip(x) {
+                        kept = kept.max(self.at(x));
+                        *sample = kept;
+                    }
+                }
+                FunctionMemory::Min => {
+                    for (sample, &x) in made.iter_mut().zip(x) {
+                        kept = kept.min(self.at(x));
+                        *sample = kept;
+                    }
+                }
+            },
+        }
+        self.kept[side] = kept;
+    }
+}
+
+impl Voice for FunctionVoice {
+    fn note_on(&mut self, first: bool) {
+        self.forget |= match self.reset {
+            FunctionReset::EachNote => true,
+            FunctionReset::AllReleased => first,
+            FunctionReset::Input => false,
+        };
+    }
+
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let x = inputs.stereo(Function::X);
+        let span = x[0].len();
+        if self.forget {
+            self.forget = false;
+            self.kept = [Self::nothing_kept(self.memory); 2];
+        }
+        // Where the reset input rises through a half, the memory is forgotten at that sample:
+        // the span is run in the pieces between.
+        let mut cuts = [0usize; crate::module::CHUNK + 1];
+        let mut count = 0;
+        if self.memory != FunctionMemory::Off && self.reset == FunctionReset::Input {
+            let reset = inputs.stereo(Function::RESET)[0];
+            for (at, &value) in reset.iter().enumerate().take(span.min(crate::module::CHUNK)) {
+                let high = value > 0.5;
+                if high && !self.reset_was_high {
+                    cuts[count] = at;
+                    count += 1;
+                }
+                self.reset_was_high = high;
+            }
+        }
+        // A right that is the left is copied, where nothing is remembered apart for it.
+        let alike = crate::modules::same(x[0], x[1]) && self.kept[0].to_bits() == self.kept[1].to_bits();
+        let [left, right] = outputs.stereo(0);
+        for (side, made) in [left, right].into_iter().enumerate().take(if alike { 1 } else { 2 }) {
+            let x = x[side];
+            let mut from = 0;
+            for &cut in &cuts[..count] {
+                self.run(&x[from..cut], &mut made[from..cut], side);
+                self.kept[side] = Self::nothing_kept(self.memory);
+                from = cut;
+            }
+            self.run(&x[from..span], &mut made[from..span], side);
         }
         if alike {
+            self.kept[1] = self.kept[0];
             let [left, right] = outputs.stereo(0);
             right.copy_from_slice(left);
         }

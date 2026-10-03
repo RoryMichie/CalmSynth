@@ -211,6 +211,131 @@ fn a_function_declares_its_lowest_and_highest_over_its_range() {
     assert!(identity.with_setting("formula", &SettingChange::Formula(std::sync::Arc::from(vec![0.0; 3]), "x".into())).is_err());
 }
 
+/// A function of `text` with its program beside its table, as the patch file and the
+/// controller's edits make it, with its range, memory, and reset set by their words.
+fn running(text: &str, range: &str, memory: &str, reset: &str) -> std::sync::Arc<dyn ModuleSpec> {
+    use calmsynth_engine::settings::FormulaAbout;
+    let table = calmsynth_wavetables::function(text).unwrap();
+    let change = calmsynth_patchfile::formula_change(text, FormulaAbout::Function, table);
+    assert!(matches!(change, SettingChange::Program(..)), "{text} has no program");
+    let choice = |options: &[&str], words: &str| SettingChange::Choice(options.iter().position(|o| *o == words).unwrap());
+    Function::identity()
+        .with_setting("formula", &change)
+        .unwrap()
+        .with_setting("range", &choice(&["-1 to 1", "0 to 1", "any"], range))
+        .unwrap()
+        .with_setting("memory", &choice(&["off", "max", "min", "formula"], memory))
+        .unwrap()
+        .with_setting("reset", &choice(&["each note", "all notes released", "reset input"], reset))
+        .unwrap()
+}
+
+/// A function over any range is its formula of whatever comes in, worked out as it is typed
+/// (Rory, 4 October 2026): a key as a key, where a table holds its ends at -1 and 1.
+#[test]
+fn a_function_over_any_range_is_its_formula_of_whatever_comes_in() {
+    let at = |text: &str, x: f32| {
+        let mut patch = Document::new();
+        let function = patch.add_named(running(text, "any", "off", "each note"), "fn".into());
+        patch.set_rest(function.port(Function::X), x).unwrap();
+        heard(&mut patch, function.port(0), 64, &[])[63]
+    };
+    assert_eq!(at("x ^ 2", 5.0), 25.0);
+    assert_eq!(at("x ^ 2", -12.0), 144.0);
+    assert!((at("0.0001 * 100 ^ x", 2.0) - 1.0).abs() < 1e-5);
+    assert!((at("440 * 2 ^ (x / 12)", 12.0) - 880.0).abs() < 1e-2);
+    // With no memory, m is nothing.
+    assert_eq!(at("x + m", 3.0), 3.0);
+    // The reset input and the reset setting are there only with a memory.
+    let plain = running("x", "any", "off", "reset input");
+    assert!(!plain.inputs()[Function::RESET].used);
+    assert!(!plain.settings().iter().any(|setting| setting.name == "reset"));
+    let kept = running("x", "any", "max", "reset input");
+    assert!(kept.inputs()[Function::RESET].used);
+    assert!(kept.settings().iter().any(|setting| setting.name == "reset"));
+}
+
+/// A function's memory: the highest and the lowest its formula has given, by the table or by
+/// the program, and a formula that hears its own last value; forgotten when a note begins, when
+/// one begins with no key held, or when the reset input rises; and the same samples however the
+/// spans are cut, as the reference has them.
+#[test]
+fn a_function_remembers_and_forgets() {
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+    // A sine of 480 Hz into x: a hundred samples to a cycle.
+    let over_a_sine = |range: &str, memory: &str| {
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::hertz(480.0));
+        let function = patch.add_named(running("x * 0.5", range, memory, "each note"), "fn".into());
+        patch.connect(sine.port(0), function.port(Function::X)).unwrap();
+        heard(&mut patch, function.port(0), 300, &[pressed(0, 60)])
+    };
+    for range in ["-1 to 1", "any"] {
+        let highest = over_a_sine(range, "max");
+        assert!(highest.windows(2).all(|pair| pair[1] >= pair[0]), "{range}: the highest fell");
+        assert!((highest[299] - 0.5).abs() < 1e-3, "{range}: {}", highest[299]);
+        let lowest = over_a_sine(range, "min");
+        assert!(lowest.windows(2).all(|pair| pair[1] <= pair[0]), "{range}: the lowest rose");
+        assert!((lowest[299] + 0.5).abs() < 1e-3, "{range}: {}", lowest[299]);
+    }
+    // m + x counts up by x a sample, and begins again at each note.
+    let counting = |reset: &str, played: &[Event]| {
+        let mut patch = Document::new();
+        let function = patch.add_named(running("m + x", "-1 to 1", "formula", reset), "fn".into());
+        patch.set_voicing(function, Voicing::Global).unwrap();
+        patch.set_rest(function.port(Function::X), 1.0).unwrap();
+        heard(&mut patch, function.port(0), 400, played)
+    };
+    let two_joined = [pressed(0, 60), pressed(100, 64)];
+    let each = counting("each note", &two_joined);
+    assert_eq!((each[0], each[99], each[100], each[399]), (1.0, 100.0, 1.0, 300.0));
+    // With the first key still down the second note is no reset; after every key is up, it is.
+    let all = counting("all notes released", &two_joined);
+    assert_eq!((all[99], all[100], all[399]), (100.0, 101.0, 400.0));
+    let apart = counting("all notes released", &[pressed(0, 60), released(50, 60), pressed(100, 64)]);
+    assert_eq!((apart[99], apart[100]), (100.0, 1.0));
+    // The reset input: a square of 240 Hz rises every 200 samples.
+    let mut patch = Document::new();
+    let clock = square(&mut patch, 240.0);
+    let function = patch.add_named(running("m + x", "any", "formula", "reset input"), "fn".into());
+    patch.set_voicing(function, Voicing::Global).unwrap();
+    patch.set_rest(function.port(Function::X), 1.0).unwrap();
+    gestures::connect(&mut patch, clock.port(0), function.port(Function::RESET)).unwrap();
+    let played = [pressed(0, 60)];
+    let counted = heard(&mut patch, function.port(0), 640, &played);
+    let most = counted.iter().fold(0.0f32, |most, &value| most.max(value));
+    assert!((199.0..=201.0).contains(&most), "it counted to {most} between resets");
+    assert!(counted[1..].iter().filter(|&&value| value == 1.0).count() >= 3);
+    // As the reference has it, a sample at a time.
+    let reference = render_one_sample_at_a_time(&patch, CONFIG, 640, &played);
+    assert_same_bits(&render(&patch, CONFIG, &[64; 10], &played).left, &reference[0]);
+    assert_same_bits(&render(&patch, CONFIG, &[7; 91], &played).left[..637], &reference[0][..637]);
+}
+
+/// A function with a memory is saved and loaded as it was.
+#[test]
+fn a_function_with_a_memory_is_saved_and_loaded_as_it_was() {
+    let mut patch = Document::new();
+    let function = patch.add_named(running("max(abs(x), m * 0.9995)", "any", "formula", "all notes released"), "fn".into());
+    let output = patch.output();
+    patch.connect(function.port(0), output.port(0)).unwrap();
+    let saved = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&saved).unwrap()).unwrap();
+    assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), saved);
+    let (_, spec) = loaded.modules().find(|(_, spec)| spec.name() == "function").unwrap();
+    let words: Vec<String> = spec
+        .settings()
+        .iter()
+        .map(|setting| match &setting.value {
+            SettingValue::Choice { chosen, options } => options[*chosen].to_string(),
+            SettingValue::Formula { text, .. } => text.clone(),
+            _ => String::new(),
+        })
+        .collect();
+    assert_eq!(words, ["max(abs(x), m * 0.9995)", "any", "formula", "all notes released"]);
+}
+
 #[test]
 fn a_constant_gives_its_value_and_what_is_added_to_it() {
     let mut patch = Document::new();

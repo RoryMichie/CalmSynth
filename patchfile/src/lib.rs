@@ -800,6 +800,23 @@ pub fn formula_table(
     }
 }
 
+/// The change that sets a formula worked into `table`: for a function, with the formula as a
+/// program for the audio thread beside the table, where it can be one; a formula with `rand` in
+/// it cannot, and is the table alone, as every other kind of formula is.
+pub fn formula_change(text: &str, about: FormulaAbout, table: Vec<f32>) -> SettingChange {
+    let program = (about == FormulaAbout::Function)
+        .then(|| {
+            calmsynth_wavetables::Formula::parse(text, calmsynth_wavetables::About::Function)
+                .and_then(|formula| formula.program())
+                .ok()
+        })
+        .flatten();
+    match program {
+        Some(program) => SettingChange::Program(Arc::new(program), Arc::from(table), text.to_string()),
+        None => SettingChange::Formula(Arc::from(table), text.to_string()),
+    }
+}
+
 /// A saved setting's value as the change that puts it on a module whose setting is `now`, or
 /// none where the setting is to stay as the module is made: a sampler saved with no sample.
 fn change(
@@ -828,7 +845,7 @@ fn change(
         SettingValue::Formula { about, .. } => {
             let text = value.as_str().ok_or_else(wrong)?;
             let table = formula_table(text, *about).map_err(|error| format!("{name}: {error}"))?;
-            SettingChange::Formula(Arc::from(table), text.to_string())
+            formula_change(text, *about, table)
         }
         SettingValue::Table { .. } => {
             let table = value

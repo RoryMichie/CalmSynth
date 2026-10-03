@@ -31,6 +31,7 @@ pub mod mseg;
 pub mod oscillator;
 pub mod oversample;
 pub mod pitch;
+pub mod program;
 pub mod reverb;
 pub mod sample;
 pub mod shaper;

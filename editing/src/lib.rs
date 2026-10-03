@@ -391,7 +391,7 @@ pub fn edit_with(
                         })
                         .unwrap_or(FormulaAbout::Curve);
                     let table = formula_table(&text, about).map_err(|error| error.to_string())?;
-                    SettingChange::Formula(Arc::from(table), text)
+                    calmsynth_patchfile::formula_change(&text, about, table)
                 }
             };
             change_setting(document, module(id), &setting, &change)

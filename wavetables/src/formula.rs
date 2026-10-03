@@ -30,6 +30,7 @@
 //! so many decibels. They come from `libm`, so that a formula gives the same table on every
 //! machine.
 
+use calmsynth_dsp::program::{One, Op, Program, Two};
 use std::f64::consts::{E, PI, TAU};
 use std::fmt;
 
@@ -98,7 +99,7 @@ impl About {
             ],
             Self::Curve => &[("t", Variable::T)],
             Self::Modes => &[("n", Variable::N)],
-            Self::Function => &[("x", Variable::X)],
+            Self::Function => &[("x", Variable::X), ("m", Variable::M)],
         }
     }
 }
@@ -124,6 +125,8 @@ pub enum Variable {
     Odd,
     T,
     N,
+    /// A function's memory: what it gave at the sample before, where it has one.
+    M,
 }
 
 /// What a formula is worked out against: the values of what it names, and the table as it was.
@@ -296,6 +299,193 @@ impl Formula {
     /// Works the formula out.
     pub fn value(&self, scope: &dyn Scope) -> f64 {
         value(&self.root, scope)
+    }
+
+    /// The formula as a program the audio thread can run (calmsynth_dsp::program): for a
+    /// function formula, of `x` and `m`. What is constant is worked out here, once; a square is
+    /// a multiplication; and the operations that do not hear `m` come before those that do,
+    /// so that they are run a span at a time. `rand` cannot be in one: it is drawn afresh at
+    /// every sample there, where a table draws it once for each place.
+    pub fn program(&self) -> Result<Program, FormulaError> {
+        let mut ops = Vec::new();
+        emit(&self.root, &mut ops)?;
+        // Those that hear the memory after those that do not, each kind in the order made.
+        let mut hears = vec![false; ops.len()];
+        for at in 0..ops.len() {
+            hears[at] = match ops[at] {
+                Op::M => true,
+                Op::Number(_) | Op::X => false,
+                Op::One(_, a) => hears[usize::from(a)],
+                Op::Two(_, a, b) => hears[usize::from(a)] || hears[usize::from(b)],
+                Op::Choose(a, b, c) => hears[usize::from(a)] || hears[usize::from(b)] || hears[usize::from(c)],
+            };
+        }
+        let order: Vec<usize> = (0..ops.len())
+            .filter(|&at| !hears[at])
+            .chain((0..ops.len()).filter(|&at| hears[at]))
+            .collect();
+        let mut now_at = vec![0u16; ops.len()];
+        for (now, &was) in order.iter().enumerate() {
+            now_at[was] = now as u16;
+        }
+        let moved = |register: u16| now_at[usize::from(register)];
+        let ops = order
+            .iter()
+            .map(|&was| match ops[was] {
+                Op::One(kind, a) => Op::One(kind, moved(a)),
+                Op::Two(kind, a, b) => Op::Two(kind, moved(a), moved(b)),
+                Op::Choose(a, b, c) => Op::Choose(moved(a), moved(b), moved(c)),
+                plain => plain,
+            })
+            .collect();
+        Program::new(ops).ok_or_else(|| FormulaError("the formula is too long to play as it is typed".into()))
+    }
+}
+
+/// What a node comes to where nothing in it varies: no variable, and nothing drawn or read.
+fn constant(node: &Node) -> Option<f64> {
+    struct Nothing;
+    impl Scope for Nothing {
+        fn variable(&self, _: Variable) -> f64 {
+            0.0
+        }
+        fn wave(&self, _: f64, _: Option<f64>) -> f64 {
+            0.0
+        }
+        fn amplitude(&self, _: f64, _: Option<f64>) -> f64 {
+            0.0
+        }
+        fn phase(&self, _: f64, _: Option<f64>) -> f64 {
+            0.0
+        }
+        fn random(&self) -> f64 {
+            0.0
+        }
+    }
+    fn varies(node: &Node) -> bool {
+        match node {
+            Node::Number(_) => false,
+            Node::Variable(_) => true,
+            Node::Negated(inner) | Node::Not(inner) => varies(inner),
+            Node::Joined(_, left, right) => varies(left) || varies(right),
+            Node::Call(function, values) => {
+                matches!(function, Function::Rand | Function::Wave | Function::Amp | Function::Phase)
+                    || values.iter().any(varies)
+            }
+        }
+    }
+    (!varies(node)).then(|| value(node, &Nothing))
+}
+
+/// Adds the operations that work `node` out to `ops` and gives the register its value is in.
+fn emit(node: &Node, ops: &mut Vec<Op>) -> Result<u16, FormulaError> {
+    fn put(ops: &mut Vec<Op>, op: Op) -> Result<u16, FormulaError> {
+        if ops.len() >= usize::from(u16::MAX) {
+            return Err(FormulaError("the formula is too long to play as it is typed".into()));
+        }
+        ops.push(op);
+        Ok((ops.len() - 1) as u16)
+    }
+    if let Some(number) = constant(node) {
+        return put(ops, Op::Number(number as f32));
+    }
+    match node {
+        Node::Number(number) => put(ops, Op::Number(*number as f32)),
+        Node::Variable(Variable::X) => put(ops, Op::X),
+        Node::Variable(Variable::M) => put(ops, Op::M),
+        Node::Variable(_) => Err(FormulaError("a formula that is played as it is typed has x and m alone".into())),
+        Node::Negated(inner) => {
+            let a = emit(inner, ops)?;
+            put(ops, Op::One(One::Negate, a))
+        }
+        Node::Not(inner) => {
+            let a = emit(inner, ops)?;
+            put(ops, Op::One(One::Not, a))
+        }
+        Node::Joined(sign, left, right) => {
+            let a = emit(left, ops)?;
+            // A square is the value times itself, and not a power.
+            if *sign == Sign::Power && constant(right) == Some(2.0) {
+                return put(ops, Op::Two(Two::Multiply, a, a));
+            }
+            let b = emit(right, ops)?;
+            let kind = match sign {
+                Sign::Add => Two::Add,
+                Sign::Subtract => Two::Subtract,
+                Sign::Multiply => Two::Multiply,
+                Sign::Divide => Two::Divide,
+                Sign::Modulo => Two::Modulo,
+                Sign::Power => Two::Power,
+                Sign::Less => Two::Less,
+                Sign::Greater => Two::Greater,
+                Sign::LessOrEqual => Two::LessOrEqual,
+                Sign::GreaterOrEqual => Two::GreaterOrEqual,
+                Sign::Equal => Two::Equal,
+                Sign::NotEqual => Two::NotEqual,
+                Sign::And => Two::And,
+                Sign::Or => Two::Or,
+            };
+            put(ops, Op::Two(kind, a, b))
+        }
+        Node::Call(function, values) => {
+            let mut registers = Vec::with_capacity(values.len());
+            for value in values {
+                registers.push(emit(value, ops)?);
+            }
+            let r = |n: usize| registers[n];
+            let one = |ops: &mut Vec<Op>, kind: One| put(ops, Op::One(kind, r(0)));
+            let two = |ops: &mut Vec<Op>, kind: Two| put(ops, Op::Two(kind, r(0), r(1)));
+            match function {
+                Function::Sin => one(ops, One::Sin),
+                Function::Cos => one(ops, One::Cos),
+                Function::Tan => one(ops, One::Tan),
+                Function::Asin => one(ops, One::Asin),
+                Function::Acos => one(ops, One::Acos),
+                Function::Atan => one(ops, One::Atan),
+                Function::Atan2 => two(ops, Two::Atan2),
+                Function::Sinh => one(ops, One::Sinh),
+                Function::Cosh => one(ops, One::Cosh),
+                Function::Tanh => one(ops, One::Tanh),
+                Function::Exp => one(ops, One::Exp),
+                Function::Ln => one(ops, One::Ln),
+                Function::Log2 => one(ops, One::Log2),
+                Function::Log10 => one(ops, One::Log10),
+                Function::Sqrt => one(ops, One::Sqrt),
+                Function::Pow => two(ops, Two::Power),
+                Function::Abs => one(ops, One::Abs),
+                Function::Sign => one(ops, One::Sign),
+                Function::Floor => one(ops, One::Floor),
+                Function::Ceil => one(ops, One::Ceil),
+                Function::Round => one(ops, One::Round),
+                Function::Frac => one(ops, One::Frac),
+                Function::Mod => two(ops, Two::Modulo),
+                Function::Min | Function::Max => {
+                    let kind = if *function == Function::Min { Two::Min } else { Two::Max };
+                    let mut so_far = r(0);
+                    for &next in &registers[1..] {
+                        so_far = put(ops, Op::Two(kind, so_far, next))?;
+                    }
+                    Ok(so_far)
+                }
+                Function::Clamp => {
+                    let raised = put(ops, Op::Two(Two::Max, r(0), r(1)))?;
+                    put(ops, Op::Two(Two::Min, raised, r(2)))
+                }
+                Function::Lerp => {
+                    let span = put(ops, Op::Two(Two::Subtract, r(1), r(0)))?;
+                    let along = put(ops, Op::Two(Two::Multiply, span, r(2)))?;
+                    put(ops, Op::Two(Two::Add, r(0), along))
+                }
+                Function::If => put(ops, Op::Choose(r(0), r(1), r(2))),
+                Function::Db => one(ops, One::Db),
+                Function::Rand => Err(FormulaError(
+                    "rand cannot be in a formula that has a memory or runs over any range: it would be drawn afresh at every sample".into(),
+                )),
+                Function::Wave | Function::Amp | Function::Phase => {
+                    Err(FormulaError("a function formula reads no table".into()))
+                }
+            }
+        }
     }
 }
 
@@ -689,6 +879,62 @@ fn value(node: &Node, scope: &dyn Scope) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A formula as a program gives what the formula's tree gives, to single precision, for
+    /// every function and sign a function formula may have, with x and m anywhere.
+    #[test]
+    fn a_program_is_the_formula() {
+        struct At(f64, f64);
+        impl Scope for At {
+            fn variable(&self, variable: Variable) -> f64 {
+                match variable {
+                    Variable::X => self.0,
+                    Variable::M => self.1,
+                    _ => 0.0,
+                }
+            }
+            fn wave(&self, _: f64, _: Option<f64>) -> f64 {
+                0.0
+            }
+            fn amplitude(&self, _: f64, _: Option<f64>) -> f64 {
+                0.0
+            }
+            fn phase(&self, _: f64, _: Option<f64>) -> f64 {
+                0.0
+            }
+            fn random(&self) -> f64 {
+                0.0
+            }
+        }
+        for text in [
+            "x",
+            "x ^ 2",
+            "0.0001 * 100 ^ x",
+            "sin(tau * x) * 0.5 + 0.5",
+            "max(abs(x), m * 0.9995)",
+            "m + (x - m) * 0.01",
+            "if(x < 0.5 and not m > 2, clamp(x * 3, -1, 1), lerp(m, x, 0.25))",
+            "min(x, m, 0.3) + max(1, 2, x) % 0.7 - frac(x * 9) / (2 + sign(m))",
+            "db(-6 * x) + log2(2 + x) + ln(3 + m) + log10(4) + sqrt(abs(m)) + exp(x / 4)",
+            "atan2(x, m + 1) + tanh(x) + sinh(x) + cosh(m) + asin(x / 2) + acos(x / 2) + atan(m) + tan(x)",
+            "floor(x * 7) + ceil(m * 7) + round(x * 7) + (x == m) + (x != m) + (x >= m) + (x <= m) + (x or m) + mod(x, 0.3)",
+            "pi + e - 2 * 3",
+        ] {
+            let formula = Formula::parse(text, About::Function).unwrap();
+            let program = formula.program().unwrap();
+            let mut registers = vec![0.0f32; program.registers()];
+            for (x, m) in [(0.0, 0.0), (0.25, -0.5), (-0.8, 1.75), (1.0, 0.3), (3.5, -4.0)] {
+                let wanted = formula.value(&At(x, m)) as f32;
+                let got = program.at(x as f32, m as f32, &mut registers);
+                let near = (wanted - got).abs() <= 2e-5 * wanted.abs().max(1.0);
+                assert!(near || (wanted.is_nan() && got.is_nan()), "{text} at x {x}, m {m}: {got}, and the formula {wanted}");
+            }
+            // Those that hear the memory are after those that do not.
+            assert_eq!(program.hears_memory(), text.contains('m') && !text.starts_with("pi"), "{text}");
+        }
+        assert_eq!(Formula::parse("2 * 3 + 1", About::Function).unwrap().program().unwrap().registers(), 1);
+        assert!(Formula::parse("rand() * x", About::Function).unwrap().program().is_err());
+    }
 
     /// A scope where x is 0.25, h is 3, and the table reads as its arguments.
     struct Fixed;

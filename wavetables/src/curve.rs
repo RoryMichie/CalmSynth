@@ -141,7 +141,7 @@ mod tests {
         let refused = |text: &str| function(text).unwrap_err().0;
         assert_eq!(
             refused("t"),
-            "there is no t in a function formula; it has x, and the numbers pi, tau, and e"
+            "there is no t in a function formula; it has x, m, and the numbers pi, tau, and e"
         );
         assert_eq!(
             refused("wave(1)"),
