@@ -537,3 +537,42 @@ fn a_kit_saved_with_the_names_it_had_loads_as_it_was() {
     let again = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None));
     assert_eq!(again, now);
 }
+
+/// The kit offers the settings of the part and the body it has and no others (Rory, 4 October
+/// 2026): strings and their keys for strings, a mouth for a bore, modes for a part of modes, the
+/// soundboard's for a soundboard, the sympathetic strings' where they are on. One not offered may
+/// still be set, as a patch file sets them in any order.
+#[test]
+fn the_kit_offers_the_settings_of_what_it_has() {
+    use calmsynth_engine::modules::Instrument;
+    let offered = |instrument| -> Vec<&'static str> {
+        InstrumentKit::of(instrument).settings().iter().map(|setting| setting.name).collect()
+    };
+    assert_eq!(
+        offered(Instrument::Piano),
+        [
+            "preset", "exciter", "part", "strings", "two strings from", "three strings from", "dampers to", "body",
+            "soundboard modes", "soundboard aspect", "tubes", "sympathetic", "sympathetic modes",
+        ]
+    );
+    assert_eq!(
+        offered(Instrument::Marimba),
+        ["preset", "exciter", "part", "part modes", "dampers to", "body", "tubes", "sympathetic"]
+    );
+    assert_eq!(
+        offered(Instrument::Clarinet),
+        ["preset", "exciter", "part", "mouth", "dampers to", "body", "tubes", "sympathetic"]
+    );
+    assert_eq!(
+        offered(Instrument::BowedString),
+        [
+            "preset", "exciter", "part", "strings", "dampers to", "body", "soundboard modes", "soundboard aspect",
+            "tubes", "sympathetic",
+        ]
+    );
+    // A plate as the part has its aspect; and what is not offered is still set.
+    let plate = InstrumentKit::marimba().with_setting("part", &SettingChange::Choice(4)).unwrap();
+    assert!(plate.settings().iter().any(|setting| setting.name == "part aspect"));
+    assert!(InstrumentKit::marimba().with_setting("strings", &SettingChange::Whole(2)).is_ok());
+    assert!(InstrumentKit::marimba().with_setting("mouth", &SettingChange::Choice(1)).is_ok());
+}

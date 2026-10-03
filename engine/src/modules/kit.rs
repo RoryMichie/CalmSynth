@@ -891,7 +891,12 @@ impl ModuleSpec for InstrumentKit {
         "instrument kit"
     }
 
+    /// The settings the kit offers as it is set: those of the part and the body it has, and no
+    /// others (Rory, 4 October 2026: a mouth with no bore, or how many strings a bar has, is not
+    /// to be in the tree). One not offered is kept, and may still be set, so that a patch file
+    /// loads in any order; it is not saved, and is as the preset has it when the kit is loaded.
     fn settings(&self) -> Vec<Setting> {
+        let (strings, bore) = (self.part == Part::Strings, self.part == Part::Bore);
         let mut settings = vec![
             Self::choice(
                 "preset",
@@ -911,7 +916,10 @@ impl ModuleSpec for InstrumentKit {
                 PARTS.iter().position(|&p| p == self.part).unwrap_or(0),
                 options::PARTS,
             ),
-            Setting {
+        ];
+        // A part of modes has so many, and a plate its aspect.
+        if !strings && !bore {
+            settings.push(Setting {
                 category: "part",
                 name: "part modes",
                 value: SettingValue::Whole {
@@ -919,8 +927,8 @@ impl ModuleSpec for InstrumentKit {
                     least: 1,
                     most: MOST_MODES as i64,
                 },
-            },
-        ];
+            });
+        }
         if self.part == Part::Plate {
             settings.push(Setting {
                 category: "part",
@@ -931,14 +939,18 @@ impl ModuleSpec for InstrumentKit {
                 },
             });
         }
-        settings.extend([
-            Self::choice(
+        // A bore has a mouth.
+        if bore {
+            settings.push(Self::choice(
                 "mouth",
                 "part",
                 MOUTHS.iter().position(|&m| m == self.mouth).unwrap_or(0),
                 options::MOUTHS,
-            ),
-            Setting {
+            ));
+        }
+        // Strings are so many a note, and from which keys two and three where there may be.
+        if strings {
+            settings.push(Setting {
                 category: "part",
                 name: "strings",
                 value: SettingValue::Whole {
@@ -946,9 +958,15 @@ impl ModuleSpec for InstrumentKit {
                     least: 1,
                     most: MOST_STRINGS as i64,
                 },
-            },
-            Self::key_setting("two strings from", self.two_from, "part"),
-            Self::key_setting("three strings from", self.three_from, "part"),
+            });
+            if self.strings >= 2 {
+                settings.push(Self::key_setting("two strings from", self.two_from, "part"));
+            }
+            if self.strings >= 3 {
+                settings.push(Self::key_setting("three strings from", self.three_from, "part"));
+            }
+        }
+        settings.extend([
             Self::key_setting("dampers to", self.dampers_to, "dampers"),
             Self::choice(
                 "body",
@@ -956,38 +974,43 @@ impl ModuleSpec for InstrumentKit {
                 BODIES.iter().position(|&b| b == self.body).unwrap_or(0),
                 options::BODIES,
             ),
-            Setting {
-                category: "soundboard",
-                name: "soundboard modes",
-                value: SettingValue::Whole {
-                    value: self.modes as i64,
-                    least: 1,
-                    most: MOST_MODES as i64,
-                },
-            },
         ]);
+        // A soundboard has its modes and its aspect.
         if self.body == KitBody::Plate {
-            settings.push(Setting {
-                category: "soundboard",
-                name: "soundboard aspect",
-                value: SettingValue::Number {
-                    value: shortest(self.aspect),
-                    unit: "",
+            settings.extend([
+                Setting {
+                    category: "soundboard",
+                    name: "soundboard modes",
+                    value: SettingValue::Whole {
+                        value: self.modes as i64,
+                        least: 1,
+                        most: MOST_MODES as i64,
+                    },
                 },
-            });
+                Setting {
+                    category: "soundboard",
+                    name: "soundboard aspect",
+                    value: SettingValue::Number {
+                        value: shortest(self.aspect),
+                        unit: "",
+                    },
+                },
+            ]);
         }
-        settings.push(Setting {
-            category: "tube",
-            name: "tubes",
-            value: SettingValue::Switch(self.tubes),
-        });
         settings.extend([
+            Setting {
+                category: "tube",
+                name: "tubes",
+                value: SettingValue::Switch(self.tubes),
+            },
             Setting {
                 category: "sympathetic",
                 name: "sympathetic",
                 value: SettingValue::Switch(self.sympathetic),
             },
-            Setting {
+        ]);
+        if self.sympathetic {
+            settings.push(Setting {
                 category: "sympathetic",
                 name: "sympathetic modes",
                 value: SettingValue::Whole {
@@ -995,8 +1018,8 @@ impl ModuleSpec for InstrumentKit {
                     least: 1,
                     most: 64,
                 },
-            },
-        ]);
+            });
+        }
         settings
     }
 
@@ -1239,8 +1262,12 @@ impl ModuleSpec for InstrumentKit {
                 .in_category(PART),
             db("bass level", r.level.0).in_category(PART),
             db("treble level", r.level.1).in_category(PART),
-            seconds("bass damped decay", r.damped_decay.0, 0.1, 0.01).in_category(DAMPERS),
-            seconds("treble damped decay", r.damped_decay.1, 0.1, 0.01).in_category(DAMPERS),
+            seconds("bass damped decay", r.damped_decay.0, 0.1, 0.01)
+                .used(self.dampers_to > 0)
+                .in_category(DAMPERS),
+            seconds("treble damped decay", r.damped_decay.1, 0.1, 0.01)
+                .used(self.dampers_to > 0)
+                .in_category(DAMPERS),
             number("width", r.width, (0.0, 0.5), 0.1).range(0.0, 1.0),
             db("knock", r.knock).used(strikes).in_category(EXCITER),
             db("damper noise", r.damper_noise).used(self.dampers_to > 0).in_category(DAMPERS),
