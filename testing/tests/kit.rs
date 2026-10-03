@@ -382,6 +382,12 @@ fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
             Instrument::BowedString => &[36, 48, 60, 72, 76, 84],
             _ => &[],
         };
+        // By the strings output, the part before its body: the bowed string's body passes
+        // little under its lowest mode, so its lowest notes are heard by their harmonics.
+        let mut patch = Document::new();
+        let module = patch.add_named(Arc::new(InstrumentKit::of(instrument)), "kit".into());
+        let output = patch.output();
+        patch.connect(module.port(InstrumentKit::STRINGS), output.port(0)).unwrap();
         for &key in keys {
             let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
             let one_note = [pressed(0, key), released(48_000, key)];

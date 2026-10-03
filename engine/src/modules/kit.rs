@@ -189,6 +189,10 @@ const TONGUE: f32 = 0.015;
 /// the bridge, and the nearest to the bridge it may come.
 const BOW_POINT: f32 = 0.127;
 const BOW_NEAREST: f32 = 0.02;
+/// What comes back to the bow from the bridge, of what went: taken as all of it, the short
+/// part of the string between bow and bridge kept whatever was caught in it while the bow held
+/// the string, and a pattern seven periods long was heard under the high notes, 24 dB under C6.
+const BOW_BRIDGE: f32 = 0.9;
 /// What a jet's pressure is times the input's, as the breath has it.
 const JET_PRESSURE: f32 = 1.6;
 /// The jet's pressure at which its travel is the share of the period the jet input says: an
@@ -361,6 +365,8 @@ pub struct Rests {
     pub board_strike: f32,
     pub board_pickup: f32,
     pub board_level: f32,
+    /// How loud the part itself is beside the soundboard, in dB; at -60, not heard.
+    pub strings_level: f32,
     /// How far the keys are spread left and right, from 0 to 1.
     pub width: f32,
     /// How loud the sympathetic strings are, in dB.
@@ -459,10 +465,11 @@ impl InstrumentKit {
     pub const BOARD_STRIKE_POINT: usize = 39;
     pub const BOARD_PICKUP_POINT: usize = 40;
     pub const BOARD_LEVEL: usize = 41;
-    pub const SYMPATHETIC_LEVEL: usize = 42;
+    pub const STRINGS_LEVEL: usize = 42;
+    pub const SYMPATHETIC_LEVEL: usize = 43;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
-    const LINK: usize = 7;
+    const LINK: usize = 8;
     const LINK_CHANNELS: usize = 3;
     /// The sympathetic strings are those of the keyboard, A0 to C8.
     const KEYS: usize = 88;
@@ -538,6 +545,7 @@ impl InstrumentKit {
                 board_strike: 0.3,
                 board_pickup: 0.65,
                 board_level: -14.0,
+                strings_level: 0.0,
                 width: 0.5,
                 // Every key's string free under the pedal is a tank of 704 long modes: at 0 dB it
                 // stands 26 dB over the strings themselves on the phrase the kits are rendered
@@ -668,13 +676,14 @@ impl InstrumentKit {
     /// finger lifting does.
     pub fn bowed_string() -> Self {
         let piano = Self::piano();
+        let aspect = piano.aspect;
         Self {
             instrument: Instrument::BowedString,
             exciter: Exciter::Bow,
             part: Part::Strings,
             strings: 1,
             dampers_to: 127,
-            body: KitBody::None,
+            body: KitBody::Plate,
             sympathetic: false,
             rests: Rests {
                 width: 0.0,
@@ -686,13 +695,25 @@ impl InstrumentKit {
                 strike_point: (BOW_POINT, BOW_POINT),
                 // Quieter the higher the note, 13 dB from C2 to C6 as it comes, so the level
                 // rises toward the treble to sit with the rest.
-                level: (-22.0, 1.0),
+                level: (-12.0, 3.0),
+                // The body: a plate of many modes that ring so briefly they run together, heard
+                // in place of the string, which takes the sawtooth's edge off as an instrument's
+                // body does: from A5 up the sound from 4 to 8 kHz was 6 to 13 dB under the whole
+                // and is 18 to 34 under through the body.
+                board_frequency: 110.0,
+                board_decay: 0.03,
+                board_top_decay: 0.01,
+                board_strike: 0.11,
+                board_pickup: 0.83,
+                board_level: 14.0,
+                strings_level: -60.0,
                 damped_decay: (0.3, 0.3),
                 ..piano.rests
             },
             part_shapes: None,
             ..piano
         }
+        .reshaped(256, aspect)
     }
 
     /// The same, with its part found again for these settings.
@@ -1117,6 +1138,7 @@ impl ModuleSpec for InstrumentKit {
                 .in_category(BOARD)
                 .whole(),
             db("level", r.board_level).used(board).in_category(BOARD).whole(),
+            db("strings level", r.strings_level).used(board).in_category(BOARD).whole(),
             db("sympathetic level", r.sympathetic_level)
                 .used(self.sympathetic)
                 .in_category("sympathetic")
@@ -1302,6 +1324,7 @@ impl ModuleSpec for InstrumentKit {
             due: 0,
             still: true,
             gain: 0.0,
+            dry: 1.0,
             bank,
         })
     }
@@ -1740,7 +1763,7 @@ impl StringsPart {
     ///
     /// and the string's speed under the bow, before the bow acts, is what comes back from the
     /// nut, F[L(t - P)] - nv(t - (1 - b) P), less what comes back from the bridge, L(t - b P),
-    /// that short part taken without the loss. The bow gives the difference between its speed
+    /// that short part taken with a loss of its own, [`BOW_BRIDGE`]. The bow gives the difference between its speed
     /// and the string's times the friction at that difference, which sticks the string to the
     /// bow until the corner comes round and slips it: all at this sample, nothing a sample late.
     /// A unison's other strings are given what the first is.
@@ -1759,7 +1782,7 @@ impl StringsPart {
         let out = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
         let back = first.returned(out);
         let gave = self.struck.ago(1.0 - point, hertz, rate);
-        let string = back - gave - first.tap(point * first.trip());
+        let string = back - gave - BOW_BRIDGE * first.tap(point * first.trip());
         let difference = speed - string;
         let gives = difference * friction(difference, slope);
         self.struck.keep(gives);
@@ -2195,6 +2218,8 @@ struct KitWhole {
     still: bool,
     /// The board's gain, from its level.
     gain: f32,
+    /// The part's own gain beside the board's.
+    dry: f32,
     /// The sympathetic strings, where the kit has them.
     bank: Option<Bank>,
 }
@@ -2209,6 +2234,9 @@ impl KitWhole {
         let strike = mono(InstrumentKit::BOARD_STRIKE_POINT);
         let pickup = mono(InstrumentKit::BOARD_PICKUP_POINT);
         let level = mono(InstrumentKit::BOARD_LEVEL);
+        let strings = mono(InstrumentKit::STRINGS_LEVEL);
+        // The part itself beside the board: at -60 dB and below, not heard at all.
+        self.dry = if strings > -60.0 { decibels::gain(strings) } else { 0.0 };
         let now = [frequency, decay, top, strike, pickup, level].map(f32::to_bits);
         if now == self.last {
             return;
@@ -2271,6 +2299,8 @@ impl Module for KitWhole {
         // What the board and the sympathetic strings add, alike on both sides.
         let mut added = [0.0f32; CHUNK];
         let added = &mut added[..span];
+        // The part's own gain, run by run as the board's is; all of it where there is no board.
+        let mut dry = [1.0f32; CHUNK];
         if self.body != KitBody::None {
             // The board hears the note before it was placed. It is tuned every RETUNED_EVERY
             // samples where an input has moved, in runs, and its level is applied run by run too,
@@ -2297,6 +2327,7 @@ impl Module for KitWhole {
                 }
                 for (k, &board) in out.iter().enumerate() {
                     added[at + k] += board * self.gain;
+                    dry[at + k] = self.dry;
                 }
                 self.due -= run as u32;
                 at += run;
@@ -2318,8 +2349,8 @@ impl Module for KitWhole {
         }
         let [left, right] = audio;
         for at in 0..span {
-            left[at] = placed[0][at] + added[at];
-            right[at] = placed[1][at] + added[at];
+            left[at] = dry[at] * placed[0][at] + added[at];
+            right[at] = dry[at] * placed[1][at] + added[at];
         }
     }
 }

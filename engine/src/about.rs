@@ -917,6 +917,7 @@ static ABOUT: &[About] = &[
             ("strike point", "Where along the soundboard the strings drive it, from 0 to 1, as the resonator's strike point: a mode is driven by how far it moves there."),
             ("pickup point", "Where along the soundboard it is heard, from 0 to 1: a mode is heard by how far it moves there."),
             ("level", "How loud the soundboard is beside the strings, in decibels. At 0 it is as loud as they are; a piano is heard through its board alone, but the strings' own sound carries the attack, so the board sits under them."),
+            ("strings level", "How loud the part itself is in the audio output beside the soundboard, in decibels: 0 as it comes, and at -60 not heard at all, so that the instrument is heard through its soundboard alone, as a real one is. The bowed string starts so, its soundboard a body that takes the edge off the bowed string's sawtooth. The strings output is the part alone whatever this says. Used with a soundboard."),
             ("sympathetic level", "How loud the sympathetic strings are, in decibels: the strings of every key, ringing in sympathy with what is played wherever their dampers are up, which is the halo under a piano's pedal. Used with sympathetic on."),
         ],
         outputs: &[
