@@ -201,3 +201,7 @@ Built on 3 October 2026, overnight, Rory having asked Claude to finish the list 
 * **It depends on nothing a patch file does not hold,** so a patch saved and loaded is the same sound, which the random patches' test held it to when a first version let a kit be made without it.
 * **Measured:** the piano's C's peak from -14.7 to -11.7 dB, the marimba's -15.0 to -15.6 where they fell 17 dB, the flute's RMS within 3 dB, the bowed string's within 2 where its body had left it 14; nothing in the marimba's demos over full scale, where three were.
 * **What it does badly:** a key that hardly speaks is brought up with the rest, so the clarinet's C2 and C6, which do not speak, are loud breath; the range is the next thing.
+
+## 18. The clarinet's range
+
+Built on 3 October 2026, overnight. The clarinet spoke from C3 to C5 alone (tests.md, the listening set): its bore's decay was 0.3 seconds and its bell 1500 Hz on every key, the parts patch's numbers. A bore of a low note is long, so a decay that is the same in seconds is a greater loss each trip, too great below C3 for the reed to keep it going; and above C5 the bell's cutoff was under the note, so little came back to the reed at all. Both are pairs now, each through what it was at C4 so that the middle, which Rory liked for its richness, is as it was: the decay 1.5 seconds at A0 to 0.041 at C8, the bell 535 Hz to 5350. The clarinet speaks in tune within 2 cents on every key from A1 to C7, held by the register test on seven of them. The flutes, which took the clarinet's decay, keep 0.3 seconds on every key.

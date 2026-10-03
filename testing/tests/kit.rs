@@ -387,12 +387,14 @@ fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
         let heard = peak(piece, 220.0);
         let cents = 1200.0 * (heard / 220.0).log2();
         assert!(cents.abs() < 50.0, "{instrument:?}: {cents} cents out at A3");
-        // The flutes and the bowed string over their keyboards: each C in tune within 15 cents
+        // The clarinet, the flutes, and the bowed string over their keyboards; the clarinet spoke
+        // from C3 to C5 alone until its decay and bell were pairs. The flutes and the bowed string: each C in tune within 15 cents
         // and in its own register, no harmonic more than 12 dB over the first. The listening
         // set of 3 October found the flute 15 to 44 cents flat and the bowed string on its
         // twelfth at C3, its octave at C4, and two octaves up at E5.
         let keys: &[u8] = match instrument {
             Instrument::Flute | Instrument::PanFlute => &[48, 60, 72, 84, 96],
+            Instrument::Clarinet => &[33, 36, 48, 60, 72, 84, 96],
             Instrument::BowedString => &[36, 48, 60, 72, 76, 84],
             _ => &[],
         };

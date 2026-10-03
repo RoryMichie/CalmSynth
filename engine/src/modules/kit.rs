@@ -617,9 +617,14 @@ impl InstrumentKit {
                 width: 0.0,
                 noise: 0.05,
                 pressure: 0.7,
-                decay: (0.3, 0.3),
+                // The bore loses as much each trip on every key, so its decay is longer the
+                // longer the bore, and its bell is higher the higher the note: with 0.3 seconds
+                // and 1500 Hz on every key, as the parts patch had them, it spoke from C3 to C5
+                // alone, too lossy below and its bell under the note above. Both are what they
+                // were at C4.
+                decay: (1.5, 0.041),
                 top_decay: (0.3, 0.3),
-                bell: (1500.0, 1500.0),
+                bell: (535.0, 5350.0),
                 level: (0.0, 0.0),
                 damped_decay: (0.1, 0.1),
                 ..piano.rests
@@ -643,6 +648,7 @@ impl InstrumentKit {
                 jet: 0.5,
                 jet_offset: 0.2,
                 jet_cutoff: 1.0,
+                decay: (0.3, 0.3),
                 bell: (3000.0, 3000.0),
                 level: (0.0, 0.0),
                 ..clarinet.rests
