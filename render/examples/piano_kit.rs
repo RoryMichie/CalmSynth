@@ -15,6 +15,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (instrument, name, wav) in [
         (Instrument::Piano, "Grand piano kit", "piano-kit.wav"),
         (Instrument::Marimba, "Marimba kit", "marimba-kit.wav"),
+        (Instrument::Clarinet, "Clarinet kit", "clarinet-kit.wav"),
+        (Instrument::Flute, "Flute kit", "flute-kit.wav"),
+        (Instrument::BowedString, "Bowed string kit", "bowed-kit.wav"),
     ] {
         let mut patch = Document::new();
         patch.set_voices(24)?;
@@ -36,6 +39,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let file = match instrument {
             Instrument::Piano => "piano kit.calmsynth",
             Instrument::Marimba => "marimba kit.calmsynth",
+            Instrument::Clarinet => "clarinet kit.calmsynth",
+            Instrument::Flute => "flute kit.calmsynth",
+            Instrument::BowedString => "bowed string kit.calmsynth",
         };
         let saved = calmsynth_patchfile::save(&patch, Some(name));
         std::fs::write(folder.join(file), calmsynth_patchfile::to_text(&saved))?;

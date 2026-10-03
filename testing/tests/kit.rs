@@ -3,6 +3,8 @@
 
 use calmsynth_engine::modules::InstrumentKit;
 use calmsynth_engine::settings::SettingChange;
+use std::sync::Arc;
+
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -309,5 +311,66 @@ fn a_kit_of_modes_is_as_the_reference_has_it() {
         let peak = engine.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         // Sound, and a number: a membrane under the marimba's mallet and level peaks at 5.
         assert!(peak > 0.001 && peak < 50.0, "part {part} with {body}: peak {peak}");
+    }
+}
+
+/// The exciters that act while the key is held, and the pluck: each on its instrument's part is
+/// as the reference has it; and the clarinet, the flute, and the bowed string speak at the note,
+/// within a quarter tone, loud enough to hear, as the parts patches they come from do.
+#[test]
+fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
+    use calmsynth_engine::modules::{Exciter, Instrument};
+    fn level(piece: &[f32], hertz: f64) -> f64 {
+        let (mut re, mut im, mut weight) = (0.0, 0.0, 0.0);
+        let n = piece.len() as f64;
+        for (k, &sample) in piece.iter().enumerate() {
+            let window = 0.5 - 0.5 * (std::f64::consts::TAU * k as f64 / n).cos();
+            let w = std::f64::consts::TAU * hertz * k as f64 / 48_000.0;
+            re += window * f64::from(sample) * w.cos();
+            im += window * f64::from(sample) * w.sin();
+            weight += window;
+        }
+        2.0 * (re * re + im * im).sqrt() / weight
+    }
+    fn peak(piece: &[f32], near: f64) -> f64 {
+        let mut best = near;
+        for step in [2.0, 0.2, 0.02] {
+            let centre = best;
+            best = (-20..=20)
+                .map(|s| centre * 2f64.powf(f64::from(s) * step / 1200.0))
+                .max_by(|a, b| level(piece, *a).total_cmp(&level(piece, *b)))
+                .unwrap();
+        }
+        best
+    }
+    for (instrument, exciter, speaks) in [
+        (Instrument::Clarinet, None, true),
+        (Instrument::Flute, None, true),
+        (Instrument::BowedString, None, true),
+        (Instrument::Piano, Some(Exciter::Pluck), false),
+    ] {
+        let mut patch = Document::new();
+        let mut kit = InstrumentKit::of(instrument);
+        if let Some(exciter) = exciter {
+            kit.exciter = exciter;
+        }
+        let module = patch.add_named(Arc::new(kit), "kit".into());
+        let output = patch.output();
+        patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+        let engine = render(&patch, CONFIG, &[64; 80], &played());
+        let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
+        assert_same_bits(&engine.left, &reference[0]);
+        if !speaks {
+            continue;
+        }
+        // A3 held for a second: the second half of it sounding at the note.
+        let one_note = [pressed(0, 57), released(48_000, 57)];
+        let out = render(&patch, CONFIG, &[64; 750], &one_note).left;
+        let piece = &out[24_000..48_000];
+        let loud = piece.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(loud > 0.02, "{instrument:?} does not speak: {loud}");
+        let heard = peak(piece, 220.0);
+        let cents = 1200.0 * (heard / 220.0).log2();
+        assert!(cents.abs() < 50.0, "{instrument:?}: {cents} cents out at A3");
     }
 }

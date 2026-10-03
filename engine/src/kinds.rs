@@ -659,6 +659,9 @@ pub fn shortcuts() -> &'static [Shortcut] {
     static SHORTCUTS: &[Shortcut] = &[
         to("piano", INSTRUMENT, "instrument", &[("instrument", "piano")]),
         to("marimba", INSTRUMENT, "instrument", &[("instrument", "marimba")]),
+        to("clarinet", INSTRUMENT, "instrument", &[("instrument", "clarinet")]),
+        to("flute", INSTRUMENT, "instrument", &[("instrument", "flute")]),
+        to("bowed string", INSTRUMENT, "instrument", &[("instrument", "bowed string")]),
         to("sine", VA, "va", &[("shape", "sine")]),
         to("triangle", VA, "va", &[("shape", "triangle")]),
         to("saw", VA, "va", &[("shape", "saw")]),

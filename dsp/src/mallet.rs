@@ -79,12 +79,17 @@ impl FeltShape {
     }
 }
 
-/// How the blow is given: the round hump, or the felt's law.
+/// How the blow is given: the round hump, the felt's law, or a pluck.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BlowShape {
     #[default]
     Round,
     Felt,
+    /// A pluck (the instrument kit, 3 October 2026): the pulse at its peak from its first sample
+    /// and falling straight to nothing over the contact, as a string let go from a plectrum
+    /// springs back; its spectrum falls at 6 dB an octave above the hardness where the hump's
+    /// falls at 18, so it is far brighter.
+    Pluck,
 }
 
 /// The hardness, in hertz, at which a blow of amplitude 1 peaks at full scale.
@@ -146,6 +151,10 @@ impl Blow {
         match shape {
             BlowShape::Round => Self::default(),
             BlowShape::Felt => Self::felt(),
+            BlowShape::Pluck => Self {
+                shape: BlowShape::Pluck,
+                ..Self::default()
+            },
         }
     }
 
@@ -251,11 +260,14 @@ impl Blow {
         if (self.given as f32 + 0.5) >= self.length {
             self.going = false;
         }
-        let hump = 0.5 - 0.5 * sin_of_phase(offset_of(along).wrapping_add(QUARTER));
+        let pulse = match self.shape {
+            BlowShape::Pluck => 1.0 - along,
+            _ => 0.5 - 0.5 * sin_of_phase(offset_of(along).wrapping_add(QUARTER)),
+        };
         // Noise as loud as the pulse it takes the place of: even from -1 to 1 has a root mean
         // square of 1 over the square root of 3.
         let noise = self.noise * (3.0f32.sqrt() * draw);
-        self.peak * hump * ((1.0 - self.noise) + noise)
+        self.peak * pulse * ((1.0 - self.noise) + noise)
     }
 }
 

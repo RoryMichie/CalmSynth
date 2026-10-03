@@ -1,27 +1,31 @@
 //! The instrument kit (docs/kits/instrument-kit.md): an exciter driving a part for each note,
 //! and a body every note shares, in one module of two halves. The first step, 3 October 2026, was
 //! the piano built from parts the same day, as one module: a hammer, one to three strings for
-//! each note with dampers, and a plate soundboard. The second step, the same day, made the part
-//! a setting: the strings, or a bar, a tine, a membrane, a plate, a string of modes, or a closed
-//! tube, the resonator's parts (calmsynth_dsp::modal), under the same hammer and dampers; and an
-//! instrument setting that starts the kit as a piano or a marimba, which is what the kinds list
-//! offers as shortcuts.
+//! each note with dampers, and a plate soundboard. The second step made the part a setting: the
+//! strings, or a bar, a tine, a membrane, a plate, a string of modes, or a closed tube, the
+//! resonator's parts (calmsynth_dsp::modal). The third made the exciter a setting too: a felt or
+//! a round hammer, a pluck, a bow, a reed, or a jet, the mallet's, the bow's, and the breath's
+//! (calmsynth_dsp::mallet, calmsynth_dsp::tube, modules::wind), and added the bore as a part,
+//! the tube's waveguide; and an instrument setting starts the kit as a piano, a marimba, a
+//! clarinet, a flute, or a bowed string, which is what the kinds list offers as shortcuts.
 //!
-//! The voice half is run for each sounding voice: the hammer strikes at the note, feels the
-//! part where it strikes a sample late, and gives its force into the part; strings through the
-//! strike point's comb, read in turn and run side by side as the string module's unison is
-//! (calmsynth_dsp::string), a part of modes by how far each mode moves at the strike point. What
-//! the part gives, evened over the keys for the strings and tilted by the level pair, goes down
-//! the link, summed over the voices, to the whole half. The whole half is the bridge: it gives
-//! the parts out as they are, and through a plate of modes as the resonator has them, at the
-//! soundboard's level.
+//! The voice half is run for each sounding voice. The exciter acts on the part where it is
+//! struck, plucked, bowed, or blown, feeling the part there a sample late: a hammer or a pluck
+//! gives its pulse of force, a bow the friction between its speed and the part's, a reed or a
+//! jet the wave that goes in for the pressure and what came back. The part is strings through
+//! the strike point's comb, read in turn and run side by side as the string module's unison is
+//! (calmsynth_dsp::string); a part of modes driven by how far each mode moves at the strike
+//! point; or a bore, whose returning wave is what the exciter feels and whose bell is what is
+//! heard. What the part gives, evened over the keys for the strings and tilted by the level
+//! pair, goes down the link, summed over the voices, to the whole half. The whole half is the
+//! bridge: it gives the parts out as they are, and through a plate of modes as the resonator has
+//! them, at the soundboard's level. The two-way join between exciter and part is the kit's own
+//! loop, a sample late, and no cycle in the engine.
 //!
 //! Everything the piano patch made a function of the key is a pair of inputs here, one at the
 //! bass end of the keyboard and one at the treble, A0 and C8: a key between takes the geometric
 //! line between the two where both are above 0, and the straight line otherwise, and a key
-//! outside is held at the end. The strings' level over the keys is evened by the curve measured
-//! for the kit, LEVEL_BY_KEY, which the level pair tilts; a part of modes has the level pair
-//! alone.
+//! outside is held at the end.
 
 use std::sync::Arc;
 
@@ -31,6 +35,7 @@ use calmsynth_dsp::mallet::{self, Blow, BlowShape};
 use calmsynth_dsp::modal::{self, Body, LANES, Lane, Loss, MOST_MODES, Modes, Tuned};
 use calmsynth_dsp::pitch::exp2;
 use calmsynth_dsp::string::{KarplusStrong, Place, TOP_HERTZ};
+use calmsynth_dsp::tube::{Bore, Mouth, jet, reed_reflection};
 
 use crate::document::EditError;
 use crate::module::{
@@ -40,18 +45,40 @@ use crate::module::{
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// What strikes or plucks the part.
+/// What acts on the part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exciter {
     /// A hammer of felt, which feels the part (calmsynth_dsp::mallet, the felt blow).
     FeltHammer,
     /// A hammer whose blow is the round hump, which does not feel the part.
     RoundHammer,
+    /// A pluck: a pulse that falls away from its first sample, brighter than a hammer's.
+    Pluck,
+    /// A bow, the friction between its speed and the part's, while the key is held.
+    Bow,
+    /// A reed, blown at the pressure, reflecting what comes back as it opens and shuts.
+    Reed,
+    /// A jet of air across an edge, bent by what comes back, switching sides after its travel.
+    Jet,
 }
 
-const EXCITERS: [Exciter; 2] = [Exciter::FeltHammer, Exciter::RoundHammer];
+const EXCITERS: [Exciter; 6] = [
+    Exciter::FeltHammer,
+    Exciter::RoundHammer,
+    Exciter::Pluck,
+    Exciter::Bow,
+    Exciter::Reed,
+    Exciter::Jet,
+];
 
-/// What is struck for each note.
+impl Exciter {
+    /// Whether it strikes once at the note, with a blow, or acts while the key is held.
+    fn strikes(self) -> bool {
+        matches!(self, Self::FeltHammer | Self::RoundHammer | Self::Pluck)
+    }
+}
+
+/// What is struck, plucked, bowed, or blown for each note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     /// One to three strings as lines (calmsynth_dsp::string), with places and a damper.
@@ -63,9 +90,11 @@ pub enum Part {
     Plate,
     ModalString,
     ClosedTube,
+    /// A tube's bore as a waveguide (calmsynth_dsp::tube), closed or open at the mouth.
+    Bore,
 }
 
-const PARTS: [Part; 7] = [
+const PARTS: [Part; 8] = [
     Part::Strings,
     Part::Bar,
     Part::Tine,
@@ -73,13 +102,14 @@ const PARTS: [Part; 7] = [
     Part::Plate,
     Part::ModalString,
     Part::ClosedTube,
+    Part::Bore,
 ];
 
 impl Part {
     /// The modal body, for a part of modes.
     fn body(self, aspect: f32) -> Option<Body> {
         match self {
-            Self::Strings => None,
+            Self::Strings | Self::Bore => None,
             Self::Bar => Some(Body::Bar),
             Self::Tine => Some(Body::Tine),
             Self::Membrane => Some(Body::Membrane),
@@ -106,9 +136,20 @@ const BODIES: [KitBody; 2] = [KitBody::Plate, KitBody::None];
 pub enum Instrument {
     Piano,
     Marimba,
+    Clarinet,
+    Flute,
+    BowedString,
 }
 
-const INSTRUMENTS: [Instrument; 2] = [Instrument::Piano, Instrument::Marimba];
+const INSTRUMENTS: [Instrument; 5] = [
+    Instrument::Piano,
+    Instrument::Marimba,
+    Instrument::Clarinet,
+    Instrument::Flute,
+    Instrument::BowedString,
+];
+
+const MOUTHS: [Mouth; 2] = [Mouth::Closed, Mouth::Open];
 
 /// How often a part's or the soundboard's modes are retuned where an input has moved, in samples,
 /// counted from when the kit was built, as the resonator's are: the same whatever the spans.
@@ -118,14 +159,14 @@ const RETUNED_EVERY: u32 = 16;
 const BASS_KEY: f32 = 21.0;
 const TREBLE_KEY: f32 = 108.0;
 
-/// The lowest note the strings' lines allow, in hertz.
+/// The lowest note the strings', the bore's, and the jet's lines allow, in hertz.
 const LOWEST: f32 = 20.0;
 
 /// The most strings to a note.
 pub const MOST_STRINGS: usize = 3;
 
-/// Below this amplitude the strings no longer hold their voice: 90 dB under full scale; and the
-/// same as the square of an amplitude, for a part of modes.
+/// Below this amplitude a part no longer holds its voice: 90 dB under full scale; and the same
+/// as the square of an amplitude, for a part of modes.
 const HELD_ABOVE: f32 = 3.2e-5;
 const HELD_ABOVE_SQUARED: f32 = 1e-9;
 
@@ -133,6 +174,13 @@ const HELD_ABOVE_SQUARED: f32 = 1e-9;
 /// has them.
 const MOST_BOUNCINESS: f32 = 0.95;
 const FAINTEST_BOUNCE: f32 = 0.001;
+
+/// How long a bow takes to land and lift, and a breath to start and stop, in seconds, as the
+/// bow and the breath have it.
+const TONGUE: f32 = 0.015;
+
+/// What a jet's pressure is times the input's, as the breath has it.
+const JET_PRESSURE: f32 = 1.6;
 
 /// The strings' level over the keys as measured for the kit itself on 3 October 2026 (tests.md,
 /// the instrument kit): the key in semitones from A4, and the dB that bring every note's blend of
@@ -197,6 +245,15 @@ fn between(bass: f32, treble: f32, t: f32) -> f32 {
     }
 }
 
+/// The friction between bow and part for a difference of `difference` in their speeds, by
+/// `slope`, as the bow module has it from the Synthesis ToolKit's BowTable.
+#[inline]
+fn friction(difference: f32, slope: f32) -> f32 {
+    let bent = (difference * slope).abs() + 0.75;
+    let bent = bent * bent;
+    (1.0 / (bent * bent)).min(1.0)
+}
+
 /// The instrument kit. The fields are its settings and where its inputs rest.
 #[derive(Clone)]
 pub struct InstrumentKit {
@@ -207,6 +264,8 @@ pub struct InstrumentKit {
     /// A part of modes: how many, 1 to [`MOST_MODES`], and a plate's length over its width.
     pub part_modes: usize,
     pub part_aspect: f32,
+    /// A bore's mouth, closed as by a reed or open as a flute's.
+    pub mouth: Mouth,
     /// The most strings to a note, 1 to [`MOST_STRINGS`], and the keys from which a note has two
     /// and three, where the most allows.
     pub strings: usize,
@@ -237,12 +296,17 @@ pub struct Rests {
     pub give: (f32, f32),
     pub bounce_time: f32,
     pub bounciness: f32,
+    pub pressure: f32,
+    pub jet: f32,
+    pub velocity: f32,
+    pub force: f32,
     pub detune: f32,
     pub stiffness: (f32, f32),
     pub decay: (f32, f32),
     pub top_decay: (f32, f32),
     pub strike_point: (f32, f32),
     pub pickup_point: (f32, f32),
+    pub bell: (f32, f32),
     pub level: (f32, f32),
     pub damped_decay: (f32, f32),
     pub board_frequency: f32,
@@ -261,6 +325,7 @@ impl std::fmt::Debug for InstrumentKit {
             .field("part", &self.part)
             .field("part_modes", &self.part_modes)
             .field("part_aspect", &self.part_aspect)
+            .field("mouth", &self.mouth)
             .field("strings", &self.strings)
             .field("two_from", &self.two_from)
             .field("three_from", &self.three_from)
@@ -280,6 +345,7 @@ impl PartialEq for InstrumentKit {
             && self.part == other.part
             && self.part_modes == other.part_modes
             && self.part_aspect == other.part_aspect
+            && self.mouth == other.mouth
             && self.strings == other.strings
             && self.two_from == other.two_from
             && self.three_from == other.three_from
@@ -303,31 +369,37 @@ impl InstrumentKit {
     pub const TREBLE_GIVE: usize = 7;
     pub const BOUNCE_TIME: usize = 8;
     pub const BOUNCINESS: usize = 9;
-    pub const DETUNE: usize = 10;
-    pub const BASS_STIFFNESS: usize = 11;
-    pub const TREBLE_STIFFNESS: usize = 12;
-    pub const BASS_DECAY: usize = 13;
-    pub const TREBLE_DECAY: usize = 14;
-    pub const BASS_TOP_DECAY: usize = 15;
-    pub const TREBLE_TOP_DECAY: usize = 16;
-    pub const BASS_STRIKE_POINT: usize = 17;
-    pub const TREBLE_STRIKE_POINT: usize = 18;
-    pub const BASS_PICKUP_POINT: usize = 19;
-    pub const TREBLE_PICKUP_POINT: usize = 20;
-    pub const BASS_LEVEL: usize = 21;
-    pub const TREBLE_LEVEL: usize = 22;
-    pub const BASS_DAMPED_DECAY: usize = 23;
-    pub const TREBLE_DAMPED_DECAY: usize = 24;
+    pub const PRESSURE: usize = 10;
+    pub const JET: usize = 11;
+    pub const VELOCITY: usize = 12;
+    pub const FORCE: usize = 13;
+    pub const DETUNE: usize = 14;
+    pub const BASS_STIFFNESS: usize = 15;
+    pub const TREBLE_STIFFNESS: usize = 16;
+    pub const BASS_DECAY: usize = 17;
+    pub const TREBLE_DECAY: usize = 18;
+    pub const BASS_TOP_DECAY: usize = 19;
+    pub const TREBLE_TOP_DECAY: usize = 20;
+    pub const BASS_STRIKE_POINT: usize = 21;
+    pub const TREBLE_STRIKE_POINT: usize = 22;
+    pub const BASS_PICKUP_POINT: usize = 23;
+    pub const TREBLE_PICKUP_POINT: usize = 24;
+    pub const BASS_BELL: usize = 25;
+    pub const TREBLE_BELL: usize = 26;
+    pub const BASS_LEVEL: usize = 27;
+    pub const TREBLE_LEVEL: usize = 28;
+    pub const BASS_DAMPED_DECAY: usize = 29;
+    pub const TREBLE_DAMPED_DECAY: usize = 30;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 25;
+    pub const VOICE_INPUTS: usize = 31;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 25;
-    pub const BOARD_DECAY: usize = 26;
-    pub const BOARD_TOP_DECAY: usize = 27;
-    pub const BOARD_STRIKE_POINT: usize = 28;
-    pub const BOARD_PICKUP_POINT: usize = 29;
-    pub const BOARD_LEVEL: usize = 30;
+    pub const BOARD_FREQUENCY: usize = 31;
+    pub const BOARD_DECAY: usize = 32;
+    pub const BOARD_TOP_DECAY: usize = 33;
+    pub const BOARD_STRIKE_POINT: usize = 34;
+    pub const BOARD_PICKUP_POINT: usize = 35;
+    pub const BOARD_LEVEL: usize = 36;
     /// The link's place among the whole body's inputs.
     const LINK: usize = 6;
     // The outputs, both of the whole half; the voice body's one output is the link.
@@ -339,6 +411,9 @@ impl InstrumentKit {
         match instrument {
             Instrument::Piano => Self::piano(),
             Instrument::Marimba => Self::marimba(),
+            Instrument::Clarinet => Self::clarinet(),
+            Instrument::Flute => Self::flute(),
+            Instrument::BowedString => Self::bowed_string(),
         }
     }
 
@@ -357,6 +432,7 @@ impl InstrumentKit {
             part: Part::Strings,
             part_modes: 24,
             part_aspect: 1.5,
+            mouth: Mouth::Closed,
             strings: 3,
             two_from: 30,
             three_from: 43,
@@ -373,12 +449,17 @@ impl InstrumentKit {
                 give: (0.63, 1.62),
                 bounce_time: 0.0,
                 bounciness: 0.5,
+                pressure: 0.7,
+                jet: 0.55,
+                velocity: 0.5,
+                force: 0.5,
                 detune: 0.025,
                 stiffness: (0.000214, 0.00502),
                 decay: (8.2, 1.7),
                 top_decay: (1.15, 0.38),
                 strike_point: (0.107, 0.0666),
                 pickup_point: (0.75, 0.75),
+                bell: (1500.0, 1500.0),
                 level: (0.0, 0.0),
                 damped_decay: (0.12, 0.12),
                 board_frequency: 85.0,
@@ -426,6 +507,84 @@ impl InstrumentKit {
                 ..piano.rests
             },
             part_shapes: Some(Arc::new(Modes::new(Body::Bar, 24))),
+            ..piano
+        }
+    }
+
+    /// A clarinet: a reed on a bore closed at the mouth, as patches/clarinet.calmsynth has it
+    /// from parts: pressure 0.7, noise 0.05, the bore ringing 0.3 seconds with its bell at 1500
+    /// Hz; no dampers, no board. Claude's numbers from the parts patch, measured there and not
+    /// heard.
+    pub fn clarinet() -> Self {
+        let piano = Self::piano();
+        Self {
+            instrument: Instrument::Clarinet,
+            exciter: Exciter::Reed,
+            part: Part::Bore,
+            mouth: Mouth::Closed,
+            strings: 1,
+            dampers_to: 0,
+            body: KitBody::None,
+            rests: Rests {
+                noise: 0.05,
+                pressure: 0.7,
+                decay: (0.3, 0.3),
+                top_decay: (0.3, 0.3),
+                bell: (1500.0, 1500.0),
+                level: (0.0, 0.0),
+                damped_decay: (0.1, 0.1),
+                ..piano.rests
+            },
+            part_shapes: None,
+            ..piano
+        }
+    }
+
+    /// A flute: a jet across the mouth of a bore open there, as patches/flute.calmsynth has it:
+    /// pressure 0.7, the jet's travel 0.55 of the period, noise 0.05, the bell at 3000 Hz.
+    pub fn flute() -> Self {
+        let clarinet = Self::clarinet();
+        Self {
+            instrument: Instrument::Flute,
+            exciter: Exciter::Jet,
+            mouth: Mouth::Open,
+            rests: Rests {
+                jet: 0.55,
+                bell: (3000.0, 3000.0),
+                // A jet's bore is about 14 dB louder than a reed's on the phrase both are
+                // rendered with, before its level.
+                level: (-12.0, -12.0),
+                ..clarinet.rests
+            },
+            ..clarinet
+        }
+    }
+
+    /// A bowed string: a bow at a velocity and force of a half on one string, stiff by 0.0002,
+    /// ringing 4 seconds with its top for 2, as patches/bowed.calmsynth has it, bowed at its end
+    /// with no strike point; damped when the key is up, as a finger lifting does.
+    pub fn bowed_string() -> Self {
+        let piano = Self::piano();
+        Self {
+            instrument: Instrument::BowedString,
+            exciter: Exciter::Bow,
+            part: Part::Strings,
+            strings: 1,
+            dampers_to: 127,
+            body: KitBody::None,
+            rests: Rests {
+                velocity: 0.5,
+                force: 0.5,
+                stiffness: (0.0002, 0.0002),
+                decay: (4.0, 4.0),
+                top_decay: (2.0, 2.0),
+                strike_point: (0.0, 0.0),
+                // A bowed string at full scale's motion is loud: 14 dB down to sit with the rest.
+                level: (-14.0, -14.0),
+                damped_decay: (0.3, 0.3),
+                ..piano.rests
+            },
+            part_shapes: None,
             ..piano
         }
     }
@@ -488,7 +647,7 @@ impl ModuleSpec for InstrumentKit {
             ),
             Self::choice(
                 "exciter",
-                "hammer",
+                "exciter",
                 EXCITERS.iter().position(|&e| e == self.exciter).unwrap_or(0),
                 options::EXCITERS,
             ),
@@ -519,6 +678,12 @@ impl ModuleSpec for InstrumentKit {
             });
         }
         settings.extend([
+            Self::choice(
+                "mouth",
+                "part",
+                MOUTHS.iter().position(|&m| m == self.mouth).unwrap_or(0),
+                options::MOUTHS,
+            ),
             Setting {
                 category: "part",
                 name: "strings",
@@ -592,6 +757,10 @@ impl ModuleSpec for InstrumentKit {
                 let aspect = aspect(change.number()?)?;
                 changed.with_part(self.part, self.part_modes, aspect)
             }
+            "mouth" => Self {
+                mouth: MOUTHS[change.choice(options::MOUTHS)?],
+                ..changed
+            },
             "strings" => Self {
                 strings: change.whole(1, MOST_STRINGS as i64)? as usize,
                 ..changed
@@ -635,8 +804,14 @@ impl ModuleSpec for InstrumentKit {
 
     fn inputs(&self) -> Vec<Input> {
         let r = &self.rests;
-        let felt = self.exciter == Exciter::FeltHammer;
-        let strings = self.part == Part::Strings;
+        let (felt, strikes) = (self.exciter == Exciter::FeltHammer, self.exciter.strikes());
+        let (bow, reed, jet) = (
+            self.exciter == Exciter::Bow,
+            self.exciter == Exciter::Reed,
+            self.exciter == Exciter::Jet,
+        );
+        let (strings, bore) = (self.part == Part::Strings, self.part == Part::Bore);
+        let modes = !strings && !bore;
         let board = self.body != KitBody::None;
         let number = |name: &'static str, rest: f32, depth: (f32, f32), nudge: f32| {
             Input::parameter(name, rest, Combines::Adds)
@@ -646,8 +821,8 @@ impl ModuleSpec for InstrumentKit {
         let seconds = |name: &'static str, rest: f32, depth: f32, nudge: f32| {
             number(name, rest, (0.0, depth), nudge).unit("seconds")
         };
-        let hertz = |name: &'static str, rest: f32| {
-            number(name, rest, (0.0, 1000.0), 100.0).unit("Hz")
+        let hertz = |name: &'static str, rest: f32, depth: f32, nudge: f32| {
+            number(name, rest, (0.0, depth), nudge).unit("Hz")
         };
         let place = |name: &'static str, rest: f32| number(name, rest, (0.0, 0.1), 0.01);
         let db = |name: &'static str, rest: f32| {
@@ -663,35 +838,61 @@ impl ModuleSpec for InstrumentKit {
                 .depth(0.0, 0.001)
                 .nudged_by(0.0001)
         };
-        const HAMMER: &str = "hammer";
+        const EXCITER: &str = "exciter";
         const PART: &str = "part";
         const DAMPERS: &str = "dampers";
         const BOARD: &str = "soundboard";
         vec![
             Input::pitch("pitch", r.pitch, 1.0),
-            hertz("bass hardness", r.hardness.0).in_category(HAMMER),
-            hertz("treble hardness", r.hardness.1).in_category(HAMMER),
+            hertz("bass hardness", r.hardness.0, 1000.0, 100.0)
+                .used(strikes)
+                .in_category(EXCITER),
+            hertz("treble hardness", r.hardness.1, 1000.0, 100.0)
+                .used(strikes)
+                .in_category(EXCITER),
             db("dynamics", r.dynamics)
                 .range(0.0, 60.0)
                 .depth(0.0, 6.0)
-                .in_category(HAMMER),
+                .used(strikes)
+                .in_category(EXCITER),
             number("stiffening", r.stiffening, (0.0, 1.0), 0.1)
                 .unit("octaves")
                 .range(0.0, 4.0)
-                .in_category(HAMMER),
-            number("noise", r.noise, (0.0, 0.25), 0.05).in_category(HAMMER),
+                .used(strikes)
+                .in_category(EXCITER),
+            number("noise", r.noise, (0.0, 0.25), 0.05)
+                .used(!bow)
+                .in_category(EXCITER),
             number("bass give", r.give.0, (0.0, 1.0), 0.1)
                 .range(0.0, 4.0)
                 .used(felt)
-                .in_category(HAMMER),
+                .in_category(EXCITER),
             number("treble give", r.give.1, (0.0, 1.0), 0.1)
                 .range(0.0, 4.0)
                 .used(felt)
-                .in_category(HAMMER),
+                .in_category(EXCITER),
             seconds("bounce time", r.bounce_time, 0.1, 0.01)
                 .range(0.0, 1.0)
-                .in_category(HAMMER),
-            number("bounciness", r.bounciness, (0.0, 0.1), 0.05).in_category(HAMMER),
+                .used(strikes)
+                .in_category(EXCITER),
+            number("bounciness", r.bounciness, (0.0, 0.1), 0.05)
+                .used(strikes)
+                .in_category(EXCITER),
+            number("pressure", r.pressure, (0.0, 0.3), 0.05)
+                .range(0.0, 2.0)
+                .used(reed || jet)
+                .in_category(EXCITER),
+            number("jet", r.jet, (0.0, 0.1), 0.01)
+                .range(0.05, 1.0)
+                .used(jet)
+                .in_category(EXCITER),
+            number("velocity", r.velocity, (0.0, 0.1), 0.05)
+                .range(0.0, 1.0)
+                .used(bow)
+                .in_category(EXCITER),
+            number("force", r.force, (0.0, 0.2), 0.05)
+                .used(bow)
+                .in_category(EXCITER),
             number("detune", r.detune, (0.0, 0.05), 0.01)
                 .unit("semitones")
                 .range(0.0, 1.0)
@@ -709,15 +910,29 @@ impl ModuleSpec for InstrumentKit {
             seconds("treble decay", r.decay.1, 1.0, 0.1)
                 .range(0.0, 60.0)
                 .in_category(PART),
-            seconds("bass top decay", r.top_decay.0, 0.5, 0.05).in_category(PART),
-            seconds("treble top decay", r.top_decay.1, 0.5, 0.05).in_category(PART),
-            place("bass strike point", r.strike_point.0).in_category(PART),
-            place("treble strike point", r.strike_point.1).in_category(PART),
+            seconds("bass top decay", r.top_decay.0, 0.5, 0.05)
+                .used(!bore)
+                .in_category(PART),
+            seconds("treble top decay", r.top_decay.1, 0.5, 0.05)
+                .used(!bore)
+                .in_category(PART),
+            place("bass strike point", r.strike_point.0)
+                .used(!bore)
+                .in_category(PART),
+            place("treble strike point", r.strike_point.1)
+                .used(!bore)
+                .in_category(PART),
             place("bass pickup point", r.pickup_point.0)
-                .used(!strings)
+                .used(modes)
                 .in_category(PART),
             place("treble pickup point", r.pickup_point.1)
-                .used(!strings)
+                .used(modes)
+                .in_category(PART),
+            hertz("bass bell", r.bell.0, 500.0, 100.0)
+                .used(bore)
+                .in_category(PART),
+            hertz("treble bell", r.bell.1, 500.0, 100.0)
+                .used(bore)
                 .in_category(PART),
             db("bass level", r.level.0).in_category(PART),
             db("treble level", r.level.1).in_category(PART),
@@ -772,19 +987,24 @@ impl ModuleSpec for InstrumentKit {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let rate = config.sample_rate as f32;
-        let each = match self.part_shapes {
-            None => {
-                let line =
-                    Line::storage_len(KarplusStrong::longest(LOWEST, rate)) * size_of::<f32>();
+        let line = Line::storage_len(KarplusStrong::longest(LOWEST, rate)) * size_of::<f32>();
+        let part = match self.part {
+            Part::Strings => {
                 MOST_STRINGS * (size_of::<KarplusStrong>() + line)
                     + 2 * Place::storage_len(LOWEST, rate) * size_of::<f32>()
             }
-            Some(_) => {
+            Part::Bore => Line::storage_len(Bore::longest(LOWEST, rate)) * size_of::<f32>(),
+            _ => {
                 let lanes = self.part_modes.div_ceil(LANES);
                 lanes * (size_of::<Lane>() + size_of::<Tuned>() + 3 * size_of::<[f32; LANES]>())
             }
         };
-        Each::<KitVoice>::memory(voices) + voices * each
+        let exciter = if self.exciter == Exciter::Jet {
+            Line::storage_len(Bore::longest(LOWEST, rate)) * size_of::<f32>()
+        } else {
+            0
+        };
+        Each::<KitVoice>::memory(voices) + voices * (part + exciter)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -793,8 +1013,13 @@ impl ModuleSpec for InstrumentKit {
         Each::build(numbering.count, || {
             let number = numbering.number(voice) + 1;
             voice += 1;
-            let part = match &self.part_shapes {
-                None => KitPart::Strings(StringsPart {
+            let part = match (&self.part_shapes, self.part) {
+                (_, Part::Bore) => KitPart::Bore(BorePart {
+                    bore: Bore::new(LOWEST, rate, self.mouth),
+                    quiet_for: u32::MAX,
+                    rings_within: (2.0 * rate / LOWEST).ceil() as u32,
+                }),
+                (None, _) => KitPart::Strings(StringsPart {
                     strings: (0..MOST_STRINGS)
                         .map(|_| KarplusStrong::new(LOWEST, rate))
                         .collect::<Vec<_>>()
@@ -807,7 +1032,7 @@ impl ModuleSpec for InstrumentKit {
                     quiet_for: u32::MAX,
                     rings_within: (2.0 * rate / LOWEST).ceil() as u32,
                 }),
-                Some(shapes) => {
+                (Some(shapes), _) => {
                     let lanes = self.part_modes.div_ceil(LANES);
                     KitPart::Modes(ModalPart {
                         shapes: Arc::clone(shapes),
@@ -824,16 +1049,22 @@ impl ModuleSpec for InstrumentKit {
                 }
             };
             KitVoice {
+                exciter: self.exciter,
                 blow: Blow::shaped(match self.exciter {
                     Exciter::FeltHammer => BlowShape::Felt,
-                    Exciter::RoundHammer => BlowShape::Round,
+                    Exciter::Pluck => BlowShape::Pluck,
+                    _ => BlowShape::Round,
                 }),
-                felt: self.exciter == Exciter::FeltHammer,
                 bounces: None,
                 pending: false,
+                on: 0.0,
+                step: 1.0 / (TONGUE * rate).max(1.0),
+                jet_line: (self.exciter == Exciter::Jet).then(|| Line::new(Bore::longest(LOWEST, rate))),
+                block: (0.0, 0.0),
+                block_pole: 1.0 - std::f32::consts::TAU * 10.0 / rate,
                 random: seed(number),
                 part,
-                last_struck: 0.0,
+                last_felt: 0.0,
                 damped: false,
                 released: 0,
                 rings: 0.0,
@@ -905,18 +1136,30 @@ struct Heard {
     give: f32,
     bounce_time: f32,
     bounciness: f32,
+    pressure: f32,
+    jet: f32,
+    velocity: f32,
+    force: f32,
     detune: f32,
     stiffness: f32,
     decay: f32,
     top_decay: f32,
     strike_point: f32,
     pickup_point: f32,
+    bell: f32,
     level: f32,
     damped_decay: f32,
 }
 
+/// What a part gives for one sample: what is heard of it, and what the exciter feels of it
+/// where it acts, for the next sample.
+struct Given {
+    heard: f32,
+    felt: f32,
+}
+
 /// The strings of a note: one to three lines with the strike point's comb on what goes in and
-/// the comb at the strike point on what comes round, for what the hammer feels.
+/// the comb at the strike point on what comes round, for what the exciter feels.
 struct StringsPart {
     strings: Box<[KarplusStrong]>,
     /// How many of them sound for this note, from its key.
@@ -932,14 +1175,14 @@ struct StringsPart {
 }
 
 /// A part of modes, as the resonator has them, driven at the strike point and heard at the
-/// pickup point, the felt feeling it at the strike point.
+/// pickup point, the exciter feeling it at the strike point.
 struct ModalPart {
     shapes: Arc<Modes>,
     modes: usize,
     state: Box<[Lane]>,
     tuned: Box<[Tuned]>,
     /// For each mode, how far it moves at the pickup point, how hard the blow drives it at the
-    /// strike point, and how far it moves at the strike point, for the felt.
+    /// strike point, and how far it moves at the strike point, for the exciter.
     heard: Box<[[f32; LANES]]>,
     drive: Box<[[f32; LANES]]>,
     felt: Box<[[f32; LANES]]>,
@@ -951,21 +1194,39 @@ struct ModalPart {
     still: bool,
 }
 
+/// A bore: what goes in at the mouth comes back after the trip, turned over, for the exciter,
+/// and what the bell lets out is heard.
+struct BorePart {
+    bore: Bore,
+    quiet_for: u32,
+    rings_within: u32,
+}
+
 enum KitPart {
     Strings(StringsPart),
     Modes(ModalPart),
+    Bore(BorePart),
 }
 
 struct KitVoice {
+    exciter: Exciter,
+    /// A hammer's or a pluck's blow.
     blow: Blow,
-    felt: bool,
     bounces: Option<Bounces>,
     /// Whether a note has begun and its blow is still to be struck, at the next sample.
     pending: bool,
+    /// How far a bow is down or a breath is on, from 0 to 1, and how far it moves a sample.
+    on: f32,
+    step: f32,
+    /// The jet's travel, where the exciter is a jet, and the high pass that takes the offset out
+    /// of what returns to it: its last input and output, and the pole.
+    jet_line: Option<Line>,
+    block: (f32, f32),
+    block_pole: f32,
     random: u64,
     part: KitPart,
-    /// The part where it is struck, a sample ago.
-    last_struck: f32,
+    /// The part where the exciter acts, a sample ago.
+    last_felt: f32,
     /// Whether this note's key has a damper.
     damped: bool,
     /// Samples since the key was let go, and the decay last heard, in seconds.
@@ -990,6 +1251,10 @@ impl KitVoice {
             give: pair(InstrumentKit::BASS_GIVE, InstrumentKit::TREBLE_GIVE),
             bounce_time: mono(InstrumentKit::BOUNCE_TIME),
             bounciness: mono(InstrumentKit::BOUNCINESS),
+            pressure: mono(InstrumentKit::PRESSURE),
+            jet: mono(InstrumentKit::JET),
+            velocity: mono(InstrumentKit::VELOCITY),
+            force: mono(InstrumentKit::FORCE),
             detune: mono(InstrumentKit::DETUNE),
             stiffness: pair(InstrumentKit::BASS_STIFFNESS, InstrumentKit::TREBLE_STIFFNESS),
             decay: pair(InstrumentKit::BASS_DECAY, InstrumentKit::TREBLE_DECAY),
@@ -1002,6 +1267,7 @@ impl KitVoice {
                 InstrumentKit::BASS_PICKUP_POINT,
                 InstrumentKit::TREBLE_PICKUP_POINT,
             ),
+            bell: pair(InstrumentKit::BASS_BELL, InstrumentKit::TREBLE_BELL),
             level: mono(InstrumentKit::BASS_LEVEL)
                 + (mono(InstrumentKit::TREBLE_LEVEL) - mono(InstrumentKit::BASS_LEVEL)) * t,
             damped_decay: pair(
@@ -1074,6 +1340,84 @@ impl KitVoice {
             (heard.decay, heard.top_decay)
         }
     }
+
+    /// What a hammer or a pluck gives at this sample: its blow, struck at the note and at its
+    /// bounces, feeling the part where the felt does.
+    fn blow(&mut self, heard: &Heard, note: &Note) -> f32 {
+        if self.pending {
+            self.pending = false;
+            self.strike(heard, note.velocity, 1.0);
+            self.let_fall(heard, note.velocity);
+        } else if let Some(mut bounces) = self.bounces {
+            bounces.countdown = bounces.countdown.saturating_sub(1);
+            if bounces.countdown == 0 {
+                self.strike(heard, note.velocity, bounces.share);
+                bounces.gap *= f64::from(bounces.keeps);
+                bounces.share *= bounces.keeps;
+                bounces.countdown = bounces.gap.round() as u32;
+                let over = bounces.share < FAINTEST_BOUNCE
+                    || bounces.gap <= f64::from(self.blow.length());
+                self.bounces = (!over).then_some(bounces);
+            } else {
+                self.bounces = Some(bounces);
+            }
+        }
+        // A draw for each sample of a blow, whether or not it has noise in it.
+        let noise = if self.blow.going() {
+            draw(&mut self.random) as f32
+        } else {
+            0.0
+        };
+        match self.exciter {
+            Exciter::FeltHammer => self.blow.next_felt(noise, self.last_felt, heard.give),
+            _ => self.blow.next(noise),
+        }
+    }
+
+    /// What a bow, a reed, or a jet gives at this sample, while the key is held and for the 15
+    /// ms it takes to lift or stop, from what it feels of the part: the bow's and the breath's
+    /// arithmetic, one voice of it.
+    fn act(&mut self, heard: &Heard, gate: bool) -> f32 {
+        let target = if gate { 1.0 } else { 0.0 };
+        self.on += (target - self.on).clamp(-self.step, self.step);
+        let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
+        let returned = finite(self.last_felt);
+        match self.exciter {
+            Exciter::Bow => {
+                let speed = finite(heard.velocity) * self.on;
+                let slope = 5.0 - 4.0 * finite(heard.force).clamp(0.0, 1.0);
+                let difference = speed - returned;
+                difference * friction(difference, slope) * self.on
+            }
+            Exciter::Reed | Exciter::Jet => {
+                // One draw a sample, turbulence in the breath.
+                let turbulence = draw(&mut self.random) as f32;
+                let blown = (finite(heard.pressure) * self.on).clamp(0.0, 4.0);
+                let blown = blown * (1.0 + finite(heard.noise).clamp(0.0, 1.0) * turbulence);
+                if self.exciter == Exciter::Reed {
+                    let difference = returned - blown;
+                    return blown + difference * reed_reflection(difference);
+                }
+                // The Synthesis ToolKit's flute, as the breath has it: the jet bent by half of
+                // what returns, turned over again at the open mouth, its travel a share of the
+                // period, shorter as the breath is harder; half of what returns reflected there.
+                let (last_in, last_out) = self.block;
+                let temp = -returned - last_in + self.block_pole * last_out;
+                self.block = (-returned, temp);
+                let blown = blown * JET_PRESSURE;
+                let bent = blown - 0.5 * temp;
+                let hertz = heard.hertz;
+                let period = self.rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
+                let share = finite(heard.jet).clamp(0.05, 1.0);
+                let travel = share * period * (1.0 / blown.max(0.1)).sqrt();
+                let line = self.jet_line.as_mut().expect("a jet has its line");
+                let arrived = line.read(travel);
+                line.push(bent);
+                jet(arrived) + 0.5 * temp
+            }
+            _ => 0.0,
+        }
+    }
 }
 
 impl StringsPart {
@@ -1097,14 +1441,14 @@ impl StringsPart {
         }
     }
 
-    /// One sample: the force in through the strike point's comb, the strings read in turn and
-    /// run together, what they give, and what the strings do where they are struck.
-    fn sample(&mut self, force: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> (f32, f32) {
+    /// One sample: the exciter's sound in through the strike point's comb, the strings read in
+    /// turn and run together, what they give, and what the strings do where the exciter acts.
+    fn sample(&mut self, x: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> Given {
         if heard.detune.to_bits() != self.detune_was {
             self.retune(heard.detune);
         }
         let hertz = heard.hertz;
-        let x = self.struck.next(force, heard.strike_point, hertz, rate);
+        let x = self.struck.next(x, heard.strike_point, hertz, rate);
         let copies = self.copies;
         let mut read = [0.0f32; MOST_STRINGS];
         let strings = &mut self.strings[..copies];
@@ -1128,8 +1472,10 @@ impl StringsPart {
             }
             sum / copies as f32
         };
-        let struck = x + self.felt_place.next(rung, heard.strike_point, hertz, rate);
-        (rung, struck)
+        Given {
+            heard: rung,
+            felt: x + self.felt_place.next(rung, heard.strike_point, hertz, rate),
+        }
     }
 
     fn clear(&mut self) {
@@ -1208,25 +1554,40 @@ impl ModalPart {
         }
     }
 
-    /// One sample: the modes driven by the force and heard at the pickup point, and how far the
-    /// part moves at the strike point, for the felt.
-    fn sample(&mut self, force: f32) -> (f32, f32) {
-        if force == 0.0 && self.still {
-            return (0.0, 0.0);
+    /// One sample: the modes driven by the exciter and heard at the pickup point, and how far
+    /// the part moves at the strike point, for the exciter.
+    fn sample(&mut self, x: f32) -> Given {
+        if x == 0.0 && self.still {
+            return Given { heard: 0.0, felt: 0.0 };
         }
         self.still = false;
         let mut out = [0.0f32; 1];
-        if force == 0.0 {
+        if x == 0.0 {
             modal::ring(&mut self.state, &self.tuned, &self.heard, &mut out);
         } else {
-            modal::run(&mut self.state, &self.tuned, &self.heard, &[force], &mut out);
+            modal::run(&mut self.state, &self.tuned, &self.heard, &[x], &mut out);
         }
-        (out[0], modal::read(&self.state, &self.felt))
+        Given {
+            heard: out[0],
+            felt: modal::read(&self.state, &self.felt),
+        }
     }
 
     fn rest(&mut self) {
         self.state.fill(Lane::default());
         self.still = true;
+    }
+}
+
+impl BorePart {
+    /// One sample: the exciter's wave in at the mouth, what comes back there for the exciter,
+    /// and what the bell lets out.
+    fn sample(&mut self, x: f32, heard: &Heard, decay: f32) -> Given {
+        let (back, sound) = self.bore.next(x, heard.hertz, decay, heard.bell);
+        Given {
+            heard: sound,
+            felt: back,
+        }
     }
 }
 
@@ -1255,37 +1616,16 @@ impl Voice for KitVoice {
                 heard = Self::hear(&inputs, at, key);
             }
             if self.pending {
-                self.pending = false;
                 self.for_key(note.key);
-                self.strike(&heard, note.velocity, 1.0);
-                self.let_fall(&heard, note.velocity);
                 if let KitPart::Modes(part) = &mut self.part {
                     part.due = 0;
                 }
-            } else if let Some(mut bounces) = self.bounces {
-                bounces.countdown = bounces.countdown.saturating_sub(1);
-                if bounces.countdown == 0 {
-                    self.strike(&heard, note.velocity, bounces.share);
-                    bounces.gap *= f64::from(bounces.keeps);
-                    bounces.share *= bounces.keeps;
-                    bounces.countdown = bounces.gap.round() as u32;
-                    let over = bounces.share < FAINTEST_BOUNCE
-                        || bounces.gap <= f64::from(self.blow.length());
-                    self.bounces = (!over).then_some(bounces);
-                } else {
-                    self.bounces = Some(bounces);
-                }
             }
-            // The hammer: a draw for each sample of a blow, whether or not it has noise in it.
-            let noise = if self.blow.going() {
-                draw(&mut self.random) as f32
+            let x = if self.exciter.strikes() {
+                self.blow(&heard, note)
             } else {
-                0.0
-            };
-            let force = if self.felt {
-                self.blow.next_felt(noise, self.last_struck, heard.give)
-            } else {
-                self.blow.next(noise)
+                self.pending = false;
+                self.act(&heard, note.gate)
             };
             let (decay, top) = self.damping(&heard, note.gate);
             self.rings = if heard.decay.is_finite() {
@@ -1293,30 +1633,33 @@ impl Voice for KitVoice {
             } else {
                 1000.0
             };
-            let (given, struck) = match &mut self.part {
-                KitPart::Strings(strings) => strings.sample(force, &heard, decay, top, self.rate),
+            let given = match &mut self.part {
+                KitPart::Strings(strings) => strings.sample(x, &heard, decay, top, self.rate),
                 KitPart::Modes(part) => {
                     if part.due == 0 {
                         part.tune(&heard, decay, top, self.rate);
                         part.due = RETUNED_EVERY;
                     }
                     part.due -= 1;
-                    part.sample(force)
+                    part.sample(x)
                 }
+                KitPart::Bore(bore) => bore.sample(x, &heard, decay),
             };
-            self.last_struck = struck;
+            self.last_felt = given.felt;
             let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level));
-            let out = given * gain;
+            let out = given.heard * gain;
             link_left[at] = out;
             link_right[at] = out;
         }
+        let quiet_after = |quiet: &mut u32| {
+            *quiet = match link_left.iter().rposition(|out| out.abs() >= HELD_ABOVE) {
+                Some(last) => (span - 1 - last) as u32,
+                None => quiet.saturating_add(span as u32),
+            };
+        };
         match &mut self.part {
-            KitPart::Strings(strings) => {
-                strings.quiet_for = match link_left.iter().rposition(|out| out.abs() >= HELD_ABOVE) {
-                    Some(last) => (span - 1 - last) as u32,
-                    None => strings.quiet_for.saturating_add(span as u32),
-                };
-            }
+            KitPart::Strings(strings) => quiet_after(&mut strings.quiet_for),
+            KitPart::Bore(bore) => quiet_after(&mut bore.quiet_for),
             KitPart::Modes(part) => {
                 // Modes far below anything heard are put at rest, so that a part left alone
                 // costs nothing; looked at where a span ends on the grid, which is the same
@@ -1332,11 +1675,11 @@ impl Voice for KitVoice {
         self.pending = true;
     }
 
-    /// While the hammer is still to strike or in touch, and while the part rings on after the
-    /// key: until it is 90 dB under full scale, and for no longer than one and a half of its
-    /// decay.
+    /// While the exciter is still to strike, in touch, lifting, or stopping, and while the part
+    /// rings on after the key: until it is 90 dB under full scale, and for no longer than one
+    /// and a half of its decay.
     fn holds(&self) -> bool {
-        if self.pending || self.blow.going() || self.bounces.is_some() {
+        if self.pending || self.blow.going() || self.bounces.is_some() || self.on > 0.0 {
             return true;
         }
         let longest = 1.5 * f64::from(self.rings) * f64::from(self.rate);
@@ -1345,6 +1688,7 @@ impl Voice for KitVoice {
         }
         match &self.part {
             KitPart::Strings(strings) => strings.quiet_for < strings.rings_within,
+            KitPart::Bore(bore) => bore.quiet_for < bore.rings_within,
             KitPart::Modes(part) => {
                 !part.still && modal::loudness(&part.state, &part.heard) > HELD_ABOVE_SQUARED
             }
@@ -1358,11 +1702,20 @@ impl Voice for KitVoice {
                 part.rest();
                 part.due = 0;
             }
+            KitPart::Bore(bore) => {
+                bore.bore.clear();
+                bore.quiet_for = u32::MAX;
+            }
         }
-        self.last_struck = 0.0;
+        self.last_felt = 0.0;
         self.blow.reset();
         self.bounces = None;
         self.pending = false;
+        self.on = 0.0;
+        if let Some(line) = &mut self.jet_line {
+            line.clear();
+        }
+        self.block = (0.0, 0.0);
     }
 }
 

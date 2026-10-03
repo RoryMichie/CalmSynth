@@ -61,10 +61,10 @@ pub enum Edit {
     /// An instrument kit, a module of two halves: with a felt or a round hammer, so many strings
     /// to a note, and a plate or no body.
     AddInstrumentKit {
-        felt: bool,
+        /// Which exciter and which part, among their settings' options.
+        exciter: usize,
         strings: usize,
         plate: bool,
-        /// Which part, among the part setting's options.
         part: usize,
     },
     /// A pickup, near or far, before the sound or to its side.
@@ -269,10 +269,17 @@ impl Edit {
                 (resonator.tracking, resonator.damper, resonator.decay) = (tracking, damper, decay);
                 document.add(resonator);
             }
-            Self::AddInstrumentKit { felt, strings, plate, part } => {
+            Self::AddInstrumentKit { exciter, strings, plate, part } => {
                 use calmsynth_engine::settings::SettingChange;
                 let mut kit = InstrumentKit::piano();
-                kit.exciter = if felt { Exciter::FeltHammer } else { Exciter::RoundHammer };
+                kit.exciter = [
+                    Exciter::FeltHammer,
+                    Exciter::RoundHammer,
+                    Exciter::Pluck,
+                    Exciter::Bow,
+                    Exciter::Reed,
+                    Exciter::Jet,
+                ][exciter % 6];
                 kit.strings = strings;
                 kit.body = if plate { KitBody::Plate } else { KitBody::None };
                 // A small board and a small part, as the reference takes their modes one at a
@@ -280,7 +287,7 @@ impl Edit {
                 let kit = kit
                     .with_setting("modes", &SettingChange::Whole(8))
                     .expect("8 modes")
-                    .with_setting("part", &SettingChange::Choice(part % 7))
+                    .with_setting("part", &SettingChange::Choice(part % 8))
                     .expect("a part")
                     .with_setting("part modes", &SettingChange::Whole(8))
                     .expect("8 modes");
@@ -711,8 +718,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
                 decay,
             }
         ),
-        1 => (any::<bool>(), 1usize..=3, any::<bool>(), 0usize..7)
-            .prop_map(|(felt, strings, plate, part)| Edit::AddInstrumentKit { felt, strings, plate, part }),
+        1 => (0usize..6, 1usize..=3, any::<bool>(), 0usize..8)
+            .prop_map(|(exciter, strings, plate, part)| Edit::AddInstrumentKit { exciter, strings, plate, part }),
         2 => (100.0f32..8000.0, 0.0f32..1.0, 0.0f32..0.004, 0.0f32..0.9, any::<bool>()).prop_map(
             |(hardness, noise, bounce_time, bounciness, felt)| Edit::AddMallet {
                 hardness,

@@ -581,14 +581,22 @@ pub fn load_finding(
             let mut spec = blank(&module.kind).ok_or_else(|| {
                 format!("{} is a {}, which this CalmSynth does not have", module.name, module.kind)
             })?;
-            // A setting one choice of another offers and the rest do not, as the splitter's
-            // latency is linear phase's alone, may come before the choice in the file, which
-            // is in alphabetical order: it is put off until the others are set, and only then
-            // is one the module does not offer an error.
+            // The file has the settings in alphabetical order; they are set in the order the
+            // kind lists them, which is the order that makes sense of them: the instrument kit's
+            // "instrument" first, which starts the kit afresh, and then what the file changed of
+            // it. A setting one choice of another offers and the rest do not, as the splitter's
+            // latency is linear phase's alone, or that the kind does not list yet, is put off
+            // until the others are set, and only then is one the module does not offer an error.
+            let listed: Vec<&'static str> = spec.settings().iter().map(|s| s.name).collect();
             let mut waiting = Vec::new();
             for pass in 0..2 {
                 let settings: Vec<(String, Value)> = if pass == 0 {
-                    module.settings.iter().map(|(n, v)| (n.clone(), v.clone())).collect()
+                    let mut settings: Vec<(String, Value)> =
+                        module.settings.iter().map(|(n, v)| (n.clone(), v.clone())).collect();
+                    settings.sort_by_key(|(name, _)| {
+                        listed.iter().position(|&l| l == name).unwrap_or(usize::MAX)
+                    });
+                    settings
                 } else {
                     std::mem::take(&mut waiting)
                 };
