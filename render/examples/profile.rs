@@ -28,7 +28,31 @@ use calmsynth_engine::{Engine, EngineConfig, Event, Parallel, Planner, Played, S
 #[path = "../benches/pool.rs"]
 mod pool;
 
+/// Numbers too small to be normal taken as nothing while it lives, as the plugin has them on
+/// its audio thread and in its tasks.
+struct FlushDenormals(u32);
+
+impl FlushDenormals {
+    #[allow(deprecated)]
+    fn new() -> Self {
+        // SAFETY: reads and sets the SSE control register only; bits 15 and 6 are flush to zero
+        // and denormals are zero.
+        let before = unsafe { std::arch::x86_64::_mm_getcsr() };
+        unsafe { std::arch::x86_64::_mm_setcsr(before | 0x8040) };
+        Self(before)
+    }
+}
+
+impl Drop for FlushDenormals {
+    #[allow(deprecated)]
+    fn drop(&mut self) {
+        // SAFETY: puts back what `new` read.
+        unsafe { std::arch::x86_64::_mm_setcsr(self.0) };
+    }
+}
+
 fn main() {
+    let _flushed = FlushDenormals::new();
     let path = std::env::args().nth(1).expect("the path of a .calmsynth file");
     let tasks: usize = std::env::args()
         .nth(2)

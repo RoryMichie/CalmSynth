@@ -2309,9 +2309,12 @@ impl Voice for KitVoice {
                     part.due = RETUNED_EVERY;
                 }
                 part.due -= 1;
-                let (moves, yields) = part.feel();
-                self.last_felt = moves;
-                on_modes = Some((moves, yields));
+                // A round hammer and a pluck feel nothing, and are spared the reading.
+                if !matches!(self.exciter, Exciter::RoundHammer | Exciter::Pluck) {
+                    let (moves, yields) = part.feel();
+                    self.last_felt = moves;
+                    on_modes = Some((moves, yields));
+                }
             }
             let x = if felt_on_strings {
                 self.blow_due(&heard, note)

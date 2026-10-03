@@ -158,6 +158,11 @@ impl PluginThreadPoolImpl for Instance {
         // the shards outlive this call, and no shard is worked by two threads.
         let job = unsafe { &*job };
         let index = task_index as usize;
+        // Flushed here too, and put back after: a host's pool threads may or may not flush, and
+        // a part of modes dying away has its top modes too small to be normal for seconds while
+        // its low ones ring, which without this is a block in a hundred at ten times its cost
+        // (tests.md, the kits' cost).
+        let _flushed = FlushDenormals::new();
         if index < job.count {
             unsafe { (*job.work)(&mut *job.shards.add(index)) };
         }
@@ -1016,8 +1021,8 @@ pub(crate) fn log(line: &str) {
 }
 
 /// While it lives, numbers too small to be normal are taken as nothing, so that a sound dying
-/// away cannot slow the processor down; what was set before is put back when it goes. The host's
-/// thread-pool threads set their own, and the plugin does not touch them.
+/// away cannot slow the processor down; what was set before is put back when it goes. Set on
+/// the audio thread for a block and on a thread of the host's pool for a task.
 struct FlushDenormals {
     #[cfg(target_arch = "x86_64")]
     before: u32,
