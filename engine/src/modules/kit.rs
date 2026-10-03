@@ -320,6 +320,8 @@ pub struct InstrumentKit {
     /// modes each.
     pub sympathetic: bool,
     pub sympathetic_modes: usize,
+    /// Whether each note has a tube under it, tuned to the note, as a marimba's bars have.
+    pub tubes: bool,
     /// Whether the kit evens its own keys by measuring itself (the evening, above). Not a
     /// setting and not saved: on for every kit, and off only for the kit that is being measured.
     pub evens: bool,
@@ -370,6 +372,12 @@ pub struct Rests {
     pub strings_level: f32,
     /// How far the keys are spread left and right, from 0 to 1.
     pub width: f32,
+    /// How loud the hammer's knock and the damper's fall are, in dB; at -60, not there.
+    pub knock: f32,
+    pub damper_noise: f32,
+    /// How loud a note's tube is beside its part, in dB, and how long it rings, in seconds.
+    pub tube_level: f32,
+    pub tube_decay: f32,
     /// How loud the sympathetic strings are, in dB.
     pub sympathetic_level: f32,
 }
@@ -392,6 +400,7 @@ impl std::fmt::Debug for InstrumentKit {
             .field("aspect", &self.aspect)
             .field("sympathetic", &self.sympathetic)
             .field("sympathetic_modes", &self.sympathetic_modes)
+            .field("tubes", &self.tubes)
             .field("evens", &self.evens)
             .field("rests", &self.rests)
             .finish_non_exhaustive()
@@ -415,6 +424,7 @@ impl PartialEq for InstrumentKit {
             && self.aspect == other.aspect
             && self.sympathetic == other.sympathetic
             && self.sympathetic_modes == other.sympathetic_modes
+            && self.tubes == other.tubes
             && self.evens == other.evens
             && self.rests == other.rests
     }
@@ -458,18 +468,22 @@ impl InstrumentKit {
     pub const BASS_DAMPED_DECAY: usize = 33;
     pub const TREBLE_DAMPED_DECAY: usize = 34;
     pub const WIDTH: usize = 35;
+    pub const KNOCK: usize = 36;
+    pub const DAMPER_NOISE: usize = 37;
+    pub const TUBE_LEVEL: usize = 38;
+    pub const TUBE_DECAY: usize = 39;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 36;
+    pub const VOICE_INPUTS: usize = 40;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 36;
-    pub const BOARD_DECAY: usize = 37;
-    pub const BOARD_TOP_DECAY: usize = 38;
-    pub const BOARD_STRIKE_POINT: usize = 39;
-    pub const BOARD_PICKUP_POINT: usize = 40;
-    pub const BOARD_LEVEL: usize = 41;
-    pub const STRINGS_LEVEL: usize = 42;
-    pub const SYMPATHETIC_LEVEL: usize = 43;
+    pub const BOARD_FREQUENCY: usize = 40;
+    pub const BOARD_DECAY: usize = 41;
+    pub const BOARD_TOP_DECAY: usize = 42;
+    pub const BOARD_STRIKE_POINT: usize = 43;
+    pub const BOARD_PICKUP_POINT: usize = 44;
+    pub const BOARD_LEVEL: usize = 45;
+    pub const STRINGS_LEVEL: usize = 46;
+    pub const SYMPATHETIC_LEVEL: usize = 47;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
     const LINK: usize = 8;
@@ -517,6 +531,7 @@ impl InstrumentKit {
             aspect,
             sympathetic: true,
             sympathetic_modes: 8,
+            tubes: false,
             evens: true,
             rests: Rests {
                 pitch: 0.0,
@@ -551,6 +566,10 @@ impl InstrumentKit {
                 board_level: -14.0,
                 strings_level: 0.0,
                 width: 0.5,
+                knock: -60.0,
+                damper_noise: -60.0,
+                tube_level: 0.0,
+                tube_decay: 0.25,
                 // Every key's string free under the pedal is a tank of 704 long modes: at 0 dB it
                 // stands 26 dB over the strings themselves on the phrase the kits are rendered
                 // with, where a piano's halo sits well under them.
@@ -949,6 +968,11 @@ impl ModuleSpec for InstrumentKit {
                 },
             });
         }
+        settings.push(Setting {
+            category: "tube",
+            name: "tubes",
+            value: SettingValue::Switch(self.tubes),
+        });
         settings.extend([
             Setting {
                 category: "sympathetic",
@@ -1032,6 +1056,10 @@ impl ModuleSpec for InstrumentKit {
                 let aspect = aspect(change.number()?)?;
                 changed.reshaped(self.modes, aspect)
             }
+            "tubes" => Self {
+                tubes: change.switch()?,
+                ..changed
+            },
             "sympathetic" => {
                 let on = change.switch()?;
                 changed.with_sympathetic(on, self.sympathetic_modes)
@@ -1206,6 +1234,13 @@ impl ModuleSpec for InstrumentKit {
             seconds("bass damped decay", r.damped_decay.0, 0.1, 0.01).in_category(DAMPERS),
             seconds("treble damped decay", r.damped_decay.1, 0.1, 0.01).in_category(DAMPERS),
             number("width", r.width, (0.0, 0.5), 0.1).range(0.0, 1.0),
+            db("knock", r.knock).used(strikes).in_category(EXCITER),
+            db("damper noise", r.damper_noise).used(self.dampers_to > 0).in_category(DAMPERS),
+            db("tube level", r.tube_level).used(self.tubes).in_category("tube"),
+            seconds("tube decay", r.tube_decay, 0.1, 0.05)
+                .range(0.01, 10.0)
+                .used(self.tubes)
+                .in_category("tube"),
             Input::frequency("soundboard frequency", r.board_frequency)
                 .used(board)
                 .in_category(BOARD)
@@ -1352,6 +1387,9 @@ impl ModuleSpec for InstrumentKit {
                 part,
                 last_felt: 0.0,
                 damped: false,
+                thump: Thump::default(),
+                was_down: false,
+                tube: self.tubes.then(Tube::default),
                 released: 0,
                 rings: 0.0,
                 settings: VoiceSettings {
@@ -1432,6 +1470,104 @@ struct VoiceSettings {
     dampers_to: u8,
 }
 
+/// What a thump is made of: a low tone and a breath of low-passed noise, each dying away. The
+/// tone's pitch at the bass and the treble end of the keyboard, in hertz, the seconds each takes
+/// to fall 60 dB, the noise's low pass, in hertz, and the noise's share.
+#[derive(Clone, Copy)]
+struct ThumpKind {
+    hertz: (f32, f32),
+    tone: f32,
+    noise: f32,
+    low_pass: f32,
+    share: f32,
+}
+
+/// A hammer's knock: the key reaching its bed and the hammer its string, heard through the case.
+const KNOCK: ThumpKind = ThumpKind { hertz: (80.0, 160.0), tone: 0.06, noise: 0.02, low_pass: 1500.0, share: 0.5 };
+/// A damper's fall: the felt coming back onto the strings as the key is let go.
+const DAMPER_FALL: ThumpKind = ThumpKind { hertz: (50.0, 100.0), tone: 0.08, noise: 0.03, low_pass: 800.0, share: 0.7 };
+/// A thump's peak at 0 dB: about a note's own.
+const THUMP_AT_0_DB: f32 = 0.2;
+
+/// A thump as it sounds: a knock or a damper's fall.
+#[derive(Clone, Copy, Default)]
+struct Thump {
+    level: f32,
+    phase: f32,
+    step: f32,
+    tone: f32,
+    tone_keeps: f32,
+    noise: f32,
+    noise_keeps: f32,
+    pole: f32,
+    filtered: f32,
+    share: f32,
+}
+
+impl Thump {
+    /// Begins one of `kind`, `level` loud, for a key `along` the keyboard from 0 to 1.
+    fn begin(&mut self, level: f32, kind: ThumpKind, along: f32, rate: f32) {
+        let hertz = between(kind.hertz.0, kind.hertz.1, along);
+        let keeps = |seconds: f32| 0.001f32.powf(1.0 / (seconds * rate).max(1.0));
+        *self = Self {
+            level: level * THUMP_AT_0_DB,
+            phase: 0.0,
+            step: hertz / rate,
+            tone: 1.0,
+            tone_keeps: keeps(kind.tone),
+            noise: 1.0,
+            noise_keeps: keeps(kind.noise),
+            pole: (-std::f32::consts::TAU * kind.low_pass / rate).exp(),
+            filtered: 0.0,
+            share: kind.share,
+        };
+    }
+
+    fn sounding(&self) -> bool {
+        self.tone > 1e-4 && self.level > 0.0
+    }
+
+    /// Its next sample, with a draw from -1 to 1 for its noise.
+    fn next(&mut self, draw: f32) -> f32 {
+        let tone = (std::f32::consts::TAU * self.phase).sin() * self.tone;
+        self.phase = (self.phase + self.step).fract();
+        self.tone *= self.tone_keeps;
+        self.filtered = (1.0 - self.pole) * draw + self.pole * self.filtered;
+        let noise = self.filtered * self.noise;
+        self.noise *= self.noise_keeps;
+        self.level * (tone + self.share * noise)
+    }
+}
+
+/// A tube under a bar, as a marimba's: one mode at the note's own pitch, rung by the part, as
+/// loud at its pitch as what rings it once it has rung up, and ringing on for its decay. A real
+/// tube is a quarter of the note's wave long and closed at the bottom, and also answers at three
+/// and five times the note, where a bar tuned as a marimba's has nothing.
+#[derive(Clone, Copy, Default)]
+struct Tube {
+    state: [Lane; 1],
+    tuned: [Tuned; 1],
+    heard: [u32; 2],
+}
+
+impl Tube {
+    fn next(&mut self, x: f32, hertz: f32, decay: f32, rate: f32) -> f32 {
+        let now = [hertz.to_bits(), decay.to_bits()];
+        if now != self.heard {
+            self.heard = now;
+            let decay = if decay.is_finite() { decay.clamp(0.01, 10.0) } else { 0.25 };
+            let falls = 1.0 / f64::from(decay * rate);
+            let cycles = if hertz.is_finite() { f64::from(hertz / rate) } else { 0.0 };
+            // Driven by what it loses each sample, so that at its pitch it comes to what rings it.
+            let drive = (1.0 - 0.001f64.powf(falls)) as f32;
+            self.tuned[0].set(&[cycles, 1.0, 1.0, 1.0], &[falls, 0.0, 0.0, 0.0], &[drive, 0.0, 0.0, 0.0]);
+        }
+        let mut out = [0.0f32; 1];
+        modal::run(&mut self.state, &self.tuned, &[[1.0, 0.0, 0.0, 0.0]], &[x], &mut out);
+        out[0]
+    }
+}
+
 /// The bounces still to come, as the mallet has them.
 #[derive(Clone, Copy)]
 struct Bounces {
@@ -1469,6 +1605,10 @@ struct Heard {
     level: f32,
     damped_decay: f32,
     width: f32,
+    knock: f32,
+    damper_noise: f32,
+    tube_level: f32,
+    tube_decay: f32,
 }
 
 /// What a part gives for one sample: what is heard of it, and what the exciter feels of it
@@ -1567,6 +1707,11 @@ struct KitVoice {
     last_felt: f32,
     /// Whether this note's key has a damper.
     damped: bool,
+    /// The hammer's knock or the damper's fall as it sounds, whether the key was down at the
+    /// last sample, and the note's tube where the kit has tubes.
+    thump: Thump,
+    was_down: bool,
+    tube: Option<Tube>,
     /// Samples since the key was let go, and the decay last heard, in seconds.
     released: u32,
     rings: f32,
@@ -1616,6 +1761,10 @@ impl KitVoice {
                 InstrumentKit::TREBLE_DAMPED_DECAY,
             ),
             width: mono(InstrumentKit::WIDTH),
+            knock: mono(InstrumentKit::KNOCK),
+            damper_noise: mono(InstrumentKit::DAMPER_NOISE),
+            tube_level: mono(InstrumentKit::TUBE_LEVEL),
+            tube_decay: mono(InstrumentKit::TUBE_DECAY),
         }
     }
 
@@ -1633,6 +1782,11 @@ impl KitVoice {
         let length = mallet::contact(hardness, self.rate);
         let peak = softer * share * mallet::height(hardness, self.rate);
         self.blow.begin(length, peak, finite(heard.noise));
+        // The knock of the hammer and the key, with the note's own blow and not its bounces.
+        if share >= 1.0 && heard.knock > -60.0 {
+            let key = 69.0 + 12.0 * (finite(heard.hertz).max(1.0) / 440.0).log2();
+            self.thump.begin(decibels::gain(heard.knock) * softer, KNOCK, along(key), self.rate);
+        }
     }
 
     /// Sets the bounces that follow a note's blow.
@@ -2198,11 +2352,22 @@ impl Voice for KitVoice {
                 KitPart::Bore(bore) => bore.sample(x, bore_hertz, &heard, decay),
             };
             self.last_felt = given.felt;
+            // The damper falling back on the strings as the key comes up.
+            if self.was_down && !note.gate && self.damped && heard.damper_noise > -60.0 {
+                self.thump.begin(decibels::gain(heard.damper_noise), DAMPER_FALL, along(key), self.rate);
+            }
+            self.was_down = note.gate;
+            // The note's tube, tuned to the note, rung by the part and heard beside it.
+            let mut sounded = given.heard;
+            if let Some(tube) = &mut self.tube {
+                sounded += tube.next(given.heard, heard.hertz, heard.tube_decay, self.rate) * decibels::gain(heard.tube_level);
+            }
             let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level + softer(&heard)));
             if !standing {
                 sides = placed(heard.width);
             }
-            let out = given.heard * gain;
+            let thump = if self.thump.sounding() { self.thump.next(draw(&mut self.random) as f32) } else { 0.0 };
+            let out = sounded * gain + thump;
             link_left[at] = out * sides.0;
             link_right[at] = out * sides.1;
             link_mono[at] = out;
@@ -2272,6 +2437,11 @@ impl Voice for KitVoice {
             line.clear();
         }
         self.block = (0.0, 0.0);
+        self.thump = Thump::default();
+        self.was_down = false;
+        if let Some(tube) = &mut self.tube {
+            *tube = Tube::default();
+        }
         self.jet_filtered = 0.0;
         self.jet_due = 0;
     }
