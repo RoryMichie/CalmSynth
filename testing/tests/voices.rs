@@ -111,13 +111,40 @@ fn a_chord_is_the_sum_of_its_notes() {
 }
 
 #[test]
-fn a_gain_between_two_per_voice_modules_is_per_voice_unless_it_is_told_otherwise() {
-    // The fault Rory heard in the first chords example. Told to be global, the gain hears
-    // every voice's upper oscillator at once and gives the lot to every voice.
+fn a_gain_told_to_be_global_before_the_sum_gives_one_signal_which_the_sum_adds_once() {
+    // The fault Rory heard in the first chords example: told to be global, the gain hears every
+    // voice's upper oscillator at once, and until 4 October 2026 gave the lot to every voice, so
+    // that a chord was louder than its notes added together. What it gives is one signal, and
+    // the sum now adds one signal once (Document::connections_played): the chord is its notes
+    // added together again, to within the order of the adding.
     let (together, apart) = together_and_apart(&voice_patch(Voicing::Global));
-    assert!(together != apart);
-    let louder = |samples: &[f32]| samples.iter().map(|sample| sample * sample).sum::<f32>();
-    assert!(louder(&together) > louder(&apart));
+    assert!(together.iter().any(|&sample| sample.abs() > 0.5));
+    for (sample, (&chord, &notes)) in together.iter().zip(&apart).enumerate() {
+        assert!((chord - notes).abs() < 1e-4, "sample {sample}: the chord {chord}, its notes {notes}");
+    }
+}
+
+/// An oscillator for all voices connected to the summed voices' sound is one signal, and the
+/// sum adds it once, as it is: the same with three keys down, with one, and with none, where
+/// until 4 October 2026 every sounding voice heard it and the sum added it once for each, so
+/// that it was silent with no key down and three times as loud under a chord (Rory: the voice
+/// sum's job is not to multiply, the rule for the whole engine).
+#[test]
+fn sound_for_all_voices_into_the_sum_is_added_once_whatever_is_played() {
+    let mut patch = Document::new();
+    let drone = patch.add(Oscillator::hertz(220.0));
+    patch.set_voicing(drone, Voicing::Global).unwrap();
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(drone.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    let none = render(&patch, CONFIG, &[3000], &[]).both();
+    assert!(none.iter().any(|&sample| sample.abs() > 0.5), "it does not sound with no key down");
+    let one = render(&patch, CONFIG, &[3000], &[pressed(100, 57)]).both();
+    let chord: Vec<Event> = [57, 61, 64].iter().map(|&key| pressed(100, key)).collect();
+    let three = render(&patch, CONFIG, &[3000], &chord).both();
+    assert_same_bits(&none, &one);
+    assert_same_bits(&none, &three);
 }
 
 #[test]

@@ -431,25 +431,31 @@ impl Document {
             .map(|(&id, &connection)| (id, connection))
     }
 
-    /// The connections as they are played, which is as they are made but for one kind. The whole
-    /// half of a module of two halves, an instrument kit's sound, is already every one of its
-    /// voices summed; connected to the sound of the summed voices it is added to what they give
-    /// once, as it is, whatever voices are sounding, and not handed to every voice to be summed
-    /// again, which would make it as many times louder as there are voices and step it down as
-    /// they end (Rory, 4 October 2026: the voice sum's job is not to multiply). So each such
-    /// connection is played as one from the same output to everything the sum feeds, in the
-    /// sum's own connection's way, and is given with that connection's name beside its own.
-    /// The patch keeps the connection as it was made, and the tree shows it so.
+    /// The connections as they are played, which is as they are made but for one kind. Sound
+    /// that is one signal and not a signal for each voice, from a module that plays for all
+    /// voices, from the whole half of a module of two halves, or from another sum, connected to
+    /// the sound of the summed voices, is added to what they give once, as it is, whatever
+    /// voices are sounding, and is not handed to every voice to be summed again, which made it
+    /// as many times louder as there were voices and stepped it down as they ended (Rory, 4
+    /// October 2026: the voice sum's job is not to multiply, for an instrument kit first and
+    /// then as the rule for the whole engine). So each such connection is played as one from
+    /// the same output to everything the sum feeds, in the sum's own connection's way, and is
+    /// given with that connection's name beside its own. The patch keeps the connection as it
+    /// was made, and the tree shows it so. The sum's amplitude, which is each voice's, does not
+    /// touch such sound, and it sounds with no key held.
     pub fn connections_played(&self) -> Vec<(ConnectionId, Option<ConnectionId>, Connection)> {
+        let per_voice = self.per_voice();
         let mut played = Vec::new();
         for (&id, &connection) in &self.connections {
             let from = &self.modules[&connection.from.module];
             let to = &self.modules[&connection.to.module];
-            let already_summed = from
-                .spec
-                .outputs()
-                .get(connection.from.port)
-                .is_some_and(|output| output.half == Half::Whole);
+            let already_summed = !per_voice.contains(&connection.from.module)
+                || from.spec.sums_voices()
+                || from
+                    .spec
+                    .outputs()
+                    .get(connection.from.port)
+                    .is_some_and(|output| output.half == Half::Whole);
             let into_sound = to
                 .spec
                 .inputs()
