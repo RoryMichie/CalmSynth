@@ -28,7 +28,7 @@ pub use document::{
 pub use engine::{Engine, Event, MOST_READINGS, Played, Reading};
 pub use module::{
     rest_glide_samples,
-    Buffer, CHUNK, Combines, Each, EngineConfig, Input, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, MOST_VOICES, Map, SPARE_VOICES,
+    Buffer, CHUNK, Combines, Each, EngineConfig, Half, HalfPorts, Input, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, MOST_VOICES, Map, SPARE_VOICES, half_ports,
     Module, ModuleSpec, Note, Numbering, Output, Outputs, REST_GLIDE_SECONDS, Report, Rest, Signal, Voice, VoiceInputs, VoiceOutputs,
     Voices, Voicing,
 };

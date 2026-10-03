@@ -60,8 +60,8 @@ use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, End, ModuleId, Side};
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map, Module, Note,
-    Numbering, Outputs, Report, Rest, Voices, rest_glide_samples,
+    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map,
+    Module, Note, Numbering, Outputs, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
 use crate::polyphony::{Glide, PolyGlide, Polyphony, fade_gain};
 
@@ -88,6 +88,9 @@ struct Slot {
     /// The module, as the document names it.
     module: ModuleId,
     per_voice: bool,
+    /// For each of its ports, the module's own index for it, or nothing for the hidden link of a
+    /// module of two halves (module::Half), whose two bodies are two slots of the one module.
+    document_ports: Vec<Option<usize>>,
     /// How many voices the module has: in each shard, if it is per voice.
     voices: usize,
     /// Its input ports among `ports`.
@@ -515,13 +518,14 @@ impl Handover {
     /// [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). Says whether the patch has the
     /// input.
     pub(crate) fn set_rest(&mut self, input: End, value: f32) -> bool {
-        let Some(slot) = self.plan.slots.iter().find(|slot| slot.module == input.module) else {
+        let Some(port) = self.plan.slots.iter().find_map(|slot| {
+            (slot.module == input.module)
+                .then(|| slot.document_ports.iter().position(|&index| index == Some(input.port)))
+                .flatten()
+                .map(|place| slot.ports.start + place)
+        }) else {
             return false;
         };
-        if input.port >= slot.ports.len() {
-            return false;
-        }
-        let port = slot.ports.start + input.port;
         self.rests[port].set(value, rest_glide_samples(self.plan.sample_rate));
         if !std::mem::replace(&mut self.unsettled[port], true) {
             self.settling += 1;
@@ -1008,6 +1012,7 @@ impl Tap {
         match (self.channels, channels) {
             (1, _) => brought.copy_from_slice(of(0)),
             (_, (channel, 2)) => brought.copy_from_slice(of(channel)),
+            (from, (channel, to)) if from == to => brought.copy_from_slice(of(channel)),
             _ => {
                 let both = of(0).iter().zip(of(1));
                 for (brought, (&left, &right)) in brought.iter_mut().zip(both) {
@@ -1185,6 +1190,14 @@ struct SlotBefore {
     generation: u32,
 }
 
+/// What a connection with rings is known by from plan to plan: the document's connection, or the
+/// hidden link of a module of two halves.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum RingKey {
+    Connection(ConnectionId),
+    Link(ModuleId),
+}
+
 /// Where a connection's rings are in the last plan built, and what they hold.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RingsBefore {
@@ -1206,8 +1219,8 @@ pub struct Planner {
     config: EngineConfig,
     /// How many tasks the voices may be split among.
     tasks: usize,
-    slots: HashMap<ModuleId, SlotBefore>,
-    rings: HashMap<ConnectionId, RingsBefore>,
+    slots: HashMap<(ModuleId, Half), SlotBefore>,
+    rings: HashMap<RingKey, RingsBefore>,
     /// The lineage of the patch last planned. A patch of another lineage is another patch,
     /// whose modules' numbers mean other modules, and takes nothing from the plan before.
     lineage: Option<u64>,
@@ -1254,19 +1267,101 @@ impl Planner {
             .enumerate()
             .map(|(index, &id)| (id, index))
             .collect();
+
+        // Bodies. A module of one half is one body, per voice or global as the document settled
+        // it; a module of two halves is two, its voice body per voice and its whole body global,
+        // the whole fed by the voice through a hidden connection, the link, summed over the
+        // voices as any connection from a per-voice module to a global one is. From here on the
+        // plan is of bodies: every slot is a body.
+        struct Body {
+            module: usize,
+            half: Half,
+            per_voice: bool,
+            ports: HalfPorts,
+        }
+        let mut bodies: Vec<Body> = Vec::new();
+        let mut body_of: Vec<[Option<usize>; 2]> = vec![[None, None]; ids.len()];
+        for (module, spec) in specs.iter().enumerate() {
+            let halves: &[(Half, bool)] = if spec.link_channels() > 0 {
+                &[(Half::Voice, true), (Half::Whole, false)]
+            } else {
+                &[(Half::Voice, per_voice[module])]
+            };
+            for &(half, voiced) in halves {
+                body_of[module][half as usize] = Some(bodies.len());
+                bodies.push(Body {
+                    module,
+                    half,
+                    per_voice: voiced,
+                    ports: half_ports(*spec, half),
+                });
+            }
+        }
+        // Where each of a module's ports is: its body, and the port's place in it.
+        let mut input_body: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ids.len()];
+        let mut output_body: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ids.len()];
+        for (body, placed) in bodies.iter().enumerate() {
+            let place = |list: &mut Vec<(usize, usize)>, index: usize, port: usize| {
+                if list.len() <= index {
+                    list.resize(index + 1, (0, 0));
+                }
+                list[index] = (body, port);
+            };
+            for (port, &index) in placed.ports.input_index.iter().enumerate() {
+                if let Some(index) = index {
+                    place(&mut input_body[placed.module], index, port);
+                }
+            }
+            for (port, &index) in placed.ports.output_index.iter().enumerate() {
+                if let Some(index) = index {
+                    place(&mut output_body[placed.module], index, port);
+                }
+            }
+        }
+        // Every connection as the bodies have it: the document's, and the hidden links.
+        struct Joined {
+            from: (usize, usize),
+            to: (usize, usize),
+            delayed: bool,
+            combines: Combines,
+            side: Side,
+            key: RingKey,
+        }
+        let mut joined: Vec<Joined> = document
+            .connections()
+            .map(|(id, connection)| Joined {
+                from: output_body[index_of[&connection.from.module]][connection.from.port],
+                to: input_body[index_of[&connection.to.module]][connection.to.port],
+                delayed: connection.delayed,
+                combines: connection.combines,
+                side: connection.side,
+                key: RingKey::Connection(id),
+            })
+            .collect();
+        for (module, halves) in body_of.iter().enumerate() {
+            if let [Some(voice), Some(whole)] = *halves {
+                joined.push(Joined {
+                    from: (voice, bodies[voice].ports.outputs.len() - 1),
+                    to: (whole, bodies[whole].ports.inputs.len() - 1),
+                    delayed: false,
+                    combines: Combines::Adds,
+                    side: Side::Both,
+                    key: RingKey::Link(ids[module]),
+                });
+            }
+        }
         // Voices are numbered, split, and built for as many as the engine runs, spares and all.
         let patch_voices = document.polyphony().running_voices();
         let shards = self.tasks.min(patch_voices).max(1);
         let in_a_shard = patch_voices.div_ceil(shards);
 
-        // The patch as a graph of modules, with and without its delayed connections.
-        let mut to_all = vec![Vec::new(); ids.len()];
-        let mut to_undelayed = vec![Vec::new(); ids.len()];
-        let mut from_undelayed = vec![Vec::new(); ids.len()];
-        let mut feeds_itself = vec![false; ids.len()];
-        for (_, connection) in document.connections() {
-            let from = index_of[&connection.from.module];
-            let to = index_of[&connection.to.module];
+        // The patch as a graph of bodies, with and without its delayed connections.
+        let mut to_all = vec![Vec::new(); bodies.len()];
+        let mut to_undelayed = vec![Vec::new(); bodies.len()];
+        let mut from_undelayed = vec![Vec::new(); bodies.len()];
+        let mut feeds_itself = vec![false; bodies.len()];
+        for connection in &joined {
+            let (from, to) = (connection.from.0, connection.to.0);
             to_all[from].push(to);
             if !connection.delayed {
                 to_undelayed[from].push(to);
@@ -1292,19 +1387,24 @@ impl Planner {
 
         // Latency. The run order puts every module after what reaches it undelayed, so one pass
         // finds the longest path to each.
-        let mut arrival = vec![0; ids.len()];
-        let mut departure = vec![0; ids.len()];
-        for &module in &order {
-            arrival[module] = from_undelayed[module]
+        let mut arrival = vec![0; bodies.len()];
+        let mut departure = vec![0; bodies.len()];
+        for &body in &order {
+            arrival[body] = from_undelayed[body]
                 .iter()
                 .map(|&from| departure[from])
                 .max()
                 .unwrap_or(0);
-            departure[module] = arrival[module] + specs[module].latency(&self.config);
+            let placed = &bodies[body];
+            let late = match placed.half {
+                Half::Voice => specs[placed.module].latency(&self.config),
+                Half::Whole => specs[placed.module].whole_latency(&self.config),
+            };
+            departure[body] = arrival[body] + late;
         }
 
         let mut memory = 0;
-        let mut slot_of = vec![0; ids.len()];
+        let mut slot_of = vec![0; bodies.len()];
         let mut slots = Vec::with_capacity(ids.len());
         let mut reporters = Vec::new();
         let mut slots_now = HashMap::new();
@@ -1319,25 +1419,27 @@ impl Planner {
         // Buffers are counted apart for the audio thread's side and a shard's.
         let (mut main_inputs, mut main_outputs) = (0, 0);
         let (mut voiced_inputs, mut voiced_outputs) = (0, 0);
-        for (slot, &module) in order.iter().enumerate() {
+        for (slot, &body) in order.iter().enumerate() {
+            let placed = &bodies[body];
+            let module = placed.module;
             let spec = specs[module];
-            let voiced = per_voice[module];
+            let voiced = placed.per_voice;
             let voices = if voiced { in_a_shard } else { 1 };
             // A module whose number of voices has changed, or whose spec has been replaced, is a
             // new module.
             let generation = document
                 .generation(ids[module])
                 .expect("the document's own module");
-            let carried_from = self.slots.get(&ids[module]).and_then(|before| {
+            let carried_from = self.slots.get(&(ids[module], placed.half)).and_then(|before| {
                 (before.voices == voices
                     && before.patch_voices == patch_voices
                     && (before.per_voice == voiced || shards == 1)
                     && before.generation == generation)
                     .then_some(before.slot)
             });
-            slot_of[module] = slot;
+            slot_of[body] = slot;
             slots_now.insert(
-                ids[module],
+                (ids[module], placed.half),
                 SlotBefore {
                     slot,
                     per_voice: voiced,
@@ -1360,11 +1462,22 @@ impl Planner {
                 }
                 memory += shards * spec.memory(&self.config, voices);
             } else {
-                main_modules.push(new.then(|| spec.build(&self.config, Numbering::all(1))));
+                let whole = placed.half == Half::Whole;
+                main_modules.push(new.then(|| {
+                    if whole {
+                        spec.build_whole(&self.config)
+                    } else {
+                        spec.build(&self.config, Numbering::all(1))
+                    }
+                }));
                 for modules in &mut shard_modules {
                     modules.push(None);
                 }
-                memory += spec.memory(&self.config, 1);
+                memory += if whole {
+                    spec.whole_memory(&self.config)
+                } else {
+                    spec.memory(&self.config, 1)
+                };
             }
             carried_modules.push(carried_from);
 
@@ -1373,7 +1486,7 @@ impl Planner {
             } else {
                 (&mut main_inputs, &mut main_outputs)
             };
-            let (inputs, outputs) = (spec.inputs(), spec.outputs());
+            let (inputs, outputs) = (&placed.ports.inputs, &placed.ports.outputs);
             let input_firsts =
                 Layout::firsts(inputs.iter().map(|input| input.signal.channels()), voices);
             let output_firsts = Layout::firsts(
@@ -1407,6 +1520,7 @@ impl Planner {
             slots.push(Slot {
                 module: ids[module],
                 per_voice: voiced,
+                document_ports: placed.ports.input_index.clone(),
                 voices,
                 ports: ports.len()..ports.len() + inputs.len(),
                 live: 0..0,
@@ -1421,9 +1535,12 @@ impl Planner {
                 ports.push(Port {
                     first: *input_count + first,
                     channels: input.signal.channels(),
-                    rest: document
-                        .rest(ids[module].port(index))
-                        .expect("the document's own input"),
+                    rest: match placed.ports.input_index[index] {
+                        Some(own) => document
+                            .rest(ids[module].port(own))
+                            .expect("the document's own input"),
+                        None => 0.0,
+                    },
                     map: input.map,
                     sources: 0..0,
                     multiplying: 0,
@@ -1446,14 +1563,13 @@ impl Planner {
         let mut carried_voiced = Vec::new();
         let mut arriving_at: Vec<Vec<Source>> = ports.iter().map(|_| Vec::new()).collect();
         let mut fed_by: Vec<Vec<Feed>> = slots.iter().map(|_| Vec::new()).collect();
-        for (id, connection) in document.connections() {
-            let from = index_of[&connection.from.module];
-            let to = index_of[&connection.to.module];
+        for connection in &joined {
+            let ((from, from_port), (to, to_port)) = (connection.from, connection.to);
             let (source, destination) = (&slots[slot_of[from]], &slots[slot_of[to]]);
-            let tap = taps[slot_of[from]][connection.from.port];
-            let port = destination.ports.start + connection.to.port;
+            let tap = taps[slot_of[from]][from_port];
+            let port = destination.ports.start + to_port;
             let channels = ports[port].channels;
-            let summed = source.per_voice && specs[from].sums_voices();
+            let summed = source.per_voice && specs[bodies[from].module].sums_voices();
             let across = match (source.per_voice && !summed, destination.per_voice) {
                 (true, true) => Across::Level,
                 (true, false) => Across::Summed,
@@ -1483,7 +1599,7 @@ impl Planner {
                     voiced,
                     patch_voices,
                 };
-                let before = self.rings.get(&id).filter(|before| {
+                let before = self.rings.get(&connection.key).filter(|before| {
                     (before.count, before.delay, before.voiced, before.patch_voices)
                         == (now.count, now.delay, now.voiced, now.patch_voices)
                         && before.across == now.across
@@ -1511,7 +1627,7 @@ impl Planner {
                         voices,
                     });
                 }
-                rings_now.insert(id, now);
+                rings_now.insert(connection.key, now);
                 fed_by[slot_of[from]].push(Feed {
                     tap,
                     channels,
@@ -1642,7 +1758,8 @@ impl Planner {
             .collect();
 
         let rests: Vec<Rest> = ports.iter().map(|port| Rest::at(port.rest)).collect();
-        let output = &slots[slot_of[index_of[&document.output()]]];
+        let output_body = body_of[index_of[&document.output()]][0].expect("the output has a body");
+        let output = &slots[slot_of[output_body]];
         Box::new(Handover {
             plan: Plan {
                 heard: output.inputs.start,
@@ -1655,7 +1772,7 @@ impl Planner {
                 polyphony: document.polyphony(),
                 glide: document.glide(),
                 sample_rate: self.config.sample_rate,
-                latency: arrival[index_of[&document.output()]],
+                latency: arrival[output_body],
                 slots,
                 live,
                 groups,

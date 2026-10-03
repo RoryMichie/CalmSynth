@@ -8,6 +8,8 @@
 //!   should use.
 //! * [`TestOnlyDelay`] - a module that is late by a known number of samples and says so, for
 //!   testing latency compensation.
+//! * [`TestOnlyHalves`] - a module of two halves, as plain as can be, for testing that the engine
+//!   runs a voice half for each voice and a whole half once.
 //! * [`allocation`] - an allocator that counts, for showing that the audio side never allocates.
 //!   Linking this crate makes it the allocator of the whole program.
 //! * [`patches`] - random patches.
@@ -16,10 +18,12 @@
 
 pub mod allocation;
 mod delay;
+mod halves;
 pub mod patches;
 pub mod reference;
 
 pub use delay::TestOnlyDelay;
+pub use halves::TestOnlyHalves;
 
 use std::sync::{Arc, OnceLock};
 

@@ -23,8 +23,8 @@ use calmsynth_engine::polyphony::{
     ChordMove, ChordVoices, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
 };
 use calmsynth_engine::{
-    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Inputs, Layout, MACROS, Map, Module,
-    Note, Numbering, Outputs, Played, Rest, Side, Voices, rest_glide_samples,
+    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
+    Module, Note, Numbering, Outputs, Played, Rest, Side, Voices, half_ports, rest_glide_samples,
 };
 
 struct Wire {
@@ -42,8 +42,14 @@ struct Wire {
     on_the_way: Vec<VecDeque<f32>>,
 }
 
-/// A module as the reference sees it.
+/// A body as the reference sees it: a module, or one half of a module of two halves.
 struct Placed {
+    /// The document's module, by its place among the modules, and which half of it this is.
+    module: usize,
+    half: Half,
+    /// For each input and each output, the module's own index for it, or nothing for the link.
+    document_ports: Vec<Option<usize>>,
+    output_ports: Vec<Option<usize>>,
     per_voice: bool,
     /// Whether it is where the voices are summed.
     sums: bool,
@@ -84,66 +90,92 @@ pub fn render_one_sample_at_a_time(
         _ => 1,
     };
     let fade_length = ((config.sample_rate * 0.005).round() as u32).max(1);
-    let mut placed: Vec<Placed> = ids
-        .iter()
-        .zip(&specs)
-        .map(|(id, spec)| {
-            let per_voice = settled.contains(id);
+    // Bodies, as the planner has them: a module of one half is one body, and a module of two
+    // halves is a voice body and a whole body, the whole fed by the voice along a hidden wire.
+    let mut placed: Vec<Placed> = Vec::new();
+    for (module, (id, spec)) in ids.iter().zip(&specs).enumerate() {
+        let halves: &[(Half, bool)] = if spec.link_channels() > 0 {
+            &[(Half::Voice, true), (Half::Whole, false)]
+        } else {
+            &[(Half::Voice, settled.contains(id))]
+        };
+        for &(half, per_voice) in halves {
+            let ports = half_ports(*spec, half);
             let voices = if per_voice { running } else { 1 };
-            let inputs: Vec<usize> = spec
-                .inputs()
-                .iter()
-                .map(|input| input.signal.channels())
-                .collect();
-            let outputs: Vec<usize> = spec
-                .outputs()
-                .iter()
-                .map(|output| output.signal.channels())
-                .collect();
-            Placed {
+            let inputs: Vec<usize> = ports.inputs.iter().map(|input| input.signal.channels()).collect();
+            let outputs: Vec<usize> = ports.outputs.iter().map(|output| output.signal.channels()).collect();
+            placed.push(Placed {
+                module,
+                half,
                 per_voice,
                 sums: spec.sums_voices(),
                 voices,
-                rests: (0..spec.inputs().len())
-                    .map(|port| {
-                        Rest::at(
-                            document
-                                .rest(id.port(port))
+                rests: ports
+                    .input_index
+                    .iter()
+                    .map(|&index| {
+                        Rest::at(match index {
+                            Some(index) => document
+                                .rest(id.port(index))
                                 .expect("the document's own input"),
-                        )
+                            None => 0.0,
+                        })
                     })
                     .collect(),
-                maps: spec.inputs().iter().map(|input| input.map).collect(),
+                maps: ports.inputs.iter().map(|input| input.map).collect(),
                 input_firsts: Layout::firsts(inputs.iter().copied(), voices),
                 output_firsts: Layout::firsts(outputs.iter().copied(), voices),
                 inputs,
                 outputs,
-            }
-        })
-        .collect();
+                document_ports: ports.input_index,
+                output_ports: ports.output_index,
+            });
+        }
+    }
     let index_of = |id| ids.iter().position(|&other| other == id).expect("a module");
     let mut wires: Vec<Wire> = document
         .connections()
         .map(|(_, connection)| {
-            let from = index_of(connection.from.module);
-            let to = index_of(connection.to.module);
+            let from = output_at(&placed, index_of(connection.from.module), connection.from.port)
+                .expect("an output of the document's");
+            let to = input_at(&placed, index_of(connection.to.module), connection.to.port)
+                .expect("an input of the document's");
             Wire {
-                from: (from, connection.from.port),
-                to: (to, connection.to.port),
+                from,
+                to,
                 side: connection.side,
                 delayed: connection.delayed,
                 delay: 0,
                 combines: connection.combines,
-                voiced: placed[from].gives_voices() && placed[to].per_voice,
+                voiced: placed[from.0].gives_voices() && placed[to.0].per_voice,
                 on_the_way: Vec::new(),
             }
         })
         .collect();
+    // The hidden links, from each voice body to the whole body made just after it.
+    for (body, here) in placed.iter().enumerate() {
+        if here.half == Half::Voice && specs[here.module].link_channels() > 0 {
+            wires.push(Wire {
+                from: (body, here.outputs.len() - 1),
+                to: (body + 1, placed[body + 1].inputs.len() - 1),
+                side: Side::Both,
+                delayed: false,
+                delay: 0,
+                combines: Combines::Adds,
+                voiced: false,
+                on_the_way: Vec::new(),
+            });
+        }
+    }
+    let latency_of = |body: usize| match placed[body].half {
+        Half::Voice => specs[placed[body].module].latency(&config),
+        Half::Whole => specs[placed[body].module].whole_latency(&config),
+    };
 
     // The order: repeatedly, the oldest module that waits on nothing still to come.
     let mut order = Vec::new();
-    while order.len() < ids.len() {
-        let ready = (0..ids.len())
+    while order.len() < placed.len() {
+        let ready = (0..placed.len())
             .find(|module| {
                 !order.contains(module)
                     && wires.iter().all(|wire| {
@@ -155,11 +187,11 @@ pub fn render_one_sample_at_a_time(
     }
 
     // Latency: push each module's lateness along its wires until nothing moves.
-    let mut arrival = vec![0; ids.len()];
+    let mut arrival = vec![0; placed.len()];
     loop {
         let mut moved = false;
         for wire in wires.iter().filter(|wire| !wire.delayed) {
-            let departure = arrival[wire.from.0] + specs[wire.from.0].latency(&config);
+            let departure = arrival[wire.from.0] + latency_of(wire.from.0);
             if departure > arrival[wire.to.0] {
                 arrival[wire.to.0] = departure;
                 moved = true;
@@ -173,7 +205,7 @@ pub fn render_one_sample_at_a_time(
         wire.delay = if wire.delayed {
             1
         } else {
-            arrival[wire.to.0] - arrival[wire.from.0] - specs[wire.from.0].latency(&config)
+            arrival[wire.to.0] - arrival[wire.from.0] - latency_of(wire.from.0)
         };
         if wire.delay > 0 {
             let channels = placed[wire.to.0].inputs[wire.to.1];
@@ -182,10 +214,12 @@ pub fn render_one_sample_at_a_time(
         }
     }
 
-    let mut modules: Vec<Box<dyn Module>> = specs
+    let mut modules: Vec<Box<dyn Module>> = placed
         .iter()
-        .zip(&placed)
-        .map(|(spec, placed)| spec.build(&config, Numbering::all(placed.voices)))
+        .map(|here| match here.half {
+            Half::Voice => specs[here.module].build(&config, Numbering::all(here.voices)),
+            Half::Whole => specs[here.module].build_whole(&config),
+        })
         .collect();
     let buffers =
         |ports: &[usize], voices: usize| vec![[0.0; CHUNK]; ports.iter().sum::<usize>() * voices];
@@ -197,7 +231,9 @@ pub fn render_one_sample_at_a_time(
         .iter()
         .map(|placed| buffers(&placed.outputs, placed.voices))
         .collect();
-    let output = index_of(document.output());
+    let output = input_at(&placed, index_of(document.output()), 0)
+        .expect("the output has an input")
+        .0;
 
     // What is being played.
     let mut sounding: Vec<usize> = Vec::new();
@@ -229,12 +265,12 @@ pub fn render_one_sample_at_a_time(
                     return done < fade_length;
                 }
                 notes[voice].gate
-                    || (0..ids.len())
+                    || (0..placed.len())
                         .any(|module| placed[module].per_voice && modules[module].holds(voice))
             });
             // A voice let go has its modules told, so that what rings in them is stilled.
             for voice in before.into_iter().filter(|voice| !sounding.contains(voice)) {
-                for module in (0..ids.len()).filter(|&module| placed[module].per_voice) {
+                for module in (0..placed.len()).filter(|&module| placed[module].per_voice) {
                     modules[module].voice_ended(voice);
                 }
             }
@@ -288,7 +324,7 @@ pub fn render_one_sample_at_a_time(
                         pedal,
                     };
                     if fresh {
-                        for module in 0..ids.len() {
+                        for module in 0..placed.len() {
                             let voice = if placed[module].per_voice { voice } else { 0 };
                             modules[module].note_moved(voice);
                         }
@@ -349,7 +385,7 @@ pub fn render_one_sample_at_a_time(
                     if retrigger {
                         notes[0].velocity = velocity;
                         notes[0].gate = true;
-                        for module in 0..ids.len() {
+                        for module in 0..placed.len() {
                             modules[module].note_on(0, false);
                         }
                         for wire in wires.iter_mut().filter(|wire| wire.voiced) {
@@ -420,7 +456,7 @@ pub fn render_one_sample_at_a_time(
                     began[voice] = pressed;
                     pressed += 1;
                     global[0] = notes[voice];
-                    for module in 0..ids.len() {
+                    for module in 0..placed.len() {
                         let voice = if placed[module].per_voice { voice } else { 0 };
                         modules[module].note_on(voice, first);
                     }
@@ -446,8 +482,8 @@ pub fn render_one_sample_at_a_time(
                 }
                 Played::Rest { input, value } => {
                     if let Some(module) = ids.iter().position(|&id| id == input.module) {
-                        if let Some(rest) = placed[module].rests.get_mut(input.port) {
-                            rest.set(value, rest_glide_samples(config.sample_rate));
+                        if let Some((body, port)) = input_at(&placed, module, input.port) {
+                            placed[body].rests[port].set(value, rest_glide_samples(config.sample_rate));
                         }
                     }
                 }
@@ -584,6 +620,26 @@ pub fn render_one_sample_at_a_time(
     rendered
 }
 
+/// Where an input of the document's is among the bodies: the body, and the port's place in it.
+fn input_at(placed: &[Placed], module: usize, port: usize) -> Option<(usize, usize)> {
+    placed.iter().enumerate().find_map(|(body, here)| {
+        (here.module == module)
+            .then(|| here.document_ports.iter().position(|&index| index == Some(port)))
+            .flatten()
+            .map(|place| (body, place))
+    })
+}
+
+/// Where an output of the document's is among the bodies.
+fn output_at(placed: &[Placed], module: usize, port: usize) -> Option<(usize, usize)> {
+    placed.iter().enumerate().find_map(|(body, here)| {
+        (here.module == module)
+            .then(|| here.output_ports.iter().position(|&index| index == Some(port)))
+            .flatten()
+            .map(|place| (body, place))
+    })
+}
+
 /// What one voice of an output port brings to one channel of an input. `channels` is the
 /// channel of the input and how many it has.
 fn one_voice(
@@ -597,6 +653,7 @@ fn one_voice(
     match (from.outputs[port], channels) {
         (1, _) => of(0),
         (_, (channel, 2)) => of(channel),
+        (made, (channel, heard)) if made == heard => of(channel),
         _ => (of(0) + of(1)) * 0.5,
     }
 }

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{Combines, MOST_VOICES, ModuleSpec, Signal, Voicing};
+use crate::module::{Combines, Half, MOST_VOICES, ModuleSpec, Signal, Voicing};
 use crate::polyphony::{Glide, PolyGlide, Polyphony};
 use crate::modules::{Modulation, Output};
 
@@ -398,6 +398,13 @@ impl Document {
                         && !per_voice.contains(&connection.to.module)
                         && per_voice.contains(&connection.from.module)
                         && !from.spec.sums_voices()
+                        // The whole half of a module of two halves gives one signal, as the
+                        // summed voices do.
+                        && from
+                            .spec
+                            .outputs()
+                            .get(connection.from.port)
+                            .is_none_or(|output| output.half == Half::Voice)
                 })
                 .map(|connection| connection.to.module)
                 .collect();

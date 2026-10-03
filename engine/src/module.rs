@@ -193,9 +193,20 @@ pub struct Input {
     /// module with many ports groups them. A port whose name begins with its category is spoken
     /// without it inside the category.
     pub category: &'static str,
+    /// Which half of a module of two halves it is in; the voice half for every port of a module
+    /// of one.
+    pub half: Half,
 }
 
 impl Input {
+    /// The same input, in the whole half of a module of two halves.
+    pub const fn whole(self) -> Self {
+        Self {
+            half: Half::Whole,
+            ..self
+        }
+    }
+
     /// An input for sound. It rests at silence, and what is connected to it is mixed.
     pub const fn audio(name: &'static str) -> Self {
         Self {
@@ -212,6 +223,7 @@ impl Input {
             straight: false,
             range: None,
             category: "",
+            half: Half::Voice,
         }
     }
 
@@ -236,6 +248,7 @@ impl Input {
             straight: false,
             range: None,
             category: "",
+            half: Half::Voice,
         }
     }
 
@@ -492,9 +505,20 @@ pub struct Output {
     pub highest: f32,
     /// The category the controller's tree shows it under, or empty for none, as an input's.
     pub category: &'static str,
+    /// Which half of a module of two halves it is in; the voice half for every port of a module
+    /// of one.
+    pub half: Half,
 }
 
 impl Output {
+    /// The same output, in the whole half of a module of two halves.
+    pub const fn whole(self) -> Self {
+        Self {
+            half: Half::Whole,
+            ..self
+        }
+    }
+
     /// Sound, swinging from -1 to 1.
     pub const fn audio(name: &'static str) -> Self {
         Self {
@@ -512,6 +536,7 @@ impl Output {
             lowest,
             highest,
             category: "",
+            half: Half::Voice,
         }
     }
 
@@ -540,8 +565,82 @@ impl Output {
             lowest,
             highest,
             category: "",
+            half: Half::Voice,
         }
     }
+}
+
+/// Which half of a module of two halves a port belongs to (docs/kits/instrument-kit.md, two
+/// halves): the voice half, run for each sounding voice as a per-voice module is, or the whole
+/// half, run once for the patch after it as a global module is, hearing what the voice half gives
+/// it summed over the voices by a hidden connection, the link. A module of one half, which every
+/// module is unless [`ModuleSpec::link_channels`] says otherwise, has every port in its voice
+/// half, and its voicing is the patch's to say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Half {
+    #[default]
+    Voice,
+    Whole,
+}
+
+/// The ports of one half of a module, as a body of the module is laid out: those of the module's
+/// ports that are in the half, in the module's order, and then, for a module of two halves, the
+/// hidden link, which is the last output of the voice half and the last input of the whole half.
+/// With each port, the module's own index for it, or nothing for the link. The planner and the
+/// reference scheduler both lay a body out by this, and a module of two halves numbers its ports
+/// in each body by it.
+pub struct HalfPorts {
+    pub inputs: Vec<Input>,
+    pub outputs: Vec<Output>,
+    pub input_index: Vec<Option<usize>>,
+    pub output_index: Vec<Option<usize>>,
+}
+
+/// The ports of `half` of `spec`, [`HalfPorts`].
+pub fn half_ports(spec: &dyn ModuleSpec, half: Half) -> HalfPorts {
+    let link = spec.link_channels();
+    let mut ports = HalfPorts {
+        inputs: Vec::new(),
+        outputs: Vec::new(),
+        input_index: Vec::new(),
+        output_index: Vec::new(),
+    };
+    for (index, input) in spec.inputs().into_iter().enumerate() {
+        if link == 0 || input.half == half {
+            ports.inputs.push(input);
+            ports.input_index.push(Some(index));
+        }
+    }
+    for (index, output) in spec.outputs().into_iter().enumerate() {
+        if link == 0 || output.half == half {
+            ports.outputs.push(output);
+            ports.output_index.push(Some(index));
+        }
+    }
+    if link > 0 {
+        let signal = match link {
+            1 => Signal::Mono,
+            2 => Signal::Stereo,
+            _ => panic!("a link of {link} channels: a link has one or two"),
+        };
+        match half {
+            Half::Voice => {
+                ports.outputs.push(Output {
+                    signal,
+                    ..Output::stereo("link", f32::NEG_INFINITY, f32::INFINITY)
+                });
+                ports.output_index.push(None);
+            }
+            Half::Whole => {
+                ports.inputs.push(Input {
+                    signal,
+                    ..Input::audio("link")
+                });
+                ports.input_index.push(None);
+            }
+        }
+    }
+    ports
 }
 
 /// Whether there is one of a module's state for every voice, or one for the whole patch.
@@ -1191,6 +1290,36 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// whose outputs give the sum of its sounding voices, added in the order of their numbers.
     fn sums_voices(&self) -> bool {
         false
+    }
+
+    /// For a module of two halves ([`Half`]): how many channels the hidden link from its voice
+    /// half to its whole half carries, one or two. 0 for a module of one half, which every module
+    /// is unless it says otherwise. A module of two halves is per voice in the patch and its
+    /// voicing is fixed; the planner makes two bodies of it, and [`half_ports`] says how each is
+    /// laid out.
+    fn link_channels(&self) -> usize {
+        0
+    }
+
+    /// How many samples late the whole half's outputs are, beyond the voice half's, for a module
+    /// of two halves.
+    fn whole_latency(&self, config: &EngineConfig) -> usize {
+        let _ = config;
+        0
+    }
+
+    /// How many bytes [`ModuleSpec::build_whole`] allocates, for a module of two halves;
+    /// [`ModuleSpec::memory`] is then the voice half's.
+    fn whole_memory(&self, config: &EngineConfig) -> usize {
+        let _ = config;
+        0
+    }
+
+    /// Builds the whole half of a module of two halves, one voice, as it is before its first
+    /// note. Never called for a module of one half.
+    fn build_whole(&self, config: &EngineConfig) -> Box<dyn Module> {
+        let _ = config;
+        unreachable!("a module of one half has no whole half to build")
     }
 
     /// How many samples late the module's output is, for the life of the module.
