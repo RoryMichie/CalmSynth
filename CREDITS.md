@@ -1,6 +1,6 @@
 # Credits
 
-CalmSynth is licensed under GPL-3.0-only; the text is in `LICENSE`. Most of it is Rory Michie's, written with Claude. Some of it is ported from, or follows the code of, two GPL synthesizers and two GPL plugins. All are released under GPL-3.0-or-later, which CalmSynth takes at version 3. This file says which parts, as GPL-3 section 5 asks of a modified work. Every file named here has been changed from its source: translated from C++ into Rust, run one channel at a time where the source runs several voices at once in SIMD, and reshaped to CalmSynth's modules. Each file's own header comment names what it follows, and its git history dates the changes, from 28 September 2026 on.
+CalmSynth is licensed under GPL-3.0-only; the text is in `LICENSE`. Most of it is Rory Michie's, written with Claude. Some of it is ported from, or follows the code of, two GPL synthesizers and two GPL plugins, all released under GPL-3.0-or-later, which CalmSynth takes at version 3; and from Mutable Instruments' Clouds, under the MIT licence, which allows its use in a GPL work so long as its notice is kept, as section 4 keeps it. This file says which parts, as GPL-3 section 5 asks of a modified work. Every file named here has been changed from its source: translated from C++ into Rust, run one channel at a time where the source runs several voices at once in SIMD, and reshaped to CalmSynth's modules. Each file's own header comment names what it follows, and its git history dates the changes, from 28 September 2026 on.
 
 # 1. Surge XT
 
@@ -14,6 +14,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/reverb2.rs`: Reverb 2, from sst-effects' Reverb2.h: its input and loop allpasses, damping, swinging delays and taps, all their lengths and gains, and the quadrature sine of sst-basic-blocks that swings them. Ported 5 October 2026.
 * `dsp/src/spring.rs`: the spring reverb, Jatin Chowdhury's, from Surge's src/common/dsp/effects/chowdsp (SpringReverbProc, SchroederAllpass, ReflectionNetwork, and the delay line, Lagrange and Thiran interpolation, and shelf of its shared folder), with sst-basic-blocks' fasttanh. Ported 5 October 2026.
 * `engine/src/modules/surge_reverbs.rs` runs the three as modules.
+* `dsp/src/clouds/mod.rs` and `dsp/src/clouds/util.rs`: Nimbus, from sst-effects' Nimbus.h and NimbusImpl.h: its resampling to 32 kHz in blocks of 8 and the mapping of its controls; and sst-basic-blocks' Lanczos resampler. `engine/src/modules/nimbus.rs` runs it as a module. Ported 5 October 2026.
 * `dsp/src/files.rs`: reading wavetables from WAV and .wt files, following Surge's reader (src/common/WAVFileSupport.cpp and SurgeStorage::load_wt_wt).
 
 # 2. Vital
@@ -31,6 +32,19 @@ Copyright 2021-2024 Robbert van der Helm; github.com/robbert-vdh/nih-plug. The f
 * `dsp/src/spectral_compressor.rs` and `engine/src/modules/spectral.rs`: Spectral Compressor (plugins/spectral_compressor), its compressor bank, threshold curve, ratio rolloff, sidechain modes and channel link, and the settling of its levels after a reset; the short-time transform is CalmSynth's own.
 * `engine/src/modules/glitch.rs`: Buffr Glitch (plugins/buffr_glitch), its catch of a period, crossfade, and envelope.
 
-# 4. Descriptions
+# 4. Mutable Instruments' Clouds
+
+Copyright 2014 Emilie Gillet; github.com/pichenettes/eurorack, as Surge's fork of it (github.com/surge-synthesizer/eurorack) builds it for Nimbus, with stmlib (github.com/pichenettes/stmlib), copyright 2012 onwards Emilie Gillet. Both are under the MIT licence, whose notice is this: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." Ported 5 October 2026.
+
+* `dsp/src/clouds/processor.rs`: the granular processor (clouds/dsp/granular_processor.cc) and its sample-rate converter by 2, with the 45-point filter of clouds/resources.cc.
+* `dsp/src/clouds/buffer.rs`: the recording buffer (audio_buffer.h, mu_law.h).
+* `dsp/src/clouds/granular.rs`: the grains and the granular player (grain.h, granular_sample_player.h).
+* `dsp/src/clouds/wsola.rs`: the WSOLA player, its windows, and the correlator (wsola_sample_player.h, window.h, correlator.cc).
+* `dsp/src/clouds/looping.rs`: the looping delay (looping_sample_player.h).
+* `dsp/src/clouds/fx.rs`: the effects engine, reverb, diffuser, and pitch shifter (clouds/dsp/fx).
+* `dsp/src/clouds/pvoc.rs`: the phase vocoder, its STFT, and its frame transformation (clouds/dsp/pvoc).
+* `dsp/src/clouds/util.rs`: Clouds' lookup tables, worked out from clouds/resources/lookup_tables.py; and stmlib's state-variable filter, cosine oscillator, random numbers, soft limiter, semitone tables, Carmack's inverse square root, and fast_atan2r with its table.
+
+# 5. Descriptions
 
 `reference/vital-oscillator.md` and `reference/ladder-filters.md` describe what Vital's and Surge's code does, read from their source, with short excerpts of it.

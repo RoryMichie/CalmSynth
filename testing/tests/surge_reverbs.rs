@@ -1,11 +1,12 @@
 //! Surge XT's reverbs (Rory, 5 October 2026): the classic, the lush, and the spring, each fed
 //! the note's gate less itself a sample later, an impulse, as a patch plays it: the same whatever
 //! the host's blocks, with inputs moved as it plays; heard, and falling away; and the spring
-//! rung by a knock alone.
+//! rung by a knock alone. And Nimbus, Clouds, in each of its modes, fed a saw.
 
 use calmsynth_engine::modules::{
-    Delay, Math, MathOperator, NoteSignals, Reverb1, Reverb2, SpringReverb,
+    Delay, Math, MathOperator, Nimbus, NoteSignals, Oscillator, Reverb1, Reverb2, Shape, SpringReverb,
 };
+use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, Voicing};
 use calmsynth_render::render;
 
@@ -127,4 +128,39 @@ fn a_knock_alone_rings_the_spring() {
     )
     .left;
     assert!(rms(&knocked[1_000..]) > 1e-3, "{}", rms(&knocked[1_000..]));
+}
+
+#[test]
+fn nimbus_is_the_same_whatever_the_blocks_in_every_mode() {
+    type N = Nimbus;
+    for mode in 0..4 {
+        // A saw, all voices', into Nimbus, wholly wet.
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let module = patch.add(Nimbus { mix: 1.0, density: 0.4, size: 0.4, reverb: 0.3, feedback: 0.3, spread: 0.5, ..Nimbus::default() });
+        let output = patch.output();
+        patch.connect(saw.port(0), module.port(0)).unwrap();
+        patch.connect(module.port(0), output.port(0)).unwrap();
+        let changed = patch
+            .module(module)
+            .unwrap()
+            .with_setting("mode", &SettingChange::Choice(mode))
+            .unwrap();
+        patch.replace(module, changed).unwrap();
+        let played = [
+            pressed(0),
+            moved(10_000, module, N::PITCH, 7.0),
+            moved(20_000, module, N::TRIGGER, 1.0),
+            moved(20_500, module, N::TRIGGER, 0.0),
+            moved(30_000, module, N::FREEZE, 1.0),
+            moved(40_001, module, N::TEXTURE, 0.8),
+            moved(50_000, module, N::POSITION, 0.2),
+        ];
+        let whole = render(&patch, CONFIG, &[60_000], &played);
+        let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 500, 59_403], &played);
+        assert_eq!(whole.left, cut.left, "mode {mode}");
+        assert_eq!(whole.right, cut.right, "mode {mode}");
+        assert!(whole.left.iter().chain(&whole.right).all(|x| x.is_finite() && x.abs() <= 1.0), "mode {mode}");
+        assert!(rms(&whole.left[4_800..60_000]) > 1e-3, "mode {mode}: {}", rms(&whole.left[4_800..60_000]));
+    }
 }

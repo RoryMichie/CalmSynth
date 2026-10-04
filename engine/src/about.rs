@@ -449,6 +449,29 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "nimbus",
+        text: "Surge XT's Nimbus: Mutable Instruments' Clouds, Emilie Gillet's texture synthesizer, as Surge runs it. It keeps recording the last second or more of what goes in, at 32 kHz and 16 bits as the module did, or grittier at 16 kHz and 8 bits, and plays it back in one of four modes: a cloud of grains, a pitch shifter and time stretcher, a looping delay, or a spectral processor; then through its own diffuser, filters, and reverb, with feedback. Freeze stops the recording and plays on over what it held. Most controls mean something different in each mode, as on the module. You can use it for clouds and pads from anything, frozen textures, stretched and shifted voices, glitchy loops, and smeared, spectral washes.",
+        inputs: &[
+            ("audio", "The sound recorded and played back."),
+            ("position", "From 0 to 1: how far back in the recording it plays from, 0 the newest. In the looping delay, the delay's time; in the spectral mode, which of the stored spectra."),
+            ("size", "From 0 to 1: how long each grain is, from 32 ms to half a second; in the pitch shifter, its window, smaller grainier; in the looping delay, the loop's length when frozen; in the spectral mode, a warp of the frequencies."),
+            ("pitch", "How far the playback is moved, in semitones, from -48 to 48."),
+            ("density", "From -1 to 1. In the granularizer, how many grains: none at 0, more to either side, evenly to the left and at random to the right. In the pitch shifter and the looping delay, how much the sound is diffused. In the spectral mode, how often the spectrum is taken in and how far its phases are scattered."),
+            ("texture", "From -1 to 1. In the granularizer, the grains' shape, from a box through a triangle to a smooth bell, and past a half, diffusion as well. In the pitch shifter and the looping delay, a filter: a low pass to the left, a high pass to the right. In the spectral mode, how the spectrum is quantized and warped."),
+            ("spread", "From 0 to 1: how far the grains are scattered across the stereo field, in the granularizer."),
+            ("feedback", "From 0 to 1: how much of what comes out is recorded again. High, it builds and smears; with freeze it fades into the reverb."),
+            ("reverb", "From 0 to 1: how much of Clouds' own reverb."),
+            ("freeze", "A gate: while it is open, recording stops and it plays on over what it held. In the spectral mode, it glitches the held spectrum too."),
+            ("trigger", "A gate: as it opens, a trigger to Clouds, which Surge's own Nimbus leaves unconnected. In the granularizer, a grain at once; in the pitch shifter, the window starts again; in the looping delay, two triggers tap the loop's length."),
+            ("mix", "How much is heard of Nimbus, from 0 for only the dry sound to 1 for only Nimbus."),
+        ],
+        outputs: &[("audio", "The sound with Nimbus.")],
+        settings: &[
+            ("mode", "Which of Clouds' four modes: granularizer, pitch shifter, looping delay, or spectral madness. Changing it starts the recording afresh."),
+            ("quality", "How it records: at 32 kHz and 16 bits, or 16 kHz and 8 bits, which keeps more time and sounds grittier; in stereo, or in mono, which keeps twice the time. Changing it starts the recording afresh."),
+        ],
+    },
+    About {
         name: "phaser",
         text: "A phaser: the sound passed through a chain of allpass filters whose frequencies sweep up and down, then mixed with the original. Where the two are out of step they cancel, which carves notches that glide through the sound. It is softer and more liquid than a flanger, because its notches are spaced unevenly. You can use it on electric pianos, pads, and guitars, and on anything that wants a slow, swirling movement.",
         inputs: &[

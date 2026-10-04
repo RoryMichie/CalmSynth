@@ -34,6 +34,7 @@ pub mod oscillator;
 pub mod oversample;
 pub mod pitch;
 pub mod program;
+pub mod clouds;
 pub mod reverb;
 pub mod reverb1;
 pub mod reverb2;
