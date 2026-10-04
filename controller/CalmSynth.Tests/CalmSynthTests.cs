@@ -1324,6 +1324,41 @@ public sealed class PatchTreeTests
     private static Reply ReadOther(ulong id) => new(id, 0, null, null, Read: ThePatch());
 
     [Fact]
+    public void WhileAPatchIsReadThatIsSaidAndTheTreeIsNotReadBeforeTheChooser()
+    {
+        PatchView.TestPatchPath = OtherPatch;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("ctrl+f");
+            ui.Press("tab");
+            ui.Press("enter");
+            ui.Expect("Reading Other. Cancel button");
+            link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(1)));
+            ui.Wait(50);
+            ui.Expect("Modules of Other multi select tree view osc 1, oscillator collapsed (2)");
+            ui.Press("escape");
+            ui.Expect("Bass tree view osc 1 (5)");
+            // Read again and cancelled while reading: back on the tree, and a late answer opens
+            // nothing.
+            ui.Press("ctrl+f");
+            ui.Press("tab");
+            ui.Press("enter");
+            ui.Expect("Reading Other. Cancel button");
+            ui.Press("escape");
+            ui.Expect("Bass tree view osc 1 (5)");
+            link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(2)));
+            ui.Wait(50);
+            ui.ExpectNoSpeech();
+        }
+        finally
+        {
+            PatchView.TestPatchPath = null;
+        }
+    }
+
+    [Fact]
     public void FromAPatchTheModulesChosenAreInsertedAndWhatChangedIsSaid()
     {
         PatchView.TestPatchPath = OtherPatch;

@@ -343,6 +343,7 @@ internal sealed class PatchView(
                 app.Announce(unread);
             else if (reply.Read is { } other)
                 ChooseModules(other, Path.GetFileNameWithoutExtension(path), chosen, ticked);
+            DoneReading();
             return;
         }
         // A recent entry whose file or modules have gone is forgotten, and that is said.
@@ -1686,8 +1687,10 @@ internal sealed class PatchView(
         {
             if (tree.SelectedNode?.Recent is not { } recent)
                 return;
+            // The reading opens above this dialog before it closes, so the tree is not read
+            // between.
+            ReadForChoosing(recent.Path, names => Graft(recent.Path, names, null), recent.Modules);
             dialog.Close();
-            AfterClosing(() => ReadForChoosing(recent.Path, names => Graft(recent.Path, names, null), recent.Modules));
         });
         tree.Activated += () =>
         {
@@ -1787,7 +1790,7 @@ internal sealed class PatchView(
     {
         if (TestPatchPath is { } path)
         {
-            AfterClosing(() => then(path));
+            then(path);
             return;
         }
         if (files is null)
@@ -1800,14 +1803,45 @@ internal sealed class PatchView(
             if (picked is null)
                 return;
             Remember(picked);
-            AfterClosing(() => then(picked));
+            // Within the file dialog's delivery, before it closes: what this opens stands
+            // above it, and it closes with that.
+            then(picked);
         });
     }
 
     private void ReadForChoosing(string path, Action<IReadOnlyList<string>> done, IReadOnlyList<string>? ticked = null)
     {
-        if (Send(new ReadPatch(path)))
-            _choosing = (_requests, path, done, ticked ?? []);
+        if (!Send(new ReadPatch(path)))
+            return;
+        _choosing = (_requests, path, done, ticked ?? []);
+        // Said while the patch is read, and opened inside this call, so that the dialog whose
+        // choice began the read stays open under it and nothing beneath is read in between: the
+        // chooser opens above it, and the whole of it closes at once, as Lightspeed's transfers
+        // do (Rory, 5 October 2026: the tree was read between the file and the chooser).
+        var dialog = app.OpenDialog();
+        _ = new Label(dialog, $"Reading {Path.GetFileNameWithoutExtension(path)}.");
+        var cancel = new Button(dialog, "Cancel");
+        cancel.Activated += () =>
+        {
+            _choosing = null;
+            _reading = null;
+            dialog.Close();
+        };
+        app.SetCancel(cancel);
+        dialog.AnnounceOpened();
+        _reading = dialog;
+    }
+
+    /// <summary>The dialog said while a patch is read for choosing, until
+    /// the chooser opens above it or the read is refused.</summary>
+    private Dialog? _reading;
+
+    /// <summary>Closes the reading dialog: under the chooser, it closes with
+    /// it; alone, the tree is read again.</summary>
+    private void DoneReading()
+    {
+        _reading?.Close();
+        _reading = null;
     }
 
     /// <summary>The modules of a patch read from a file, each with what it
