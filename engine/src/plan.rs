@@ -688,6 +688,12 @@ impl Handover {
                 prepare(plan, slot, 0, span, main, shards, playing, Step::Whole);
             }
             let (prepared, macros) = (&main.prepared[..], playing.macros);
+            // Shards are worked side by side only where more than one has a voice sounding:
+            // asking the host's threads costs their waking, which in silence was the whole of
+            // a block and more, four times over now and then (docs/tests.md). Each shard is
+            // worked alike either way, so the samples are the same.
+            let busy = shards.iter().filter(|shard| shard.count > 0).count();
+            let parallel: &dyn Parallel = if busy > 1 { parallel } else { &Serial };
             parallel.each(shards, &|shard| {
                 for group in groups {
                     if group.one_sample_at_a_time {

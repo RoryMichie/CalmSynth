@@ -114,3 +114,36 @@ fn every_stress_patch_sounds_the_same_split_eight_ways() {
     }
     assert!(tried >= 8, "only {tried} stress patches were found");
 }
+
+/// Counts the times it is asked to work shards side by side, and works them in turn.
+struct Counting(std::sync::atomic::AtomicUsize);
+
+impl calmsynth_engine::Parallel for Counting {
+    fn each(&self, shards: &mut [calmsynth_engine::Shard], work: &(dyn Fn(&mut calmsynth_engine::Shard) + Sync)) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Serial.each(shards, work);
+    }
+}
+
+#[test]
+fn the_host_s_threads_are_asked_only_where_two_shards_have_voices() {
+    use calmsynth_engine::modules::Oscillator;
+    use calmsynth_engine::{Parallel, Played};
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::ratio(1.0));
+    let output = patch.output();
+    patch.connect(osc.port(0), output.port(0)).unwrap();
+    let mut engine = Engine::new();
+    engine.install(Planner::with_tasks(CONFIG, 4).plan(&patch));
+    let asked = Counting(Default::default());
+    let count = || asked.0.load(std::sync::atomic::Ordering::Relaxed);
+    let (mut left, mut right) = (vec![0.0; 512], vec![0.0; 512]);
+    let press = |key| Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } };
+    // Silence, and then one voice: worked in turn.
+    engine.process_with(&[], &mut left, &mut right, &asked);
+    engine.process_with(&[press(60)], &mut left, &mut right, &asked);
+    assert_eq!(count(), 0);
+    // A second voice, in another shard: side by side.
+    engine.process_with(&[press(64)], &mut left, &mut right, &asked);
+    assert!(count() > 0);
+}
