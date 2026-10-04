@@ -17,7 +17,7 @@ Everything below was built after Rory last listened, and is held by measurement 
 * **The spectral compressor and the buffer glitch** (built.md), ported from NIH-plug on 4 October 2026, both in the effects and neither yet heard. The spectral compressor after the voice sum, its ratios raised toward NIH-plug's pink-noise squash, and with a sidechain in either sidechain mode; it is 45 ms late at its defaults, which REAPER is told. The buffer glitch takes a sound from outside the voices, a loop or a beat into its audio, and is played from the keyboard; its new inputs, feedback under 1 and the tone down, make it a plucked string struck by what it caught. Two of Claude's choices want Rory's ear (open.md): Buffr Glitch's crossfade is always the whole period, by a slip in its arithmetic, where this one's 2 ms is 2 ms; and the spectral compressor's slope is per octave where NIH-plug's is per 1.44 octaves.
 * **REAPER's meter with the marimba:** the plugin's tasks now flush numbers too small to be normal (tests.md, the kits' cost), which may be what the worst blocks over 100 percent were.
 
-The laptop wants `git pull`, `.\build-clap.ps1` with CalmSynth off every track, and `dotnet build` in controller, both at protocol 22. The workstation has all three built at the last commit.
+The laptop wants `git pull`, `.\build-clap.ps1` with REAPER closed, and `dotnet build` in controller, both at protocol 22. The workstation has all three built at the last commit.
 
 ## 1.1 Built on 4 October with Rory, to be used
 
@@ -50,6 +50,6 @@ All in open.md under the instrument kit: the jet, the bow at a point, the piano'
 
 ## 5. How to start
 
-1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with CalmSynth off every track; `dotnet build` in controller. The protocol is 21 still.
+1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with REAPER closed; `dotnet build` in controller. The protocol is 21 still.
 2. Read docs/kits/instrument-kit.md from section 11 on, which is the session, and this file.
 3. Hear section 1 with Rory, and fix what their ear finds before building anything new.

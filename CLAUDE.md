@@ -58,7 +58,7 @@ A Cargo workspace; built.md has each in full.
 ## 4. Running it
 
 * `cargo test --workspace` runs every test.
-* `.\build-clap.ps1` builds build\CalmSynth.clap for REAPER. Take CalmSynth off every track first, as REAPER holds the file open.
+* `.\build-clap.ps1` builds build\CalmSynth.clap for REAPER. Close REAPER first: it holds the file open, often even after CalmSynth is off every track.
 * `cargo build --release -p calmsynth-cli` builds target/release/calmsynth.exe.
 * running.md has benchmarks, profiling, and the example renders.
 
