@@ -31,15 +31,13 @@ internal sealed partial class RecentJsonContext : JsonSerializerContext
 {
 }
 
-/// <summary>"Recent from patches" (Rory, 5 October 2026): what was last
+/// <summary>"Recent from patches" (Rory, 5 October 2026): what was
 /// inserted from another patch, newest first, kept in a file of its own
 /// beside the controller's socket so that the command line reads the same
-/// list. Only an insert that succeeded is kept.</summary>
+/// list. Only an insert that succeeded is kept, and every one is, until
+/// the player deletes it or clears them all.</summary>
 internal static class RecentFromPatches
 {
-    /// <summary>How many are kept.</summary>
-    public const int Most = 15;
-
     /// <summary>For the tests: the file, in place of the one in
     /// %LOCALAPPDATA%\CalmSynth.</summary>
     internal static string? TestPath;
@@ -69,8 +67,6 @@ internal static class RecentFromPatches
         var recent = Load();
         recent.RemoveAll(r => r.Same(path, modules));
         recent.Insert(0, new RecentGraft { Path = path, Modules = [.. modules] });
-        if (recent.Count > Most)
-            recent.RemoveRange(Most, recent.Count - Most);
         Save(recent);
     }
 
@@ -80,6 +76,8 @@ internal static class RecentFromPatches
         if (recent.RemoveAll(r => r.Same(graft.Path, graft.Modules)) > 0)
             Save(recent);
     }
+
+    public static void Clear() => Save([]);
 
     private static void Save(List<RecentGraft> recent)
     {

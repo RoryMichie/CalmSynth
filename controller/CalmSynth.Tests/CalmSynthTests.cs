@@ -1482,6 +1482,55 @@ public sealed class PatchTreeTests
     }
 
     [Fact]
+    public void DeleteTakesARecentEntryOutAndTheCategoryGoesWithTheLast()
+    {
+        RecentFromPatches.Record(OtherPatch, ["gain 1"]);
+        RecentFromPatches.Record(OtherPatch, ["lfo 1", "gain 1"]);
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Type("oth");
+        ui.Expect("Other lfo 1, gain 1");
+        ui.Press("delete");
+        ui.Expect("Removed.", "Other gain 1");
+        Assert.Equal(["gain 1"], Assert.Single(RecentFromPatches.Load()).Modules);
+        ui.Press("delete");
+        ui.Expect("Removed.", "mixing (1)");
+        Assert.Empty(RecentFromPatches.Load());
+        // Delete on a kind does nothing.
+        ui.Press("delete");
+        ui.ExpectNoSpeech();
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void EveryRecentEntryIsKeptUntilTheyAreClearedFromThePalette()
+    {
+        for (var n = 0; n < 40; n++)
+            RecentFromPatches.Record(OtherPatch, [$"osc {n}"]);
+        Assert.Equal(40, RecentFromPatches.Load().Count);
+        var (ui, _) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+shift+p");
+        ui.Type("clear recent");
+        ui.Press("enter");
+        ui.Drain();
+        // No is the answer to anything but Yes.
+        ui.Press("escape");
+        Assert.Equal(40, RecentFromPatches.Load().Count);
+        ui.Press("ctrl+shift+p");
+        ui.Type("clear recent");
+        ui.Press("enter");
+        ui.Press("enter");
+        ui.Expect("Cleared.", "Bass tree view osc 1 (5)");
+        Assert.Empty(RecentFromPatches.Load());
+        ui.Press("ctrl+shift+p");
+        ui.Type("clear recent");
+        ui.Press("enter");
+        ui.Expect("Nothing is recent from patches.", "Bass tree view osc 1 (5)");
+    }
+
+    [Fact]
     public void FromAPatchNothingCheckedTakesTheModuleUnderTheCursorAndReplaces()
     {
         PatchView.TestPatchPath = OtherPatch;

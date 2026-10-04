@@ -1624,6 +1624,27 @@ internal sealed class PatchView(
                     break;
             }
         };
+        // Delete takes an entry out of the recent, for good.
+        tree.BindKey(KeyCombo.Plain(Key.Delete), KeyPhase.Press, () =>
+        {
+            if (tree.SelectedNode is not { Recent: { } recent, Parent: { } category } node)
+                return;
+            RecentFromPatches.Forget(recent);
+            var at = category.Children.IndexOf(node);
+            category.Children.RemoveAt(at);
+            app.Announce("Removed.");
+            if (category.Children.Count == 0)
+            {
+                roots.Remove(category);
+                tree.Refresh();
+                tree.SelectNode(roots[^1]);
+            }
+            else
+            {
+                tree.Refresh();
+                tree.SelectNode(category.Children[Math.Min(at, category.Children.Count - 1)]);
+            }
+        });
         tree.BindKey(KeyCombo.WithAlt(Key.Space), KeyPhase.Press, () =>
         {
             if (tree.SelectedNode?.Kind is { } kind)
@@ -1918,6 +1939,23 @@ internal sealed class PatchView(
                     Delete(category);
                 else
                     app.Announce("Can only remove a point of an MSEG.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Clear recent from patches",
+            Category = "Patch",
+            Execute = () =>
+            {
+                var count = RecentFromPatches.Load().Count;
+                if (count == 0)
+                    app.Announce("Nothing is recent from patches.");
+                else
+                    app.Confirm($"Clear all {count} recent from patches? This cannot be undone.", () =>
+                    {
+                        RecentFromPatches.Clear();
+                        app.Announce("Cleared.");
+                    });
             },
         });
         commands.Add(new Lightspeed.Core.Command
