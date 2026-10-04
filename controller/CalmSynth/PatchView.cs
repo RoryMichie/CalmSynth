@@ -1905,8 +1905,12 @@ internal sealed class PatchView(
                 app.Announce("Nothing chosen.");
                 return;
             }
+            // Sent as the chooser closes, in the same tick, as a kind chosen is: the insert
+            // holds the reading there, so the tree is read once, after what the insert says.
+            // Posted after closing, the tick that closed read the tree as it was first (Rory, 5
+            // October 2026).
             dialog.Close();
-            AfterClosing(() => done(chosen));
+            done(chosen);
         };
         tree.Focus();
         dialog.AnnounceOpened();

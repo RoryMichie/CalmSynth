@@ -1347,7 +1347,11 @@ public sealed class PatchTreeTests
             ui.Press("shift+space");
             ui.Expect("gain 1 and 2 more checked");
             ui.Press("enter");
+            // Nothing until the plugin answers: not the tree as it was, as the chooser closes
+            // (Rory, 5 October 2026).
+            ui.ExpectNoSpeech();
             ui.Wait(50);
+            ui.ExpectNoSpeech();
             Assert.Equal(new InsertFrom(OtherPatch, ["osc 1", "lfo 1", "gain 1"], new Free()), link.Sent[^1]);
             link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, 9, Said: ["osc 1 is osc 2 here."])));
             link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "osc 2")))));
