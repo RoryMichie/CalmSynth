@@ -61,6 +61,26 @@ fn jet(pressure: f32) -> Breath {
     }
 }
 
+#[test]
+fn a_jet_with_no_tube_gives_no_constant_however_many_notes() {
+    // Rory, 4 October 2026: a jet into the summed voices alone, a chord of eight, went past full
+    // scale, each voice giving where the jet rests on its curve, a constant the chord added up.
+    for pressure in [0.7, 1.5] {
+        let mut patch = Document::new();
+        let breath = patch.add(jet(pressure));
+        let end = patch.add(SummedVoices { amplitude: 1.0 });
+        let output = patch.output();
+        patch.connect(breath.port(0), end.port(SummedVoices::AUDIO)).unwrap();
+        patch.connect(end.port(0), output.port(0)).unwrap();
+        let played: Vec<Event> = [48u8, 52, 55, 60, 64, 67, 72, 76].iter().map(|&k| pressed(0, k)).collect();
+        let level = render(&patch, CONFIG, &[24_000], &played).left;
+        let peak = level.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+        // What is left is the stir, 60 dB under full scale a voice, steepened by the jet's curve:
+        // eight voices under -26 dB, where they peaked at +6.7.
+        assert!(peak < 0.05, "pressure {pressure}: a peak of {peak}");
+    }
+}
+
 fn open() -> Tube {
     Tube {
         mouth: TubeMouth::Open,

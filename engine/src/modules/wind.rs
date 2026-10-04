@@ -296,6 +296,11 @@ const TONGUE: f32 = 0.015;
 /// past 1.4; so a pressure of 0.7 blows either.
 const JET_PRESSURE: f32 = 1.6;
 
+/// How far the breath's turbulence stirs the jet at any noise while it blows, as the instrument
+/// kit's does: 60 dB under full scale, not heard, and what a tube begins from now that the jet's
+/// rest is taken away and no longer kicks it.
+const JET_STIR: f32 = 0.001;
+
 struct BreathVoice {
     kind: BreathKind,
     /// How far the breath is on, from 0 to 1, and how far it moves a sample.
@@ -304,6 +309,9 @@ struct BreathVoice {
     /// For each channel, the jet's travel, and the high pass that takes the offset out of
     /// what returns to it: its last input and output, and the pole.
     jets: [Line; 2],
+    /// For each channel, where the jet rests, its steady breath, taken the same travel, so that
+    /// what it gives is taken away as it arrives.
+    steadies: [Line; 2],
     blocks: [(f32, f32); 2],
     block_pole: f32,
     random: u64,
@@ -392,7 +400,7 @@ impl ModuleSpec for Breath {
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let rate = config.sample_rate as f32;
         let line = Line::storage_len(Bore::longest(self.lowest, rate)) * size_of::<f32>();
-        Each::<BreathVoice>::memory(voices) + voices * 2 * line
+        Each::<BreathVoice>::memory(voices) + voices * 4 * line
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -406,6 +414,10 @@ impl ModuleSpec for Breath {
                 blow: 0.0,
                 step: 1.0 / (TONGUE * rate).max(1.0),
                 jets: [
+                    Line::new(Bore::longest(self.lowest, rate)),
+                    Line::new(Bore::longest(self.lowest, rate)),
+                ],
+                steadies: [
                     Line::new(Bore::longest(self.lowest, rate)),
                     Line::new(Bore::longest(self.lowest, rate)),
                 ],
@@ -458,7 +470,7 @@ impl Voice for BreathVoice {
                         // reed's times JET_PRESSURE, so that the one pressure input serves
                         // both, speaking from about a half and choking from about 0.9.
                         let blown = blown * JET_PRESSURE;
-                        let bent = blown - 0.5 * temp;
+                        let bent = blown - 0.5 * temp + JET_STIR * self.blow * turbulence;
                         let hertz = pitch[channel][at];
                         let period = self.rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
                         let share = finite(jet_share[at]).clamp(0.05, 1.0);
@@ -466,7 +478,17 @@ impl Voice for BreathVoice {
                         let line = &mut self.jets[channel];
                         let arrived = line.read(travel);
                         line.push(bent);
-                        jet(arrived) + 0.5 * temp
+                        let steady_line = &mut self.steadies[channel];
+                        let steady = steady_line.read(travel);
+                        steady_line.push((finite(pressure[at]) * self.blow).clamp(0.0, 4.0) * JET_PRESSURE);
+                        // A steady jet makes no sound, so where it rests on its curve, at the
+                        // breath's pressure without its turbulence, is taken away (Rory, 4
+                        // October 2026): with nothing coming back it gave a constant as large as
+                        // full scale, which a chord added up. It is taken as long ago as the
+                        // jet's own, so a breath beginning gives no step either, and a tube
+                        // begins from the stir. The jet hears only what returns, high passed,
+                        // so in a tube nothing else changes.
+                        jet(arrived) - jet(steady) + 0.5 * temp
                     }
                 };
                 out[channel][at] = given;
@@ -481,7 +503,7 @@ impl Voice for BreathVoice {
 
     fn ended(&mut self) {
         self.blow = 0.0;
-        for line in &mut self.jets {
+        for line in self.jets.iter_mut().chain(self.steadies.iter_mut()) {
             line.clear();
         }
         self.blocks = [(0.0, 0.0); 2];
