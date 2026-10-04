@@ -724,6 +724,18 @@ pub fn load_finding(
 /// frequency that pitch was, so that it sounds as it did.
 fn upgraded(module: &SavedModule) -> Map<String, Value> {
     let mut rests = module.rests.clone();
+    // A multiband compressor's ratio, upward ratio, attack, and release were shared by its bands
+    // until 4 October 2026, when each band was given its own: each band takes the shared one.
+    if module.kind == "multiband compressor" {
+        let bands = module.settings.get("bands").and_then(Value::as_u64).unwrap_or(3);
+        for name in MULTIBAND_SHARED {
+            if let Some(value) = rests.remove(*name) {
+                for band in 1..=bands {
+                    rests.entry(format!("band {band} {name}")).or_insert_with(|| value.clone());
+                }
+            }
+        }
+    }
     for &(kind, name) in GONE_INPUTS {
         if kind == module.kind {
             rests.remove(name);
@@ -905,7 +917,19 @@ const RENAMED_PORTS: &[(&str, &str, &str)] = &[
 /// Inputs there are no longer, the kind and the name, whose rests and connections a saved patch
 /// is loaded without. A string's brightness, in harmonics, gave way to its top decay on 30
 /// September 2026, when its loop's filters were found to put its partials out of tune.
-const GONE_INPUTS: &[(&str, &str)] = &[("string", "brightness")];
+/// A multiband compressor's ratio, upward ratio, attack, and release, shared by its bands until
+/// 4 October 2026 and each band's own since: a saved rest is every band's, and a connection to
+/// one is lost.
+const GONE_INPUTS: &[(&str, &str)] = &[
+    ("string", "brightness"),
+    ("multiband compressor", "ratio"),
+    ("multiband compressor", "upward ratio"),
+    ("multiband compressor", "attack"),
+    ("multiband compressor", "release"),
+];
+
+/// The multiband compressor's inputs that were shared and are each band's.
+const MULTIBAND_SHARED: &[&str] = &["ratio", "upward ratio", "attack", "release"];
 
 /// Settings that became inputs, the kind and the name, whose saved value is where the input
 /// rests. An envelope's times and sustain were settings until 30 September 2026, and a

@@ -40,3 +40,35 @@ proptest! {
         );
     }
 }
+
+#[test]
+fn a_multiband_compressor_saved_with_shared_times_and_ratios_gives_them_to_every_band() {
+    // As saved on 4 October 2026, before each band had its own; with a modulation of the shared
+    // attack, which is lost.
+    let text = r#"{"calmsynth": 4, "name": null, "voices": 16,
+        "modules": [
+            {"kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {}},
+            {"kind": "multiband compressor", "name": "multiband1", "voicing": "follow",
+             "settings": {"bands": 3, "sum": "Linkwitz-Riley"},
+             "rests": {"attack": 0.1, "release": 1.0, "ratio": 20.0, "upward ratio": 4.0,
+                       "band 2 threshold": -30.0, "band 3 from": 2500.0}}
+        ],
+        "connections": [
+            {"from": ["multiband1", "audio"], "to": ["output", "audio"], "delayed": false, "combines": "adds"},
+            {"from": ["multiband1", "audio"], "to": ["multiband1", "attack"], "delayed": true, "combines": "adds"}
+        ]}"#;
+    let loaded = calmsynth_patchfile::load(&from_text(text).unwrap()).unwrap();
+    let (module, spec) = loaded.modules().find(|(_, spec)| spec.name() == "multiband compressor").unwrap();
+    let rest = |name: &str| {
+        let port = spec.inputs().iter().position(|input| input.name == name).unwrap();
+        loaded.rest(module.port(port)).unwrap_or(spec.inputs()[port].rest)
+    };
+    for band in 1..=3 {
+        assert_eq!(rest(&format!("band {band} attack")), 0.1);
+        assert_eq!(rest(&format!("band {band} release")), 1.0);
+        assert_eq!(rest(&format!("band {band} ratio")), 20.0);
+        assert_eq!(rest(&format!("band {band} upward ratio")), 4.0);
+    }
+    assert_eq!(rest("band 2 threshold"), -30.0);
+    assert_eq!(loaded.connections().count(), 1);
+}

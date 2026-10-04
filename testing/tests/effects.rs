@@ -707,34 +707,79 @@ fn a_multiband_compressor_of_no_depth_adds_up_to_the_sound() {
     assert!(heard.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
 }
 
+/// A steady 200 Hz sine of amplitude `level` through `module`: the amplitude that comes out, in
+/// dB, over the last tenth of a second of half a second.
+fn sine_through_db(level: f32, module: impl calmsynth_engine::ModuleSpec + 'static) -> f32 {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(200.0).shaped(Shape::Sine));
+    let gain = patch.add(Gain { amplitude: level });
+    let effect = patch.add(module);
+    let output = patch.output();
+    patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), effect.port(0)).unwrap();
+    patch.connect(effect.port(0), output.port(0)).unwrap();
+    let left = render(&patch, CONFIG, &[24_000], &[pressed(0)]).left;
+    let tail = &left[19_200..];
+    let mean_square = tail.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / tail.len() as f64;
+    (10.0 * (2.0 * mean_square).log10()) as f32
+}
+
 #[test]
 fn a_multiband_compressor_holds_a_steady_band_to_the_compressors_curves() {
-    // A steady sound is all in the first band, the rest silent and raised to no more than it.
-    // The raising comes in the release, short here so that it has come in by the half second.
+    // Two exact bands split at 20 kHz, the second neither compressing nor raised: a 200 Hz sine
+    // is all but all in the first, 40 dB down in the second, and its amplitude is read whole.
     let mut multiband = Multiband {
         knee: 0.0,
-        release: 0.05,
-        ratio: 4.0,
-        upward_ratio: 4.0,
         ..exact_multiband()
     };
-    multiband.bands[0].threshold = -18.0;
-    multiband.bands[0].upward_threshold = -30.0;
+    multiband.bands.truncate(2);
+    multiband.bands[1].from = 20_000.0;
+    multiband.bands[1].ratio = 1.0;
+    multiband.bands[1].upward_ratio = 1.0;
+    multiband.bands[1].gain = 0.0;
+    let band = &mut multiband.bands[0];
+    (band.threshold, band.ratio, band.upward_threshold, band.upward_ratio, band.gain) =
+        (-18.0, 4.0, -30.0, 4.0, 0.0);
     let x = 20.0 * 0.5f32.log10();
     let expected = -18.0 + (x + 18.0) / 4.0;
-    let heard = 20.0 * steady_through(0.5, multiband.clone(), 0)[23_999].log10();
-    assert!((heard - expected).abs() < 0.01, "{heard} dB, not {expected}");
+    let heard = sine_through_db(0.5, multiband.clone());
+    assert!((heard - expected).abs() < 0.1, "{heard} dB, not {expected}");
     // -40 dB, 10 under the upward threshold, raised by three quarters of it.
-    let heard = 20.0 * steady_through(0.01, multiband.clone(), 0)[23_999].log10();
-    assert!((heard - -32.5).abs() < 0.01, "{heard} dB, not -32.5");
+    let heard = sine_through_db(0.01, multiband.clone());
+    assert!((heard - -32.5).abs() < 0.1, "{heard} dB, not -32.5");
+    // Half the downward and half the upward are half of each change.
+    let halves = Multiband { downward: 0.5, upward: 0.5, ..multiband.clone() };
+    let heard = sine_through_db(0.5, halves.clone());
+    assert!((heard - (x + (expected - x) / 2.0)).abs() < 0.1, "{heard} dB");
+    let heard = sine_through_db(0.01, halves);
+    assert!((heard - (-40.0 + 7.5 / 2.0)).abs() < 0.1, "{heard} dB");
     // The band's gain, the input gain, and the output gain: 6 dB in comes out 1.5 dB louder,
     // and 3 dB of the band's gain and 2 of the output's are added after.
     multiband.input_gain = 6.0;
     multiband.output_gain = 2.0;
     multiband.bands[0].gain = 3.0;
     let expected = -18.0 + (x + 6.0 + 18.0) / 4.0 + 5.0;
-    let heard = 20.0 * steady_through(0.5, multiband, 0)[23_999].log10();
-    assert!((heard - expected).abs() < 0.01, "{heard} dB, not {expected}");
+    let heard = sine_through_db(0.5, multiband);
+    assert!((heard - expected).abs() < 0.1, "{heard} dB, not {expected}");
+}
+
+#[test]
+fn a_multiband_compressor_follows_a_note_out_of_silence_as_ott_does() {
+    // At its rests, a 1 kHz sine at -30 dB out of silence: raised more for its first few
+    // milliseconds, while its level is rising, and then less, as OTT is (docs/tests.md).
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+    let gain = patch.add(Gain { amplitude: 10f32.powf(-1.5) });
+    let effect = patch.add(Multiband::three());
+    let output = patch.output();
+    patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), effect.port(0)).unwrap();
+    patch.connect(effect.port(0), output.port(0)).unwrap();
+    let left = render(&patch, CONFIG, &[24_000], &[pressed(0)]).left;
+    let peak = |from: usize, to: usize| left[from..to].iter().fold(0.0f32, |p, s| p.max(s.abs()));
+    let (onset, settled) = (peak(48, 240), peak(19_200, 24_000));
+    let edge = 20.0 * (onset / settled).log10();
+    assert!(edge > 1.5 && edge < 6.0, "{edge} dB");
 }
 
 #[test]

@@ -244,11 +244,12 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **A limit on the raising,** 24 dB to begin with: an upward compressor with none raises silence and noise without end. OTT is known for raising its noise floor a great deal, and may have none.
   * **One knee, and one attack and release, for both directions.** The raising comes in the release, as the sound falls, and goes in the attack.
   * **The reduction output's declared range is still 0 to 24,** so that patches modulated by it map as they did; the raising takes it below 0, which a modulation clamps or not as it does any modulator past its range.
-* **The multiband compressor** (4 October 2026). Rory asked for OTT with the splitter's bands; the rest is Claude's.
-  * **Its rests are OTT-flavoured, not OTT's.** The crossovers, 88 and 2500 Hz, are OTT's as Claude remembers them, unchecked; the thresholds, ratios, and times are Claude's, chosen to sound heavy at a depth of 1, and are to be set by ear. OTT gives each band its own times and ratios; here they are shared, and only thresholds and gain are a band's own.
-  * **Its band ports are "band k from",** where the splitter's are "band k up to": a band's ports must be at the end for a band to be added, and the first band, not the last, is the one with no edge to give.
+* **The multiband compressor** (4 October 2026). Rory asked for OTT with the splitter's bands, and, hearing the first, said its transients were slightly off and recorded OTT for Claude to measure; the rest is Claude's.
+  * **Fitted, not read.** OTT's insides are not known here; its curves and times are a fit of this module to Rory's recording of OTT at its defaults (tests.md), within about half a dB in steady sound and 2 dB in the first 16 ms of an onset. The crossovers are taken as Linkwitz-Riley at 88 and 2500 Hz, which may not be OTT's; a sweep through OTT would say.
+  * **The level is an amplitude, by a Hilbert transformer,** never less than the size as it is, and never read more than 15 dB under it. Whether OTT measures peaks or power the sines could not tell; following power instead was tried on the saw and was no closer.
+  * **The plain compressor still smooths its gain,** as Giannoulis, Massberg, and Reiss do; only the multiband follows its level as OTT.
   * **No sidechain and no outputs of each band or its reduction,** which could be added.
-  * **Its cost:** 42 ns a band a sample (tests.md); best put after summed voices.
+  * **Its cost** grows with the bands, each a Hilbert transformer for each side more than it was; not measured again.
 * **The vocoder's most is 1024,** the splitter's guard, and its least still 4 (4 October 2026). Its bands are as wide as their spacing however many there are, so many bands are narrow and ring; a width of its own, so that many bands could stay broad, could be added.
 * **Flattening a table** (4 October 2026). Rory left the flattener to Claude.
   * **Measured against the slope, not flattened and then tilted:** each harmonic over the slope's amplitude is what is smoothed, so a table already on the slope is left as it is whatever the width, and a comb's pattern finer than the width is kept.
