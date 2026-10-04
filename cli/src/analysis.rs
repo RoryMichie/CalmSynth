@@ -85,11 +85,7 @@ impl Sound {
 
 fn db(power_or_amplitude: f64, power: bool) -> f64 {
     let x = power_or_amplitude.max(1e-30);
-    if power {
-        10.0 * x.log10()
-    } else {
-        20.0 * x.log10()
-    }
+    if power { 10.0 * x.log10() } else { 20.0 * x.log10() }
 }
 
 /// Everything measured of one sound.
@@ -193,13 +189,7 @@ fn frames(mid: &[f32], rate: u32) -> (Vec<f64>, f64) {
     let mut at = 0;
     while at < mid.len() {
         let frame = &mid[at..(at + length).min(mid.len())];
-        powers.push(
-            frame
-                .iter()
-                .map(|&s| f64::from(s) * f64::from(s))
-                .sum::<f64>()
-                / length as f64,
-        );
+        powers.push(frame.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>() / length as f64);
         at += hop;
     }
     (powers, hop as f64 / f64::from(rate))
@@ -378,11 +368,7 @@ fn spectrum(mid: &[f32], rate: u32) -> Spectrum {
         let n = audible.len() as f64;
         let geometric = (audible.iter().map(|p| p.ln()).sum::<f64>() / n).exp();
         let arithmetic = audible.iter().sum::<f64>() / n;
-        if arithmetic > 0.0 {
-            geometric / arithmetic
-        } else {
-            0.0
-        }
+        if arithmetic > 0.0 { geometric / arithmetic } else { 0.0 }
     };
     Spectrum {
         centroid: centroid(&power, bin_hz),
@@ -401,10 +387,7 @@ pub fn bands(power: &[f64], bin_hz: f64, rate: f64) -> Vec<(f64, f64)> {
     let mut n = -16i32;
     loop {
         let centre = 1000.0 * 2f64.powf(f64::from(n) / 3.0);
-        let (low, high) = (
-            centre * 2f64.powf(-1.0 / 6.0),
-            centre * 2f64.powf(1.0 / 6.0),
-        );
+        let (low, high) = (centre * 2f64.powf(-1.0 / 6.0), centre * 2f64.powf(1.0 / 6.0));
         if high > rate / 2.0 || centre > 20_000.0 {
             break;
         }
@@ -441,12 +424,7 @@ fn nominal(centre: f64) -> f64 {
 }
 
 /// YIN's pitch of one frame: the period in samples, and how periodic, from 0 to 1.
-fn yin(
-    frame: &[f32],
-    longest: usize,
-    shortest: usize,
-    transform: &mut Transform,
-) -> Option<(f64, f64)> {
+fn yin(frame: &[f32], longest: usize, shortest: usize, transform: &mut Transform) -> Option<(f64, f64)> {
     // d(tau) = sum over j below w of (x_j - x_{j+tau})^2, with w = the frame less the longest
     // period, from the correlation of the first w samples with the whole frame.
     let w = frame.len() - longest;
@@ -478,11 +456,7 @@ fn yin(
     for tau in 1..=longest {
         let d = (energy(0) + energy(tau) - 2.0 * r(tau)).max(0.0);
         running += d;
-        normalized[tau] = if running > 0.0 {
-            d * tau as f64 / running
-        } else {
-            1.0
-        };
+        normalized[tau] = if running > 0.0 { d * tau as f64 / running } else { 1.0 };
     }
     // The first dip below the threshold, followed to its bottom; failing that, the lowest.
     let mut best = None;
@@ -503,24 +477,15 @@ fn yin(
     // Between samples by a parabola through the dip.
     let (y0, y1, y2) = (normalized[tau - 1], normalized[tau], normalized[tau + 1]);
     let bend = y0 - 2.0 * y1 + y2;
-    let shift = if bend > 0.0 {
-        0.5 * (y0 - y2) / bend
-    } else {
-        0.0
-    };
-    Some((
-        tau as f64 + shift.clamp(-1.0, 1.0),
-        (1.0 - y1).clamp(0.0, 1.0),
-    ))
+    let shift = if bend > 0.0 { 0.5 * (y0 - y2) / bend } else { 0.0 };
+    Some((tau as f64 + shift.clamp(-1.0, 1.0), (1.0 - y1).clamp(0.0, 1.0)))
 }
 
 fn note_name(hertz: f64) -> String {
     let semitones = 12.0 * (hertz / 440.0).log2() + 69.0;
     let key = semitones.round();
     let cents = ((semitones - key) * 100.0).round();
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     let name = format!(
         "{}{}",
         NAMES[(key as i64).rem_euclid(12) as usize],
@@ -543,8 +508,7 @@ fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pitch> {
     let mut found = Vec::new();
     let mut at = from;
     while at + length <= to.min(mid.len()) {
-        if let Some((period, periodic)) =
-            yin(&mid[at..at + length], longest, shortest, &mut transform)
+        if let Some((period, periodic)) = yin(&mid[at..at + length], longest, shortest, &mut transform)
         {
             found.push((f64::from(rate) / period, periodic));
         }
@@ -569,8 +533,7 @@ fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pitch> {
     }
     cents.sort_by(f64::total_cmp);
     let median = cents[cents.len() / 2];
-    let spread =
-        (cents.iter().map(|c| (c - median).powi(2)).sum::<f64>() / cents.len() as f64).sqrt();
+    let spread = (cents.iter().map(|c| (c - median).powi(2)).sum::<f64>() / cents.len() as f64).sqrt();
     let hertz = 440.0 * 2f64.powf(median / 1200.0);
     Some(Pitch {
         hertz,
@@ -584,11 +547,7 @@ fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pitch> {
 /// within a quarter of the fundamental of where it should be.
 fn harmonics(stretch: &[f32], rate: u32, fundamental: f64, count: usize) -> Vec<f64> {
     let bits = bits_for(stretch.len().clamp(4096, 1 << 16)).min(16);
-    let bits = if (1usize << bits) > stretch.len() && bits > 12 {
-        bits - 1
-    } else {
-        bits
-    };
+    let bits = if (1usize << bits) > stretch.len() && bits > 12 { bits - 1 } else { bits };
     let power = welch(stretch, bits);
     let bin_hz = f64::from(rate) / (1usize << bits) as f64;
     let level = |n: usize| {
@@ -624,10 +583,7 @@ fn brightness(mid: &[f32], rate: u32, envelope: &Envelope) -> Vec<(f64, f64)> {
             let centre = ((envelope.onset + t) * f64::from(rate)) as usize;
             let from = centre.saturating_sub(1 << (bits - 1)).min(mid.len());
             let to = (from + (1 << bits)).min(mid.len());
-            (
-                t,
-                centroid(&transform.power(&mid[from..to], &window), bin_hz),
-            )
+            (t, centroid(&transform.power(&mid[from..to], &window), bin_hz))
         })
         .collect()
 }
@@ -643,11 +599,7 @@ fn stereo(sound: &Sound) -> Stereo {
         side += (l - r) * (l - r) / 4.0;
     }
     Stereo {
-        correlation: if ll > 0.0 && rr > 0.0 {
-            lr / (ll * rr).sqrt()
-        } else {
-            1.0
-        },
+        correlation: if ll > 0.0 && rr > 0.0 { lr / (ll * rr).sqrt() } else { 1.0 },
         side_below_mid_db: (side > 0.0 && mid > 0.0).then(|| db(mid, true) - db(side, true)),
     }
 }
@@ -679,10 +631,7 @@ pub fn analyze(sound: &Sound, options: &Options) -> Report {
         rms_db: db(mean_square, true),
         not_finite,
     };
-    let clean: Vec<f32> = mid
-        .iter()
-        .map(|s| if s.is_finite() { *s } else { 0.0 })
-        .collect();
+    let clean: Vec<f32> = mid.iter().map(|s| if s.is_finite() { *s } else { 0.0 }).collect();
     let envelope = envelope(sound, &clean);
     let (pitch, harmonics, brightness) = match &envelope {
         Some(envelope) => {
@@ -824,10 +773,7 @@ pub fn lines(report: &Report) -> Vec<String> {
             .iter()
             .map(|(t, c)| format!("{} {}", seconds(*t), hertz(*c)))
             .collect();
-        lines.push(format!(
-            "brightness, centroid by time from the onset: {}",
-            each.join(", ")
-        ));
+        lines.push(format!("brightness, centroid by time from the onset: {}", each.join(", ")));
     }
     let st = &report.stereo;
     lines.push(match st.side_below_mid_db {
@@ -844,10 +790,7 @@ pub fn analyze_file(path: &Path, options: &Options) -> Result<(), String> {
     let sound = Sound::read(path)?;
     let report = analyze(&sound, options);
     if options.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
-        );
+        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
     } else {
         println!(
             "file: {}, {:.2} seconds at {} Hz",
@@ -900,15 +843,9 @@ pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
         println!(
             "reading: {module} at {:.3} s{}: {} {}",
             reading.time as f64 / f64::from(rendered.rate),
-            report
-                .voice
-                .map_or(String::new(), |v| format!(", voice {}", v + 1)),
+            report.voice.map_or(String::new(), |v| format!(", voice {}", v + 1)),
             report.reads,
-            if left == right {
-                left
-            } else {
-                format!("left {left}, right {right}")
-            },
+            if left == right { left } else { format!("left {left}, right {right}") },
         );
     }
 }
@@ -936,11 +873,7 @@ mod tests {
                 if t < 0.0 {
                     return 0.0;
                 }
-                let gain = if t < hold {
-                    1.0
-                } else {
-                    10f64.powf(-3.0 * (t - hold) / t60)
-                };
+                let gain = if t < hold { 1.0 } else { 10f64.powf(-3.0 * (t - hold) / t60) };
                 let x: f64 = amplitudes
                     .iter()
                     .enumerate()
@@ -962,17 +895,9 @@ mod tests {
         let pitch = report.pitch.unwrap();
         assert!((pitch.hertz - 220.0).abs() < 0.1, "{}", pitch.hertz);
         assert_eq!(pitch.note, "A3");
-        assert!(
-            (report.harmonics[0] + 6.02).abs() < 0.2,
-            "{:?}",
-            report.harmonics
-        );
+        assert!((report.harmonics[0] + 6.02).abs() < 0.2, "{:?}", report.harmonics);
         assert!(report.harmonics[1] < -60.0, "{:?}", report.harmonics);
-        assert!(
-            (report.harmonics[2] + 12.04).abs() < 0.2,
-            "{:?}",
-            report.harmonics
-        );
+        assert!((report.harmonics[2] + 12.04).abs() < 0.2, "{:?}", report.harmonics);
         assert_eq!(report.stereo.side_below_mid_db, None);
     }
 
@@ -982,9 +907,7 @@ mod tests {
         // swelling a little all the while: its loudest moment is its last, and from there to the
         // end is too short to find a pitch in.
         let rate = 48_000;
-        let harmonics = [
-            0.13, 0.074, 0.064, 0.073, 0.124, 0.3, 0.104, 0.071, 0.085, 0.114,
-        ];
+        let harmonics = [0.13, 0.074, 0.064, 0.073, 0.124, 0.3, 0.104, 0.071, 0.085, 0.114];
         let samples: Vec<f32> = (0..rate * 3 / 2)
             .map(|i| {
                 let t = f64::from(i) / f64::from(rate);
@@ -1007,11 +930,7 @@ mod tests {
         assert!((pitch.hertz - 110.0).abs() < 0.1, "{}", pitch.hertz);
         assert_eq!(pitch.note, "A2");
         let sixth = 20.0 * (0.3f64 / 0.13).log10();
-        assert!(
-            (report.harmonics[4] - sixth).abs() < 0.3,
-            "{:?}",
-            report.harmonics
-        );
+        assert!((report.harmonics[4] - sixth).abs() < 0.3, "{:?}", report.harmonics);
     }
 
     #[test]

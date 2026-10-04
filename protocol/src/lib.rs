@@ -412,22 +412,12 @@ impl FormulaAbout {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SettingChange {
-    Number {
-        value: f64,
-    },
-    Whole {
-        value: i64,
-    },
-    Choice {
-        chosen: u32,
-    },
-    Switch {
-        on: bool,
-    },
+    Number { value: f64 },
+    Whole { value: i64 },
+    Choice { chosen: u32 },
+    Switch { on: bool },
     /// A formula; one that cannot be read is refused in the words of why.
-    Formula {
-        text: String,
-    },
+    Formula { text: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

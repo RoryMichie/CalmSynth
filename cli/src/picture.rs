@@ -43,11 +43,7 @@ pub fn grid(sound: &Sound, columns: Option<usize>) -> Grid {
         let centre = ((column as f64 + 0.5) * hop) as isize;
         for (n, slot) in buffer.iter_mut().enumerate() {
             let at = centre - size as isize / 2 + n as isize;
-            let x = if at >= 0 {
-                mid.get(at as usize).copied().unwrap_or(0.0)
-            } else {
-                0.0
-            };
+            let x = if at >= 0 { mid.get(at as usize).copied().unwrap_or(0.0) } else { 0.0 };
             let x = if x.is_finite() { x } else { 0.0 };
             *slot = Complex::new(x * window[n], 0.0);
         }
@@ -62,10 +58,7 @@ pub fn grid(sound: &Sound, columns: Option<usize>) -> Grid {
             .map(|row| {
                 let low = row_hertz(row, sound.rate) / bin_hz;
                 let high = row_hertz(row + 1, sound.rate) / bin_hz;
-                let (a, b) = (
-                    low.round() as usize,
-                    (high.round() as usize).max(low.round() as usize),
-                );
+                let (a, b) = (low.round() as usize, (high.round() as usize).max(low.round() as usize));
                 let most = power[a.min(size / 2)..=b.min(size / 2)]
                     .iter()
                     .copied()
@@ -103,11 +96,7 @@ fn heat(x: f64) -> [u8; 3] {
 fn diverging(x: f64) -> [u8; 3] {
     let x = x.clamp(-1.0, 1.0);
     let fade = (255.0 * (1.0 - x.abs())) as u8;
-    if x >= 0.0 {
-        [255, fade, fade]
-    } else {
-        [fade, fade, 255]
-    }
+    if x >= 0.0 { [255, fade, fade] } else { [fade, fade, 255] }
 }
 
 fn grid_lines(grid: &Grid, pixels: &mut [u8], width: usize) {
@@ -120,8 +109,7 @@ fn grid_lines(grid: &Grid, pixels: &mut [u8], width: usize) {
         let y = HEIGHT - 1 - row;
         for x in 0..width {
             let p = &mut pixels[(y * width + x) * 3..][..3];
-            p.iter_mut()
-                .for_each(|c| *c = ((u16::from(*c) + 128) / 2) as u8);
+            p.iter_mut().for_each(|c| *c = ((u16::from(*c) + 128) / 2) as u8);
         }
     }
     let per_second = (1.0 / grid.column_seconds).max(1.0);
@@ -130,8 +118,7 @@ fn grid_lines(grid: &Grid, pixels: &mut [u8], width: usize) {
         let x = (second * per_second) as usize;
         for y in 0..HEIGHT {
             let p = &mut pixels[(y * width + x) * 3..][..3];
-            p.iter_mut()
-                .for_each(|c| *c = ((u16::from(*c) + 128) / 2) as u8);
+            p.iter_mut().for_each(|c| *c = ((u16::from(*c) + 128) / 2) as u8);
         }
         second += 1.0;
     }
@@ -170,9 +157,7 @@ pub fn spectrogram(sound: &Sound, path: &Path) -> Result<(), String> {
         .flatten()
         .copied()
         .fold(f64::NEG_INFINITY, f64::max);
-    let (width, pixels) = paint(&grid, |x, row| {
-        heat((grid.columns[x][row] - loudest + 100.0) / 100.0)
-    });
+    let (width, pixels) = paint(&grid, |x, row| heat((grid.columns[x][row] - loudest + 100.0) / 100.0));
     write(path, width, &pixels)
 }
 

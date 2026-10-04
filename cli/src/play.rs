@@ -100,10 +100,7 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
             played: Played::Pedal { down: false },
         });
     }
-    if !timed
-        .iter()
-        .any(|t| matches!(t.played, Played::Pressed { .. }))
-    {
+    if !timed.iter().any(|t| matches!(t.played, Played::Pressed { .. })) {
         return Err("no notes to play".into());
     }
     Ok(timed)
@@ -113,8 +110,8 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
 /// the sustain pedal, controller 64, down from 64 up.
 pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
     use midly::{MetaMessage, MidiMessage, Timing, TrackEventKind};
-    let bytes = std::fs::read(path)
-        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let bytes =
+        std::fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let smf = midly::Smf::parse(&bytes).map_err(|error| format!("not a MIDI file: {error}"))?;
     // Every event with its tick counted from the start; tempo changes in any track apply to all.
     let mut events = Vec::new();
@@ -154,13 +151,14 @@ pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
                         played: Played::Released { key: key.as_int() },
                     })
                 }
-                MidiMessage::Controller { controller, value } if controller.as_int() == 64 => timed
-                    .push(Timed {
+                MidiMessage::Controller { controller, value } if controller.as_int() == 64 => {
+                    timed.push(Timed {
                         seconds,
                         played: Played::Pedal {
                             down: value.as_int() >= 64,
                         },
-                    }),
+                    })
+                }
                 _ => {}
             },
             _ => {}
@@ -215,10 +213,7 @@ mod tests {
             })
             .collect();
         // Down as C3 begins, up as G3 begins, down again as C4 begins, and up at the end.
-        assert_eq!(
-            pedal,
-            [(0.0, true), (1.5, false), (2.5, true), (3.5, false)]
-        );
+        assert_eq!(pedal, [(0.0, true), (1.5, false), (2.5, true), (3.5, false)]);
         assert!(notes("*", 1.0, 0.0, 0.5).is_err());
     }
 }

@@ -83,12 +83,7 @@ fn magnitudes(samples: &[f32], bits: u32) -> Vec<Vec<f64>> {
             *slot = Complex::new(if x.is_finite() { x } else { 0.0 } * window[n], 0.0);
         }
         fft.run(&mut buffer);
-        frames.push(
-            buffer[..=size / 2]
-                .iter()
-                .map(|c| f64::from(c.abs()))
-                .collect(),
-        );
+        frames.push(buffer[..=size / 2].iter().map(|c| f64::from(c.abs())).collect());
         at += hop;
     }
     frames
@@ -113,16 +108,8 @@ pub fn distance(patch: &[f32], target: &[f32]) -> Distance {
                 }
             }
         }
-        let convergence = if size > 0.0 {
-            (difference / size).sqrt()
-        } else {
-            0.0
-        };
-        let mean_db = if db_count > 0 {
-            db_sum / db_count as f64
-        } else {
-            0.0
-        };
+        let convergence = if size > 0.0 { (difference / size).sqrt() } else { 0.0 };
+        let mean_db = if db_count > 0 { db_sum / db_count as f64 } else { 0.0 };
         sizes.push((1usize << bits, convergence, mean_db));
     }
     let n = sizes.len() as f64;
@@ -162,18 +149,10 @@ pub fn compare(patch: &Sound, target: &Sound, args: &CompareArgs) -> (Comparison
         right: shifted(&patch.right, shift, length),
     };
     let (p, t) = (mean_square(&lined.mid()), mean_square(&target.mid()));
-    let louder_db = if p > 0.0 && t > 0.0 {
-        10.0 * (p / t).log10()
-    } else {
-        0.0
-    };
+    let louder_db = if p > 0.0 && t > 0.0 { 10.0 * (p / t).log10() } else { 0.0 };
     if !args.no_level && p > 0.0 && t > 0.0 {
         let gain = (t / p).sqrt() as f32;
-        lined
-            .left
-            .iter_mut()
-            .chain(&mut lined.right)
-            .for_each(|s| *s *= gain);
+        lined.left.iter_mut().chain(&mut lined.right).for_each(|s| *s *= gain);
     }
     let comparison = Comparison {
         shifted: shift,
@@ -216,10 +195,7 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
         .iter()
         .map(|(size, conv, db)| format!("{size} {conv:.3} {db:.1} dB"))
         .collect();
-    lines.push(format!(
-        "distance by transform size, convergence and dB: {}",
-        sizes.join(", ")
-    ));
+    lines.push(format!("distance by transform size, convergence and dB: {}", sizes.join(", ")));
     lines.push(format!(
         "lined up: patch moved {} {}; it was {} dB against the target before levelling",
         seconds((c.shifted.unsigned_abs() as f64) / f64::from(rate)),
@@ -239,15 +215,7 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
                 .checkpoints
                 .iter()
                 .zip(&te.checkpoints)
-                .map(|((time, a), (_, b))| {
-                    format!(
-                        "{} {} ({:.1} against {:.1})",
-                        seconds(*time),
-                        signed(a - b),
-                        a,
-                        b
-                    )
-                })
+                .map(|((time, a), (_, b))| format!("{} {} ({:.1} against {:.1})", seconds(*time), signed(a - b), a, b))
                 .collect();
             lines.push(format!(
                 "envelope, dB from each one's peak, the patch less the target: {}",
@@ -304,18 +272,8 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
         t.spectrum.flatness
     ));
     // Bands, as dB of the whole each: comparable when the two are levelled.
-    let loudest_p = p
-        .spectrum
-        .bands
-        .iter()
-        .map(|b| b.1)
-        .fold(f64::MIN, f64::max);
-    let loudest_t = t
-        .spectrum
-        .bands
-        .iter()
-        .map(|b| b.1)
-        .fold(f64::MIN, f64::max);
+    let loudest_p = p.spectrum.bands.iter().map(|b| b.1).fold(f64::MIN, f64::max);
+    let loudest_t = t.spectrum.bands.iter().map(|b| b.1).fold(f64::MIN, f64::max);
     let bands: Vec<String> = p
         .spectrum
         .bands
@@ -342,16 +300,9 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
             .zip(&t.brightness)
             .map(|((time, a), (_, b))| format!("{} {:.0} against {:.0} Hz", seconds(*time), a, b))
             .collect();
-        lines.push(format!(
-            "brightness, centroid by time from the onset: {}",
-            each.join(", ")
-        ));
+        lines.push(format!("brightness, centroid by time from the onset: {}", each.join(", ")));
     }
-    let side = |s: Option<f64>| {
-        s.map_or("mono".into(), |s| {
-            format!("sides {s:.1} dB below the middle")
-        })
-    };
+    let side = |s: Option<f64>| s.map_or("mono".into(), |s| format!("sides {s:.1} dB below the middle"));
     lines.push(format!(
         "stereo: correlation {:.3}, target {:.3}; {}, target {}",
         p.stereo.correlation,
@@ -365,9 +316,7 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
 /// Writes the three pictures: the patch's, the target's, and where they differ.
 pub fn pictures(patch: &Sound, target: &Sound, png: &Path) -> Result<Vec<PathBuf>, String> {
     let named = |which: &str| {
-        let stem = png
-            .file_stem()
-            .map_or("compare".into(), |s| s.to_string_lossy().into_owned());
+        let stem = png.file_stem().map_or("compare".into(), |s| s.to_string_lossy().into_owned());
         png.with_file_name(format!("{stem}.{which}.png"))
     };
     let (a, b, c) = (named("patch"), named("target"), named("difference"));
@@ -417,30 +366,14 @@ mod tests {
     fn a_sound_later_and_quieter_is_lined_up_and_levelled_to_nothing_apart() {
         let (comparison, _) = compare(&saw(110.0, 0, 0.25), &saw(110.0, 480, 0.5), &args());
         assert_eq!(comparison.shifted, 480);
-        assert!(
-            (comparison.louder_db + 6.02).abs() < 0.1,
-            "{}",
-            comparison.louder_db
-        );
-        assert!(
-            comparison.distance.convergence < 1e-3,
-            "{:?}",
-            comparison.distance
-        );
-        assert!(
-            comparison.distance.mean_db < 0.01,
-            "{:?}",
-            comparison.distance
-        );
+        assert!((comparison.louder_db + 6.02).abs() < 0.1, "{}", comparison.louder_db);
+        assert!(comparison.distance.convergence < 1e-3, "{:?}", comparison.distance);
+        assert!(comparison.distance.mean_db < 0.01, "{:?}", comparison.distance);
     }
 
     #[test]
     fn another_pitch_is_far_apart() {
         let (comparison, _) = compare(&saw(110.0, 0, 0.5), &saw(123.0, 0, 0.5), &args());
-        assert!(
-            comparison.distance.convergence > 0.5,
-            "{:?}",
-            comparison.distance
-        );
+        assert!(comparison.distance.convergence > 0.5, "{:?}", comparison.distance);
     }
 }
