@@ -224,6 +224,10 @@ struct Placed {
     name: String,
     /// Counts the times its spec has been replaced, so that a planner knows to build it anew.
     generation: u32,
+    /// Muted and soloed by the player (Rory, 5 October 2026), and saved with the patch:
+    /// [`crate::silence`] says what they silence.
+    muted: bool,
+    soloed: bool,
 }
 
 impl Default for Document {
@@ -448,10 +452,17 @@ impl Document {
     /// given with that connection's name beside its own. The patch keeps the connection as it
     /// was made, and the tree shows it so. The sum's amplitude, which is each voice's, does not
     /// touch such sound, and it sounds with no key held.
+    ///
+    /// A connection the player's mutes and solos silence ([`crate::silence`]) is not played, nor
+    /// one played onward through one.
     pub fn connections_played(&self) -> Vec<(ConnectionId, Option<ConnectionId>, Connection)> {
         let per_voice = self.per_voice();
+        let silent = crate::silence::silenced(self).connections;
         let mut played = Vec::new();
         for (&id, &connection) in &self.connections {
+            if silent.contains(&id) {
+                continue;
+            }
             let from = &self.modules[&connection.from.module];
             let to = &self.modules[&connection.to.module];
             let already_summed = !per_voice.contains(&connection.from.module)
@@ -471,7 +482,7 @@ impl Document {
                 continue;
             }
             for (&onward_id, &onward) in &self.connections {
-                if onward.from.module == connection.to.module {
+                if onward.from.module == connection.to.module && !silent.contains(&onward_id) {
                     played.push((
                         id,
                         Some(onward_id),
@@ -512,6 +523,8 @@ impl Document {
             voicing,
             name,
             generation: 0,
+            muted: false,
+            soloed: false,
         };
         self.modules.insert(id, placed);
         id
@@ -552,6 +565,46 @@ impl Document {
     /// Counts the times a module's spec has been replaced.
     pub fn generation(&self, id: ModuleId) -> Option<u32> {
         self.modules.get(&id).map(|placed| placed.generation)
+    }
+
+    /// Whether the player has muted a module: what it gives is heard nowhere.
+    pub fn muted(&self, id: ModuleId) -> bool {
+        self.modules.get(&id).is_some_and(|placed| placed.muted)
+    }
+
+    /// Whether the player has soloed a module: what would be heard beside it is silenced.
+    pub fn soloed(&self, id: ModuleId) -> bool {
+        self.modules.get(&id).is_some_and(|placed| placed.soloed)
+    }
+
+    pub fn set_muted(&mut self, id: ModuleId, muted: bool) -> Result<(), EditError> {
+        self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?.muted = muted;
+        Ok(())
+    }
+
+    pub fn set_soloed(&mut self, id: ModuleId, soloed: bool) -> Result<(), EditError> {
+        self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?.soloed = soloed;
+        Ok(())
+    }
+
+    /// Unmutes every module; how many were muted.
+    pub fn clear_mutes(&mut self) -> usize {
+        let mut count = 0;
+        for placed in self.modules.values_mut() {
+            count += usize::from(placed.muted);
+            placed.muted = false;
+        }
+        count
+    }
+
+    /// Unsolos every module; how many were soloed.
+    pub fn clear_solos(&mut self) -> usize {
+        let mut count = 0;
+        for placed in self.modules.values_mut() {
+            count += usize::from(placed.soloed);
+            placed.soloed = false;
+        }
+        count
     }
 
     /// Replaces a module's spec with another, keeping its name, its connections, and the resting

@@ -168,6 +168,25 @@ enum Action {
     Replace { module: String, kind: String },
     /// Renames a module.
     Rename { module: String, name: String },
+    /// Mutes a module, or with --off unmutes it: nothing it gives is heard, as if its
+    /// connections were not there, and it runs on.
+    Mute {
+        module: String,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Solos a module, or with --off unsolos it: what would be heard beside it is silenced. For
+    /// a sound, every other sound joining its path to the output; for a modulator, the other
+    /// modulations of what it modulates.
+    Solo {
+        module: String,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Unmutes every module.
+    UnmuteAll,
+    /// Unsolos every module.
+    UnsoloAll,
     /// Names the patch.
     Name { name: String },
     /// Sets where an input rests, in its units.
@@ -937,6 +956,16 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             module: module(&name)?.id,
             name: new,
         },
+        Action::Mute { module: name, off } => Command::SetMuted {
+            module: module(&name)?.id,
+            muted: !off,
+        },
+        Action::Solo { module: name, off } => Command::SetSoloed {
+            module: module(&name)?.id,
+            soloed: !off,
+        },
+        Action::UnmuteAll => Command::ClearMutes,
+        Action::UnsoloAll => Command::ClearSolos,
         Action::Name { name } => Command::RenameInstance { name },
         Action::Set {
             module: name,

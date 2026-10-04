@@ -207,6 +207,15 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         if module.core {
             line += ", core";
         }
+        if module.muted {
+            line += ", muted";
+        }
+        if module.soloed {
+            line += ", soloed";
+        }
+        if module.silenced {
+            line += ", silenced";
+        }
         lines.push(line);
         for output in &module.outputs {
             lines.push(format!(

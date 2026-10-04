@@ -158,6 +158,16 @@ pub struct SavedModule {
     /// that does not rest at silence.
     #[serde(default)]
     pub rests: Map<String, Value>,
+    /// Muted or soloed by the player, written only where it is (Rory, 5 October 2026), so a
+    /// patch with neither reads as it did.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub soloed: bool,
+}
+
+fn is_false(x: &bool) -> bool {
+    !*x
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -327,6 +337,8 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 },
                 settings,
                 rests,
+                muted: document.muted(id),
+                soloed: document.soloed(id),
             }
         })
         .collect();
@@ -644,6 +656,8 @@ pub fn load_finding(
         if Some(voicing) != document.voicing(id) {
             document.set_voicing(id, voicing).map_err(|e| what(&e))?;
         }
+        document.set_muted(id, module.muted).map_err(|e| what(&e))?;
+        document.set_soloed(id, module.soloed).map_err(|e| what(&e))?;
         let inputs = document.module(id).expect("added above").inputs();
         for (name, value) in &upgraded(module) {
             let port = inputs

@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 23,
+  "command": {
+    "kind": "set_soloed",
+    "module": 2,
+    "soloed": true
+  }
+}

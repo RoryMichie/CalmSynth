@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 22,
+  "command": {
+    "kind": "set_muted",
+    "module": 1,
+    "muted": true
+  }
+}

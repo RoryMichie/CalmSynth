@@ -1,0 +1,7 @@
+{
+  "type": "request",
+  "id": 24,
+  "command": {
+    "kind": "clear_mutes"
+  }
+}

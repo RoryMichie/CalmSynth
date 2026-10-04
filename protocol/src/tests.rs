@@ -72,6 +72,9 @@ fn sample_patch() -> Patch {
                 modulation: false,
                 voicing: Voicing::Global,
                 voicing_fixed: true,
+                muted: false,
+                soloed: false,
+                silenced: false,
                 inputs: vec![input("audio", true, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![],
@@ -85,6 +88,9 @@ fn sample_patch() -> Patch {
                 modulation: false,
                 voicing: Voicing::PerVoice,
                 voicing_fixed: false,
+                muted: true,
+                soloed: false,
+                silenced: false,
                 inputs: vec![
                     input("pitch", false, Combines::Adds),
                     input("phase", false, Combines::Adds),
@@ -146,6 +152,9 @@ fn sample_patch() -> Patch {
                 modulation: false,
                 voicing: Voicing::PerVoice,
                 voicing_fixed: false,
+                muted: false,
+                soloed: true,
+                silenced: false,
                 inputs: vec![input("pitch", false, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![Setting {
@@ -881,6 +890,16 @@ fn requests() {
         ),
     );
     check("request-stop-notes", request(20, Command::StopNotes));
+    check(
+        "request-set-muted",
+        request(22, Command::SetMuted { module: 1, muted: true }),
+    );
+    check(
+        "request-set-soloed",
+        request(23, Command::SetSoloed { module: 2, soloed: true }),
+    );
+    check("request-clear-mutes", request(24, Command::ClearMutes));
+    check("request-clear-solos", request(25, Command::ClearSolos));
     check(
         "request-set-velocity-add",
         request(21, Command::SetVelocityAdd { add: -20 }),

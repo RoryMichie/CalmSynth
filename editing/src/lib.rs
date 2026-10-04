@@ -59,9 +59,13 @@ pub fn patch_message(
     velocity_add: i32,
     revision: u64,
 ) -> protocol::PatchMessage {
+    let silenced = calmsynth_engine::silence::silenced(document).modules;
     let modules = document
         .modules()
         .map(|(id, spec)| protocol::Module {
+            muted: document.muted(id),
+            soloed: document.soloed(id),
+            silenced: silenced.contains(&id),
             id: id.number(),
             name: document.name(id).unwrap_or_default().to_string(),
             kind: spec.name().to_string(),
@@ -414,6 +418,16 @@ pub fn edit_with(
             Reshape::Remove(point_named(point)?),
         )),
         Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
+        Command::SetMuted { module: id, muted } => done(document.set_muted(module(id), muted)),
+        Command::SetSoloed { module: id, soloed } => done(document.set_soloed(module(id), soloed)),
+        Command::ClearMutes => {
+            document.clear_mutes();
+            Ok(None)
+        }
+        Command::ClearSolos => {
+            document.clear_solos();
+            Ok(None)
+        }
         Command::Replace {
             module: id,
             module_kind,

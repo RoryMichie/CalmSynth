@@ -21,6 +21,7 @@ mod plan;
 pub mod polyphony;
 pub mod samples;
 pub mod settings;
+pub mod silence;
 
 pub use document::{
     Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId, Side,

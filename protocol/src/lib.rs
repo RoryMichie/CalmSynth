@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 23;
+pub const PROTOCOL: u32 = 24;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -260,6 +260,15 @@ pub struct Module {
     pub voicing: Voicing,
     /// Whether the voicing is the module's nature and cannot be changed.
     pub voicing_fixed: bool,
+    /// Muted by the player: nothing it gives is heard.
+    #[serde(default)]
+    pub muted: bool,
+    /// Soloed by the player: what would be heard beside it is silenced.
+    #[serde(default)]
+    pub soloed: bool,
+    /// Not muted itself, but heard nowhere, all it gives silenced by a solo or a mute elsewhere.
+    #[serde(default)]
+    pub silenced: bool,
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
     pub settings: Vec<Setting>,
@@ -690,6 +699,21 @@ pub enum Command {
         module: u32,
         name: String,
     },
+    /// Mutes or unmutes a module: what it gives is not played, as if its connections were not
+    /// there, and it runs on (decided.md, muting and soloing).
+    SetMuted {
+        module: u32,
+        muted: bool,
+    },
+    /// Solos or unsolos a module: what would be heard beside it, its sisters, is silenced.
+    SetSoloed {
+        module: u32,
+        soloed: bool,
+    },
+    /// Unmutes every module.
+    ClearMutes,
+    /// Unsolos every module.
+    ClearSolos,
     /// Replaces a module with a new one of a kind from the catalogue, keeping what it can; the
     /// reply's `made` is the new module.
     Replace {

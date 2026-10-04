@@ -32,6 +32,9 @@
               "modulation": false,
               "voicing": "global",
               "voicing_fixed": true,
+              "muted": false,
+              "soloed": false,
+              "silenced": false,
               "inputs": [
                 {
                   "name": "audio",
@@ -58,6 +61,9 @@
               "modulation": false,
               "voicing": "per_voice",
               "voicing_fixed": false,
+              "muted": true,
+              "soloed": false,
+              "silenced": false,
               "inputs": [
                 {
                   "name": "pitch",
@@ -164,6 +170,9 @@
               "modulation": false,
               "voicing": "per_voice",
               "voicing_fixed": false,
+              "muted": false,
+              "soloed": true,
+              "silenced": false,
               "inputs": [
                 {
                   "name": "pitch",
