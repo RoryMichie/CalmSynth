@@ -353,6 +353,10 @@ testing/tests/granular.rs: `the_cloud_plays_the_sample_at_its_pitch_and_level`, 
 
 Cost, by the profile example, 16 voices held of a three-second buzz at 110 Hz: pitch synchronous, a mean of 2.8 percent of a block, median 2.6, 99th percentile 5.9; the cloud at 50 grains a second of 0.2 s, ten at once a voice, 160 in all, with a pitch spread of 0.3, a mean of 20.1 percent, median 19.2, 99th percentile 39.2: about 26 ns a grain a sample, nearly all of it the sinc. A cheaper read where the step is near 1 is the place to look if clouds are wanted denser.
 
+### The DC blocker and the phase inverter, 5 October 2026
+
+testing/tests/effects.rs: `a_dc_blocker_takes_out_the_offset_and_keeps_the_sound`, a sine at middle C over an offset of 0.5: at 5 Hz, after half a second, within 1e-5 of the same sine with no offset; at 5 Hz and at 100 Hz the sine's peak within a hundredth of a dB of the filter's own response, 0.0016 dB and 0.6 dB down. `a_phase_inverter_turns_over_the_sides_it_is_set_to`, a saw with both, the left, and the right turned over, each side exactly the saw's or its negative.
+
 ### The lone jet, 4 October 2026
 
 testing/tests/wind.rs: `a_jet_with_no_tube_gives_no_constant_however_many_notes`, a jet into the summed voices alone, a chord of eight at pressures 0.7 and 1.5, peaking under 0.05 where it peaked at 2.2. The jet on an open tube still speaks at its note and overblows, with no noise, from the stir alone. The flute patch compared with itself before, by `compare`, at C4 and C5 (built.md, the breath).

@@ -417,6 +417,23 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "DC blocker",
+        text: "A DC blocker: it takes out a constant offset, where the sound swings about some value other than 0. The offset is not heard, but it uses up headroom, makes a step that thumps where a note starts or stops, and changes what a compressor or a distortion after it does. A frozen granular cloud can make one. It is a gentle high pass, so nothing you can hear is lost, and an offset dies away with no overshoot.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("frequency", "Where it is 3 dB down, in hertz, 5 where it begins. An offset dies away in about a sixth of a second divided by this: 32 ms at 5 Hz. At 5 Hz, 30 Hz loses 0.15 dB; raise it to clear rumble as well, or lower it for the deepest sub."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[],
+    },
+    About {
+        name: "phase inverter",
+        text: "A phase inverter: it turns the sound upside down, every sample times -1. Alone it sounds the same; added to the sound it came from, it cancels it, so it can take one sound away from another, or, after a filter, leave what the filter took out. On one side alone it makes a sound whose middle is gone, which vanishes in mono.",
+        inputs: &[("audio", PROCESSED)],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[("sides", "Which sides are turned over: both, where it begins, the left, or the right.")],
+    },
+    About {
         name: "distortion",
         text: "A waveshaping distortion with four shapes: soft clipping, hard clipping, wavefolding, and a lopsided curve that adds even harmonics. It is antialiased and oversampled, four times by default, so even heavy drive stays free of harsh aliasing. You can use it to add warmth and grit, turn a sine into something rich, or make a sound snarl.",
         inputs: &[

@@ -180,6 +180,77 @@ fn through(module: impl calmsynth_engine::ModuleSpec + 'static) -> (Vec<f32>, Ve
     )
 }
 
+/// A sine at middle C, 261.6 Hz, over an offset, through a DC blocker at `frequency`.
+fn blocked(frequency: f32, offset: f32) -> Vec<f32> {
+    use calmsynth_engine::modules::{Constant, DcBlocker};
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::ratio(1.0).shaped(Shape::Sine));
+    let offset = patch.add(Constant { value: offset });
+    let blocker = patch.add(DcBlocker { frequency });
+    let output = patch.output();
+    patch.connect(sine.port(0), blocker.port(DcBlocker::AUDIO)).unwrap();
+    patch.connect(offset.port(0), blocker.port(DcBlocker::AUDIO)).unwrap();
+    patch.connect(blocker.port(0), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[48_000], &[pressed(0)]).left
+}
+
+#[test]
+fn a_dc_blocker_takes_out_the_offset_and_keeps_the_sound() {
+    // At 5 Hz an offset of 0.5 dies away in 32 ms: after half a second, fifteen of those, it is
+    // 0.5 e^-15, under a millionth, and the sound is the sine's with no offset at all.
+    let played = blocked(5.0, 0.5);
+    let tail = &played[24_000..];
+    let without = blocked(5.0, 0.0);
+    let left = tail.iter().zip(&without[24_000..]).fold(0.0f32, |m, (&a, &b)| m.max((a - b).abs()));
+    assert!(left < 1e-5, "{left}");
+    // The sine is kept as the filter's own response says, |1 - e^-jw| / |1 - R e^-jw| with
+    // R = e^(-2 pi f / rate): at 5 Hz, 0.0016 dB down at middle C; at 100 Hz, 0.6 dB. Its peak
+    // over the last half second, of a sine whose amplitude is 1, within a hundredth of a dB.
+    let response = |frequency: f64| {
+        let w = std::f64::consts::TAU * 261.626 / 48_000.0;
+        let r = (-std::f64::consts::TAU * frequency / 48_000.0).exp();
+        let top = ((1.0 - w.cos()).powi(2) + w.sin().powi(2)).sqrt();
+        let bottom = ((1.0 - r * w.cos()).powi(2) + (r * w.sin()).powi(2)).sqrt();
+        top / bottom
+    };
+    for (frequency, played) in [(5.0, played), (100.0, blocked(100.0, 0.5))] {
+        let peak = played[24_000..].iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+        let off = 20.0 * (f64::from(peak) / response(frequency)).log10();
+        assert!(off.abs() < 0.01, "{frequency} Hz: {off} dB");
+    }
+    assert!(20.0 * response(100.0).log10() < -0.5);
+}
+
+#[test]
+fn a_phase_inverter_turns_over_the_sides_it_is_set_to() {
+    use calmsynth_engine::modules::PhaseInverter;
+    let played = [pressed(0)];
+    let plain = {
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let output = patch.output();
+        patch.connect(saw.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[4800], &played)
+    };
+    for inverted in [[true, true], [true, false], [false, true]] {
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let inverter = patch.add(PhaseInverter { inverted });
+        let output = patch.output();
+        patch.connect(saw.port(0), inverter.port(PhaseInverter::AUDIO)).unwrap();
+        patch.connect(inverter.port(0), output.port(0)).unwrap();
+        let turned = render(&patch, CONFIG, &[4800], &played);
+        assert!(plain.left.iter().any(|&x| x != 0.0));
+        for (side, (heard, was)) in [(&turned.left, &plain.left), (&turned.right, &plain.right)]
+            .into_iter()
+            .enumerate()
+        {
+            let sign = if inverted[side] { -1.0 } else { 1.0 };
+            assert!(heard.iter().zip(was).all(|(&h, &w)| h == sign * w), "{inverted:?} side {side}");
+        }
+    }
+}
+
 #[test]
 fn a_chorus_or_flanger_mixed_to_nothing_is_the_sound() {
     let (chorus, saw) = through(Chorus {

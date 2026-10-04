@@ -14,7 +14,7 @@ use crate::modules::{
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, Disperser, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
-    Constant, Function, Map, InstrumentKit,
+    Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter,
 };
 
 /// A kind of module.
@@ -299,6 +299,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: MIXING,
             make: || Arc::new(Width { width: 1.0, mono_below: 0.0 }),
+        },
+        Kind {
+            key: "dc blocker",
+            name: "DC blocker",
+            title: "DC blocker",
+            insertable: true,
+            category: MIXING,
+            make: || Arc::new(DcBlocker { frequency: 5.0 }),
+        },
+        Kind {
+            key: "phase inverter",
+            name: "phase inverter",
+            title: "phase inverter",
+            insertable: true,
+            category: MIXING,
+            make: || Arc::new(PhaseInverter { inverted: [true, true] }),
         },
         Kind {
             key: "distortion",
