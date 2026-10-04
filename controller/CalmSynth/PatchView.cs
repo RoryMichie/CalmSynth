@@ -26,6 +26,11 @@ internal sealed class PatchView(
     /// afresh, so nothing is kept of the tree before it.</summary>
     private ulong? _loading;
     private bool _fresh;
+    /// <summary>A mute or a solo, until the patch after its reply: the
+    /// request, what to say of it, and the modules silenced before it, so
+    /// that those it silences are named; and whether its reply has come.</summary>
+    private (ulong Request, string Lead, HashSet<uint> Before)? _silencing;
+    private bool _silencingAnswered;
     /// <summary>Whether the reading is held from a dialog closing until
     /// the patch that answers it puts the cursor where the player is
     /// going: otherwise the tree reads the module they were on, and then
@@ -238,7 +243,21 @@ internal sealed class PatchView(
         }
         if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
             tree.Name = name;
+        // A mute or a solo is said as what it did, not as the line it changed.
+        string? silencing = null;
+        if (_silencing is var (_, lead, silencedBefore) && _silencingAnswered)
+        {
+            _silencing = null;
+            _silencingAnswered = false;
+            var newly = patch.Modules.Where(m => m.Silenced && !silencedBefore.Contains(m.Id)).Select(m => m.Name).ToList();
+            silencing = newly.Count == 0 ? lead : $"{lead.TrimEnd('.')}; silenced {Listed(newly)}.";
+            _tree?.Suppress();
+        }
+        else if ((_fresh || first) && SilencingOnOpening(patch) is { } opening)
+            _toSay = _toSay is null ? opening : $"{_toSay} {opening}";
         Build();
+        if (silencing is not null)
+            app.Announce(silencing);
         if (nudged && cursor!.Value != before && cursor.Said is { } said && _tree is { } nudging)
         {
             nudging.Suppress();
@@ -344,6 +363,13 @@ internal sealed class PatchView(
             _toSay = string.Join(" ", lines);
         if (reply.Id == _heldFor)
             _answered = true;
+        if (_silencing?.Request == reply.Id)
+        {
+            if (reply.Error is null)
+                _silencingAnswered = true;
+            else
+                _silencing = null;
+        }
         if (reply.Error is { } error)
         {
             _landing = null;
@@ -381,6 +407,63 @@ internal sealed class PatchView(
             _fresh = reply.Error is null;
             _loading = null;
         }
+    }
+
+    // ── Muting and soloing ──
+
+    /// <summary>What a module's line says after its name of its mute and
+    /// solo: muted, soloed, both, or silenced by another's.</summary>
+    private static string Silencing(Module module) => (module.Muted, module.Soloed, module.Silenced) switch
+    {
+        (true, true, _) => ", muted, soloed",
+        (true, false, _) => ", muted",
+        (false, true, _) => ", soloed",
+        (false, false, true) => ", silenced",
+        _ => "",
+    };
+
+    /// <summary>Names joined as a reader hears a list: "VA1", "VA1 and
+    /// noise1", "VA1, VA2, and noise1".</summary>
+    private static string Listed(IReadOnlyList<string> names) => names.Count switch
+    {
+        0 => "",
+        1 => names[0],
+        2 => $"{names[0]} and {names[1]}",
+        _ => string.Join(", ", names.Take(names.Count - 1)) + ", and " + names[^1],
+    };
+
+    /// <summary>The module under the cursor, for a mute or a solo, or why
+    /// there is none: a connection belongs to the module it is listed
+    /// under, and is not it.</summary>
+    private Module? SilencingTarget(string verb)
+    {
+        if (Cursor is { Part: not Part.Connection } node && ModuleOf(node) is { } module)
+            return module;
+        app.Announce($"Can only {verb} a module.");
+        return null;
+    }
+
+    /// <summary>Sends a mute or a solo, to be said once the patch after it
+    /// shows what it silenced: `lead`, and the modules newly silenced.</summary>
+    private void SendSilencing(Command command, string lead)
+    {
+        var before = _patch?.Modules.Where(m => m.Silenced).Select(m => m.Id).ToHashSet() ?? [];
+        if (Send(command))
+            _silencing = (_requests, lead, before);
+    }
+
+    /// <summary>What a patch opened has muted and soloed, to be said as it
+    /// opens, so that a patch saved soloed is not a puzzle of silence.</summary>
+    private static string? SilencingOnOpening(Patch patch)
+    {
+        var soloed = patch.Modules.Where(m => m.Soloed).Select(m => m.Name).ToList();
+        var muted = patch.Modules.Where(m => m.Muted).Select(m => m.Name).ToList();
+        var parts = new List<string>();
+        if (soloed.Count > 0)
+            parts.Add($"{Listed(soloed)} soloed");
+        if (muted.Count > 0)
+            parts.Add($"{Listed(muted)} muted");
+        return parts.Count == 0 ? null : string.Join("; ", parts) + ".";
     }
 
     // ── Building the tree ──
@@ -611,7 +694,7 @@ internal sealed class PatchView(
         }
         foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id)).ToList(), links, through))
         {
-            var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name);
+            var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Silencing(module));
             // Ports and settings in a category go under a node of it, after
             // the module's own, in the order the categories first appear
             // (Rory, 1 October 2026, for kits with many ports); inside it, a
@@ -2049,6 +2132,58 @@ internal sealed class PatchView(
                     AskName(module);
             },
             Enabled = () => Cursor is { } node && ModuleOf(node) is not null,
+        });
+        // Muting and soloing (Rory, 5 October 2026, at a tester's ask): F5 and F6 on the
+        // module, Shift with each for every module.
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Mute",
+            Category = "Patch",
+            Binding = KeyCombo.Plain(Key.F(5)),
+            Execute = () =>
+            {
+                if (SilencingTarget("mute") is { } module)
+                    SendSilencing(new SetMuted(module.Id, !module.Muted), module.Muted ? "Unmuted." : "Muted.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Solo",
+            Category = "Patch",
+            Binding = KeyCombo.Plain(Key.F(6)),
+            Execute = () =>
+            {
+                if (SilencingTarget("solo") is { } module)
+                    SendSilencing(new SetSoloed(module.Id, !module.Soloed), module.Soloed ? "Unsoloed." : "Soloed.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Unmute all",
+            Category = "Patch",
+            Binding = KeyCombo.WithShift(Key.F(5)),
+            Execute = () =>
+            {
+                var count = _patch?.Modules.Count(m => m.Muted) ?? 0;
+                if (count == 0)
+                    app.Announce("Nothing is muted.");
+                else
+                    SendSilencing(new ClearMutes(), count == 1 ? "Unmuted 1 module." : $"Unmuted {count} modules.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Unsolo all",
+            Category = "Patch",
+            Binding = KeyCombo.WithShift(Key.F(6)),
+            Execute = () =>
+            {
+                var count = _patch?.Modules.Count(m => m.Soloed) ?? 0;
+                if (count == 0)
+                    app.Announce("Nothing is soloed.");
+                else
+                    SendSilencing(new ClearSolos(), count == 1 ? "Unsoloed 1 module." : $"Unsoloed {count} modules.");
+            },
         });
     }
 

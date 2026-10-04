@@ -2251,6 +2251,110 @@ public sealed class PatchTreeTests
         ui.Press("enter");
         Assert.Equal(new Rename(1, "bass osc"), link.Sent[^1]);
     }
+
+    /// <summary>The usual patch with each module changed as `change` says.</summary>
+    private static Patch Changed(Func<Module, Module> change) =>
+        ThePatch() with { Modules = ThePatch().Modules.Select(change).ToList() };
+
+    [Fact]
+    public void F5MutesAndSaysSoAndTheLineSaysMuted()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("f5");
+        Assert.Equal(new SetMuted(1, true), Assert.Single(link.Sent));
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            Changed(m => m.Id == 1 ? m with { Muted = true } : m))));
+        ui.Wait(50);
+        ui.Expect("Muted.");
+        ui.Input(Srui.InputKind.SpeakFocus);
+        ui.Expect("Bass tree view osc 1, muted (5)");
+        // Again, unmuted.
+        ui.Press("f5");
+        Assert.Equal(new SetMuted(1, false), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch())));
+        ui.Wait(50);
+        ui.Expect("Unmuted.");
+    }
+
+    [Fact]
+    public void F6SolosAndNamesWhatItSilenced()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("f6");
+        Assert.Equal(new SetSoloed(1, true), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, Changed(m => m.Id switch
+        {
+            1 => m with { Soloed = true },
+            2 or 4 => m with { Silenced = true },
+            _ => m,
+        }))));
+        ui.Wait(50);
+        ui.Expect("Soloed; silenced lfo 1 and gain 1.");
+        ui.Press("up");
+        ui.Expect("lfo 1, silenced (5)");
+    }
+
+    [Fact]
+    public void ShiftWithF5OrF6ClearsEveryOneOrSaysThereIsNone()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("shift+f5");
+        ui.Expect("Nothing is muted.");
+        ui.Press("shift+f6");
+        ui.Expect("Nothing is soloed.");
+        Assert.Empty(link.Sent);
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            Changed(m => m.Id is 1 or 2 ? m with { Muted = true } : m))));
+        ui.Wait(50);
+        ui.Press("shift+f5");
+        Assert.Equal(new ClearMutes(), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 2, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch())));
+        ui.Wait(50);
+        ui.Expect("Unmuted 2 modules.");
+    }
+
+    [Fact]
+    public void OnAConnectionMuteAndSoloSayTheyAreForAModule()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // On the modulation into osc 1's pitch, which is listed under osc 1 and is not it.
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Expect("lfo 1, adds -1 to 1 semitones");
+        ui.Press("f5");
+        ui.Expect("Can only mute a module.");
+        ui.Press("f6");
+        ui.Expect("Can only solo a module.");
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void APatchThatArrivesSoloedOrMutedSaysSo()
+    {
+        var link = new FakeLink();
+        var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        using var _ui = ui;
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, Changed(m => m.Id switch
+        {
+            1 => m with { Soloed = true },
+            4 => m with { Muted = true },
+            _ => m,
+        }))));
+        ui.Wait(50);
+        ui.Expect("osc 1 soloed; gain 1 muted.");
+    }
 }
 
 

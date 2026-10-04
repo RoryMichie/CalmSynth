@@ -135,9 +135,13 @@ public enum SmartGlide
 /// a rate in semitones a second. Both are kept.</summary>
 public sealed record Glide(GlideBy By, double Time, double Rate);
 
+// Muted and soloed are the player's; silenced is a module not muted itself
+// whose every connection a solo or a mute elsewhere silences, so that
+// nothing of it is heard.
 public sealed record Module(
     uint Id, string Name, string Kind, string Description, bool Core, bool Modulation, Voicing Voicing, bool VoicingFixed,
-    IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs, IReadOnlyList<Setting> Settings);
+    IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs, IReadOnlyList<Setting> Settings,
+    bool Muted = false, bool Soloed = false, bool Silenced = false);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]
 public enum Voicing
@@ -279,6 +283,10 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SplitPoint), "split_point")]
 [JsonDerivedType(typeof(RemovePoint), "remove_point")]
 [JsonDerivedType(typeof(Rename), "rename")]
+[JsonDerivedType(typeof(SetMuted), "set_muted")]
+[JsonDerivedType(typeof(SetSoloed), "set_soloed")]
+[JsonDerivedType(typeof(ClearMutes), "clear_mutes")]
+[JsonDerivedType(typeof(ClearSolos), "clear_solos")]
 [JsonDerivedType(typeof(Replace), "replace")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
@@ -325,6 +333,10 @@ public sealed record SplitPoint(uint Module, uint Point) : Command;
 /// <summary>Takes a point of an MSEG out, by its number.</summary>
 public sealed record RemovePoint(uint Module, uint Point) : Command;
 public sealed record Rename(uint Module, string Name) : Command;
+public sealed record SetMuted(uint Module, bool Muted) : Command;
+public sealed record SetSoloed(uint Module, bool Soloed) : Command;
+public sealed record ClearMutes : Command;
+public sealed record ClearSolos : Command;
 public sealed record Replace(uint Module, string ModuleKind) : Command;
 public sealed record RenameInstance(string Name) : Command;
 /// <summary>What the instance adds to the velocity of every note its host
@@ -517,7 +529,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 23;
+    public const uint Version = 24;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>
