@@ -41,8 +41,8 @@ pub use migrate::{input_now, migrated, module_now};
 /// since later that day, when the names the synthesizer gives modules lost the space before
 /// their numbers, "VA1", and a wavetable oscillator became "WT" and a Korg 35 "korg"; and 4
 /// since 4 October 2026, when an instrument kit's sympathetic level came to be in dB beside its
-/// strings.
-pub const FORMAT: u32 = 4;
+/// strings; and 5 since 5 October 2026, when the output came to be called "master".
+pub const FORMAT: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPatch {

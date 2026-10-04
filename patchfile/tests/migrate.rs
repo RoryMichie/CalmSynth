@@ -195,7 +195,7 @@ fn a_name_the_synthesizer_made_loses_its_space_and_one_the_player_gave_is_left()
     assert_eq!(
         names(&now),
         [
-            "output", "voice sum", "VA1", "VA2", "free VA1", "sub 2", "WT1", "korg1", "VA 3", "gain12",
+            "master", "voice sum", "VA1", "VA2", "free VA1", "sub 2", "WT1", "korg1", "VA 3", "gain12",
             "mod1"
         ]
     );
@@ -240,7 +240,7 @@ fn a_name_that_is_taken_gives_way_to_the_first_number_free() {
     assert_eq!(
         names(&now),
         [
-            "output", "voice sum", "VA3", "VA2", "free VA1", "VA1", "VA4", "korg1", "VA 3", "gain12",
+            "master", "voice sum", "VA3", "VA2", "free VA1", "VA1", "VA4", "korg1", "VA 3", "gain12",
             "mod1"
         ]
     );
@@ -265,4 +265,39 @@ fn a_patch_in_format_1_is_taken_through_every_step() {
     // A slot's input is looked for by its module's name as it was, and its module then.
     assert_eq!(input_now(&then, "gain 1", "gain"), "amplitude");
     assert_eq!(module_now(&then, "gain 1"), "gain1");
+}
+
+#[test]
+fn the_output_is_called_master_unless_another_module_is() {
+    // Format 4's patch, the voice sum into the output.
+    let patch = |master: &str| {
+        from_text(&format!(
+            r#"{{
+  "calmsynth": 4,
+  "voices": 8,
+  "modules": [
+    {{ "kind": "output", "name": "output", "voicing": "global", "settings": {{}}, "rests": {{}} }},
+    {{ "kind": "summed voices", "name": "voice sum", "voicing": "per_voice", "settings": {{}}, "rests": {{}} }},
+    {{ "kind": "gain", "name": "{master}", "voicing": "follow", "settings": {{}}, "rests": {{}} }}
+  ],
+  "connections": [
+    {{ "from": ["voice sum", "audio"], "to": ["output", "audio"], "delayed": false, "combines": "adds" }}
+  ],
+  "tables": []
+}}"#
+        ))
+        .unwrap()
+    };
+    let then = patch("gain1");
+    let now = migrated(&then);
+    assert_eq!(names(&now), ["master", "voice sum", "gain1"]);
+    assert_eq!(now.connections[0].to.0, "master");
+    assert_eq!(module_now(&then, "output"), "master");
+    load(&then).unwrap();
+    // A gain the player called "master" keeps the name, and the output keeps its own.
+    let then = patch("master");
+    let now = migrated(&then);
+    assert_eq!(names(&now), ["output", "voice sum", "master"]);
+    assert_eq!(module_now(&then, "output"), "output");
+    load(&then).unwrap();
 }

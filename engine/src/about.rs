@@ -317,7 +317,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "output",
-        text: "The output, what the host hears. Every patch has exactly one, and it cannot be removed.",
+        text: "The master, the output: what the host hears. Every patch has exactly one, and it cannot be removed.",
         inputs: &[("audio", "The sound that is sent to the host.")],
         outputs: &[],
         settings: &[],

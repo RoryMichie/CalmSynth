@@ -83,7 +83,7 @@ fn an_oscillator_and_two_filters_before_the_voice_sum_are_the_filters_in_paralle
             "filter1:0 voice sum:0",
             "filter2:0 voice sum:0",
             "mod1:0 filter1:1",
-            "voice sum:0 output:0",
+            "voice sum:0 master:0",
         ]
     );
     assert_eq!(done.made.len(), 4);
@@ -112,7 +112,7 @@ fn one_filter_and_two_oscillators_are_the_oscillators_side_by_side_into_the_filt
             "VA2:0 filter1:0",
             "VA3:0 filter1:0",
             "filter1:0 voice sum:0",
-            "voice sum:0 output:0",
+            "voice sum:0 master:0",
         ]
     );
 }
@@ -131,7 +131,7 @@ fn two_filters_between_both_take_the_sound_and_both_give_it_on() {
             "VA1:0 filter2:0",
             "filter1:0 voice sum:0",
             "filter2:0 voice sum:0",
-            "voice sum:0 output:0",
+            "voice sum:0 master:0",
         ]
     );
     // The first filter's cutoff was moved by a sine not chosen; the saw that fed both is
@@ -216,7 +216,7 @@ fn the_core_modules_and_modulations_are_not_chosen_and_nothing_is_added_when_ref
     let from = parallel();
     let mut here = starting();
     let before = wiring(&here);
-    for name in ["voice sum", "note", "output", "mod1"] {
+    for name in ["voice sum", "note", "master", "mod1"] {
         let chosen = by_names(&from, &[name]);
         assert!(graft(&mut here, &from, &chosen, Graft::Insert(Insert::Free)).is_err(), "{name}");
         assert_eq!(wiring(&here), before);

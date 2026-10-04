@@ -26,6 +26,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 4 {
         to_format_4(&mut patch);
     }
+    if patch.calmsynth < 5 {
+        to_format_5(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -46,12 +49,43 @@ pub fn input_now<'a>(saved: &SavedPatch, module: &str, input: &'a str) -> &'a st
 /// What a module of the patch is called in this format, for what is kept beside a patch by its
 /// modules' names, as the host's slots are: the name itself where no step has renamed it.
 pub fn module_now(saved: &SavedPatch, module: &str) -> String {
+    let mut name = module.to_string();
     if saved.calmsynth < 3 {
         if let Some((_, now)) = renames_to_format_3(saved).into_iter().find(|(was, _)| was == module) {
-            return now;
+            name = now;
         }
     }
-    module.to_string()
+    if saved.calmsynth < 5 && master_free(saved) && name == "output" {
+        name = "master".into();
+    }
+    name
+}
+
+/// Whether no module but the output is called "master", so that format 5 may call it that.
+fn master_free(patch: &SavedPatch) -> bool {
+    !patch.modules.iter().any(|m| m.name == "master" && m.kind != "output")
+}
+
+/// From format 4 to format 5, the change of 5 October 2026 (Rory): the output is called
+/// "master", so that typing m finds it where too many kinds begin "out". An output the
+/// synthesizer named "output" is renamed, with the connections to it; one the player named
+/// otherwise is left, as is one where another module is already called "master".
+fn to_format_5(patch: &mut SavedPatch) {
+    if !master_free(patch) {
+        return;
+    }
+    for module in &mut patch.modules {
+        if module.kind == "output" && module.name == "output" {
+            module.name = "master".into();
+        }
+    }
+    for connection in &mut patch.connections {
+        for end in [&mut connection.from.0, &mut connection.to.0] {
+            if end == "output" {
+                *end = "master".into();
+            }
+        }
+    }
 }
 
 /// From format 3 to format 4, the change of 4 October 2026: an instrument kit's sympathetic

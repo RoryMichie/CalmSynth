@@ -719,7 +719,7 @@ mod tests {
         let (mut editing, _plans) = editing();
         assert_eq!(editing.latency, 0);
         let patch = editing.patch();
-        let output = module_called(&patch, "output").id;
+        let output = module_called(&patch, "master").id;
         let reply = ask(
             &mut editing,
             protocol::Command::Insert {
@@ -996,7 +996,7 @@ mod tests {
     fn what_has_no_sound_input_is_not_inserted_into_a_connection_and_joins_an_input() {
         let (mut editing, _plans) = editing();
         let patch = editing.patch();
-        let output = module_called(&patch, "output").id;
+        let output = module_called(&patch, "master").id;
         let into_output = patch
             .patch
             .connections

@@ -1314,8 +1314,10 @@ impl ModuleSpec for Output {
         "output"
     }
 
+    /// "master", so that typing m finds it, where too many kinds begin "out" (Rory, 5 October
+    /// 2026); its kind is still the output, as a patch file has it.
     fn short_name(&self) -> &'static str {
-        "output"
+        "master"
     }
 
     fn is_core(&self) -> bool {
