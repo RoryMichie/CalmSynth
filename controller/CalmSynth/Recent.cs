@@ -31,7 +31,7 @@ internal sealed partial class RecentJsonContext : JsonSerializerContext
 {
 }
 
-/// <summary>"Recent from patches" (Rory, 5 October 2026): what was
+/// <summary>"From patches", first "Recent from patches" (Rory, 5 October 2026): what was
 /// inserted from another patch, newest first, kept in a file of its own
 /// beside the controller's socket so that the command line reads the same
 /// list. Only an insert that succeeded is kept, and every one is, until

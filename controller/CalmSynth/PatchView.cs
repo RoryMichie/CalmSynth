@@ -350,7 +350,7 @@ internal sealed class PatchView(
             _nudged.Clear();
             _asking = null;
             Release();
-            app.Announce(forgotten ? $"{error.TrimEnd('.')}. Removed from recent." : error);
+            app.Announce(forgotten ? $"{error.TrimEnd('.')}. Entry removed." : error);
         }
         else if (reply.Made is { } made)
         {
@@ -1585,7 +1585,7 @@ internal sealed class PatchView(
         // Last, what was inserted from patches before, each named for its patch first, so that
         // typing the patch's name finds it (Rory, 5 October 2026).
         if (fromPatch is not null && RecentFromPatches.Load() is { Count: > 0 } recents)
-            roots.Add(new KindNode("Recent from patches", null,
+            roots.Add(new KindNode("From patches", null,
                 [.. recents.Select(r => new KindNode(r.Title, null, []) { Recent = r })]));
         var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
         // Tab reaches modules of another patch instead (decided.md, inserting from another patch).
@@ -1943,15 +1943,15 @@ internal sealed class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
-            Name = "Clear recent from patches",
+            Name = "Clear from patches",
             Category = "Patch",
             Execute = () =>
             {
                 var count = RecentFromPatches.Load().Count;
                 if (count == 0)
-                    app.Announce("Nothing is recent from patches.");
+                    app.Announce("From patches is empty.");
                 else
-                    app.Confirm($"Clear all {count} recent from patches? This cannot be undone.", () =>
+                    app.Confirm($"Clear all {count} entries in From patches? This cannot be undone.", () =>
                     {
                         RecentFromPatches.Clear();
                         app.Announce("Cleared.");

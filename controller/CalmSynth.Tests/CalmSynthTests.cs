@@ -407,7 +407,7 @@ public sealed class ControllerTests
 /// Enter, and the palette's commands, with the plugin played by the test.</summary>
 public sealed class PatchTreeTests
 {
-    /// <summary>Each test begins with nothing recent from patches.</summary>
+    /// <summary>Each test begins with nothing from patches.</summary>
     public PatchTreeTests() => File.Delete(RecentFromPatches.TestPath!);
 
     private sealed class FakeLink : ILink
@@ -1405,7 +1405,7 @@ public sealed class PatchTreeTests
             ui.Press("alt+space");
             ui.Expect(OtherPatch);
             ui.Press("left");
-            ui.Expect("Recent from patches (1)");
+            ui.Expect("From patches (1)");
             // Enter inserts it at once, with no file to pick and nothing to choose.
             ui.Press("right");
             ui.Press("enter");
@@ -1477,7 +1477,7 @@ public sealed class PatchTreeTests
         ui.Wait(50);
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "that patch has no module called lfo 1", null)));
         ui.Wait(50);
-        ui.Expect("that patch has no module called lfo 1. Removed from recent.", "Bass tree view osc 1 (5)");
+        ui.Expect("that patch has no module called lfo 1. Entry removed.", "Bass tree view osc 1 (5)");
         Assert.Empty(RecentFromPatches.Load());
     }
 
@@ -1512,22 +1512,22 @@ public sealed class PatchTreeTests
         var (ui, _) = Start();
         using var _ui = ui;
         ui.Press("ctrl+shift+p");
-        ui.Type("clear recent");
+        ui.Type("clear from");
         ui.Press("enter");
         ui.Drain();
         // No is the answer to anything but Yes.
         ui.Press("escape");
         Assert.Equal(40, RecentFromPatches.Load().Count);
         ui.Press("ctrl+shift+p");
-        ui.Type("clear recent");
+        ui.Type("clear from");
         ui.Press("enter");
         ui.Press("enter");
         ui.Expect("Cleared.", "Bass tree view osc 1 (5)");
         Assert.Empty(RecentFromPatches.Load());
         ui.Press("ctrl+shift+p");
-        ui.Type("clear recent");
+        ui.Type("clear from");
         ui.Press("enter");
-        ui.Expect("Nothing is recent from patches.", "Bass tree view osc 1 (5)");
+        ui.Expect("From patches is empty.", "Bass tree view osc 1 (5)");
     }
 
     [Fact]
