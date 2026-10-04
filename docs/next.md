@@ -1,6 +1,6 @@
 # CalmSynth: Next
 
-What the next session is to do, written early on 4 October 2026 on the workstation, at the end of the session that heard the instrument kit with Rory by its listening set and then, at Rory's word, worked through the night alone, and added to through 4 October as Rory tried what was built, until Rory closed the session. Everything here is Rory's to reorder or strike.
+What the next session is to do, written early on 4 October 2026 on the workstation, at the end of the session that heard the instrument kit with Rory by its listening set and then, at Rory's word, worked through the night alone, and added to through 4 October as Rory tried what was built; then the session of 4 October that built the disperser, upward and multiband compression, the vocoder's many bands, flattening a table, the convolver, and connections ending on a module, and matched the multiband compressor to OTT from Rory's recordings, until Rory closed it. Everything here is Rory's to reorder or strike.
 
 ## 1. To hear
 
@@ -11,12 +11,12 @@ Everything below was built after Rory last listened, and is held by measurement 
 * **The marimba's tubes and the piano's knock and damper noise are on,** Rory having heard and liked each (section 20); demos/marimba with strong tubes is there if more of them is wanted. **The knock on a marimba,** Rory's thought of a futuristic bell: demos/marimba with knock and demos/marimba with loud knock.
 * **The surface, in the controller** (built.md, the kit's names; a pair as one line): the setting is "preset"; a pair is one line, "hardness 2170 Hz at C 4", with "bass" and "treble" inside; the soundboard's parts are spoken without its name. New inputs to find: prompt decay, jet offset and jet cutoff, soundboard strings level, knock, damper noise, and the tube's.
 * **The disperser** (built.md), new on 4 October 2026: in the filters; on a drum or a pluck, 8 to 64 stages, a Q from 1 to 8, for a zap. Its choices are in open.md.
-* **Upward and multiband compression** (built.md), new on 4 October 2026: the compressor's upward inputs, and the multiband compressor in the effects, whose rests want setting by ear against OTT (open.md).
+* **Upward and multiband compression** (built.md), new on 4 October 2026: the compressor's upward inputs, and the multiband compressor in the effects, rebuilt the same day to follow each band's level as OTT does, its rests fitted to Rory's recordings of OTT (tests.md, the multiband compressor against OTT). Rory heard the first design, close with its transients off, and not yet the second: a fresh one is to be inserted, as one already in a patch keeps its rests. On Rory's saw it came out 3.7 dB under OTT, perhaps the level the saw went in at; and the crossovers are assumed Linkwitz-Riley at 88 and 2500 Hz, which a slow sine sweep through OTT, recorded, would check.
 * **Flattening, and protocol 22** (built.md): the clap and the controller must both be rebuilt, the protocol having moved. Flatten is in the wavetable editor's palette; tried on Rory's own resampling, with the brightness by `table show` before and after.
 * **The convolver** (built.md): in the effects; Enter on its sample to choose a response. Tried with a hall and a cabinet, and REAPER's meter watched with a long response, the large blocks' work being spread over the small.
 * **REAPER's meter with the marimba:** the plugin's tasks now flush numbers too small to be normal (tests.md, the kits' cost), which may be what the worst blocks over 100 percent were.
 
-The laptop wants `git pull`, `.\build-clap.ps1` with CalmSynth off every track, and `dotnet build` in controller. The workstation has all three built at the last commit.
+The laptop wants `git pull`, `.\build-clap.ps1` with CalmSynth off every track, and `dotnet build` in controller, both at protocol 22. The workstation has all three built at the last commit.
 
 ## 1.1 Built on 4 October with Rory, to be used
 
