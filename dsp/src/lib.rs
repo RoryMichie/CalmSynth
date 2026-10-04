@@ -22,6 +22,7 @@ pub mod delay;
 pub mod envelope;
 pub mod eq;
 pub mod fft;
+pub mod grains;
 pub mod hilbert;
 pub mod files;
 pub mod ladder;

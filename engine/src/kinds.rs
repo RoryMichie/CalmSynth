@@ -12,7 +12,7 @@ use crate::settings::{SettingChange, SettingValue};
 use crate::modules::{
     Alternator, AlternatorOrder, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, SpectralCompressor, BufferGlitch, DiodeLadder, Disperser, Korg35, Comb, PitchShifter, Vocoder,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, Disperser, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
     Constant, Function, Map, InstrumentKit,
 };
@@ -104,6 +104,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: OSCILLATORS,
             make: || Arc::new(crate::modules::Sampler::empty()),
+        },
+        Kind {
+            key: "granular",
+            name: "granular oscillator",
+            title: "granular oscillator",
+            insertable: true,
+            category: OSCILLATORS,
+            make: || Arc::new(GranularOscillator::empty()),
         },
         Kind {
             key: "mseg",
@@ -371,6 +379,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: EFFECTS,
             make: || Arc::new(BufferGlitch::default()),
+        },
+        Kind {
+            key: "granulator",
+            name: "granulator",
+            title: "granulator",
+            insertable: true,
+            category: EFFECTS,
+            make: || Arc::new(Granulator::default()),
         },
         Kind {
             key: "level follower",

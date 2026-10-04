@@ -1,0 +1,311 @@
+//! The granular oscillator and the granulator: the cloud plays a sample at the pitch the keys ask
+//! for and at its own level; pitch synchronous, it moves a voice's pitch, keeps its formants and
+//! its loudness from key to key; the granulator moves a sound's pitch, is the sound at a mix of
+//! 0, and plays on over what it held while frozen; both are the same whatever the host's blocks;
+//! and a saved patch carries the oscillator's sample.
+
+use std::f64::consts::TAU;
+use std::sync::Arc;
+
+use calmsynth_engine::modules::{GranularOscillator, Granulator, Sampler};
+use calmsynth_engine::samples::{SampleAudio, SampleReference};
+use calmsynth_engine::settings::SettingChange;
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Voicing};
+use calmsynth_render::render;
+
+const RATE: f64 = 48_000.0;
+const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
+
+fn sine(hz: f64, frames: usize) -> Vec<f32> {
+    (0..frames)
+        .map(|n| (0.5 * libm::sin(TAU * hz * n as f64 / RATE)) as f32)
+        .collect()
+}
+
+/// A voice's stand-in: a buzz at `hz` whose harmonics fall as 1 / k but for one formant, the
+/// harmonics near `formant` hertz twenty times louder, so that they are the loudest.
+fn voice(hz: f64, formant: f64, frames: usize) -> Vec<f32> {
+    (0..frames)
+        .map(|n| {
+            let t = n as f64 / RATE;
+            (1..=20)
+                .map(|k| {
+                    let f = hz * k as f64;
+                    let lift = if (f - formant).abs() < hz * 1.5 { 20.0 } else { 1.0 };
+                    lift * libm::sin(TAU * f * t) / k as f64
+                })
+                .sum::<f64>() as f32
+                * 0.05
+        })
+        .collect()
+}
+
+fn audio(channel: Vec<f32>, root: u8) -> Arc<SampleAudio> {
+    Arc::new(SampleAudio::new(vec![channel], RATE, Some(root), None))
+}
+
+fn reference() -> SampleReference {
+    SampleReference {
+        name: "test.wav".into(),
+        ..SampleReference::default()
+    }
+}
+
+fn pressed(at: usize, key: u8) -> Event {
+    Event {
+        at,
+        played: Played::Pressed { key, velocity: 1.0 },
+    }
+}
+
+fn patch_of(granular: GranularOscillator) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let module = patch.add(granular);
+    let output = patch.output();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    (patch, module)
+}
+
+fn set(patch: &mut Document, module: ModuleId, name: &str, change: SettingChange) {
+    let changed = patch.module(module).unwrap().with_setting(name, &change).unwrap();
+    patch.replace(module, changed).unwrap();
+}
+
+fn rms(samples: &[f32]) -> f64 {
+    libm::sqrt(samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / samples.len() as f64)
+}
+
+/// The amplitude of `hz` in `samples`, by one bin of a Hann-windowed transform.
+fn amplitude(samples: &[f32], hz: f64) -> f64 {
+    let n = samples.len();
+    let (mut re, mut im, mut sum) = (0.0, 0.0, 0.0);
+    for (k, &x) in samples.iter().enumerate() {
+        let w = 0.5 * (1.0 - libm::cos(TAU * k as f64 / n as f64));
+        let angle = TAU * hz * k as f64 / RATE;
+        re += w * f64::from(x) * libm::cos(angle);
+        im += w * f64::from(x) * libm::sin(angle);
+        sum += w;
+    }
+    2.0 * libm::sqrt(re * re + im * im) / sum
+}
+
+fn db(x: f64) -> f64 {
+    20.0 * libm::log10(x)
+}
+
+#[test]
+fn the_cloud_plays_the_sample_at_its_pitch_and_level() {
+    let (patch, _) = patch_of(GranularOscillator::playing(audio(sine(1000.0, 96_000), 69), reference()));
+    let level = render(&patch, CONFIG, &[48_000], &[pressed(0, 69)]).left;
+    let tail = &level[9600..];
+    assert!(amplitude(tail, 1000.0) > 0.2, "{}", amplitude(tail, 1000.0));
+    // Grains from unrelated places add in power, so the level is the sine's within a few dB, as
+    // grains in step or against one another move it.
+    let off = db(rms(tail) / rms(&sine(1000.0, 4800)));
+    assert!(off.abs() < 3.0, "{off} dB");
+    // An octave up, the grains are read twice as fast.
+    let up = render(&patch, CONFIG, &[48_000], &[pressed(0, 81)]).left;
+    let tail = &up[9600..];
+    assert!(amplitude(tail, 2000.0) > 10.0 * amplitude(tail, 1000.0));
+}
+
+#[test]
+fn an_empty_one_is_silent() {
+    let (patch, _) = patch_of(GranularOscillator::empty());
+    let level = render(&patch, CONFIG, &[4800], &[pressed(0, 60)]).left;
+    assert!(level.iter().all(|&x| x == 0.0));
+}
+
+/// A patch of the voice at 110 Hz, A 2, played pitch synchronously.
+fn synchronous() -> (Document, ModuleId) {
+    let (mut patch, module) = patch_of(GranularOscillator::playing(
+        audio(voice(110.0, 880.0, 96_000), 45),
+        reference(),
+    ));
+    set(&mut patch, module, "mode", SettingChange::Choice(1));
+    (patch, module)
+}
+
+#[test]
+fn pitch_synchronous_moves_the_pitch_and_keeps_the_formant_and_loudness() {
+    let (patch, _) = synchronous();
+    let original = voice(110.0, 880.0, 48_000);
+    let mut louds = Vec::new();
+    for key in [33u8, 45, 52, 57, 64] {
+        let hz = 440.0 * libm::exp2((f64::from(key) - 69.0) / 12.0);
+        let level = render(&patch, CONFIG, &[48_000], &[pressed(0, key)]).left;
+        let tail = &level[4800..];
+        // The note's fundamental is there.
+        assert!(amplitude(tail, hz) > 0.005, "key {key}: {}", amplitude(tail, hz));
+        // The loudest harmonic is still in the formant, from 770 to 990 Hz, give or take a
+        // harmonic of the note.
+        let loudest = (1..=(4000.0 / hz) as usize)
+            .max_by(|&a, &b| {
+                amplitude(tail, hz * a as f64).total_cmp(&amplitude(tail, hz * b as f64))
+            })
+            .unwrap();
+        let at = hz * loudest as f64;
+        assert!((at - 880.0).abs() <= 110.0 + hz, "key {key}: loudest at {at} Hz");
+        louds.push(db(rms(tail) / rms(&original)));
+    }
+    // At its own key it is the recording again, and every key within 2 dB of it.
+    assert!(louds[1].abs() < 0.5, "{louds:?}");
+    assert!(louds.iter().all(|l| l.abs() < 2.0), "{louds:?}");
+}
+
+#[test]
+fn the_formant_moves_the_formant_alone() {
+    let (mut patch, module) = synchronous();
+    patch.set_rest(module.port(GranularOscillator::FORMANT), 12.0).unwrap();
+    let level = render(&patch, CONFIG, &[48_000], &[pressed(0, 45)]).left;
+    let tail = &level[4800..];
+    assert!(amplitude(tail, 110.0) > 0.002);
+    let loudest = (1..=30)
+        .max_by(|&a, &b| amplitude(tail, 110.0 * a as f64).total_cmp(&amplitude(tail, 110.0 * b as f64)))
+        .unwrap();
+    let at = 110.0 * loudest as f64;
+    assert!((at - 1760.0).abs() <= 250.0, "loudest at {at} Hz");
+}
+
+/// The same patch rendered whole and in odd blocks, with rests moved as it plays.
+fn same_whatever_the_blocks(patch: &Document, moves: &[(usize, ModuleId, usize, f32)]) {
+    let mut played = vec![pressed(0, 50), pressed(7001, 57)];
+    for &(at, module, input, value) in moves {
+        played.push(Event {
+            at,
+            played: Played::Rest {
+                input: module.port(input),
+                value,
+            },
+        });
+    }
+    played.sort_by_key(|e| e.at);
+    let whole = render(patch, CONFIG, &[20_000], &played);
+    let cut = render(patch, CONFIG, &[1, 7, 31, 32, 100, 19_829], &played);
+    assert_eq!(whole.left, cut.left);
+    assert_eq!(whole.right, cut.right);
+    assert!(whole.left.iter().any(|&x| x != 0.0));
+}
+
+#[test]
+fn the_oscillator_is_the_same_whatever_the_blocks() {
+    type G = GranularOscillator;
+    for mode in [0, 1] {
+        let (mut patch, module) =
+            patch_of(G::playing(audio(voice(130.0, 700.0, 30_000), 48), reference()));
+        set(&mut patch, module, "mode", SettingChange::Choice(mode));
+        for (input, value) in [
+            (G::POSITION_SPREAD, 0.05),
+            (G::PITCH_SPREAD, 3.0),
+            (G::PAN_SPREAD, 1.0),
+            (G::REVERSE, 0.3),
+            (G::SCAN, 0.5),
+        ] {
+            patch.set_rest(module.port(input), value).unwrap();
+        }
+        same_whatever_the_blocks(
+            &patch,
+            &[(3000, module, G::DENSITY, 45.0), (9000, module, G::FORMANT, -3.0)],
+        );
+    }
+}
+
+/// A patch of two seconds of a sine, all voices', into a granulator into the output.
+fn granulated(hz: f64, granulator: Granulator) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let sampler = Sampler::playing(audio(sine(hz, 96_000), 69), reference());
+    let source = patch.add(sampler);
+    patch.set_voicing(source, Voicing::Global).unwrap();
+    let module = patch.add(granulator);
+    let output = patch.output();
+    patch.connect(source.port(Sampler::AUDIO), module.port(Granulator::AUDIO)).unwrap();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    (patch, module)
+}
+
+#[test]
+fn the_granulator_at_no_mix_is_the_sound() {
+    let (patch, _) = granulated(500.0, Granulator { mix: 0.0, ..Granulator::default() });
+    let level = render(&patch, CONFIG, &[24_000], &[pressed(0, 69)]).left;
+    let sine = sine(500.0, 24_000);
+    for at in 0..24_000 {
+        assert!((level[at] - sine[at]).abs() < 1e-3, "{at}");
+    }
+}
+
+#[test]
+fn the_granulator_moves_the_pitch() {
+    let (patch, _) = granulated(500.0, Granulator { mix: 1.0, pitch: 12.0, ..Granulator::default() });
+    let level = render(&patch, CONFIG, &[48_000], &[pressed(0, 69)]).left;
+    let tail = &level[12_000..];
+    assert!(amplitude(tail, 1000.0) > 10.0 * amplitude(tail, 500.0));
+    assert!(db(rms(tail) / rms(&sine(500.0, 4800))).abs() < 3.0);
+}
+
+#[test]
+fn frozen_it_plays_on_over_what_it_held() {
+    // The sine stops at two seconds; the freeze opens at half a second and holds it.
+    let (mut patch, module) = granulated(500.0, Granulator { mix: 1.0, ..Granulator::default() });
+    let mut played = vec![pressed(0, 69)];
+    played.push(Event {
+        at: 24_000,
+        played: Played::Rest {
+            input: module.port(Granulator::FREEZE),
+            value: 1.0,
+        },
+    });
+    let level = render(&patch, CONFIG, &[240_000], &played).left;
+    // Two seconds, some forty grains, as a few grains' level wanders.
+    let late = &level[144_000..];
+    // Every grain is the same stretch, begun at random, so they are out of step with one
+    // another and add in power. Two at once of Hann's window is less than one grain's power, so
+    // the cloud is not lifted, and is 1.25 dB under the sine's level of 0.35: within 3 dB of it.
+    assert!(db(rms(late) / 0.3536).abs() < 3.0, "{}", rms(late));
+    // Not frozen, it falls silent once the sound has gone by.
+    patch.set_rest(module.port(Granulator::FREEZE), 0.0).unwrap();
+    let mut unfrozen = played.clone();
+    unfrozen.remove(1);
+    let level = render(&patch, CONFIG, &[144_000], &unfrozen).left;
+    assert!(rms(&level[120_000..]) < 1e-3);
+}
+
+#[test]
+fn the_granulator_is_the_same_whatever_the_blocks() {
+    type G = Granulator;
+    let (mut patch, module) = granulated(
+        300.0,
+        Granulator {
+            mix: 0.7,
+            rests: calmsynth_engine::modules::GrainRests {
+                position_spread: 0.05,
+                pitch_spread: 5.0,
+                pan_spread: 1.0,
+                reverse: 0.5,
+                ..Default::default()
+            },
+            ..Granulator::default()
+        },
+    );
+    patch.set_rest(module.port(G::LENGTH), 0.03).unwrap();
+    same_whatever_the_blocks(
+        &patch,
+        &[(4000, module, G::FREEZE, 1.0), (12_000, module, G::PITCH, 7.0)],
+    );
+}
+
+#[test]
+fn an_embedded_sample_is_saved_and_loaded_whole() {
+    let (mut patch, module) = synchronous();
+    set(&mut patch, module, "embedded", SettingChange::Switch(true));
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let loaded = calmsynth_patchfile::load_finding(
+        &calmsynth_patchfile::from_text(&text).unwrap(),
+        calmsynth_patchfile::blank,
+        &|_| None,
+    )
+    .unwrap();
+    let played = [pressed(0, 52)];
+    let a = render(&patch, CONFIG, &[9600], &played).left;
+    let b = render(&loaded, CONFIG, &[9600], &played).left;
+    assert_eq!(a, b);
+}

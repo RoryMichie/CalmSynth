@@ -82,6 +82,29 @@ impl Line {
             * t
             * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
     }
+
+    /// As [`Line::read`], the delay in double precision: a delay of seconds at 48 kHz is millions
+    /// of samples, where single precision keeps only an eighth of a sample, which a grain moving
+    /// through a long buffer would hear as noise.
+    #[inline(always)]
+    pub fn read_far(&self, delay: f64) -> f32 {
+        let delay = if delay.is_nan() {
+            1.0
+        } else {
+            delay.clamp(1.0, f64::from(self.longest()))
+        };
+        let whole = delay as usize;
+        let t = (delay - whole as f64) as f32;
+        let (p0, p1, p2, p3) = (
+            self.at(whole - 1),
+            self.at(whole),
+            self.at(whole + 1),
+            self.at(whole + 2),
+        );
+        p1 + 0.5
+            * t
+            * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
+    }
 }
 
 #[cfg(test)]
