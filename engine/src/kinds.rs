@@ -14,7 +14,7 @@ use crate::modules::{
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, Disperser, Korg35, Comb, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
-    Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter,
+    Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter, Reverb1, Reverb2, SpringReverb,
 };
 
 /// A kind of module.
@@ -227,6 +227,30 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: EFFECTS,
             make: || Arc::new(Reverb::default()),
+        },
+        Kind {
+            key: "classic reverb",
+            name: "classic reverb",
+            title: "classic reverb",
+            insertable: true,
+            category: EFFECTS,
+            make: || Arc::new(Reverb1::default()),
+        },
+        Kind {
+            key: "lush reverb",
+            name: "lush reverb",
+            title: "lush reverb",
+            insertable: true,
+            category: EFFECTS,
+            make: || Arc::new(Reverb2::default()),
+        },
+        Kind {
+            key: "spring reverb",
+            name: "spring reverb",
+            title: "spring reverb",
+            insertable: true,
+            category: EFFECTS,
+            make: || Arc::new(SpringReverb::default()),
         },
         Kind {
             key: "string",

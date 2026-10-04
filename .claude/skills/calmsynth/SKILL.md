@@ -62,7 +62,7 @@ Read the repository's docs/decided.md before designing anything. In brief:
 - **A patch file from an earlier format is brought over when it is loaded,** and written in the new format when it is next saved. `calmsynth migrate <file or folder>...` does it to files without opening each, keeping each as it was with ".before" after its name.
 - **A new envelope's decay and release are timed:** each lasts exactly its seconds, along the curve its halfway input sets, a share from 0 to 1 of the stage's height left halfway through, 0.5 a straight line, which a new envelope has. Set "decay shape" or "release shape" to exponential and the time is the time to fall 60 dB, and the halfway is not there.
 - **Exponential envelope times and feedback times are the time to fall 60 dB.** Compare them with the envelope's "60 dB in" figure from `analyze`.
-- **The voice sum is the end of each voice,** and what comes after it is global. Effects like reverb start global.
+- **The voice sum is the end of each voice,** and what comes after it is global. Effects like reverb start global. Four reverbs: `reverb`, CalmSynth's own; `classic reverb` and `lush reverb`, Surge XT's Reverb 1 and 2; and `spring reverb`, whose `knock` gate rings it with nothing put in. Their decays are true times to fall 60 dB.
 - **Every modulator gives out sound,** and every output declares its lowest and highest values, which a modulation's minimum and maximum map onto.
 
 ## 6. Things to watch
