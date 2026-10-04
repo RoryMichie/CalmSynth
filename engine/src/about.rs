@@ -945,7 +945,7 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", PITCH),
             ("phase", PHASE),
-            ("frame", "Which wave of the table plays, from 0 for the first to 1 for the last. Between two waves it plays a mixture of both. Sweeping the frame with an envelope or an LFO gives the classic wavetable sound."),
+            ("frame", "Which wave of the table plays, from 0 for the first to 1 for the last. Between two waves it plays a mixture of both, made as the interpolation setting says. Sweeping the frame with an envelope or an LFO gives the classic wavetable sound."),
             ("detune", "How far the outermost unison copies are from the note, in semitones, with the other copies between them. A fifth of a semitone is a gentle chorus, and a whole semitone is a thick supersaw. It does nothing with only one copy."),
             ("blend", "The balance between the middle of the unison and its outer copies, from 0 to 1. At 0 only the middle pair is heard, and at 1 only the outer copies. The loudness stays the same throughout."),
             ("spread", "How wide the unison is in stereo, from 0 to 1. At 0 both channels are the same, and at 1 each copy is placed fully on its own side."),
@@ -953,8 +953,14 @@ static ABOUT: &[About] = &[
             ("warp phase", "Moves where in the cycle the phase warp is centred, in cycles. Sweeping it slowly makes a warped wave shift and turn."),
             ("spectral warp", "How strongly the spectral warp reshapes the harmonics, from 0 for not at all to 1 for fully. Which warp it is, is chosen in the spectral warp setting."),
             ("frequency", FREQUENCY),
+            ("sweep", "With the sweep interpolation, how far apart the harmonics change over between two frames, from -1 to 1. Above 0 the low harmonics go first and the high ones follow, like a filter opening from one wave into the next; below 0 the high ones go first. At 0 it is a plain crossfade, and at 1 or -1 each harmonic jumps over at its own point."),
+            ("sync", "Connect another oscillator's phase output here for hard sync. Each time what is connected rises through 0, the oscillator does what the sync setting says: goes back to the start of its wave, or turns round. The timing is worked out to a fraction of a sample, so the sync stays clean at high pitches; the reset itself falls one sample after the rise, about 21 microseconds at 48 kHz, so that it can be smoothed while the sound stays on time. A sine, a square, an LFO, or a gate works too, but a wave that crosses 0 several times a cycle sends it back several times."),
+            ("sync window", "With the window sync, how near the end of its own cycle the oscillator must be for the sync to send it back, from 0 for never to 1 for always. In between, it is a gentler sync that pulls the oscillator into step without restarting it every time."),
         ],
-        outputs: &[("audio", "The oscillator's sound, from -1 to 1, in stereo.")],
+        outputs: &[
+            ("audio", "The oscillator's sound, from -1 to 1, in stereo."),
+            ("phase", "Where the note is in its cycle, rising from -0.5 to 0.5 once a cycle and passing 0 at the cycle's start, without the detune of the unison copies. Connect it to another oscillator's sync input to sync that one to this one."),
+        ],
         settings: &[
             ("table", "The table of waves being played. A new oscillator has one frame, a sine. Press Enter to load another from a Serum or Surge file, or open the wavetable editor to write one. The table is saved inside the patch, so the patch can be shared without the file."),
             ("key tracking", KEY_TRACKING),
@@ -964,7 +970,10 @@ static ABOUT: &[About] = &[
             ("random phase", "How much each copy's starting point in its cycle is scattered at random, from 0 to 1. At 0 every copy starts together, which gives a hard, identical attack on every note. At 1 they start anywhere, which sounds more like an ensemble. It only matters when the wave restarts with a note."),
             ("warp", "Which phase warp reshapes the wave. Sync imitates hard sync, replaying the start of the wave faster. Formant squeezes each cycle into its start, which adds a vocal peak. Quantize turns the wave into steps. Bend pushes the wave towards one end of its cycle, and squeeze pinches it towards the middle. Pulse width squeezes the wave into a pulse and leaves silence after it."),
             ("spectral warp", "Which spectral warp reshapes the harmonics. Vocode keeps the wave's formants fixed in hertz as the pitch moves. Formant scale moves those formants up or down. Harmonic stretch spreads the harmonics apart while keeping them in tune with one another, and inharmonic stretch spreads them into bell-like tones. Smear blurs the harmonics into one another. Random amplitudes gives each harmonic a level of its own. Low pass and high pass remove the harmonics above or below a point. Phase disperse turns the harmonics' phases, which changes the shape of the wave but hardly its tone, though a distortion after it will notice. Skew reads the higher harmonics from further along the table."),
-            ("quality", "How closely the number of harmonics follows the pitch. Exact follows it perfectly. The coarser steps rebuild the wave less often while the pitch moves, which saves processing. Eighth-octave steps, the default, lose at worst the harmonics above about 22 kHz, which nobody can hear."),
+            ("quality", "How closely the number of harmonics follows the pitch. Exact follows it perfectly. The coarser steps rebuild the wave less often while the pitch moves, which saves processing. Eighth-octave steps, the default, lose at worst the harmonics above about 22 kHz, which nobody can hear. Aliased keeps every harmonic whatever the pitch, so high notes fold back into gritty, inharmonic tones, as the earliest digital wavetable synthesizers did."),
+            ("interpolation", "How the wave between two frames is made. Crossfade mixes the two waves. Smoothed step plays only the nearer frame, moving to the next over a few milliseconds, as the PPG did; instant step moves at once, with a click if the waves differ. Spectral moves each harmonic's loudness and phase from one frame to the other, so no harmonic dips halfway, which keeps morphs between tables made from recordings full. Sweep moves the harmonics over one octave after another, as the sweep input says."),
+            ("sync", "What the sync input does. Off ignores it. Hard sends the wave back to its start each time, the classic tearing sync sound when the oscillator's pitch is swept. Reverse turns the wave round to play backwards instead, a softer sync that hardly aliases at all. Window is hard sync that only happens near the end of the oscillator's own cycle, as the sync window input says."),
+            ("sync smoothing", "How each sync reset is smoothed. Smooth corrects both the jump in the wave and the bend in its slope, on the samples either side of the reset, which takes what folds back down by 20 dB and more where it is heard most. None leaves every reset raw and gritty."),
         ],
     },
     About {

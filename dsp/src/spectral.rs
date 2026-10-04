@@ -10,7 +10,7 @@
 
 use crate::fft::Complex;
 use crate::pitch;
-use crate::wavetable::{BINS, MOST_HARMONICS, Wavetable};
+use crate::wavetable::{BINS, Interpolation, MOST_HARMONICS, Wavetable};
 
 /// The fundamental of a wavetable's frames, in hertz: a frame of 2048 samples at 88.2 kHz, the
 /// rate Vital takes a table to have when it knows no other. Vocode keeps its formants where they
@@ -111,7 +111,8 @@ fn random(stage: usize, harmonic: usize) -> f64 {
 }
 
 /// Puts into `into` the spectrum of `table` at `position`, warped by `warp` at `amount`, with no
-/// harmonic above `harmonics`. `frequency` is the voice's, in hertz, which only vocode uses.
+/// harmonic above `harmonics`. `frequency` is the voice's, in hertz, which only vocode uses;
+/// `how` makes the spectrum between two frames, wherever the table is read.
 #[allow(clippy::too_many_arguments)]
 pub fn warped_spectrum(
     table: &Wavetable,
@@ -120,18 +121,19 @@ pub fn warped_spectrum(
     warp: SpectralWarp,
     amount: f32,
     frequency: f64,
+    how: Interpolation,
     into: &mut [Complex],
     scratch: &mut SpectralScratch,
 ) {
     let last = harmonics.min(MOST_HARMONICS);
     if warp == SpectralWarp::None {
-        table.spectrum_at(position, last, into);
+        table.spectrum_by(position, last, how, into);
         return;
     }
     let a = f64::from(amount.clamp(0.0, 1.0));
     let SpectralScratch { unwarped: x, log2 } = scratch;
     let x: &[Complex] = {
-        table.spectrum_at(position, MOST_HARMONICS, x);
+        table.spectrum_by(position, MOST_HARMONICS, how, x);
         x
     };
     let at = |bin: usize| if bin < BINS { x[bin] } else { Complex::ZERO };
@@ -279,7 +281,7 @@ pub fn warped_spectrum(
                 let along = base + k * log2[h] / 11.0;
                 let half = along * 0.5;
                 let folded = 1.0 - (1.0 - 2.0 * (half - half.floor())).abs();
-                *into = table.bin_at(folded as f32, h);
+                *into = table.bin_by(folded as f32, h, how);
             }
         }
     }
@@ -329,6 +331,7 @@ mod tests {
             warp,
             amount,
             TABLE_FUNDAMENTAL,
+            Interpolation::Crossfade,
             &mut into,
             &mut scratch,
         );

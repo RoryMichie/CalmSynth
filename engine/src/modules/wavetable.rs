@@ -3,16 +3,93 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::fft::{Complex, RealInverse};
+use calmsynth_dsp::oscillator::CYCLE;
 use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase, step_of};
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
 use calmsynth_dsp::warp::{PhaseWarp, Warp};
-use calmsynth_dsp::wavetable::{BINS, FRAME_BITS, MOST_HARMONICS, Wave, Wavetable};
+use calmsynth_dsp::wavetable::{BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Wave, Wavetable};
 
 use super::random::{draw, seed};
 use super::{Retrigger, same};
 use crate::document::EditError;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
+
+/// How the wave between two frames is made, in the order the interpolation setting lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameInterpolation {
+    /// The two frames crossfaded.
+    Crossfade,
+    /// The nearer frame, faded to over the 7 ms any new wave is.
+    SmoothedStep,
+    /// The nearer frame, played at once, with no fade.
+    InstantStep,
+    /// Each harmonic's size and phase moved apart, so none dips between the frames.
+    Spectral,
+    /// Each harmonic crossfaded over its own stretch, by its octave, as the sweep input says.
+    Sweep,
+}
+
+const FRAME_INTERPOLATIONS_IN_ORDER: [FrameInterpolation; 5] = [
+    FrameInterpolation::Crossfade,
+    FrameInterpolation::SmoothedStep,
+    FrameInterpolation::InstantStep,
+    FrameInterpolation::Spectral,
+    FrameInterpolation::Sweep,
+];
+
+impl FrameInterpolation {
+    fn steps(self) -> bool {
+        matches!(self, Self::SmoothedStep | Self::InstantStep)
+    }
+
+    /// What the table is asked for, with the sweep's amount.
+    fn of_table(self, sweep: f32) -> Interpolation {
+        match self {
+            Self::Crossfade => Interpolation::Crossfade,
+            Self::SmoothedStep | Self::InstantStep => Interpolation::Step,
+            Self::Spectral => Interpolation::Spectral,
+            Self::Sweep => Interpolation::Sweep(sweep),
+        }
+    }
+}
+
+/// What the sync input does when what is connected to it rises through 0, in the order the sync
+/// setting lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncMode {
+    /// Nothing: the sync input is not used.
+    Off,
+    /// Every copy goes back to where it started with the note.
+    Hard,
+    /// Every copy turns round and plays its wave backwards, until the next.
+    Reverse,
+    /// As hard, but only when the oscillator's own cycle is within the window of its end.
+    Window,
+}
+
+const SYNC_MODES_IN_ORDER: [SyncMode; 4] = [
+    SyncMode::Off,
+    SyncMode::Hard,
+    SyncMode::Reverse,
+    SyncMode::Window,
+];
+
+/// How the jump a reset makes in the wave is smoothed, in the order the sync smoothing setting
+/// lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncSmoothing {
+    /// By polyBLEP for its jump and polyBLAMP for the bend in its slope, on the samples either
+    /// side of it.
+    Smooth,
+    /// Not at all: every reset folds back as a plain jump does.
+    None,
+}
+
+const SYNC_SMOOTHINGS_IN_ORDER: [SyncSmoothing; 2] = [SyncSmoothing::Smooth, SyncSmoothing::None];
+
+/// The quality setting's "aliased": every harmonic the table has, whatever the pitch.
+pub const ALIASED: u32 = u32::MAX;
 
 /// The phase warps, in the order the warp setting lists them.
 const PHASE_WARPS_IN_ORDER: [PhaseWarp; 7] = [
@@ -146,12 +223,24 @@ pub struct WavetableOscillator {
     /// the count changes, so a pitch, detune, or sync that moves all the time builds one at every
     /// look where the count is exact, and only at a step with steps. The cost is treble: with
     /// 8 steps an octave, the highest harmonic kept may be as low as 2^(-1/8) of the limit, 22
-    /// kHz in place of 24 at 48 kHz.
+    /// kHz in place of 24 at 48 kHz. [`ALIASED`] keeps every harmonic, and folds back.
     pub steps_an_octave: u32,
+    /// How the wave between two frames is made.
+    pub interpolation: FrameInterpolation,
+    /// Where the sweep rests, from -1 to 1: how far apart the harmonics go over between frames,
+    /// the low first above 0 and the high first below.
+    pub sweep: f32,
+    /// What a rise through 0 at the sync input does.
+    pub sync: SyncMode,
+    /// How a reset's jump is smoothed.
+    pub sync_smoothing: SyncSmoothing,
+    /// Where the sync window rests, from 0, never, to 1, always: how near the end of its own
+    /// cycle the oscillator must be for a rise at the sync input to send it back.
+    pub sync_window: f32,
 }
 
 /// The steps an octave the quality setting offers, in its order, 0 for exact.
-const QUALITIES_IN_ORDER: [u32; 4] = [0, 16, 8, 4];
+const QUALITIES_IN_ORDER: [u32; 5] = [0, 16, 8, 4, ALIASED];
 
 /// The most steps an octave, and so the most counts, [`MOST_HARMONICS`] being 2^10, that a
 /// voice's wave may be built with.
@@ -185,6 +274,17 @@ impl WavetableOscillator {
     pub const SPECTRAL: usize = 8;
     /// The frequency, used instead of the pitch with a key tracking of 0.
     pub const FREQUENCY: usize = 9;
+    /// How far apart the harmonics go over between frames, for the sweep.
+    pub const SWEEP: usize = 10;
+    /// What sends the wave back, rising through 0.
+    pub const SYNC: usize = 11;
+    /// How near its cycle's end the wave must be to be sent back, in the window mode.
+    pub const SYNC_WINDOW: usize = 12;
+
+    /// The sound.
+    pub const AUDIO_OUT: usize = 0;
+    /// Where the note is in its cycle.
+    pub const PHASE_OUT: usize = 1;
 
     /// How long a wave is played before the next is built, and how long the fade to it takes.
     const REBUILT_EVERY_SECONDS: f64 = 0.007;
@@ -234,6 +334,11 @@ impl WavetableOscillator {
             spectral: SpectralWarp::None,
             spectral_amount: 0.0,
             steps_an_octave: 8,
+            interpolation: FrameInterpolation::Crossfade,
+            sweep: 0.5,
+            sync: SyncMode::Off,
+            sync_smoothing: SyncSmoothing::Smooth,
+            sync_window: 0.5,
         }
     }
 
@@ -271,8 +376,8 @@ impl WavetableOscillator {
 }
 
 /// What a wave was built from: where in the table, to the bit, how many harmonics, the spectral
-/// warp's amount, to the bit, and, for vocode, the pitch.
-type Built = (u32, usize, u32, u64);
+/// warp's amount, to the bit, for vocode, the pitch, and for the sweep, its amount, to the bit.
+type Built = (u32, usize, u32, u64, u32);
 
 struct WaveVoice {
     /// The phase of each lane: pair by pair, left then right.
@@ -306,6 +411,30 @@ struct WaveVoice {
     until: u32,
     /// Samples of the fade done; at the length of a fade or beyond, there is none.
     faded: u32,
+    /// The note's own phase in each channel, undetuned, and its step: what the phase output
+    /// gives, and what the sync window is measured by.
+    note_phases: [Phase; 2],
+    note_steps: [Phase; 2],
+    /// Where each lane started with its note, to which a hard reset sends it back.
+    starts: [Phase; MOST_COPIES],
+    /// The sync input at the last sample.
+    sync_was: f32,
+    /// Whether the reverse sync has the wave going backwards, its steps turned round.
+    backward: bool,
+    /// The reset due at the next sample, if there is one.
+    due: Option<Due>,
+}
+
+/// A reset by the sync, due between one sample and the next.
+#[derive(Clone, Copy)]
+struct Due {
+    /// How far between the two samples it falls.
+    share: f32,
+    /// Whether it turns the wave round, rather than sending it back to its start.
+    reverse: bool,
+    /// The jump it makes in each channel, and how far it bends each channel's slope a sample.
+    sizes: [f32; 2],
+    bends: [f32; 2],
 }
 
 struct Wavetables {
@@ -335,6 +464,11 @@ struct Wavetables {
     /// are used; none, for exactly as many as the pitch allows.
     steps: [u16; MOST_STEPS],
     counts: usize,
+    /// Whether every harmonic is kept, whatever the pitch.
+    aliased: bool,
+    interpolation: FrameInterpolation,
+    sync: SyncMode,
+    smoothing: SyncSmoothing,
 }
 
 impl ModuleSpec for WavetableOscillator {
@@ -365,7 +499,7 @@ impl ModuleSpec for WavetableOscillator {
 
     fn settings(&self) -> Vec<Setting> {
         let choice = |chosen, options| SettingValue::Choice { chosen, options };
-        vec![
+        let mut settings = vec![
             Setting {
                 category: "",
                 name: "table",
@@ -447,7 +581,43 @@ impl ModuleSpec for WavetableOscillator {
                     options::QUALITIES,
                 ),
             },
-        ]
+            Setting {
+                category: "",
+                name: "interpolation",
+                value: choice(
+                    FRAME_INTERPOLATIONS_IN_ORDER
+                        .iter()
+                        .position(|&how| how == self.interpolation)
+                        .unwrap_or(0),
+                    options::FRAME_INTERPOLATIONS,
+                ),
+            },
+            Setting {
+                category: "",
+                name: "sync",
+                value: choice(
+                    SYNC_MODES_IN_ORDER
+                        .iter()
+                        .position(|&mode| mode == self.sync)
+                        .unwrap_or(0),
+                    options::SYNC_MODES,
+                ),
+            },
+        ];
+        if self.sync != SyncMode::Off {
+            settings.push(Setting {
+                category: "",
+                name: "sync smoothing",
+                value: choice(
+                    SYNC_SMOOTHINGS_IN_ORDER
+                        .iter()
+                        .position(|&smoothing| smoothing == self.sync_smoothing)
+                        .unwrap_or(0),
+                    options::SYNC_SMOOTHINGS,
+                ),
+            });
+        }
+        settings
     }
 
     fn with_setting(
@@ -489,6 +659,15 @@ impl ModuleSpec for WavetableOscillator {
             "quality" => {
                 changed.steps_an_octave = QUALITIES_IN_ORDER[change.choice(options::QUALITIES)?];
             }
+            "interpolation" => {
+                changed.interpolation =
+                    FRAME_INTERPOLATIONS_IN_ORDER[change.choice(options::FRAME_INTERPOLATIONS)?];
+            }
+            "sync" => changed.sync = SYNC_MODES_IN_ORDER[change.choice(options::SYNC_MODES)?],
+            "sync smoothing" => {
+                changed.sync_smoothing =
+                    SYNC_SMOOTHINGS_IN_ORDER[change.choice(options::SYNC_SMOOTHINGS)?];
+            }
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -506,11 +685,25 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("warp phase", 0.0, Combines::Adds),
             Input::parameter("spectral warp", self.spectral_amount, Combines::Adds),
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
+            Input::parameter("sweep", self.sweep, Combines::Adds)
+                .range(-1.0, 1.0)
+                .used(self.interpolation == FrameInterpolation::Sweep),
+            Input {
+                straight: true,
+                ..Input::parameter("sync", 0.0, Combines::Adds)
+            }
+            .used(self.sync != SyncMode::Off),
+            Input::parameter("sync window", self.sync_window, Combines::Adds)
+                .range(0.0, 1.0)
+                .used(self.sync == SyncMode::Window),
         ]
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![Output::audio("audio")]
+        vec![
+            Output::audio("audio"),
+            Output::stereo("phase", -0.5, 0.5).sound(),
+        ]
     }
 
     fn voicing(&self) -> Voicing {
@@ -572,11 +765,21 @@ impl ModuleSpec for WavetableOscillator {
             built: None,
             until: 0,
             faded: every,
+            note_phases: [0; 2],
+            note_steps: [0; 2],
+            starts: [0; MOST_COPIES],
+            sync_was: 0.0,
+            backward: false,
+            due: None,
         }));
         // floor(2^(k / n)) for k from 0 to 10 n, by our own exp2 so that every machine has the
         // same steps; 2^10 is exact, so the last is all the harmonics there are.
         let mut steps = [0u16; MOST_STEPS];
-        let n = self.steps_an_octave.min(16) as usize;
+        let n = if self.steps_an_octave == ALIASED {
+            0
+        } else {
+            self.steps_an_octave.min(16) as usize
+        };
         let counts = if n == 0 { 0 } else { 10 * n + 1 };
         for (k, step) in steps.iter_mut().take(counts).enumerate() {
             *step = pitch::semitones_from(1.0, 12.0 * k as f64 / n as f64).floor() as u16;
@@ -605,6 +808,10 @@ impl ModuleSpec for WavetableOscillator {
             },
             steps,
             counts,
+            aliased: self.steps_an_octave == ALIASED,
+            interpolation: self.interpolation,
+            sync: self.sync,
+            smoothing: self.sync_smoothing,
         })
     }
 }
@@ -630,8 +837,18 @@ impl Wavetables {
     /// the table, `fastest`, the greatest step of any lane in cycles a sample, the spectral warp's
     /// `amount`, and, for vocode, `hertz`, the voice's pitch. The first wave a voice has since its
     /// note is played at once; any after, faded to.
-    fn look_again(&mut self, voice: usize, position: f32, fastest: f64, amount: f32, hertz: f64) {
-        let harmonics = if fastest > 0.0 {
+    fn look_again(
+        &mut self,
+        voice: usize,
+        position: f32,
+        fastest: f64,
+        amount: f32,
+        hertz: f64,
+        sweep: f32,
+    ) {
+        let harmonics = if self.aliased {
+            MOST_HARMONICS
+        } else if fastest > 0.0 {
             (0.5 / fastest).min(MOST_HARMONICS as f64) as usize
         } else {
             MOST_HARMONICS
@@ -642,9 +859,14 @@ impl Wavetables {
             0 => 0,
             below => usize::from(steps[below - 1]),
         };
-        let position = position.clamp(0.0, 1.0);
+        let position = self.placed(position);
         let hertz = if self.spectral == SpectralWarp::Vocode {
             hertz
+        } else {
+            0.0
+        };
+        let sweep = if self.interpolation == FrameInterpolation::Sweep {
+            sweep.clamp(-1.0, 1.0)
         } else {
             0.0
         };
@@ -653,12 +875,16 @@ impl Wavetables {
             harmonics,
             amount.to_bits(),
             hertz.to_bits(),
+            sweep.to_bits(),
         );
         let playing = &mut self.voices[voice];
         if playing.built == Some(built) {
             return;
         }
-        playing.faded = if playing.built.is_some() {
+        // An instant step goes to its new frame with no fade.
+        let cut = self.interpolation == FrameInterpolation::InstantStep
+            && playing.built.is_some_and(|was| was.0 != built.0);
+        playing.faded = if playing.built.is_some() && !cut {
             0
         } else {
             self.every
@@ -672,10 +898,23 @@ impl Wavetables {
             self.spectral,
             amount,
             hertz,
+            self.interpolation.of_table(sweep),
             &mut self.spectrum,
             &mut self.warping_room,
         );
         playing.waves[playing.current].build(&self.spectrum, &self.inverse, &mut self.scratch);
+    }
+
+    /// Where in the table a wave is built for `position`: within it, and at the nearest frame
+    /// where the interpolation steps.
+    fn placed(&self, position: f32) -> f32 {
+        let position = position.clamp(0.0, 1.0);
+        let last = self.table.frames() - 1;
+        if self.interpolation.steps() && last > 0 {
+            (position * last as f32).round() / last as f32
+        } else {
+            position
+        }
     }
 
     /// Brings a voice's ratios, steps, gains, and spreading up to date with the detune, pitch,
@@ -731,6 +970,9 @@ impl Wavetables {
             if steps_stale || hertz[side].to_bits() != playing.hertz_was[side] {
                 playing.hertz_was[side] = hertz[side].to_bits();
                 let step = f64::from(hertz[side]) * period;
+                // Going backwards for the reverse sync, every step is turned round.
+                let step = if playing.backward { -step } else { step };
+                playing.note_steps[side] = step_of(step);
                 for pair in 0..pairs {
                     let lane = 2 * pair + side;
                     playing.steps[lane] = step_of(step * playing.ratios[lane]);
@@ -769,7 +1011,57 @@ impl Wavetables {
 }
 
 impl Module for Wavetables {
-    fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
+    fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, outputs: Outputs<'_>) {
+        // Made twice, so that an oscillator not synced runs none of the sync's work.
+        if self.sync == SyncMode::Off {
+            self.play::<false>(voices, inputs, outputs);
+        } else {
+            self.play::<true>(voices, inputs, outputs);
+        }
+    }
+
+    fn note_on(&mut self, voice: usize, first: bool) {
+        let (lanes, amount) = (2 * self.pairs, self.random_phase);
+        let odd = self.copies % 2 == 1;
+        let playing = &mut self.voices[voice];
+        playing.until = 0;
+        if self.retrigger.restarts(first) {
+            playing.built = None;
+            playing.note_phases = [0; 2];
+            playing.sync_was = 0.0;
+            playing.due = None;
+            if playing.backward {
+                playing.backward = false;
+                playing.steps = playing.steps.map(Phase::wrapping_neg);
+                playing.note_steps = playing.note_steps.map(Phase::wrapping_neg);
+            }
+            for lane in 0..lanes {
+                playing.phases[lane] = if amount == 0.0 {
+                    0
+                } else {
+                    phase_of_cycles(draw(&mut playing.random) * 0.5 * f64::from(amount))
+                };
+            }
+            // The copy in the middle is the same in both channels.
+            if odd {
+                playing.phases[0] = playing.phases[1];
+            }
+            playing.starts = playing.phases;
+        }
+    }
+}
+
+impl Wavetables {
+    /// What [`Module::process`] does, `SYNCING` where the sync is on.
+    #[inline(always)]
+    fn play<const SYNCING: bool>(
+        &mut self,
+        voices: &Voices<'_>,
+        inputs: Inputs<'_>,
+        mut outputs: Outputs<'_>,
+    ) {
+        let syncing = SYNCING;
+        let instant = self.interpolation == FrameInterpolation::InstantStep;
         for &voice in voices.sounding() {
             let pitch = inputs.stereo(self.by, voice);
             let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
@@ -780,7 +1072,14 @@ impl Module for Wavetables {
             let warp = inputs.mono(WavetableOscillator::WARP, voice);
             let warp_phase = inputs.mono(WavetableOscillator::WARP_PHASE, voice);
             let spectral = inputs.mono(WavetableOscillator::SPECTRAL, voice);
-            let [left, right] = outputs.stereo(0, voice);
+            let sweep = inputs.mono(WavetableOscillator::SWEEP, voice);
+            let sync = inputs.mono(WavetableOscillator::SYNC, voice);
+            let window = inputs.mono(WavetableOscillator::SYNC_WINDOW, voice);
+            let mut ports = outputs.voice(voice);
+            let [[left, right], [phase_left, phase_right]] = ports.stereo_pair(
+                WavetableOscillator::AUDIO_OUT,
+                WavetableOscillator::PHASE_OUT,
+            );
             // One copy whose two channels hear alike and are in step is made once and copied.
             let alike = self.copies == 1
                 && same(pitch[0], pitch[1])
@@ -790,13 +1089,20 @@ impl Module for Wavetables {
             for n in 0..left.len() {
                 let hertz = [pitch[0][n], pitch[1][n]];
                 self.keep_up(voice, detune[n], hertz, blend[n], spread[n], warp[n]);
+                // An instant step looks again at once when the nearest frame changes.
+                if instant
+                    && let Some(built) = self.voices[voice].built
+                    && built.0 != self.placed(frame[n]).to_bits()
+                {
+                    self.voices[voice].until = 0;
+                }
                 if self.voices[voice].until == 0 {
                     let first = self.voices[voice].built.is_none();
                     let playing = &self.voices[voice];
                     let pitch_hertz = f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs());
                     let fastest =
                         pitch_hertz * self.period * playing.sharpest * playing.warp.speed();
-                    self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz);
+                    self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz, sweep[n]);
                     // After a note's first wave, each voice looks again at a different point of
                     // the 7 ms, by its number, so that a chord struck at once does not build
                     // all its waves in the same block for as long as it is held.
@@ -820,6 +1126,116 @@ impl Module for Wavetables {
                 let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
                 let warp_offset = offset_of(warp_phase[n]);
                 let (middle, rest) = playing.gains;
+                // A lane's sample at a phase, as the reading below makes it.
+                let lane_at = |at: Phase, side: usize| {
+                    let at = at.wrapping_add(offsets[side]);
+                    let (at, loud) = playing.warp.apply(at, warp_offset);
+                    let sample = now.read(at);
+                    let sample = match fade {
+                        Some(share) => {
+                            let was = before.read(at);
+                            was + (sample - was) * share
+                        }
+                        None => sample,
+                    };
+                    sample * loud
+                };
+                // A lane's slope at a phase, per sample at `step`, by the difference across a
+                // 65536th of a cycle.
+                let slope_at = |at: Phase, side: usize, step: Phase| {
+                    const ACROSS: Phase = 1 << 48;
+                    let rise = lane_at(at.wrapping_add(ACROSS), side)
+                        - lane_at(at.wrapping_sub(ACROSS), side);
+                    (f64::from(rise) * (step as i64 as f64) / (2.0 * ACROSS as f64)) as f32
+                };
+                let smoothing = self.smoothing != SyncSmoothing::None;
+                // The sync. A rise through 0 between the last sample and this one, a share f of
+                // the way, resets the wave the same share of the way between this sample and the
+                // next: a sample after the rise, so that this sample, the one before the reset,
+                // is still to be made and can be smoothed with the one after it. The jump the
+                // reset makes in each channel, and how far it bends the slope, are worked out
+                // now, for both; the phases are moved at the next sample, to where they would be
+                // had they been reset between.
+                let mut before_reset = None;
+                let mut after_reset = None;
+                if syncing {
+                    // A step times `by`, as a step, either way round.
+                    let scaled = |step: Phase, by: f64| ((step as i64 as f64) * by) as i64 as Phase;
+                    if let Some(due) = playing.due.take() {
+                        let after = 1.0 - f64::from(due.share);
+                        if due.reverse {
+                            // Turned round at the reset: back by twice as far as it came since.
+                            for lane in 0..lanes {
+                                let step = playing.steps[lane];
+                                playing.phases[lane] = playing.phases[lane]
+                                    .wrapping_sub(scaled(step, after).wrapping_mul(2));
+                                playing.steps[lane] = step.wrapping_neg();
+                            }
+                            for side in 0..2 {
+                                let step = playing.note_steps[side];
+                                playing.note_phases[side] = playing.note_phases[side]
+                                    .wrapping_sub(scaled(step, after).wrapping_mul(2));
+                                playing.note_steps[side] = step.wrapping_neg();
+                            }
+                            playing.backward = !playing.backward;
+                        } else {
+                            for lane in 0..lanes {
+                                playing.phases[lane] = playing.starts[lane]
+                                    .wrapping_add(scaled(playing.steps[lane], after));
+                            }
+                            for side in 0..2 {
+                                playing.note_phases[side] = scaled(playing.note_steps[side], after);
+                            }
+                        }
+                        after_reset = Some(due);
+                    }
+                    let (was, is) = (playing.sync_was, sync[n]);
+                    playing.sync_was = is;
+                    if was <= 0.0 && is > 0.0 {
+                        let share = f64::from(was) / f64::from(was - is);
+                        let resets = match self.sync {
+                            SyncMode::Off => false,
+                            SyncMode::Hard | SyncMode::Reverse => true,
+                            SyncMode::Window => {
+                                let then = playing.note_phases[0]
+                                    .wrapping_add(scaled(playing.note_steps[0], share));
+                                then as f64 / CYCLE >= 1.0 - f64::from(window[n])
+                            }
+                        };
+                        if resets {
+                            let reverse = self.sync == SyncMode::Reverse;
+                            let (mut sizes, mut bends) = ([0.0f32; 2], [0.0f32; 2]);
+                            for lane in (0..lanes).take_while(|_| smoothing) {
+                                let (step, start) = (playing.steps[lane], playing.starts[lane]);
+                                let then = playing.phases[lane].wrapping_add(scaled(step, share));
+                                let side = lane % 2;
+                                let gain = if lane < 2 { middle } else { rest };
+                                if reverse {
+                                    // The wave does not jump, but its slope turns over.
+                                    bends[side] -= 2.0 * gain * slope_at(then, side, step);
+                                } else {
+                                    sizes[side] +=
+                                        gain * (lane_at(start, side) - lane_at(then, side));
+                                    bends[side] += gain
+                                        * (slope_at(start, side, step)
+                                            - slope_at(then, side, step));
+                                }
+                            }
+                            if alike {
+                                sizes[1] = sizes[0];
+                                bends[1] = bends[0];
+                            }
+                            let due = Due {
+                                share: share as f32,
+                                reverse,
+                                sizes,
+                                bends,
+                            };
+                            playing.due = Some(due);
+                            before_reset = Some(due);
+                        }
+                    }
+                }
                 let mut sides = [0.0f32; 2];
                 if lanes >= 4 {
                     // Eight lanes at a time, side by side, the last group filled out with lanes
@@ -861,16 +1277,7 @@ impl Module for Wavetables {
                     }
                 }
                 for lane in (0..lanes).take_while(|_| lanes < 4) {
-                    let at = playing.phases[lane].wrapping_add(offsets[lane % 2]);
-                    let (at, loud) = playing.warp.apply(at, warp_offset);
-                    let sample = now.read(at);
-                    let sample = match fade {
-                        Some(share) => {
-                            let was = before.read(at);
-                            was + (sample - was) * share
-                        }
-                        None => sample,
-                    } * loud;
+                    let sample = lane_at(playing.phases[lane], lane % 2);
                     let gain = if lane < 2 { middle } else { rest };
                     sides[lane % 2] += gain * sample;
                     playing.phases[lane] = playing.phases[lane].wrapping_add(playing.steps[lane]);
@@ -879,35 +1286,44 @@ impl Module for Wavetables {
                     sides[1] = sides[0];
                     playing.phases[1] = playing.phases[0];
                 }
-                let (stay, cross) = playing.spreading;
-                if cross == 0.0 && stay == 1.0 {
-                    left[n] = sides[0];
-                    right[n] = sides[1];
-                } else {
-                    left[n] = sides[0] * stay + sides[1] * cross;
-                    right[n] = sides[1] * stay + sides[0] * cross;
+                for (side, out) in [&mut phase_left[n], &mut phase_right[n]]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let at = playing.note_phases[side].wrapping_add(offsets[side]);
+                    *out = (at as i64 >> 32) as i32 as f32 * (1.0 / 4_294_967_296.0);
+                    playing.note_phases[side] =
+                        playing.note_phases[side].wrapping_add(playing.note_steps[side]);
                 }
-            }
-        }
-    }
-
-    fn note_on(&mut self, voice: usize, first: bool) {
-        let (lanes, amount) = (2 * self.pairs, self.random_phase);
-        let odd = self.copies % 2 == 1;
-        let playing = &mut self.voices[voice];
-        playing.until = 0;
-        if self.retrigger.restarts(first) {
-            playing.built = None;
-            for lane in 0..lanes {
-                playing.phases[lane] = if amount == 0.0 {
-                    0
-                } else {
-                    phase_of_cycles(draw(&mut playing.random) * 0.5 * f64::from(amount))
+                let (stay, cross) = playing.spreading;
+                let spreading = |[l, r]: [f32; 2]| {
+                    if cross == 0.0 && stay == 1.0 {
+                        [l, r]
+                    } else {
+                        [l * stay + r * cross, r * stay + l * cross]
+                    }
                 };
-            }
-            // The copy in the middle is the same in both channels.
-            if odd {
-                playing.phases[0] = playing.phases[1];
+                let mut made = spreading(sides);
+                // For a reset a share f of the way from one sample to the next: polyBLEP for its
+                // jump of J, J (1 - f)^2 / 2 added to the sample before and J f^2 / 2 taken from
+                // the one after; and polyBLAMP for its bend of the slope by D a sample,
+                // D (1 - x)^3 / 6 added to each, x samples from the reset, f before and 1 - f
+                // after.
+                if let Some(due) = before_reset {
+                    let (sizes, bends) = (spreading(due.sizes), spreading(due.bends));
+                    let g = 1.0 - due.share;
+                    for side in 0..2 {
+                        made[side] += 0.5 * sizes[side] * g * g + bends[side] * g * g * g / 6.0;
+                    }
+                }
+                if let Some(due) = after_reset {
+                    let (sizes, bends) = (spreading(due.sizes), spreading(due.bends));
+                    let f = due.share;
+                    for side in 0..2 {
+                        made[side] += -0.5 * sizes[side] * f * f + bends[side] * f * f * f / 6.0;
+                    }
+                }
+                [left[n], right[n]] = made;
             }
         }
     }

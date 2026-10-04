@@ -6,7 +6,9 @@ use std::sync::Arc;
 use calmsynth_dsp::spectral::{SpectralWarp, TABLE_FUNDAMENTAL};
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
-use calmsynth_engine::modules::{Oscillator, Shape, WavetableOscillator};
+use calmsynth_engine::modules::{
+    ALIASED, FrameInterpolation, Oscillator, Shape, SyncMode, SyncSmoothing, WavetableOscillator,
+};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
 use calmsynth_testing::test_table;
@@ -492,4 +494,344 @@ fn quality_in_steps_keeps_the_count_of_harmonics_at_the_step_below() {
     assert!(at_100.1 < 0.000_4, "in steps, the 100th harmonic is at {}", at_100.1);
     let at_98 = (level_at(&exact, 98.0 * 237.5), level_at(&stepped, 98.0 * 237.5));
     assert!((at_98.0 - at_98.1).abs() < 1e-4, "the 98th harmonic is kept in both: {at_98:?}");
+}
+
+/// A wavetable oscillator at a fixed frequency, with its interpolation.
+fn between(
+    table: Arc<Wavetable>,
+    hertz: f64,
+    frame: f32,
+    how: FrameInterpolation,
+) -> WavetableOscillator {
+    WavetableOscillator {
+        frame,
+        interpolation: how,
+        ..WavetableOscillator::hertz(table, hertz)
+    }
+}
+
+#[test]
+fn a_smoothed_step_plays_the_nearer_frame_alone() {
+    // The test table's frames are a sine, a saw, and a square: 0.2 is nearer the sine, and 0.3
+    // nearer the saw.
+    for (frame, nearest) in [(0.2, 0.0), (0.3, 0.5), (0.9, 1.0)] {
+        let (stepped, _) = alone(
+            between(test_table(), 110.0, frame, FrameInterpolation::SmoothedStep),
+            2000,
+        );
+        let (plain, _) = alone(
+            between(test_table(), 110.0, nearest, FrameInterpolation::Crossfade),
+            2000,
+        );
+        assert!(
+            stepped
+                .iter()
+                .zip(&plain)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "at {frame}"
+        );
+    }
+}
+
+#[test]
+fn an_instant_step_goes_to_its_new_frame_at_once() {
+    // As a_jump_in_the_frame_is_faded_over_from_the_next_wave, with no fade: as soon as the
+    // frame is past the saw, the square is played. The LFO's jump at 24000 is smoothed over a
+    // sample either side, where the frame passes the saw, the nearest frame to a half.
+    let every = 336;
+    let mut patch = Document::new();
+    let table = patch.add(between(
+        test_table(),
+        110.0,
+        0.0,
+        FrameInterpolation::InstantStep,
+    ));
+    let step = patch.add(Oscillator::hertz(1.0).shaped(Shape::Square));
+    let output = patch.output();
+    patch.connect(table.port(0), output.port(0)).unwrap();
+    patch
+        .modulate(
+            step.port(0),
+            table.port(WavetableOscillator::FRAME),
+            1.0,
+            0.0,
+        )
+        .unwrap();
+    let rendered = render(&patch, CONFIG, &[30_000], &[]).left;
+    let (sine, _) = alone(
+        between(test_table(), 110.0, 0.0, FrameInterpolation::Crossfade),
+        30_000,
+    );
+    let (square, _) = alone(
+        between(test_table(), 110.0, 1.0, FrameInterpolation::Crossfade),
+        30_000,
+    );
+    for n in 2 * every..30_000 {
+        let expected = match n {
+            ..23_999 => sine[n],
+            23_999..24_002 => continue,
+            _ => square[n],
+        };
+        assert_eq!(rendered[n].to_bits(), (0.0 + expected).to_bits(), "at {n}");
+    }
+}
+
+#[test]
+fn spectral_interpolation_keeps_a_harmonic_whose_phase_turns_over() {
+    // The same sine in both frames, the second turned over: crossfaded, the two cancel halfway;
+    // spectrally, the sine turns a quarter of the way round and stays as loud.
+    let table = Arc::new(Wavetable::from_harmonics(2, |frame, h| match (frame, h) {
+        (0, 1) => 1.0,
+        (1, 1) => -1.0,
+        _ => 0.0,
+    }));
+    let (faded, _) = alone(
+        between(
+            Arc::clone(&table),
+            480.0,
+            0.5,
+            FrameInterpolation::Crossfade,
+        ),
+        4800,
+    );
+    let (turned, _) = alone(
+        between(table, 480.0, 0.5, FrameInterpolation::Spectral),
+        4800,
+    );
+    let loudest = faded.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+    assert!(loudest < 1e-5, "crossfaded, the sine is at {loudest}");
+    let level = level(&turned, 48);
+    assert!(
+        (level - 1.0).abs() < 1e-3,
+        "spectrally, the sine is at {level}"
+    );
+}
+
+#[test]
+fn a_sweep_takes_the_low_harmonics_over_first_or_last() {
+    // The first frame has the first and the 32nd harmonics, five octaves apart; the second has
+    // nothing. At a sweep of 1, each harmonic steps over at its octave's tenth of the way, the
+    // first at once and the 32nd halfway; at -1, the 32nd halfway and the first at the end.
+    let table = Arc::new(Wavetable::from_harmonics(2, |frame, h| {
+        if frame == 0 && (h == 1 || h == 32) {
+            1.0
+        } else {
+            0.0
+        }
+    }));
+    let swept = |frame: f32, sweep: f32| {
+        let (played, _) = alone(
+            WavetableOscillator {
+                sweep,
+                ..between(Arc::clone(&table), 100.0, frame, FrameInterpolation::Sweep)
+            },
+            4800,
+        );
+        (level(&played, 10), level(&played, 320))
+    };
+    let (first, last) = swept(0.25, 1.0);
+    assert!(
+        first < 1e-4 && (last - 1.0).abs() < 1e-3,
+        "lows first: {first} and {last}"
+    );
+    let (first, last) = swept(0.75, -1.0);
+    assert!(
+        (first - 1.0).abs() < 1e-3 && last < 1e-4,
+        "highs first: {first} and {last}"
+    );
+    // At 0 it is a crossfade.
+    let (first, last) = swept(0.25, 0.0);
+    assert!(
+        (first - 0.75).abs() < 1e-3 && (last - 0.75).abs() < 1e-3,
+        "{first} and {last}"
+    );
+}
+
+#[test]
+fn aliased_quality_keeps_what_folds_back() {
+    // The saw at 5 kHz, as a_saw_near_half_the_sample_rate_folds_back_almost_nothing has it, but
+    // with every harmonic: the fifth, at 25 kHz, folds back to 23 kHz, bin 2300 of 4800.
+    let saw = WavetableOscillator {
+        frame: 0.5,
+        steps_an_octave: ALIASED,
+        ..WavetableOscillator::hertz(test_table(), 5000.0)
+    };
+    let (played, _) = alone(saw, 4800 + 4800);
+    let folded = level(&played[4800..], 2300);
+    let expected = 2.0 / (std::f64::consts::PI * 5.0);
+    // The 43rd folds to the same place, so the level is only near the fifth's.
+    assert!(
+        (folded - expected).abs() < 0.01,
+        "the fifth harmonic folded is at {folded}"
+    );
+}
+
+/// What a module at the output gives from its output `port`, left, with nothing played.
+fn alone_from(spec: impl ModuleSpec + 'static, port: usize, samples: usize) -> Vec<f32> {
+    let mut patch = Document::new();
+    let module = patch.add(spec);
+    let output = patch.output();
+    patch.connect(module.port(port), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[samples], &[]).left
+}
+
+#[test]
+fn the_phase_output_rises_through_0_at_the_start_of_each_cycle() {
+    // At 480 Hz a cycle is 100 samples.
+    let phase = alone_from(
+        WavetableOscillator::hertz(one_sine(), 480.0),
+        WavetableOscillator::PHASE_OUT,
+        1000,
+    );
+    for (n, &at) in phase.iter().enumerate() {
+        let u = (n % 100) as f32 / 100.0;
+        let expected = if u < 0.5 { u } else { u - 1.0 };
+        assert!((at - expected).abs() < 1e-6, "at {n}: {at} and {expected}");
+    }
+}
+
+/// A saw at `hertz`, synced as `mode` and `smoothing` have it to a sine oscillator's phase at
+/// `master` hertz, left, over so many samples.
+fn synced(
+    hertz: f64,
+    master: f64,
+    mode: SyncMode,
+    smoothing: SyncSmoothing,
+    window: f32,
+    samples: usize,
+) -> Vec<f32> {
+    let mut patch = Document::new();
+    let leader = patch.add(WavetableOscillator::hertz(one_sine(), master));
+    let follower = patch.add(WavetableOscillator {
+        frame: 0.5,
+        sync: mode,
+        sync_smoothing: smoothing,
+        sync_window: window,
+        ..WavetableOscillator::hertz(test_table(), hertz)
+    });
+    let output = patch.output();
+    patch
+        .connect(
+            leader.port(WavetableOscillator::PHASE_OUT),
+            follower.port(WavetableOscillator::SYNC),
+        )
+        .unwrap();
+    patch.connect(follower.port(0), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[samples], &[]).left
+}
+
+#[test]
+fn hard_sync_repeats_at_the_leaders_period() {
+    // The leader at 300 Hz, 160 samples a cycle; the saw at 1234.5 Hz, 4.115 cycles in 160.
+    let hard = synced(
+        1234.5,
+        300.0,
+        SyncMode::Hard,
+        SyncSmoothing::None,
+        0.5,
+        4000,
+    );
+    let free = synced(1234.5, 300.0, SyncMode::Off, SyncSmoothing::None, 0.5, 4000);
+    let apart = |played: &[f32], by: usize| {
+        (1000..3500)
+            .map(|n| (played[n] - played[n + by]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    assert!(
+        apart(&hard, 160) < 1e-5,
+        "synced, {} apart",
+        apart(&hard, 160)
+    );
+    assert!(apart(&free, 160) > 0.1, "free, {} apart", apart(&free, 160));
+}
+
+#[test]
+fn reverse_sync_repeats_at_twice_the_leaders_period() {
+    let reverse = synced(
+        1234.5,
+        300.0,
+        SyncMode::Reverse,
+        SyncSmoothing::None,
+        0.5,
+        4000,
+    );
+    let apart = |by: usize| {
+        (1000..3500)
+            .map(|n| (reverse[n] - reverse[n + by]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    assert!(apart(320) < 1e-5, "{} apart at two cycles", apart(320));
+    assert!(apart(160) > 0.1, "{} apart at one", apart(160));
+}
+
+#[test]
+fn a_window_of_0_never_syncs_and_of_1_always_does() {
+    let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits());
+    let at = |mode, window| synced(1234.5, 300.0, mode, SyncSmoothing::None, window, 4000);
+    assert!(same(&at(SyncMode::Window, 0.0), &at(SyncMode::Off, 0.0)));
+    assert!(same(&at(SyncMode::Window, 1.0), &at(SyncMode::Hard, 0.0)));
+    assert!(!same(&at(SyncMode::Window, 0.5), &at(SyncMode::Hard, 0.0)));
+}
+
+#[test]
+fn smoothing_a_reset_folds_back_less() {
+    // The leader at 1010 Hz, so the synced saw's harmonics fall on every 101st bin of 4800
+    // samples, ten hertz a bin; whatever falls between them folded back. Below 2 kHz, where
+    // folding back is heard most, smoothing takes it down by 20 dB and more.
+    let folded = |smoothing, top: usize| {
+        let played = synced(2700.0, 1010.0, SyncMode::Hard, smoothing, 0.5, 9600);
+        let played = &played[4800..];
+        (1..top)
+            .filter(|bin| bin % 101 != 0)
+            .map(|bin| level(played, bin).powi(2))
+            .sum::<f64>()
+    };
+    for (top, by) in [(200, 100.0), (1200, 30.0), (2400, 3.0)] {
+        let (raw, smooth) = (
+            folded(SyncSmoothing::None, top),
+            folded(SyncSmoothing::Smooth, top),
+        );
+        assert!(
+            smooth * by < raw,
+            "to bin {top}: raw {raw:e}, smoothed {smooth:e}"
+        );
+    }
+}
+
+#[test]
+fn smoothing_is_on_time_and_changes_nothing_without_a_reset() {
+    let smooth = synced(
+        1234.5,
+        0.0,
+        SyncMode::Hard,
+        SyncSmoothing::Smooth,
+        0.5,
+        1000,
+    );
+    let raw = synced(1234.5, 0.0, SyncMode::Hard, SyncSmoothing::None, 0.5, 1000);
+    let free = synced(1234.5, 0.0, SyncMode::Off, SyncSmoothing::None, 0.5, 1000);
+    let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits());
+    assert!(same(&smooth, &raw) && same(&raw, &free));
+}
+
+#[test]
+fn reverse_sync_is_smoothed_where_it_turns() {
+    // Turning round bends the slope and does not jump, nor change how the wave curves, so even
+    // unsmoothed it folds back little, about -68 dB below 2 kHz here; smoothing the bend takes
+    // off about 2 dB more.
+    let folded = |smoothing| {
+        let played = synced(2700.0, 1010.0, SyncMode::Reverse, smoothing, 0.5, 14_400);
+        // Reversing, the wave repeats every two cycles of the leader, at 505 Hz: in 9600
+        // samples, five hertz a bin, every 101st bin. Below 2 kHz.
+        let played = &played[4800..];
+        (1..400)
+            .filter(|bin| bin % 101 != 0)
+            .map(|bin| level(played, bin).powi(2))
+            .sum::<f64>()
+    };
+    let (raw, smooth) = (folded(SyncSmoothing::None), folded(SyncSmoothing::Smooth));
+    assert!(
+        raw < 1e-6 && smooth < 0.8 * raw,
+        "raw {raw:e}, smoothed {smooth:e}"
+    );
 }

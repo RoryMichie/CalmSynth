@@ -152,32 +152,114 @@ impl Wavetable {
 
     /// One bin of the spectrum at `position`, as [`Wavetable::spectrum_at`] has it.
     pub fn bin_at(&self, position: f32, bin: usize) -> Complex {
-        let last = (self.frames - 1) as f32;
-        let along = position.clamp(0.0, 1.0) * last;
-        let below = (along as usize).min(self.frames - 1);
-        let above = (below + 1).min(self.frames - 1);
-        let share = along - below as f32;
-        self.frame(below)[bin].lerp(self.frame(above)[bin], share)
+        self.bin_by(position, bin, Interpolation::Crossfade)
+    }
+
+    /// One bin of the spectrum at `position`, as [`Wavetable::spectrum_by`] has it.
+    pub fn bin_by(&self, position: f32, bin: usize, how: Interpolation) -> Complex {
+        let (below, above, share) = self.either_side(position, how);
+        how.between(self.frame(below)[bin], self.frame(above)[bin], share, bin)
     }
 
     /// The spectrum at `position`, from 0 at the first frame to 1 at the last, put in `into`:
     /// between two frames, each bin is that share of the way from one to the other in a straight
     /// line. Harmonics above `harmonics` are left out.
     pub fn spectrum_at(&self, position: f32, harmonics: usize, into: &mut [Complex]) {
+        self.spectrum_by(position, harmonics, Interpolation::Crossfade, into);
+    }
+
+    /// The spectrum at `position`, from 0 at the first frame to 1 at the last, put in `into`,
+    /// each bin between two frames as `how` has it. Harmonics above `harmonics` are left out.
+    pub fn spectrum_by(
+        &self,
+        position: f32,
+        harmonics: usize,
+        how: Interpolation,
+        into: &mut [Complex],
+    ) {
         assert_eq!(into.len(), BINS, "a spectrum has {BINS} bins");
-        let last = (self.frames - 1) as f32;
-        let along = position.clamp(0.0, 1.0) * last;
-        let below = (along as usize).min(self.frames - 1);
-        let above = (below + 1).min(self.frames - 1);
-        let share = along - below as f32;
+        let (below, above, share) = self.either_side(position, how);
         let (from, to) = (self.frame(below), self.frame(above));
         let kept = harmonics.min(MOST_HARMONICS) + 1;
         for (bin, ((into, &from), &to)) in into.iter_mut().zip(from).zip(to).enumerate() {
             *into = if bin < kept {
-                from.lerp(to, share)
+                how.between(from, to, share, bin)
             } else {
                 Complex::ZERO
             };
+        }
+    }
+
+    /// The frames either side of `position`, and the share of the way from the one to the
+    /// other; for a step, the nearer frame on both sides.
+    fn either_side(&self, position: f32, how: Interpolation) -> (usize, usize, f32) {
+        let last = (self.frames - 1) as f32;
+        let along = position.clamp(0.0, 1.0) * last;
+        if how == Interpolation::Step {
+            let nearest = (along.round() as usize).min(self.frames - 1);
+            return (nearest, nearest, 0.0);
+        }
+        let below = (along as usize).min(self.frames - 1);
+        let above = (below + 1).min(self.frames - 1);
+        (below, above, along - below as f32)
+    }
+}
+
+/// How the wave between two frames is made from them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Interpolation {
+    /// Each harmonic in a straight line from one frame's to the other's, which is the two waves
+    /// crossfaded, as the transform is linear. A harmonic whose phase is opposite in the two
+    /// frames passes through nothing halfway.
+    Crossfade,
+    /// The nearer frame, whole.
+    Step,
+    /// Each harmonic's size in a straight line, and its phase turned from the one frame's to
+    /// the other's the shorter way round: no harmonic dips between two frames that both have it.
+    /// The first and last bins, which are real, are crossfaded.
+    Spectral,
+    /// Each harmonic crossfaded over its own stretch of the way, by its octave: with an amount
+    /// a above 0, harmonic k starts at a log2(k) / 10 of the way and takes 1 - a of it, so the
+    /// low harmonics go over first and the highest last, as a filter opening from one frame into
+    /// the next; below 0, the highest first. At 0 it is a crossfade, and at 1 or -1 each
+    /// harmonic steps over at its own point.
+    Sweep(f32),
+}
+
+impl Interpolation {
+    /// Bin `bin` a `share` of the way from `from` to `to`.
+    #[inline]
+    pub fn between(self, from: Complex, to: Complex, share: f32, bin: usize) -> Complex {
+        match self {
+            Self::Crossfade | Self::Step => from.lerp(to, share),
+            Self::Spectral if bin == 0 || bin == MOST_HARMONICS => from.lerp(to, share),
+            Self::Spectral => {
+                let (a, b) = (from.abs(), to.abs());
+                if a < 1e-12 {
+                    return to.scale(share);
+                }
+                if b < 1e-12 {
+                    return from.scale(1.0 - share);
+                }
+                // The angle from `from` to `to`, from -pi to pi.
+                let turn = libm::atan2f(
+                    from.re * to.im - from.im * to.re,
+                    from.re * to.re + from.im * to.im,
+                ) * share;
+                let size = a + (b - a) * share;
+                from.scale(size / a) * Complex::new(libm::cosf(turn), libm::sinf(turn))
+            }
+            Self::Sweep(amount) => {
+                let a = amount.clamp(-1.0, 1.0);
+                let octave = if bin <= 1 {
+                    0.0
+                } else {
+                    libm::log2f(bin as f32) / 10.0
+                };
+                let starts = a.abs() * if a >= 0.0 { octave } else { 1.0 - octave };
+                let across = (1.0 - a.abs()).max(1e-6);
+                from.lerp(to, ((share - starts) / across).clamp(0.0, 1.0))
+            }
         }
     }
 }

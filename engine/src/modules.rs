@@ -64,7 +64,9 @@ pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use calmsynth_dsp::shaper::Shape as DistortionShape;
 pub use calmsynth_dsp::oversample::Factor as Oversampling;
 pub use calmsynth_dsp::crossover::Split;
-pub use wavetable::WavetableOscillator;
+pub use wavetable::{
+    ALIASED, FrameInterpolation, SyncMode, SyncSmoothing, WavetableOscillator,
+};
 pub use sampler::Sampler;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};

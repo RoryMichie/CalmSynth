@@ -244,7 +244,17 @@ pub(crate) mod options {
         "sixteenth octave steps",
         "eighth octave steps",
         "quarter octave steps",
+        "aliased",
     ];
+    pub const FRAME_INTERPOLATIONS: &[&str] = &[
+        "crossfade",
+        "smoothed step",
+        "instant step",
+        "spectral",
+        "sweep",
+    ];
+    pub const SYNC_MODES: &[&str] = &["off", "hard", "reverse", "window"];
+    pub const SYNC_SMOOTHINGS: &[&str] = &["smooth", "none"];
     pub const SPECTRAL_WARPS: &[&str] = &[
         "none",
         "vocode",
