@@ -537,20 +537,38 @@ fn likest(samples: &[f32], before: f64, guess: f64, period: f64) -> f64 {
     (centre - reach + best as isize) as f64 + parabola(&negated, best) + fraction
 }
 
+/// The fewest and most periods of the recording a pulse's grain may be.
+pub const FEWEST_PERIODS: f64 = 0.1;
+pub const MOST_PERIODS: f64 = 64.0;
+
 /// The grain PSOLA plays for a pulse: from the mark nearest `at`, in frames of the recording,
-/// where the recording has a pitch, two of its periods about the mark, read at `step` frames a
-/// sample, so that its formants are where they were with a step of the recording's rate over the
-/// engine's, and move with the step; where it has none, a stretch about `at`, moved by `jitter`
-/// times the marks' spacing, from -1 to 1, so that a pulse does not repeat it and buzz, twice
-/// `hop` samples long so that its grains overlap by half, as noise is overlapped and added. `hop`
-/// is the samples between pulses, the note's period. The grain's gain is [`pulse_gain`], its
+/// where the recording has a pitch, `periods` of its periods about the mark, read at `step`
+/// frames a sample, so that its formants are where they were with a step of the recording's rate
+/// over the engine's, and move with the step; where it has none, a stretch about `at`, moved by
+/// `jitter` times the marks' spacing, from -1 to 1, so that a pulse does not repeat it and buzz,
+/// twice `hop` samples long so that its grains overlap by half, as noise is overlapped and added.
+/// `hop` is the samples between pulses, the note's period. The grain's gain is [`pulse_gain`], its
 /// window Hann's, and it is not yet panned.
-pub fn pulse(marks: &Marks, at: f64, step: f64, hop: f64, jitter: f64) -> Option<Grain> {
+///
+/// Two periods is PSOLA's own, and keeps the formants as recorded. A grain is one hump of the
+/// recording's spectrum in frequency, as wide as the reciprocal of its length, and the pulses
+/// sample it at the note's harmonics: longer grains narrow each hump about the recording's own
+/// harmonics, so the note's harmonics that fall near one of them sound and the rest fall away;
+/// shorter ones widen it until the formants blur into a pulse's even spread.
+pub fn pulse(
+    marks: &Marks,
+    at: f64,
+    step: f64,
+    hop: f64,
+    periods: f64,
+    jitter: f64,
+) -> Option<Grain> {
     let mark = *marks.get(marks.nearest(at)?)?;
     let step = if step.is_finite() && step > 0.0 { step } else { return None };
     let hop = hop.max(1.0);
+    let periods = if periods.is_finite() { periods.clamp(FEWEST_PERIODS, MOST_PERIODS) } else { 2.0 };
     let (centre, length) = if mark.pitched {
-        (mark.at, 2.0 * mark.period / step)
+        (mark.at, periods * mark.period / step)
     } else {
         (at + jitter.clamp(-1.0, 1.0) * mark.period, 2.0 * hop)
     };
@@ -759,7 +777,7 @@ mod tests {
             if phase >= 1.0 {
                 phase -= 1.0;
                 let at = 0.1 * RATE + n as f64;
-                if let Some(grain) = pulse(marks, at, 1.0, hop, 0.0) {
+                if let Some(grain) = pulse(marks, at, 1.0, hop, 2.0, 0.0) {
                     cloud.add(grain);
                 }
             }

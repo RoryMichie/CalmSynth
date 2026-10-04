@@ -237,6 +237,33 @@ fn the_formant_moves_the_formant_alone() {
     assert!((at - 1760.0).abs() <= 250.0, "loudest at {at} Hz");
 }
 
+#[test]
+fn long_grains_keep_the_note_s_harmonics_near_the_recording_s() {
+    // The buzz at 110 Hz played at E3, 164.8 Hz. The note's second harmonic, 329.6 Hz, is within
+    // half a hertz of the recording's third, 330; its first is 55 Hz from any of the recording's.
+    // A grain of two periods is a hump of the recording's spectrum some 110 Hz wide, which takes
+    // both; one of 16 periods is some 14 Hz wide about each of the recording's harmonics, and
+    // takes only the second (Rory, 5 October 2026). Measured: the first 107 dB down at 16
+    // periods, where it is 7 dB over the second at 2.
+    let (mut patch, module) = synchronous();
+    let e3 = 440.0 * libm::exp2(-17.0 / 12.0);
+    // Each of the note's first eight harmonics, in dB from the whole sound's level.
+    let mut harmonics = |periods: f32| -> Vec<f64> {
+        patch.set_rest(module.port(GranularOscillator::PERIODS), periods).unwrap();
+        let level = render(&patch, CONFIG, &[48_000], &[pressed(0, 52)]).left;
+        let tail = &level[9600..];
+        (1..=8).map(|k| db(amplitude(tail, e3 * k as f64) / rms(tail))).collect()
+    };
+    let psola = harmonics(2.0);
+    let long = harmonics(16.0);
+    let short = harmonics(0.5);
+    // Two periods keep the first; sixteen take it away, the second staying.
+    assert!(psola[0] > psola[1] - 10.0, "{psola:?}");
+    assert!(long[0] < long[1] - 60.0, "{long:?}");
+    // Half a period widens the hump: the seventh, 1154 Hz, past the formant, is far louder.
+    assert!(short[6] > psola[6] + 10.0, "{short:?} against {psola:?}");
+}
+
 /// The same patch rendered whole and in odd blocks, with rests moved as it plays.
 fn same_whatever_the_blocks(patch: &Document, moves: &[(usize, ModuleId, usize, f32)]) {
     let mut played = vec![pressed(0, 50), pressed(7001, 57)];

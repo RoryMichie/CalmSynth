@@ -194,6 +194,8 @@ pub struct GranularOscillator {
     pub end: f32,
     pub scan: f32,
     pub formant: f32,
+    /// Where the periods of the recording each pitch synchronous grain lasts rest.
+    pub periods: f32,
     pub rests: GrainRests,
     source: OnceLock<Option<Arc<Source>>>,
 }
@@ -205,14 +207,15 @@ impl GranularOscillator {
     pub const END: usize = 3;
     pub const SCAN: usize = 4;
     pub const FORMANT: usize = 5;
-    pub const DENSITY: usize = 6;
-    pub const LENGTH: usize = 7;
-    pub const REGULARITY: usize = 8;
-    pub const TAPER: usize = 9;
-    pub const POSITION_SPREAD: usize = 10;
-    pub const PITCH_SPREAD: usize = 11;
-    pub const PAN_SPREAD: usize = 12;
-    pub const REVERSE: usize = 13;
+    pub const PERIODS: usize = 6;
+    pub const DENSITY: usize = 7;
+    pub const LENGTH: usize = 8;
+    pub const REGULARITY: usize = 9;
+    pub const TAPER: usize = 10;
+    pub const POSITION_SPREAD: usize = 11;
+    pub const PITCH_SPREAD: usize = 12;
+    pub const PAN_SPREAD: usize = 13;
+    pub const REVERSE: usize = 14;
 
     /// One with no sample, which is silent.
     pub fn empty() -> Self {
@@ -235,6 +238,7 @@ impl GranularOscillator {
             end: 0.0,
             scan: 1.0,
             formant: 0.0,
+            periods: 2.0,
             rests: GrainRests::default(),
             source: OnceLock::new(),
         }
@@ -363,10 +367,8 @@ impl ModuleSpec for GranularOscillator {
                 value: SettingValue::Switch(self.embedded),
             },
         ];
-        // Pitch synchronous grains are about two at once, so the limit is the cloud's alone.
-        if !self.synchronous {
-            settings.insert(2, grain_limit(self.most_grains));
-        }
+        // Pitch synchronous grains of many periods overlap as many, so the limit is both modes'.
+        settings.insert(2, grain_limit(self.most_grains));
         settings
     }
 
@@ -436,6 +438,10 @@ impl ModuleSpec for GranularOscillator {
                 .unit("semitones")
                 .range(-24.0, 24.0)
                 .depth(-1.0, 1.0)
+                .used(!cloud),
+            Input::parameter("periods", self.periods, Combines::Multiplies)
+                .unit("periods")
+                .range(grains::FEWEST_PERIODS as f32, grains::MOST_PERIODS as f32)
                 .used(!cloud),
         ];
         inputs.extend(grain_inputs(&self.rests, cloud));
@@ -512,10 +518,11 @@ impl Voice for GranularVoice {
         type G = GranularOscillator;
         let hertz = inputs.stereo(G::PITCH);
         let [start_point, end_point] = [G::START, G::END].map(|port| inputs.mono(port));
-        let [position, scan, formant, density, length, regularity, taper] = [
+        let [position, scan, formant, periods, density, length, regularity, taper] = [
             G::POSITION,
             G::SCAN,
             G::FORMANT,
+            G::PERIODS,
             G::DENSITY,
             G::LENGTH,
             G::REGULARITY,
@@ -568,7 +575,8 @@ impl Voice for GranularVoice {
                     let hop = self.sample_rate / note.max(1.0);
                     let step = rate_ratio * pitch::exp2(number(formant[n], 0.0) / 12.0);
                     let at = round(playhead + d.later * rate);
-                    if let Some(mut grain) = grains::pulse(marks, at, step, hop, jitter) {
+                    let periods = number(periods[n], 2.0);
+                    if let Some(mut grain) = grains::pulse(marks, at, step, hop, periods, jitter) {
                         let pan = grains::balance(d.pan);
                         grain.gains = [grain.gains[0] * pan[0], grain.gains[1] * pan[1]];
                         self.cloud.add(grain);
