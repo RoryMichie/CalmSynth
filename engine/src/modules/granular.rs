@@ -135,7 +135,8 @@ struct Source {
 /// A granular oscillator (Rory, 4 October 2026): grains of a sample, overlapped.
 ///
 /// A playhead moves through the sample from the position, at the scan, 1 being as it was
-/// recorded and 0 standing still, round to the start at the end. In the cloud, grains begin at the
+/// recorded and 0 standing still, between the start and end points, round from the end point to
+/// the start point and from the start back to the end (Rory, 4 October 2026). In the cloud, grains begin at the
 /// density, each its length long, read from the playhead at the pitch, the sample sounding as it
 /// was recorded at its root key as a sampler's does; the cloud is kept at the sample's level
 /// whatever the density and length ([`grains::cloud_gain`]). Pitch synchronous, a grain begins
@@ -157,9 +158,11 @@ pub struct GranularOscillator {
     pub tracking: f64,
     pub synchronous: bool,
     pub retrigger: Retrigger,
-    /// Where the pitch, position, scan, and formant rest.
+    /// Where the pitch, position, points, scan, and formant rest.
     pub pitch: f32,
     pub position: f32,
+    pub start: f32,
+    pub end: f32,
     pub scan: f32,
     pub formant: f32,
     pub rests: GrainRests,
@@ -169,16 +172,18 @@ pub struct GranularOscillator {
 impl GranularOscillator {
     pub const PITCH: usize = 0;
     pub const POSITION: usize = 1;
-    pub const SCAN: usize = 2;
-    pub const FORMANT: usize = 3;
-    pub const DENSITY: usize = 4;
-    pub const LENGTH: usize = 5;
-    pub const REGULARITY: usize = 6;
-    pub const TAPER: usize = 7;
-    pub const POSITION_SPREAD: usize = 8;
-    pub const PITCH_SPREAD: usize = 9;
-    pub const PAN_SPREAD: usize = 10;
-    pub const REVERSE: usize = 11;
+    pub const START: usize = 2;
+    pub const END: usize = 3;
+    pub const SCAN: usize = 4;
+    pub const FORMANT: usize = 5;
+    pub const DENSITY: usize = 6;
+    pub const LENGTH: usize = 7;
+    pub const REGULARITY: usize = 8;
+    pub const TAPER: usize = 9;
+    pub const POSITION_SPREAD: usize = 10;
+    pub const PITCH_SPREAD: usize = 11;
+    pub const PAN_SPREAD: usize = 12;
+    pub const REVERSE: usize = 13;
 
     /// One with no sample, which is silent.
     pub fn empty() -> Self {
@@ -196,6 +201,8 @@ impl GranularOscillator {
             retrigger: Retrigger::EveryNote,
             pitch: 0.0,
             position: 0.0,
+            start: 0.0,
+            end: 0.0,
             scan: 1.0,
             formant: 0.0,
             rests: GrainRests::default(),
@@ -210,8 +217,8 @@ impl GranularOscillator {
         granular
     }
 
-    /// Takes a sample as a sampler does: newly chosen, its root from it and the position at its
-    /// start; found again, the audio and where it was found; not found, silence.
+    /// Takes a sample as a sampler does: newly chosen, its root from it, the position and the
+    /// start point at its start, and the end point at its end; found again, the audio and where it was found; not found, silence.
     fn take(&mut self, audio: Option<Arc<SampleAudio>>, reference: SampleReference, fresh: bool) {
         self.source = OnceLock::new();
         self.changed = false;
@@ -227,6 +234,8 @@ impl GranularOscillator {
         } else {
             self.root = audio.root.unwrap_or(60);
             self.position = 0.0;
+            self.start = 0.0;
+            self.end = audio.seconds() as f32;
         }
         self.reference = SampleReference {
             hash: Some(audio.hash),
@@ -359,7 +368,7 @@ impl ModuleSpec for GranularOscillator {
     fn forgets_rests(&self, name: &str, change: &SettingChange) -> Vec<usize> {
         match (name, change) {
             ("sample", SettingChange::Sample(sample)) if sample.fresh && sample.audio.is_some() => {
-                vec![Self::POSITION]
+                vec![Self::POSITION, Self::START, Self::END]
             }
             _ => Vec::new(),
         }
@@ -373,6 +382,16 @@ impl ModuleSpec for GranularOscillator {
                 .unit("seconds")
                 .range(0.0, 60.0)
                 .depth(0.0, 0.1)
+                .nudged_by(0.01),
+            Input::parameter("start point", self.start, Combines::Adds)
+                .unit("seconds")
+                .range(0.0, 60.0)
+                .depth(0.0, 0.1)
+                .nudged_by(0.01),
+            Input::parameter("end point", self.end, Combines::Adds)
+                .unit("seconds")
+                .range(0.0, 60.0)
+                .depth(-0.1, 0.0)
                 .nudged_by(0.01),
             Input::parameter("scan", self.scan, Combines::Adds)
                 .range(-4.0, 4.0)
@@ -443,7 +462,8 @@ struct GranularVoice {
     births: Births,
     /// How far through the note's period, pitch synchronous: a pulse at each 1.
     phase: f64,
-    /// Frames the playhead has moved from the position since the note began it.
+    /// Frames the playhead has moved from the position since the note began it, not brought
+    /// round, as the points may move.
     travelled: f64,
     playing: bool,
     random: u64,
@@ -455,6 +475,7 @@ impl Voice for GranularVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type G = GranularOscillator;
         let hertz = inputs.stereo(G::PITCH);
+        let [start_point, end_point] = [G::START, G::END].map(|port| inputs.mono(port));
         let [position, scan, formant, density, length, regularity, taper] = [
             G::POSITION,
             G::SCAN,
@@ -490,10 +511,14 @@ impl Voice for GranularVoice {
                 right[n] = 0.0;
                 continue;
             }
-            let playhead =
-                (number(position[n], 0.0) * rate + self.travelled).rem_euclid(frames);
-            self.travelled =
-                (self.travelled + number(scan[n], 1.0) * rate_ratio).rem_euclid(frames);
+            // The points held within the sample, the end at least a frame after the start, as a
+            // sampler's are; the playhead brought round between them.
+            let frame = |seconds: f32| (number(seconds, 0.0) * rate).clamp(0.0, frames);
+            let end = frame(end_point[n]).max(1.0);
+            let start = frame(start_point[n]).min(end - 1.0);
+            let round = |at: f64| start + (at - start).rem_euclid(end - start);
+            let playhead = round(number(position[n], 0.0) * rate + self.travelled);
+            self.travelled += number(scan[n], 1.0) * rate_ratio;
             let taper_now = number(taper[n], 1.0).clamp(0.0, 1.0);
             if self.synchronous {
                 let note = f64::from(hertz[0][n]);
@@ -506,7 +531,7 @@ impl Voice for GranularVoice {
                     let jitter = draw(&mut self.random);
                     let hop = self.sample_rate / note.max(1.0);
                     let step = rate_ratio * pitch::exp2(number(formant[n], 0.0) / 12.0);
-                    let at = playhead + d.later * rate;
+                    let at = round(playhead + d.later * rate);
                     if let Some(mut grain) = grains::pulse(marks, at, step, hop, jitter) {
                         let pan = grains::balance(d.pan);
                         grain.gains = [grain.gains[0] * pan[0], grain.gains[1] * pan[1]];
@@ -524,13 +549,13 @@ impl Voice for GranularVoice {
                     let speed = if speed.is_finite() { speed.abs() } else { 0.0 };
                     let seconds = number(length[n], 0.1).max(0.0);
                     let samples = seconds * self.sample_rate;
-                    let start = playhead + d.later * rate;
+                    let first = round(playhead + d.later * rate);
                     let span = samples * speed;
                     let overlap = (density * seconds).min(MOST_GRAINS as f64);
                     let gain = grains::cloud_gain(overlap, taper_now) as f32;
                     let pan = grains::balance(d.pan);
                     self.cloud.add(Grain {
-                        position: if d.backwards { start + span } else { start },
+                        position: if d.backwards { first + span } else { first },
                         step: if d.backwards { -speed } else { speed },
                         length: samples,
                         age: 0.0,
@@ -539,7 +564,9 @@ impl Voice for GranularVoice {
                     });
                 }
             }
-            let [l, r] = self.cloud.next(|at, step| prepared.read(at, step));
+            // A grain reaching past a point goes round as the playhead does, so that nothing
+            // outside the points is heard.
+            let [l, r] = self.cloud.next(|at, step| prepared.read(round(at), step));
             left[n] = l;
             right[n] = r;
         }

@@ -799,7 +799,9 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", "The pitch, in semitones. In the cloud, the speed each grain is read at, as a sampler's pitch is; pitch synchronous, the note's cycle, which grains are begun at."),
             ("position", "Where in the sample the playhead starts, in seconds."),
-            ("scan", "How fast the playhead moves through the sample: 1, where it begins, as it was recorded; 0 stands still on one moment; negative goes backwards. It goes round to the start at the end."),
+            ("start point", "Where in the sample the playhead's stretch begins, in seconds: it goes round to here from the end point."),
+            ("end point", "Where in the sample the playhead's stretch ends, in seconds, so that silence at the end of a file can be left out. A new sample sets it to the sample's end."),
+            ("scan", "How fast the playhead moves through the sample: 1, where it begins, as it was recorded; 0 stands still on one moment; negative goes backwards. It goes round from the end point to the start point."),
             ("formant", "Pitch synchronous only: moves the formants, in semitones, without moving the pitch. 0, where it begins, keeps them as recorded."),
             ("density", "How many grains begin each second, in the cloud."),
             ("length", "How long each grain lasts, in seconds, in the cloud. The density times the length is how many grains sound at once on average; the cloud is kept at the sound's own level however many that is."),

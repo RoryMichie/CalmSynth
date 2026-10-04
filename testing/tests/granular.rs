@@ -89,6 +89,14 @@ fn amplitude(samples: &[f32], hz: f64) -> f64 {
     2.0 * libm::sqrt(re * re + im * im) / sum
 }
 
+/// The amplitude of `hz` in `samples` as grains out of step with one another have it: the
+/// root mean square of [`amplitude`] over stretches of 50 ms, each as short as a grain, so that a
+/// grain's phase does not cancel another's.
+fn heard(samples: &[f32], hz: f64) -> f64 {
+    let parts: Vec<f64> = samples.chunks_exact(2400).map(|part| amplitude(part, hz).powi(2)).collect();
+    libm::sqrt(parts.iter().sum::<f64>() / parts.len() as f64)
+}
+
 fn db(x: f64) -> f64 {
     20.0 * libm::log10(x)
 }
@@ -107,6 +115,29 @@ fn the_cloud_plays_the_sample_at_its_pitch_and_level() {
     let up = render(&patch, CONFIG, &[48_000], &[pressed(0, 81)]).left;
     let tail = &up[9600..];
     assert!(amplitude(tail, 2000.0) > 10.0 * amplitude(tail, 1000.0));
+}
+
+#[test]
+fn nothing_outside_the_points_is_heard() {
+    // Half a second at 500 Hz, then half a second at 2000 Hz, which the end point leaves out.
+    let mut sound = sine(500.0, 24_000);
+    sound.extend(sine(2000.0, 48_000).into_iter().skip(24_000));
+    let granular = GranularOscillator::playing(audio(sound, 69), reference());
+    assert_eq!(granular.end, 1.0);
+    let (mut patch, module) = patch_of(granular);
+    patch.set_rest(module.port(GranularOscillator::END), 0.5).unwrap();
+    patch.set_rest(module.port(GranularOscillator::POSITION_SPREAD), 0.2).unwrap();
+    let level = render(&patch, CONFIG, &[96_000], &[pressed(0, 69)]).left;
+    let tail = &level[4800..];
+    assert!(heard(tail, 500.0) > 0.1);
+    assert!(heard(tail, 2000.0) < 0.01, "{}", heard(tail, 2000.0));
+    // Brought in to the second half, only 2000 Hz is heard.
+    patch.set_rest(module.port(GranularOscillator::START), 0.5).unwrap();
+    patch.set_rest(module.port(GranularOscillator::END), 1.0).unwrap();
+    let level = render(&patch, CONFIG, &[96_000], &[pressed(0, 69)]).left;
+    let tail = &level[4800..];
+    assert!(heard(tail, 2000.0) > 0.1);
+    assert!(heard(tail, 500.0) < 0.01, "{}", heard(tail, 500.0));
 }
 
 #[test]
