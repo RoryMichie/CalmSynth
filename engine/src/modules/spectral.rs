@@ -207,7 +207,7 @@ impl ModuleSpec for SpectralCompressor {
             seconds_input("attack", self.attack, 0.01),
             seconds_input("release", self.release, 0.01),
             decibels("output gain", self.output_gain),
-            share("mix", self.mix),
+            share("mix", self.mix).range(-1.0, 1.0),
             share("link", self.link).used(sidechain),
             Input::parameter("upward from", self.upward_from, Combines::Multiplies)
                 .unit("Hz")
@@ -310,10 +310,13 @@ impl Voice for SpectralVoice {
                 [side[0][at], side[1][at]],
                 &params,
             );
-            let m = mix[at].clamp(0.0, 1.0);
+            // From 0 to 1 a mix of the two; from 0 to -1 the compressed taken away from the
+            // sound, all of it at -1.
+            let m = mix[at].clamp(-1.0, 1.0);
             let g = libm::powf(10.0, output_gain[at] / 20.0) * m;
-            left[at] = dry[0] * (1.0 - m) + wet[0] * g;
-            right[at] = dry[1] * (1.0 - m) + wet[1] * g;
+            let kept = if m < 0.0 { 1.0 } else { 1.0 - m };
+            left[at] = dry[0] * kept + wet[0] * g;
+            right[at] = dry[1] * kept + wet[1] * g;
         }
     }
 

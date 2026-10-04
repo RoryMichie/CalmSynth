@@ -752,7 +752,7 @@ static ABOUT: &[About] = &[
             ("attack", "How fast each bin's level rises to a louder sound, in seconds to go 60 decibels of the way. Short times are crisp and smeary; long ones even out the spectrum over a passage."),
             ("release", "How fast each bin's level falls to a quieter sound, in seconds to go 60 decibels of the way."),
             ("output gain", "How much the compressed sound is turned up or down, in decibels, before it is mixed."),
-            ("mix", "How much of the compressed sound is heard, from 0 for only the original to 1 for only the compressed. The original is made as late as the compressed, so the two mix cleanly."),
+            ("mix", "How much of the compressed sound is heard, from 0 for only the original to 1 for only the compressed. Below 0 the compressed sound is taken away from the original instead, all of it at -1, leaving only what the compression changed: in sidechain compress mode, the sound at the frequencies where the sidechain is loud, a vocoder of thousands of bands. The original is made as late as the compressed, so the two mix and cancel cleanly."),
             ("link", "With a sidechain, how much of the other side of the sidechain each side hears, from 0 for its own alone to 1 for the two alike."),
             ("upward from", "The frequency, in hertz, below which nothing is raised: the lowest bins hold any steady offset, and raising them only raises rumble."),
             ("downward threshold", "Where downward compression begins, in decibels from the threshold curve."),

@@ -165,3 +165,25 @@ fn a_slope_at_rest_follows_the_mode_and_one_moved_stays() {
     assert_eq!(matching.inputs()[SpectralCompressor::SLOPE].rest, -4.5);
     assert!(!made.inputs()[SpectralCompressor::SIDECHAIN].used);
 }
+
+#[test]
+fn a_mix_of_minus_one_takes_the_compressed_away_and_leaves_what_compressing_changed() {
+    let level = |compressor: SpectralCompressor| {
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::hertz(219.0).shaped(Shape::Saw));
+        let effect = patch.add(compressor);
+        let output = patch.output();
+        patch.connect(saw.port(0), effect.port(SpectralCompressor::AUDIO)).unwrap();
+        patch.connect(effect.port(0), output.port(0)).unwrap();
+        patch.set_rest(effect.port(SpectralCompressor::MIX), -1.0).unwrap();
+        let heard = render(&patch, CONFIG, &[30_000], &[]);
+        rms(&heard.left[heard.latency..])
+    };
+    // Compressing nothing, nothing is left.
+    assert!(level(untouched()) < 1e-6, "{}", level(untouched()));
+    // Compressing, what was taken off is left.
+    let mut down = untouched();
+    down.downward.ratio = 10.0;
+    down.threshold = -20.0;
+    assert!(level(down) > 0.1, "{}", level(down));
+}
