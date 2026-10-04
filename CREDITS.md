@@ -1,6 +1,6 @@
 # Credits
 
-CalmSynth is licensed under GPL-3.0-only; the text is in `LICENSE`. Most of it is Rory Michie's, written with Claude. Some of it is ported from, or follows the code of, two GPL synthesizers. Both are released under GPL-3.0-or-later, which CalmSynth takes at version 3. This file says which parts, as GPL-3 section 5 asks of a modified work. Every file named here has been changed from its source: translated from C++ into Rust, run one channel at a time where the source runs several voices at once in SIMD, and reshaped to CalmSynth's modules. Each file's own header comment names what it follows, and its git history dates the changes, from 28 September 2026 on.
+CalmSynth is licensed under GPL-3.0-only; the text is in `LICENSE`. Most of it is Rory Michie's, written with Claude. Some of it is ported from, or follows the code of, two GPL synthesizers and two GPL plugins. All are released under GPL-3.0-or-later, which CalmSynth takes at version 3. This file says which parts, as GPL-3 section 5 asks of a modified work. Every file named here has been changed from its source: translated from C++ into Rust, run one channel at a time where the source runs several voices at once in SIMD, and reshaped to CalmSynth's modules. Each file's own header comment names what it follows, and its git history dates the changes, from 28 September 2026 on.
 
 # 1. Surge XT
 
@@ -20,6 +20,13 @@ Copyright 2013-2019 Matt Tytel; github.com/mtytel/vital.
 * `dsp/src/spectral.rs`: its spectral morphs.
 * `engine/src/modules/wavetable.rs` and `engine/src/modules/sampler.rs`: its unison - the detune curve, the equal-power blend, and the stereo spread.
 
-# 3. Descriptions
+# 3. NIH-plug's plugins
+
+Copyright 2021-2024 Robbert van der Helm; github.com/robbert-vdh/nih-plug. The framework is ISC; the plugins in its plugins folder are GPL-3.0-or-later, each by its own Cargo.toml and COPYING. Ported 4 October 2026.
+
+* `dsp/src/spectral_compressor.rs` and `engine/src/modules/spectral.rs`: Spectral Compressor (plugins/spectral_compressor), its compressor bank, threshold curve, ratio rolloff, sidechain modes and channel link, and the settling of its levels after a reset; the short-time transform is CalmSynth's own.
+* `engine/src/modules/glitch.rs`: Buffr Glitch (plugins/buffr_glitch), its catch of a period, crossfade, and envelope.
+
+# 4. Descriptions
 
 `reference/vital-oscillator.md` and `reference/ladder-filters.md` describe what Vital's and Surge's code does, read from their source, with short excerpts of it.

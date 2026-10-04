@@ -125,29 +125,79 @@ impl ComplexFft {
 
     /// Transforms `data`, which must be as long as the transform, in place.
     pub fn run(&self, data: &mut [Complex]) {
+        for pass in 0..self.passes() {
+            self.pass(data, pass);
+        }
+    }
+
+    /// How many passes [`ComplexFft::run`] is made of: putting the samples in the order of their
+    /// reversed bits, then a stage for each bit. A transform done a pass at a time, the passes in
+    /// order, gives the same bits as one run whole; so its work may be spread over time.
+    pub fn passes(&self) -> usize {
+        self.len().trailing_zeros() as usize + 1
+    }
+
+    /// Pass `pass` of the transform of `data`, which must be as long as the transform.
+    pub fn pass(&self, data: &mut [Complex], pass: usize) {
         let length = self.len();
         assert_eq!(data.len(), length, "the data is as long as the transform");
-        for (n, &to) in self.reversed.iter().enumerate() {
-            let to = to as usize;
-            if n < to {
-                data.swap(n, to);
-            }
-        }
-        let mut size = 2;
-        while size <= length {
-            let half = size / 2;
-            let stride = length / size;
-            for start in (0..length).step_by(size) {
-                for j in 0..half {
-                    let w = self.twiddles[j * stride];
-                    let u = data[start + j];
-                    let v = data[start + j + half] * w;
-                    data[start + j] = u + v;
-                    data[start + j + half] = u - v;
+        if pass == 0 {
+            for (n, &to) in self.reversed.iter().enumerate() {
+                let to = to as usize;
+                if n < to {
+                    data.swap(n, to);
                 }
             }
-            size *= 2;
+            return;
         }
+        let size = 1usize << pass;
+        let half = size / 2;
+        let stride = length / size;
+        for start in (0..length).step_by(size) {
+            for j in 0..half {
+                let w = self.twiddles[j * stride];
+                let u = data[start + j];
+                let v = data[start + j + half] * w;
+                data[start + j] = u + v;
+                data[start + j + half] = u - v;
+            }
+        }
+    }
+
+    /// Part of pass `pass` of the transform of `data`: of the first pass, the samples from
+    /// `from` to `to`, of the length's; of a stage, its butterflies from `from` to `to`, of half
+    /// the length. Each sample and each butterfly is worked as in [`ComplexFft::pass`], so a pass
+    /// done in parts, every part once, gives the same bits as the pass whole, in any order of its
+    /// parts.
+    pub fn pass_part(&self, data: &mut [Complex], pass: usize, from: usize, to: usize) {
+        let length = self.len();
+        assert_eq!(data.len(), length, "the data is as long as the transform");
+        if pass == 0 {
+            for n in from..to.min(length) {
+                let to = self.reversed[n] as usize;
+                if n < to {
+                    data.swap(n, to);
+                }
+            }
+            return;
+        }
+        let half = 1usize << (pass - 1);
+        let stride = length >> pass;
+        for b in from..to.min(length / 2) {
+            let (group, j) = (b >> (pass - 1), b & (half - 1));
+            let at = (group << pass) + j;
+            let w = self.twiddles[j * stride];
+            let u = data[at];
+            let v = data[at + half] * w;
+            data[at] = u + v;
+            data[at + half] = u - v;
+        }
+    }
+
+    /// How many bytes [`ComplexFft::new`] allocates for a transform of `bits`.
+    pub const fn memory(bits: u32) -> usize {
+        let length = 1usize << bits;
+        (length / 2) * size_of::<Complex>() + length * size_of::<u32>()
     }
 }
 

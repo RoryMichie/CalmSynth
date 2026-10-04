@@ -37,6 +37,7 @@ pub mod reverb;
 pub mod sample;
 pub mod shaper;
 pub mod spectral;
+pub mod spectral_compressor;
 pub mod string;
 pub mod svf;
 pub mod tube;
