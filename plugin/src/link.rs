@@ -152,8 +152,19 @@ impl Running {
     /// had been being made when it began, in seconds from the first of the voices then
     /// sounding, or nothing where none was; `sounding` is how many were sounding when it ended.
     /// Both are kept for the worst block since the link last read, so that the controller can
-    /// say where in a sound a block over its time fell.
-    pub fn count_block(&self, took: Duration, frames: usize, sample_rate: f64, after: Option<f64>, sounding: u32) {
+    /// say where in a sound a block over its time fell. A block that is `idle`, silent after
+    /// seconds of silence, is counted in the mean but never the worst: a host lets the threads
+    /// of a silent plugin sleep, and the block that wakes them is slow for the host's reasons
+    /// (Rory, 4 October 2026).
+    pub fn count_block(
+        &self,
+        took: Duration,
+        frames: usize,
+        sample_rate: f64,
+        after: Option<f64>,
+        sounding: u32,
+        idle: bool,
+    ) {
         if frames == 0 {
             return;
         }
@@ -161,6 +172,9 @@ impl Running {
         let millionths = (load * 1e6).min(f64::from(u32::MAX)) as u32;
         self.blocks.fetch_add(1, Ordering::Relaxed);
         self.load.fetch_add(u64::from(millionths), Ordering::Relaxed);
+        if idle {
+            return;
+        }
         if self.worst.fetch_max(millionths, Ordering::Relaxed) < millionths {
             let after = after.map_or(u32::MAX, |seconds| (seconds * 1000.0).min(f64::from(u32::MAX - 1)) as u32);
             self.worst_after.store(after, Ordering::Relaxed);
@@ -565,8 +579,8 @@ mod tests {
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);
         *shared.readings.lock().unwrap() = Some(to_send);
-        shared.running.count_block(Duration::from_millis(1), 48, 48_000.0, Some(0.25), 3);
-        shared.running.count_block(Duration::from_micros(250), 48, 48_000.0, None, 0);
+        shared.running.count_block(Duration::from_millis(1), 48, 48_000.0, Some(0.25), 3, false);
+        shared.running.count_block(Duration::from_micros(250), 48, 48_000.0, None, 0, false);
         let link = {
             let (shared, path) = (Arc::clone(&shared), path.clone());
             std::thread::spawn(move || run(shared, path))
@@ -677,5 +691,18 @@ mod tests {
         shared.stopping.store(true, Ordering::Relaxed);
         link.join().unwrap();
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn an_idle_block_is_in_the_mean_and_never_the_worst() {
+        let running = Running::default();
+        // Ten times its time, silent after silence; and one block of all of it, sounding.
+        running.count_block(Duration::from_millis(10), 48, 48_000.0, None, 0, true);
+        running.count_block(Duration::from_millis(1), 48, 48_000.0, Some(0.5), 2, false);
+        let info = running.info();
+        assert_eq!(info.blocks, 2);
+        assert!((info.load - 5.5).abs() < 1e-4, "{}", info.load);
+        assert!((info.worst_load - 1.0).abs() < 1e-4, "{}", info.worst_load);
+        assert_eq!((info.worst_after, info.worst_sounding), (Some(0.5), 2));
     }
 }

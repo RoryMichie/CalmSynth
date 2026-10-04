@@ -58,6 +58,13 @@ use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
 use params::{Entry, POOL, Params, SavedSlot, slot_id, slot_of_id};
 
+
+/// Under this, about -120 dB, a block's output is silence.
+const QUIET: f32 = 1e-6;
+/// How long the output must have been silent before a slow, silent block is not counted as the
+/// worst.
+const IDLE_AFTER_SECONDS: f64 = 2.0;
+
 /// How many values set by the host may wait for the link to put them into the patch; more are
 /// dropped, and the lane sends them again as it moves.
 const FROM_HOST_WAITING: usize = 1024;
@@ -333,6 +340,9 @@ pub struct Processor<'a> {
     /// Samples since the first of the voices now sounding began, 0 where none is: where in a
     /// sound a block fell, for the controller to say of one that went over its time.
     sounding_for: u64,
+    /// Samples since the output last had a sound in it, for knowing a block slow only because
+    /// the host let the plugin's threads sleep through a silence.
+    quiet_for: u64,
     /// What was played in the block being made, gathered before it is made. Its room is made
     /// when the plugin is activated, and it never grows on the audio thread.
     played: Vec<Event>,
@@ -477,6 +487,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             engine,
             sample_rate: audio_config.sample_rate,
             sounding_for: 0,
+            quiet_for: 0,
             played: Vec::with_capacity(MOST_EVENTS),
             sent: vec![f32::NAN; MACROS].into_boxed_slice(),
             plans,
@@ -641,11 +652,18 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             let _ = self.readings.push(reading);
         }
         // A sample that is not a number, or infinite, is silence, for the host's sake.
+        let mut peak = 0.0f32;
         for sample in left.iter_mut().chain(right.iter_mut()) {
             if !sample.is_finite() {
                 *sample = 0.0;
             }
+            peak = peak.max(sample.abs());
         }
+        // Silent, under 24 bits, after two seconds of silence: a block slow now is the host's
+        // waking its threads, and not worth a word (Rory, 4 October 2026).
+        let silent = peak < QUIET;
+        let idle = silent && self.quiet_for as f64 >= IDLE_AFTER_SECONDS * self.sample_rate;
+        self.quiet_for = if silent { self.quiet_for + block as u64 } else { 0 };
         let running = &self.instance.link.running;
         running.tasks.store(self.engine.shards() as u32, Ordering::Relaxed);
         running.voices.store(self.engine.voices() as u32, Ordering::Relaxed);
@@ -654,7 +672,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let sounding = self.engine.sounding() as u32;
         let after = (self.sounding_for > 0).then(|| self.sounding_for as f64 / self.sample_rate);
         self.sounding_for = if sounding > 0 { self.sounding_for + block as u64 } else { 0 };
-        running.count_block(started.elapsed(), block, self.sample_rate, after, sounding);
+        running.count_block(started.elapsed(), block, self.sample_rate, after, sounding, idle);
         Ok(ProcessStatus::Continue)
     }
 }
