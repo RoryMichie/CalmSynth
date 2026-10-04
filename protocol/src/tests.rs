@@ -313,6 +313,8 @@ fn replies() {
             error: None,
             made: None,
             table: None,
+            said: Vec::new(),
+            read: None,
         }),
     );
     check(
@@ -323,6 +325,8 @@ fn replies() {
             error: None,
             made: Some(6),
             table: None,
+            said: Vec::new(),
+            read: None,
         }),
     );
     check(
@@ -333,6 +337,8 @@ fn replies() {
             error: Some("every patch has that module, and only one".into()),
             made: None,
             table: None,
+            said: Vec::new(),
+            read: None,
         }),
     );
     // A table of two frames, a sine and a silence, read with the first frame's harmonics.
@@ -372,6 +378,37 @@ fn replies() {
                     phases: vec![0.0, 0.0, 0.5],
                 }),
             }),
+            said: Vec::new(),
+            read: None,
+        }),
+    );
+    // An insert from a patch, with what it says.
+    check(
+        "reply-made-saying",
+        FromPlugin::Reply(Reply {
+            id: 11,
+            revision: 6,
+            error: None,
+            made: Some(9),
+            table: None,
+            said: vec![
+                "VA1 is VA2 here.".into(),
+                "filter1's cutoff loses its modulation from LFO1, which was not chosen.".into(),
+            ],
+            read: None,
+        }),
+    );
+    // A patch read from a file, to choose modules of.
+    check(
+        "reply-read-patch",
+        FromPlugin::Reply(Reply {
+            id: 12,
+            revision: 6,
+            error: None,
+            made: None,
+            table: None,
+            said: Vec::new(),
+            read: Some(Box::new(sample_patch())),
         }),
     );
 }
@@ -702,6 +739,37 @@ fn requests() {
         ),
     );
     check(
+        "request-read-patch",
+        request(
+            12,
+            Command::ReadPatch {
+                path: r"C:\Patches\Wobble.calmsynth".into(),
+            },
+        ),
+    );
+    check(
+        "request-insert-from",
+        request(
+            13,
+            Command::InsertFrom {
+                path: r"C:\Patches\Wobble.calmsynth".into(),
+                modules: vec!["VA1".into(), "filter1".into(), "filter2".into()],
+                place: Place::Before { module: 3, port: 0 },
+            },
+        ),
+    );
+    check(
+        "request-replace-from",
+        request(
+            14,
+            Command::ReplaceFrom {
+                path: r"C:\Patches\Wobble.calmsynth".into(),
+                modules: vec!["filter1".into()],
+                module: 4,
+            },
+        ),
+    );
+    check(
         "request-render",
         request(
             11,
@@ -870,6 +938,8 @@ fn clients() {
                 error: None,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             },
             patch,
         },
@@ -891,6 +961,8 @@ fn frames_arrive_in_pieces_of_any_size() {
             error: None,
             made: None,
             table: None,
+            said: Vec::new(),
+            read: None,
         }),
         FromPlugin::Patch(PatchMessage {
             revision: 2,

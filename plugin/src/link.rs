@@ -302,6 +302,8 @@ fn not_running(id: u64) -> protocol::Reply {
         error: Some("the synthesizer is not running yet".into()),
         made: None,
         table: None,
+        said: Vec::new(),
+        read: None,
     }
 }
 
@@ -373,6 +375,8 @@ fn rendered(
             error,
             made: None,
             table: None,
+            said: Vec::new(),
+            read: None,
         },
         None => not_running(id),
     }
@@ -619,6 +623,8 @@ mod tests {
                 error: None,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             })
         );
         let changed = until(&mut stream, &mut frames, |m| {
@@ -645,6 +651,8 @@ mod tests {
                 error: Some("there is no such module".into()),
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             })
         );
         assert!(plans.pop().is_err(), "a refusal builds no plan");

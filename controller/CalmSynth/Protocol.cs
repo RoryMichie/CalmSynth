@@ -47,7 +47,9 @@ public sealed record PatchMessage(ulong Revision, Patch Patch) : FromPlugin;
 /// null where it was done; and the module an insert made.</summary>
 public sealed record Reply(
     ulong Id, ulong Revision, string? Error, uint? Made,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TableReading? Table = null) : FromPlugin;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TableReading? Table = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Said = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Patch? Read = null) : FromPlugin;
 
 /// <summary>A wavetable as an editor shows it: its name, what every frame
 /// measures, how many changes can be undone, and, where one was asked
@@ -282,6 +284,9 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
+[JsonDerivedType(typeof(ReadPatch), "read_patch")]
+[JsonDerivedType(typeof(InsertFrom), "insert_from")]
+[JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
 [JsonDerivedType(typeof(Render), "render")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
 [JsonDerivedType(typeof(SetFolders), "set_folders")]
@@ -327,6 +332,25 @@ public sealed record RenameInstance(string Name) : Command;
 public sealed record SetVelocityAdd(int Add) : Command;
 public sealed record SavePatch(string Path) : Command;
 public sealed record LoadPatch(string Path) : Command;
+/// <summary>A patch read from a file, changing nothing, to choose modules
+/// of: the reply's Read.</summary>
+public sealed record ReadPatch(string Path) : Command;
+/// <summary>Modules of a patch in a file, by their names there, added with
+/// the connections among them and joined where the place says, each that
+/// feeds nothing chosen joined there.</summary>
+public sealed record InsertFrom(string Path, IReadOnlyList<string> Modules, Place Place) : Command
+{
+    public bool Equals(InsertFrom? other) =>
+        other is not null && Path == other.Path && Modules.SequenceEqual(other.Modules) && Place == other.Place;
+    public override int GetHashCode() => HashCode.Combine(Path, Place);
+}
+/// <summary>As InsertFrom, in place of a module.</summary>
+public sealed record ReplaceFrom(string Path, IReadOnlyList<string> Modules, uint Module) : Command
+{
+    public bool Equals(ReplaceFrom? other) =>
+        other is not null && Path == other.Path && Modules.SequenceEqual(other.Modules) && Module == other.Module;
+    public override int GetHashCode() => HashCode.Combine(Path, Module);
+}
 /// <summary>The patch played away from the host, one key held for so many
 /// seconds and let go, until it is silent, and written to a WAV file: at
 /// the instance's rate, with its macros where they are.</summary>
@@ -493,7 +517,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 22;
+    public const uint Version = 23;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -15,9 +15,10 @@ Everything below was built after Rory last listened, and is held by measurement 
 * **Flattening, and protocol 22** (built.md): the clap and the controller must both be rebuilt, the protocol having moved. Flatten is in the wavetable editor's palette; tried on Rory's own resampling, with the brightness by `table show` before and after.
 * **The convolver** (built.md): in the effects; Enter on its sample to choose a response. Tried with a hall and a cabinet, and REAPER's meter watched with a long response, the large blocks' work being spread over the small.
 * **The spectral compressor and the buffer glitch** (built.md), ported from NIH-plug on 4 October 2026, both in the effects and neither yet heard. The spectral compressor after the voice sum, its ratios raised toward NIH-plug's pink-noise squash, and with a sidechain in either sidechain mode; it is 45 ms late at its defaults, which REAPER is told. The buffer glitch takes a sound from outside the voices, a loop or a beat into its audio, and is played from the keyboard; its new inputs, feedback under 1 and the tone down, make it a plucked string struck by what it caught. Two of Claude's choices want Rory's ear (open.md): Buffr Glitch's crossfade is always the whole period, by a slip in its arithmetic, where this one's 2 ms is 2 ms; and the spectral compressor's slope is per octave where NIH-plug's is per 1.44 octaves.
+* **Inserting from another patch** (built.md; Rory's design in decided.md, Claude's choices in proposed.md), built on 4 October 2026 while Rory played on the laptop: Tab to "From a patch" in any insert's or Replace's kind dialog, choose a file, Space or Shift+Space on its modules, Enter. Protocol 23: the clap and the controller must both be rebuilt.
 * **REAPER's meter with the marimba:** the plugin's tasks now flush numbers too small to be normal (tests.md, the kits' cost), which may be what the worst blocks over 100 percent were.
 
-The laptop wants `git pull`, `.\build-clap.ps1` with REAPER closed, and `dotnet build` in controller, both at protocol 22. The workstation has all three built at the last commit.
+The laptop wants `git pull`, `.\build-clap.ps1` with REAPER closed, and `dotnet build` in controller, both at protocol 23. The workstation has all three built at the last commit.
 
 ## 1.1 Built on 4 October with Rory, to be used
 

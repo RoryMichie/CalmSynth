@@ -1314,6 +1314,134 @@ public sealed class PatchTreeTests
         ui.Expect("Bass tree view lfo 2 (4)");
     }
 
+    private const string OtherPatch = @"C:\Patches\Other.calmsynth";
+
+    /// <summary>A patch read from a file to choose from: the usual patch,
+    /// lfo 1 into osc 1's pitch, osc 1 into gain 1 into the voice sum.</summary>
+    private static Reply ReadOther(ulong id) => new(id, 0, null, null, Read: ThePatch());
+
+    [Fact]
+    public void FromAPatchTheModulesChosenAreInsertedAndWhatChangedIsSaid()
+    {
+        PatchView.TestPatchPath = OtherPatch;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("ctrl+f");
+            ui.Press("tab");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new ReadPatch(OtherPatch), Assert.Single(link.Sent));
+            link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(1)));
+            ui.Wait(50);
+            ui.Drain();
+            // On gain 1, Shift+Space takes it and everything that feeds it, through the
+            // modulation, but not the voice sum.
+            ui.Press("down");
+            ui.Press("down");
+            ui.Expect("gain 1, gain collapsed (2)");
+            ui.Press("shift+space");
+            ui.Expect("gain 1 and 2 more checked");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new InsertFrom(OtherPatch, ["osc 1", "lfo 1", "gain 1"], new Free()), link.Sent[^1]);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, 9, Said: ["osc 1 is osc 2 here."])));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "osc 2")))));
+            ui.Wait(50);
+            ui.Expect("osc 1 is osc 2 here.", "Bass tree view osc 2 (5)");
+        }
+        finally
+        {
+            PatchView.TestPatchPath = null;
+        }
+    }
+
+    [Fact]
+    public void FromAPatchNothingCheckedTakesTheModuleUnderTheCursorAndReplaces()
+    {
+        PatchView.TestPatchPath = OtherPatch;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            // On osc 1: replace it with the other patch's gain 1 alone.
+            ui.Press("ctrl+r");
+            ui.Press("tab");
+            ui.Press("enter");
+            ui.Wait(50);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(1)));
+            ui.Wait(50);
+            ui.Press("down");
+            ui.Press("down");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new ReplaceFrom(OtherPatch, ["gain 1"], 1), link.Sent[^1]);
+        }
+        finally
+        {
+            PatchView.TestPatchPath = null;
+        }
+    }
+
+    [Fact]
+    public void FromAPatchBeforeAParameterEachModulationIsAskedAboutInTurn()
+    {
+        PatchView.TestPatchPath = OtherPatch;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            // On gain 1's gain.
+            ui.Press("down");
+            ui.Press("right");
+            ui.Press("down");
+            ui.Press("down");
+            ui.Expect("gain 0.5");
+            ui.Press("ctrl+b");
+            ui.Press("tab");
+            ui.Press("enter");
+            ui.Wait(50);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(1)));
+            ui.Wait(50);
+            ui.Press("space");
+            ui.Press("down");
+            ui.Press("space");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new InsertFrom(OtherPatch, ["osc 1", "lfo 1"], new Before(4, 1)), link.Sent[^1]);
+            // Two oscillators, each through a modulation of its own to the gain.
+            var patch = ThePatch(Osc(8, "osc 2"), Osc(9, "lfo 2"));
+            Module Mod(uint id, string name) => new(id, name, "modulation", "", false, true, Voicing.Follow, false,
+                [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 1)], [Out("out", audio: false)], []);
+            var made = patch with
+            {
+                Modules = [.. patch.Modules, Mod(20, "mod 2"), Mod(21, "mod 3")],
+                Connections = [.. patch.Connections,
+                    new Connection(30, new End(8, 0), new End(20, 0), false, Combines.Adds),
+                    new Connection(31, new End(20, 0), new End(4, 1), false, Combines.Adds),
+                    new Connection(32, new End(9, 0), new End(21, 0), false, Combines.Adds),
+                    new Connection(33, new End(21, 0), new End(4, 1), false, Combines.Adds)],
+            };
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, 8)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, made)));
+            ui.Wait(50);
+            ui.Expect("minimum edit selected 0");
+            // The second, as the first closes.
+            ui.Press("enter");
+            ui.Expect("minimum edit selected 0");
+            ui.Press("tab");
+            ui.Press("ctrl+a");
+            ui.Type("3");
+            ui.Press("enter");
+            Assert.Equal(new SetRest(21, 2, 3), link.Sent[^1]);
+        }
+        finally
+        {
+            PatchView.TestPatchPath = null;
+        }
+    }
+
     /// <summary>A patch made out of order: two oscillators into a filter into
     /// a gain into the voice sum and the output; an envelope on the filter's
     /// cutoff and another, through a modulation, on the gain; a probe on the

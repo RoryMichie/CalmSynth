@@ -4,7 +4,10 @@
 
 #![forbid(unsafe_code)]
 
+mod graft;
 mod tables;
+
+pub use graft::{Graft, Grafted, graft};
 
 pub use tables::{Surroundings, is_slow, made_table, read_table, save_table, set_table, table_of};
 
@@ -256,6 +259,81 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol
     }
 }
 
+/// Where a protocol's place is, as a gesture has it.
+fn insert_at(place: protocol::Place) -> Insert {
+    let module = ModuleId::from_number;
+    match place {
+        protocol::Place::Between { connection } => {
+            Insert::Between(ConnectionId::from_number(connection))
+        }
+        protocol::Place::Before { module: id, port } => Insert::Before(module(id).port(port as usize)),
+        protocol::Place::Beside { module: id } => Insert::Beside(module(id)),
+        protocol::Place::Free => Insert::Free,
+    }
+}
+
+/// A patch read from a file, for choosing modules of it: its samples found where their paths
+/// say, or missing.
+pub fn read_patch(path: &str) -> Result<Document, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("could not read the file: {error}"))?;
+    calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text)?)
+}
+
+/// What an edit did: the module an insert made, and what is to be said of it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Edited {
+    pub made: Option<ModuleId>,
+    pub said: Vec<String>,
+}
+
+/// As [`edit_with`], with what is to be said of the edit: of an insert from a patch, what was
+/// renamed and what was lost.
+pub fn edit_saying(
+    document: &mut Document,
+    command: protocol::Command,
+    surroundings: &Surroundings,
+) -> Result<Edited, String> {
+    use protocol::Command;
+    match command {
+        command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
+            let grafted = insert_from(document, command)?;
+            Ok(Edited {
+                made: grafted.made.first().copied(),
+                said: grafted.said,
+            })
+        }
+        command => Ok(Edited {
+            made: edit_with(document, command, surroundings)?,
+            said: Vec::new(),
+        }),
+    }
+}
+
+/// An insert from a patch in a file, its modules found by their names there.
+fn insert_from(document: &mut Document, command: protocol::Command) -> Result<Grafted, String> {
+    let (path, modules, how) = match command {
+        protocol::Command::InsertFrom { path, modules, place } => {
+            (path, modules, Graft::Insert(insert_at(place)))
+        }
+        protocol::Command::ReplaceFrom { path, modules, module } => {
+            (path, modules, Graft::Replace(ModuleId::from_number(module)))
+        }
+        _ => unreachable!("only an insert from a patch"),
+    };
+    let from = read_patch(&path)?;
+    let chosen = modules
+        .iter()
+        .map(|name| {
+            from.modules()
+                .find(|&(id, _)| from.name(id) == Some(name.as_str()))
+                .map(|(id, _)| id)
+                .ok_or_else(|| format!("that patch has no module called {name}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    graft(document, &from, &chosen, how)
+}
+
 /// Makes the change a command asks for, or says in words why not; an insert says which module
 /// it made. Where the command plays the patch, it is played as a patch in a file is: at 48 kHz,
 /// with every macro at 0.
@@ -321,17 +399,7 @@ pub fn edit_with(
                     "The {title} has no sound input; insert it before an input, beside, or free instead."
                 ));
             }
-            let how = match place {
-                protocol::Place::Between { connection } => {
-                    Insert::Between(ConnectionId::from_number(connection))
-                }
-                protocol::Place::Before { module: id, port } => {
-                    Insert::Before(module(id).port(port as usize))
-                }
-                protocol::Place::Beside { module: id } => Insert::Beside(module(id)),
-                protocol::Place::Free => Insert::Free,
-            };
-            gestures::insert(document, how, make())
+            gestures::insert(document, insert_at(place), make())
                 .map(Some)
                 .map_err(words)
         }
@@ -493,6 +561,10 @@ pub fn edit_with(
                 .map_err(|error| format!("could not read the file: {error}"))?;
             *document = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text)?)?;
             Ok(None)
+        }
+        Command::ReadPatch { .. } => Err("a patch is read elsewhere".into()),
+        command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
+            Ok(insert_from(document, command)?.made.first().copied())
         }
         Command::SavePatch { .. } => Err("the patch is saved elsewhere".into()),
         Command::Render { .. } => Err("the patch is rendered elsewhere".into()),

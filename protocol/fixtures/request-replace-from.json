@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 14,
+  "command": {
+    "kind": "replace_from",
+    "path": "C:\\Patches\\Wobble.calmsynth",
+    "modules": [
+      "filter1"
+    ],
+    "module": 4
+  }
+}

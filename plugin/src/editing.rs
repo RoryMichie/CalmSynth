@@ -153,6 +153,8 @@ impl Editing {
             error,
             made: None,
             table: None,
+            said: Vec::new(),
+            read: None,
         }
     }
 
@@ -173,6 +175,27 @@ impl Editing {
                 error,
                 made: None,
                 table,
+                said: Vec::new(),
+                read: None,
+            };
+        }
+        // Reading a patch from a file, to choose modules of it, changes nothing.
+        if let protocol::Command::ReadPatch { path } = &request.command {
+            let (error, read) = match calmsynth_editing::read_patch(path) {
+                Ok(document) => {
+                    let message = calmsynth_editing::patch_message(&document, None, 0, 0);
+                    (None, Some(Box::new(message.patch)))
+                }
+                Err(error) => (Some(error), None),
+            };
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read,
             };
         }
         if let protocol::Command::SaveTable { module, path } = &request.command {
@@ -185,6 +208,8 @@ impl Editing {
                 error,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         // A table's change keeps the table before it, and an undoing gives that back.
@@ -222,6 +247,8 @@ impl Editing {
                 error,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         // Rendering changes nothing. The link renders from a copy with the lock let go
@@ -248,6 +275,8 @@ impl Editing {
                 error,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         // Playing changes nothing in the patch.
@@ -282,6 +311,8 @@ impl Editing {
                 error,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         if let protocol::Command::StopNotes = &request.command {
@@ -296,6 +327,8 @@ impl Editing {
                 error,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         // The controller's folders change nothing in the patch: the host's parameters follow.
@@ -313,6 +346,8 @@ impl Editing {
                 error: None,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         // Naming the instance changes nothing the audio thread plays.
@@ -332,6 +367,8 @@ impl Editing {
                 error,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         if let protocol::Command::RenameInstance { name } = &request.command {
@@ -349,8 +386,12 @@ impl Editing {
                 error,
                 made: None,
                 table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
+        // What is to be said of an insert from a patch.
+        let mut said = Vec::new();
         let (error, made) = if self.to_audio.slots() == 0 {
             // A plan built must be installed, so none is built that cannot be sent.
             (Some("the synthesizer is busy; try again".to_string()), None)
@@ -386,8 +427,9 @@ impl Editing {
             };
             let loads_patch = matches!(request.command, protocol::Command::LoadPatch { .. });
             let mut edited = self.document.clone();
-            match calmsynth_editing::edit(&mut edited, request.command) {
-                Ok(made) => {
+            match calmsynth_editing::edit_saying(&mut edited, request.command, &Default::default()) {
+                Ok(calmsynth_editing::Edited { made, said: told }) => {
+                    said = told;
                     self.document = edited;
                     self.revision += 1;
                     let handover = self.planner.plan(&self.document);
@@ -415,6 +457,8 @@ impl Editing {
             error,
             made,
             table: None,
+            said,
+            read: None,
         }
     }
 

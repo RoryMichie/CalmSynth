@@ -147,6 +147,20 @@ enum Action {
         #[command(subcommand)]
         place: PlaceArg,
     },
+    /// Adds modules of a patch in a file, by their names there, with the connections among
+    /// them and to the note, the voice sum, and the output, joined where the place says; every
+    /// one that feeds nothing chosen is joined there. `--replace <module>` puts them in that
+    /// module's place instead.
+    InsertFrom {
+        file: PathBuf,
+        /// The modules' names in that patch, comma-separated: "VA1,VA2,filter1".
+        modules: String,
+        /// The module of this patch they replace, instead of a place.
+        #[arg(long)]
+        replace: Option<String>,
+        #[command(subcommand)]
+        place: Option<PlaceArg>,
+    },
     /// Puts a module of another kind in a module's place, keeping what can be kept.
     Replace { module: String, kind: String },
     /// Renames a module.
@@ -851,25 +865,26 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             module: module(&name)?.id,
             point,
         },
-        Action::Insert { kind, place } => Command::Insert {
-            module_kind: kind_key(&kind)?,
-            place: match place {
-                PlaceArg::Between { connection } => {
-                    show::find_connection(&patch, connection)?;
-                    Place::Between { connection }
-                }
-                PlaceArg::Before { module, input } => {
-                    let end = input_end(&patch, &module, &input)?;
-                    Place::Before {
-                        module: end.module,
-                        port: end.port,
-                    }
-                }
-                PlaceArg::Beside { module: name } => Place::Beside {
+        Action::InsertFrom { file, modules, replace, place } => {
+            let modules = modules.split(',').map(|name| name.trim().to_string()).collect();
+            let path = absolute(&file);
+            match (replace, place) {
+                (Some(name), None) => Command::ReplaceFrom {
+                    path,
+                    modules,
                     module: module(&name)?.id,
                 },
-                PlaceArg::Free => Place::Free,
-            },
+                (None, Some(place)) => Command::InsertFrom {
+                    path,
+                    modules,
+                    place: place_of(&patch, place)?,
+                },
+                _ => return Err("give a place, or --replace and a module, but not both".into()),
+            }
+        }
+        Action::Insert { kind, place } => Command::Insert {
+            module_kind: kind_key(&kind)?,
+            place: place_of(&patch, place)?,
         },
         Action::Replace { module: name, kind } => Command::Replace {
             module: module(&name)?.id,
@@ -1012,11 +1027,15 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         },
         _ => unreachable!("only edits come here"),
     };
-    if let Some(made) = session.apply(command)? {
+    let (made, said) = session.apply_saying(command)?;
+    if let Some(made) = made {
         let patch = session.patch();
         if let Some(module) = show::module_by_id(&patch, made) {
             println!("Made \"{}\".", module.name);
         }
+    }
+    for line in said {
+        println!("{line}");
     }
     if let Some((id, name)) = &table_of {
         table::say_now(session, *id, name)?;
@@ -1040,6 +1059,27 @@ fn output_end(patch: &Patch, module: &str, output: &str) -> Result<End, String> 
     Ok(End {
         module: module.id,
         port: show::find_output(module, output)?,
+    })
+}
+
+/// Where a place on the command line is, in the patch.
+fn place_of(patch: &Patch, place: PlaceArg) -> Result<Place, String> {
+    Ok(match place {
+        PlaceArg::Between { connection } => {
+            show::find_connection(patch, connection)?;
+            Place::Between { connection }
+        }
+        PlaceArg::Before { module, input } => {
+            let end = input_end(patch, &module, &input)?;
+            Place::Before {
+                module: end.module,
+                port: end.port,
+            }
+        }
+        PlaceArg::Beside { module } => Place::Beside {
+            module: show::find_module(patch, &module)?.id,
+        },
+        PlaceArg::Free => Place::Free,
     })
 }
 

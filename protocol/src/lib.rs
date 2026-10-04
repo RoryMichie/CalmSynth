@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 22;
+pub const PROTOCOL: u32 = 23;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -469,6 +469,13 @@ pub struct Reply {
     /// What a [`Command::ReadTable`] read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table: Option<TableReading>,
+    /// What is to be said of what was done, a line each: of an insert from a patch, what was
+    /// renamed and what was lost.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub said: Vec<String>,
+    /// What a [`Command::ReadPatch`] read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<Box<Patch>>,
 }
 
 /// A wavetable as an editor shows it: its name, what every frame measures, and, where one was
@@ -693,6 +700,27 @@ pub enum Command {
     /// Replaces the patch with one read from a file. The instance keeps its name.
     LoadPatch {
         path: String,
+    },
+    /// Reads a patch from a file, playing nothing and changing nothing, for choosing modules of
+    /// it to insert: the reply's `read`.
+    ReadPatch {
+        path: String,
+    },
+    /// Adds modules of a patch in a file, chosen by their names there, with the connections
+    /// among them and to the note, the voice sum, and the output, joined where `place` says as
+    /// one module inserted there would be, every one that feeds nothing chosen joined there
+    /// (decided.md, inserting from another patch). The reply's `made` is the first added, and
+    /// `said` what was renamed and lost.
+    InsertFrom {
+        path: String,
+        modules: Vec<String>,
+        place: Place,
+    },
+    /// As [`Command::InsertFrom`], in place of a module.
+    ReplaceFrom {
+        path: String,
+        modules: Vec<String>,
+        module: u32,
     },
     /// Plays the patch away from the host, one key held for so many seconds and let go, until
     /// it is silent, and writes what it played to a WAV file: at the instance's rate, with its

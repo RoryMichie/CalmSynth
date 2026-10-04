@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 12,
+  "command": {
+    "kind": "read_patch",
+    "path": "C:\\Patches\\Wobble.calmsynth"
+  }
+}

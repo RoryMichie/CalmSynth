@@ -360,6 +360,11 @@ impl Document {
     }
 
     /// What the patch says the module is.
+    /// A module's spec, shared: for putting the same module in another patch.
+    pub fn spec(&self, id: ModuleId) -> Option<Arc<dyn ModuleSpec>> {
+        self.modules.get(&id).map(|placed| placed.spec.clone())
+    }
+
     pub fn voicing(&self, id: ModuleId) -> Option<Voicing> {
         self.modules.get(&id).map(|placed| placed.voicing)
     }

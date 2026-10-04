@@ -80,6 +80,38 @@ internal sealed class PatchNode(string key) : TreeNode<PatchNode>("")
 
 /// <summary>A node of the tree of kinds an insert or a replace asks
 /// for: a category, whose kind is null, or a kind of module.</summary>
+/// <summary>A line of a patch read from a file, for choosing modules of
+/// it to insert: a module, which may be checked, or a line inside it
+/// saying what it is joined to.</summary>
+internal sealed class ChoiceNode : TreeNode<ChoiceNode>
+{
+    public ChoiceNode(string text, Module? module) : base(text)
+    {
+        Module = module;
+        Checkable = module is not null;
+    }
+
+    public Module? Module { get; }
+}
+
+/// <summary>The modules of a patch to choose from. Shift+Space checks a
+/// chain itself, and the space it types is then not a toggle as well.</summary>
+internal sealed class ChoiceTree(IWidgetContainer parent, string name, IReadOnlyList<ChoiceNode> roots)
+    : TreeView<ChoiceNode>(parent, name, roots, activateItems: true, multiSelect: true)
+{
+    public bool SpaceTaken { get; set; }
+
+    protected override bool OnInput(in InputEvent input)
+    {
+        if (SpaceTaken && input.IsChar(' '))
+        {
+            SpaceTaken = false;
+            return true;
+        }
+        return base.OnInput(input);
+    }
+}
+
 internal sealed class KindNode : TreeNode<KindNode>
 {
     public KindNode(string text, Kind? kind, List<KindNode> children) : base(text)

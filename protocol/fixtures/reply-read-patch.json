@@ -1,0 +1,244 @@
+{
+  "type": "reply",
+  "id": 12,
+  "revision": 6,
+  "error": null,
+  "made": null,
+  "read": {
+    "name": "Bass",
+    "velocity_add": 20,
+    "voices": 1,
+    "mono": "glide",
+    "glide": {
+      "by": "time",
+      "time": 0.1,
+      "rate": 24.0
+    },
+    "held": 1,
+    "release_hold": 0.05,
+    "poly_glide": {
+      "mode": "retarget",
+      "window": 0.05
+    },
+    "modules": [
+      {
+        "id": 0,
+        "name": "output",
+        "kind": "output",
+        "description": "What the host hears.",
+        "core": true,
+        "modulation": false,
+        "voicing": "global",
+        "voicing_fixed": true,
+        "inputs": [
+          {
+            "name": "audio",
+            "stereo": true,
+            "audio": true,
+            "rest": 0.0,
+            "unit": "",
+            "nudge": 0.0,
+            "used": true,
+            "usually": "adds",
+            "description": "What the audio is.",
+            "category": ""
+          }
+        ],
+        "outputs": [],
+        "settings": []
+      },
+      {
+        "id": 1,
+        "name": "VA1",
+        "kind": "VA oscillator",
+        "description": "A virtual analogue oscillator.",
+        "core": false,
+        "modulation": false,
+        "voicing": "per_voice",
+        "voicing_fixed": false,
+        "inputs": [
+          {
+            "name": "pitch",
+            "stereo": true,
+            "audio": false,
+            "rest": 0.0,
+            "unit": "semitones",
+            "nudge": 1.0,
+            "used": true,
+            "usually": "adds",
+            "description": "What the pitch is.",
+            "category": ""
+          },
+          {
+            "name": "phase",
+            "stereo": true,
+            "audio": false,
+            "rest": 0.0,
+            "unit": "semitones",
+            "nudge": 1.0,
+            "used": true,
+            "usually": "adds",
+            "description": "What the phase is.",
+            "category": ""
+          },
+          {
+            "name": "unison detune",
+            "stereo": true,
+            "audio": false,
+            "rest": 0.0,
+            "unit": "semitones",
+            "nudge": 1.0,
+            "used": true,
+            "usually": "adds",
+            "description": "What the unison detune is.",
+            "category": "unison"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "audio",
+            "stereo": true,
+            "audio": true,
+            "lowest": -1.0,
+            "highest": 1.0,
+            "description": "The oscillator's sound.",
+            "category": ""
+          }
+        ],
+        "settings": [
+          {
+            "name": "shape",
+            "value": {
+              "kind": "choice",
+              "chosen": 2,
+              "options": [
+                "sine",
+                "triangle",
+                "saw",
+                "square"
+              ]
+            },
+            "description": "Which wave it plays.",
+            "category": ""
+          },
+          {
+            "name": "key tracking",
+            "value": {
+              "kind": "number",
+              "value": 1.0,
+              "unit": ""
+            },
+            "description": "How far the pitch follows the keyboard.",
+            "category": ""
+          },
+          {
+            "name": "runs free",
+            "value": {
+              "kind": "switch",
+              "on": false
+            },
+            "description": "",
+            "category": ""
+          },
+          {
+            "name": "unison copies",
+            "value": {
+              "kind": "whole",
+              "value": 1,
+              "least": 1,
+              "most": 16
+            },
+            "description": "",
+            "category": "unison"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "name": "sampler1",
+        "kind": "sampler",
+        "description": "A sampler.",
+        "core": false,
+        "modulation": false,
+        "voicing": "per_voice",
+        "voicing_fixed": false,
+        "inputs": [
+          {
+            "name": "pitch",
+            "stereo": true,
+            "audio": false,
+            "rest": 0.0,
+            "unit": "semitones",
+            "nudge": 1.0,
+            "used": true,
+            "usually": "adds",
+            "description": "What the pitch is.",
+            "category": ""
+          }
+        ],
+        "outputs": [],
+        "settings": [
+          {
+            "name": "sample",
+            "value": {
+              "kind": "sample",
+              "name": "kick.wav",
+              "missing": true,
+              "absolute": "C:\\Samples\\Drums\\kick.wav",
+              "relative": "Drums\\kick.wav"
+            },
+            "description": "The recording.",
+            "category": ""
+          },
+          {
+            "name": "root key",
+            "value": {
+              "kind": "key",
+              "value": 36
+            },
+            "description": "The key it plays as recorded.",
+            "category": ""
+          },
+          {
+            "name": "point 1 formula",
+            "value": {
+              "kind": "formula",
+              "text": "t^2"
+            },
+            "description": "The curve, as a formula of t.",
+            "category": "point 1"
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": 0,
+        "from": {
+          "module": 1,
+          "port": 0
+        },
+        "to": {
+          "module": 0,
+          "port": 0
+        },
+        "delayed": false,
+        "combines": "adds"
+      },
+      {
+        "id": 1,
+        "from": {
+          "module": 1,
+          "port": 0
+        },
+        "to": {
+          "module": 1,
+          "port": 1
+        },
+        "side": "left",
+        "delayed": true,
+        "combines": "adds"
+      }
+    ]
+  }
+}

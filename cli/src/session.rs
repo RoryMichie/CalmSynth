@@ -12,6 +12,11 @@ pub trait Session {
     fn patch(&self) -> Patch;
     /// Carries out a command, saying which module it made, or in words why not.
     fn apply(&mut self, command: Command) -> Result<Option<u32>, String>;
+    /// As [`Session::apply`], with what is to be said of it: of an insert from a patch, what
+    /// was renamed and what was lost.
+    fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
+        self.apply(command).map(|made| (made, Vec::new()))
+    }
     /// Reads a module's wavetable: what every frame measures, and the harmonics of `frame`,
     /// from 1, where one is named.
     fn read_table(
@@ -76,6 +81,17 @@ impl FileSession {
 impl Session for FileSession {
     fn patch(&self) -> Patch {
         calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch
+    }
+
+    fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
+        if !matches!(command, Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) {
+            return self.apply(command).map(|made| (made, Vec::new()));
+        }
+        let mut edited = self.document.clone();
+        let done = calmsynth_editing::edit_saying(&mut edited, command, &Default::default())?;
+        self.document = edited;
+        self.changed = true;
+        Ok((done.made.map(calmsynth_engine::ModuleId::number), done.said))
     }
 
     fn apply(&mut self, command: Command) -> Result<Option<u32>, String> {
@@ -300,6 +316,10 @@ impl Session for LiveSession {
         self.ask(command).map(|reply| reply.made)
     }
 
+    fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
+        self.ask(command).map(|reply| (reply.made, reply.said))
+    }
+
     fn read_table(
         &mut self,
         module: u32,
@@ -383,6 +403,8 @@ mod tests {
                                     error: (*id == 2).then(|| "refused".to_string()),
                                     made: None,
                                     table: None,
+                                    said: Vec::new(),
+                                    read: None,
                                 },
                                 patch: patch.clone(),
                             }

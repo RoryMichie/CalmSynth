@@ -133,13 +133,14 @@ Put forward in planning and not yet accepted or rejected; much of it is built no
     * **Unison width,** the three strings of a note a little apart: copies and a width on the string, as an oscillator has, which is the beating without the join.
     * **Pickups** for electric pianos, by distance, nearer being more distorted, and by symmetry: a small module of its own, one-way. A mallet, a resonator as a bar held at one end (modes at 1, 6.27, 17.55), and a pickup are an electric piano, so that kind of bar is added to the resonator's.
     * **A "spectrum profile"** sets the first eight overtones' levels by hand: the resonator's formula kind gets a formula for each mode's level beside the one for its frequency.
-* **Inserting from another patch: Claude's considerations,** 4 October 2026, unconfirmed (Rory's design in decided.md).
-    * **One edit, all or nothing,** undone by one undo; cancelling any of the modulation dialogs cancels the whole insert.
-    * **Connections to modules not selected are dropped and said:** "filter1's cutoff loses its modulation from LFO2, which you did not bring." Modulations are never selected; one comes with the selection when both its ends do, velocity to a cutoff among them.
-    * **Shift+Space takes in the modulators feeding the chain,** such as the LFO on a filter's cutoff, and stops at the note; on a selected module it takes the same chain out again.
-    * **An end that is a modulator, inserted before an audio input, goes in as sound,** as a modulator's output may, and is said: "LFO1 goes into the voice sum as sound."
-    * **A macro keeps its number,** and the insert says where that macro is already in use here, rather than renumbering it.
-    * **The patch's own settings stay as they are,** polyphony, mono, glide, and release hold; a chain made for a mono patch may sound otherwise.
-    * **Samples and wavetables come with it;** a sample saved by a path relative to the other patch is found relative to that patch's folder; embedded ones come as they are.
-    * **Names:** a module named as its kind is numbered anew, "VA1" becoming the next free; a name the player gave keeps its words and gains a number only where it would collide; the insert says what was renamed.
-    * **Shared by the plugin and the command line,** in the editing crate: the command line's `insert-from <file> <modules...>`, so that Claude can take a chain from one of Rory's patches.
+* **Inserting from another patch: Claude's considerations,** 4 October 2026, unconfirmed (Rory's design in decided.md), built the same day as here (built.md) but where it says otherwise.
+    * **One edit, all or nothing.** Refused, the patch is as it was. Not built: cancelling a modulation dialog does not take the insert back, as there is no undo; it leaves that modulation at its starting depth, as cancelling the dialog after inserting one module does.
+    * **Connections to modules not chosen are dropped and said:** "filter1's cutoff loses its modulation from LFO2, which was not chosen." Only what fed the chosen modules is said; what they fed is not, as a chain chosen is cut from what follows it on purpose. Modulations are never chosen; one comes with what it joins, velocity to a cutoff among them.
+    * **Shift+Space takes in the modulators feeding the chain,** such as the LFO on a filter's cutoff, and stops at the note; on a checked module it unchecks the same chain.
+    * **An end that is a modulator, inserted before a sound input, goes in as sound.** Not said, as proposed: a modulator's output is sound like any other, and the controller cannot tell one from a sound.
+    * **A macro keeps its number,** and the insert says where that macro is already in use here.
+    * **The patch's own settings stay as they are,** polyphony, mono, glide, and release hold.
+    * **Samples and wavetables come with it.** A sample's relative path is within the controller's sample folder, not the patch's, so a missing one is found as on loading a patch; embedded ones come as they are.
+    * **Names:** "VA1" is numbered afresh; a name the player gave keeps its words and gains a number only where it would collide; every rename is said.
+    * **An end is found without delayed connections,** so that a cycle chosen whole has one: the module that leads out of it.
+    * **Shared by the plugin and the command line,** in the editing crate: `insert-from <file> <modules> <place>`.
