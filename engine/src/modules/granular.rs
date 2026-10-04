@@ -22,6 +22,33 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// How grains are begun: at a density, or once for every period of the note.
 const MODES: &[&str] = &["cloud", "pitch synchronous"];
 
+/// The most grains a cloud may sound at once, the grain limit (Rory, 5 October 2026: 64 unless
+/// set higher, as more grains cost more), as its options and as counts.
+const GRAIN_LIMITS: &[&str] = &["64", "128", "256"];
+const GRAIN_LIMIT_COUNTS: [usize; 3] = [MOST_GRAINS, 128, 256];
+
+/// The grain limit setting, of `most` grains.
+fn grain_limit(most: usize) -> Setting {
+    Setting {
+        category: "",
+        name: "grain limit",
+        value: SettingValue::Choice {
+            chosen: GRAIN_LIMIT_COUNTS.iter().position(|&n| n == most).unwrap_or(0),
+            options: GRAIN_LIMITS,
+        },
+    }
+}
+
+/// The grains a grain limit chosen holds.
+fn grain_limit_chosen(change: &SettingChange) -> Result<usize, EditError> {
+    Ok(GRAIN_LIMIT_COUNTS[change.choice(GRAIN_LIMITS)?])
+}
+
+/// The memory a cloud of `most` grains takes beyond the voice that holds it.
+fn cloud_memory(most: usize, voices: usize) -> usize {
+    voices * most * size_of::<Grain>()
+}
+
 /// A draw from 0 up to 1.
 fn uniform(state: &mut u64) -> f64 {
     (draw(state) + 1.0) / 2.0
@@ -158,6 +185,8 @@ pub struct GranularOscillator {
     pub tracking: f64,
     pub synchronous: bool,
     pub retrigger: Retrigger,
+    /// The most grains that sound at once, in the cloud.
+    pub most_grains: usize,
     /// Where the pitch, position, points, scan, and formant rest.
     pub pitch: f32,
     pub position: f32,
@@ -199,6 +228,7 @@ impl GranularOscillator {
             tracking: 1.0,
             synchronous: false,
             retrigger: Retrigger::EveryNote,
+            most_grains: MOST_GRAINS,
             pitch: 0.0,
             position: 0.0,
             start: 0.0,
@@ -286,7 +316,7 @@ impl ModuleSpec for GranularOscillator {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![
+        let mut settings = vec![
             Setting {
                 category: "",
                 name: "sample",
@@ -332,7 +362,12 @@ impl ModuleSpec for GranularOscillator {
                 name: "embedded",
                 value: SettingValue::Switch(self.embedded),
             },
-        ]
+        ];
+        // Pitch synchronous grains are about two at once, so the limit is the cloud's alone.
+        if !self.synchronous {
+            settings.insert(2, grain_limit(self.most_grains));
+        }
+        settings
     }
 
     fn with_setting(
@@ -351,6 +386,7 @@ impl ModuleSpec for GranularOscillator {
                 _ => return Err(EditError::WrongKindOfValue),
             },
             "mode" => changed.synchronous = change.choice(MODES)? == 1,
+            "grain limit" => changed.most_grains = grain_limit_chosen(change)?,
             "root key" => changed.root = change.whole(0, 127)? as u8,
             "key tracking" => changed.tracking = change.number()?,
             "retrigger" => {
@@ -419,7 +455,7 @@ impl ModuleSpec for GranularOscillator {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<GranularVoice>::memory(voices)
+        Each::<GranularVoice>::memory(voices) + cloud_memory(self.most_grains, voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -441,7 +477,7 @@ impl ModuleSpec for GranularOscillator {
             retrigger: self.retrigger,
             per_hertz,
             sample_rate: config.sample_rate,
-            cloud: Cloud::default(),
+            cloud: Cloud::new(self.most_grains),
             births: Births::default(),
             phase: 1.0,
             travelled: 0.0,
@@ -551,7 +587,7 @@ impl Voice for GranularVoice {
                     let samples = seconds * self.sample_rate;
                     let first = round(playhead + d.later * rate);
                     let span = samples * speed;
-                    let overlap = (density * seconds).min(MOST_GRAINS as f64);
+                    let overlap = (density * seconds).min(self.cloud.most() as f64);
                     let gain = grains::cloud_gain(overlap, taper_now) as f32;
                     let pan = grains::balance(d.pan);
                     self.cloud.add(Grain {
@@ -597,6 +633,8 @@ impl Voice for GranularVoice {
 pub struct Granulator {
     /// Seconds of sound the buffer keeps, from 1 to [`Granulator::MOST_MEMORY`].
     pub memory: f64,
+    /// The most grains that sound at once.
+    pub most_grains: usize,
     pub position: f32,
     pub pitch: f32,
     pub freeze: f32,
@@ -625,6 +663,7 @@ impl Default for Granulator {
     fn default() -> Self {
         Self {
             memory: 8.0,
+            most_grains: MOST_GRAINS,
             position: 0.1,
             pitch: 0.0,
             freeze: 0.0,
@@ -645,14 +684,17 @@ impl ModuleSpec for Granulator {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            category: "",
-            name: "memory",
-            value: SettingValue::Number {
-                value: self.memory,
-                unit: "seconds",
+        vec![
+            Setting {
+                category: "",
+                name: "memory",
+                value: SettingValue::Number {
+                    value: self.memory,
+                    unit: "seconds",
+                },
             },
-        }]
+            grain_limit(self.most_grains),
+        ]
     }
 
     fn with_setting(
@@ -666,6 +708,7 @@ impl ModuleSpec for Granulator {
                 seconds if (1.0..=Self::MOST_MEMORY).contains(&seconds) => changed.memory = seconds,
                 _ => return Err(EditError::OutOfRange),
             },
+            "grain limit" => changed.most_grains = grain_limit_chosen(change)?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -704,7 +747,9 @@ impl ModuleSpec for Granulator {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let line = Line::storage_len(buffer_samples(self.memory, config)) * size_of::<f32>();
-        Each::<GranulatorVoice>::memory(voices) + voices * 2 * line
+        Each::<GranulatorVoice>::memory(voices)
+            + voices * 2 * line
+            + cloud_memory(self.most_grains, voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -717,7 +762,7 @@ impl ModuleSpec for Granulator {
             },
             lines: [Line::new(samples), Line::new(samples)],
             sample_rate: config.sample_rate,
-            cloud: Cloud::default(),
+            cloud: Cloud::new(self.most_grains),
             births: Births::default(),
             freeze: Gate::default(),
             written: 0,
@@ -798,7 +843,7 @@ impl Voice for GranulatorVoice {
                 let back = (number(position[n], 0.1) + d.later) * self.sample_rate;
                 let back = back.min(furthest).max(nearest);
                 let start = newest - back;
-                let overlap = (density * seconds).min(MOST_GRAINS as f64);
+                let overlap = (density * seconds).min(self.cloud.most() as f64);
                 let taper = number(taper[n], 1.0).clamp(0.0, 1.0);
                 let gain = grains::cloud_gain(overlap, taper) as f32;
                 let pan = grains::balance(d.pan);

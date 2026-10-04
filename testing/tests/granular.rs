@@ -141,6 +141,45 @@ fn nothing_outside_the_points_is_heard() {
 }
 
 #[test]
+fn the_grain_limit_drops_grains_past_it_and_more_can_be_allowed() {
+    // A frozen playhead and grains begun evenly, 1000 a second, each 0.1 s: a hundred at once.
+    // Every grain is the same stretch of a 1000 Hz sine begun a millisecond after the last, so
+    // all of them together repeat every millisecond, 48 samples; past the limit of 64, grains are
+    // dropped in a pattern that repeats about ten times a second, and the sound does not (the
+    // granulized sub, Rory, 5 October 2026). A sine that a millisecond is no whole number of
+    // cycles of would all but cancel, leaving only rounding to measure.
+    type G = GranularOscillator;
+    let (mut patch, module) = patch_of(G::playing(audio(sine(1000.0, 48_000), 69), reference()));
+    for (input, value) in [(G::SCAN, 0.0), (G::REGULARITY, 1.0), (G::DENSITY, 1000.0), (G::LENGTH, 0.1)] {
+        patch.set_rest(module.port(input), value).unwrap();
+    }
+    // How far the sound is from repeating every 48 samples, against its own level, after the
+    // first 0.2 s.
+    let unrepeated = |patch: &Document| {
+        let level = render(patch, CONFIG, &[48_000], &[pressed(0, 69)]).left;
+        let tail = &level[9600..];
+        let moved: Vec<f32> = tail.windows(49).map(|w| w[48] - w[0]).collect();
+        rms(&moved) / rms(tail)
+    };
+    let dropped = unrepeated(&patch);
+    set(&mut patch, module, "grain limit", SettingChange::Choice(1));
+    let whole = unrepeated(&patch);
+    assert!(dropped > 0.01, "{dropped}");
+    assert!(whole < 1e-4, "{whole} against {dropped}");
+    // The limit is saved and loaded with the patch.
+    set(&mut patch, module, "embedded", SettingChange::Switch(true));
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    assert!(text.contains("grain limit"), "{text}");
+    let loaded = calmsynth_patchfile::load_finding(
+        &calmsynth_patchfile::from_text(&text).unwrap(),
+        calmsynth_patchfile::blank,
+        &|_| None,
+    )
+    .unwrap();
+    assert_eq!(unrepeated(&loaded), whole);
+}
+
+#[test]
 fn an_empty_one_is_silent() {
     let (patch, _) = patch_of(GranularOscillator::empty());
     let level = render(&patch, CONFIG, &[4800], &[pressed(0, 60)]).left;

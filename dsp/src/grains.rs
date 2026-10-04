@@ -11,7 +11,8 @@
 
 use crate::fft::{Complex, ComplexFft, Direction};
 
-/// The most grains a cloud holds at once. A grain begun when it is full is not played.
+/// The most grains a cloud holds at once unless it is made to hold more. A grain begun when it
+/// is full is not played.
 pub const MOST_GRAINS: usize = 64;
 
 /// Points of the window's rise, between which it is read in a line: an error under a millionth.
@@ -96,23 +97,34 @@ pub struct Grain {
     pub gains: [f32; 2],
 }
 
-/// The grains sounding, at most [`MOST_GRAINS`].
+/// The grains sounding, at most as many as it was made to hold: [`MOST_GRAINS`] by default.
 #[derive(Clone, Debug)]
 pub struct Cloud {
-    grains: [Grain; MOST_GRAINS],
+    grains: Box<[Grain]>,
     count: usize,
 }
 
 impl Default for Cloud {
     fn default() -> Self {
-        Self {
-            grains: [Grain::default(); MOST_GRAINS],
-            count: 0,
-        }
+        Self::new(MOST_GRAINS)
     }
 }
 
 impl Cloud {
+    /// One holding at most `most` grains, at least one. It allocates, so is made off the audio
+    /// thread.
+    pub fn new(most: usize) -> Self {
+        Self {
+            grains: vec![Grain::default(); most.max(1)].into_boxed_slice(),
+            count: 0,
+        }
+    }
+
+    /// The most grains it holds.
+    pub fn most(&self) -> usize {
+        self.grains.len()
+    }
+
     /// How many grains sound.
     pub fn len(&self) -> usize {
         self.count
@@ -129,7 +141,7 @@ impl Cloud {
 
     /// Adds `grain`, unless it is too short to sound or the cloud is full; whether it was added.
     pub fn add(&mut self, grain: Grain) -> bool {
-        if self.count == MOST_GRAINS || !(grain.length >= 1.0) || !grain.position.is_finite() {
+        if self.count == self.grains.len() ||!(grain.length >= 1.0) || !grain.position.is_finite() {
             return false;
         }
         self.grains[self.count] = grain;
@@ -643,6 +655,13 @@ mod tests {
             cloud.next(|_, _| [0.0; 2]);
         }
         assert!(cloud.is_empty());
+        // One made to hold more takes as many.
+        let mut cloud = Cloud::new(256);
+        assert_eq!(cloud.most(), 256);
+        for _ in 0..256 {
+            assert!(cloud.add(grain));
+        }
+        assert!(!cloud.add(grain));
     }
 
     #[test]

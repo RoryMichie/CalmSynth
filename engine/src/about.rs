@@ -803,7 +803,7 @@ static ABOUT: &[About] = &[
             ("end point", "Where in the sample the playhead's stretch ends, in seconds, so that silence at the end of a file can be left out. A new sample sets it to the sample's end."),
             ("scan", "How fast the playhead moves through the sample: 1, where it begins, as it was recorded; 0 stands still on one moment; negative goes backwards. It goes round from the end point to the start point."),
             ("formant", "Pitch synchronous only: moves the formants, in semitones, without moving the pitch. 0, where it begins, keeps them as recorded."),
-            ("density", "How many grains begin each second, in the cloud."),
+            ("density", "How many grains begin each second, in the cloud. The density times the length is how many would sound at once, but no more than the grain limit do, 64 unless it is set higher: a grain begun while that many sound is not played. Begun evenly, grains past the limit are dropped in a pattern that repeats, which pulls the pitch to one of its own, so keep the density times the length under the limit, or raise the limit, which costs more."),
             ("length", "How long each grain lasts, in seconds, in the cloud. The density times the length is how many grains sound at once on average; the cloud is kept at the sound's own level however many that is."),
             ("regularity", "From 0, where it begins, grains begin at random, as raindrops fall; at 1 they begin evenly, which at a density in the range of hearing is a pitch of its own."),
             ("taper", "How each grain fades in and out, from 0, a box that starts and stops at once and clicks, to 1, where it begins, a smooth rise and fall over its whole length. Between, the grain is flat in its middle."),
@@ -816,6 +816,7 @@ static ABOUT: &[About] = &[
         settings: &[
             ("sample", "The recording the grains are taken from. Enter chooses one. The recording's cycles are found when it is loaded, for the pitch synchronous mode."),
             ("mode", "Cloud begins grains at the density; pitch synchronous begins one each cycle of the note, keeping the recording's formants."),
+            ("grain limit", "The most grains that sound at once, in the cloud: 64, where it begins, 128, or 256. A grain begun while this many sound is not played. Each grain sounding costs as much as the next, so twice the limit can be twice the work."),
             ("root key", "The key at which the sample sounds as it was recorded."),
             ("key tracking", "How far the pitch follows the keyboard, from 0 to 1."),
             ("retrigger", "Every note starts the playhead from the position again; first note starts it only when no other key is held, so a legato line carries on through the recording."),
@@ -831,7 +832,7 @@ static ABOUT: &[About] = &[
             ("pitch", "Moves every grain's pitch, in semitones."),
             ("freeze", "A gate: while it is open, nothing more is taken in, and the grains play what was held."),
             ("mix", "How much of the grains against the sound, from 0, the sound alone, to 1, the grains alone."),
-            ("density", "How many grains begin each second, in the cloud."),
+            ("density", "How many grains begin each second, in the cloud. The density times the length is how many would sound at once, but no more than the grain limit do, 64 unless it is set higher: a grain begun while that many sound is not played. Begun evenly, grains past the limit are dropped in a pattern that repeats, which pulls the pitch to one of its own, so keep the density times the length under the limit, or raise the limit, which costs more."),
             ("length", "How long each grain lasts, in seconds, in the cloud. The density times the length is how many grains sound at once on average; the cloud is kept at the sound's own level however many that is."),
             ("regularity", "From 0, where it begins, grains begin at random, as raindrops fall; at 1 they begin evenly, which at a density in the range of hearing is a pitch of its own."),
             ("taper", "How each grain fades in and out, from 0, a box that starts and stops at once and clicks, to 1, where it begins, a smooth rise and fall over its whole length. Between, the grain is flat in its middle."),
@@ -841,7 +842,10 @@ static ABOUT: &[About] = &[
             ("reverse", "The chance, from 0 to 1, that a grain plays backwards, in the cloud."),
         ],
         outputs: &[("audio", "The sound mixed with the grains.")],
-        settings: &[("memory", "How many seconds of sound it keeps, from 1 to 30. More takes more memory.")],
+        settings: &[
+            ("memory", "How many seconds of sound it keeps, from 1 to 30. More takes more memory."),
+            ("grain limit", "The most grains that sound at once: 64, where it begins, 128, or 256. A grain begun while this many sound is not played. Each grain sounding costs as much as the next, so twice the limit can be twice the work."),
+        ],
     },
     About {
         name: "multiband compressor",
