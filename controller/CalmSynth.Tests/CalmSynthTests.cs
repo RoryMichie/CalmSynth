@@ -407,6 +407,9 @@ public sealed class ControllerTests
 /// Enter, and the palette's commands, with the plugin played by the test.</summary>
 public sealed class PatchTreeTests
 {
+    /// <summary>Each test begins with nothing recent from patches.</summary>
+    public PatchTreeTests() => File.Delete(RecentFromPatches.TestPath!);
+
     private sealed class FakeLink : ILink
     {
         public Queue<LinkEvent> Heard { get; } = new();
@@ -1355,6 +1358,127 @@ public sealed class PatchTreeTests
         {
             PatchView.TestPatchPath = null;
         }
+    }
+
+    /// <summary>Inserts osc 1 and gain 1 of the other patch, free, and
+    /// answers as the plugin would, refused where there is an error.</summary>
+    private static void InsertFromOther(ShellTestUi ui, FakeLink link, string? error = null)
+    {
+        ui.Press("ctrl+f");
+        ui.Press("tab");
+        ui.Press("enter");
+        ui.Wait(50);
+        var reading = (ulong)link.Sent.Count;
+        link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(reading)));
+        ui.Wait(50);
+        // Checked out of order: gain 1, then osc 1.
+        ui.Press("down");
+        ui.Press("down");
+        ui.Press("space");
+        ui.Press("up");
+        ui.Press("up");
+        ui.Press("space");
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(new InsertFrom(OtherPatch, ["osc 1", "gain 1"], new Free()), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(reading + 1, 1, error, error is null ? 9 : null)));
+        if (error is null)
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "osc 2")))));
+        ui.Wait(50);
+        ui.Drain();
+    }
+
+    [Fact]
+    public void WhatWasInsertedFromAPatchIsLastAmongTheKindsNamedForThePatchFirst()
+    {
+        PatchView.TestPatchPath = OtherPatch;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            InsertFromOther(ui, link);
+            ui.Press("ctrl+f");
+            ui.Drain();
+            // Typing the patch's name finds it, the modules in the patch's order.
+            ui.Type("oth");
+            ui.Expect("Other osc 1, gain 1");
+            ui.Press("alt+space");
+            ui.Expect(OtherPatch);
+            ui.Press("left");
+            ui.Expect("Recent from patches (1)");
+            // Enter inserts it at once, with no file to pick and nothing to choose.
+            ui.Press("right");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new InsertFrom(OtherPatch, ["osc 1", "gain 1"], new Free()), link.Sent[^1]);
+            // The same modules again are not a second entry.
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply((ulong)link.Sent.Count, 2, null, 10)));
+            ui.Wait(50);
+            Assert.Single(RecentFromPatches.Load());
+            // In the form the command line reads (protocol::recent_from_patches_path).
+            var json = JsonNode.Parse(File.ReadAllText(RecentFromPatches.TestPath!))!;
+            Assert.Equal(OtherPatch, (string?)json["recent"]![0]!["path"]);
+            Assert.Equal("gain 1", (string?)json["recent"]![0]!["modules"]![1]);
+        }
+        finally
+        {
+            PatchView.TestPatchPath = null;
+        }
+    }
+
+    [Fact]
+    public void AnInsertFromAPatchRefusedIsNotRecent()
+    {
+        PatchView.TestPatchPath = OtherPatch;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            InsertFromOther(ui, link, "nothing chosen takes sound in, to go between");
+            Assert.Empty(RecentFromPatches.Load());
+        }
+        finally
+        {
+            PatchView.TestPatchPath = null;
+        }
+    }
+
+    [Fact]
+    public void ShiftEnterOnARecentEntryChoosesAgainWithItsModulesChecked()
+    {
+        RecentFromPatches.Record(OtherPatch, ["lfo 1", "gain 1"]);
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Type("oth");
+        ui.Expect("Other lfo 1, gain 1");
+        ui.Press("shift+enter");
+        ui.Wait(50);
+        Assert.Equal(new ReadPatch(OtherPatch), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(1)));
+        ui.Wait(50);
+        ui.Drain();
+        // osc 1 added to the two already checked.
+        ui.Press("space");
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(new InsertFrom(OtherPatch, ["osc 1", "lfo 1", "gain 1"], new Free()), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void ARecentEntryWhoseModuleHasGoneIsForgottenAndThatIsSaid()
+    {
+        RecentFromPatches.Record(OtherPatch, ["lfo 1", "gain 1"]);
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Type("oth");
+        ui.Press("enter");
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "that patch has no module called lfo 1", null)));
+        ui.Wait(50);
+        ui.Expect("that patch has no module called lfo 1. Removed from recent.", "Bass tree view osc 1 (5)");
+        Assert.Empty(RecentFromPatches.Load());
     }
 
     [Fact]

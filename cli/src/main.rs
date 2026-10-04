@@ -16,7 +16,9 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use calmsynth_protocol::{self as protocol, Command, End, Patch, Place, SettingChange, SettingValue};
+use calmsynth_protocol::{
+    self as protocol, Command, End, Patch, Place, SettingChange, SettingValue,
+};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use session::{FileSession, Session};
 
@@ -97,8 +99,14 @@ enum Action {
         #[arg(long, short)]
         describe: bool,
     },
+    /// Lists what the player last inserted from other patches in the controller, newest first:
+    /// each named for its patch and modules, then the file and names as `insert-from` takes them.
+    Recent,
     /// Says what a module is, and each of its parts, or one part.
-    Describe { module: String, part: Option<String> },
+    Describe {
+        module: String,
+        part: Option<String>,
+    },
     /// Connects an output to an input. Sound to sound is a plain connection; anything else goes
     /// by way of a new modulation, at the depth the input starts at.
     Connect {
@@ -372,8 +380,14 @@ fn parse_macro(text: &str) -> Result<(usize, f32), String> {
         .split_once('=')
         .ok_or("a macro is its number, =, and a value from 0 to 1")?;
     Ok((
-        number.trim().parse().map_err(|_| "a macro's number is a whole number")?,
-        value.trim().parse().map_err(|_| "a macro's value is a number")?,
+        number
+            .trim()
+            .parse()
+            .map_err(|_| "a macro's number is a whole number")?,
+        value
+            .trim()
+            .parse()
+            .map_err(|_| "a macro's value is a number")?,
     ))
 }
 
@@ -403,6 +417,49 @@ impl Playing {
     fn rate(&self, session: &dyn Session) -> u32 {
         self.rate.or(session.rate()).unwrap_or(48_000)
     }
+}
+
+/// One of the controller's recent inserts from a patch.
+#[derive(serde::Deserialize)]
+struct RecentGraft {
+    path: PathBuf,
+    modules: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct RecentDocument {
+    recent: Vec<RecentGraft>,
+}
+
+fn recent() -> Result<(), String> {
+    let path = protocol::recent_from_patches_path().ok_or("there is no local application data")?;
+    let recent = match std::fs::read(&path) {
+        Ok(json) => {
+            serde_json::from_slice::<RecentDocument>(&json)
+                .map_err(|error| format!("{} cannot be read: {error}", path.display()))?
+                .recent
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(format!("{} cannot be read: {error}", path.display())),
+    };
+    if recent.is_empty() {
+        println!("Nothing has been inserted from a patch yet.");
+    }
+    for graft in recent {
+        let patch = graft.path.file_stem().unwrap_or_default().to_string_lossy();
+        let gone = if graft.path.exists() {
+            ""
+        } else {
+            " (the file is gone)"
+        };
+        println!(
+            "{patch} {}: \"{}\" \"{}\"{gone}",
+            graft.modules.join(", "),
+            graft.path.display(),
+            graft.modules.join(",")
+        );
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -437,6 +494,7 @@ fn run(cli: Cli) -> Result<(), String> {
             kinds(category.as_deref(), describe);
             Ok(())
         }
+        Action::Recent => recent(),
         Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
         Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
@@ -471,9 +529,10 @@ fn run(cli: Cli) -> Result<(), String> {
             let mut session = session::LiveSession::connect(cli.instance.as_deref())?;
             on_session(&mut session, action)
         }
-        Action::Play { .. } | Action::Stop => {
-            Err("keys are played on a live instance, with --live or --instance; render a file instead".into())
-        }
+        Action::Play { .. } | Action::Stop => Err(
+            "keys are played on a live instance, with --live or --instance; render a file instead"
+                .into(),
+        ),
         action => {
             let path = cli
                 .patch
@@ -565,12 +624,14 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                 .played()?
                 .into_iter()
                 .filter_map(|timed| match timed.played {
-                    calmsynth_engine::Played::Pressed { key, velocity } => Some(protocol::PlayedNote {
-                        seconds: timed.seconds,
-                        key,
-                        velocity: Some(velocity),
-                        pedal: None,
-                    }),
+                    calmsynth_engine::Played::Pressed { key, velocity } => {
+                        Some(protocol::PlayedNote {
+                            seconds: timed.seconds,
+                            key,
+                            velocity: Some(velocity),
+                            pedal: None,
+                        })
+                    }
                     calmsynth_engine::Played::Released { key } => Some(protocol::PlayedNote {
                         seconds: timed.seconds,
                         key,
@@ -621,8 +682,8 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                 if line.is_empty() || line.starts_with('#') {
                     continue;
                 }
-                let words = split_words(line)
-                    .map_err(|error| format!("line {}: {error}", number + 1))?;
+                let words =
+                    split_words(line).map_err(|error| format!("line {}: {error}", number + 1))?;
                 let parsed = Line::try_parse_from(words)
                     .map_err(|error| format!("line {}: {}", number + 1, error.render()))?;
                 if matches!(
@@ -667,7 +728,10 @@ fn migrate(paths: &[PathBuf]) -> Result<(), String> {
                 .map_err(|error| format!("could not read {}: {error}", path.display()))?;
             let mut found: Vec<PathBuf> = entries
                 .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-                .filter(|file| file.extension().is_some_and(|extension| extension == "calmsynth"))
+                .filter(|file| {
+                    file.extension()
+                        .is_some_and(|extension| extension == "calmsynth")
+                })
                 .collect();
             found.sort();
             files.extend(found);
@@ -701,28 +765,34 @@ fn migrate(paths: &[PathBuf]) -> Result<(), String> {
     if refused == 0 {
         Ok(())
     } else {
-        Err(format!("{refused} of {} could not be brought over", files.len()))
+        Err(format!(
+            "{refused} of {} could not be brought over",
+            files.len()
+        ))
     }
 }
 
 /// Brings one patch file to this format: the format it was in and where it is kept as it was,
 /// or nothing where it is in this format already.
 fn migrate_file(file: &std::path::Path) -> Result<Option<(u32, PathBuf)>, String> {
-    let text = std::fs::read_to_string(file).map_err(|error| format!("could not read it: {error}"))?;
+    let text =
+        std::fs::read_to_string(file).map_err(|error| format!("could not read it: {error}"))?;
     let saved = calmsynth_patchfile::from_text(&text)?;
     if saved.calmsynth == calmsynth_patchfile::FORMAT {
         return Ok(None);
     }
     // Loaded, which brings it over, and saved as a patch is saved now.
     let patch = calmsynth_patchfile::load(&saved)?;
-    let now = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, saved.name.as_deref()));
+    let now =
+        calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, saved.name.as_deref()));
     let mut kept = file.as_os_str().to_owned();
     kept.push(".before");
     let kept = PathBuf::from(kept);
     if kept.exists() {
         return Err(format!("{} is there already", kept.display()));
     }
-    std::fs::write(&kept, &text).map_err(|error| format!("could not keep it as it was: {error}"))?;
+    std::fs::write(&kept, &text)
+        .map_err(|error| format!("could not keep it as it was: {error}"))?;
     std::fs::write(file, now).map_err(|error| format!("could not write it: {error}"))?;
     Ok(Some((saved.calmsynth, kept)))
 }
@@ -838,8 +908,9 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             maximum,
         } => {
             show::find_connection(&patch, connection)?;
-            let through = show::through(&patch, connection)
-                .ok_or(format!("connection {connection} is not through a modulation"))?;
+            let through = show::through(&patch, connection).ok_or(format!(
+                "connection {connection} is not through a modulation"
+            ))?;
             let id = through.modulation.id;
             for (port, value) in [(1, minimum), (2, maximum)] {
                 session.apply(Command::SetRest {
@@ -857,16 +928,30 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         Action::Remove { module: name } => Command::RemoveModule {
             module: module(&name)?.id,
         },
-        Action::SplitPoint { module: name, point } => Command::SplitPoint {
+        Action::SplitPoint {
+            module: name,
+            point,
+        } => Command::SplitPoint {
             module: module(&name)?.id,
             point,
         },
-        Action::RemovePoint { module: name, point } => Command::RemovePoint {
+        Action::RemovePoint {
+            module: name,
+            point,
+        } => Command::RemovePoint {
             module: module(&name)?.id,
             point,
         },
-        Action::InsertFrom { file, modules, replace, place } => {
-            let modules = modules.split(',').map(|name| name.trim().to_string()).collect();
+        Action::InsertFrom {
+            file,
+            modules,
+            replace,
+            place,
+        } => {
+            let modules = modules
+                .split(',')
+                .map(|name| name.trim().to_string())
+                .collect();
             let path = absolute(&file);
             match (replace, place) {
                 (Some(name), None) => Command::ReplaceFrom {
@@ -890,7 +975,10 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             module: module(&name)?.id,
             module_kind: kind_key(&kind)?,
         },
-        Action::Rename { module: name, name: new } => Command::Rename {
+        Action::Rename {
+            module: name,
+            name: new,
+        } => Command::Rename {
             module: module(&name)?.id,
             name: new,
         },
@@ -922,7 +1010,11 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                     format!(
                         "\"{}\" has no setting called \"{setting}\"; it has {}",
                         module.name,
-                        if names.is_empty() { "none".into() } else { names.join(", ") }
+                        if names.is_empty() {
+                            "none".into()
+                        } else {
+                            names.join(", ")
+                        }
                     )
                 })?;
             Command::SetSetting {
@@ -1100,7 +1192,8 @@ fn kind_key(name: &str) -> Result<String, String> {
             calmsynth_editing::catalogue()
                 .into_iter()
                 .find(|entry| {
-                    entry.key().eq_ignore_ascii_case(name) || entry.title().eq_ignore_ascii_case(name)
+                    entry.key().eq_ignore_ascii_case(name)
+                        || entry.title().eq_ignore_ascii_case(name)
                 })
                 .map(|entry| entry.key().to_string())
         })
@@ -1167,7 +1260,12 @@ fn describe(patch: &Patch, module: &str, part: Option<&str>) -> Result<(), Strin
         .inputs
         .iter()
         .map(|i| ("input", &i.name, &i.description))
-        .chain(module.outputs.iter().map(|o| ("output", &o.name, &o.description)))
+        .chain(
+            module
+                .outputs
+                .iter()
+                .map(|o| ("output", &o.name, &o.description)),
+        )
         .chain(
             module
                 .settings
@@ -1176,7 +1274,10 @@ fn describe(patch: &Patch, module: &str, part: Option<&str>) -> Result<(), Strin
         );
     match part {
         None => {
-            println!("\"{}\", {}: {}", module.name, module.kind, module.description);
+            println!(
+                "\"{}\", {}: {}",
+                module.name, module.kind, module.description
+            );
             for (which, name, description) in parts {
                 if !description.is_empty() {
                     println!("{which} {name}: {description}");

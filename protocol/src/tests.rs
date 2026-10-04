@@ -131,7 +131,11 @@ fn sample_patch() -> Patch {
                     },
                     Setting {
                         name: "unison copies".into(),
-                        value: SettingValue::Whole { value: 1, least: 1, most: 16 },
+                        value: SettingValue::Whole {
+                            value: 1,
+                            least: 1,
+                            most: 16,
+                        },
                         description: String::new(),
                         category: "unison".into(),
                     },
@@ -148,28 +152,35 @@ fn sample_patch() -> Patch {
                 voicing_fixed: false,
                 inputs: vec![input("pitch", false, Combines::Adds)],
                 outputs: vec![],
-                settings: vec![Setting {
-                    category: String::new(),
-                    name: "sample".into(),
-                    value: SettingValue::Sample {
-                        name: "kick.wav".into(),
-                        missing: true,
-                        changed: false,
-                        absolute: Some(r"C:\Samples\Drums\kick.wav".into()),
-                        relative: Some(r"Drums\kick.wav".into()),
+                settings: vec![
+                    Setting {
+                        category: String::new(),
+                        name: "sample".into(),
+                        value: SettingValue::Sample {
+                            name: "kick.wav".into(),
+                            missing: true,
+                            changed: false,
+                            absolute: Some(r"C:\Samples\Drums\kick.wav".into()),
+                            relative: Some(r"Drums\kick.wav".into()),
+                        },
+                        description: "The recording.".into(),
                     },
-                    description: "The recording.".into(),
-                }, Setting {
-                    category: String::new(),
-                    name: "root key".into(),
-                    value: SettingValue::Key { value: 36 },
-                    description: "The key it plays as recorded.".into(),
-                }, Setting {
-                    category: "point 1".into(),
-                    name: "point 1 formula".into(),
-                    value: SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve },
-                    description: "The curve, as a formula of t.".into(),
-                }],
+                    Setting {
+                        category: String::new(),
+                        name: "root key".into(),
+                        value: SettingValue::Key { value: 36 },
+                        description: "The key it plays as recorded.".into(),
+                    },
+                    Setting {
+                        category: "point 1".into(),
+                        name: "point 1 formula".into(),
+                        value: SettingValue::Formula {
+                            text: "t^2".into(),
+                            about: FormulaAbout::Curve,
+                        },
+                        description: "The curve, as a formula of t.".into(),
+                    },
+                ],
             },
         ],
         connections: vec![
@@ -471,13 +482,22 @@ fn tables() {
             },
         ),
     );
-    check("request-table-duplicate", request(34, TableEdit::Duplicate { frame: 4 }));
+    check(
+        "request-table-duplicate",
+        request(34, TableEdit::Duplicate { frame: 4 }),
+    );
     check(
         "request-table-remove",
         request(35, TableEdit::Remove { first: 2, last: 3 }),
     );
-    check("request-table-move", request(36, TableEdit::Move { from: 5, to: 1 }));
-    check("request-table-resize", request(37, TableEdit::Resize { frames: 256 }));
+    check(
+        "request-table-move",
+        request(36, TableEdit::Move { from: 5, to: 1 }),
+    );
+    check(
+        "request-table-resize",
+        request(37, TableEdit::Resize { frames: 256 }),
+    );
     check(
         "request-table-normalize",
         request(38, TableEdit::Normalize { each: false }),
@@ -599,11 +619,23 @@ fn requests() {
     );
     check(
         "request-split-point",
-        request(4, Command::SplitPoint { module: 2, point: 3 }),
+        request(
+            4,
+            Command::SplitPoint {
+                module: 2,
+                point: 3,
+            },
+        ),
     );
     check(
         "request-remove-point",
-        request(4, Command::RemovePoint { module: 2, point: 3 }),
+        request(
+            4,
+            Command::RemovePoint {
+                module: 2,
+                point: 3,
+            },
+        ),
     );
     for (name, place) in [
         ("between", Place::Between { connection: 0 }),
@@ -817,7 +849,12 @@ fn requests() {
     );
     check(
         "request-set-mono",
-        request(14, Command::SetMono { mono: Mono::Retrigger }),
+        request(
+            14,
+            Command::SetMono {
+                mono: Mono::Retrigger,
+            },
+        ),
     );
     check(
         "request-set-glide",
@@ -900,7 +937,10 @@ fn requests() {
 /// What passes between the controller and a client, which the controller's tests read too.
 #[test]
 fn clients() {
-    check("client-hello", FromClient::ClientHello { protocol: PROTOCOL });
+    check(
+        "client-hello",
+        FromClient::ClientHello { protocol: PROTOCOL },
+    );
     check(
         "client-request",
         FromClient::Request {

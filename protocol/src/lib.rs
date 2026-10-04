@@ -33,6 +33,13 @@ pub fn client_socket_path() -> Option<std::path::PathBuf> {
     socket_path().map(|path| path.with_file_name("client.sock"))
 }
 
+/// The controller's list of what was last inserted from other patches, newest first, which the
+/// command line reads too: `%LOCALAPPDATA%\\CalmSynth\\recent-from-patches.json`, holding
+/// `{"recent": [{"path": ..., "modules": [...]}]}`.
+pub fn recent_from_patches_path() -> Option<std::path::PathBuf> {
+    socket_path().map(|path| path.with_file_name("recent-from-patches.json"))
+}
+
 /// Everything a plugin sends.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -405,12 +412,22 @@ impl FormulaAbout {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SettingChange {
-    Number { value: f64 },
-    Whole { value: i64 },
-    Choice { chosen: u32 },
-    Switch { on: bool },
+    Number {
+        value: f64,
+    },
+    Whole {
+        value: i64,
+    },
+    Choice {
+        chosen: u32,
+    },
+    Switch {
+        on: bool,
+    },
     /// A formula; one that cannot be read is refused in the words of why.
-    Formula { text: String },
+    Formula {
+        text: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

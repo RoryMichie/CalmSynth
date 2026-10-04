@@ -43,8 +43,12 @@ internal sealed class PatchView(
     private (End? From, End To, Side Side, HashSet<uint> Before)? _asking;
     /// <summary>A patch being read from a file to choose modules of, until
     /// its reply: the request, the file, and what is done with the names
-    /// chosen.</summary>
-    private (ulong Request, string Path, Action<IReadOnlyList<string>> Done)? _choosing;
+    /// chosen, and the names to check at first.</summary>
+    private (ulong Request, string Path, Action<IReadOnlyList<string>> Done, IReadOnlyList<string> Checked)? _choosing;
+    /// <summary>An insert from a patch, until its reply: the request, the
+    /// file and the names, kept among the recent where it succeeds, and the
+    /// recent entry it was made from, forgotten where it no longer can be.</summary>
+    private (ulong Request, string Path, IReadOnlyList<string> Names, RecentGraft? From)? _grafting;
     /// <summary>After an insert from a patch before a parameter: the input,
     /// and the connections there before, so that each modulation made is
     /// asked about in turn.</summary>
@@ -313,14 +317,28 @@ internal sealed class PatchView(
                 OpenEditor(module, table);
             return;
         }
-        if (_choosing is var (reading, path, chosen) && reply.Id == reading)
+        if (_choosing is var (reading, path, chosen, ticked) && reply.Id == reading)
         {
             _choosing = null;
             if (reply.Error is { } unread)
                 app.Announce(unread);
             else if (reply.Read is { } other)
-                ChooseModules(other, Path.GetFileNameWithoutExtension(path), chosen);
+                ChooseModules(other, Path.GetFileNameWithoutExtension(path), chosen, ticked);
             return;
+        }
+        // A recent entry whose file or modules have gone is forgotten, and that is said.
+        var forgotten = false;
+        if (_grafting is var (grafting, from, names, recent) && reply.Id == grafting)
+        {
+            _grafting = null;
+            if (reply.Error is null)
+                RecentFromPatches.Record(from, names);
+            else if (recent is not null && (!File.Exists(recent.Path)
+                     || reply.Error.StartsWith("that patch has no module called", StringComparison.Ordinal)))
+            {
+                RecentFromPatches.Forget(recent);
+                forgotten = true;
+            }
         }
         if (reply.Said is { Count: > 0 } lines && reply.Error is null)
             _toSay = string.Join(" ", lines);
@@ -332,7 +350,7 @@ internal sealed class PatchView(
             _nudged.Clear();
             _asking = null;
             Release();
-            app.Announce(error);
+            app.Announce(forgotten ? $"{error.TrimEnd('.')}. Removed from recent." : error);
         }
         else if (reply.Made is { } made)
         {
@@ -1555,10 +1573,20 @@ internal sealed class PatchView(
     /// <summary>A kind of module, from a tree of the catalogue's categories
     /// and the kinds in each. Enter on a kind takes it, and on a category
     /// opens it; Alt+Space says what the kind under the cursor is.</summary>
-    private void AskKind(Action<Kind> done, Action<string, IReadOnlyList<string>>? fromPatch = null)
+    private void AskKind(Action<Kind> done, Func<string, IReadOnlyList<string>, bool>? fromPatch = null)
     {
         var dialog = app.OpenDialog();
         var roots = KindTree(catalogue);
+        void Graft(string path, IReadOnlyList<string> names, RecentGraft? recent)
+        {
+            if (fromPatch!(path, names))
+                _grafting = (_requests, path, names, recent);
+        }
+        // Last, what was inserted from patches before, each named for its patch first, so that
+        // typing the patch's name finds it (Rory, 5 October 2026).
+        if (fromPatch is not null && RecentFromPatches.Load() is { Count: > 0 } recents)
+            roots.Add(new KindNode("Recent from patches", null,
+                [.. recents.Select(r => new KindNode(r.Title, null, []) { Recent = r })]));
         var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
         // Tab reaches modules of another patch instead (decided.md, inserting from another patch).
         if (fromPatch is not null)
@@ -1567,13 +1595,25 @@ internal sealed class PatchView(
             other.Activated += () =>
             {
                 dialog.Close();
-                PickPatch(path => ReadForChoosing(path, names => fromPatch(path, names)));
+                PickPatch(path => ReadForChoosing(path, names => Graft(path, names, null)));
             };
         }
+        // Shift+Enter on a recent entry chooses again, with its modules checked.
+        tree.BindKey(KeyCombo.WithShift(Key.Enter), KeyPhase.Press, () =>
+        {
+            if (tree.SelectedNode?.Recent is not { } recent)
+                return;
+            dialog.Close();
+            AfterClosing(() => ReadForChoosing(recent.Path, names => Graft(recent.Path, names, null), recent.Modules));
+        });
         tree.Activated += () =>
         {
             switch (tree.SelectedNode)
             {
+                case { Recent: { } recent }:
+                    dialog.Close();
+                    Graft(recent.Path, recent.Modules, recent);
+                    break;
                 case { Kind: { } kind }:
                     dialog.Close();
                     done(kind);
@@ -1588,6 +1628,8 @@ internal sealed class PatchView(
         {
             if (tree.SelectedNode?.Kind is { } kind)
                 app.Announce(kind.Description);
+            else if (tree.SelectedNode?.Recent is { } recent)
+                app.Announce(recent.Path);
         });
         tree.Focus();
         dialog.AnnounceOpened();
@@ -1658,10 +1700,10 @@ internal sealed class PatchView(
         });
     }
 
-    private void ReadForChoosing(string path, Action<IReadOnlyList<string>> done)
+    private void ReadForChoosing(string path, Action<IReadOnlyList<string>> done, IReadOnlyList<string>? ticked = null)
     {
         if (Send(new ReadPatch(path)))
-            _choosing = (_requests, path, done);
+            _choosing = (_requests, path, done, ticked ?? []);
     }
 
     /// <summary>The modules of a patch read from a file, each with what it
@@ -1670,7 +1712,7 @@ internal sealed class PatchView(
     /// takes what is checked, or the module under the cursor where nothing
     /// is. The note, the voice sum, the output, and modulations are not
     /// listed; what joins them comes with what is chosen.</summary>
-    private void ChooseModules(Patch patch, string named, Action<IReadOnlyList<string>> done)
+    private void ChooseModules(Patch patch, string named, Action<IReadOnlyList<string>> done, IReadOnlyList<string> ticked)
     {
         var byId = patch.Modules.ToDictionary(m => m.Id);
         string Name(uint id) => byId.TryGetValue(id, out var m) ? m.Name : "?";
@@ -1711,6 +1753,8 @@ internal sealed class PatchView(
         }
         var dialog = app.OpenDialog();
         var tree = new ChoiceTree(dialog, $"Modules of {named}", roots);
+        foreach (var node in roots.Where(n => ticked.Contains(n.Module!.Name)))
+            tree.SetChecked(node, true);
         // A module and everything that feeds it, through modulations, but for the modules every
         // patch has.
         List<ChoiceNode> Chain(Module from)
@@ -1747,7 +1791,9 @@ internal sealed class PatchView(
         });
         tree.Activated += () =>
         {
-            var chosen = tree.CheckedNodes.Select(n => n.Module!.Name).ToList();
+            // In the patch's own order, so that the same modules are always named the same
+            // among the recent.
+            var chosen = roots.Where(tree.IsChecked).Select(n => n.Module!.Name).ToList();
             if (chosen.Count == 0 && tree.SelectedNode?.Module is { } under)
                 chosen.Add(under.Name);
             if (chosen.Count == 0)
@@ -1798,9 +1844,12 @@ internal sealed class PatchView(
                                 _asking = (null, to, Side.Both, [.. _links.Select(l => l.Connection)]);
                         }, (path, names) =>
                         {
+                            if (!SendAndGo(new InsertFrom(path, names, where)))
+                                return false;
                             // Every end chosen modulates it, each asked about in turn.
-                            if (SendAndGo(new InsertFrom(path, names, where)) && parameter is { } to)
+                            if (parameter is { } to)
                                 _askingAll = (to, [.. _links.Select(l => l.Connection)]);
+                            return true;
                         });
                     }
                 },

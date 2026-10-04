@@ -239,7 +239,11 @@ fn frame_lines(
         let amplitude = f64::from(frame.amplitudes[harmonic - 1]);
         let phase = f64::from(frame.phases[harmonic - 1]);
         let mut text = match hertz {
-            Some(hertz) => format!("{harmonic} ({} Hz) at {}", short(hertz * harmonic as f64), short(amplitude)),
+            Some(hertz) => format!(
+                "{harmonic} ({} Hz) at {}",
+                short(hertz * harmonic as f64),
+                short(amplitude)
+            ),
             None => format!("{harmonic} at {}", short(amplitude)),
         };
         // To a thousandth of a cycle, a third of a degree: finer is the rounding of a transform.
@@ -256,7 +260,11 @@ fn frame_lines(
         return lines;
     }
     sounding.sort_by(|&a, &b| frame.amplitudes[b - 1].total_cmp(&frame.amplitudes[a - 1]));
-    let loudest: Vec<String> = sounding.iter().take(16).map(|&harmonic| said(harmonic)).collect();
+    let loudest: Vec<String> = sounding
+        .iter()
+        .take(16)
+        .map(|&harmonic| said(harmonic))
+        .collect();
     lines.push(format!(
         "frame {number} harmonics, loudest first: {}",
         loudest.join("; ")
@@ -322,7 +330,8 @@ pub fn show(
 /// Carries out a change to a table, and says the table after it in a line.
 pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
     let patch = session.patch();
-    let find = |name: &str| show::find_module(&patch, name).map(|module| (module.id, module.name.clone()));
+    let find =
+        |name: &str| show::find_module(&patch, name).map(|module| (module.id, module.name.clone()));
     let count = |session: &mut dyn Session, id: u32| -> Result<u32, String> {
         Ok(session.read_table(id, None)?.frames.len() as u32)
     };

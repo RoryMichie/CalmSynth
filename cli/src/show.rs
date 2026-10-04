@@ -2,7 +2,7 @@
 //! about; and finding modules, ports, and connections by the names the lines give them.
 
 use calmsynth_protocol::{
-    Combines, Connection, GlideBy, Input, Mono, Module, Patch, SettingValue, Side, SmartGlide,
+    Combines, Connection, GlideBy, Input, Module, Mono, Patch, SettingValue, Side, SmartGlide,
     Voicing,
 };
 
@@ -22,7 +22,11 @@ pub fn amount(value: f64, unit: &str) -> String {
     if unit.is_empty() {
         number(value)
     } else if value.abs() == 1.0 {
-        format!("{} {}", number(value), unit.strip_suffix('s').unwrap_or(unit))
+        format!(
+            "{} {}",
+            number(value),
+            unit.strip_suffix('s').unwrap_or(unit)
+        )
     } else {
         format!("{} {unit}", number(value))
     }
@@ -125,7 +129,9 @@ pub fn setting_value(value: &SettingValue) -> String {
         ),
         SettingValue::Switch { on } => (if *on { "on" } else { "off" }).into(),
         SettingValue::Table { name } => format!("wavetable {name}"),
-        SettingValue::Key { value } => format!("{} (key {value})", calmsynth_dsp::pitch::key_name(*value)),
+        SettingValue::Key { value } => {
+            format!("{} (key {value})", calmsynth_dsp::pitch::key_name(*value))
+        }
         SettingValue::Formula { text, .. } => format!("formula {text}"),
         SettingValue::Sample { name, missing, .. } => {
             if *missing {
@@ -141,7 +147,10 @@ pub fn setting_value(value: &SettingValue) -> String {
 fn patch_line(patch: &Patch) -> String {
     let mut line = format!(
         "patch {}: ",
-        patch.name.as_deref().map_or("unnamed".into(), |n| format!("\"{n}\""))
+        patch
+            .name
+            .as_deref()
+            .map_or("unnamed".into(), |n| format!("\"{n}\""))
     );
     match patch.mono {
         Some(Mono::Glide) => line += "mono with glide",
@@ -203,7 +212,11 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             continue;
         }
         let name = &module.name;
-        let mut line = format!("module \"{name}\": {}, {}", module.kind, voicing(module.voicing));
+        let mut line = format!(
+            "module \"{name}\": {}, {}",
+            module.kind,
+            voicing(module.voicing)
+        );
         if module.core {
             line += ", core";
         }
@@ -246,9 +259,8 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         }
     }
     for connection in &patch.connections {
-        let touches = |c: &Connection| {
-            only.is_none_or(|only| c.from.module == only || c.to.module == only)
-        };
+        let touches =
+            |c: &Connection| only.is_none_or(|only| c.from.module == only || c.to.module == only);
         if let Some(through) = folded
             .iter()
             .find(|&&id| id == connection.from.module || id == connection.to.module)
@@ -304,7 +316,11 @@ fn modulation_line(patch: &Patch, through: &Through) -> String {
         number(rest(1)),
         amount(rest(2), unit),
         through.modulation.name,
-        if into.delayed || out.delayed { ", delayed" } else { "" },
+        if into.delayed || out.delayed {
+            ", delayed"
+        } else {
+            ""
+        },
     )
 }
 
@@ -318,19 +334,36 @@ pub fn find_module<'a>(patch: &'a Patch, name: &str) -> Result<&'a Module, Strin
         .iter()
         .find(|module| module.name.eq_ignore_ascii_case(name.trim()))
         .ok_or_else(|| {
-            let names: Vec<_> = patch.modules.iter().map(|m| format!("\"{}\"", m.name)).collect();
-            format!("there is no module called \"{name}\"; there are {}", names.join(", "))
+            let names: Vec<_> = patch
+                .modules
+                .iter()
+                .map(|m| format!("\"{}\"", m.name))
+                .collect();
+            format!(
+                "there is no module called \"{name}\"; there are {}",
+                names.join(", ")
+            )
         })
 }
 
 /// The number of a module's input by its name.
 pub fn find_input(module: &Module, name: &str) -> Result<u32, String> {
-    find_port(module.inputs.iter().map(|i| i.name.as_str()), name, &module.name, "input")
+    find_port(
+        module.inputs.iter().map(|i| i.name.as_str()),
+        name,
+        &module.name,
+        "input",
+    )
 }
 
 /// The number of a module's output by its name.
 pub fn find_output(module: &Module, name: &str) -> Result<u32, String> {
-    find_port(module.outputs.iter().map(|o| o.name.as_str()), name, &module.name, "output")
+    find_port(
+        module.outputs.iter().map(|o| o.name.as_str()),
+        name,
+        &module.name,
+        "output",
+    )
 }
 
 fn find_port<'a>(
@@ -339,7 +372,10 @@ fn find_port<'a>(
     module: &str,
     which: &str,
 ) -> Result<u32, String> {
-    if let Some(found) = names.clone().position(|n| n.eq_ignore_ascii_case(name.trim())) {
+    if let Some(found) = names
+        .clone()
+        .position(|n| n.eq_ignore_ascii_case(name.trim()))
+    {
         return Ok(found as u32);
     }
     let all: Vec<_> = names.collect();
@@ -375,9 +411,17 @@ fn unnumbered(line: &str) -> &str {
 /// as changes.
 pub fn changes(before: &[String], after: &[String]) -> Vec<String> {
     let has = |lines: &[String], line: &String| {
-        lines.iter().any(|other| unnumbered(other) == unnumbered(line))
+        lines
+            .iter()
+            .any(|other| unnumbered(other) == unnumbered(line))
     };
-    let gone = before.iter().filter(|l| !has(after, l)).map(|l| format!("was: {l}"));
-    let came = after.iter().filter(|l| !has(before, l)).map(|l| format!("now: {l}"));
+    let gone = before
+        .iter()
+        .filter(|l| !has(after, l))
+        .map(|l| format!("was: {l}"));
+    let came = after
+        .iter()
+        .filter(|l| !has(before, l))
+        .map(|l| format!("now: {l}"));
     gone.chain(came).collect()
 }

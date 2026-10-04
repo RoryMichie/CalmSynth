@@ -84,7 +84,10 @@ impl Session for FileSession {
     }
 
     fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
-        if !matches!(command, Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) {
+        if !matches!(
+            command,
+            Command::InsertFrom { .. } | Command::ReplaceFrom { .. }
+        ) {
             return self.apply(command).map(|made| (made, Vec::new()));
         }
         let mut edited = self.document.clone();
@@ -183,14 +186,21 @@ impl LiveSession {
                 let name = name.trim();
                 c.name.eq_ignore_ascii_case(name)
                     || c.instance == name
-                    || c.patch.patch.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name))
+                    || c.patch
+                        .patch
+                        .name
+                        .as_deref()
+                        .is_some_and(|n| n.eq_ignore_ascii_case(name))
             }),
             None if instances.len() == 1 => instances.into_iter().next(),
             None if instances.is_empty() => {
                 return Err("no instance is connected to the controller".into());
             }
             None => {
-                let names: Vec<_> = instances.iter().map(|c| format!("\"{}\"", c.name)).collect();
+                let names: Vec<_> = instances
+                    .iter()
+                    .map(|c| format!("\"{}\"", c.name))
+                    .collect();
                 return Err(format!(
                     "say which instance with --instance; there are {}",
                     names.join(", ")
@@ -250,7 +260,10 @@ impl LiveSession {
     }
 }
 
-fn send(stream: &mut uds_windows::UnixStream, message: &calmsynth_protocol::FromClient) -> Result<(), String> {
+fn send(
+    stream: &mut uds_windows::UnixStream,
+    message: &calmsynth_protocol::FromClient,
+) -> Result<(), String> {
     use std::io::Write;
     stream
         .write_all(&calmsynth_protocol::frame(message))
@@ -267,9 +280,9 @@ fn receive(
         if let Some(message) = frames.next::<calmsynth_protocol::ToClient>() {
             return message.map_err(|error| error.to_string());
         }
-        let read = stream.read(&mut buffer).map_err(|error| {
-            format!("the controller did not answer: {error}")
-        })?;
+        let read = stream
+            .read(&mut buffer)
+            .map_err(|error| format!("the controller did not answer: {error}"))?;
         if read == 0 {
             return Err("the controller went".into());
         }
@@ -331,7 +344,8 @@ impl Session for LiveSession {
     }
 
     fn document(&mut self) -> Result<Document, String> {
-        let path = std::env::temp_dir().join(format!("calmsynth-live-{}.calmsynth", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("calmsynth-live-{}.calmsynth", std::process::id()));
         self.apply(Command::SavePatch {
             path: path.to_string_lossy().into_owned(),
         })?;
@@ -379,7 +393,8 @@ mod tests {
             let (mut stream, _) = listener.accept().unwrap();
             let mut frames = calmsynth_protocol::Frames::new();
             let mut heard = Vec::new();
-            let mut patch = calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0, 0);
+            let mut patch =
+                calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0, 0);
             let mut buffer = [0u8; 4096];
             loop {
                 while let Some(message) = frames.next::<FromClient>() {
@@ -411,7 +426,9 @@ mod tests {
                         }
                     };
                     heard.push(message);
-                    stream.write_all(&calmsynth_protocol::frame(&answer)).unwrap();
+                    stream
+                        .write_all(&calmsynth_protocol::frame(&answer))
+                        .unwrap();
                 }
                 match stream.read(&mut buffer) {
                     Ok(0) | Err(_) => return heard,
