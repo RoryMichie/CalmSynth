@@ -44,7 +44,9 @@ fn grain_inputs(rests: &GrainRests, cloud: bool) -> [Input; 8] {
             .range(0.005, 1.0)
             .used(cloud),
         Input::parameter("regularity", rests.regularity, Combines::Adds).used(cloud),
-        Input::parameter("taper", rests.taper, Combines::Adds),
+        // Pitch synchronous grains always have Hann's window, so the taper is hidden there (Rory,
+        // 4 October 2026).
+        Input::parameter("taper", rests.taper, Combines::Adds).used(cloud),
         Input::parameter("position spread", rests.position_spread, Combines::Adds)
             .unit("seconds")
             .depth(0.0, 0.1)

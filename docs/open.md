@@ -283,7 +283,7 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **At most 64 grains a voice;** one begun when there are 64 is not played. The cloud's gain is worked out at the overlap held to 64.
   * **The playhead goes round the whole sample;** there are no start and end points, as the sampler has.
   * **PSOLA's loudness:** the gain keeps the power of a smooth spectrum; a narrow formant met by fewer harmonics at a higher note is quieter, as it is from a voice: a buzz with a formant at 880 Hz was within a dB from A1 to E3 and 4 dB down at A3 and A4. The gain is held at 4, 12 dB, two octaves and more below the recording.
-  * **Pitch synchronous always has Hann's window,** whatever the taper, as its gain and its giving back the recording rest on it; the taper is still shown in that mode, and could be hidden.
+  * **Pitch synchronous always has Hann's window,** whatever the taper, as its gain and its giving back the recording rest on it.
   * **Marks are looked for from 50 to 1500 Hz;** a sub below 50 Hz is unpitched, and played as noise grains.
   * **The granulator reads by the cubic, not the sinc,** so a grain pitched up aliases as the pitch shifter does; and it is global, as the reverb is.
   * **Not built:** a grain output for logic to follow; feedback into the granulator's buffer; pitch synchronous in the granulator, which would need marks of live sound; and the formant following the keys by a share, as a voice's does a little.
