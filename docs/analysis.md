@@ -56,9 +56,9 @@ rank the regions by area times mean |D|
 
 So: "1: from 0.2 to 0.5 seconds, 800 Hz to 2 kHz, the patch 4 dB louder." The difference spectrogram, in words.
 
-### 3.4. The modulation spectrum
+### 3.4. The modulation spectrum: built, 6 October 2026
 
-For each band, the Fourier transform of its loudness over time; its peaks are the rates the band moves at:
+`calmsynth movement <file.wav>`; built.md has it in full. A unison's detune is found from how each harmonic's beating rate grows with its number. What was planned: for each band, the Fourier transform of its loudness over time; its peaks are the rates the band moves at:
 
 ```
 env[band][t] = the band's smoothed magnitude over time

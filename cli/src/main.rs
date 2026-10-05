@@ -6,6 +6,7 @@
 
 mod analysis;
 mod compare;
+mod movement;
 mod partials;
 mod regions;
 mod picture;
@@ -278,6 +279,14 @@ enum Action {
         file: PathBuf,
         #[command(flatten)]
         options: partials::Options,
+    },
+    /// The movement within a WAV file, its modulation spectrum: how the level of each part of
+    /// the spectrum, the brightness, and the pitch move, how far and at what rate; and from how
+    /// fast its harmonics beat, how far apart a unison's copies are.
+    Movement {
+        file: PathBuf,
+        #[command(flatten)]
+        options: movement::Options,
     },
     /// Compares a WAV file with another, --against, as compare does a patch: lined up and
     /// levelled, every measure side by side, and where and when the two would be heard to
@@ -556,6 +565,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Action::Recent => recent(),
         Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
         Action::Partials { file, options } => partials::partials_file(&file, &options),
+        Action::Movement { file, options } => movement::movement_file(&file, &options),
         Action::Differ { file, args } => {
             let first = analysis::Sound::read(&file)?;
             let target = analysis::Sound::read(&args.against)?;
@@ -890,6 +900,7 @@ fn is_edit(action: &Action) -> bool {
             | Action::Analyze { .. }
             | Action::Partials { .. }
             | Action::Differ { .. }
+            | Action::Movement { .. }
     )
 }
 
