@@ -2,6 +2,13 @@
 
 What the next session is to do, written early on 4 October 2026 on the workstation, at the end of the session that heard the instrument kit with Rory by its listening set and then, at Rory's word, worked through the night alone, and added to through 4 October as Rory tried what was built; then the session of 4 October that built the disperser, upward and multiband compression, the vocoder's many bands, flattening a table, the convolver, and connections ending on a module, and matched the multiband compressor to OTT from Rory's recordings, until Rory closed it. Everything here is Rory's to reorder or strike.
 
+## 0. The hypergrowl session, 5 October 2026
+
+Rory and Claude matched Au5's Hypergrowl resampling (his tutorial and his free Hypergrowl 2.0 presets) and ended with patches/hypergrowl.calmsynth: a saw falling, not rising (a table of 1/h at phase 0; the VA saw rises), resampled three times at F1 for 2 seconds through a unison of 7 at about 5 cents with blend 0.5 and random phase 1 (Serum's Hyper behaves as copies a few cents apart, as loud as the dry sound, measured from the tutorial at 1:16), Serum's 0.5 ms attack, and the multiband fitted to Serum's: up and down 4:1, lows -12.6 dB, mids -18, highs -23.4, the lows and highs read as 70 and 130 percent of the threshold in dB; a frame ramp 0 to 1 over 2 seconds. Built along the way, each in built.md: batch all or nothing on a live instance; the chorus's 16 copies and rate spread (proposed.md, unconfirmed); a resample's pre-roll, in the command line and the wavetable editor; the oscillator's random seed, by note or by time; the oscillator's categories, and warp mode and spectral warp mode.
+
+* **To hear:** the hypergrowl patch; the random seed by time with a pre-roll range in the wavetable editor, three passes without nudging the detune, which was how the patch's passes were made; the oscillator's categories in the tree.
+* **Open:** within a category the tree lists inputs before settings, so the unison's count comes after detune, blend, and spread (Rory not yet asked whether to change it for every module). The chorus is not Hyper: a true Hyper, fixed-detune copies of the whole sound after the voice sum, is not built, and matters only for patches of more than one oscillator. Our tables still have slanted streaks where Au5's have round blobs. Serum's crossovers and its resample's internals are not known.
+
 ## 1. To hear
 
 Everything below was built after Rory last listened, and is held by measurement and not by ear. The listening set is in demos, a folder for each kit, with measurements.txt beside the sound; `python demos/make.py` makes it again (running.md).
@@ -64,6 +71,6 @@ All in open.md under the instrument kit: the jet, the bow at a point, the piano'
 
 ## 5. How to start
 
-1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with REAPER closed; `dotnet build` in controller. The protocol is 21 still.
+1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with REAPER closed; `dotnet build` in controller. The protocol is 25.
 2. Read docs/kits/instrument-kit.md from section 11 on, which is the session, and this file.
 3. Hear section 1 with Rory, and fix what their ear finds before building anything new.
