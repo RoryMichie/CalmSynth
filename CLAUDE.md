@@ -14,10 +14,13 @@ The record of the project is in docs/. Read decided.md before designing anything
 * docs/tests.md - what the tests hold, and every benchmark and optimisation, including those tried and taken out.
 * docs/running.md - every command, the examples and benches among them.
 * docs/formulas.md - how a wavetable's formulas work, for a player: the language, the classic waves, phases, formulas over many frames, sorting, and what each refusal means; and the formulas of an MSEG's curve and of a resonator's modes.
+* docs/analysis.md - the command line's tools for measuring sound: why, what Rory said of them, and the plan in order (probes, partial tracking, comparison by region, the modulation spectrum, sweeps and the fitter).
 * docs/next.md - what the next session is to do, written at the end of the last: read it first when a session begins, and rewrite it when one ends.
 * public-manual.md, in the root - Rory's user manual for players, begun 3 October 2026, early and unfinished; Rory's words, which Claude does not rewrite unasked.
 * docs/kits/ - one file for each kit, a module that holds a whole way of making sound: what it is in Rory's words, why it is one module, its ports, and what is open. classic-fm.md is the first.
 * protocol/PROTOCOL.md - the controller protocol. controller/CLAUDE.md - building and testing the controller. reference/ - what Vital's and Surge's code does, read from their source.
+
+**The mathematics is Claude's.** Rory, 6 October 2026: where the docs record Rory deciding a mathematical or DSP question, it should not be read as authority; Rory's ground is ten years of practical music production and the accessible interface. Brainstorm and confirm with Rory, but own the maths.
 
 When something is decided, proposed, or built, record it in the matching file in docs/, not here. Say who decided it and when, in the record's own words: paraphrase what was said in conversation rather than quoting it, and quote only where the exact wording is the decision, such as a name or a format. Mark Claude's own additions as unconfirmed until Rory confirms them.
 

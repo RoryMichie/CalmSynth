@@ -1,0 +1,92 @@
+# CalmSynth: Analysis
+
+The command line's tools for measuring sound: what they are for, what is planned, and in what order. Begun 6 October 2026, when Rory asked Claude what analysis Claude would want for sound design, and gave it a doc of its own because proposed.md had grown too large. What is built is recorded in built.md as ever; this file holds the plan and the reasons.
+
+## 1. Why
+
+Claude cannot hear, so every measure stands in for an ear. What `analyze` and `compare` gave on 6 October 2026: level, envelope, pitch, one snapshot of the harmonics at the loudest moment, third-octave bands, brightness at the envelope's checkpoints, one stereo figure, and for a comparison one distance over all times and frequencies. That is the shape of a sound. It misses three things:
+
+* **Fine change over time.** A growl, an FM bell, or a plucked string is mostly movement, and one snapshot of the harmonics cannot tell it from a static sound voiced alike.
+* **Where two sounds differ.** A single distance says how far, not which times and frequencies, so it does not say which parameter to turn.
+* **What happens inside the patch.** The engine is deterministic and computes every module's output, yet Claude reads modulators only through the audio they end up shaping.
+
+## 2. What Rory said
+
+Rory, 6 October 2026, paraphrased:
+
+* **The order is Claude's:** probes first, then partial tracking and the comparison by region.
+* **The mathematics is Claude's.** Rory said plainly that their maths is high-school trigonometry and a little calculus, and that where earlier docs imply Rory helps decide mathematical questions, they should not be read so. Rory's ground is ten years of practical music production and the accessible interface; brainstorming and confirming are welcome, but Rory claims no authority here. Mathematical choices are recorded as Claude's.
+* **The region list is for Rory too,** as a way into spectrograms, so it is worded for a person and not only for Claude.
+* **The analysis tools belong in the controller as well,** in a later session (section 4). Until then Rory asks Claude for the outputs.
+* **The fitter is wanted without reservation:** Rory sees sound design as a science, and a fitter as a means to design a sound outright, not only to close the last few dB. It does not take a sound out of anyone's head; it makes deconstructing other sounds precise, as a pianist slows down until they make no mistakes, so that no bad habit forms.
+
+## 3. The plan, in order
+
+Each is Claude's design, unconfirmed in its details.
+
+### 3.1. Probes
+
+`render --probe <module>.<output>` (and on `compare`) records a module's output alongside the audio and summarises it over time: its range, where it sits at each checkpoint, its rate where it repeats. It catches the commonest mistake, a modulation that does not do what was meant, directly rather than through the sound. The engine already computes the signal; the probe only copies it out.
+
+### 3.2. Partial tracking
+
+Sinusoidal modelling after McAulay and Quatieri:
+
+```
+for each STFT frame:
+    find the spectral peaks
+    refine each by a parabola through the three bins about it
+        (a frequency between bins, and the true amplitude)
+link each peak to the nearest of the frame before, within a tolerance
+    -> tracks, each a list of (time, frequency, amplitude)
+for each track: onset, peak level, time to fall 60 dB, drift in cents
+```
+
+From the tracks: each mode's decay, which is the resonator's `decay` and `top decay`; inharmonicity, fitting `f_n = n * f0 * sqrt(1 + B * n^2)`, the piano's B; and the noise left when the tracks are resynthesised and subtracted, its level and colour over time, which tells a hammer's thump, a breath, or a bow's scrape from the tone.
+
+### 3.3. The comparison by region
+
+Compare in ERB bands and loudness (sones) rather than linear magnitudes, so that a difference far down at 15 kHz weighs as little as it is heard; and report the differences as regions, ranked:
+
+```
+D[t][band] = loudness of the patch - loudness of the target
+keep the cells where |D| passes a threshold, join neighbours into regions
+rank the regions by area times mean |D|
+```
+
+So: "1: from 0.2 to 0.5 seconds, 800 Hz to 2 kHz, the patch 4 dB louder." The difference spectrogram, in words.
+
+### 3.4. The modulation spectrum
+
+For each band, the Fourier transform of its loudness over time; its peaks are the rates the band moves at:
+
+```
+env[band][t] = the band's smoothed magnitude over time
+M[band][rate] = |FFT(env[band] - its mean)|
+```
+
+So: "1 to 2 kHz moves at 4 Hz, 12 dB deep". LFO wobbles, tremolo, and beating, which gives a target's unison detune, as detuned copies beat at the difference of their frequencies. Vibrato is the same taken over the pitch.
+
+### 3.5. Sweeps, then the fitter
+
+`sweep <module> <input> <from>..<to> --steps n --measure <measure>` renders at each value and says how a measure moves. Then the fitter: a set of parameters and a target, and an optimiser (CMA-ES, or Nelder-Mead for few parameters) minimising the distance of 3.3. Spectral distance is rough along pitch and detune, where harmonics slide past one another, so the fitter starts from a patch Claude builds and fits its continuous parameters, not its structure. A multi-resolution distance and fitting coarse to fine smooth the roughness.
+
+### 3.6. Smaller
+
+* Loudness by EBU R128 (BS.1770's K-weighting), integrated and short-term, in place of RMS; and psychoacoustic sharpness, which follows "bright" better than the centroid does.
+* The attack: 10 to 90 percent rise time, and how the first 20 ms differ from the body (next.md's known want of an onset measure).
+* Stereo by band, width and correlation in each: whether the bass is mono and the top wide.
+* Aliasing: on a sweep of pitch, a partial moving against the pitch is an alias.
+* Maps over the keyboard and velocity: loudness and brightness for evenness, as the listening set does in part.
+
+### 3.7. A listening log
+
+Rory's verdicts on a render ("too nasal", "attack too soft") kept beside its measures, so that in time it is known which measures foretell what Rory hears.
+
+## 4. Later: the tools in the controller
+
+Rory, 6 October 2026: the analysis wanted in the controller, for a later session. Its outputs are already worded for a person; the region list of 3.3 is the first Rory wants.
+
+## 5. A note on the docs
+
+Rory, 6 October 2026: CalmSynth began as a simple accessible alternative to Serum and has gone much further, and the docs' first structure (decided, proposed, open, built) will not scale. This file is the first of its own subject. How the rest are divided is open.
