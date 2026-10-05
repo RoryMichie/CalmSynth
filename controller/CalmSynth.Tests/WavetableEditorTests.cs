@@ -349,6 +349,44 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
+    public void AResampleTakesAPreRollThatIsRemembered()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+r");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Expect("Pre-roll seconds edit selected 0");
+        ui.Type("3.5");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new ResampleEdit(48, 1, 256, 0.8f, 3.5)), link.Sent[^1]);
+        Answer(ui, link, 2, error: "the patch played nothing, so the table is as it was");
+        ui.Press("ctrl+r");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Expect("Pre-roll seconds edit selected 3.5");
+        ui.Type("soon");
+        ui.Press("enter");
+        ui.Expect("Pre-roll seconds: a number of seconds, such as 3.5, or a range to draw from, such as 2-8.");
+    }
+
+    [Fact]
+    public void APreRollIsSecondsNothingOrARangeDrawnFrom()
+    {
+        Assert.Equal((3.5, false), WavetableEditor.PreRollOf("3.5"));
+        Assert.Equal((0.0, false), WavetableEditor.PreRollOf(" "));
+        var drawn = WavetableEditor.PreRollOf("2-8", new Random(7));
+        Assert.NotNull(drawn);
+        Assert.True(drawn.Value.Drawn);
+        Assert.InRange(drawn.Value.Seconds, 2, 8);
+        Assert.Null(WavetableEditor.PreRollOf("8-2"));
+        Assert.Null(WavetableEditor.PreRollOf("61"));
+        Assert.Null(WavetableEditor.PreRollOf("-1"));
+    }
+
+    [Fact]
     public void F2RenamesTheTableAndSaysSoOnceItIsDone()
     {
         var (ui, link) = Open();

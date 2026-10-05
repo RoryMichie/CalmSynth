@@ -443,8 +443,15 @@ public sealed record NormalizeEdit(bool Each) : TableEdit;
 /// and moved Amount of the way, from 0 to 1.</summary>
 public sealed record FlattenEdit(uint First, uint Last, double Slope, double Amount, double Width) : TableEdit;
 /// <summary>The patch played, one key for so many seconds, and cut into
-/// so many frames, each a period of the note.</summary>
-public sealed record ResampleEdit(byte Key, double Seconds, uint Frames, float Velocity) : TableEdit;
+/// so many frames, each a period of the note; with a pre-roll, the patch
+/// first runs that many seconds in silence, so that what runs freely is met
+/// where it has got to.</summary>
+public sealed record ResampleEdit(
+    byte Key,
+    double Seconds,
+    uint Frames,
+    float Velocity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? PreRoll = null) : TableEdit;
 /// <summary>A WAV file cut into periods, a frame to each: its period
 /// from Hertz, or found where there is none.</summary>
 public sealed record SliceEdit(

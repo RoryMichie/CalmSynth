@@ -14,6 +14,7 @@ internal sealed class TableMemory
     public string Amplitude { get; set; } = "";
     public string Phase { get; set; } = "";
     public string SortFormula { get; set; } = "";
+    public string PreRoll { get; set; } = "0";
 }
 
 /// <summary>A list of the wavetable editor's, which carries its commands
@@ -464,6 +465,7 @@ internal sealed class WavetableEditor
         var note = new EditBox(dialog, "Note", KeyNames.Name(Note));
         var seconds = new EditBox(dialog, "Seconds", "1");
         var frames = new EditBox(dialog, "Frames", "256");
+        var preRoll = new EditBox(dialog, "Pre-roll seconds", _memory.PreRoll);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
@@ -474,13 +476,41 @@ internal sealed class WavetableEditor
             }
             if (Number(seconds) is not { } length || Whole(frames, 1, MostFrames) is not { } count)
                 return;
+            if (PreRollOf(preRoll.Text) is not { } before)
+            {
+                _app.Announce("Pre-roll seconds: a number of seconds, such as 3.5, or a range to draw from, such as 2-8.");
+                return;
+            }
+            _memory.PreRoll = preRoll.Text.Trim();
             _settings.WavetableNote = key;
             dialog.Close();
-            EditAndGo(new EditTable(_id, new ResampleEdit(key, length, count, 0.8f)));
+            if (before.Drawn)
+                _app.Announce($"Pre-roll {before.Seconds.ToString("0.###", CultureInfo.InvariantCulture)} seconds.");
+            EditAndGo(new EditTable(_id, new ResampleEdit(key, length, count, 0.8f,
+                before.Seconds > 0 ? before.Seconds : null)));
         };
         _app.SetPrimary(ok);
         note.Focus();
         dialog.AnnounceOpened();
+    }
+
+    /// <summary>A pre-roll from its box: seconds, nothing for none, or a
+    /// range "a-b" drawn from at random, saying it was drawn; null where it
+    /// is none of these. 60 seconds at most, as the plugin takes.</summary>
+    internal static (double Seconds, bool Drawn)? PreRollOf(string text, Random? random = null)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+            return (0, false);
+        static double? Seconds(string part) =>
+            double.TryParse(part.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            && double.IsFinite(value) && value >= 0 && value <= 60 ? value : null;
+        var dash = text.IndexOf('-', 1);
+        if (dash < 0)
+            return Seconds(text) is { } exact ? (exact, false) : null;
+        if (Seconds(text[..dash]) is not { } low || Seconds(text[(dash + 1)..]) is not { } high || high < low)
+            return null;
+        return (low + (random ?? Random.Shared).NextDouble() * (high - low), true);
     }
 
     private void Resize()
