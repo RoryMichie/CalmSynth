@@ -260,6 +260,43 @@ fn random_phases_by_note_are_the_same_whenever_the_note_and_by_time_are_not() {
     assert_eq!(pressed_after(still(true), 0), pressed_after(still(false), chunks(25)));
 }
 
+/// The unison's, the warp's, and the spectral warp's parameters each sit together in a category
+/// (Rory, 5 October 2026), and a patch saved when the warp choices were called "warp" and
+/// "spectral warp", as their amounts still are, loads as it was.
+#[test]
+fn the_unison_and_the_warps_are_in_categories_and_old_names_load() {
+    let oscillator = WavetableOscillator {
+        warp: PhaseWarp::Sync,
+        spectral: SpectralWarp::HarmonicStretch,
+        ..WavetableOscillator::ratio(test_table(), 1.0)
+    };
+    let category = |name: &str| {
+        let input = oscillator.inputs().into_iter().find(|i| i.name == name).map(|i| i.category);
+        let setting = oscillator.settings().into_iter().find(|s| s.name == name).map(|s| s.category);
+        input.or(setting).unwrap_or_else(|| panic!("no {name}"))
+    };
+    for name in ["unison", "detune", "blend", "spread", "detune curve", "random phase", "random seed"] {
+        assert_eq!(category(name), "unison", "{name}");
+    }
+    for name in ["warp", "warp phase", "warp mode"] {
+        assert_eq!(category(name), "warp", "{name}");
+    }
+    for name in ["spectral warp", "spectral warp mode"] {
+        assert_eq!(category(name), "spectral warp", "{name}");
+    }
+    let mut patch = Document::new();
+    let module = patch.add(oscillator);
+    let output = patch.output();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let now = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let then = now
+        .replace("\"warp mode\": \"sync\"", "\"warp\": \"sync\"")
+        .replace("\"spectral warp mode\": \"harmonic stretch\"", "\"spectral warp\": \"harmonic stretch\"");
+    assert_ne!(then, now, "the saved oscillator has its warps' modes");
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&then).unwrap()).unwrap();
+    assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), now);
+}
+
 /// The gains of the middle pair and the rest, for so many pairs, by Vital's blend.
 fn gains(blend: f32, pairs: usize) -> (f32, f32) {
     let middle = 1.0 - 0.6 * blend;

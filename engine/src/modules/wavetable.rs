@@ -531,7 +531,7 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
             Setting {
-                category: "",
+                category: "unison",
                 name: "unison",
                 value: SettingValue::Whole {
                     value: self.unison as i64,
@@ -540,7 +540,7 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
-                category: "",
+                category: "unison",
                 name: "detune curve",
                 value: SettingValue::Number {
                     value: self.detune_power,
@@ -548,7 +548,7 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
-                category: "",
+                category: "unison",
                 name: "random phase",
                 value: SettingValue::Number {
                     value: f64::from(self.random_phase),
@@ -556,13 +556,13 @@ impl ModuleSpec for WavetableOscillator {
                 },
             },
             Setting {
-                category: "",
+                category: "unison",
                 name: "random seed",
                 value: choice(usize::from(self.seed_by_time), options::RANDOM_SEEDS),
             },
             Setting {
-                category: "",
-                name: "warp",
+                category: "warp",
+                name: "warp mode",
                 value: choice(
                     PHASE_WARPS_IN_ORDER
                         .iter()
@@ -572,8 +572,8 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
             Setting {
-                category: "",
-                name: "spectral warp",
+                category: "spectral warp",
+                name: "spectral warp mode",
                 value: choice(
                     SPECTRAL_WARPS_IN_ORDER
                         .iter()
@@ -661,11 +661,11 @@ impl ModuleSpec for WavetableOscillator {
                 changed.random_phase = amount as f32;
             }
             "random seed" => changed.seed_by_time = change.choice(options::RANDOM_SEEDS)? == 1,
-            "warp" => {
+            "warp mode" => {
                 changed =
                     changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
             }
-            "spectral warp" => {
+            "spectral warp mode" => {
                 changed = changed
                     .spectrally(SPECTRAL_WARPS_IN_ORDER[change.choice(options::SPECTRAL_WARPS)?]);
             }
@@ -691,12 +691,16 @@ impl ModuleSpec for WavetableOscillator {
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::parameter("frame", self.frame, Combines::Adds),
-            Input::parameter("detune", self.detune, Combines::Adds).unit("semitones").range(0.0, 12.0),
-            Input::parameter("blend", self.blend, Combines::Adds),
-            Input::parameter("spread", self.spread, Combines::Adds),
-            Input::parameter("warp", self.warp_amount, Combines::Adds),
-            Input::parameter("warp phase", 0.0, Combines::Adds),
-            Input::parameter("spectral warp", self.spectral_amount, Combines::Adds),
+            Input::parameter("detune", self.detune, Combines::Adds)
+                .unit("semitones")
+                .range(0.0, 12.0)
+                .in_category("unison"),
+            Input::parameter("blend", self.blend, Combines::Adds).in_category("unison"),
+            Input::parameter("spread", self.spread, Combines::Adds).in_category("unison"),
+            Input::parameter("warp", self.warp_amount, Combines::Adds).in_category("warp"),
+            Input::parameter("warp phase", 0.0, Combines::Adds).in_category("warp"),
+            Input::parameter("spectral warp", self.spectral_amount, Combines::Adds)
+                .in_category("spectral warp"),
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
             Input::parameter("sweep", self.sweep, Combines::Adds)
                 .range(-1.0, 1.0)

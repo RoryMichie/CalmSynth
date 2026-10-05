@@ -835,6 +835,17 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
         };
         return (now.to_string(), value.clone());
     }
+    // The wavetable oscillator's warp choices became "warp mode" and "spectral warp mode" on 5
+    // October 2026, at Rory's asking, when each went beside its amount in a category of its own:
+    // the setting and the input had had one name.
+    if kind == "wavetable oscillator" {
+        let now = match name {
+            "warp" => "warp mode",
+            "spectral warp" => "spectral warp mode",
+            other => other,
+        };
+        return (now.to_string(), value.clone());
+    }
     match (name, value) {
         ("runs free", Value::Bool(free)) => (
             "retrigger".into(),
