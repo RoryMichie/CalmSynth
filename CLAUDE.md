@@ -57,7 +57,13 @@ A Cargo workspace; built.md has each in full.
 
 ## 4. Running it
 
-* `cargo test --workspace` runs every test.
+* `cargo test --workspace` runs every test, optimised, in about 45 s (running.md).
+* **Testing while working** (Rory, 5 October 2026):
+  1. While working, run only the tests of what changed: `cargo test -p calmsynth-plugin`, or one file, `cargo test -p calmsynth-testing --test saving`.
+  2. Before each commit, run the whole suite once, and bring only its summary into the conversation: the `test result` lines and any failure, not the whole output.
+  3. The controller's `dotnet test` takes under a second: run it whenever the controller changes.
+  4. A test that grows past about 10 s is raised with Rory rather than lived with; the cure is usually fewer random cases by default, with a way to ask for more.
+  5. A new property test keeps its default number of cases modest.
 * `.\build-clap.ps1` builds build\CalmSynth.clap for REAPER. Close REAPER first: it holds the file open, often even after CalmSynth is off every track.
 * `cargo build --release -p calmsynth-cli` builds target/release/calmsynth.exe.
 * running.md has benchmarks, profiling, and the example renders.
