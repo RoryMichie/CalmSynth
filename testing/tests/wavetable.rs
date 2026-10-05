@@ -218,6 +218,48 @@ fn played(spec: WavetableOscillator, samples: usize) -> (Vec<f32>, Vec<f32>) {
     (rendered.left, rendered.right)
 }
 
+/// What the oscillator plays from a key pressed `wait` samples in, for 4800 samples.
+fn pressed_after(spec: WavetableOscillator, wait: usize) -> Vec<f32> {
+    let mut patch = Document::new();
+    let module = patch.add(spec);
+    let output = patch.output();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let press = [Event {
+        at: wait,
+        played: Played::Pressed {
+            key: 69,
+            velocity: 0.8,
+        },
+    }];
+    render(&patch, CONFIG, &[wait + 4800], &press).left[wait..].to_vec()
+}
+
+#[test]
+fn random_phases_by_note_are_the_same_whenever_the_note_and_by_time_are_not() {
+    let scattered = |by_time: bool| WavetableOscillator {
+        unison: 5,
+        detune: 0.3,
+        random_phase: 1.0,
+        seed_by_time: by_time,
+        // Following the key, going back to its start with every note, as a patch's does.
+        ..WavetableOscillator::ratio(test_table(), 1.0)
+    };
+    // Notes wait whole chunks, so that where a chunk falls is the same for each.
+    let chunks = |n: usize| n * calmsynth_engine::CHUNK;
+    // By note, the first note on a voice draws the same phases however late it comes.
+    assert_eq!(pressed_after(scattered(false), 0), pressed_after(scattered(false), chunks(30)));
+    // By time, a note at another moment draws others, and the same moment the same again.
+    let (now, later) = (pressed_after(scattered(true), chunks(30)), pressed_after(scattered(true), chunks(60)));
+    assert_ne!(now, later);
+    assert_eq!(now, pressed_after(scattered(true), chunks(30)));
+    // And with nothing scattered, when the note comes and how changes nothing.
+    let still = |by_time: bool| WavetableOscillator {
+        random_phase: 0.0,
+        ..scattered(by_time)
+    };
+    assert_eq!(pressed_after(still(true), 0), pressed_after(still(false), chunks(25)));
+}
+
 /// The gains of the middle pair and the rest, for so many pairs, by Vital's blend.
 fn gains(blend: f32, pairs: usize) -> (f32, f32) {
     let middle = 1.0 - 0.6 * blend;

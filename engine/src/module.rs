@@ -1102,6 +1102,14 @@ pub trait Module: Send {
         let _ = (voice, first);
     }
 
+    /// As [`Module::note_on`], with `now`, the sample the key went down at, counted from when
+    /// the engine began: the same whatever the host's blocks. Most modules have no use for it,
+    /// and are told the note alone; a wavetable oscillator may draw its copies' phases from it.
+    fn note_on_at(&mut self, voice: usize, first: bool, now: u64) {
+        let _ = now;
+        self.note_on(voice, first);
+    }
+
     /// The voice's note has moved to another key without a new note beginning: a glide, legato.
     /// For a global module the voice is always 0. Most modules do nothing; an envelope told to
     /// may begin again.

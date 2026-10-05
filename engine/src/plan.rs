@@ -471,15 +471,15 @@ impl Handover {
         [0, 1].map(|channel| &self.main.inputs[self.plan.heard + channel][..span])
     }
 
-    /// A key has been pressed, and the voice is to play it.
-    pub(crate) fn note_on(&mut self, voice: usize, first: bool) {
+    /// A key has been pressed at sample `now`, and the voice is to play it.
+    pub(crate) fn note_on(&mut self, voice: usize, first: bool, now: u64) {
         let shards = self.plan.shards;
         let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if slot.per_voice {
-                installed(&mut shard.modules[place]).note_on(own, first);
+                installed(&mut shard.modules[place]).note_on_at(own, first, now);
             } else {
-                installed(&mut self.main.modules[place]).note_on(0, first);
+                installed(&mut self.main.modules[place]).note_on_at(0, first, now);
             }
         }
         for rings in &self.plan.voiced_rings {

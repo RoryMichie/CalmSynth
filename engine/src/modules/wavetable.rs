@@ -210,6 +210,9 @@ pub struct WavetableOscillator {
     /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
+    /// Where the random phases are drawn from: each voice's own series, note after note, or,
+    /// where true, the sample the note begins at, so that a pre-roll changes them.
+    pub seed_by_time: bool,
     /// Which phase warp.
     pub warp: PhaseWarp,
     /// Where the warp's amount rests, from 0 to 1.
@@ -329,6 +332,7 @@ impl WavetableOscillator {
             blend: 0.8,
             spread: 1.0,
             random_phase: 0.0,
+            seed_by_time: false,
             warp: PhaseWarp::None,
             warp_amount: 0.0,
             spectral: SpectralWarp::None,
@@ -399,6 +403,8 @@ struct WaveVoice {
     spread_was: u32,
     /// Drawn from for the phases at a note's start.
     random: u64,
+    /// Where `random` began: the voice's number, spread.
+    seeded: u64,
     /// The warp at the amount it was last worked out for, and that amount.
     warp: Warp,
     warp_was: u32,
@@ -444,6 +450,7 @@ struct Wavetables {
     /// Each pair's share of the way out, bent by the curve.
     outward: [f64; MOST_COPIES / 2],
     random_phase: f32,
+    seed_by_time: bool,
     warping: PhaseWarp,
     spectral: SpectralWarp,
     /// What a spectral warp works in.
@@ -550,6 +557,11 @@ impl ModuleSpec for WavetableOscillator {
             },
             Setting {
                 category: "",
+                name: "random seed",
+                value: choice(usize::from(self.seed_by_time), options::RANDOM_SEEDS),
+            },
+            Setting {
+                category: "",
                 name: "warp",
                 value: choice(
                     PHASE_WARPS_IN_ORDER
@@ -648,6 +660,7 @@ impl ModuleSpec for WavetableOscillator {
                 }
                 changed.random_phase = amount as f32;
             }
+            "random seed" => changed.seed_by_time = change.choice(options::RANDOM_SEEDS)? == 1,
             "warp" => {
                 changed =
                     changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
@@ -758,6 +771,7 @@ impl ModuleSpec for WavetableOscillator {
             spreading: (1.0, 0.0),
             spread_was: STALE,
             random: seed(numbering.number(voice)),
+            seeded: seed(numbering.number(voice)),
             warp: Warp::new(self.warp, self.warp_amount),
             warp_was: STALE,
             waves: [Wave::new(), Wave::new()],
@@ -790,6 +804,7 @@ impl ModuleSpec for WavetableOscillator {
             pairs,
             outward,
             random_phase: self.random_phase,
+            seed_by_time: self.seed_by_time,
             warping: self.warp,
             spectral: self.spectral,
             warping_room: SpectralScratch::new(),
@@ -1018,6 +1033,19 @@ impl Module for Wavetables {
         } else {
             self.play::<true>(voices, inputs, outputs);
         }
+    }
+
+    /// By time, the phases are drawn from the voice's own number and the sample the note begins
+    /// at, mixed, so that the same note at another moment draws others; by note, from the voice's
+    /// series, which goes on from note to note.
+    fn note_on_at(&mut self, voice: usize, first: bool, now: u64) {
+        if self.seed_by_time {
+            let playing = &mut self.voices[voice];
+            let mixed = playing.seeded ^ seed(now as usize);
+            // Xorshift never leaves 0, so 0 is taken as the voice's own seed.
+            playing.random = if mixed == 0 { playing.seeded } else { mixed };
+        }
+        self.note_on(voice, first);
     }
 
     fn note_on(&mut self, voice: usize, first: bool) {

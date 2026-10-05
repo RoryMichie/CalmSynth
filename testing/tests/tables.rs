@@ -297,6 +297,31 @@ fn a_pre_roll_meets_what_runs_freely_where_it_has_got_to() {
     let start = resampled_after(&chorused, module, None);
     assert_eq!(resampled_after(&chorused, module, Some(0.0)), start);
     assert_ne!(resampled_after(&chorused, module, Some(0.37)), start);
+    // A unison's random phases by note are the voice's first draws whenever the note comes, so
+    // a pre-roll leaves them; by time, they are drawn from when it comes, so it changes them.
+    use calmsynth_protocol::SettingChange;
+    let scattered = |seed: u32| {
+        let mut document = plain.clone();
+        for (setting, value) in [
+            ("unison", SettingChange::Whole { value: 5 }),
+            ("random phase", SettingChange::Number { value: 1.0 }),
+            ("random seed", SettingChange::Choice { chosen: seed }),
+        ] {
+            edit(
+                &mut document,
+                Command::SetSetting {
+                    module: module.number(),
+                    setting: setting.into(),
+                    value,
+                },
+            )
+            .unwrap();
+        }
+        document
+    };
+    let (by_note, by_time) = (scattered(0), scattered(1));
+    assert_eq!(resampled_after(&by_note, module, Some(0.37)), resampled_after(&by_note, module, None));
+    assert_ne!(resampled_after(&by_time, module, Some(0.37)), resampled_after(&by_time, module, None));
 }
 
 #[test]

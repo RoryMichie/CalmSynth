@@ -506,7 +506,7 @@ impl Engine {
                 if self.voices.gliding() {
                     let (chords, view) = self.voices.chords_and_view();
                     let moves = chords.tick(&view);
-                    make_moves(&mut self.voices, running, &moves);
+                    make_moves(&mut self.voices, running, &moves, self.now);
                 }
             }
             // Releases held back and due now, in the order of their keys, before what is played
@@ -674,22 +674,22 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
         Played::Pressed { key, velocity } if voices.polyphony.is_mono() => {
             let (legato, rate) = (voices.legato(), voices.sample_rate);
             let change = voices.mono.press(key, velocity, legato.as_ref(), rate);
-            play_mono(voices, running, change);
+            play_mono(voices, running, change, now);
         }
         Played::Released { key } if voices.polyphony.is_mono() => {
             let (legato, rate) = (voices.legato(), voices.sample_rate);
             let change = voices.mono.release(key, legato.as_ref(), rate);
-            play_mono(voices, running, change);
+            play_mono(voices, running, change, now);
         }
         Played::Pressed { key, velocity } if voices.gliding() => {
             let (window, mode) = (voices.window, voices.poly_glide.mode);
             let (chords, view) = voices.chords_and_view();
             let moves = chords.press(now, key, velocity, window, mode, &view);
-            make_moves(voices, running, &moves);
+            make_moves(voices, running, &moves, now);
         }
         Played::Pressed { key, velocity } => {
             let (voice, first) = voices.press(key, velocity);
-            running.note_on(voice, first);
+            running.note_on(voice, first, now);
         }
         Played::Released { key } => {
             voices.release(key);
@@ -739,7 +739,7 @@ impl ChordVoices for ChordView<'_> {
 
 /// Does what a chord asks: a voice taken glides to its key legato, told its note has moved the
 /// first time the chord takes it; a note started is pressed as any is.
-fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMoves) {
+fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMoves, now: u64) {
     for change in moves.iter() {
         match change {
             ChordMove::Take { voice, key, fresh } => {
@@ -761,7 +761,7 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
             }
             ChordMove::Start { key, velocity } => {
                 let (voice, first) = voices.press(key, velocity);
-                running.note_on(voice, first);
+                running.note_on(voice, first, now);
             }
         }
     }
@@ -770,11 +770,11 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
 /// What a key does to a mono patch's one voice. A note begun is a note pressed as poly presses
 /// it; a move retriggered is the voice told of a note again, at the new key's pitch and
 /// velocity; a move legato changes only where the pitch is going, and tells nothing.
-fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange) {
+fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange, now: u64) {
     match change {
         MonoChange::Begin { key, velocity } => {
             let (voice, first) = voices.press(key, velocity);
-            running.note_on(voice, first);
+            running.note_on(voice, first, now);
         }
         MonoChange::Move {
             key,
@@ -787,7 +787,7 @@ fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange
             if retrigger {
                 voices.notes[0].velocity = velocity;
                 voices.notes[0].gate = true;
-                running.note_on(0, false);
+                running.note_on(0, false, now);
             } else {
                 running.note_moved(0);
             }

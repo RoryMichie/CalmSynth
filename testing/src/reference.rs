@@ -400,7 +400,7 @@ pub fn render_one_sample_at_a_time(
                         notes[0].velocity = velocity;
                         notes[0].gate = true;
                         for module in 0..placed.len() {
-                            modules[module].note_on(0, false);
+                            modules[module].note_on_at(0, false, time as u64);
                         }
                         for wire in wires.iter_mut().filter(|wire| wire.voiced) {
                             for queue in &mut wire.on_the_way {
@@ -472,7 +472,7 @@ pub fn render_one_sample_at_a_time(
                     global[0] = notes[voice];
                     for module in 0..placed.len() {
                         let voice = if placed[module].per_voice { voice } else { 0 };
-                        modules[module].note_on(voice, first);
+                        modules[module].note_on_at(voice, first, time as u64);
                     }
                     // What was on its way to the voice belonged to the note before.
                     for wire in wires.iter_mut().filter(|wire| wire.voiced) {

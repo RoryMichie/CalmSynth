@@ -255,6 +255,7 @@ pub(crate) mod options {
     ];
     pub const SYNC_MODES: &[&str] = &["off", "hard", "reverse", "window"];
     pub const SYNC_SMOOTHINGS: &[&str] = &["smooth", "none"];
+    pub const RANDOM_SEEDS: &[&str] = &["by note", "by time"];
     pub const SPECTRAL_WARPS: &[&str] = &[
         "none",
         "vocode",
