@@ -94,6 +94,7 @@ pub struct Report {
     pub seconds: f64,
     pub rate: u32,
     pub level: Level,
+    pub loudness: crate::loudness::Loudness,
     pub envelope: Option<Envelope>,
     pub pitch: Option<Pitch>,
     /// Each harmonic's level in dB from the first's, from the second on, at the sound's
@@ -654,6 +655,7 @@ pub fn analyze(sound: &Sound, options: &Options) -> Report {
         seconds: sound.seconds(),
         rate,
         level,
+        loudness: crate::loudness::loudness(&sound.left, &sound.right, rate),
         pitch,
         harmonics,
         spectrum: spectrum(&clean, rate),
@@ -694,6 +696,7 @@ pub fn lines(report: &Report) -> Vec<String> {
             String::new()
         }
     ));
+    lines.push(crate::loudness::line(&report.loudness));
     match &report.envelope {
         None => lines.push("envelope: silence".into()),
         Some(e) => {
@@ -824,7 +827,9 @@ pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
             png: None,
         },
     );
-    println!("{}", lines(&report)[0]);
+    for line in &lines(&report)[..2] {
+        println!("{line}");
+    }
     if rendered.latency > 0 {
         println!("latency: {} samples, taken off the start", rendered.latency);
     }

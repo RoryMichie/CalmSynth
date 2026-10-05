@@ -69,11 +69,13 @@ So: "1 to 2 kHz moves at 4 Hz, 12 dB deep". LFO wobbles, tremolo, and beating, w
 
 ### 3.5. Sweeps, then the fitter
 
+**One note only** (Rory, 6 October 2026): the fitter fits a patch to a target of one note, which is far easier to reason about. Rory has more ideas for it, to be written down before it is built. Before it, LUFS for `compare`'s levelling, Claude's suggestion, taken by Rory: the fitter compares thousands of renders with a target, and levelling by RMS lets a few loud peaks decide it, where LUFS weighs as the ear does.
+
 `sweep <module> <input> <from>..<to> --steps n --measure <measure>` renders at each value and says how a measure moves. Then the fitter: a set of parameters and a target, and an optimiser (CMA-ES, or Nelder-Mead for few parameters) minimising the distance of 3.3. Spectral distance is rough along pitch and detune, where harmonics slide past one another, so the fitter starts from a patch Claude builds and fits its continuous parameters, not its structure. A multi-resolution distance and fitting coarse to fine smooth the roughness.
 
 ### 3.6. Smaller
 
-* Loudness by EBU R128 (BS.1770's K-weighting), integrated and short-term, in place of RMS; and psychoacoustic sharpness, which follows "bright" better than the centroid does.
+* Built, 6 October 2026 (built.md): loudness by EBU R128 (BS.1770's K-weighting), integrated, momentary, short-term, range, and true peak, and `compare`'s levelling by it. Not yet: and psychoacoustic sharpness, which follows "bright" better than the centroid does.
 * The attack: 10 to 90 percent rise time, and how the first 20 ms differ from the body (next.md's known want of an onset measure).
 * Stereo by band, width and correlation in each: whether the bass is mono and the top wide.
 * Aliasing: on a sweep of pitch, a partial moving against the pitch is an alias.

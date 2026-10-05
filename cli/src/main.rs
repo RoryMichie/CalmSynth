@@ -6,6 +6,7 @@
 
 mod analysis;
 mod compare;
+mod loudness;
 mod movement;
 mod partials;
 mod regions;

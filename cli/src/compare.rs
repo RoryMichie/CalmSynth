@@ -150,10 +150,18 @@ pub fn compare(patch: &Sound, target: &Sound, args: &CompareArgs) -> (Comparison
         left: shifted(&patch.left, shift, length),
         right: shifted(&patch.right, shift, length),
     };
-    let (p, t) = (mean_square(&lined.mid()), mean_square(&target.mid()));
-    let louder_db = if p > 0.0 && t > 0.0 { 10.0 * (p / t).log10() } else { 0.0 };
-    if !args.no_level && p > 0.0 && t > 0.0 {
-        let gain = (t / p).sqrt() as f32;
+    // By integrated loudness, as the ear weighs it; by RMS where either is too short or quiet to
+    // be gated.
+    let lufs = |s: &Sound| crate::loudness::loudness(&s.left, &s.right, s.rate).integrated;
+    let louder_db = match (lufs(&lined), lufs(target)) {
+        (Some(p), Some(t)) => p - t,
+        _ => {
+            let (p, t) = (mean_square(&lined.mid()), mean_square(&target.mid()));
+            if p > 0.0 && t > 0.0 { 10.0 * (p / t).log10() } else { 0.0 }
+        }
+    };
+    if !args.no_level && louder_db != 0.0 {
+        let gain = 10f64.powf(-louder_db / 20.0) as f32;
         lined.left.iter_mut().chain(&mut lined.right).for_each(|s| *s *= gain);
     }
     let comparison = Comparison {
@@ -201,7 +209,7 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
     lines.push(format!("distance by transform size, convergence and dB: {}", sizes.join(", ")));
     lines.extend(crate::regions::lines(&c.regions, "the patch", 8));
     lines.push(format!(
-        "lined up: patch moved {} {}; it was {} dB against the target before levelling",
+        "lined up: patch moved {} {}; it was {} LU against the target before levelling by integrated loudness",
         seconds((c.shifted.unsigned_abs() as f64) / f64::from(rate)),
         if c.shifted >= 0 { "later" } else { "earlier" },
         signed(c.louder_db)
