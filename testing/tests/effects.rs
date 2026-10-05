@@ -279,6 +279,27 @@ fn a_chorus_with_no_depth_is_its_delay_late() {
     }
 }
 
+#[test]
+fn a_chorus_has_up_to_sixteen_copies() {
+    use calmsynth_engine::ModuleSpec;
+    use calmsynth_engine::settings::SettingChange;
+    for (copies, takes) in [(16, true), (17, false), (0, false)] {
+        let taken = Chorus::default().with_setting("copies", &SettingChange::Whole(copies));
+        assert_eq!(taken.is_ok(), takes, "{copies} copies");
+    }
+    // Sixteen with no depth are still the sound its delay late, their mean taken.
+    let (sixteen, saw) = through(Chorus {
+        mix: 1.0,
+        depth: 0.0,
+        delay: 1.0,
+        copies: Chorus::MOST_COPIES,
+        ..Chorus::default()
+    });
+    for n in 48..4800 {
+        assert!((sixteen[n] - saw[n - 48]).abs() < 1e-5, "sample {n}");
+    }
+}
+
 use calmsynth_engine::modules::{Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width};
 
 #[test]

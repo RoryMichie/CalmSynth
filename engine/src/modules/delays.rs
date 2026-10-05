@@ -356,7 +356,7 @@ impl Voice for EchoVoice {
 /// sound: a chorus. Each copy's swing is a sine a share of a cycle apart from the next, and the
 /// right channel's a quarter of a cycle behind the left's, which is what widens it. The rate is in
 /// hertz, the delay and depth in milliseconds: each copy is delayed from delay - depth to delay +
-/// depth. The copies, 1 to 4, are a setting.
+/// depth. The copies, 1 to 16, are a setting.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chorus {
     pub rate: f32,
@@ -374,6 +374,9 @@ impl Chorus {
     pub const MIX: usize = 4;
     /// The longest delay a chorus keeps: its delay and depth are held within it.
     const LONGEST_MS: f32 = 50.0;
+    /// The most copies: 4 until 5 October 2026, raised for Serum's Hyper, which has 7, and more
+    /// besides, as each copy is only another read of the same lines.
+    pub const MOST_COPIES: usize = 16;
 }
 
 impl Default for Chorus {
@@ -501,7 +504,7 @@ impl ModuleSpec for Chorus {
             value: SettingValue::Whole {
                 value: self.copies as i64,
                 least: 1,
-                most: 4,
+                most: Self::MOST_COPIES as i64,
             },
         }]
     }
@@ -513,7 +516,7 @@ impl ModuleSpec for Chorus {
     ) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "copies" => Ok(Arc::new(Self {
-                copies: change.whole(1, 4)? as usize,
+                copies: change.whole(1, Self::MOST_COPIES as i64)? as usize,
                 ..*self
             })),
             _ => Err(EditError::NoSuchSetting),

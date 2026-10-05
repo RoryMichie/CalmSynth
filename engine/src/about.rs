@@ -352,7 +352,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "chorus",
-        text: "A chorus: up to four copies of the sound, each delayed by a time that swings slowly back and forth. The copies drift in and out of tune with one another, and the right side swings a quarter of a cycle behind the left, which spreads the sound wide. You can use it to thicken pads and strings, widen a mono sound, or give an electric piano its classic shimmer.",
+        text: "A chorus: up to sixteen copies of the sound, each delayed by a time that swings slowly back and forth. The copies drift in and out of tune with one another, and the right side swings a quarter of a cycle behind the left, which spreads the sound wide. You can use it to thicken pads and strings, widen a mono sound, or give an electric piano its classic shimmer; with seven copies, a slow rate, and the mix at a half, it does what Serum's Hyper does, a unison made after the sound rather than in the oscillator.",
         inputs: &[
             ("audio", PROCESSED),
             ("rate", SWEEP_RATE),
@@ -361,7 +361,7 @@ static ABOUT: &[About] = &[
             ("mix", MIX),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
-        settings: &[("copies", "How many delayed copies play, from 1 to 4. They are spread evenly through the sweep, so more copies sound richer and smoother.")],
+        settings: &[("copies", "How many delayed copies play, from 1 to 16. They are spread evenly through the sweep, so more copies sound richer and smoother.")],
     },
     About {
         name: "flanger",
