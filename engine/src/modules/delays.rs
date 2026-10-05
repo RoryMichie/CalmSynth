@@ -356,7 +356,10 @@ impl Voice for EchoVoice {
 /// sound: a chorus. Each copy's swing is a sine a share of a cycle apart from the next, and the
 /// right channel's a quarter of a cycle behind the left's, which is what widens it. The rate is in
 /// hertz, the delay and depth in milliseconds: each copy is delayed from delay - depth to delay +
-/// depth. The copies, 1 to 16, are a setting.
+/// depth. The copies, 1 to 16, are a setting. The rate spread, from 0 to 1, gives each copy a
+/// rate of its own, `rate * (1 + spread * g)`, g from -1 to 1 by the golden ratio's steps, so
+/// that the copies drift through one another irregularly, as Serum's Hyper's do, where at 0 they
+/// swing in step and the pattern repeats at the rate.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chorus {
     pub rate: f32,
@@ -364,6 +367,7 @@ pub struct Chorus {
     pub depth: f32,
     pub mix: f32,
     pub copies: usize,
+    pub rate_spread: f32,
 }
 
 impl Chorus {
@@ -372,6 +376,7 @@ impl Chorus {
     pub const DELAY: usize = 2;
     pub const DEPTH: usize = 3;
     pub const MIX: usize = 4;
+    pub const RATE_SPREAD: usize = 5;
     /// The longest delay a chorus keeps: its delay and depth are held within it.
     const LONGEST_MS: f32 = 50.0;
     /// The most copies: 4 until 5 October 2026, raised for Serum's Hyper, which has 7, and more
@@ -387,6 +392,7 @@ impl Default for Chorus {
             depth: 3.0,
             mix: 0.5,
             copies: 2,
+            rate_spread: 0.0,
         }
     }
 }
@@ -426,15 +432,26 @@ impl Default for Flanger {
     }
 }
 
-/// A chorus's or flanger's voice: a line a channel, the swing's phase, and what was fed back.
+/// A chorus's or flanger's voice: a line a channel, the swing's phase, each copy's phase ahead of
+/// it from its rate of its own, and what was fed back.
 struct SwingVoice {
     lines: [Line; 2],
     phase: f64,
+    ahead: [f64; Chorus::MOST_COPIES],
     period: f64,
     rate: f32,
     back: [f32; 2],
     copies: usize,
     flanger: bool,
+}
+
+/// How far from the rate copy `copy` goes at a rate spread of 1, from -1 to 1: twice the
+/// fractional part of `(copy + 1)` golden ratios, less 1, so that however many copies there are
+/// their rates are spread unevenly and none is the rate of another.
+fn spread_of(copy: usize) -> f64 {
+    const GOLDEN: f64 = 1.618_033_988_749_895;
+    let x = (copy + 1) as f64 * GOLDEN;
+    2.0 * (x - x.floor()) - 1.0
 }
 
 impl SwingVoice {
@@ -443,6 +460,7 @@ impl SwingVoice {
         Self {
             lines: [Line::new(longest), Line::new(longest)],
             phase: 0.0,
+            ahead: [0.0; Chorus::MOST_COPIES],
             period: 1.0 / config.sample_rate,
             rate: config.sample_rate as f32,
             back: [0.0; 2],
@@ -455,16 +473,28 @@ impl SwingVoice {
         lines_memory(f64::from(longest_ms) / 1000.0, config)
     }
 
-    /// One sample of both channels: `rate` in hertz, `delay` and `depth` in milliseconds.
+    /// One sample of both channels: `rate` in hertz, `delay` and `depth` in milliseconds, and
+    /// `spread` the rate spread, from 0 to 1.
     #[inline]
-    fn next(&mut self, x: [f32; 2], rate: f32, delay: f32, depth: f32, feedback: f32, longest: f32) -> [f32; 2] {
+    #[allow(clippy::too_many_arguments)]
+    fn next(
+        &mut self,
+        x: [f32; 2],
+        rate: f32,
+        delay: f32,
+        depth: f32,
+        feedback: f32,
+        spread: f32,
+        longest: f32,
+    ) -> [f32; 2] {
         let mut wet = [0.0; 2];
         for channel in 0..2 {
             let line = &mut self.lines[channel];
             line.push(x[channel] + feedback * self.back[channel]);
             let mut sum = 0.0;
             for copy in 0..self.copies {
-                let at = self.phase + copy as f64 / self.copies as f64 - 0.25 * channel as f64;
+                let at = self.phase + copy as f64 / self.copies as f64 + self.ahead[copy]
+                    - 0.25 * channel as f64;
                 let ms = (delay + depth * sine(at)).clamp(0.0, longest);
                 sum += line.read(ms * 0.001 * self.rate);
             }
@@ -473,6 +503,17 @@ impl SwingVoice {
         }
         self.phase += f64::from(rate) * self.period;
         self.phase -= self.phase.floor();
+        // Each copy's own rate, as a phase ahead of the shared one; nothing moves at no spread,
+        // so that a chorus without it plays as it did before it had one.
+        let spread = spread.clamp(0.0, 1.0);
+        if spread > 0.0 {
+            let step = f64::from(rate) * f64::from(spread) * self.period;
+            for copy in 0..self.copies {
+                let ahead = &mut self.ahead[copy];
+                *ahead += step * spread_of(copy);
+                *ahead -= ahead.floor();
+            }
+        }
         wet
     }
 }
@@ -526,6 +567,7 @@ impl ModuleSpec for Chorus {
     fn inputs(&self) -> Vec<Input> {
         let mut inputs = swing_inputs(self.rate, self.delay, self.depth);
         inputs.push(Input::parameter("mix", self.mix, Combines::Adds));
+        inputs.push(Input::parameter("rate spread", self.rate_spread, Combines::Adds));
         inputs
     }
 
@@ -557,16 +599,17 @@ struct ChorusVoice(SwingVoice);
 impl Voice for ChorusVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Chorus::AUDIO);
-        let (rate, delay, depth, mix) = (
+        let (rate, delay, depth, mix, spread) = (
             inputs.mono(Chorus::RATE),
             inputs.mono(Chorus::DELAY),
             inputs.mono(Chorus::DEPTH),
             inputs.mono(Chorus::MIX),
+            inputs.mono(Chorus::RATE_SPREAD),
         );
         let [left, right] = outputs.stereo(0);
         for at in 0..sound[0].len() {
             let x = [sound[0][at], sound[1][at]];
-            let wet = self.0.next(x, rate[at], delay[at], depth[at], 0.0, Chorus::LONGEST_MS);
+            let wet = self.0.next(x, rate[at], delay[at], depth[at], 0.0, spread[at], Chorus::LONGEST_MS);
             let m = mix[at].clamp(0.0, 1.0);
             left[at] = x[0] * (1.0 - m) + wet[0] * m;
             right[at] = x[1] * (1.0 - m) + wet[1] * m;
@@ -625,7 +668,7 @@ impl Voice for FlangerVoice {
         for at in 0..sound[0].len() {
             let x = [sound[0][at], sound[1][at]];
             let back = feedback[at].clamp(-Flanger::MOST_FEEDBACK, Flanger::MOST_FEEDBACK);
-            let wet = self.0.next(x, rate[at], delay[at], depth[at], back, Flanger::LONGEST_MS);
+            let wet = self.0.next(x, rate[at], delay[at], depth[at], back, 0.0, Flanger::LONGEST_MS);
             let m = mix[at].clamp(0.0, 1.0);
             left[at] = x[0] * (1.0 - m) + wet[0] * m;
             right[at] = x[1] * (1.0 - m) + wet[1] * m;

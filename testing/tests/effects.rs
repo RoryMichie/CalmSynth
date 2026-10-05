@@ -300,6 +300,38 @@ fn a_chorus_has_up_to_sixteen_copies() {
     }
 }
 
+#[test]
+fn a_chorus_with_rate_spread_parts_its_copies_and_without_it_plays_as_before() {
+    let wet = |spread: f32| {
+        through(Chorus {
+            rate: 4.0,
+            delay: 2.0,
+            depth: 1.0,
+            mix: 1.0,
+            copies: 7,
+            rate_spread: spread,
+        })
+        .0
+    };
+    let (still, spread) = (wet(0.0), wet(0.5));
+    let unspread = through(Chorus {
+        rate: 4.0,
+        delay: 2.0,
+        depth: 1.0,
+        mix: 1.0,
+        copies: 7,
+        ..Chorus::default()
+    })
+    .0;
+    assert_eq!(still, unspread, "no spread is the chorus as it was");
+    assert_ne!(still, spread);
+    // Each copy's phase parts from the shared one at its own rate, so the spread chorus strays
+    // further from the unspread one as the note goes on.
+    // The RMS of the difference, as a saw's jumps make even a small one large at a sample.
+    let apart = |from: usize| ((from..from + 480).map(|n| (spread[n] - still[n]).powi(2)).sum::<f32>() / 480.0).sqrt();
+    assert!(apart(100) * 4.0 < apart(4200), "{} then {}", apart(100), apart(4200));
+}
+
 use calmsynth_engine::modules::{Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width};
 
 #[test]

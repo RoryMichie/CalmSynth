@@ -352,13 +352,14 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "chorus",
-        text: "A chorus: up to sixteen copies of the sound, each delayed by a time that swings slowly back and forth. The copies drift in and out of tune with one another, and the right side swings a quarter of a cycle behind the left, which spreads the sound wide. You can use it to thicken pads and strings, widen a mono sound, or give an electric piano its classic shimmer; with seven copies, a slow rate, and the mix at a half, it does what Serum's Hyper does, a unison made after the sound rather than in the oscillator.",
+        text: "A chorus: up to sixteen copies of the sound, each delayed by a time that swings slowly back and forth. The copies drift in and out of tune with one another, and the right side swings a quarter of a cycle behind the left, which spreads the sound wide. You can use it to thicken pads and strings, widen a mono sound, or give an electric piano its classic shimmer. With seven copies, a delay and depth of a millisecond or so, some rate spread, and the mix at a half, it is a micro-delay chorus as Serum's Hyper is: the lowest harmonics stay steady while the higher ones come and go.",
         inputs: &[
             ("audio", PROCESSED),
             ("rate", SWEEP_RATE),
             ("delay", "The delay the copies swing around, in milliseconds. Longer delays sound more like separate players."),
             ("depth", "How far the delay swings either way, in milliseconds. More depth means more detuning."),
             ("mix", MIX),
+            ("rate spread", "How far apart the copies' rates are, from 0 to 1. At 0 they all swing at the rate, evenly spaced, and the pattern repeats; above it each has a rate of its own, unevenly spread around the rate, up to twice it and down to nothing at 1, so the copies drift through one another and never quite repeat."),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[("copies", "How many delayed copies play, from 1 to 16. They are spread evenly through the sweep, so more copies sound richer and smoother.")],
