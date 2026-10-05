@@ -78,12 +78,17 @@ pub fn parse(patch: &Patch, text: &str) -> Result<Tap, String> {
             what,
         });
     }
-    Err(refused.unwrap_or_else(|| {
-        format!(
-            "a tap is a module and one of its inputs or outputs, such as \"filter1 cutoff\"; \
-             \"{text}\" names none"
-        )
-    }))
+    if let Some(refused) = refused {
+        return Err(refused);
+    }
+    // No module began it: say so, and the modules there are, as naming one would.
+    let first = words.first().copied().unwrap_or_default();
+    match show::find_module(patch, first) {
+        Err(no_module) => Err(format!("{no_module}; a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"")),
+        Ok(_) => Err(format!(
+            "a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"; \"{text}\" names none"
+        )),
+    }
 }
 
 fn list<'a>(names: impl Iterator<Item = &'a str>) -> String {
