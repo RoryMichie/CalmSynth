@@ -696,32 +696,32 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                 std::fs::read_to_string(&file)
                     .map_err(|error| format!("could not read {}: {error}", file.display()))?
             };
+            let lines = batch_lines(&text)?;
             let before = show::lines(&session.patch(), None);
             let mut said = false;
-            for (number, line) in text.lines().enumerate() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let words = split_words(line)
-                    .map_err(|error| format!("line {}: {error}", number + 1))?;
-                let parsed = Line::try_parse_from(words)
-                    .map_err(|error| format!("line {}: {}", number + 1, error.render()))?;
-                if matches!(
-                    parsed.action,
-                    Action::Batch { .. }
-                        | Action::New { .. }
-                        | Action::Instances
-                        | Action::Migrate { .. }
-                ) {
-                    return Err(format!("line {}: not inside a batch", number + 1));
-                }
-                if is_edit(&parsed.action) {
-                    said |= edit(session, parsed.action)
-                        .map_err(|error| format!("line {}: {line}: {error}", number + 1))?;
+            let mut begun = false;
+            for (number, line, action) in lines {
+                let done = if is_edit(&action) {
+                    if !begun {
+                        session.begin()?;
+                        begun = true;
+                    }
+                    edit(session, action)
+                        .map(|told| said |= told)
+                        .map_err(|error| format!("line {number}: {line}: {error}"))
                 } else {
-                    on_session(session, parsed.action)
-                        .map_err(|error| format!("line {}: {error}", number + 1))?;
+                    on_session(session, action).map_err(|error| format!("line {number}: {error}"))
+                };
+                if let Err(error) = done {
+                    if !begun {
+                        return Err(error);
+                    }
+                    return Err(match session.abandon() {
+                        Ok(()) => format!("{error}\nThe patch is as it was before the batch."),
+                        Err(undone) => format!(
+                            "{error}\nThe patch could not be put back as it was before the batch: {undone}"
+                        ),
+                    });
                 }
             }
             session.finish()?;
@@ -807,6 +807,31 @@ fn migrate_file(file: &std::path::Path) -> Result<Option<(u32, PathBuf)>, String
     std::fs::write(&kept, &text).map_err(|error| format!("could not keep it as it was: {error}"))?;
     std::fs::write(file, now).map_err(|error| format!("could not write it: {error}"))?;
     Ok(Some((saved.calmsynth, kept)))
+}
+
+/// A batch's commands, each with its line's number and words, all read before any is carried
+/// out, so that a line that cannot be read changes nothing. A byte order mark at the start, as
+/// PowerShell puts on what it pipes, is left out.
+fn batch_lines(text: &str) -> Result<Vec<(usize, String, Action)>, String> {
+    let mut lines = Vec::new();
+    for (number, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        let number = number + 1;
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let words = split_words(line).map_err(|error| format!("line {number}: {error}"))?;
+        let parsed = Line::try_parse_from(words)
+            .map_err(|error| format!("line {number}: {}", error.render()))?;
+        if matches!(
+            parsed.action,
+            Action::Batch { .. } | Action::New { .. } | Action::Instances | Action::Migrate { .. }
+        ) {
+            return Err(format!("line {number}: not inside a batch"));
+        }
+        lines.push((number, line.to_string(), parsed.action));
+    }
+    Ok(lines)
 }
 
 fn is_edit(action: &Action) -> bool {
@@ -1303,5 +1328,33 @@ mod tests {
         assert!(changes_said(Vec::new(), true).is_empty());
         assert_eq!(changes_said(lines.clone(), false), lines);
         assert_eq!(changes_said(lines.clone(), true), lines);
+    }
+
+    #[test]
+    fn a_batch_is_read_without_the_byte_order_mark_powershell_pipes() {
+        let lines = batch_lines("\u{feff}rename VA1 osc\n# a comment\n\nshow").unwrap();
+        assert_eq!(lines.len(), 2);
+        assert_eq!((lines[0].0, lines[0].1.as_str()), (1, "rename VA1 osc"));
+        assert_eq!(lines[1].0, 4);
+        let refused = batch_lines("rename VA1 osc\nnot-a-command").map(|_| ()).unwrap_err();
+        assert!(refused.starts_with("line 2:"), "{refused}");
+    }
+
+    #[test]
+    fn a_batch_refused_partway_leaves_the_patch_as_it_was() {
+        let path = std::env::temp_dir().join(format!("calmsynth-batch-test-{}.calmsynth", std::process::id()));
+        let mut session = FileSession::new(&path);
+        session.finish().unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        let before = show::lines(&session.patch(), None);
+        let edits = path.with_extension("txt");
+        std::fs::write(&edits, "rename VA1 osc\nset osc pitch 12\nrename nothing other\n").unwrap();
+        let refused = on_session(&mut session, Action::Batch { file: edits.clone() }).unwrap_err();
+        assert!(refused.starts_with("line 3: rename nothing other:"), "{refused}");
+        assert!(refused.ends_with("The patch is as it was before the batch."), "{refused}");
+        assert_eq!(show::lines(&session.patch(), None), before);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), written);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&edits);
     }
 }

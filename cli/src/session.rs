@@ -36,6 +36,11 @@ pub trait Session {
     }
     /// Keeps what was done.
     fn finish(&mut self) -> Result<(), String>;
+    /// Marks the patch as it is, so that [`Session::abandon`] can put it back: a batch begins
+    /// here, so that one refused partway leaves the patch as it was.
+    fn begin(&mut self) -> Result<(), String>;
+    /// Puts the patch back as it was at [`Session::begin`].
+    fn abandon(&mut self) -> Result<(), String>;
 }
 
 /// A patch file, read whole, edited in memory, and written back once everything asked has been
@@ -46,6 +51,8 @@ pub struct FileSession {
     name: Option<String>,
     author: calmsynth_patchfile::Author,
     changed: bool,
+    /// The patch as it was when a batch began.
+    kept: Option<(Document, Option<String>, calmsynth_patchfile::Author, bool)>,
 }
 
 impl FileSession {
@@ -59,6 +66,7 @@ impl FileSession {
             author: saved.author(),
             name: saved.name,
             changed: false,
+            kept: None,
         })
     }
 
@@ -70,6 +78,7 @@ impl FileSession {
             name: None,
             author: Default::default(),
             changed: true,
+            kept: None,
         }
     }
 
@@ -178,6 +187,27 @@ impl Session for FileSession {
             self.document = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text)?)?;
             self.changed = false;
         }
+        self.kept = None;
+        Ok(())
+    }
+
+    fn begin(&mut self) -> Result<(), String> {
+        self.kept = Some((
+            self.document.clone(),
+            self.name.clone(),
+            self.author.clone(),
+            self.changed,
+        ));
+        Ok(())
+    }
+
+    fn abandon(&mut self) -> Result<(), String> {
+        if let Some((document, name, author, changed)) = self.kept.take() {
+            self.document = document;
+            self.name = name;
+            self.author = author;
+            self.changed = changed;
+        }
         Ok(())
     }
 }
@@ -189,6 +219,8 @@ pub struct LiveSession {
     frames: calmsynth_protocol::Frames,
     pub connected: calmsynth_protocol::Connected,
     next: u64,
+    /// Where the instance saved its patch when a batch began.
+    kept: Option<PathBuf>,
 }
 
 impl LiveSession {
@@ -227,6 +259,7 @@ impl LiveSession {
             frames,
             connected: chosen,
             next: 1,
+            kept: None,
         })
     }
 
@@ -383,7 +416,36 @@ impl Session for LiveSession {
     }
 
     fn finish(&mut self) -> Result<(), String> {
+        if let Some(path) = self.kept.take() {
+            let _ = std::fs::remove_file(path);
+        }
         Ok(())
+    }
+
+    /// The instance saves its patch to a file of its own, which a refused batch loads back:
+    /// each edit is carried out as it is asked, so the patch is put back rather than held back.
+    fn begin(&mut self) -> Result<(), String> {
+        let path = std::env::temp_dir().join(format!(
+            "calmsynth-batch-{}-{}.calmsynth",
+            std::process::id(),
+            self.next
+        ));
+        self.apply(Command::SavePatch {
+            path: path.to_string_lossy().into_owned(),
+        })?;
+        self.kept = Some(path);
+        Ok(())
+    }
+
+    fn abandon(&mut self) -> Result<(), String> {
+        let Some(path) = self.kept.take() else {
+            return Ok(());
+        };
+        let loaded = self.apply(Command::LoadPatch {
+            path: path.to_string_lossy().into_owned(),
+        });
+        let _ = std::fs::remove_file(&path);
+        loaded.map(|_| ())
     }
 }
 
@@ -397,7 +459,7 @@ mod tests {
 
     /// A controller played by the test: it answers the hello with one instance whose patch is
     /// the starting patch, and each request with a reply and that patch at the next revision.
-    fn controller(path: PathBuf) -> std::thread::JoinHandle<Vec<FromClient>> {
+    fn controller(path: PathBuf, refused: u64) -> std::thread::JoinHandle<Vec<FromClient>> {
         let listener = uds_windows::UnixListener::bind(&path).unwrap();
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
@@ -424,7 +486,7 @@ mod tests {
                                 reply: calmsynth_protocol::Reply {
                                     id: *id,
                                     revision: patch.revision,
-                                    error: (*id == 2).then(|| "refused".to_string()),
+                                    error: (*id == refused).then(|| "refused".to_string()),
                                     made: None,
                                     table: None,
                                     said: Vec::new(),
@@ -449,7 +511,7 @@ mod tests {
     fn a_live_instance_is_found_by_name_and_answers_each_request() {
         let path = std::env::temp_dir().join(format!("calmsynth-cli-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let controller = controller(path.clone());
+        let controller = controller(path.clone(), 2);
         let mut session = LiveSession::connect_at(&path, Some("bass")).unwrap();
         assert_eq!(session.connected.name, "Bass");
         let command = Command::SetRest {
@@ -471,5 +533,36 @@ mod tests {
                 command
             }
         );
+    }
+
+    #[test]
+    fn a_live_batch_abandoned_loads_back_the_patch_saved_when_it_began() {
+        let path = std::env::temp_dir().join(format!("calmsynth-cli-abandon-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let controller = controller(path.clone(), 3);
+        let mut session = LiveSession::connect_at(&path, None).unwrap();
+        session.begin().unwrap();
+        let edit = Command::SetRest {
+            module: 2,
+            port: 0,
+            value: 12.0,
+        };
+        assert_eq!(session.apply(edit.clone()), Ok(None));
+        assert_eq!(session.apply(edit), Err("refused".into()));
+        session.abandon().unwrap();
+        drop(session);
+        let heard = controller.join().unwrap();
+        let _ = std::fs::remove_file(&path);
+        let command = |message: &FromClient| match message {
+            FromClient::Request { command, .. } => command.clone(),
+            other => panic!("not a request: {other:?}"),
+        };
+        let (Command::SavePatch { path: saved }, Command::LoadPatch { path: loaded }) =
+            (command(&heard[1]), command(&heard[4]))
+        else {
+            panic!("heard {heard:?}");
+        };
+        assert_eq!(saved, loaded);
+        assert_eq!(heard.len(), 5);
     }
 }
