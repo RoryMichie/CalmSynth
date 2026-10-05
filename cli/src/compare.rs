@@ -51,6 +51,8 @@ pub struct Comparison {
     /// How much louder the patch was than the target, in dB RMS, before it was levelled.
     pub louder_db: f64,
     pub distance: Distance,
+    /// Where and when the two would be heard to differ.
+    pub regions: crate::regions::Regions,
     pub patch: Report,
     pub target: Report,
 }
@@ -158,6 +160,7 @@ pub fn compare(patch: &Sound, target: &Sound, args: &CompareArgs) -> (Comparison
         shifted: shift,
         louder_db,
         distance: distance(&lined.mid(), &target.mid()),
+        regions: crate::regions::regions(&lined.mid(), &target.mid(), target.rate),
         patch: analysis::analyze(&lined, &args.options),
         target: analysis::analyze(target, &args.options),
     };
@@ -196,6 +199,7 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
         .map(|(size, conv, db)| format!("{size} {conv:.3} {db:.1} dB"))
         .collect();
     lines.push(format!("distance by transform size, convergence and dB: {}", sizes.join(", ")));
+    lines.extend(crate::regions::lines(&c.regions, "the patch", 8));
     lines.push(format!(
         "lined up: patch moved {} {}; it was {} dB against the target before levelling",
         seconds((c.shifted.unsigned_abs() as f64) / f64::from(rate)),

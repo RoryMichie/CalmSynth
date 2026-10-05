@@ -7,6 +7,7 @@
 mod analysis;
 mod compare;
 mod partials;
+mod regions;
 mod picture;
 mod play;
 mod session;
@@ -278,6 +279,14 @@ enum Action {
         #[command(flatten)]
         options: partials::Options,
     },
+    /// Compares a WAV file with another, --against, as compare does a patch: lined up and
+    /// levelled, every measure side by side, and where and when the two would be heard to
+    /// differ; the file is called "the patch" in what is said.
+    Differ {
+        file: PathBuf,
+        #[command(flatten)]
+        args: compare::CompareArgs,
+    },
 }
 
 const TABLE_HELP: &str = "Reads, makes, and changes a wavetable oscillator's table.\n\n\
@@ -547,6 +556,20 @@ fn run(cli: Cli) -> Result<(), String> {
         Action::Recent => recent(),
         Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
         Action::Partials { file, options } => partials::partials_file(&file, &options),
+        Action::Differ { file, args } => {
+            let first = analysis::Sound::read(&file)?;
+            let target = analysis::Sound::read(&args.against)?;
+            if first.rate != target.rate {
+                return Err(format!(
+                    "{} is at {} Hz and {} at {} Hz; differ compares files of one rate",
+                    file.display(),
+                    first.rate,
+                    args.against.display(),
+                    target.rate
+                ));
+            }
+            compared(&first, &target, &args)
+        }
         Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
             let (_, _, instances) = session::LiveSession::instances()?;
@@ -655,28 +678,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                 left: rendered.left,
                 right: rendered.right,
             };
-            let (comparison, lined) = compare::compare(&patch, &target, &args);
-            if args.options.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&comparison).map_err(|e| e.to_string())?
-                );
-            } else {
-                for line in compare::lines(&comparison, target.rate) {
-                    println!("{line}");
-                }
-            }
-            if let Some(out) = &args.out {
-                calmsynth_render::wav::write(out, lined.rate, &lined.left, &lined.right)
-                    .map_err(|error| format!("could not write {}: {error}", out.display()))?;
-                println!("rendering: {}", out.display());
-            }
-            if let Some(png) = &args.options.png {
-                for path in compare::pictures(&lined, &target, png)? {
-                    println!("spectrogram: {}", path.display());
-                }
-            }
-            Ok(())
+            compared(&patch, &target, &args)
         }
         Action::Play { playing } => {
             let notes: Vec<protocol::PlayedNote> = playing
@@ -887,7 +889,39 @@ fn is_edit(action: &Action) -> bool {
             | Action::Instances
             | Action::Analyze { .. }
             | Action::Partials { .. }
+            | Action::Differ { .. }
     )
+}
+
+/// Compares a sound with a target and says it, as `compare` and `differ` do: lined up and
+/// levelled unless told not to, with the sound so made written and pictured where asked.
+fn compared(
+    sound: &analysis::Sound,
+    target: &analysis::Sound,
+    args: &compare::CompareArgs,
+) -> Result<(), String> {
+    let (comparison, lined) = compare::compare(sound, target, args);
+    if args.options.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&comparison).map_err(|e| e.to_string())?
+        );
+    } else {
+        for line in compare::lines(&comparison, target.rate) {
+            println!("{line}");
+        }
+    }
+    if let Some(out) = &args.out {
+        calmsynth_render::wav::write(out, lined.rate, &lined.left, &lined.right)
+            .map_err(|error| format!("could not write {}: {error}", out.display()))?;
+        println!("rendering: {}", out.display());
+    }
+    if let Some(png) = &args.options.png {
+        for path in compare::pictures(&lined, target, png)? {
+            println!("spectrogram: {}", path.display());
+        }
+    }
+    Ok(())
 }
 
 fn print_changes(before: &[String], after: &[String], said: bool) {

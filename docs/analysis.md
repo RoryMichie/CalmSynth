@@ -44,9 +44,9 @@ for each track: onset, peak level, time to fall 60 dB, drift in cents
 
 From the tracks: each mode's decay, which is the resonator's `decay` and `top decay`; inharmonicity, fitting `f_n = n * f0 * sqrt(1 + B * n^2)`, the piano's B; and the noise left when the tracks are resynthesised and subtracted, its level and colour over time, which tells a hammer's thump, a breath, or a bow's scrape from the tone.
 
-### 3.3. The comparison by region
+### 3.3. The comparison by region: built, 6 October 2026
 
-Compare in ERB bands and loudness (sones) rather than linear magnitudes, so that a difference far down at 15 kHz weighs as little as it is heard; and report the differences as regions, ranked:
+In `compare`, and `calmsynth differ` for two files; built.md has it in full. Rory, the same day: word it for Claude, and Rory will learn it; Rory knows peaks, RMS, and LUFS from mastering, and is a secondary user, with their ears and DT 1990s. Built in dB SPL per ERB band, each no lower than what would hide it, rather than sones, so that its numbers are a mix engineer's. What was planned: compare in ERB bands and loudness (sones) rather than linear magnitudes, so that a difference far down at 15 kHz weighs as little as it is heard; and report the differences as regions, ranked:
 
 ```
 D[t][band] = loudness of the patch - loudness of the target
