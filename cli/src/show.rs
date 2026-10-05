@@ -137,12 +137,19 @@ pub fn setting_value(value: &SettingValue) -> String {
     }
 }
 
-/// The patch's own line: its name and polyphony.
+/// The patch's own line: its name, its author, and its polyphony.
 fn patch_line(patch: &Patch) -> String {
     let mut line = format!(
-        "patch {}: ",
+        "patch {}",
         patch.name.as_deref().map_or("unnamed".into(), |n| format!("\"{n}\""))
     );
+    if let Some(author) = &patch.author {
+        line += &format!(" by \"{author}\"");
+    }
+    if let Some(tag) = &patch.author_tag {
+        line += &format!(" tagged {tag}");
+    }
+    line += ": ";
     match patch.mono {
         Some(Mono::Glide) => line += "mono with glide",
         Some(Mono::Retrigger) => line += "mono retriggering",

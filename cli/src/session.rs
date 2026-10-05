@@ -44,6 +44,7 @@ pub struct FileSession {
     path: PathBuf,
     document: Document,
     name: Option<String>,
+    author: calmsynth_patchfile::Author,
     changed: bool,
 }
 
@@ -55,6 +56,7 @@ impl FileSession {
         Ok(Self {
             path: path.to_path_buf(),
             document: calmsynth_patchfile::load(&saved)?,
+            author: saved.author(),
             name: saved.name,
             changed: false,
         })
@@ -66,21 +68,26 @@ impl FileSession {
             path: path.to_path_buf(),
             document: calmsynth_editing::starting_patch(),
             name: None,
+            author: Default::default(),
             changed: true,
         }
     }
 
     fn text(&self) -> String {
-        calmsynth_patchfile::to_text(&calmsynth_patchfile::save(
-            &self.document,
-            self.name.as_deref(),
-        ))
+        calmsynth_patchfile::to_text(
+            &calmsynth_patchfile::save(&self.document, self.name.as_deref())
+                .with_author(&self.author),
+        )
     }
 }
 
 impl Session for FileSession {
     fn patch(&self) -> Patch {
-        calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch
+        let mut patch =
+            calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch;
+        patch.author = self.author.name.clone();
+        patch.author_tag = self.author.tag.clone();
+        patch
     }
 
     fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
@@ -103,6 +110,16 @@ impl Session for FileSession {
                 }
                 self.name = Some(name.to_string());
             }
+            Command::SetAuthor { author, tag } => {
+                let kept = |text: Option<String>| {
+                    text.map(|text| text.trim().to_string())
+                        .filter(|text| !text.is_empty())
+                };
+                self.author = calmsynth_patchfile::Author {
+                    name: kept(author),
+                    tag: kept(tag),
+                };
+            }
             Command::SavePatch { path } => {
                 std::fs::write(&path, self.text())
                     .map_err(|error| format!("could not write {path}: {error}"))?;
@@ -115,6 +132,13 @@ impl Session for FileSession {
                     &path,
                 )?;
                 return Ok(None);
+            }
+            command @ Command::LoadPatch { .. } => {
+                // The file's author comes with its patch; the name stays, as an instance's does.
+                let mut edited = self.document.clone();
+                let done = calmsynth_editing::edit_saying(&mut edited, command, &Default::default())?;
+                self.document = edited;
+                self.author = done.author.unwrap_or_default();
             }
             command => {
                 let mut edited = self.document.clone();

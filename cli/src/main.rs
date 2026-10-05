@@ -189,6 +189,14 @@ enum Action {
     UnsoloAll,
     /// Names the patch.
     Name { name: String },
+    /// Credits the patch to its author, in full, such as "Rory A. Michie (CalmComputers)", and
+    /// with --tag the short tag their patch files end with, such as CC. Sets both: either left
+    /// out is cleared, so `author` alone credits no one.
+    Author {
+        author: Option<String>,
+        #[arg(long)]
+        tag: Option<String>,
+    },
     /// Sets where an input rests, in its units.
     #[command(allow_negative_numbers = true)]
     Set {
@@ -967,6 +975,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         Action::UnmuteAll => Command::ClearMutes,
         Action::UnsoloAll => Command::ClearSolos,
         Action::Name { name } => Command::RenameInstance { name },
+        Action::Author { author, tag } => Command::SetAuthor { author, tag },
         Action::Set {
             module: name,
             input,

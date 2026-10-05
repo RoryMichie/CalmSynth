@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 24;
+pub const PROTOCOL: u32 = 25;
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -183,6 +183,11 @@ pub struct PatchMessage {
 pub struct Patch {
     /// What the player called the instance, which is saved with its patch; null until they do.
     pub name: Option<String>,
+    /// Who made the patch, in full; null where it does not say. Saved with the patch, and taken
+    /// from a patch file loaded, where the name is not.
+    pub author: Option<String>,
+    /// The short tag the author's patch files end with, such as "CC"; null where none is set.
+    pub author_tag: Option<String>,
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
     /// 0 for none, as MIDI counts velocity; the instance's, not the patch's, and not saved.
     pub velocity_add: i32,
@@ -723,6 +728,12 @@ pub enum Command {
     /// Names the instance; the name is saved with its patch.
     RenameInstance {
         name: String,
+    },
+    /// Credits the patch to an author, in full, with the tag their patch files end with; a null
+    /// clears either. Saved with the patch.
+    SetAuthor {
+        author: Option<String>,
+        tag: Option<String>,
     },
     /// Writes the patch to a file, in calmsynth-patchfile's format, wavetables and all.
     SavePatch {

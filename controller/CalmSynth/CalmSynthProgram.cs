@@ -299,6 +299,14 @@ public sealed class CalmSynthSettings
     /// within it, so a project finds its samples on any machine where the
     /// folder holds them.</summary>
     public string? SampleFolder { get; set; }
+
+    /// <summary>Who the player is, in full, credited in a patch they save
+    /// (Rory, 5 October 2026): "Rory A. Michie (CalmComputers)".</summary>
+    public string? Author { get; set; }
+
+    /// <summary>The short tag the player's patch files end with, "CC",
+    /// after the patch's name and a space.</summary>
+    public string? AuthorTag { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

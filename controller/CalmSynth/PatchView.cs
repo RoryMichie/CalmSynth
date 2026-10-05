@@ -2141,6 +2141,12 @@ internal sealed class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Set author",
+            Category = "Patch",
+            Execute = AskAuthor,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Choose sample folder",
             Category = "Patch",
             Execute = ChooseSampleFolder,
@@ -2233,8 +2239,9 @@ internal sealed class PatchView(
 
     private void Remember(string path) => settings.PatchFolder = Path.GetDirectoryName(path);
 
-    /// <summary>The patch to a file the plugin writes, named for the
-    /// instance to begin with.</summary>
+    /// <summary>The patch to a file the plugin writes, credited to the
+    /// player where it credits no one or them already, and asked where it
+    /// credits another (Rory, 5 October 2026).</summary>
     private void SavePatchFile()
     {
         if (files is null)
@@ -2242,15 +2249,77 @@ internal sealed class PatchView(
             app.Announce("Files cannot be browsed here.");
             return;
         }
-        files.PushSaveFile(PatchFolder, (_tree?.Name ?? "patch") + Extension, path =>
+        var theirs = new Credit(_patch?.Author, _patch?.AuthorTag);
+        var mine = new Credit(Kept(settings.Author), Kept(settings.AuthorTag));
+        // A tag set with no author credits only a patch that credits no one.
+        if (mine.Name is null)
+        {
+            SaveCredited(theirs.Name is null && theirs.Tag is null ? mine : theirs);
+            return;
+        }
+        if (theirs.Name is null || theirs.Name == mine.Name)
+        {
+            SaveCredited(mine);
+            return;
+        }
+        AskChoice("Author", [$"Keep {theirs.Name}", $"Change to {mine.Name}"], 0,
+            picked => SaveCredited(picked == 0 ? theirs : mine));
+    }
+
+    /// <summary>The file dialog, its name the patch's and the author's tag
+    /// after it (Rory, 5 October 2026); a patch with no name takes the
+    /// file's, the tag taken off its end.</summary>
+    private void SaveCredited(Credit credit)
+    {
+        var suggested = (_tree?.Name ?? "patch") + (credit.Tag is { } tag ? $" {tag}" : "");
+        files!.PushSaveFile(PatchFolder, suggested + Extension, path =>
         {
             if (path is null)
                 return;
             if (!path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
                 path += Extension;
             Remember(path);
+            if (_patch?.Name is null && NameOfFile(path, credit.Tag) is { } name && !Send(new RenameInstance(name)))
+                return;
+            if (credit != new Credit(_patch?.Author, _patch?.AuthorTag) && !Send(new SetAuthor(credit.Name, credit.Tag)))
+                return;
             _saving = Send(new SavePatch(path)) ? _requests : null;
         });
+    }
+
+    /// <summary>A patch's name from its file's: the file name without its
+    /// extension, and without the tag where it ends with a space and the
+    /// tag; null where nothing is left.</summary>
+    internal static string? NameOfFile(string path, string? tag)
+    {
+        var name = Path.GetFileNameWithoutExtension(path).Trim();
+        if (tag is not null && name.EndsWith(" " + tag, StringComparison.OrdinalIgnoreCase))
+            name = name[..^(tag.Length + 1)].TrimEnd();
+        return name.Length > 0 ? name : null;
+    }
+
+    /// <summary>Who a patch is credited to, in full and by tag.</summary>
+    private sealed record Credit(string? Name, string? Tag);
+
+    private static string? Kept(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>The player's author and tag, in one dialog, each box
+    /// holding what is set; an empty box clears it.</summary>
+    private void AskAuthor()
+    {
+        var dialog = app.OpenDialog();
+        var author = new EditBox(dialog, "Author", settings.Author ?? "");
+        var tag = new EditBox(dialog, "Tag", settings.AuthorTag ?? "");
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            dialog.Close();
+            settings.Author = Kept(author.Text);
+            settings.AuthorTag = Kept(tag.Text);
+        };
+        app.SetPrimary(ok);
+        author.Focus();
+        dialog.AnnounceOpened();
     }
 
     private void OpenPatchFile()

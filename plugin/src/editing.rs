@@ -36,6 +36,8 @@ pub struct Editing {
     pub revision: u64,
     /// What the player called the instance, saved with the patch.
     pub name: Option<String>,
+    /// Who made the patch, saved with it, and taken from a patch file loaded as the name is not.
+    pub author: calmsynth_patchfile::Author,
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
     /// read by the audio thread (link::Shared::velocity_add); the instance's, not the patch's.
     pub velocity_add: Arc<AtomicI32>,
@@ -237,7 +239,7 @@ impl Editing {
         }
         // Saving changes nothing.
         if let protocol::Command::SavePatch { path } = &request.command {
-            let saved = calmsynth_patchfile::save(&self.document, self.name.as_deref());
+            let saved = self.saved();
             let error = std::fs::write(path, calmsynth_patchfile::to_text(&saved))
                 .err()
                 .map(|error| format!("could not write the file: {error}"));
@@ -390,6 +392,28 @@ impl Editing {
                 read: None,
             };
         }
+        if let protocol::Command::SetAuthor { author, tag } = &request.command {
+            let kept = |text: &Option<String>| {
+                text.as_deref()
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_string)
+            };
+            self.author = calmsynth_patchfile::Author {
+                name: kept(author),
+                tag: kept(tag),
+            };
+            self.revision += 1;
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error: None,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read: None,
+            };
+        }
         // What is to be said of an insert from a patch.
         let mut said = Vec::new();
         let (error, made) = if self.to_audio.slots() == 0 {
@@ -428,8 +452,15 @@ impl Editing {
             let loads_patch = matches!(request.command, protocol::Command::LoadPatch { .. });
             let mut edited = self.document.clone();
             match calmsynth_editing::edit_saying(&mut edited, request.command, &Default::default()) {
-                Ok(calmsynth_editing::Edited { made, said: told }) => {
+                Ok(calmsynth_editing::Edited {
+                    made,
+                    said: told,
+                    author,
+                }) => {
                     said = told;
+                    if let Some(author) = author {
+                        self.author = author;
+                    }
                     self.document = edited;
                     self.revision += 1;
                     let handover = self.planner.plan(&self.document);
@@ -485,6 +516,7 @@ impl Editing {
         self.document = calmsynth_patchfile::load(saved)?;
         self.tables_before.clear();
         self.name = saved.name.clone();
+        self.author = saved.author();
         self.revision += 1;
         let handover = self.planner.plan(&self.document);
         self.latency = handover.plan().latency();
@@ -573,12 +605,20 @@ impl Editing {
 
     /// The patch as the protocol has it.
     pub fn patch(&self) -> protocol::PatchMessage {
-        calmsynth_editing::patch_message(
+        let mut message = calmsynth_editing::patch_message(
             &self.document,
             self.name.as_deref(),
             self.velocity_add.load(Ordering::Relaxed),
             self.revision,
-        )
+        );
+        message.patch.author = self.author.name.clone();
+        message.patch.author_tag = self.author.tag.clone();
+        message
+    }
+
+    /// The patch as a file keeps it, with its name and author.
+    pub fn saved(&self) -> calmsynth_patchfile::SavedPatch {
+        calmsynth_patchfile::save(&self.document, self.name.as_deref()).with_author(&self.author)
     }
 }
 
@@ -602,6 +642,7 @@ mod tests {
             }),
             revision: 0,
             name: None,
+            author: Default::default(),
             velocity_add: Arc::new(AtomicI32::new(0)),
             to_audio,
             returned,
@@ -910,6 +951,65 @@ mod tests {
         assert!(refused.error.unwrap().starts_with("this is not a CalmSynth patch"));
         assert_eq!(calmsynth_patchfile::save(&editing.document, None), before);
         assert!(plans.pop().is_err(), "a refusal builds no plan");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_author_is_saved_with_the_patch_and_comes_from_a_patch_loaded() {
+        let (mut editing, mut plans) = editing();
+        let reply = ask(
+            &mut editing,
+            protocol::Command::SetAuthor {
+                author: Some(" Rory A. Michie (CalmComputers) ".into()),
+                tag: Some("CC".into()),
+            },
+        );
+        assert_eq!((reply.error, reply.revision), (None, 1));
+        assert!(plans.pop().is_err(), "an author builds no plan");
+        let patch = editing.patch().patch;
+        assert_eq!(
+            (patch.author.as_deref(), patch.author_tag.as_deref()),
+            (Some("Rory A. Michie (CalmComputers)"), Some("CC"))
+        );
+        let path =
+            std::env::temp_dir().join(format!("calmsynth-author-{}.calmsynth", std::process::id()));
+        let path_text = path.to_string_lossy().into_owned();
+        let _ = ask(&mut editing, protocol::Command::SavePatch { path: path_text.clone() });
+        let written = calmsynth_patchfile::from_text(&std::fs::read_to_string(&path).unwrap());
+        assert_eq!(written.unwrap().author_tag.as_deref(), Some("CC"));
+
+        // Another's patch loaded brings its author, where the instance keeps its name.
+        let _ = ask(&mut editing, protocol::Command::RenameInstance { name: "Bass".into() });
+        let write = |saved: calmsynth_patchfile::SavedPatch| {
+            std::fs::write(&path, calmsynth_patchfile::to_text(&saved)).unwrap();
+        };
+        write(
+            calmsynth_patchfile::save(&crate::patch::patch(), Some("Drops")).with_author(
+                &calmsynth_patchfile::Author {
+                    name: Some("StaticMaster".into()),
+                    tag: Some("SM".into()),
+                },
+            ),
+        );
+        let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text.clone() });
+        let patch = editing.patch().patch;
+        assert_eq!(
+            (patch.name.as_deref(), patch.author.as_deref(), patch.author_tag.as_deref()),
+            (Some("Bass"), Some("StaticMaster"), Some("SM"))
+        );
+
+        // One that names no author leaves none, and a blank clears either.
+        write(calmsynth_patchfile::save(&crate::patch::patch(), None));
+        let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text });
+        assert_eq!(editing.author, calmsynth_patchfile::Author::default());
+        let _ = ask(
+            &mut editing,
+            protocol::Command::SetAuthor {
+                author: Some("Someone".into()),
+                tag: Some("  ".into()),
+            },
+        );
+        assert_eq!(editing.author.tag, None);
         let _ = std::fs::remove_file(&path);
     }
 

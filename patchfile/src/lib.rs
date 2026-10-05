@@ -44,6 +44,14 @@ pub use migrate::{input_now, migrated, module_now};
 /// strings; and 5 since 5 October 2026, when the output came to be called "master".
 pub const FORMAT: u32 = 5;
 
+/// Who made a patch: their name in full, and the tag their patch files end with. Either may be
+/// absent. It belongs to the patch, as its file has it, where the name is the instance's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Author {
+    pub name: Option<String>,
+    pub tag: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPatch {
     /// The format's version: [`FORMAT`].
@@ -51,6 +59,12 @@ pub struct SavedPatch {
     /// What the player called the instance, where they have.
     #[serde(default)]
     pub name: Option<String>,
+    /// Who made the patch, in full, where it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// The short tag the author's patch files end with, such as "CC", where it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_tag: Option<String>,
     pub voices: usize,
     /// Mono, and how, or absent where the patch is poly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,6 +87,23 @@ pub struct SavedPatch {
     pub tables: Vec<SavedTable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<SavedSample>,
+}
+
+impl SavedPatch {
+    /// Who made the patch, as the file says.
+    pub fn author(&self) -> Author {
+        Author {
+            name: self.author.clone(),
+            tag: self.author_tag.clone(),
+        }
+    }
+
+    /// Credits the patch to `author`.
+    pub fn with_author(mut self, author: &Author) -> Self {
+        self.author = author.name.clone();
+        self.author_tag = author.tag.clone();
+        self
+    }
 }
 
 /// A sample, kept by where it was found (Rory, 30 September 2026): its file's absolute path, its
@@ -371,6 +402,8 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
     SavedPatch {
         calmsynth: FORMAT,
         name: name.map(str::to_string),
+        author: None,
+        author_tag: None,
         voices: document.voices(),
         mono: match document.polyphony() {
             Polyphony::Poly(_) => None,

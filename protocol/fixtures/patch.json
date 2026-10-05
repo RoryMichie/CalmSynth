@@ -3,6 +3,8 @@
   "revision": 3,
   "patch": {
     "name": "Bass",
+    "author": "Rory A. Michie (CalmComputers)",
+    "author_tag": "CC",
     "velocity_add": 20,
     "voices": 1,
     "mono": "glide",

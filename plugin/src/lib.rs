@@ -412,20 +412,24 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let before = editing.take();
         let revision = before.as_ref().map_or(0, |before| before.revision + 1);
         let from_host = loaded.and_then(|(saved, slots)| match calmsynth_patchfile::load(&saved) {
-            Ok(document) => Some((document, saved.name, slots)),
+            Ok(document) => Some((document, (saved.name.clone(), saved.author()), slots)),
             Err(error) => {
                 log(&format!("the saved patch could not be loaded: {error}"));
                 None
             }
         });
         // What its tables were before their changes goes with the patch, and not with one loaded.
-        let (document, name, tables_before) = match (from_host, before) {
-            (Some((document, name, slots)), _) => {
+        let (document, (name, author), tables_before) = match (from_host, before) {
+            (Some((document, credit, slots)), _) => {
                 shared.params.restore(&slots, &document);
-                (document, name, Default::default())
+                (document, credit, Default::default())
             }
-            (None, Some(before)) => (before.document, before.name, before.tables_before),
-            (None, None) => (patch::patch(), None, Default::default()),
+            (None, Some(before)) => (
+                before.document,
+                (before.name, before.author),
+                before.tables_before,
+            ),
+            (None, None) => (patch::patch(), Default::default(), Default::default()),
         };
         shared.params.reconcile(&document);
         let mut planner = Planner::with_tasks(config, tasks);
@@ -461,6 +465,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             planner,
             revision,
             name,
+            author,
             velocity_add: Arc::clone(&shared.velocity_add),
             to_audio,
             returned,

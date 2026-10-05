@@ -48,6 +48,8 @@ fn sample_patch() -> Patch {
     };
     Patch {
         name: Some("Bass".into()),
+        author: Some("Rory A. Michie (CalmComputers)".into()),
+        author_tag: Some("CC".into()),
         velocity_add: 20,
         voices: 1,
         mono: Some(Mono::Glide),
@@ -657,6 +659,16 @@ fn requests() {
             6,
             Command::RenameInstance {
                 name: "Bass".into(),
+            },
+        ),
+    );
+    check(
+        "request-set-author",
+        request(
+            6,
+            Command::SetAuthor {
+                author: Some("Rory A. Michie (CalmComputers)".into()),
+                tag: Some("CC".into()),
             },
         ),
     );

@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "set_author",
+    "author": "Rory A. Michie (CalmComputers)",
+    "tag": "CC"
+  }
+}

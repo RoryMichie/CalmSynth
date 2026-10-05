@@ -97,11 +97,14 @@ public sealed record Reading(
 
 /// <summary>A patch, and what the player called the instance, null until
 /// they have; and what the instance adds to the velocity of every note its
-/// host plays, from -127 to 127, the instance's and not the patch's.</summary>
+/// host plays, from -127 to 127, the instance's and not the patch's; and
+/// who made the patch, in full and by the tag their files end with, each
+/// null where the patch does not say.</summary>
 public sealed record Patch(
     string? Name, int VelocityAdd, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, PolyGlide PolyGlide,
     IReadOnlyList<Module> Modules,
-    IReadOnlyList<Connection> Connections);
+    IReadOnlyList<Connection> Connections,
+    string? Author = null, string? AuthorTag = null);
 
 /// <summary>How a mono patch plays a key pressed while another is held:
 /// legato, gliding, or afresh. A patch with none is poly.</summary>
@@ -289,6 +292,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(ClearSolos), "clear_solos")]
 [JsonDerivedType(typeof(Replace), "replace")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
+[JsonDerivedType(typeof(SetAuthor), "set_author")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
@@ -339,6 +343,9 @@ public sealed record ClearMutes : Command;
 public sealed record ClearSolos : Command;
 public sealed record Replace(uint Module, string ModuleKind) : Command;
 public sealed record RenameInstance(string Name) : Command;
+/// <summary>Credits the patch to an author, in full, with the tag their
+/// patch files end with; a null clears either.</summary>
+public sealed record SetAuthor(string? Author, string? Tag) : Command;
 /// <summary>What the instance adds to the velocity of every note its host
 /// plays, from -127 to 127; the instance's, not the patch's.</summary>
 public sealed record SetVelocityAdd(int Add) : Command;
@@ -529,7 +536,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 24;
+    public const uint Version = 25;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

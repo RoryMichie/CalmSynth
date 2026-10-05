@@ -52,7 +52,8 @@ pub fn starting_patch() -> Document {
 }
 
 /// The patch as the protocol has it, with the instance's name, what it adds to the velocity of
-/// the notes its host plays, and the count of its changes.
+/// the notes its host plays, and the count of its changes. It credits no author: a caller that
+/// keeps one adds it.
 pub fn patch_message(
     document: &Document,
     name: Option<&str>,
@@ -139,6 +140,8 @@ pub fn patch_message(
         revision,
         patch: protocol::Patch {
             name: name.map(str::to_string),
+            author: None,
+            author_tag: None,
             velocity_add,
             voices: document.voices() as u32,
             mono: match document.polyphony() {
@@ -279,16 +282,16 @@ fn insert_at(place: protocol::Place) -> Insert {
 /// A patch read from a file, for choosing modules of it: its samples found where their paths
 /// say, or missing.
 pub fn read_patch(path: &str) -> Result<Document, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("could not read the file: {error}"))?;
-    calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text)?)
+    calmsynth_patchfile::load(&read_saved(path)?)
 }
 
-/// What an edit did: the module an insert made, and what is to be said of it.
+/// What an edit did: the module an insert made, and what is to be said of it; and of a patch
+/// loaded, who made it, as its file says, which the caller keeps beside the patch.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Edited {
     pub made: Option<ModuleId>,
     pub said: Vec<String>,
+    pub author: Option<calmsynth_patchfile::Author>,
 }
 
 /// As [`edit_with`], with what is to be said of the edit: of an insert from a patch, what was
@@ -305,13 +308,30 @@ pub fn edit_saying(
             Ok(Edited {
                 made: grafted.made.first().copied(),
                 said: grafted.said,
+                author: None,
+            })
+        }
+        Command::LoadPatch { path } => {
+            let saved = read_saved(&path)?;
+            *document = calmsynth_patchfile::load(&saved)?;
+            Ok(Edited {
+                author: Some(saved.author()),
+                ..Edited::default()
             })
         }
         command => Ok(Edited {
             made: edit_with(document, command, surroundings)?,
             said: Vec::new(),
+            author: None,
         }),
     }
+}
+
+/// A patch file, read.
+fn read_saved(path: &str) -> Result<calmsynth_patchfile::SavedPatch, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("could not read the file: {error}"))?;
+    calmsynth_patchfile::from_text(&text)
 }
 
 /// An insert from a patch in a file, its modules found by their names there.
@@ -439,6 +459,7 @@ pub fn edit_with(
                 .map_err(words)
         }
         Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
+        Command::SetAuthor { .. } => Err("the author is kept elsewhere".into()),
         Command::SetVelocityAdd { .. } => {
             Err("the velocity is added by the plugin, to the notes its host plays".into())
         }
@@ -571,9 +592,7 @@ pub fn edit_with(
             )
         }
         Command::LoadPatch { path } => {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|error| format!("could not read the file: {error}"))?;
-            *document = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text)?)?;
+            *document = calmsynth_patchfile::load(&read_saved(&path)?)?;
             Ok(None)
         }
         Command::ReadPatch { .. } => Err("a patch is read elsewhere".into()),

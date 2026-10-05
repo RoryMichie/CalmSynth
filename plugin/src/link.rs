@@ -225,7 +225,7 @@ impl Shared {
             return loaded.clone();
         }
         match self.editing.lock().expect("never poisoned").as_ref() {
-            Some(editing) => calmsynth_patchfile::save(&editing.document, editing.name.as_deref()),
+            Some(editing) => editing.saved(),
             None => calmsynth_patchfile::save(&crate::patch::patch(), None),
         }
     }
@@ -558,6 +558,7 @@ mod tests {
                 planner: Planner::new(config),
                 revision: 0,
                 name: None,
+                author: Default::default(),
                 velocity_add: Arc::clone(&velocity_add),
                 to_audio,
                 returned,
