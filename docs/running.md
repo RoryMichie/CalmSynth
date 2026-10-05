@@ -2,7 +2,7 @@
 
 Commands for testing, building, benchmarking, profiling, and the example renders.
 
-* `cargo test --workspace` runs every test.
+* `cargo test --workspace` runs every test, optimised (Cargo.toml's test profile): about 45 s to run, and a minute to build from nothing. Unoptimised it took nearly eight minutes, most of it five property tests (tests.md, the suite's time).
 * `cargo build --release -p calmsynth-cli` builds `calmsynth`, at target/release/calmsynth.exe; `calmsynth help` says the rest, `calmsynth help table` what a wavetable's formulas may say, and the skill in .claude/skills/calmsynth how Claude works with it.
 * `calmsynth migrate <file or folder>...` brings patch files saved by an earlier CalmSynth to the format this one writes: each file named, and every .calmsynth file of each folder named, not those of the folders inside it. Each file as it was is kept beside it with ".before" after its name, and one in this format already is left alone. A patch is brought over whenever it is loaded, too, so this is for bringing files over without opening each.
 * `.\build-clap.ps1` builds the plugin and puts it at build\CalmSynth.clap, for REAPER to find there. REAPER holds the file open while the plugin is loaded, and often after the last instance is gone (Rory, 4 October 2026), so close REAPER before building again; the script says so where it cannot replace the file.

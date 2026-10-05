@@ -22,3 +22,9 @@ proptest = "1"
 
 [profile.bench]
 debug = true
+
+# Tests run optimised: unoptimised, the property tests that render random patches took 471 s of
+# the suite's run, and 44 s optimised (5 October 2026). Optimising changes no sample, as Rust's
+# floating point means the same at every level, and debug assertions and overflow checks stay on.
+[profile.test]
+opt-level = 2
