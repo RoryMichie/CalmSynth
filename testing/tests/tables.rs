@@ -242,6 +242,63 @@ fn a_table_is_renamed_and_is_the_same_table() {
     assert!(!calmsynth_editing::is_slow(&rename("x")));
 }
 
+/// The amplitudes of every frame of the patch resampled at C 3 for half a second into 8 frames,
+/// after so long a pre-roll.
+fn resampled_after(document: &Document, module: ModuleId, pre_roll: Option<f64>) -> Vec<Vec<f32>> {
+    let mut played = document.clone();
+    edit_with(
+        &mut played,
+        Command::EditTable {
+            module: module.number(),
+            edit: TableEdit::Resample {
+                key: 48,
+                seconds: 0.5,
+                frames: 8,
+                velocity: 0.8,
+                pre_roll,
+            },
+        },
+        &Surroundings {
+            sample_rate: 48_000.0,
+            macros: Vec::new(),
+        },
+    )
+    .unwrap();
+    (1..=8).map(|frame| read(&played, module, frame).frame.unwrap().amplitudes).collect()
+}
+
+#[test]
+fn a_pre_roll_meets_what_runs_freely_where_it_has_got_to() {
+    use calmsynth_engine::modules::Chorus;
+    let (plain, module) = patch();
+    // Nothing in the starting patch runs while no key is down, so a pre-roll changes nothing.
+    let without = resampled_after(&plain, module, None);
+    assert_eq!(resampled_after(&plain, module, Some(0.0)), without);
+    assert_eq!(resampled_after(&plain, module, Some(0.37)), without);
+    // A chorus after the voices swings all the while, so a pre-roll meets it elsewhere.
+    let mut chorused = plain.clone();
+    let output = chorused.output();
+    let (into_output, last) = chorused
+        .connections()
+        .find(|(_, connection)| connection.to.module == output)
+        .map(|(id, connection)| (id, connection.from))
+        .unwrap();
+    chorused.disconnect(into_output).unwrap();
+    let chorus = chorused.add(Chorus {
+        rate: 3.0,
+        delay: 1.1,
+        depth: 1.0,
+        mix: 0.5,
+        copies: 7,
+        rate_spread: 1.0,
+    });
+    chorused.connect(last, chorus.port(Chorus::AUDIO)).unwrap();
+    chorused.connect(chorus.port(0), output.port(0)).unwrap();
+    let start = resampled_after(&chorused, module, None);
+    assert_eq!(resampled_after(&chorused, module, Some(0.0)), start);
+    assert_ne!(resampled_after(&chorused, module, Some(0.37)), start);
+}
+
 #[test]
 fn a_patch_that_is_only_its_table_resamples_to_its_table() {
     let (mut document, module) = patch();
@@ -263,6 +320,7 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
         seconds: 1.0,
         frames,
         velocity: 0.8,
+        pre_roll: None,
     };
     // At two rates, neither a whole number of samples to the period of C 3.
     for sample_rate in [48_000.0, 44_100.0] {
@@ -342,7 +400,8 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
                 key: 48,
                 seconds: 0.0,
                 frames: 8,
-                velocity: 0.8
+                velocity: 0.8,
+                pre_roll: None
             }
         )
         .unwrap_err(),

@@ -602,12 +602,16 @@ pub enum TableEdit {
     },
     /// Plays the patch, one key for so many seconds, and makes the table from what it played:
     /// so many frames, each a period of the note, evenly spaced through it, the whole brought
-    /// to a peak of 1.
+    /// to a peak of 1. With a pre-roll, the patch first runs that many seconds in silence before
+    /// the key goes down, so that what runs freely, such as a chorus after the voices, is met
+    /// where it has got to rather than where it starts.
     Resample {
         key: u8,
         seconds: f64,
         frames: u32,
         velocity: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pre_roll: Option<f64>,
     },
     /// Makes the table from a WAV file cut into periods, a frame to each, or `frames` of them
     /// evenly spaced where it has more: its period from `hertz`, or found where there is none.

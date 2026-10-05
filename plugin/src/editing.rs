@@ -1258,6 +1258,7 @@ mod tests {
                 seconds: 0.25,
                 frames: 4,
                 velocity: 0.8,
+                pre_roll: None,
             },
         );
         assert_eq!(resampled.error, None);

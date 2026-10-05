@@ -130,6 +130,14 @@ pub enum TableArg {
         frames: u32,
         #[arg(long, default_value_t = 0.8)]
         velocity: f32,
+        /// Seconds the patch runs in silence before the key goes down, so that what runs freely,
+        /// such as a chorus after the voice sum, is met where it has got to: a length, such as
+        /// 3.5, or a range, such as 2-8, for a length drawn at random within it, which is said.
+        #[arg(long)]
+        pre_roll: Option<String>,
+        /// Draws the pre-roll from this number, so that a range gives the same length again.
+        #[arg(long)]
+        seed: Option<u64>,
     },
     /// Makes the table from a WAV file cut into periods, a frame to each.
     Slice {
@@ -438,15 +446,24 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
             seconds,
             frames,
             velocity,
-        } => (
-            find(&module)?,
-            TableEdit::Resample {
-                key: crate::play::key(&note)?,
-                seconds,
-                frames,
-                velocity,
-            },
-        ),
+            pre_roll,
+            seed,
+        } => {
+            let pre_roll = pre_roll.as_deref().map(|text| pre_roll_of(text, seed)).transpose()?;
+            if let Some(seconds) = pre_roll {
+                println!("pre-roll: {seconds:.3} seconds");
+            }
+            (
+                find(&module)?,
+                TableEdit::Resample {
+                    key: crate::play::key(&note)?,
+                    seconds,
+                    frames,
+                    velocity,
+                    pre_roll,
+                },
+            )
+        }
         TableArg::Slice {
             module,
             file,
@@ -491,9 +508,53 @@ pub fn save(session: &mut dyn Session, module: &str, file: &std::path::Path) -> 
     Ok(())
 }
 
+/// A pre-roll in seconds: a length, or a range "a-b" drawn from uniformly, from the seed where
+/// one is given and from the clock where not.
+fn pre_roll_of(text: &str, seed: Option<u64>) -> Result<f64, String> {
+    let number = |part: &str| {
+        part.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .ok_or_else(|| format!("a pre-roll is seconds, such as 3.5, or a range of them, such as 2-8, not \"{text}\""))
+    };
+    let Some((low, high)) = text.split_once('-') else {
+        return number(text);
+    };
+    let (low, high) = (number(low)?, number(high)?);
+    if high < low {
+        return Err(format!("a pre-roll's range goes up, not \"{text}\""));
+    }
+    let seed = seed.unwrap_or_else(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos() as u64)
+    });
+    // SplitMix64, one step: the seed's bits mixed, so that seeds next to each other draw far
+    // apart; the top 53 bits are the share of the way through the range.
+    let mut z = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    let share = (z >> 11) as f64 / (1u64 << 53) as f64;
+    Ok(low + share * (high - low))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pre_roll_is_a_length_or_a_range_drawn_from() {
+        assert_eq!(pre_roll_of("3.5", None), Ok(3.5));
+        let drawn = pre_roll_of("2-8", Some(7)).unwrap();
+        assert!((2.0..8.0).contains(&drawn), "{drawn}");
+        assert_eq!(pre_roll_of("2-8", Some(7)), Ok(drawn), "a seed draws the same again");
+        assert_ne!(pre_roll_of("2-8", Some(8)), Ok(drawn));
+        assert_eq!(pre_roll_of("0.25-0.25", Some(1)), Ok(0.25));
+        assert!(pre_roll_of("8-2", None).is_err());
+        assert!(pre_roll_of("soon", None).is_err());
+    }
 
     #[test]
     fn frames_are_written_as_one_a_range_or_all() {

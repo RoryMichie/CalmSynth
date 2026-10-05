@@ -195,8 +195,10 @@ pub fn made_table(
             seconds,
             frames,
             velocity,
+            pre_roll,
         } => {
-            table = resampled(document, surroundings, *key, *seconds, *frames, *velocity)?;
+            let pre_roll = pre_roll.unwrap_or(0.0);
+            table = resampled(document, surroundings, *key, *seconds, *frames, *velocity, pre_roll)?;
             name = "resampled".to_string();
         }
         TableEdit::Slice {
@@ -247,13 +249,15 @@ fn frame_count(frames: u32) -> Result<usize, String> {
 /// How long a patch is played to be resampled, at most, in seconds.
 const MOST_SECONDS: f64 = 60.0;
 
-/// The patch played, one key held for `seconds`, as one channel: the mean of its two.
+/// The patch played, one key held for `seconds`, as one channel: the mean of its two. It runs
+/// `pre_roll` samples in silence first, which are left out.
 fn played(
     document: &Document,
     surroundings: &Surroundings,
     key: u8,
     velocity: f32,
     samples: usize,
+    pre_roll: usize,
 ) -> Vec<f32> {
     const BLOCK: usize = 512;
     let mut engine = Engine::new();
@@ -275,6 +279,22 @@ fn played(
             },
         })
         .collect();
+    let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+    // The silence first, the macros set at its start, so that the key goes down on its sample.
+    let mut rolled = 0;
+    while rolled < pre_roll {
+        let block = BLOCK.min(pre_roll - rolled);
+        engine.process(
+            if rolled == 0 { &events[..] } else { &[] },
+            &mut left[..block],
+            &mut right[..block],
+        );
+        drop(engine.take_readings());
+        rolled += block;
+    }
+    if pre_roll > 0 {
+        events.clear();
+    }
     events.push(Event {
         at: 0,
         played: Played::Pressed {
@@ -286,7 +306,6 @@ fn played(
     let latency = engine.latency();
     let total = samples + latency;
     let mut sound = Vec::with_capacity(total);
-    let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
     while sound.len() < total {
         let block = BLOCK.min(total - sound.len());
         let first = sound.is_empty();
@@ -315,6 +334,7 @@ fn resampled(
     seconds: f64,
     frames: u32,
     velocity: f32,
+    pre_roll: f64,
 ) -> Result<Table, String> {
     let frames = frame_count(frames)?;
     if key > 127 {
@@ -324,6 +344,9 @@ fn resampled(
         return Err(format!(
             "a patch is played for more than 0 and at most {MOST_SECONDS} seconds"
         ));
+    }
+    if !(0.0..=MOST_SECONDS).contains(&pre_roll) {
+        return Err(format!("a pre-roll is from 0 to {MOST_SECONDS} seconds"));
     }
     let rate = surroundings.sample_rate;
     if !(rate > 0.0) {
@@ -337,7 +360,8 @@ fn resampled(
     // A little past the end, for the sinc that reads between samples to reach into: 32 samples,
     // or as many more as a period is longer than a frame.
     let reach = 64 + (period / 32.0) as usize;
-    let sound = played(document, surroundings, key, velocity, length as usize + reach);
+    let pre_roll = (pre_roll * rate).round() as usize;
+    let sound = played(document, surroundings, key, velocity, length as usize + reach, pre_roll);
     let starts = evenly_spaced(length, period, frames);
     let mut table = Table::from_spectra(frames_from_sound(&sound, period, &starts));
     table

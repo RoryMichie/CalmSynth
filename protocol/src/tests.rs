@@ -502,6 +502,7 @@ fn tables() {
                 seconds: 1.0,
                 frames: 256,
                 velocity: 0.8,
+                pre_roll: None,
             },
         ),
     );
