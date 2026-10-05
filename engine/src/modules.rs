@@ -72,6 +72,7 @@ pub use wavetable::{
     ALIASED, FrameInterpolation, SyncMode, SyncSmoothing, WavetableOscillator,
 };
 pub use sampler::Sampler;
+pub use unison::SpreadMode;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
@@ -102,6 +103,7 @@ mod reverb;
 mod surge_reverbs;
 mod nimbus;
 mod sampler;
+mod unison;
 mod wavetable;
 mod wind;
 

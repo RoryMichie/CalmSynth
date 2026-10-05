@@ -7,7 +7,8 @@ use calmsynth_dsp::spectral::{SpectralWarp, TABLE_FUNDAMENTAL};
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::modules::{
-    ALIASED, FrameInterpolation, Oscillator, Shape, SyncMode, SyncSmoothing, WavetableOscillator,
+    ALIASED, FrameInterpolation, Oscillator, Shape, SpreadMode, SyncMode, SyncSmoothing,
+    WavetableOscillator,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
@@ -275,7 +276,16 @@ fn the_unison_and_the_warps_are_in_categories_and_old_names_load() {
         let setting = oscillator.settings().into_iter().find(|s| s.name == name).map(|s| s.category);
         input.or(setting).unwrap_or_else(|| panic!("no {name}"))
     };
-    for name in ["unison", "detune", "blend", "spread", "detune curve", "random phase", "random seed"] {
+    for name in [
+        "unison",
+        "detune",
+        "blend",
+        "spread",
+        "spread mode",
+        "detune curve",
+        "random phase",
+        "random seed",
+    ] {
         assert_eq!(category(name), "unison", "{name}");
     }
     for name in ["warp", "warp phase", "warp mode"] {
@@ -386,6 +396,115 @@ fn no_spread_makes_the_two_channels_the_same() {
     assert!(left.iter().any(|sample| sample.abs() > 0.1));
     for (n, (a, b)) in left.iter().zip(&right).enumerate() {
         assert_eq!(a.to_bits(), b.to_bits(), "at {n}: {a} and {b}");
+    }
+}
+
+/// How much of a lane stays on its side and how much crosses, at a width w of the field: equal
+/// power, sin and cos of pi (1 + w) / 4.
+fn panned(width: f64) -> (f64, f64) {
+    let angle = std::f64::consts::PI * (1.0 + width) / 4.0;
+    (libm::sin(angle), libm::cos(angle))
+}
+
+#[test]
+fn spaced_copies_sound_at_their_places() {
+    // Five copies, the detune not curved: the middle at the note, the first pair half a semitone
+    // out at half the spread, its left sharp, and the second a semitone out at the whole of it,
+    // its left flat (Rory, 5 October 2026).
+    for spread in [1.0f32, 0.5] {
+        let (left, right) = played(
+            WavetableOscillator {
+                detune: 1.0,
+                detune_power: 0.0,
+                spread,
+                spread_mode: SpreadMode::Spaced,
+                ..WavetableOscillator::ratio(one_sine(), 1.0).copies(5)
+            },
+            48_000,
+        );
+        let (middle, rest) = gains(0.8, 3);
+        let (middle, rest) = (f64::from(middle), f64::from(rest));
+        let semitones = |s: f64| 440.0 * 2f64.powf(s / 12.0);
+        let spread = f64::from(spread);
+        let (inner, outer) = (panned(0.5 * spread), panned(spread));
+        // The middle copy is the same in both lanes, so each side has both.
+        let centre = panned(spread);
+        let expected = [
+            (semitones(0.0), middle * (centre.0 + centre.1), middle * (centre.0 + centre.1)),
+            (semitones(0.5), rest * inner.0, rest * inner.1),
+            (semitones(-0.5), rest * inner.1, rest * inner.0),
+            (semitones(-1.0), rest * outer.0, rest * outer.1),
+            (semitones(1.0), rest * outer.1, rest * outer.0),
+        ];
+        for (frequency, on_left, on_right) in expected {
+            let (l, r) = (level_at(&left, frequency), level_at(&right, frequency));
+            assert!(
+                (l - on_left).abs() < 0.02 && (r - on_right).abs() < 0.02,
+                "spread {spread}, {frequency} Hz: {l} and {r}, not {on_left} and {on_right}"
+            );
+        }
+    }
+}
+
+#[test]
+fn spaced_and_sides_are_the_same_up_to_three_copies_and_with_no_spread() {
+    let with = |copies, spread, spread_mode| {
+        played(
+            WavetableOscillator {
+                detune: 0.7,
+                spread,
+                spread_mode,
+                random_phase: 1.0,
+                ..WavetableOscillator::ratio(test_table(), 1.0).copies(copies)
+            },
+            4000,
+        )
+    };
+    for copies in [1, 2, 3] {
+        assert_eq!(
+            with(copies, 0.6, SpreadMode::Sides),
+            with(copies, 0.6, SpreadMode::Spaced),
+            "{copies} copies"
+        );
+    }
+    for copies in [4, 7, 16] {
+        let (sides, spaced) = (with(copies, 0.0, SpreadMode::Sides), with(copies, 0.0, SpreadMode::Spaced));
+        for (a, b) in sides.0.iter().chain(&sides.1).zip(spaced.0.iter().chain(&spaced.1)) {
+            assert!((a - b).abs() < 1e-5, "{copies} copies: {a} and {b}");
+        }
+        assert_ne!(with(copies, 1.0, SpreadMode::Sides), with(copies, 1.0, SpreadMode::Spaced));
+    }
+}
+
+#[test]
+fn a_synced_spaced_unison_with_no_spread_is_the_synced_sides() {
+    // The sync's smoothing of each reset crosses between the sides as the lanes do.
+    let synced = |spread_mode| {
+        let mut patch = Document::new();
+        let leader = patch.add(WavetableOscillator::ratio(one_sine(), 1.0));
+        let follower = patch.add(WavetableOscillator {
+            detune: 0.4,
+            spread: 0.0,
+            spread_mode,
+            random_phase: 1.0,
+            sync: SyncMode::Hard,
+            ..WavetableOscillator::ratio(test_table(), 1.7).copies(6)
+        });
+        let output = patch.output();
+        patch
+            .connect(
+                leader.port(WavetableOscillator::PHASE_OUT),
+                follower.port(WavetableOscillator::SYNC),
+            )
+            .unwrap();
+        patch.connect(follower.port(0), output.port(0)).unwrap();
+        let rendered = render(&patch, CONFIG, &[4000], &A_HELD);
+        (rendered.left, rendered.right)
+    };
+    let (sides, spaced) = (synced(SpreadMode::Sides), synced(SpreadMode::Spaced));
+    assert!(sides.0.iter().any(|sample| sample.abs() > 0.1));
+    for (a, b) in sides.0.iter().chain(&sides.1).zip(spaced.0.iter().chain(&spaced.1)) {
+        assert!((a - b).abs() < 1e-5, "{a} and {b}");
     }
 }
 

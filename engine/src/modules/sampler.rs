@@ -7,6 +7,7 @@ use calmsynth_dsp::sample::{Likeness, Loop, Prepared};
 
 use super::Retrigger;
 use super::random::{draw, seed};
+use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use crate::document::EditError;
 use crate::module::{
     Combines, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
@@ -69,6 +70,8 @@ pub struct Sampler {
     pub detune: f32,
     pub blend: f32,
     pub spread: f32,
+    /// How the copies are placed between the channels, as the wavetable oscillator's are.
+    pub spread_mode: SpreadMode,
     /// Seconds within which each copy starts a note later than the start point, at random:
     /// the wavetable's random phase, for a sample. Each voice draws from a stream of its own,
     /// so the draws are the same whatever the host's blocks.
@@ -131,6 +134,7 @@ impl Sampler {
             detune: 0.2,
             blend: 0.8,
             spread: 1.0,
+            spread_mode: SpreadMode::Sides,
             random_start: 0.0,
             prepared: OnceLock::new(),
         }
@@ -275,6 +279,17 @@ impl ModuleSpec for Sampler {
             },
             Setting {
                 category: "",
+                name: "spread mode",
+                value: SettingValue::Choice {
+                    chosen: SPREAD_MODES_IN_ORDER
+                        .iter()
+                        .position(|&mode| mode == self.spread_mode)
+                        .unwrap_or(0),
+                    options: options::SPREAD_MODES,
+                },
+            },
+            Setting {
+                category: "",
                 name: "random start",
                 value: seconds(self.random_start),
             },
@@ -321,6 +336,9 @@ impl ModuleSpec for Sampler {
             "embedded" => changed.embedded = change.switch()?,
             "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
             "detune curve" => changed.detune_power = change.number()?,
+            "spread mode" => {
+                changed.spread_mode = SPREAD_MODES_IN_ORDER[change.choice(options::SPREAD_MODES)?];
+            }
             "random start" => changed.random_start = seconds(change)?,
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -437,6 +455,10 @@ impl ModuleSpec for Sampler {
             ratios: [1.0; MOST_COPIES],
             detune_was: STALE,
             gains: [1.0; MOST_COPIES],
+            spaced: self.spread_mode.spaces(copies),
+            places: places(copies),
+            staying: [1.0; MOST_COPIES],
+            crossing: [0.0; MOST_COPIES],
             blend_was: STALE,
             spreading: (1.0, 0.0),
             spread_was: STALE,
@@ -470,6 +492,12 @@ struct SamplerVoice {
     detune_was: u32,
     /// Each lane's gain, and the blend it is for.
     gains: [f32; MOST_COPIES],
+    /// Whether the copies are spaced, each pair's place as a share of the spread, and, spaced,
+    /// how much of each lane stays on its own side and how much crosses, gain and all.
+    spaced: bool,
+    places: [f32; MOST_COPIES / 2],
+    staying: [f32; MOST_COPIES],
+    crossing: [f32; MOST_COPIES],
     blend_was: u32,
     /// How much of each channel stays and how much of the other joins it, and the spread.
     spreading: (f32, f32),
@@ -510,7 +538,8 @@ impl SamplerVoice {
                 self.ratios[2 * pair + 1] = right;
             }
         }
-        if blend.to_bits() != self.blend_was {
+        let blend_changed = blend.to_bits() != self.blend_was;
+        if blend_changed {
             self.blend_was = blend.to_bits();
             let lanes = self.lanes();
             if self.copies > 2 {
@@ -525,17 +554,34 @@ impl SamplerVoice {
                 self.gains[..lanes].fill(1.0);
             }
         }
-        if spread.to_bits() != self.spread_was {
-            self.spread_was = spread.to_bits();
-            let s = if spread.is_finite() { spread.clamp(0.0, 1.0) } else { 1.0 };
-            // A full spread leaves the channels exactly as they are, where cos(pi / 2) in
-            // floating point is not quite nothing.
-            self.spreading = if s == 1.0 {
+        let spread_changed = spread.to_bits() != self.spread_was;
+        // A full spread leaves the channels exactly as they are, where cos(pi / 2) in floating
+        // point is not quite nothing.
+        let spreading = |s: f32| {
+            if s >= 1.0 {
                 (1.0, 0.0)
             } else {
                 let angle = core::f64::consts::FRAC_PI_2 * f64::from(1.0 + s) / 2.0;
                 (libm::sin(angle) as f32, libm::cos(angle) as f32)
-            };
+            }
+        };
+        let s = if spread.is_finite() { spread.clamp(0.0, 1.0) } else { 1.0 };
+        if spread_changed {
+            self.spread_was = spread.to_bits();
+            // Spaced, each pair is spread by its own place below, and the sides are left be.
+            if !self.spaced {
+                self.spreading = spreading(s);
+            }
+        }
+        // Spaced, a pair at place w is spread as the sides are by the spread times w.
+        if self.spaced && (blend_changed || spread_changed) {
+            for pair in 0..pairs {
+                let (stay, cross) = spreading(s * self.places[pair]);
+                for lane in [2 * pair, 2 * pair + 1] {
+                    self.staying[lane] = self.gains[lane] * stay;
+                    self.crossing[lane] = self.gains[lane] * cross;
+                }
+            }
         }
     }
 }
@@ -618,12 +664,25 @@ impl Voice for SamplerVoice {
                     Some(looped) => prepared.read_looped(self.positions[lane], speed, looped, likeness),
                     None => prepared.read(self.positions[lane], speed),
                 };
-                let gain = self.gains[lane];
-                if odd && lane == 0 {
-                    sides[0] += gain * l;
-                    sides[1] += gain * r;
+                if self.spaced {
+                    // Each channel of the middle copy, and each other lane's, partly crosses.
+                    let (stay, cross) = (self.staying[lane], self.crossing[lane]);
+                    if odd && lane == 0 {
+                        sides[0] += stay * l + cross * r;
+                        sides[1] += stay * r + cross * l;
+                    } else {
+                        let sample = if side == 0 { l } else { r };
+                        sides[side] += stay * sample;
+                        sides[1 - side] += cross * sample;
+                    }
                 } else {
-                    sides[side] += gain * if side == 0 { l } else { r };
+                    let gain = self.gains[lane];
+                    if odd && lane == 0 {
+                        sides[0] += gain * l;
+                        sides[1] += gain * r;
+                    } else {
+                        sides[side] += gain * if side == 0 { l } else { r };
+                    }
                 }
                 let ended =
                     prepared.advance(&mut self.positions[lane], speed, end, looped.as_ref());

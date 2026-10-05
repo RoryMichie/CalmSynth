@@ -306,10 +306,80 @@ fn two_copies_an_octave_apart_are_an_octave_below_and_above_on_their_sides() {
     assert!((right / 2000.0 - 1.0).abs() < 1e-4, "{right}");
 }
 
+/// The level of the component at `frequency` in so many samples at 48 kHz.
+fn level_at(samples: &[f32], frequency: f64) -> f64 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (n, &sample) in samples.iter().enumerate() {
+        let angle = 2.0 * core::f64::consts::PI * frequency * n as f64 / 48_000.0;
+        re += f64::from(sample) * libm::cos(angle);
+        im += f64::from(sample) * libm::sin(angle);
+    }
+    2.0 * libm::sqrt(re * re + im * im) / samples.len() as f64
+}
+
+#[test]
+fn spaced_copies_sound_at_their_places() {
+    // Four copies of a 1 kHz sine, the detune of 12 semitones not curved: the first pair 4
+    // semitones out at a third of the field, its left flat, and the second an octave out at the
+    // whole of it, its left sharp (Rory, 5 October 2026).
+    let (mut patch, module) = patch_of(Sampler::playing(audio(sine(1000.0, 192_000)), reference()));
+    set(&mut patch, module, "unison", SettingChange::Whole(4));
+    set(&mut patch, module, "detune curve", SettingChange::Number(0.0));
+    set(&mut patch, module, "spread mode", SettingChange::Choice(1));
+    patch.set_rest(module.port(Sampler::DETUNE), 12.0).unwrap();
+    let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 69)]);
+    let blend = 0.8f64;
+    let (middle, rest) = (1.0 - 0.6 * blend, 0.6 * (1.0 - (1.0 - blend) * (1.0 - blend)));
+    let gain = 1.0 / (middle * middle + rest * rest).sqrt();
+    let (middle, rest) = (gain * middle, gain * rest);
+    let panned = |width: f64| {
+        let angle = core::f64::consts::PI * (1.0 + width) / 4.0;
+        (libm::sin(angle), libm::cos(angle))
+    };
+    let (inner, outer) = (panned(1.0 / 3.0), panned(1.0));
+    let semitones = |s: f64| 1000.0 * 2f64.powf(s / 12.0);
+    let expected = [
+        (semitones(-4.0), middle * inner.0, middle * inner.1),
+        (semitones(4.0), middle * inner.1, middle * inner.0),
+        (semitones(12.0), rest * outer.0, rest * outer.1),
+        (semitones(-12.0), rest * outer.1, rest * outer.0),
+    ];
+    for (frequency, on_left, on_right) in expected {
+        let (l, r) = (level_at(&heard.left, frequency), level_at(&heard.right, frequency));
+        assert!(
+            (l - on_left).abs() < 0.02 && (r - on_right).abs() < 0.02,
+            "{frequency} Hz: {l} and {r}, not {on_left} and {on_right}"
+        );
+    }
+}
+
+#[test]
+fn spaced_with_no_spread_is_sides_with_none() {
+    let with = |mode| {
+        let (mut patch, module) = patch_of(Sampler::playing(audio(sine(700.0, 30_000)), reference()));
+        set(&mut patch, module, "unison", SettingChange::Whole(7));
+        set(&mut patch, module, "spread mode", SettingChange::Choice(mode));
+        patch.set_rest(module.port(Sampler::SPREAD), 0.0).unwrap();
+        render(&patch, CONFIG, &[10_000], &[pressed(0, 64)])
+    };
+    let (sides, spaced) = (with(0), with(1));
+    assert!(sides.left.iter().any(|sample| sample.abs() > 0.1));
+    for (a, b) in sides.left.iter().chain(&sides.right).zip(spaced.left.iter().chain(&spaced.right)) {
+        assert!((a - b).abs() < 1e-5, "{a} and {b}");
+    }
+}
+
 #[test]
 fn unison_is_the_same_whatever_the_blocks() {
+    for mode in [0, 1] {
+        unison_in_mode_is_the_same_whatever_the_blocks(mode);
+    }
+}
+
+fn unison_in_mode_is_the_same_whatever_the_blocks(spread_mode: usize) {
     let (mut patch, module) = patch_of(Sampler::playing(audio(sine(700.0, 30_000)), reference()));
     set(&mut patch, module, "unison", SettingChange::Whole(5));
+    set(&mut patch, module, "spread mode", SettingChange::Choice(spread_mode));
     patch.set_rest(module.port(Sampler::SPREAD), 0.6).unwrap();
     let played = [
         pressed(0, 64),

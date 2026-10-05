@@ -11,6 +11,7 @@ use calmsynth_dsp::warp::{PhaseWarp, Warp};
 use calmsynth_dsp::wavetable::{BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Wave, Wavetable};
 
 use super::random::{draw, seed};
+use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use super::{Retrigger, same};
 use crate::document::EditError;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -163,7 +164,13 @@ use crate::module::{
 ///
 /// and then the two channels are spread: with x = (1 + spread) / 2, each channel is itself times
 /// sin(pi x / 2) plus the other times cos(pi x / 2), so that a spread of 1 leaves them as they
-/// are and 0 makes both the same. Every lane starts a note at a phase of its own, at random
+/// are and 0 makes both the same. That is the spread mode called sides, Vital's; the other,
+/// spaced, Serum's way (Rory, 5 October 2026), spaces the copies evenly from one side to the
+/// other, the most detuned outermost: each pair is spread so by its own place w, x = (1 + spread
+/// w) / 2, where w = (2p + 1) / (copies - 1) for an even number and 2p / (copies - 1) for an
+/// odd, but 1 for the copy in the middle, as with sides; which is the same as panning each lane
+/// by equal power to its place, -spread w on the left and spread w on the right. Up to three
+/// copies, the two modes are the same. Every lane starts a note at a phase of its own, at random
 /// within half the random amount of a cycle either way; the voice's number seeds the draw, so it
 /// is the same whatever the host's blocks. All the copies play one wave, built for the sharpest
 /// of them, where Vital's is built for the middle and its sharpest copies may fold back a little.
@@ -207,6 +214,8 @@ pub struct WavetableOscillator {
     pub blend: f32,
     /// Where the spread rests, from 0, both channels the same, to 1, each copy on its own side.
     pub spread: f32,
+    /// How the copies are placed between the channels: each on its own side, or spaced.
+    pub spread_mode: SpreadMode,
     /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
@@ -331,6 +340,7 @@ impl WavetableOscillator {
             detune_power: 1.5,
             blend: 0.8,
             spread: 1.0,
+            spread_mode: SpreadMode::Sides,
             random_phase: 0.0,
             seed_by_time: false,
             warp: PhaseWarp::None,
@@ -395,8 +405,13 @@ struct WaveVoice {
     detune_was: u32,
     /// The gains of the middle pair and the rest, and the blend they are for.
     gains: (f32, f32),
-    /// The same gains lane by lane, and nothing for the lanes beyond the copies.
+    /// The same gains lane by lane, and nothing for the lanes beyond the copies; spaced, each
+    /// times how much of the lane stays on its own side.
     lane_gains: [f32; MOST_COPIES],
+    /// Spaced, how much of each lane crosses to the other side, gain and all; and whether any
+    /// does.
+    lane_crossing: [f32; MOST_COPIES],
+    crossing: bool,
     blend_was: u32,
     /// How much of each channel stays and how much of the other joins it, and the spread.
     spreading: (f32, f32),
@@ -449,6 +464,9 @@ struct Wavetables {
     pairs: usize,
     /// Each pair's share of the way out, bent by the curve.
     outward: [f64; MOST_COPIES / 2],
+    /// Whether the copies are spaced, and each pair's place, as a share of the spread.
+    spaced: bool,
+    places: [f32; MOST_COPIES / 2],
     random_phase: f32,
     seed_by_time: bool,
     warping: PhaseWarp,
@@ -561,6 +579,17 @@ impl ModuleSpec for WavetableOscillator {
                 value: choice(usize::from(self.seed_by_time), options::RANDOM_SEEDS),
             },
             Setting {
+                category: "unison",
+                name: "spread mode",
+                value: choice(
+                    SPREAD_MODES_IN_ORDER
+                        .iter()
+                        .position(|&mode| mode == self.spread_mode)
+                        .unwrap_or(0),
+                    options::SPREAD_MODES,
+                ),
+            },
+            Setting {
                 category: "warp",
                 name: "warp mode",
                 value: choice(
@@ -661,6 +690,9 @@ impl ModuleSpec for WavetableOscillator {
                 changed.random_phase = amount as f32;
             }
             "random seed" => changed.seed_by_time = change.choice(options::RANDOM_SEEDS)? == 1,
+            "spread mode" => {
+                changed.spread_mode = SPREAD_MODES_IN_ORDER[change.choice(options::SPREAD_MODES)?];
+            }
             "warp mode" => {
                 changed =
                     changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
@@ -771,6 +803,8 @@ impl ModuleSpec for WavetableOscillator {
             detune_was: STALE,
             gains: (1.0, 0.0),
             lane_gains: [0.0; MOST_COPIES],
+            lane_crossing: [0.0; MOST_COPIES],
+            crossing: false,
             blend_was: STALE,
             spreading: (1.0, 0.0),
             spread_was: STALE,
@@ -807,6 +841,8 @@ impl ModuleSpec for WavetableOscillator {
             copies,
             pairs,
             outward,
+            spaced: self.spread_mode.spaces(copies),
+            places: places(copies),
             random_phase: self.random_phase,
             seed_by_time: self.seed_by_time,
             warping: self.warp,
@@ -998,7 +1034,8 @@ impl Wavetables {
                 }
             }
         }
-        if blend.to_bits() != playing.blend_was {
+        let blend_changed = blend.to_bits() != playing.blend_was;
+        if blend_changed {
             playing.blend_was = blend.to_bits();
             playing.gains = if self.copies <= 2 {
                 (1.0, 0.0)
@@ -1017,14 +1054,42 @@ impl Wavetables {
                 _ => 0.0,
             });
         }
-        if spread.to_bits() != playing.spread_was {
+        let spread_changed = spread.to_bits() != playing.spread_was;
+        if spread_changed {
             playing.spread_was = spread.to_bits();
-            let x = 0.5 + 0.5 * spread.clamp(0.0, 1.0);
-            playing.spreading = if x >= 1.0 {
-                (1.0, 0.0)
-            } else {
-                quarter_turn(x)
-            };
+            // Spaced, each pair is spread by its own place below, and the sides are left be.
+            if !self.spaced {
+                let x = 0.5 + 0.5 * spread.clamp(0.0, 1.0);
+                playing.spreading = if x >= 1.0 {
+                    (1.0, 0.0)
+                } else {
+                    quarter_turn(x)
+                };
+            }
+        }
+        // Spaced, a pair at place w of the spread s is spread as the sides are by s w: its lanes
+        // panned by equal power to -s w and s w, which is the same.
+        if self.spaced && (blend_changed || spread_changed) {
+            let s = if spread.is_finite() { spread.clamp(0.0, 1.0) } else { 1.0 };
+            playing.crossing = false;
+            for pair in 0..pairs {
+                let x = 0.5 + 0.5 * s * self.places[pair];
+                let (stay, cross) = if x >= 1.0 {
+                    (1.0, 0.0)
+                } else {
+                    quarter_turn(x)
+                };
+                let gain = if pair == 0 {
+                    playing.gains.0
+                } else {
+                    playing.gains.1
+                };
+                for lane in [2 * pair, 2 * pair + 1] {
+                    playing.lane_gains[lane] = gain * stay;
+                    playing.lane_crossing[lane] = gain * cross;
+                }
+                playing.crossing |= cross != 0.0;
+            }
         }
     }
 }
@@ -1157,7 +1222,6 @@ impl Wavetables {
                 );
                 let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
                 let warp_offset = offset_of(warp_phase[n]);
-                let (middle, rest) = playing.gains;
                 // A lane's sample at a phase, as the reading below makes it.
                 let lane_at = |at: Phase, side: usize| {
                     let at = at.wrapping_add(offsets[side]);
@@ -1241,16 +1305,22 @@ impl Wavetables {
                                 let (step, start) = (playing.steps[lane], playing.starts[lane]);
                                 let then = playing.phases[lane].wrapping_add(scaled(step, share));
                                 let side = lane % 2;
-                                let gain = if lane < 2 { middle } else { rest };
-                                if reverse {
-                                    // The wave does not jump, but its slope turns over.
-                                    bends[side] -= 2.0 * gain * slope_at(then, side, step);
+                                let (gain, across) =
+                                    (playing.lane_gains[lane], playing.lane_crossing[lane]);
+                                // The wave does not jump at a reverse, but its slope turns over.
+                                let (size, bend) = if reverse {
+                                    (0.0, -2.0 * slope_at(then, side, step))
                                 } else {
-                                    sizes[side] +=
-                                        gain * (lane_at(start, side) - lane_at(then, side));
-                                    bends[side] += gain
-                                        * (slope_at(start, side, step)
-                                            - slope_at(then, side, step));
+                                    (
+                                        lane_at(start, side) - lane_at(then, side),
+                                        slope_at(start, side, step) - slope_at(then, side, step),
+                                    )
+                                };
+                                sizes[side] += gain * size;
+                                bends[side] += gain * bend;
+                                if playing.crossing {
+                                    sizes[1 - side] += across * size;
+                                    bends[1 - side] += across * bend;
                                 }
                             }
                             if alike {
@@ -1275,6 +1345,9 @@ impl Wavetables {
                     // summed lane by lane across the groups, then each side's in order.
                     let warping = self.warping != PhaseWarp::None;
                     let mut sums = [0.0f32; GROUP];
+                    // Spaced, what of each lane crosses to the other side.
+                    let mut crossed = [0.0f32; GROUP];
+                    let crossing = playing.crossing;
                     for start in (0..lanes).step_by(GROUP) {
                         let mut at: [Phase; GROUP] = std::array::from_fn(|k| {
                             playing.phases[start + k].wrapping_add(offsets[k % 2])
@@ -1296,6 +1369,12 @@ impl Wavetables {
                         for k in 0..GROUP {
                             sums[k] += gains[k] * (samples[k] * loud[k]);
                         }
+                        if crossing {
+                            let across = &playing.lane_crossing[start..start + GROUP];
+                            for k in 0..GROUP {
+                                crossed[k] += across[k] * (samples[k] * loud[k]);
+                            }
+                        }
                         let (phases, steps) = (
                             &mut playing.phases[start..start + GROUP],
                             &playing.steps[start..start + GROUP],
@@ -1307,11 +1386,16 @@ impl Wavetables {
                     for (k, &sum) in sums.iter().enumerate() {
                         sides[k % 2] += sum;
                     }
+                    if crossing {
+                        for (k, &sum) in crossed.iter().enumerate() {
+                            sides[1 - k % 2] += sum;
+                        }
+                    }
                 }
+                // One copy or two, which are never spaced.
                 for lane in (0..lanes).take_while(|_| lanes < 4) {
                     let sample = lane_at(playing.phases[lane], lane % 2);
-                    let gain = if lane < 2 { middle } else { rest };
-                    sides[lane % 2] += gain * sample;
+                    sides[lane % 2] += playing.lane_gains[lane] * sample;
                     playing.phases[lane] = playing.phases[lane].wrapping_add(playing.steps[lane]);
                 }
                 if alike {

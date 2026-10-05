@@ -3,7 +3,7 @@
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
-    Pickup, Resonator, ResonatorKind, Retrigger, Shape, StageShape, StringResonator, SummedVoices, WavetableOscillator,
+    Pickup, Resonator, ResonatorKind, Retrigger, Shape, SpreadMode, StageShape, StringResonator, SummedVoices, WavetableOscillator,
     BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth, InstrumentKit, Exciter, KitBody,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, ModuleSpec, Played, Side, Voicing};
@@ -238,6 +238,7 @@ impl Edit {
                     detune: unison.detune,
                     blend: unison.blend,
                     spread: unison.spread,
+                    spread_mode: unison.spread_mode,
                     random_phase: unison.random_phase,
                     warp: unison.warp,
                     warp_amount: unison.warp_amount,
@@ -586,6 +587,7 @@ pub struct Unison {
     pub detune: f32,
     pub blend: f32,
     pub spread: f32,
+    pub spread_mode: SpreadMode,
     pub random_phase: f32,
 }
 
@@ -599,9 +601,10 @@ fn unison() -> impl Strategy<Value = Unison> {
         prop_oneof![Just(0.0f32), 0.0f32..1.0],
         (warp(), -0.2f32..1.2),
         (spectral(), -0.2f32..1.2),
+        prop_oneof![Just(SpreadMode::Sides), Just(SpreadMode::Spaced)],
     )
         .prop_map(
-            |(copies, detune, blend, spread, random_phase, warp, spectral)| Unison {
+            |(copies, detune, blend, spread, random_phase, warp, spectral, spread_mode)| Unison {
                 warp: warp.0,
                 warp_amount: warp.1,
                 spectral: spectral.0,
@@ -610,6 +613,7 @@ fn unison() -> impl Strategy<Value = Unison> {
                 detune,
                 blend,
                 spread,
+                spread_mode,
                 random_phase,
             },
         )

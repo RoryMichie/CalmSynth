@@ -56,7 +56,8 @@ const PITCH: &str = "The pitch, in semitones counted from the note being played,
 const PHASE: &str = "Moves the wave along its cycle, in cycles, so that 0.5 is half a cycle. Connecting another oscillator here is phase modulation, the technique behind nearly everything sold as FM.";
 const FREQUENCY: &str = "The frequency in hertz, which is played when key tracking is 0. This is how the oscillator runs as an LFO. Below 0 the wave runs backwards.";
 const KEY_TRACKING: &str = "How far the pitch follows the keyboard, from 0 to 1. At 1 each key plays its own note. At 0 the keyboard is ignored, and the frequency is played instead of the pitch. Between the two, an octave on the keyboard moves the pitch by less than an octave.";
-const RETRIGGER: &str = "When the wave goes back to the start of its cycle. Every note restarts it with each note, so that every note begins the same way. First note restarts it only for a note played after silence. Free running never restarts it, so each note begins wherever the wave happens to be.";
+const SPREAD_MODE: &str = "How the unison copies are placed across the stereo field. Sides, as Vital does it, puts every copy fully on one side or the other, the middle copy in both, so the sound is wide at the edges; the spread then narrows the two sides together. Spaced, as Serum does it, spaces the copies evenly from left to right, the most detuned outermost, so the middle is filled too; the spread then draws them all in towards the centre. With three copies or fewer, the two are the same.";
+const RETRIGGER: &str ="When the wave goes back to the start of its cycle. Every note restarts it with each note, so that every note begins the same way. First note restarts it only for a note played after silence. Free running never restarts it, so each note begins wherever the wave happens to be.";
 
 const FILTERED: &str = "The sound to be filtered.";
 const FILTERED_OUT: &str = "The filtered sound.";
@@ -1024,7 +1025,7 @@ static ABOUT: &[About] = &[
             ("crossfade", "How many seconds before the loop end it starts fading into what comes before the loop start, so the seam is smooth. The fade is shaped by how alike the two stretches are. It is held to the loop's length and to the recording before the loop start. Used in loop mode."),
             ("detune", "How far the outermost unison copies are from the note, in semitones, one flat and one sharp. Used with more than one copy."),
             ("blend", "How loud the middle copies are against the rest, from 0, the middle alone, to 1, the rest alone. Used with more than two copies."),
-            ("spread", "How far the copies are spread between the channels, from 0, both channels the same, to 1, each copy on its own side. Used with more than one copy."),
+            ("spread", "How far the copies are spread between the channels, from 0, both channels the same, to 1, as wide as the spread mode places them. Used with more than one copy."),
         ],
         outputs: &[
             ("audio", "The sample, in stereo. A mono recording plays the same in both channels."),
@@ -1038,6 +1039,7 @@ static ABOUT: &[About] = &[
             ("retrigger", "When a note starts the recording again. Every note starts it for each note. First note starts it only after silence, so legato notes carry on."),
             ("unison", "How many copies of the recording play at once, from 1 to 16, detuned from one another and spread across the channels, as the wavetable oscillator's are. Each copy costs as much as the sampler alone."),
             ("detune curve", "How the copies between are spaced towards the outermost: 0 evenly, and more bunches them towards the middle."),
+            ("spread mode", SPREAD_MODE),
             ("random start", "Up to how many seconds later than the start point each copy starts a note, at random, so that unison copies do not start in step, and even one copy sounds a little different each note. 0 starts every copy at the start point."),
             ("embedded", "When on, a saved patch carries the recording itself, so it plays wherever the patch goes. When off, the patch keeps only where the file is."),
         ],
@@ -1051,7 +1053,7 @@ static ABOUT: &[About] = &[
             ("frame", "Which wave of the table plays, from 0 for the first to 1 for the last. Between two waves it plays a mixture of both, made as the interpolation setting says. Sweeping the frame with an envelope or an LFO gives the classic wavetable sound."),
             ("detune", "How far the outermost unison copies are from the note, in semitones, with the other copies between them. A fifth of a semitone is a gentle chorus, and a whole semitone is a thick supersaw. It does nothing with only one copy."),
             ("blend", "The balance between the middle of the unison and its outer copies, from 0 to 1. At 0 only the middle pair is heard, and at 1 only the outer copies. The loudness stays the same throughout."),
-            ("spread", "How wide the unison is in stereo, from 0 to 1. At 0 both channels are the same, and at 1 each copy is placed fully on its own side."),
+            ("spread", "How wide the unison is in stereo, from 0 to 1. At 0 both channels are the same, and at 1 the copies are as wide as the spread mode places them."),
             ("warp", "How strongly the phase warp bends the wave, from 0 for not at all to 1 for fully. Which warp it is, is chosen in the warp mode."),
             ("warp phase", "Moves where in the cycle the phase warp is centred, in cycles. Sweeping it slowly makes a warped wave shift and turn."),
             ("spectral warp", "How strongly the spectral warp reshapes the harmonics, from 0 for not at all to 1 for fully. Which warp it is, is chosen in the spectral warp mode."),
@@ -1070,6 +1072,7 @@ static ABOUT: &[About] = &[
             ("retrigger", RETRIGGER),
             ("unison", "How many copies of the wave play at once, from 1 to 16. More copies sound thicker, and each one costs a little more processing."),
             ("detune curve", "How the copies between the outermost ones are spaced. At 0 they are spaced evenly. Higher values gather them towards the middle, which keeps the centre of the note clear while the outer copies shimmer. Vital uses 1.5."),
+            ("spread mode", SPREAD_MODE),
             ("random phase", "How much each copy's starting point in its cycle is scattered at random, from 0 to 1. At 0 every copy starts together, which gives a hard, identical attack on every note. At 1 they start anywhere, which sounds more like an ensemble. It only matters when the wave restarts with a note."),
             ("random seed", "Where the random phases come from. By note, each voice draws them afresh at each of its notes, the same series every time the patch is played from the start, so a resample, which plays one note from the start, gets the same phases every time. By time, they are drawn from the moment the note begins, so a note a moment later, or a resample after a pre-roll, gets other phases."),
             ("warp mode", "Which phase warp reshapes the wave. Sync imitates hard sync, replaying the start of the wave faster. Formant squeezes each cycle into its start, which adds a vocal peak. Quantize turns the wave into steps. Bend pushes the wave towards one end of its cycle, and squeeze pinches it towards the middle. Pulse width squeezes the wave into a pulse and leaves silence after it."),
