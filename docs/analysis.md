@@ -28,9 +28,9 @@ Each is Claude's design, unconfirmed in its details.
 
 Called probes when proposed; Rory took the name taps, as the probe module already exists (built.md, probes and reports) and reads summaries at intervals from within the patch. `render --tap "<module> <port>"` (and `compare`) records an input as its module hears it, or an output, every sample, without touching the patch, and says its range, where it was at checkpoints, and its rate where it repeats, a line a note; `--tap-wav` writes the traces for `analyze`. built.md has it in full. It catches the commonest mistake, a modulation that does not do what was meant, directly rather than through the sound, and did so in its first use.
 
-### 3.2. Partial tracking
+### 3.2. Partial tracking: built, 6 October 2026
 
-Sinusoidal modelling after McAulay and Quatieri:
+`calmsynth partials <file.wav>`; built.md has it in full, and what it found on the piano. The noise is measured as the power between the partials' main lobes rather than by resynthesis and subtraction, which would need each partial's phase followed exactly. What was planned:
 
 ```
 for each STFT frame:

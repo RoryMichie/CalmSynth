@@ -6,6 +6,7 @@
 
 mod analysis;
 mod compare;
+mod partials;
 mod picture;
 mod play;
 mod session;
@@ -268,6 +269,14 @@ enum Action {
         file: PathBuf,
         #[command(flatten)]
         options: analysis::Options,
+    },
+    /// Follows the partials of a WAV file through time: each one's frequency, the harmonic it
+    /// is, its peak, how fast it falls, and its drift; how far the partials are stretched from
+    /// harmonics, as a stiff string's inharmonicity; and the noise beside them.
+    Partials {
+        file: PathBuf,
+        #[command(flatten)]
+        options: partials::Options,
     },
 }
 
@@ -537,6 +546,7 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         Action::Recent => recent(),
         Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
+        Action::Partials { file, options } => partials::partials_file(&file, &options),
         Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
             let (_, _, instances) = session::LiveSession::instances()?;
@@ -876,6 +886,7 @@ fn is_edit(action: &Action) -> bool {
             | Action::Save { .. }
             | Action::Instances
             | Action::Analyze { .. }
+            | Action::Partials { .. }
     )
 }
 

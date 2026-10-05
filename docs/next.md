@@ -4,7 +4,7 @@ What the next session is to do, written early on 4 October 2026 on the workstati
 
 ## 0. The analysis session, 6 October 2026
 
-Rory asked what analysis Claude would want for sound design; the answer and the plan are docs/analysis.md, a doc of its own as proposed.md has grown too large (Rory: the docs' first structure will not scale, and how to divide the rest is open). Rory also said the mathematics is Claude's to own (CLAUDE.md). Built: taps, `render --tap` (built.md). **The workspace suite is Rory's to run:** the engine's process loop changed, and only probe, rendering, allocation, halves, taps, and the command line's and renderer's tests were run, with the workspace checked to build. Next in analysis.md's order: partial tracking, then the comparison by region, worded for Rory too.
+Rory asked what analysis Claude would want for sound design; the answer and the plan are docs/analysis.md, a doc of its own as proposed.md has grown too large (Rory: the docs' first structure will not scale, and how to divide the rest is open). Rory also said the mathematics is Claude's to own (CLAUDE.md). Built: taps, `render --tap`, and partial tracking, `calmsynth partials` (built.md). Rory overturned "multipliers should not divide" for two ways to modulate (decided.md). **The workspace suite is Rory's to run:** the engine's process loop changed, and only probe, rendering, allocation, halves, taps, and the command line's and renderer's tests were run, with the workspace checked to build. Open from the partials: the piano's first partial drifting down 27 cents at C2, to be looked into by tapping the strings. Next in analysis.md's order: the comparison by region, worded for Rory too.
 
 ## 0.1. The hypergrowl session, 5 October 2026
 
