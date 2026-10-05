@@ -24,9 +24,9 @@ Rory, 6 October 2026, paraphrased:
 
 Each is Claude's design, unconfirmed in its details.
 
-### 3.1. Probes
+### 3.1. Taps: built, 6 October 2026
 
-`render --probe <module>.<output>` (and on `compare`) records a module's output alongside the audio and summarises it over time: its range, where it sits at each checkpoint, its rate where it repeats. It catches the commonest mistake, a modulation that does not do what was meant, directly rather than through the sound. The engine already computes the signal; the probe only copies it out.
+Called probes when proposed; Rory took the name taps, as the probe module already exists (built.md, probes and reports) and reads summaries at intervals from within the patch. `render --tap "<module> <port>"` (and `compare`) records an input as its module hears it, or an output, every sample, without touching the patch, and says its range, where it was at checkpoints, and its rate where it repeats, a line a note; `--tap-wav` writes the traces for `analyze`. built.md has it in full. It catches the commonest mistake, a modulation that does not do what was meant, directly rather than through the sound, and did so in its first use.
 
 ### 3.2. Partial tracking
 

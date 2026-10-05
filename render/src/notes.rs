@@ -1,7 +1,11 @@
 //! Keys played on a patch at their times, for as long as the patch sounds: what the command line
 //! renders, and what an instance renders to a file.
 
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, Planner, Played, Reading};
+use std::collections::HashMap;
+
+use calmsynth_engine::{
+    Document, Engine, EngineConfig, Event, MACROS, Planner, Played, Reading, TapVoice, Tapped,
+};
 
 /// A key going down or up, at a time in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,16 +30,35 @@ pub struct Rendered {
     /// compensating for it would.
     pub latency: usize,
     pub readings: Vec<Reading>,
+    /// What the taps heard, in the order each trace began.
+    pub traces: Vec<Trace>,
+}
+
+/// What a tap heard: for a per-voice module, over one note, from the span its voice began to
+/// sound in until it stopped; for a global module, over the whole rendering.
+pub struct Trace {
+    /// Which of the taps asked for.
+    pub tap: usize,
+    /// The note, for a per-voice module.
+    pub voice: Option<TapVoice>,
+    /// The sample of the rendering it begins at, the latency taken off as from the sound, so
+    /// that it lines up with the sound; before the sound's first sample where that is less than
+    /// the latency.
+    pub start: i64,
+    /// Its first two channels, alike for a port of one channel.
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
 }
 
 /// Plays `played` on the patch at `rate` samples a second, with each macro given set from the
-/// start, macros numbered from 1.
+/// start, macros numbered from 1, listening to each of `taps` throughout.
 pub fn render(
     document: &Document,
     rate: u32,
     played: &[Timed],
     macros: &[(usize, f32)],
     tail: Tail,
+    taps: &[Tapped],
 ) -> Result<Rendered, String> {
     const BLOCK: usize = 512;
     let mut events: Vec<Event> = Vec::new();
@@ -69,6 +92,8 @@ pub fn render(
     );
     let (mut left, mut right) = (Vec::new(), Vec::new());
     let mut readings = Vec::new();
+    let mut traces: Vec<Trace> = Vec::new();
+    let mut trace_of: HashMap<(usize, Option<u64>), usize> = HashMap::new();
     let mut pending = events.into_iter().peekable();
     let mut block_events = Vec::new();
     let mut quiet = 0usize;
@@ -88,7 +113,21 @@ pub fn render(
             });
         }
         let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
-        engine.process(&block_events, &mut l[..block], &mut r[..block]);
+        engine.process_tapped(&block_events, &mut l[..block], &mut r[..block], taps, &mut |heard| {
+            let key = (heard.tap, heard.voice.map(|voice| voice.press));
+            let index = *trace_of.entry(key).or_insert_with(|| {
+                traces.push(Trace {
+                    tap: heard.tap,
+                    voice: heard.voice,
+                    start: heard.at as i64,
+                    left: Vec::new(),
+                    right: Vec::new(),
+                });
+                traces.len() - 1
+            });
+            traces[index].left.extend_from_slice(heard.left);
+            traces[index].right.extend_from_slice(heard.right);
+        });
         left.extend_from_slice(&l[..block]);
         right.extend_from_slice(&r[..block]);
         readings.extend(engine.take_readings().0);
@@ -114,12 +153,20 @@ pub fn render(
     let latency = engine.latency();
     left.drain(..latency.min(left.len()));
     right.drain(..latency.min(right.len()));
+    for trace in &mut traces {
+        trace.start -= latency as i64;
+        // Nothing past the end of the sound, where its silence was cut.
+        let most = usize::try_from(left.len() as i64 - trace.start).unwrap_or(0);
+        trace.left.truncate(most);
+        trace.right.truncate(most);
+    }
     Ok(Rendered {
         rate,
         left,
         right,
         latency,
         readings,
+        traces,
     })
 }
 
@@ -170,7 +217,7 @@ pub fn held(
         .copied()
         .filter(|(number, _)| (1..=MACROS).contains(number))
         .collect();
-    render(document, rate, &played, &macros, Tail::UntilSilent { most: MOST_TAIL })
+    render(document, rate, &played, &macros, Tail::UntilSilent { most: MOST_TAIL }, &[])
 }
 
 /// As [`held`], written to a WAV file of two channels of 32-bit floats.

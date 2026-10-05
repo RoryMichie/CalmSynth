@@ -11,6 +11,7 @@ mod play;
 mod session;
 mod show;
 mod table;
+mod tap;
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -398,6 +399,16 @@ pub struct Playing {
     /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
     #[arg(long = "macro", value_parser = parse_macro)]
     macros: Vec<(usize, f32)>,
+    /// Listens to a module's input, as the module hears it after every connection, or its
+    /// output, and says what it did, note by note for a module per voice: a module and the
+    /// port, with "in" or "out" after where both have the name, the output otherwise. "filter1
+    /// cutoff", "lfo1 out", "voice sum audio in". May be given again.
+    #[arg(long = "tap")]
+    taps: Vec<String>,
+    /// Writes what each tap heard to a WAV file in this folder, its numbers as they are, for
+    /// analyze to read.
+    #[arg(long, requires = "taps")]
+    tap_wav: Option<PathBuf>,
 }
 
 fn parse_macro(text: &str) -> Result<(usize, f32), String> {
@@ -424,13 +435,28 @@ impl Playing {
             .map_or(play::Tail::UntilSilent { most: 30.0 }, play::Tail::Seconds)
     }
 
-    /// Plays the patch offline, with the macros a live instance has, and any given over them.
+    /// Plays the patch offline, with the macros a live instance has, and any given over them,
+    /// and says what the taps heard.
     fn render(&self, session: &mut dyn Session, rate: u32) -> Result<play::Rendered, String> {
         let document = session.document()?;
+        let patch = session.patch();
+        let taps = self
+            .taps
+            .iter()
+            .map(|text| tap::parse(&patch, text))
+            .collect::<Result<Vec<_>, _>>()?;
+        let tapped: Vec<_> = taps.iter().map(|tap| tap.tapped).collect();
         let mut macros = session.macros();
         macros.retain(|(number, _)| !self.macros.iter().any(|(given, _)| given == number));
         macros.extend_from_slice(&self.macros);
-        play::render(&document, rate, &self.played()?, &macros, self.tail())
+        let rendered = play::render(&document, rate, &self.played()?, &macros, self.tail(), &tapped)?;
+        for line in tap::lines(&taps, &rendered.traces, rendered.rate) {
+            println!("{line}");
+        }
+        if let Some(folder) = &self.tap_wav {
+            tap::write(folder, &taps, &rendered.traces, rendered.rate)?;
+        }
+        Ok(rendered)
     }
 
     fn rate(&self, session: &dyn Session) -> u32 {

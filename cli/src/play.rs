@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use calmsynth_engine::Played;
-pub use calmsynth_render::notes::{Rendered, Tail, Timed, render};
+pub use calmsynth_render::notes::{Rendered, Tail, Timed, Trace, render};
 
 /// A key by its name, C4 being 60 and A4 440 Hz, with sharps as # and flats as b; or its number.
 pub fn key(name: &str) -> Result<u8, String> {

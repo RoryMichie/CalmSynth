@@ -253,13 +253,13 @@ fn envelope(sound: &Sound, mid: &[f32]) -> Option<Envelope> {
 }
 
 /// A forward transform of a power-of-two length, of real samples.
-struct Transform {
+pub(crate) struct Transform {
     fft: ComplexFft,
     buffer: Vec<Complex>,
 }
 
 impl Transform {
-    fn new(bits: u32) -> Self {
+    pub(crate) fn new(bits: u32) -> Self {
         Self {
             fft: ComplexFft::new(bits, Direction::Forward),
             buffer: vec![Complex::ZERO; 1 << bits],
@@ -294,7 +294,7 @@ fn hann(length: usize) -> Vec<f32> {
         .collect()
 }
 
-fn bits_for(length: usize) -> u32 {
+pub(crate) fn bits_for(length: usize) -> u32 {
     length.next_power_of_two().trailing_zeros()
 }
 
@@ -424,7 +424,7 @@ fn nominal(centre: f64) -> f64 {
 }
 
 /// YIN's pitch of one frame: the period in samples, and how periodic, from 0 to 1.
-fn yin(frame: &[f32], longest: usize, shortest: usize, transform: &mut Transform) -> Option<(f64, f64)> {
+pub(crate) fn yin(frame: &[f32], longest: usize, shortest: usize, transform: &mut Transform) -> Option<(f64, f64)> {
     // d(tau) = sum over j below w of (x_j - x_{j+tau})^2, with w = the frame less the longest
     // period, from the correlation of the first w samples with the whole frame.
     let w = frame.len() - longest;
@@ -499,7 +499,7 @@ fn note_name(hertz: f64) -> String {
 }
 
 /// The pitch over the sound from one sample to another, by YIN, frame by frame.
-fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pitch> {
+pub(crate) fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pitch> {
     let longest = (f64::from(rate) / 30.0).ceil() as usize;
     let shortest = (f64::from(rate) / 4000.0).floor() as usize;
     let length = longest * 2;

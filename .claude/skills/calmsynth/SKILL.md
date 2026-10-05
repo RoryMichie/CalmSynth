@@ -39,6 +39,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
    - `compare --against target.wav --notes ...` plays the patch at the target's rate, lines the two up and brings them to one loudness, then gives every measure as the patch against the target.
    - `--png x.png`, on `analyze`, `compare`, or `render`, writes spectrograms you can read as images. Frequency runs up on a logarithmic scale from 20 Hz, time runs to the right, and grey lines mark 100 Hz, 1 kHz, 10 kHz, and each second. The difference picture is red where the patch is louder and blue where the target is.
    - `--json` gives the numbers for scripting.
+   - `--tap "<module> <port>"`, on `render` or `compare`, listens to a module's input as the module hears it, its rest, every connection, and its map taken, or to its output, without touching the patch; add "in" or "out" where the module has an input and an output of the name, the output otherwise. It says, a line a note for a module per voice, the range, mean, where it was lowest and highest, its value at checkpoints from 0 to 100 s and at the end, and whether it repeats, at a pitch or slowly as an LFO. **Tap the input you just modulated before trusting the sound:** a connection's mode is the input's usual one, a cutoff's adding, so a modulation meant to multiply 1 to 4 that adds 1 to 4 Hz shows at once as a cutoff that barely moves. `--tap-wav <folder>` writes each trace as a WAV of its numbers as they are, for `analyze`.
 
 ## 4. Wavetables
 

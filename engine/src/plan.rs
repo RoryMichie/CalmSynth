@@ -91,6 +91,8 @@ struct Slot {
     /// For each of its ports, the module's own index for it, or nothing for the hidden link of a
     /// module of two halves (module::Half), whose two bodies are two slots of the one module.
     document_ports: Vec<Option<usize>>,
+    /// The same for its outputs.
+    document_outputs: Vec<Option<usize>>,
     /// How many voices the module has: in each shard, if it is per voice.
     voices: usize,
     /// Its input ports among `ports`.
@@ -150,6 +152,24 @@ impl Step {
     fn advances(self) -> bool {
         self != Self::FromOutside
     }
+}
+
+/// A port of the patch listened to as it plays ([`Engine::process_tapped`](crate::Engine)): an
+/// input, as its module hears it, its rest, every connection, and its map taken; or an output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tapped {
+    Input(End),
+    Output(End),
+}
+
+/// Where a tapped port's buffers are in a handover.
+#[derive(Clone, Copy)]
+pub(crate) struct TapPlace {
+    pub(crate) per_voice: bool,
+    input: bool,
+    first: usize,
+    pub(crate) channels: usize,
+    voices: usize,
 }
 
 /// A run of slots that are scheduled together.
@@ -469,6 +489,50 @@ impl Handover {
     /// The samples most lately given to the output, left and right.
     pub(crate) fn heard(&self, span: usize) -> [&[f32]; 2] {
         [0, 1].map(|channel| &self.main.inputs[self.plan.heard + channel][..span])
+    }
+
+    /// Where a tapped port's buffers are, or nothing where the patch has no such port.
+    pub(crate) fn tap_place(&self, tapped: Tapped) -> Option<TapPlace> {
+        let (end, input) = match tapped {
+            Tapped::Input(end) => (end, true),
+            Tapped::Output(end) => (end, false),
+        };
+        self.plan.slots.iter().find_map(|slot| {
+            if slot.module != end.module {
+                return None;
+            }
+            let (first, channels) = if input {
+                let at = slot.document_ports.iter().position(|&index| index == Some(end.port))?;
+                let port = &self.plan.ports[slot.ports.start + at];
+                (port.first, port.channels)
+            } else {
+                let at = slot.document_outputs.iter().position(|&index| index == Some(end.port))?;
+                let firsts = &self.plan.firsts[slot.output_firsts.clone()];
+                let next = firsts.get(at + 1).copied().unwrap_or(slot.outputs.len());
+                (slot.outputs.start + firsts[at], (next - firsts[at]) / slot.voices)
+            };
+            Some(TapPlace {
+                per_voice: slot.per_voice,
+                input,
+                first,
+                channels,
+                voices: slot.voices,
+            })
+        })
+    }
+
+    /// One channel of a tapped port over the span just run, for a voice of the patch, or for a
+    /// global module its one voice, whatever `voice` is.
+    pub(crate) fn tapped(&self, place: TapPlace, voice: usize, channel: usize, span: usize) -> &[f32] {
+        let (inputs, outputs, own) = if place.per_voice {
+            let shards = self.plan.shards;
+            let shard = &self.shards[voice % shards];
+            (&shard.inputs, &shard.outputs, voice / shards)
+        } else {
+            (&self.main.inputs, &self.main.outputs, 0)
+        };
+        let buffers = if place.input { inputs } else { outputs };
+        &buffers[place.first + channel * place.voices + own][..span]
     }
 
     /// A key has been pressed at sample `now`, and the voice is to play it.
@@ -1557,6 +1621,7 @@ impl Planner {
                 module: ids[module],
                 per_voice: voiced,
                 document_ports: placed.ports.input_index.clone(),
+                document_outputs: placed.ports.output_index.clone(),
                 voices,
                 ports: ports.len()..ports.len() + inputs.len(),
                 live: 0..0,

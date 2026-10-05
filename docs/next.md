@@ -2,7 +2,11 @@
 
 What the next session is to do, written early on 4 October 2026 on the workstation, at the end of the session that heard the instrument kit with Rory by its listening set and then, at Rory's word, worked through the night alone, and added to through 4 October as Rory tried what was built; then the session of 4 October that built the disperser, upward and multiband compression, the vocoder's many bands, flattening a table, the convolver, and connections ending on a module, and matched the multiband compressor to OTT from Rory's recordings, until Rory closed it. Everything here is Rory's to reorder or strike.
 
-## 0. The hypergrowl session, 5 October 2026
+## 0. The analysis session, 6 October 2026
+
+Rory asked what analysis Claude would want for sound design; the answer and the plan are docs/analysis.md, a doc of its own as proposed.md has grown too large (Rory: the docs' first structure will not scale, and how to divide the rest is open). Rory also said the mathematics is Claude's to own (CLAUDE.md). Built: taps, `render --tap` (built.md). **The workspace suite is Rory's to run:** the engine's process loop changed, and only probe, rendering, allocation, halves, taps, and the command line's and renderer's tests were run, with the workspace checked to build. Next in analysis.md's order: partial tracking, then the comparison by region, worded for Rory too.
+
+## 0.1. The hypergrowl session, 5 October 2026
 
 Rory and Claude matched Au5's Hypergrowl resampling (his tutorial and his free Hypergrowl 2.0 presets) and ended with patches/hypergrowl.calmsynth: a saw falling, not rising (a table of 1/h at phase 0; the VA saw rises), resampled three times at F1 for 2 seconds through a unison of 7 at about 5 cents with blend 0.5 and random phase 1 (Serum's Hyper behaves as copies a few cents apart, as loud as the dry sound, measured from the tutorial at 1:16), Serum's 0.5 ms attack, and the multiband fitted to Serum's: up and down 4:1, lows -12.6 dB, mids -18, highs -23.4, the lows and highs read as 70 and 130 percent of the threshold in dB; a frame ramp 0 to 1 over 2 seconds. Built along the way, each in built.md: batch all or nothing on a live instance; the chorus's 16 copies and rate spread (proposed.md, unconfirmed); a resample's pre-roll, in the command line and the wavetable editor; the oscillator's random seed, by note or by time; the oscillator's categories, and warp mode and spectral warp mode.
 

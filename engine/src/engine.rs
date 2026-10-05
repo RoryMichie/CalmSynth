@@ -4,7 +4,7 @@ use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
 use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note, Report};
-use crate::plan::{Handover, Parallel, Playing, Serial};
+use crate::plan::{Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
     Polyphony, SmartGlide, fade_samples,
@@ -52,6 +52,28 @@ pub struct Reading {
 
 /// The most readings the engine keeps before they are taken; more are dropped, and counted.
 pub const MOST_READINGS: usize = 256;
+
+/// What a tapped port gave over one span ([`Engine::process_tapped`]).
+pub struct TapHeard<'a> {
+    /// Which of the taps asked for.
+    pub tap: usize,
+    /// The sample of the stream the span began at.
+    pub at: u64,
+    /// For a per-voice module, the voice and its note; nothing for a global module.
+    pub voice: Option<TapVoice>,
+    /// Its first two channels: a port of one channel gives it as both.
+    pub left: &'a [f32],
+    pub right: &'a [f32],
+}
+
+/// A voice heard by a tap: its number, the key it plays, and how many keys had been pressed
+/// before its note, which tells one note from the next on the same voice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TapVoice {
+    pub voice: usize,
+    pub key: u8,
+    pub press: u64,
+}
 
 /// Runs the plan it was last handed, on the state handed on with it. Nothing here allocates or
 /// frees.
@@ -486,6 +508,31 @@ impl Engine {
         right: &mut [f32],
         parallel: &dyn Parallel,
     ) {
+        self.process_listening(events, left, right, parallel, None);
+    }
+
+    /// As [`Engine::process`], handing `heard` what each of `taps` gave over every span: a
+    /// per-voice module's once for each voice sounding, a global module's once. A tap the patch
+    /// has no port for is passed over. For rendering offline: nothing here is for the plugin.
+    pub fn process_tapped(
+        &mut self,
+        events: &[Event],
+        left: &mut [f32],
+        right: &mut [f32],
+        taps: &[Tapped],
+        heard: &mut dyn FnMut(TapHeard<'_>),
+    ) {
+        self.process_listening(events, left, right, &Serial, Some((taps, heard)));
+    }
+
+    fn process_listening(
+        &mut self,
+        events: &[Event],
+        left: &mut [f32],
+        right: &mut [f32],
+        parallel: &dyn Parallel,
+        mut listening: Option<(&[Tapped], &mut dyn FnMut(TapHeard<'_>))>,
+    ) {
         assert_eq!(left.len(), right.len(), "the two channels are of a length");
         let Some(running) = self.running.as_mut() else {
             left.fill(0.0);
@@ -551,6 +598,9 @@ impl Engine {
                 .min(to_event)
                 .min(to_held_back);
             running.run(span, &self.voices.playing(), parallel);
+            if let Some((taps, heard)) = listening.as_mut() {
+                tell_taps(taps, &mut **heard, &self.voices, running, span, self.now);
+            }
             gather(&mut self.readings, &mut self.dropped, &self.voices, running, self.now);
             self.voices.fade_on(span);
             let heard = running.heard(span);
@@ -630,6 +680,46 @@ impl Pedal {
                 }
             }
             played => play(voices, running, played, now),
+        }
+    }
+}
+
+/// Hands `heard` what each tap gave over a span that began at `now`.
+fn tell_taps(
+    taps: &[Tapped],
+    heard: &mut dyn FnMut(TapHeard<'_>),
+    voices: &VoiceBoard,
+    running: &Handover,
+    span: usize,
+    now: u64,
+) {
+    for (tap, &tapped) in taps.iter().enumerate() {
+        let Some(place) = running.tap_place(tapped) else { continue };
+        let side = |voice: usize, channel: usize| {
+            running.tapped(place, voice, channel.min(place.channels - 1), span)
+        };
+        if place.per_voice {
+            for &voice in &voices.sounding[..voices.count] {
+                heard(TapHeard {
+                    tap,
+                    at: now,
+                    voice: Some(TapVoice {
+                        voice,
+                        key: voices.keys[voice],
+                        press: voices.began[voice],
+                    }),
+                    left: side(voice, 0),
+                    right: side(voice, 1),
+                });
+            }
+        } else {
+            heard(TapHeard {
+                tap,
+                at: now,
+                voice: None,
+                left: side(0, 0),
+                right: side(0, 1),
+            });
         }
     }
 }

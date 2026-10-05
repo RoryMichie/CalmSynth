@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         key(1.2, &[72], 1.5);
         key(3.2, &[48, 52, 55, 72], 3.0);
         key(6.5, &[21, 96], 1.5);
-        let rendered = render(&patch, 48_000, &played, &[], Tail::Seconds(2.0))?;
+        let rendered = render(&patch, 48_000, &played, &[], Tail::Seconds(2.0), &[])?;
         wav::write(Path::new(wav), rendered.rate, &rendered.left, &rendered.right)?;
         let peak = rendered.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         println!("{file} written; {wav}, peak {peak:.3}");
