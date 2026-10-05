@@ -360,6 +360,9 @@ struct RenderArgs {
     /// Where the WAV file goes.
     #[arg(long, short)]
     out: PathBuf,
+    /// Writes a spectrogram of the rendering to this PNG file too, as analyze --png does.
+    #[arg(long)]
+    png: Option<PathBuf>,
     #[command(flatten)]
     playing: Playing,
 }
@@ -597,6 +600,15 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                 rendered.rate
             );
             analysis::summary(&rendered, &session.patch());
+            if let Some(png) = &args.png {
+                let sound = analysis::Sound {
+                    rate: rendered.rate,
+                    left: rendered.left,
+                    right: rendered.right,
+                };
+                picture::spectrogram(&sound, png)?;
+                println!("spectrogram: {}", png.display());
+            }
             Ok(())
         }
         Action::Compare { playing, args } => {

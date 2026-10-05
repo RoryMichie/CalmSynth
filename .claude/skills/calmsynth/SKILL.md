@@ -37,7 +37,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
 5. Measure:
    - `analyze file.wav` reports level, envelope, pitch, harmonics, bands, brightness over time, and stereo.
    - `compare --against target.wav --notes ...` plays the patch at the target's rate, lines the two up and brings them to one loudness, then gives every measure as the patch against the target.
-   - `--png x.png` writes spectrograms you can read as images. Frequency runs up on a logarithmic scale from 20 Hz, time runs to the right, and grey lines mark 100 Hz, 1 kHz, 10 kHz, and each second. The difference picture is red where the patch is louder and blue where the target is.
+   - `--png x.png`, on `analyze`, `compare`, or `render`, writes spectrograms you can read as images. Frequency runs up on a logarithmic scale from 20 Hz, time runs to the right, and grey lines mark 100 Hz, 1 kHz, 10 kHz, and each second. The difference picture is red where the patch is louder and blue where the target is.
    - `--json` gives the numbers for scripting.
 
 ## 4. Wavetables
