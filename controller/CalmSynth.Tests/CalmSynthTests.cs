@@ -2218,6 +2218,33 @@ public sealed class PatchTreeTests
         [Sound("audio"), Stereo("cutoff", 800, "Hz", 100)], [Out("audio")], []);
 
     [Fact]
+    public void AModulationThatMultipliesIsSaidWithoutTheInputsUnit()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        var patch = ThePatch(Filter(8, "filter 1"));
+        var modulation = new Module(9, "mod 2", "modulation", "", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 1)], [Out("out", audio: false)], []);
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, patch with
+        {
+            Modules = [.. patch.Modules, modulation],
+            Connections = [.. patch.Connections,
+                new Connection(15, new End(2, 0), new End(9, 0), false, Combines.Adds),
+                new Connection(16, new End(9, 0), new End(8, 1), false, Combines.Multiplies)],
+        })));
+        ui.Wait(50);
+        ui.Type("F");
+        ui.Expect("filter 1 (4)");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        // The modulation, and the left and right.
+        ui.Expect("cutoff 800 Hz (3)");
+        ui.Press("right");
+        ui.Expect("lfo 1, times 0 to 1");
+    }
+
+    [Fact]
     public void AParameterWithTwoChannelsHasItsLeftAndRightInsideIt()
     {
         var (ui, link) = Start();

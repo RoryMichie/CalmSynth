@@ -610,7 +610,8 @@ internal sealed class PatchView(
                 text += $" to {Called(moves.From, input: false)} {EndName(link.To)}";
             if (link.Modulation is not null)
             {
-                var unit = UnitOf(link.To);
+                // A multiplier is a plain number, whatever the input's unit.
+                var unit = link.Combines == Combines.Adds ? UnitOf(link.To) : "";
                 var how = link.Combines == Combines.Adds ? "adds" : "times";
                 // A range: its unit is plural whatever its ends.
                 var range = $"{Number(link.Minimum)} to {Number(link.Maximum)}";

@@ -36,7 +36,7 @@ In brief; decided.md has each in full.
 * **The patch is a free graph.** A cycle is broken by one sample of latency on a connection flagged delayed; the patch minus its delayed connections has no cycle. Modules on a cycle run a sample at a time, the rest in chunks of 32.
 * **The plan holds no state.** State belongs to modules, is allocated once when the module is made, and outlives plans. The audio thread never allocates or frees.
 * **Every input is in natural units:** hertz, seconds, plain multipliers; pitch in semitones, and loudness and drive in dB. A connection adds or multiplies, the user's choice. A modulation is a module with a minimum and a maximum, mapped from the modulator's declared lowest and highest.
-* **Multipliers should not divide.** A principle for patches and defaults, not enforced by the engine: set the cutoff low and let the LFO multiply it up; an amplitude envelope adds to an amplitude resting at 0.
+* **Two ways to modulate** (Rory, 6 October 2026, overturning "multipliers should not divide"): rest at 0 and let every modulation add, or rest at the top, a cutoff at 20 kHz, and multiply from 0 to 1, which suits an MSEG; both on one input for fringe cases. For an even sweep in pitch, a function such as `2 ^ (10 * (x - 1))` between the modulator and the cutoff.
 * **Every number is one a player can reason with.**
 * **Per voice, global, or follow** is a setting of every module. A voice ends at summed voices.
 * **The same samples whatever the host's blocks,** and the same as the reference scheduler, bit for bit. Speed comes before determinism across machines where the two part by more than a quarter.

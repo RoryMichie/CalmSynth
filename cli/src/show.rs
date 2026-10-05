@@ -304,9 +304,13 @@ fn modulation_line(patch: &Patch, through: &Through) -> String {
             .get(port)
             .map_or(0.0, |input| single(input.rest))
     };
-    let unit = input_of(patch, through.out.to.module, through.out.to.port)
-        .map_or("", |input| input.unit.as_str());
     let (into, out) = (through.into, through.out);
+    // A multiplier is a plain number, whatever the input's unit.
+    let unit = match out.combines {
+        Combines::Adds => input_of(patch, out.to.module, out.to.port)
+            .map_or("", |input| input.unit.as_str()),
+        Combines::Multiplies => "",
+    };
     format!(
         "connection {} and {}: \"{}\" {} to \"{}\" {}{}, {} {} to {}, by \"{}\"{}",
         into.id,
