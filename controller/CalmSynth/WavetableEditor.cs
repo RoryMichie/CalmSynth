@@ -19,7 +19,7 @@ internal sealed class TableMemory
     /// in seconds otherwise: Serum's bar to begin with.</summary>
     public string ResampleLength { get; set; } = "2";
     public bool TempoSync { get; set; } = true;
-    public bool Normalize { get; set; } = true;
+    public ResampleNormalize Normalize { get; set; } = ResampleNormalize.EachFrame;
 }
 
 /// <summary>A list of the wavetable editor's, which carries its commands
@@ -476,7 +476,10 @@ internal sealed class WavetableEditor
         var synced = new CheckBox(dialog, "Tempo sync, length in minims") { Checked = _memory.TempoSync };
         var frames = new EditBox(dialog, "Frames", "256");
         var preRoll = new EditBox(dialog, "Pre-roll seconds", _memory.PreRoll);
-        var normalize = new CheckBox(dialog, "Normalize") { Checked = _memory.Normalize };
+        var normalize = new ListBox(dialog, "Normalize", ["each frame", "whole table", "off"])
+        {
+            SelectedIndex = (int)_memory.Normalize,
+        };
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
@@ -489,13 +492,13 @@ internal sealed class WavetableEditor
             }
             _memory.ResampleLength = length.Text.Trim();
             _memory.TempoSync = synced.Checked;
-            _memory.Normalize = normalize.Checked;
+            _memory.Normalize = (ResampleNormalize)Math.Max(normalize.SelectedIndex, 0);
             _memory.PreRoll = preRoll.Text.Trim();
             dialog.Close();
             if (before.Drawn)
                 _app.Announce($"Pre-roll {before.Seconds.ToString("0.###", CultureInfo.InvariantCulture)} seconds.");
             EditAndGo(new EditTable(_id, new ResampleEdit(asked, synced.Checked, count, 0.8f,
-                before.Seconds > 0 ? before.Seconds : null, normalize.Checked)));
+                before.Seconds > 0 ? before.Seconds : null, _memory.Normalize)));
         };
         _app.SetPrimary(ok);
         length.Focus();

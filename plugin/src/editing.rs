@@ -1265,7 +1265,7 @@ mod tests {
                 frames: 4,
                 velocity: 0.8,
                 pre_roll: None,
-                normalize: true,
+                normalize: protocol::ResampleNormalize::EachFrame,
             },
         );
         assert_eq!(resampled.error, None);

@@ -10,6 +10,14 @@ use clap::Subcommand;
 use crate::session::Session;
 use crate::show;
 
+/// How a resampled table is brought to full scale.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum Normalizing {
+    EachFrame,
+    Table,
+    Off,
+}
+
 #[derive(Subcommand)]
 pub enum TableArg {
     /// Says what the table is: a line for each frame, or one frame and its harmonics.
@@ -118,7 +126,7 @@ pub enum TableArg {
     },
     /// Plays the patch as Serum resamples it, and makes the table from what it plays: one key
     /// held at a rate where its period is a frame, frame after frame a period each, from the left
-    /// channel, brought to a peak of 1.
+    /// channel, each frame brought to its own peak of 1.
     Resample {
         module: String,
         /// How long it is played, in minims of the tempo, the key F0 and the tempo set so that
@@ -131,9 +139,10 @@ pub enum TableArg {
         seconds: Option<f64>,
         #[arg(long, default_value_t = 256)]
         frames: u32,
-        /// Leaves the table at the patch's own level, rather than bringing it to a peak of 1.
-        #[arg(long)]
-        no_normalize: bool,
+        /// How the table is brought to full scale: each frame to its own peak, the whole table
+        /// by one gain, or off, at the patch's own level.
+        #[arg(long, value_enum, default_value_t = Normalizing::EachFrame)]
+        normalize: Normalizing,
         #[arg(long, default_value_t = 0.8)]
         velocity: f32,
         /// Seconds the patch runs in silence before the key goes down, so that what runs freely,
@@ -451,7 +460,7 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
             minims,
             seconds,
             frames,
-            no_normalize,
+            normalize,
             velocity,
             pre_roll,
             seed,
@@ -472,7 +481,11 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
                     frames,
                     velocity,
                     pre_roll,
-                    normalize: !no_normalize,
+                    normalize: match normalize {
+                        Normalizing::EachFrame => calmsynth_protocol::ResampleNormalize::EachFrame,
+                        Normalizing::Table => calmsynth_protocol::ResampleNormalize::Table,
+                        Normalizing::Off => calmsynth_protocol::ResampleNormalize::Off,
+                    },
                 },
             )
         }

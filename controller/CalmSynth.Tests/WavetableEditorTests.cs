@@ -347,7 +347,7 @@ public sealed class WavetableEditorTests
     {
         var (ui, link) = Open();
         using var _ui = ui;
-        // Serum's bar to begin with: 2 minims, tempo synced, normalized.
+        // Serum's bar to begin with: 2 minims, tempo synced, each frame to its own peak.
         ui.Press("ctrl+r");
         ui.Expect("Length edit selected 2");
         ui.Press("enter");
@@ -362,15 +362,20 @@ public sealed class WavetableEditorTests
         ui.Press("tab");
         ui.Press("tab");
         ui.Press("tab");
-        ui.Expect("Normalize check box checked");
-        ui.Press("space");
+        ui.Expect("Normalize list each frame");
+        ui.Press("down");
+        ui.Press("down");
         ui.Press("enter");
-        Assert.Equal(new EditTable(Table, new ResampleEdit(3.9, false, 256, 0.8f, null, false)), link.Sent[^1]);
+        Assert.Equal(new EditTable(Table, new ResampleEdit(3.9, false, 256, 0.8f, null, ResampleNormalize.Off)), link.Sent[^1]);
         Answer(ui, link, 3, error: "the patch played nothing, so the table is as it was");
         ui.Press("ctrl+r");
         ui.Expect("Length edit selected 3.9");
         ui.Press("tab");
         ui.Expect("Tempo sync, length in minims check box not checked");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Expect("Normalize list off");
     }
 
     [Fact]

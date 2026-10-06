@@ -365,8 +365,9 @@ pub struct Resample {
     pub velocity: f32,
     /// Seconds of the patch running in silence before its key goes down.
     pub pre_roll: f64,
-    /// Whether the table is brought to a peak of 1, by one gain for the whole.
-    pub normalize: bool,
+    /// How the table is brought to full scale: each frame to its own peak, the whole by one
+    /// gain, or not at all.
+    pub normalize: protocol::ResampleNormalize,
 }
 
 /// Serum's key: F0, played at 2048 times its frequency, 44701 Hz, near every host's rate.
@@ -436,11 +437,14 @@ fn resampled(document: &Document, surroundings: &Surroundings, resample: &Resamp
     if silent {
         return Err("the patch played nothing, so the table is as it was".into());
     }
-    if resample.normalize {
-        table
-            .normalize(false)
-            .map_err(|_| "the patch played nothing, so the table is as it was".to_string())?;
-    }
+    let each = match resample.normalize {
+        protocol::ResampleNormalize::Off => return Ok(table),
+        protocol::ResampleNormalize::Table => false,
+        protocol::ResampleNormalize::EachFrame => true,
+    };
+    table
+        .normalize(each)
+        .map_err(|_| "the patch played nothing, so the table is as it was".to_string())?;
     Ok(table)
 }
 

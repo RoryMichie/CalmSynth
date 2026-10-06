@@ -503,7 +503,7 @@ fn tables() {
                 frames: 256,
                 velocity: 0.8,
                 pre_roll: None,
-                normalize: true,
+                normalize: ResampleNormalize::EachFrame,
             },
         ),
     );

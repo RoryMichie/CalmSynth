@@ -9,11 +9,19 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 27;
+pub const PROTOCOL: u32 = 28;
 
-/// True, for a switch that is on where a message leaves it out.
-fn yes() -> bool {
-    true
+/// How a resampled table is brought to full scale.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResampleNormalize {
+    /// Every frame to its own peak of 1, as Au5 does after resampling.
+    #[default]
+    EachFrame,
+    /// The whole table to a peak of 1 by one gain, the frames' levels kept.
+    Table,
+    /// At the patch's own level, as Serum leaves it.
+    Off,
 }
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
@@ -609,11 +617,12 @@ pub enum TableEdit {
     /// held, at a rate where its period is exactly a frame, frame after frame a period each, from
     /// the left channel. `length` is how long that is: in seconds, which chooses the key, the one
     /// whose periods last nearest; or with `tempo_sync`, in minims, the key F0 and the tempo
-    /// such that so many minims last as long, so that 2 is Serum's bar. With `normalize`, the
-    /// whole is brought to a peak of 1 by one gain. With a pre-roll, the patch first runs that
-    /// many seconds in silence before the key goes down, so that what runs freely, such as a
-    /// chorus after the voices, is met where it has got to rather than where it starts. Since
-    /// version 26.
+    /// such that so many minims last as long, so that 2 is Serum's bar. `normalize` brings each
+    /// frame to its own peak of 1, where it is left out; or the whole table by one gain; or
+    /// leaves it at the patch's level. With a pre-roll, the patch first runs that many seconds in
+    /// silence before the key goes down, so that what runs freely, such as a chorus after the
+    /// voices, is met where it has got to rather than where it starts. Since version 26;
+    /// `normalize` a choice since version 28.
     Resample {
         length: f64,
         #[serde(default)]
@@ -622,8 +631,8 @@ pub enum TableEdit {
         velocity: f32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pre_roll: Option<f64>,
-        #[serde(default = "yes")]
-        normalize: bool,
+        #[serde(default)]
+        normalize: ResampleNormalize,
     },
     /// Makes the table from a WAV file cut into periods, a frame to each, or `frames` of them
     /// evenly spaced where it has more: its period from `hertz`, or found where there is none.

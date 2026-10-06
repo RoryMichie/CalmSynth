@@ -257,7 +257,7 @@ Then, on an engine of its own at that rate, with the instance's macros (`Surroun
 2. The key pressed at the start and held, at the velocity given (0.8 from the controller), for frames * 2048 samples. The latency is played and left out, as a host leaves it.
 3. The left channel, as Serum takes it.
 4. Frame n is samples 2048 n to 2048 n + 2047, as they are (`frames_in_order`): the sound as it was, period by period, every harmonic to the 1024th.
-5. With normalize, which the controller starts on, brought to a peak of 1 by one gain, so resampling its own result does not fade, and the frames' levels against one another are kept; without, at the patch's own level, as Serum leaves it. Named "resampled".
+5. Brought to full scale as asked: each frame to its own peak of 1, which a resample starts with, as Au5's hypergrowl normalizes each frame after resampling, so a resample of a resample neither fades nor carries one pass's swells of level into the next; the whole table to a peak of 1 by one gain, the frames' levels against one another kept; or not at all, at the patch's own level, as Serum leaves it. Named "resampled".
 
 A patch that plays nothing leaves the table as it was, "the patch played nothing, so the table is as it was". The patch is played at a rate that is not the instance's, so what leans on the rate, a one-sample cycle, sounds as at that rate; Serum's does the same.
 

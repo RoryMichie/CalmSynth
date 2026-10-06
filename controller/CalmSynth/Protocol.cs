@@ -126,6 +126,16 @@ public enum GlideBy
 /// the chord before, and how long a chord stays open, in seconds.</summary>
 public sealed record PolyGlide(SmartGlide Mode, double Window);
 
+/// <summary>How a resampled table is brought to full scale: each frame
+/// to its own peak, the whole table by one gain, or not at all.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ResampleNormalize>))]
+public enum ResampleNormalize
+{
+    [JsonStringEnumMemberName("each_frame")] EachFrame,
+    [JsonStringEnumMemberName("table")] Table,
+    [JsonStringEnumMemberName("off")] Off,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<SmartGlide>))]
 public enum SmartGlide
 {
@@ -450,15 +460,15 @@ public sealed record FlattenEdit(uint First, uint Last, double Slope, double Amo
 /// rate where its period is a frame, so many frames a period each: Length
 /// in minims with TempoSync, at F0, and in seconds without; with a
 /// pre-roll, the patch first runs that many seconds in silence, so that
-/// what runs freely is met where it has got to; with Normalize, the whole
-/// brought to a peak of 1.</summary>
+/// what runs freely is met where it has got to; brought to full scale as
+/// Normalize says.</summary>
 public sealed record ResampleEdit(
     double Length,
     bool TempoSync,
     uint Frames,
     float Velocity,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? PreRoll = null,
-    bool Normalize = true) : TableEdit;
+    ResampleNormalize Normalize = ResampleNormalize.EachFrame) : TableEdit;
 /// <summary>A WAV file cut into periods, a frame to each: its period
 /// from Hertz, or found where there is none.</summary>
 public sealed record SliceEdit(
@@ -550,7 +560,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 27;
+    public const uint Version = 28;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>
