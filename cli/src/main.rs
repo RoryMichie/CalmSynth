@@ -569,6 +569,10 @@ pub struct Playing {
     /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
     #[arg(long = "macro", value_parser = parse_macro)]
     macros: Vec<(usize, f32)>,
+    /// The host's tempo, in beats a minute, which modules with tempo sync on follow; 120 if
+    /// not given, at which they play as they would unsynced.
+    #[arg(long)]
+    tempo: Option<f32>,
     /// Listens to a module's input, as the module hears it after every connection, or its
     /// output, and says what it did, note by note for a module per voice: a module and the
     /// port, with "in" or "out" after where both have the name, the output otherwise. "filter1
@@ -593,11 +597,24 @@ fn parse_macro(text: &str) -> Result<(usize, f32), String> {
 
 impl Playing {
     fn played(&self) -> Result<Vec<play::Timed>, String> {
-        match (&self.notes, &self.midi) {
+        let mut played = match (&self.notes, &self.midi) {
             (Some(notes), None) => play::notes(notes, self.length, self.gap, self.velocity),
             (None, Some(midi)) => play::midi(midi),
             _ => Err("say what to play, with --notes or --midi".into()),
+        }?;
+        if let Some(bpm) = self.tempo {
+            if calmsynth_engine::pace_of(bpm).is_none() {
+                return Err("a tempo is a number of beats a minute above 0".into());
+            }
+            played.insert(
+                0,
+                play::Timed {
+                    seconds: 0.0,
+                    played: calmsynth_engine::Played::Tempo { bpm },
+                },
+            );
         }
+        Ok(played)
     }
 
     fn tail(&self) -> play::Tail {

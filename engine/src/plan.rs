@@ -61,7 +61,7 @@ use calmsynth_dsp::delay::DelayRing;
 use crate::document::{ConnectionId, Document, End, ModuleId, Side};
 use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map,
-    Module, Note, Numbering, Outputs, Report, Rest, Voices, half_ports, rest_glide_samples,
+    Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
 use crate::polyphony::{Glide, PolyGlide, Polyphony, fade_gain};
 
@@ -115,6 +115,8 @@ struct Port {
     channels: usize,
     rest: f32,
     map: Map,
+    /// How it follows the host's tempo: free unless its module is synced and it is a time.
+    pace: Pace,
     /// Its connections among `sources`: those that add, in the order they were made, and then
     /// those that multiply likewise.
     sources: Range<usize>,
@@ -408,6 +410,8 @@ pub(crate) struct Playing<'a> {
     /// The note of a global module's one voice.
     pub(crate) global: &'a [Note; 1],
     pub(crate) macros: &'a [f32; MACROS],
+    /// The host's tempo over [`SYNC_TEMPO`](crate::module::SYNC_TEMPO), which synced inputs follow.
+    pub(crate) pace: f32,
     /// For every voice, how many samples into its fade it was at the span's start, if it is
     /// fading; and how long a fade is.
     pub(crate) fades: &'a [Option<u32>],
@@ -751,7 +755,7 @@ impl Handover {
             for slot in slots.clone() {
                 prepare(plan, slot, 0, span, main, shards, playing, Step::Whole);
             }
-            let (prepared, macros) = (&main.prepared[..], playing.macros);
+            let (prepared, given) =(&main.prepared[..], Given::of(playing));
             // Shards are worked side by side only where more than one has a voice sounding:
             // asking the host's threads costs their waking, which in silence was the whole of
             // a block and more, four times over now and then (docs/engine/performance.md, section 5). Each shard is
@@ -762,16 +766,16 @@ impl Handover {
                 for group in groups {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, macros, rests, Step::FromOutside);
+                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::FromOutside);
                         }
                         for sample in 0..span {
                             for slot in group.slots.clone() {
-                                step_voices(plan, slot, sample, sample + 1, shard, prepared, macros, rests, Step::WithinCycle);
+                                step_voices(plan, slot, sample, sample + 1, shard, prepared, given, rests, Step::WithinCycle);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, macros, rests, Step::Whole);
+                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::Whole);
                         }
                     }
                 }
@@ -801,7 +805,7 @@ fn step_here(
     if plan.slots[slot].per_voice {
         prepare(plan, slot, from, to, main, shards, playing, step);
         for shard in shards.iter_mut() {
-            step_voices(plan, slot, from, to, shard, &main.prepared, playing.macros, rests, step);
+            step_voices(plan, slot, from, to, shard, &main.prepared, Given::of(playing), rests, step);
         }
         if step.advances() {
             finish(plan, slot, from, to, main, shards, playing);
@@ -882,6 +886,22 @@ fn finish(
     }
 }
 
+/// What the host gives every voice alike: the macros, and the tempo's pace.
+#[derive(Clone, Copy)]
+struct Given<'a> {
+    macros: &'a [f32; MACROS],
+    pace: f32,
+}
+
+impl<'a> Given<'a> {
+    fn of(playing: &Playing<'a>) -> Self {
+        Self {
+            macros: playing.macros,
+            pace: playing.pace,
+        }
+    }
+}
+
 /// Advances a per-voice module over the samples `from..to` of the span, for a shard's sounding
 /// voices.
 fn step_voices(
@@ -891,7 +911,7 @@ fn step_voices(
     to: usize,
     shard: &mut Shard,
     prepared: &[Buffer],
-    macros: &[f32; MACROS],
+    given: Given<'_>,
     rests: &[Rest],
     step: Step,
 ) {
@@ -959,6 +979,7 @@ fn step_voices(
             if !mapped {
                 port.take_through_map(inputs, first, sounding, notes, from..to, rest);
             }
+            port.take_pace(inputs, first, sounding, from..to, given.pace);
         }
     }
     if !step.advances() {
@@ -966,7 +987,7 @@ fn step_voices(
     }
 
     installed(&mut modules[slot]).process(
-        &Voices::new(sounding, &notes[..], macros),
+        &Voices::new(sounding, &notes[..], given.macros),
         Inputs::new(
             &inputs[place.inputs.clone()],
             Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -1056,6 +1077,7 @@ fn step_global(
             if !mapped {
                 port.take_through_map(inputs, first, sounding, notes, from..to, rest);
             }
+            port.take_pace(inputs, first, sounding, from..to, playing.pace);
         }
     }
     if !step.advances() {
@@ -1205,7 +1227,21 @@ impl Port {
     /// connected to it and it has no map. Its buffers are filled with its rest when the handover
     /// is built, and never touched again.
     fn is_constant(&self) -> bool {
-        self.sources.is_empty() && self.map == Map::Nothing
+        self.sources.is_empty() && self.map == Map::Nothing && self.pace == Pace::Free
+    }
+
+    /// Brings one channel of the input, for every sounding voice, to the host's tempo, once it
+    /// has heard everything else.
+    fn take_pace(&self, inputs: &mut [Buffer], first: usize, sounding: &[usize], span: Range<usize>, pace: f32) {
+        if self.pace == Pace::Free {
+            return;
+        }
+        let factor = self.pace.factor(pace);
+        for &voice in sounding {
+            for sample in &mut inputs[first + voice][span.clone()] {
+                *sample *= factor;
+            }
+        }
     }
 
     /// Takes one channel of the input, for every sounding voice, through the input's map, once
@@ -1643,6 +1679,10 @@ impl Planner {
                         None => 0.0,
                     },
                     map: input.map,
+                    pace: match placed.ports.input_index[index] {
+                        Some(_) if document.tempo_synced(ids[module]) == Some(true) => input.pace(),
+                        _ => Pace::Free,
+                    },
                     sources: 0..0,
                     multiplying: 0,
                     inside: false,

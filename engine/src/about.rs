@@ -31,7 +31,12 @@ pub fn of(name: &str) -> Option<&'static About> {
 }
 
 /// What one part of a module of the kind `name` is, or nothing where it is not written.
+/// [`TEMPO_SYNC`](crate::TEMPO_SYNC), which every module with a time offers, is described once
+/// for all of them.
 pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
+    if which == Part::Setting && part == crate::TEMPO_SYNC {
+        return Some(TEMPO_SYNC_ABOUT);
+    }
     let about = of(name)?;
     let parts = match which {
         Part::Input => about.inputs,
@@ -52,7 +57,8 @@ pub fn matches(pattern: &str, name: &str) -> bool {
     }
 }
 
-const PITCH: &str = "The pitch, in semitones counted from the note being played, so that 12 sounds an octave above it. A connection that adds bends the pitch, which is how vibrato and exponential FM are made.";
+const TEMPO_SYNC_ABOUT: &str = "Whether the module follows the host's tempo. On, everything it takes in hertz runs faster as the tempo rises and everything in seconds gets shorter, in proportion to the tempo over 120 beats a minute: at 120 nothing changes, a second is a half note, and 1 Hz is a cycle every two beats. The numbers read the same either way. A pitch that follows the keyboard stays in tune. A delay's longest time stays as it is set, so a slow tempo can reach it.";
+const PITCH: &str ="The pitch, in semitones counted from the note being played, so that 12 sounds an octave above it. A connection that adds bends the pitch, which is how vibrato and exponential FM are made.";
 const PHASE: &str = "Moves the wave along its cycle, in cycles, so that 0.5 is half a cycle. Connecting another oscillator here is phase modulation, the technique behind nearly everything sold as FM.";
 const FREQUENCY: &str = "The frequency in hertz, which is played when key tracking is 0. This is how the oscillator runs as an LFO. Below 0 the wave runs backwards.";
 const KEY_TRACKING: &str = "How far the pitch follows the keyboard, from 0 to 1. At 1 each key plays its own note. At 0 the keyboard is ignored, and the frequency is played instead of the pitch. Between the two, an octave on the keyboard moves the pitch by less than an octave.";

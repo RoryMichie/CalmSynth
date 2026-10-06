@@ -4,9 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{Combines, Half, MOST_VOICES, ModuleSpec, Signal, Voicing};
+use crate::module::{Combines, Half, MOST_VOICES, ModuleSpec, Pace, Signal, Voicing};
 use crate::polyphony::{Glide, PolyGlide, Polyphony};
 use crate::modules::{Modulation, Output};
+use crate::settings::{Setting, SettingValue};
+
+/// Whether a module of this spec offers [`TEMPO_SYNC`]: it has an input that is a time.
+pub fn offers_tempo_sync(spec: &dyn ModuleSpec) -> bool {
+    spec.inputs().iter().any(|input| input.pace() != Pace::Free)
+}
 
 /// Names a module for the life of the document. Never reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -228,7 +234,15 @@ struct Placed {
     /// [`crate::silence`] says what they silence.
     muted: bool,
     soloed: bool,
+    /// Whether it follows the host's tempo ([`Pace`]), where it has an input that is a time.
+    synced: bool,
 }
+
+/// The setting every module with an input in hertz, seconds, or milliseconds offers after its
+/// own: whether it follows the host's tempo, played at the tempo over
+/// [`SYNC_TEMPO`](crate::module::SYNC_TEMPO). It is the patch's, not the spec's, so changing it
+/// rebuilds nothing.
+pub const TEMPO_SYNC: &str = "tempo sync";
 
 impl Default for Document {
     fn default() -> Self {
@@ -525,6 +539,7 @@ impl Document {
             generation: 0,
             muted: false,
             soloed: false,
+            synced: false,
         };
         self.modules.insert(id, placed);
         id
@@ -585,6 +600,41 @@ impl Document {
     pub fn set_soloed(&mut self, id: ModuleId, soloed: bool) -> Result<(), EditError> {
         self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?.soloed = soloed;
         Ok(())
+    }
+
+    /// Whether a module follows the host's tempo; nothing for one that has no input that is a
+    /// time, and so does not offer [`TEMPO_SYNC`].
+    pub fn tempo_synced(&self, id: ModuleId) -> Option<bool> {
+        let placed = self.modules.get(&id)?;
+        offers_tempo_sync(&*placed.spec).then_some(placed.synced)
+    }
+
+    /// Makes a module follow the host's tempo, or not; refused for one that has no input that
+    /// is a time.
+    pub fn set_tempo_synced(&mut self, id: ModuleId, synced: bool) -> Result<(), EditError> {
+        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
+        if !offers_tempo_sync(&*placed.spec) {
+            return Err(EditError::NoSuchSetting);
+        }
+        placed.synced = synced;
+        Ok(())
+    }
+
+    /// A module's settings as the player meets them: its spec's, then [`TEMPO_SYNC`] where it
+    /// offers it.
+    pub fn settings(&self, id: ModuleId) -> Vec<Setting> {
+        let Some(placed) = self.modules.get(&id) else {
+            return Vec::new();
+        };
+        let mut settings = placed.spec.settings();
+        if offers_tempo_sync(&*placed.spec) {
+            settings.push(Setting {
+                name: TEMPO_SYNC,
+                value: SettingValue::Switch(placed.synced),
+                category: "",
+            });
+        }
+        settings
     }
 
     /// Unmutes every module; how many were muted.

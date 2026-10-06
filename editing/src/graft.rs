@@ -229,6 +229,9 @@ pub fn graft(
         if let Some(voicing) = from.voicing(id) {
             let _ = document.set_voicing(added, voicing);
         }
+        if from.tempo_synced(id) == Some(true) {
+            let _ = document.set_tempo_synced(added, true);
+        }
         for port in 0..spec.inputs().len() {
             if let Some(rest) = from.rest(id.port(port)) {
                 document.set_rest(added.port(port), rest).map_err(|e| e.to_string())?;

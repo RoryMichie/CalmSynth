@@ -195,6 +195,10 @@ pub struct SavedModule {
     pub muted: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub soloed: bool,
+    /// Whether it follows the host's tempo, written only where it does, so a patch from before
+    /// tempo sync reads as it did.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub tempo_sync: bool,
 }
 
 fn is_false(x: &bool) -> bool {
@@ -370,6 +374,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 rests,
                 muted: document.muted(id),
                 soloed: document.soloed(id),
+                tempo_sync: document.tempo_synced(id) == Some(true),
             }
         })
         .collect();
@@ -691,6 +696,11 @@ pub fn load_finding(
         }
         document.set_muted(id, module.muted).map_err(|e| what(&e))?;
         document.set_soloed(id, module.soloed).map_err(|e| what(&e))?;
+        if module.tempo_sync {
+            document
+                .set_tempo_synced(id, true)
+                .map_err(|e| what(&format!("{}, {e}", calmsynth_engine::TEMPO_SYNC)))?;
+        }
         let inputs = document.module(id).expect("added above").inputs();
         for (name, value) in &upgraded(module) {
             let port = inputs

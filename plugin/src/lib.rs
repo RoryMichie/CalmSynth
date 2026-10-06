@@ -41,7 +41,7 @@ use clack_extensions::params::{
 };
 use clack_extensions::state::{PluginState, PluginStateImpl};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
-use clack_plugin::events::event_types::ParamValueEvent;
+use clack_plugin::events::event_types::{ParamValueEvent, TransportEvent, TransportFlags};
 use clack_plugin::events::{Match, Pckn};
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::utils::Cookie;
@@ -104,6 +104,12 @@ fn macro_id(index: usize) -> u32 {
         hash = hash.wrapping_mul(31).wrapping_add(u32::from(byte));
     }
     hash & !(1 << 31)
+}
+
+/// The tempo a host's transport says, in beats a minute, where it says one.
+fn tempo_of(transport: &TransportEvent) -> Option<f32> {
+    (transport.flags.contains(TransportFlags::HAS_TEMPO) && transport.tempo > 0.0)
+        .then_some(transport.tempo as f32)
 }
 
 /// A host's velocity, from 0 to 1, with what the instance adds to every one, from -127 to 127
@@ -349,6 +355,8 @@ pub struct Processor<'a> {
     /// What each macro was last sent to the engine as, so that a value set off the audio thread
     /// is sent when it is next processed.
     sent: Box<[f32]>,
+    /// The host's tempo as it was last sent to the engine, in beats a minute.
+    tempo_sent: f32,
     /// New plans and rests set from the editing side, and old plans back to it.
     plans: rtrb::Consumer<ToAudio>,
     finished: rtrb::Producer<Box<Handover>>,
@@ -495,6 +503,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             quiet_for: 0,
             played: Vec::with_capacity(MOST_EVENTS),
             sent: vec![f32::NAN; MACROS].into_boxed_slice(),
+            tempo_sent: f32::NAN,
             plans,
             finished,
             readings,
@@ -518,7 +527,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
 
     fn process(
         &mut self,
-        _process: Process,
+        process: Process,
         mut audio: Audio,
         events: Events,
     ) -> Result<ProcessStatus, PluginError> {
@@ -567,11 +576,29 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 });
             }
         }
+        // The host's tempo at the block's start, where it has one and it changed; a change within
+        // the block comes among its events.
+        if let Some(tempo) = process.transport.and_then(tempo_of) {
+            if tempo.to_bits() != self.tempo_sent.to_bits() {
+                self.tempo_sent = tempo;
+                self.played.push(Event {
+                    at: 0,
+                    played: Played::Tempo { bpm: tempo },
+                });
+            }
+        }
         // What the instance adds to the velocity of every note the host plays, for the block.
         let velocity_add = self.instance.link.velocity_add.load(Ordering::Relaxed);
         for event in events.input {
             let at = (event.header().time() as usize).min(block.saturating_sub(1));
             let played = match event.as_core_event() {
+                Some(CoreEventSpace::Transport(transport)) => match tempo_of(transport) {
+                    Some(tempo) if tempo.to_bits() != self.tempo_sent.to_bits() => {
+                        self.tempo_sent = tempo;
+                        Played::Tempo { bpm: tempo }
+                    }
+                    _ => continue,
+                },
                 // A note for every key at once is not something a key can play, and is left.
                 Some(CoreEventSpace::NoteOn(note)) => match note.key() {
                     Match::Specific(key) if key < 128 => Played::Pressed {

@@ -58,8 +58,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * rests.rs: rests set while playing.
 * sampler.rs: the sampler.
 * saving.rs: any patch saved and loaded is the same file and the same sound.
-* scheduler.rs: any patch the same in blocks of any size and as the reference; a patch with a cycle.
-* settings.rs: what each module lists as settings, and what it refuses.
+* scheduler.rs: any patch the same in blocks of any size and as the reference; a patch with a cycle.* settings.rs: what each module lists as settings, and what it refuses.
 * shards.rs: voices split among shards sound the same, through edits, and every stress patch eight ways; the host's threads asked only where two shards have voices.
 * signals.rs: what an input hears (docs/engine/modulation.md).
 * silence.rs: muting and soloing.
@@ -69,6 +68,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * surge_reverbs.rs: Surge XT's reverbs and Nimbus.
 * tables.rs: a wavetable made and changed by the protocol's commands.
 * taps.rs: taps.
+* tempo.rs: tempo sync, as docs/engine/tempo.md, section 3, has it.
 * voices.rs: voices given out, taken, held, summed, and let go; release hold and the pedal.
 * wavetable.rs: the wavetable oscillator.
 * wind.rs: breath, bow, and tube cycles.

@@ -117,6 +117,36 @@ impl Map {
     }
 }
 
+/// The tempo at which a module synced to the host's tempo plays as it would unsynced: REAPER's
+/// own, so that turning tempo sync on in a new project changes nothing, and a second is a minim.
+pub const SYNC_TEMPO: f64 = 120.0;
+
+/// How an input of a module synced to the host's tempo follows it. The module is played at
+/// `pace = tempo / SYNC_TEMPO`: what is in hertz is multiplied by the pace, and what is in seconds
+/// or milliseconds divided by it, after everything else the input hears. A semitone is not a
+/// time, so a pitch following the key is left in tune.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace {
+    /// Not a time, or the module is not synced.
+    Free,
+    /// Hertz.
+    Rate,
+    /// Seconds or milliseconds.
+    Duration,
+}
+
+impl Pace {
+    /// What an input heard is multiplied by at `pace`.
+    #[inline]
+    pub fn factor(self, pace: f32) -> f32 {
+        match self {
+            Self::Free => 1.0,
+            Self::Rate => pace,
+            Self::Duration => 1.0 / pace,
+        }
+    }
+}
+
 /// A name made at run time and kept for good, so that a module whose ports are numbered by a
 /// setting may have as many as it likes: the same text gives the same `'static` name every
 /// time, and a name is leaked once. For the editing side; never called on the audio thread.
@@ -369,6 +399,15 @@ impl Input {
             depth: (0.0, 6.0),
             step: Some(1.0),
             ..Self::parameter(name, rest, Combines::Adds)
+        }
+    }
+
+    /// How the input follows the host's tempo where its module is synced to it, by its units.
+    pub fn pace(&self) -> Pace {
+        match self.unit {
+            "Hz" => Pace::Rate,
+            "seconds" | "milliseconds" => Pace::Duration,
+            _ => Pace::Free,
         }
     }
 

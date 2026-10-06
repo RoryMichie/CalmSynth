@@ -16,7 +16,8 @@ JSON, pretty-printed, in the words the controller speaks. `SavedPatch`:
   * `voicing`, "per_voice", "global", or "follow";
   * `settings` by name: a number, a whole number, the words of the option chosen (so a list of options can grow without a saved patch changing its meaning), true or false, a key as a number, a formula's text, a table as `{name, table}` (its name and its index in `tables`), a sample as `{name, sample}` (the index in `samples` left out where the module has no sample yet);
   * `rests` by input name, in the input's own units: every parameter's, and an input for sound's only where it does not rest at silence;
-  * `muted` and `soloed`, written only where true.
+  * `muted` and `soloed`, written only where true;
+  * `tempo_sync`, whether it follows the host's tempo (docs/engine/tempo.md), written only where true, so a patch from before it reads as it did; a module whose kind has no time refuses it.
 * `connections`: each by the names of the modules and ports at its ends, `from: [module, output]`, `to: [module, input]`; `side`, "left" or "right", left out for both; `delayed`; `combines`, "adds" or "multiplies".
 * `tables`: each wavetable once, however many modules play it (shared by pointer), exactly as kept: `Wavetable::to_saved` (the spectrum of every frame), compressed with zlib at its fastest level (flate2), in base64. A table saved before compression begins with the bytes "cswt", which zlib never does, and still loads.
 * `samples`, left out where there are none: each `SavedSample` has `name`, `absolute` (the file's path), `relative` (its path within the controller's sample folder), `hash` (of its audio, 16 hex digits), and `audio` where any module that plays it embeds it: `{rate, channels, data}`, each channel's 32-bit floats in turn, little-endian, zlib, base64. A sample is saved once for all the modules that play it, known by its hash where it has one.

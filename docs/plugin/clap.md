@@ -37,8 +37,8 @@ Each block, on the audio thread:
 
 1. Denormals are flushed (FTZ and DAZ set in MXCSR for the block, restored after).
 2. Plans and rests waiting in the queue are taken up in order. A rest the controller set that has a host slot is told to the host as a parameter event at sample 0.
-3. A macro set off the audio thread since the last block becomes an event at sample 0.
-4. The host's events: note on and off by CLAP or by MIDI (status 0x90 with velocity above 0 presses, 0x80 or 0x90 at 0 releases), the sustain pedal as MIDI controller 64 (down from 64), and parameter values. A note for "every key" (CLAP's wildcard) is ignored. The velocity add (section 7) is applied to every note-on.
+3. A macro set off the audio thread since the last block becomes an event at sample 0, and so does the host's tempo, from the block's transport, where it has one and it changed (docs/engine/tempo.md).
+4. The host's events: note on and off by CLAP or by MIDI (status 0x90 with velocity above 0 presses, 0x80 or 0x90 at 0 releases), the sustain pedal as MIDI controller 64 (down from 64), parameter values, and a transport event's tempo where it changed. A note for "every key" (CLAP's wildcard) is ignored. The velocity add (section 7) is applied to every note-on.
 5. Keys a client plays are scheduled (section 9). Everything is sorted by sample; at most 1024 events a block, more dropped.
 6. The engine runs, on the host's thread pool where there is one and the plan has more than one shard (section 5), otherwise on the audio thread.
 7. Probe readings go into a queue of 1024 for the link; more are dropped.

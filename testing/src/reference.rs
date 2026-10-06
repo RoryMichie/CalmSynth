@@ -24,7 +24,8 @@ use calmsynth_engine::polyphony::{
 };
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
-    Module, Note, Numbering, Outputs, Played, Rest, Side, Voices, half_ports, rest_glide_samples,
+    Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of,
+    rest_glide_samples,
 };
 
 struct Wire {
@@ -60,6 +61,8 @@ struct Placed {
     /// Where each input rests, moving where a rest was set while playing.
     rests: Vec<Rest>,
     maps: Vec<Map>,
+    /// How each input follows the host's tempo.
+    paces: Vec<Pace>,
     input_firsts: Vec<usize>,
     output_firsts: Vec<usize>,
 }
@@ -123,6 +126,15 @@ pub fn render_one_sample_at_a_time(
                     })
                     .collect(),
                 maps: ports.inputs.iter().map(|input| input.map).collect(),
+                paces: ports
+                    .inputs
+                    .iter()
+                    .zip(&ports.input_index)
+                    .map(|(input, index)| match index {
+                        Some(_) if document.tempo_synced(*id) == Some(true) => input.pace(),
+                        _ => Pace::Free,
+                    })
+                    .collect(),
                 input_firsts: Layout::firsts(inputs.iter().copied(), voices),
                 output_firsts: Layout::firsts(outputs.iter().copied(), voices),
                 inputs,
@@ -260,6 +272,7 @@ pub fn render_one_sample_at_a_time(
     let mut global = [Note::NONE];
     let mut pedal = false;
     let mut macros = [0.0f32; MACROS];
+    let mut pace = 1.0f32;
     let legato = (polyphony == Polyphony::MonoGlide).then_some(document.glide());
     let mut mono = Mono::new();
     // Smart poly glide: each voice's pitch, and the chords, played through the one Chords of
@@ -363,7 +376,10 @@ pub fn render_one_sample_at_a_time(
                         continue;
                     }
                     Played::Released { key } => chords.release(key),
-                    Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } => {}
+                    Played::Macro { .. }
+                    | Played::Rest { .. }
+                    | Played::Pedal { .. }
+                    | Played::Tempo { .. } => {}
                 }
             }
             let event = Event { at: time, played };
@@ -512,6 +528,11 @@ pub fn render_one_sample_at_a_time(
                         note.pedal = down;
                     }
                 }
+                Played::Tempo { bpm } => {
+                    if let Some(now) = pace_of(bpm) {
+                        pace = now;
+                    }
+                }
             }
             global[0].gate = sounding.iter().any(|&voice| notes[voice].gate);
         }
@@ -578,6 +599,13 @@ pub fn render_one_sample_at_a_time(
                             for &voice in advancing {
                                 take_up(voice, brought);
                             }
+                        }
+                    }
+                    // Last, a time of a synced module brought to the host's tempo.
+                    let factor = here.paces[port].factor(pace);
+                    if here.paces[port] != Pace::Free {
+                        for &voice in advancing {
+                            inputs[module][first + voice][0] *= factor;
                         }
                     }
                 }
@@ -740,7 +768,7 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
                 }
                 heard.push(*event);
             }
-            Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } => {
+            Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } | Played::Tempo { .. } => {
                 heard.push(*event)
             }
         }

@@ -3,7 +3,7 @@
 use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
-use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note, Report};
+use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO};
 use crate::plan::{Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
@@ -30,6 +30,10 @@ pub enum Played {
     /// what a piano's dampers do; the note module says when it is down, for a patch that wants
     /// more.
     Pedal { down: bool },
+    /// The host's tempo, in beats a minute, which modules synced to it follow from this sample
+    /// ([`Pace`](crate::module::Pace)). Until it is told, the tempo is
+    /// [`SYNC_TEMPO`](crate::module::SYNC_TEMPO); a tempo that is not above nothing is passed over.
+    Tempo { bpm: f32 },
 }
 
 /// Something a player did, and when.
@@ -135,6 +139,8 @@ struct VoiceBoard {
     pedal: bool,
     /// What each macro was most lately set to.
     macros: [f32; MACROS],
+    /// The host's tempo over [`SYNC_TEMPO`], at which synced modules play.
+    pace: f32,
     polyphony: Polyphony,
     glide: Glide,
     sample_rate: f64,
@@ -166,6 +172,7 @@ impl VoiceBoard {
             global: [Note::NONE],
             pedal: false,
             macros: [0.0; MACROS],
+            pace: 1.0,
             polyphony: Polyphony::Poly(1),
             glide: Glide {
                 by: crate::polyphony::GlideBy::Time,
@@ -195,6 +202,7 @@ impl VoiceBoard {
             notes: &self.notes,
             global: &self.global,
             macros: &self.macros,
+            pace: self.pace,
             fades: &self.fades,
             fade_length: self.fade_length,
         }
@@ -759,6 +767,12 @@ fn gather(
     });
 }
 
+/// The pace synced modules play at, at a tempo in beats a minute; nothing for a tempo that is not
+/// above nothing.
+pub fn pace_of(bpm: f32) -> Option<f32> {
+    (bpm > 0.0 && bpm.is_finite()).then(|| (f64::from(bpm) / SYNC_TEMPO) as f32)
+}
+
 fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u64) {
     match played {
         Played::Pressed { key, velocity } if voices.polyphony.is_mono() => {
@@ -794,6 +808,11 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
         }
         Played::Rest { input, value } => {
             running.set_rest(input, value);
+        }
+        Played::Tempo { bpm } => {
+            if let Some(pace) = pace_of(bpm) {
+                voices.pace = pace;
+            }
         }
         // The pedal is between the keys and this, in [`Pedal::play`].
         Played::Pedal { .. } => {}

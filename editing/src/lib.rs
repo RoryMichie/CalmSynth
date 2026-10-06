@@ -74,8 +74,8 @@ pub fn patch_message(
             core: spec.is_core(),
             modulation: spec.is_modulation(),
             voicing_fixed: spec.voicing_is_fixed(),
-            settings: spec
-                .settings()
+            settings: document
+                .settings(id)
                 .into_iter()
                 .map(|each| setting(spec.name(), each))
                 .collect(),
@@ -669,6 +669,13 @@ fn change_setting(
     change: &SettingChange,
 ) -> Result<Option<ModuleId>, String> {
     let words = |error: calmsynth_engine::EditError| error.to_string();
+    // The patch's own setting, beside the spec's: it rebuilds nothing.
+    if name == calmsynth_engine::TEMPO_SYNC {
+        let SettingChange::Switch(on) = change else {
+            return Err(words(calmsynth_engine::EditError::WrongKindOfValue));
+        };
+        return document.set_tempo_synced(module, *on).map(|()| None).map_err(words);
+    }
     let spec = document
         .module(module)
         .ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
