@@ -116,18 +116,24 @@ pub enum TableArg {
         #[arg(long)]
         frames: Option<String>,
     },
-    /// Plays the patch, one key held, and makes the table from what it plays: frames evenly
-    /// spaced through it, each a period of the note, brought to a peak of 1.
+    /// Plays the patch as Serum resamples it, and makes the table from what it plays: one key
+    /// held at a rate where its period is a frame, frame after frame a period each, from the left
+    /// channel, brought to a peak of 1.
     Resample {
         module: String,
-        /// The key played, as C3 or a MIDI number.
-        #[arg(long, default_value = "C3")]
-        note: String,
-        /// How long it is played, in seconds.
-        #[arg(long, default_value_t = 1.0)]
-        seconds: f64,
+        /// How long it is played, in minims of the tempo, the key F0 and the tempo set so that
+        /// they last as long as its periods do: 2, a bar, is Serum's. The default.
+        #[arg(long, conflicts_with = "seconds")]
+        minims: Option<f64>,
+        /// How long it is played, in seconds, at the host's tempo: the key is the one whose
+        /// periods last nearest, so the length is within 3 percent of what is asked.
+        #[arg(long)]
+        seconds: Option<f64>,
         #[arg(long, default_value_t = 256)]
         frames: u32,
+        /// Leaves the table at the patch's own level, rather than bringing it to a peak of 1.
+        #[arg(long)]
+        no_normalize: bool,
         #[arg(long, default_value_t = 0.8)]
         velocity: f32,
         /// Seconds the patch runs in silence before the key goes down, so that what runs freely,
@@ -442,9 +448,10 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         }
         TableArg::Resample {
             module,
-            note,
+            minims,
             seconds,
             frames,
+            no_normalize,
             velocity,
             pre_roll,
             seed,
@@ -453,14 +460,19 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
             if let Some(seconds) = pre_roll {
                 println!("pre-roll: {seconds:.3} seconds");
             }
+            let (length, tempo_sync) = match seconds {
+                Some(seconds) => (seconds, false),
+                None => (minims.unwrap_or(2.0), true),
+            };
             (
                 find(&module)?,
                 TableEdit::Resample {
-                    key: crate::play::key(&note)?,
-                    seconds,
+                    length,
+                    tempo_sync,
                     frames,
                     velocity,
                     pre_roll,
+                    normalize: !no_normalize,
                 },
             )
         }

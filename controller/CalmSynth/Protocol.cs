@@ -442,16 +442,19 @@ public sealed record NormalizeEdit(bool Each) : TableEdit;
 /// octave, each harmonic measured against it over Width octaves about it
 /// and moved Amount of the way, from 0 to 1.</summary>
 public sealed record FlattenEdit(uint First, uint Last, double Slope, double Amount, double Width) : TableEdit;
-/// <summary>The patch played, one key for so many seconds, and cut into
-/// so many frames, each a period of the note; with a pre-roll, the patch
-/// first runs that many seconds in silence, so that what runs freely is met
-/// where it has got to.</summary>
+/// <summary>The patch played as Serum resamples it, one key held at a
+/// rate where its period is a frame, so many frames a period each: Length
+/// in minims with TempoSync, at F0, and in seconds without; with a
+/// pre-roll, the patch first runs that many seconds in silence, so that
+/// what runs freely is met where it has got to; with Normalize, the whole
+/// brought to a peak of 1.</summary>
 public sealed record ResampleEdit(
-    byte Key,
-    double Seconds,
+    double Length,
+    bool TempoSync,
     uint Frames,
     float Velocity,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? PreRoll = null) : TableEdit;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? PreRoll = null,
+    bool Normalize = true) : TableEdit;
 /// <summary>A WAV file cut into periods, a frame to each: its period
 /// from Hertz, or found where there is none.</summary>
 public sealed record SliceEdit(
@@ -543,7 +546,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 25;
+    public const uint Version = 26;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

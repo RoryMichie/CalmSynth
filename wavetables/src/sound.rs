@@ -140,6 +140,20 @@ pub fn frames_from_sound(samples: &[f32], period: f64, starts: &[f64]) -> Vec<Ve
         .collect()
 }
 
+/// `frames` frames of a sound played at a rate where its period is exactly a frame: frame n is
+/// samples `n * FRAME` to `(n + 1) * FRAME`, taken as they are, as Serum's resampling takes
+/// them. Short of samples, the rest are silence.
+pub fn frames_in_order(samples: &[f32], frames: usize) -> Vec<Vec<Complex>> {
+    (0..frames)
+        .map(|frame| {
+            let wave: Vec<f32> = (0..FRAME)
+                .map(|n| samples.get(frame * FRAME + n).copied().unwrap_or(0.0))
+                .collect();
+            forward_real(&wave)
+        })
+        .collect()
+}
+
 /// Where the frames of a sound `length` samples long start, for `frames` of them evenly spaced
 /// from its first period to its last. A sound shorter than a period gives one frame, from its
 /// start.

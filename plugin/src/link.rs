@@ -37,6 +37,9 @@ pub struct Shared {
     /// (Rory, 3 October 2026, for testing from a keyboard whose velocity cannot be set): set
     /// by the editing side, read by the audio thread at each block, and not saved.
     pub velocity_add: Arc<AtomicI32>,
+    /// The host's tempo, in beats a minute, as the bits of an f32: set by the audio thread from
+    /// the host's transport, and read by an edit that plays the patch.
+    pub tempo: Arc<AtomicU32>,
     /// The host, for what may be asked of it from any thread: none in tests.
     pub host: Option<HostSharedHandle<'static>>,
     /// The host's parameters.
@@ -552,6 +555,7 @@ mod tests {
         let (to_audio, mut plans) = rtrb::RingBuffer::new(8);
         let (_finished, returned) = rtrb::RingBuffer::new(8);
         let velocity_add = Arc::new(AtomicI32::new(0));
+        let tempo = Arc::new(AtomicU32::new(120.0f32.to_bits()));
         let shared = Arc::new(Shared {
             editing: Mutex::new(Some(Editing {
                 document: crate::patch::patch(),
@@ -560,6 +564,7 @@ mod tests {
                 name: None,
                 author: Default::default(),
                 velocity_add: Arc::clone(&velocity_add),
+                tempo: Arc::clone(&tempo),
                 to_audio,
                 returned,
                 to_play: rtrb::RingBuffer::new(4).0,
@@ -577,6 +582,7 @@ mod tests {
                 .map(|_| AtomicU32::new(0))
                 .collect(),
             velocity_add,
+            tempo: Arc::clone(&tempo),
             host: None,
             params: Arc::new(Params::default()),
             from_host: Mutex::new(None),

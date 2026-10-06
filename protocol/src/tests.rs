@@ -498,11 +498,12 @@ fn tables() {
         request(
             39,
             TableEdit::Resample {
-                key: 48,
-                seconds: 1.0,
+                length: 2.0,
+                tempo_sync: true,
                 frames: 256,
                 velocity: 0.8,
                 pre_roll: None,
+                normalize: true,
             },
         ),
     );

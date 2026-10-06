@@ -9,7 +9,12 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 25;
+pub const PROTOCOL: u32 = 26;
+
+/// True, for a switch that is on where a message leaves it out.
+fn yes() -> bool {
+    true
+}
 
 /// The longest message either side sends, in bytes; a frame that says it is longer ends the
 /// connection. A sample's audio goes in one message, and 256 MiB carries eleven minutes of
@@ -600,18 +605,25 @@ pub enum TableEdit {
         amount: f64,
         width: f64,
     },
-    /// Plays the patch, one key for so many seconds, and makes the table from what it played:
-    /// so many frames, each a period of the note, evenly spaced through it, the whole brought
-    /// to a peak of 1. With a pre-roll, the patch first runs that many seconds in silence before
-    /// the key goes down, so that what runs freely, such as a chorus after the voices, is met
-    /// where it has got to rather than where it starts.
+    /// Plays the patch as Serum resamples it and makes the table from what it played: one key
+    /// held, at a rate where its period is exactly a frame, frame after frame a period each, from
+    /// the left channel. `length` is how long that is: in seconds, which chooses the key, the one
+    /// whose periods last nearest; or with `tempo_sync`, in minims, the key F0 and the tempo
+    /// such that so many minims last as long, so that 2 is Serum's bar. With `normalize`, the
+    /// whole is brought to a peak of 1 by one gain. With a pre-roll, the patch first runs that
+    /// many seconds in silence before the key goes down, so that what runs freely, such as a
+    /// chorus after the voices, is met where it has got to rather than where it starts. Since
+    /// version 26.
     Resample {
-        key: u8,
-        seconds: f64,
+        length: f64,
+        #[serde(default)]
+        tempo_sync: bool,
         frames: u32,
         velocity: f32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pre_roll: Option<f64>,
+        #[serde(default = "yes")]
+        normalize: bool,
     },
     /// Makes the table from a WAV file cut into periods, a frame to each, or `frames` of them
     /// evenly spaced where it has more: its period from `hertz`, or found where there is none.

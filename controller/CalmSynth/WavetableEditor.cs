@@ -15,6 +15,11 @@ internal sealed class TableMemory
     public string Phase { get; set; } = "";
     public string SortFormula { get; set; } = "";
     public string PreRoll { get; set; } = "0";
+    /// <summary>A resample's length, in minims while TempoSync is on and
+    /// in seconds otherwise: Serum's bar to begin with.</summary>
+    public string ResampleLength { get; set; } = "2";
+    public bool TempoSync { get; set; } = true;
+    public bool Normalize { get; set; } = true;
 }
 
 /// <summary>A list of the wavetable editor's, which carries its commands
@@ -459,38 +464,41 @@ internal sealed class WavetableEditor
     /// until the player says another.</summary>
     private byte Note => (byte)Math.Clamp(_settings.WavetableNote ?? 48, 0, 127);
 
+    /// <summary>Resamples the patch as Serum does: one key held at a rate
+    /// where its period is a frame, frame after frame a period each. The
+    /// length is in minims with tempo sync, at F0 and the tempo that makes
+    /// them last as long, 2 being Serum's bar; in seconds without it, the
+    /// key the one whose periods last nearest.</summary>
     private void Resample()
     {
         var dialog = _app.OpenDialog();
-        var note = new EditBox(dialog, "Note", KeyNames.Name(Note));
-        var seconds = new EditBox(dialog, "Seconds", "1");
+        var length = new EditBox(dialog, "Length", _memory.ResampleLength);
+        var synced = new CheckBox(dialog, "Tempo sync, length in minims") { Checked = _memory.TempoSync };
         var frames = new EditBox(dialog, "Frames", "256");
         var preRoll = new EditBox(dialog, "Pre-roll seconds", _memory.PreRoll);
+        var normalize = new CheckBox(dialog, "Normalize") { Checked = _memory.Normalize };
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
-            if (KeyNames.FromName(note.Text) is not { } key)
-            {
-                _app.Announce("Note: a note and octave, such as C 3 or F sharp 2, or a MIDI number.");
-                return;
-            }
-            if (Number(seconds) is not { } length || Whole(frames, 1, MostFrames) is not { } count)
+            if (Number(length) is not { } asked || Whole(frames, 1, MostFrames) is not { } count)
                 return;
             if (PreRollOf(preRoll.Text) is not { } before)
             {
                 _app.Announce("Pre-roll seconds: a number of seconds, such as 3.5, or a range to draw from, such as 2-8.");
                 return;
             }
+            _memory.ResampleLength = length.Text.Trim();
+            _memory.TempoSync = synced.Checked;
+            _memory.Normalize = normalize.Checked;
             _memory.PreRoll = preRoll.Text.Trim();
-            _settings.WavetableNote = key;
             dialog.Close();
             if (before.Drawn)
                 _app.Announce($"Pre-roll {before.Seconds.ToString("0.###", CultureInfo.InvariantCulture)} seconds.");
-            EditAndGo(new EditTable(_id, new ResampleEdit(key, length, count, 0.8f,
-                before.Seconds > 0 ? before.Seconds : null)));
+            EditAndGo(new EditTable(_id, new ResampleEdit(asked, synced.Checked, count, 0.8f,
+                before.Seconds > 0 ? before.Seconds : null, normalize.Checked)));
         };
         _app.SetPrimary(ok);
-        note.Focus();
+        length.Focus();
         dialog.AnnounceOpened();
     }
 

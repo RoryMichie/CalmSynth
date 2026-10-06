@@ -242,8 +242,8 @@ fn a_table_is_renamed_and_is_the_same_table() {
     assert!(!calmsynth_editing::is_slow(&rename("x")));
 }
 
-/// The amplitudes of every frame of the patch resampled at C 3 for half a second into 8 frames,
-/// after so long a pre-roll.
+/// The amplitudes of every frame of the patch resampled into 8 frames, as Serum does, after so
+/// long a pre-roll.
 fn resampled_after(document: &Document, module: ModuleId, pre_roll: Option<f64>) -> Vec<Vec<f32>> {
     let mut played = document.clone();
     edit_with(
@@ -251,17 +251,15 @@ fn resampled_after(document: &Document, module: ModuleId, pre_roll: Option<f64>)
         Command::EditTable {
             module: module.number(),
             edit: TableEdit::Resample {
-                key: 48,
-                seconds: 0.5,
+                length: 2.0,
+                tempo_sync: true,
                 frames: 8,
                 velocity: 0.8,
                 pre_roll,
+                normalize: true,
             },
         },
-        &Surroundings {
-            sample_rate: 48_000.0,
-            macros: Vec::new(),
-        },
+        &Surroundings::default(),
     )
     .unwrap();
     (1..=8).map(|frame| read(&played, module, frame).frame.unwrap().amplitudes).collect()
@@ -324,6 +322,51 @@ fn a_pre_roll_meets_what_runs_freely_where_it_has_got_to() {
     assert_ne!(resampled_after(&by_time, module, Some(0.37)), resampled_after(&by_time, module, None));
 }
 
+/// Resampled over 2 minims, as Serum resamples a bar, what is synced to the tempo goes once
+/// through a bar: a sine of a bar at 120 on the voices' level is a cycle across the table, so
+/// the frames are loudest a quarter and three quarters of the way and silent at the middle.
+/// Unsynced, it runs in seconds, 11.7 of them, and is nothing of the kind.
+#[test]
+fn a_resample_in_minims_is_so_much_of_the_tempo() {
+    use calmsynth_engine::modules::{Oscillator, SummedVoices};
+    let (mut document, module) = patch();
+    let voice_sum = patch_message(&document, None, 0, 0)
+        .patch
+        .modules
+        .iter()
+        .find(|module| module.kind == "summed voices")
+        .expect("the voice sum")
+        .id;
+    let voice_sum = ModuleId::from_number(voice_sum);
+    let bar = document.add(Oscillator::hertz(0.5));
+    document.connect(bar.port(0), voice_sum.port(SummedVoices::AMPLITUDE)).unwrap();
+    let peaks = |document: &Document| {
+        let mut played = document.clone();
+        change(
+            &mut played,
+            module,
+            TableEdit::Resample {
+                length: 2.0,
+                tempo_sync: true,
+                frames: 256,
+                velocity: 0.8,
+                pre_roll: None,
+                normalize: true,
+            },
+        )
+        .unwrap();
+        read(&played, module, 1).frames.iter().map(|frame| frame.peak).collect::<Vec<f32>>()
+    };
+    let mut synced = document.clone();
+    synced.set_tempo_synced(bar, true).unwrap();
+    let heard = peaks(&synced);
+    for (frame, expected) in [(0, 0.0), (64, 1.0), (128, 0.0), (192, 1.0), (255, 0.0)] {
+        assert!(close(heard[frame], expected, 0.03), "frame {}: {}", frame + 1, heard[frame]);
+    }
+    let unsynced = peaks(&document);
+    assert!(unsynced[128] > 0.3, "{}", unsynced[128]);
+}
+
 #[test]
 fn a_patch_that_is_only_its_table_resamples_to_its_table() {
     let (mut document, module) = patch();
@@ -340,25 +383,32 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
         ),
     )
     .unwrap();
-    let resample = |frames| TableEdit::Resample {
-        key: 48,
-        seconds: 1.0,
+    let resample = |length, tempo_sync, frames, normalize| TableEdit::Resample {
+        length,
+        tempo_sync,
         frames,
         velocity: 0.8,
         pre_roll: None,
+        normalize,
     };
-    // At two rates, neither a whole number of samples to the period of C 3.
-    for sample_rate in [48_000.0, 44_100.0] {
+    // At F0, Serum's bar; at the key whose 8 periods last nearest a tenth of a second, 80 Hz,
+    // D sharp 2; and left at the patch's level. Whatever the host's rate, as the rate is the key's.
+    for (asked, sample_rate) in [
+        (resample(2.0, true, 8, true), 48_000.0),
+        (resample(0.1, false, 8, true), 44_100.0),
+        (resample(2.0, true, 8, false), 96_000.0),
+    ] {
+        let normalized = matches!(asked, TableEdit::Resample { normalize: true, .. });
         let mut played = document.clone();
         edit_with(
             &mut played,
             Command::EditTable {
                 module: module.number(),
-                edit: resample(8),
+                edit: asked.clone(),
             },
             &Surroundings {
                 sample_rate,
-                macros: Vec::new(),
+                ..Surroundings::default()
             },
         )
         .unwrap();
@@ -366,13 +416,13 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
         assert_eq!((table.name.as_str(), table.frames.len()), ("resampled", 8));
         for frame in 1..=8 {
             let heard = read(&played, module, frame).frame.unwrap();
-            // Every frame has the table and nothing else, to 90 dB: the first too, though the
-            // patch, having no envelope, starts with a jump from silence to its octave's cosine.
-            let (near, floor) = (1e-4, 3e-5);
+            // Every frame has the table and nothing else, to 100 dB: a period is a frame, read
+            // where the samples are.
+            let (near, floor) = (1e-5, 1e-5);
             let first = heard.amplitudes[0];
             assert!(
                 close(heard.amplitudes[1] / first, 0.5, near),
-                "at {sample_rate} Hz, frame {frame}: {:?} at {:?}",
+                "{asked:?}, frame {frame}: {:?} at {:?}",
                 &heard.amplitudes[..heard.amplitudes.len().min(8)],
                 &heard.phases[..heard.phases.len().min(8)]
             );
@@ -380,7 +430,7 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
             for (index, amplitude) in heard.amplitudes.iter().enumerate() {
                 assert!(
                     [0, 1, 4].contains(&index) || *amplitude < first * floor,
-                    "at {sample_rate} Hz, frame {frame}, harmonic {}: {amplitude}",
+                    "{asked:?}, frame {frame}, harmonic {}: {amplitude}",
                     index + 1
                 );
             }
@@ -388,12 +438,18 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
             assert!(close(turned(heard.phases[0]), 0.0, near), "{}", heard.phases[0]);
             assert!(close(turned(heard.phases[1]), 0.25, near), "{}", heard.phases[1]);
             assert!(close(turned(heard.phases[4]), 0.0, near), "{}", heard.phases[4]);
-            // Brought to full scale, whatever the patch's level.
-            assert!(close(table.frames[frame as usize - 1].peak, 1.0, 2e-3));
+            // Brought to full scale, or left at the patch's: the voice sum's quarter of the
+            // table's own peak.
+            let peak = table.frames[frame as usize - 1].peak;
+            if normalized {
+                assert!(close(peak, 1.0, 2e-3), "{peak}");
+            } else {
+                assert!(peak > 0.1 && peak < 0.3, "{peak}");
+            }
         }
     }
     // The 256 frames a player asks for.
-    change(&mut document, module, resample(256)).unwrap();
+    change(&mut document, module, resample(2.0, true, 256, true)).unwrap();
     assert_eq!(read(&document, module, 256).frames.len(), 256);
     // A patch that plays nothing leaves the table as it was.
     let voice_sum = patch_message(&document, None, 0, 0)
@@ -412,27 +468,24 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
         },
     )
     .unwrap();
-    assert_eq!(
-        change(&mut document, module, resample(8)).unwrap_err(),
-        "the patch played nothing, so the table is as it was"
-    );
+    for normalize in [true, false] {
+        assert_eq!(
+            change(&mut document, module, resample(2.0, true, 8, normalize)).unwrap_err(),
+            "the patch played nothing, so the table is as it was"
+        );
+    }
     assert_eq!(read(&document, module, 1).frames.len(), 256);
     assert_eq!(
-        change(
-            &mut document,
-            module,
-            TableEdit::Resample {
-                key: 48,
-                seconds: 0.0,
-                frames: 8,
-                velocity: 0.8,
-                pre_roll: None
-            }
-        )
-        .unwrap_err(),
-        "a patch is played for more than 0 and at most 60 seconds"
+        change(&mut document, module, resample(0.0, true, 8, true)).unwrap_err(),
+        "a resample lasts more than 0 minims"
     );
-    assert!(calmsynth_editing::is_slow(&resample(8)));
+    // 256 periods of the highest key whose rate is at most 768 kHz, F sharp 4, to 256 of the
+    // lowest, C -1.
+    assert_eq!(
+        change(&mut document, module, resample(0.5, false, 256, true)).unwrap_err(),
+        "a resample of 256 frames lasts from 0.692 to 31.3 seconds"
+    );
+    assert!(calmsynth_editing::is_slow(&resample(2.0, true, 8, true)));
     assert!(!calmsynth_editing::is_slow(&TableEdit::Normalize { each: false }));
 }
 

@@ -78,7 +78,7 @@ The plugin keeps each table as it was before its last 32 changes (plugin/src/edi
 
 Measured against the slope, not flattened and then tilted, so a table already on the slope is left. Phases and DC stay. A harmonic at `SILENT` or below is rounding and is neither measured nor moved; a silent frame is left. Amount 0 to 1 (0 does nothing), width 0 to 4 octaves; the rests are -6 dB, all the way, half an octave. A frame keeps its power, so flattening leaves it about as loud.
 
-What it is for, by the command line: a saw of 7 unison voices resampled at C3 eight times over drifts in mean brightness each pass (5.45, 4.18, 3.70, 3.43, 3.25, 3.11, 3.01, 2.93; a plain saw is about 3.6); flattened after each pass at the rests, it holds at 3.59 to 3.60.
+What it is for, by the command line: a saw of 1024 harmonics, brightness 4.57, in 7 unison voices resampled eight times over at 2 minims drifts in mean brightness each pass (5.25, 3.64, 3.15, 2.90, 2.77, 2.68, 2.61, 2.55); flattened after each pass at the rests, it holds at 4.63 to 4.67.
 
 ### 2.7. Renaming
 
@@ -238,15 +238,27 @@ A frame need not start where a period does: each sample of the frame is read whe
 
 ### 4.1. Resampling the patch
 
-editing/src/tables.rs, `resampled`. Plays the patch on an engine of its own at the rate and macros it is given (`Surroundings`: the instance's rate and macros, or 48 kHz and no macros for a patch in a file), in blocks of 512:
+editing/src/tables.rs, `resampled`, as Serum resamples (reference/serum-resample.md): one key held, played at a rate where its period is exactly a frame, so that frame n is period n of the sound, nothing read between samples. The length asked says the key and the tempo (`resample_at`):
 
-1. Optionally a pre-roll first, 0 to 60 seconds of the patch running in silence before the key goes down, so that what runs freely, such as a chorus after the voice sum, is met where it has got to (for resampling through a chorus as Serum resamples through Hyper).
-2. One key pressed at the start and held, at the velocity given (0.8 from the controller), for the seconds asked, more than 0 and at most 60. The latency is played and left out, as a host leaves it.
-3. The two channels' mean, so a wide patch loses what its sides cancel.
-4. Frames evenly spaced from the first period to the last, each a period of the key's pitch in the sound's phase. 256 frames of a second at C 3, which has 131 periods, overlap. A pitch that moves during the sound slips against its frames, as in Serum.
-5. Brought to a peak of 1 by one gain, so resampling its own result does not fade, and the frames' levels against one another are kept. Named "resampled".
+    in minims (tempo sync):  key F0, MIDI 17, 21.83 Hz
+                             rate = 2048 * f(F0) = 44701 Hz
+                             seconds = frames / f(F0)        11.73 for 256 frames
+                             tempo = 60 * 2 * minims / seconds   20.46 for 2 minims of 256
+    in seconds:              key = round(69 + 12 log2((frames / seconds) / 440))
+                             rate = 2048 * f(key)
+                             tempo = the host's
 
-A patch that plays nothing leaves the table as it was, "the patch played nothing, so the table is as it was". Resampling plays at the instance's own rate and reads each period between samples, rather than playing at 2048 times the note's frequency so that a period is a frame: that would change how a patch's one-sample cycles and anything else that leans on the rate sound, and its cost climbs with the note.
+So 2 minims is Serum's bar, and what is synced to the tempo (docs/engine/tempo.md) goes through that bar whatever the host's tempo; in seconds, the length is the key's, within 3 percent of what is asked (256 frames last 11.73 s at F0, 7.83 at C1, 3.91 at C2, 1.96 at C3), and the host's tempo is kept. A length in seconds is refused past the keys there are or past a rate of 768 kHz, beyond which a reverb's or delay's memory, made for the rate, grows past reason: "a resample of 256 frames lasts from 0.692 to 31.3 seconds". However many seconds, the patch is played for frames * 2048 samples, so the cost is the same.
+
+Then, on an engine of its own at that rate, with the instance's macros (`Surroundings`: its rate, macros, and tempo, or 48 kHz, none, and 120 for a patch in a file), in blocks of 512:
+
+1. The tempo, and optionally a pre-roll, 0 to 60 seconds of the patch running in silence before the key goes down, so that what runs freely, such as a chorus after the voice sum, is met where it has got to (for resampling through a chorus as Serum resamples through Hyper).
+2. The key pressed at the start and held, at the velocity given (0.8 from the controller), for frames * 2048 samples. The latency is played and left out, as a host leaves it.
+3. The left channel, as Serum takes it.
+4. Frame n is samples 2048 n to 2048 n + 2047, as they are (`frames_in_order`): the sound as it was, period by period, every harmonic to the 1024th.
+5. With normalize, which the controller starts on, brought to a peak of 1 by one gain, so resampling its own result does not fade, and the frames' levels against one another are kept; without, at the patch's own level, as Serum leaves it. Named "resampled".
+
+A patch that plays nothing leaves the table as it was, "the patch played nothing, so the table is as it was". The patch is played at a rate that is not the instance's, so what leans on the rate, a one-sample cycle, sounds as at that rate; Serum's does the same.
 
 ### 4.2. Slicing a recording
 
@@ -263,7 +275,7 @@ wav.rs, `to_wav`: one channel of 32-bit floats, frame after frame, each 2048 sam
 ## 6. Tests
 
 * wavetables, the crate's own: a formula's arithmetic in the order of mathematics, its names by what it is about, comparisons and an `if` that works out one side, and every refusal in its words; a sine written as a wave is one harmonic at no phase, a square written as harmonics is pi / 4 where it is high; a harmonic set reads back and plays; a harmonic that is only rounding has no phase to keep; a range made with the frame in the formula, the table growing; a formula reading the table as it was; what is not a number refused with nothing changed; `rand` the same table every time; frames measured, sorted stably, copied, moved, removed, resized as the oscillator reads, normalized; the highest harmonic's cosine alone; every frame of a steady sound cut from anywhere is its period in the same phase to 2e-5, the frames at the sound's ends as clean as the rest, a period longer than a frame, a period found between samples and none in noise; a table written as a WAV reading back; flattening (`flattening_brings_a_tilted_saw_to_the_slope_and_keeps_its_power_and_phases`, to a thousandth of a dB at width 0 and half a dB at half an octave, its power to a millionth; `flattening_keeps_what_is_finer_than_its_width_and_does_nothing_at_no_amount`, a comb's holes kept to 2 percent; `flattening_refuses_what_it_cannot_do`).
-* testing/tests/tables.rs, through the protocol: a formula's frames read back as far as the last harmonic that sounds; every refusal changing nothing; a patch that is only its table resamples to its table, at 48 and 44.1 kHz, neither a whole number of samples to the period, every frame the table's three harmonics in their phases with nothing else within 90 dB, the first frame too, though the patch starts with a jump; a table saved to a file and cut back into its frames, with its pitch said and found; a table renamed is the very table under its new name, kept by a patch saved, a name of nothing refused.
+* testing/tests/tables.rs, through the protocol: a formula's frames read back as far as the last harmonic that sounds; every refusal changing nothing; a patch that is only its table resamples to its table, in minims and in seconds and left at its own level, whatever the host's rate, every frame the table's three harmonics in their phases with nothing else within 100 dB; a synced sine of a bar on the voices' level is one cycle across a resample of 2 minims, and unsynced is not; a length past the keys there are refused in words; a table saved to a file and cut back into its frames, with its pitch said and found; a table renamed is the very table under its new name, kept by a patch saved, a name of nothing refused.
 * plugin/src/editing.rs: each change kept and undone in turn; a refusal keeping nothing; a module gone taking its undo with it; a rename shown and undone.
 * testing/tests/snippets.rs: every snippet taken by the language on one frame, on frames that are there, and past the table's end; the classic waves are what they are named (the saw and square at Gibbs' 1.18 with brightness 4.6 and 3.3 and odd shares of three quarters and all; the triangle at full scale with no ripple; the quarter pulse at the level of sqrt(3/4); the impulse one sample at full scale with its highest harmonic the 1024th); the climbing harmonic, the sync sweep (once in the cycle at the first frame, four times at the last), and the dulling saw. A triangle written with a comparison as a factor in place of its `if` was refused there ("the formula is not a number at harmonic 2", -1 to a power that is not whole being no number), which is why it uses `if`.
 

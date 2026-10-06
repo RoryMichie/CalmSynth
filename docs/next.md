@@ -6,7 +6,7 @@ What the next session is to do. Read it first; rewrite it when a session ends.
 
 The docs were restructured on 6 October 2026 into the topic tree CLAUDE.md section 3 describes. The old files (decided, open, proposed, built, tests, internals, formulas, running, analysis, docs/kits) are gone and live in git history. Every unbuilt design and known problem is now in the "Open" section of its file; docs/ideas.md holds those with no file of their own.
 
-The workspace suite has not been run since the taps changed the engine's process loop; it is due on the workstation.
+The workspace suite has not been run since the taps changed the engine's process loop, nor since tempo sync changed how every input is heard; it is due on the workstation. The benchmarks have not been run since tempo sync either: an unsynced input costs one comparison more a span, and a synced one a multiply a sample.
 
 ## 2. Fixed after the rewrite, to be heard
 
@@ -17,17 +17,19 @@ Checking the old docs against the code found nine places the code did not do wha
 
 The rest: the instrument kit's and function's descriptions (about.rs), `calmsynth migrate` keeping the author, PROTOCOL.md's version, the granulator's mix held to 0 to 1, and the function giving 0 for infinity as for no number.
 
-## 3. Resampling as Serum does, awaiting Rory
+## 3. Tempo sync and Serum's resample, built, to be tried in REAPER
 
-reference/serum-resample.md has Serum's resample, read from its binary, and why the hypergrowl went to static: the recipe followed had a sine on the frame where Au5's has a ramp, and stopped before the clean-up that makes the growl (section 5 there). Rory to decide, when ready, whether CalmSynth's resample becomes Serum's (F0 at 2048 times its frequency, 256 periods in order), as an option or in its place; the Note and Seconds of the dialog would go.
+* **Tempo sync** (docs/engine/tempo.md): a "tempo sync" switch on every module with an input in hertz or seconds; on, hertz times and seconds over the host's tempo / 120. The plugin reads the tempo from CLAP's transport. To try: an LFO synced in REAPER, the tempo changed while it plays.
+* **The resample is Serum's** (docs/files/wavetables.md, section 4.1; reference/serum-resample.md): Length, "Tempo sync, length in minims", Frames, Pre-roll seconds, Normalize in the dialog; 2 minims is Serum's bar. Protocol 26. Rory to run Au5's hypergrowl in the plugin with the 2-bar ramp synced and say whether it is his; the dialog's names are his to change.
+* The resample takes the left channel, as Serum does, where it took the mean; a wide patch resamples differently.
 
-The renders, and the whole recipe built as a patch, are in Rory's desktop folder "hypergrowl renders"; the tables were made by a script that follows Serum's procedure, not by the plugin.
+The renders of the hypergrowl, Serum's way by a script and the plugin's own ("built in, 2-bar ramp, pass 5"), and the whole recipe as a patch, are in Rory's desktop folder "hypergrowl renders".
 
 ## 4. Carried over
 
 * **The fitter in the controller** is built; Rory to try it on note.wav, with a vibrato envelope or the chorus's rate held lower (docs/cli/analysis.md).
 * **Serum's static filters:** the comb's flange form and the static phaser to be heard on a growl bass, keytracked, against Serum (docs/modules/filters/comb.md, static-phaser.md).
-* **The controller and plugin want rebuilding** for the last session's changes. No protocol change.
+* **The controller and plugin want rebuilding** for the last session's changes, together: protocol 26.
 * The bow's friction, the pan flute's sharp top, the piano's soundboard, half-pedalling, the pluck as a displacement, and the kit's evening are in docs/modules/kits/instrument-kit.md and the parts' files, under Open.
 
 ## 5. How to start

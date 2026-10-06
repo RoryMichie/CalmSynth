@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_editing::Surroundings;
@@ -41,6 +41,9 @@ pub struct Editing {
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
     /// read by the audio thread (link::Shared::velocity_add); the instance's, not the patch's.
     pub velocity_add: Arc<AtomicI32>,
+    /// The host's tempo, as the bits of an f32, written by the audio thread
+    /// (link::Shared::tempo), for an edit that plays the patch.
+    pub tempo: Arc<AtomicU32>,
     /// New plans and rests set, to the audio thread, in order: a plan carries every rest set
     /// before it was built, and a rest set after it reaches the audio thread after it.
     pub to_audio: rtrb::Producer<ToAudio>,
@@ -82,6 +85,7 @@ pub fn render(
         document,
         surroundings.sample_rate.round() as u32,
         &surroundings.macros,
+        surroundings.tempo,
         key,
         velocity,
         seconds,
@@ -106,12 +110,13 @@ impl Editing {
         while self.returned.pop().is_ok() {}
     }
 
-    /// Where the patch is played, for an edit that plays it: at the host's rate, with the
-    /// macros given, each its number from 1 and where it is.
+    /// Where the patch is played, for an edit that plays it: at the host's rate and tempo, with
+    /// the macros given, each its number from 1 and where it is.
     pub fn surroundings(&self, macros: Vec<(usize, f32)>) -> Surroundings {
         Surroundings {
             sample_rate: self.planner.config().sample_rate,
             macros,
+            tempo: f32::from_bits(self.tempo.load(Ordering::Relaxed)),
         }
     }
 
@@ -644,6 +649,7 @@ mod tests {
             name: None,
             author: Default::default(),
             velocity_add: Arc::new(AtomicI32::new(0)),
+            tempo: Arc::new(AtomicU32::new(120.0f32.to_bits())),
             to_audio,
             returned,
             to_play: rtrb::RingBuffer::new(16).0,
@@ -1254,11 +1260,12 @@ mod tests {
         let resampled = change(
             &mut editing,
             TableEdit::Resample {
-                key: 48,
-                seconds: 0.25,
+                length: 2.0,
+                tempo_sync: true,
                 frames: 4,
                 velocity: 0.8,
                 pre_roll: None,
+                normalize: true,
             },
         );
         assert_eq!(resampled.error, None);

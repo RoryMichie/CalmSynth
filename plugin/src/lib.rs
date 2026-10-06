@@ -258,6 +258,7 @@ impl DefaultPluginFactory for CalmSynth {
                 readings: Mutex::new(None),
                 macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
                 velocity_add: Arc::new(AtomicI32::new(0)),
+                tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
                 host: Some(host_for_link),
                 params: Arc::new(Params::default()),
                 from_host: Mutex::new(None),
@@ -475,6 +476,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             name,
             author,
             velocity_add: Arc::clone(&shared.velocity_add),
+            tempo: Arc::clone(&shared.tempo),
             to_audio,
             returned,
             to_play: sends_to_play,
@@ -581,6 +583,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         if let Some(tempo) = process.transport.and_then(tempo_of) {
             if tempo.to_bits() != self.tempo_sent.to_bits() {
                 self.tempo_sent = tempo;
+                self.instance.link.tempo.store(tempo.to_bits(), Ordering::Relaxed);
                 self.played.push(Event {
                     at: 0,
                     played: Played::Tempo { bpm: tempo },
@@ -595,6 +598,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 Some(CoreEventSpace::Transport(transport)) => match tempo_of(transport) {
                     Some(tempo) if tempo.to_bits() != self.tempo_sent.to_bits() => {
                         self.tempo_sent = tempo;
+                        self.instance.link.tempo.store(tempo.to_bits(), Ordering::Relaxed);
                         Played::Tempo { bpm: tempo }
                     }
                     _ => continue,

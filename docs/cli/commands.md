@@ -73,7 +73,7 @@ Numbers may be negative where an argument is a number.
 * `table sort <module> "<formula>" [--descending] [--frames ...]`.
 * `table duplicate <module> <frame>`; `table remove <module> <first> [last]`; `table move <module> <from> <to>`; `table resize <module> <frames>`.
 * `table normalize <module> [--each]`; `table flatten <module> [--slope -6] [--amount 1] [--width 0.5] [--frames ...]`.
-* `table resample <module> [--note C3] [--seconds 1] [--frames 256] [--velocity 0.8] [--pre-roll <seconds or a-b>] [--seed <n>]`: the pre-roll is a length, or a range from which one is drawn at random by SplitMix64, from `--seed` or the clock, and said.
+* `table resample <module> [--minims 2 | --seconds <s>] [--frames 256] [--no-normalize] [--velocity 0.8] [--pre-roll <seconds or a-b>] [--seed <n>]`: as Serum resamples (docs/files/wavetables.md, section 4.1), 2 minims, Serum's bar, unless a length is given; the pre-roll is a length, or a range from which one is drawn at random by SplitMix64, from `--seed` or the clock, and said.
 * `table slice <module> <file> [--hertz <pitch>] [--frames 256]`.
 * `table rename <module> <name>`; `table save <module> <file>`; `table undo <module>` (a live instance only, which keeps 32 changes; a file has no undo).
 

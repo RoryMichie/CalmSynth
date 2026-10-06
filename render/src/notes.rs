@@ -178,11 +178,12 @@ pub const MOST_HELD: f64 = 600.0;
 pub const MOST_TAIL: f64 = 30.0;
 
 /// One key held for `seconds` and let go, and the patch played until it is silent, or for
-/// [`MOST_TAIL`] seconds more.
+/// [`MOST_TAIL`] seconds more, at `tempo` beats a minute.
 pub fn held(
     document: &Document,
     rate: u32,
     macros: &[(usize, f32)],
+    tempo: f32,
     key: u8,
     velocity: f32,
     seconds: f64,
@@ -199,6 +200,10 @@ pub fn held(
         return Err("the patch is played nowhere yet".into());
     }
     let played = [
+        Timed {
+            seconds: 0.0,
+            played: Played::Tempo { bpm: tempo },
+        },
         Timed {
             seconds: 0.0,
             played: Played::Pressed {
@@ -225,12 +230,13 @@ pub fn held_to_file(
     document: &Document,
     rate: u32,
     macros: &[(usize, f32)],
+    tempo: f32,
     key: u8,
     velocity: f32,
     seconds: f64,
     path: &std::path::Path,
 ) -> Result<(), String> {
-    let rendered = held(document, rate, macros, key, velocity, seconds)?;
+    let rendered = held(document, rate, macros, tempo, key, velocity, seconds)?;
     crate::wav::write(path, rendered.rate, &rendered.left, &rendered.right)
         .map_err(|error| format!("could not write the file: {error}"))
 }

@@ -7,11 +7,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::files::MOST_FRAMES;
 use calmsynth_dsp::pitch::frequency_of_key;
-use calmsynth_dsp::wavetable::{MOST_HARMONICS, Wavetable};
+use calmsynth_dsp::wavetable::{FRAME, MOST_HARMONICS, Wavetable};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, ModuleId, Planner, Played};
+use calmsynth_engine::{
+    Document, Engine, EngineConfig, Event, MACROS, ModuleId, Planner, Played, SYNC_TEMPO,
+};
 use calmsynth_protocol::{self as protocol, TableAbout, TableEdit};
-use calmsynth_wavetables::sound::{every_period, evenly_spaced, find_period, frames_from_sound};
+use calmsynth_wavetables::sound::{every_period, find_period, frames_from_sound, frames_in_order};
 use calmsynth_wavetables::{About, Formula, SILENT, Table};
 
 /// Where a patch is played, for what an edit must play it to make: resampling.
@@ -21,14 +23,17 @@ pub struct Surroundings {
     pub sample_rate: f64,
     /// Every macro not at 0, numbered from 1, and where it is.
     pub macros: Vec<(usize, f32)>,
+    /// The host's tempo, in beats a minute, which modules with tempo sync follow.
+    pub tempo: f32,
 }
 
 impl Default for Surroundings {
-    /// 48 kHz, with every macro at 0: a patch in a file.
+    /// 48 kHz, with every macro at 0, at 120 beats a minute: a patch in a file.
     fn default() -> Self {
         Self {
             sample_rate: 48_000.0,
             macros: Vec::new(),
+            tempo: SYNC_TEMPO as f32,
         }
     }
 }
@@ -191,14 +196,26 @@ pub fn made_table(
             )
             .map_err(words)?,
         TableEdit::Resample {
-            key,
-            seconds,
+            length,
+            tempo_sync,
             frames,
             velocity,
             pre_roll,
+            normalize,
         } => {
-            let pre_roll = pre_roll.unwrap_or(0.0);
-            table = resampled(document, surroundings, *key, *seconds, *frames, *velocity, pre_roll)?;
+            let length = if *tempo_sync {
+                Length::Minims(*length)
+            } else {
+                Length::Seconds(*length)
+            };
+            let resample = Resample {
+                length,
+                frames: *frames,
+                velocity: *velocity,
+                pre_roll: pre_roll.unwrap_or(0.0),
+                normalize: *normalize,
+            };
+            table = resampled(document, surroundings, &resample)?;
             name = "resampled".to_string();
         }
         TableEdit::Slice {
@@ -249,8 +266,8 @@ fn frame_count(frames: u32) -> Result<usize, String> {
 /// How long a patch is played to be resampled, at most, in seconds.
 const MOST_SECONDS: f64 = 60.0;
 
-/// The patch played, one key held for `seconds`, as one channel: the mean of its two. It runs
-/// `pre_roll` samples in silence first, which are left out.
+/// The patch played, one key held, for so many samples of its left channel, as Serum's
+/// resampling takes it. It runs `pre_roll` samples in silence first, which are left out.
 fn played(
     document: &Document,
     surroundings: &Surroundings,
@@ -279,8 +296,15 @@ fn played(
             },
         })
         .collect();
+    events.push(Event {
+        at: 0,
+        played: Played::Tempo {
+            bpm: surroundings.tempo,
+        },
+    });
     let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
-    // The silence first, the macros set at its start, so that the key goes down on its sample.
+    // The silence first, the macros and tempo set at its start, so that the key goes down on
+    // its sample.
     let mut rolled = 0;
     while rolled < pre_roll {
         let block = BLOCK.min(pre_roll - rolled);
@@ -316,57 +340,107 @@ fn played(
         );
         // What the patch's probes say is for nobody here.
         drop(engine.take_readings());
-        sound.extend(
-            left[..block]
-                .iter()
-                .zip(&right[..block])
-                .map(|(l, r)| 0.5 * (l + r)),
-        );
+        sound.extend_from_slice(&left[..block]);
     }
     sound.drain(..latency);
     sound
 }
 
-fn resampled(
-    document: &Document,
-    surroundings: &Surroundings,
-    key: u8,
-    seconds: f64,
-    frames: u32,
-    velocity: f32,
-    pre_roll: f64,
-) -> Result<Table, String> {
-    let frames = frame_count(frames)?;
-    if key > 127 {
-        return Err("keys are numbered from 0 to 127".into());
+/// How long a resample plays the patch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Length {
+    /// So many seconds, which choose the key: the one whose periods, a frame each, last
+    /// nearest.
+    Seconds(f64),
+    /// So many minims, at F0, the tempo set so that they last as long as its periods do: 2 is a
+    /// bar of 4/4, as Serum resamples.
+    Minims(f64),
+}
+
+/// A resample as asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Resample {
+    pub length: Length,
+    pub frames: u32,
+    pub velocity: f32,
+    /// Seconds of the patch running in silence before its key goes down.
+    pub pre_roll: f64,
+    /// Whether the table is brought to a peak of 1, by one gain for the whole.
+    pub normalize: bool,
+}
+
+/// Serum's key: F0, played at 2048 times its frequency, 44701 Hz, near every host's rate.
+const SERUM_KEY: u8 = 17;
+
+/// The highest rate a resample plays at, which says the shortest a resample of so many frames
+/// can be: past it, a reverb's or a delay's memory, made for the rate, grows past reason.
+const MOST_RATE: f64 = 768_000.0;
+
+/// The key a resample plays, the rate it plays at, a period being a frame, and the tempo.
+fn resample_at(resample: &Resample, frames: usize, host_tempo: f32) -> Result<(u8, f64, f32), String> {
+    let periods = frames as f64;
+    let rate_of = |key: u8| FRAME as f64 * frequency_of_key(key);
+    match resample.length {
+        Length::Minims(minims) => {
+            if !(minims > 0.0 && minims.is_finite()) {
+                return Err("a resample lasts more than 0 minims".into());
+            }
+            let seconds = periods / frequency_of_key(SERUM_KEY);
+            // Two beats a minim.
+            let bpm = 60.0 * 2.0 * minims / seconds;
+            Ok((SERUM_KEY, rate_of(SERUM_KEY), bpm as f32))
+        }
+        Length::Seconds(seconds) => {
+            let longest = periods / frequency_of_key(0);
+            let highest = (0..=127u8).rev().find(|&key| rate_of(key) <= MOST_RATE).unwrap_or(0);
+            let shortest = periods / frequency_of_key(highest);
+            if !(seconds >= shortest * 0.97 && seconds <= longest * 1.03) {
+                return Err(format!(
+                    "a resample of {frames} frame{} lasts from {} to {} seconds",
+                    if frames == 1 { "" } else { "s" },
+                    figure(shortest),
+                    figure(longest)
+                ));
+            }
+            // The key whose periods last nearest, by its pitch: f = frames / seconds.
+            let pitch = 69.0 + 12.0 * libm::log2(periods / seconds / 440.0);
+            let key = libm::round(pitch).clamp(0.0, f64::from(highest)) as u8;
+            Ok((key, rate_of(key), host_tempo))
+        }
     }
-    if !(seconds > 0.0 && seconds <= MOST_SECONDS) {
-        return Err(format!(
-            "a patch is played for more than 0 and at most {MOST_SECONDS} seconds"
-        ));
-    }
-    if !(0.0..=MOST_SECONDS).contains(&pre_roll) {
+}
+
+/// A number to three figures, for saying.
+fn figure(value: f64) -> String {
+    let places = (2 - libm::floor(libm::log10(value.abs().max(1e-9))) as i32).max(0) as usize;
+    format!("{value:.places$}")
+}
+
+/// Plays the patch as Serum resamples it: one key held, at a rate where its period is exactly a
+/// frame, frame after frame a period each, from the left channel, nothing done between.
+fn resampled(document: &Document, surroundings: &Surroundings, resample: &Resample) -> Result<Table, String> {
+    let frames = frame_count(resample.frames)?;
+    if !(0.0..=MOST_SECONDS).contains(&resample.pre_roll) {
         return Err(format!("a pre-roll is from 0 to {MOST_SECONDS} seconds"));
     }
-    let rate = surroundings.sample_rate;
-    if !(rate > 0.0) {
-        return Err("the patch is played nowhere yet".into());
+    let (key, rate, tempo) = resample_at(resample, frames, surroundings.tempo)?;
+    let at = Surroundings {
+        sample_rate: rate,
+        macros: surroundings.macros.clone(),
+        tempo,
+    };
+    let pre_roll = (resample.pre_roll * rate).round() as usize;
+    let sound = played(document, &at, key, resample.velocity, frames * FRAME, pre_roll);
+    let mut table = Table::from_spectra(frames_in_order(&sound, frames));
+    let silent = (0..table.frames()).all(|frame| table.measure(frame).peak <= SILENT);
+    if silent {
+        return Err("the patch played nothing, so the table is as it was".into());
     }
-    let period = rate / frequency_of_key(key);
-    let length = seconds * rate;
-    if length < period {
-        return Err("the note's period is longer than it is played for".into());
+    if resample.normalize {
+        table
+            .normalize(false)
+            .map_err(|_| "the patch played nothing, so the table is as it was".to_string())?;
     }
-    // A little past the end, for the sinc that reads between samples to reach into: 32 samples,
-    // or as many more as a period is longer than a frame.
-    let reach = 64 + (period / 32.0) as usize;
-    let pre_roll = (pre_roll * rate).round() as usize;
-    let sound = played(document, surroundings, key, velocity, length as usize + reach, pre_roll);
-    let starts = evenly_spaced(length, period, frames);
-    let mut table = Table::from_spectra(frames_from_sound(&sound, period, &starts));
-    table
-        .normalize(false)
-        .map_err(|_| "the patch played nothing, so the table is as it was".to_string())?;
     Ok(table)
 }
 
