@@ -345,5 +345,6 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
 * **The fitter in the controller** (6 October 2026; built.md; Rory's design in analysis.md, section 4). Claude's, unconfirmed:
   * **A number's range starts** a quarter to four times its value for hertz and seconds, and its own size either side otherwise; a modulation's minimum and maximum each twice the larger of the two either side.
   * **The fit is said by its quarters** and by its coming nearer, at most every ten seconds; its list changes in place and is not read until the player moves in it, the one use of keeping a change out of the reading, as the announcements stand for it.
+  * **What the fit refuses names no key or command:** a hint belongs in the command palette, not an error (Rory, 6 October 2026).
   * **Escape discards,** as Stop and discard does; a fit kept asks first only where a number chosen was changed while it ran.
   * **calmsynth.exe** is found where Set command line says, then on the path, then in the knowledge base's checkout; it runs below normal priority on all but two threads.

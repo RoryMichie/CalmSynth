@@ -317,7 +317,7 @@ internal sealed partial class PatchView
         var picks = Picks();
         if (picks.Count == 0)
         {
-            App.Announce("Nothing is chosen to fit. Control space chooses.");
+            App.Announce("Nothing is chosen to fit.");
             return;
         }
         var dialog = App.OpenDialog();
@@ -419,7 +419,7 @@ internal sealed partial class PatchView
         {
             if (Fitting.FindCommandLine(Settings.CommandLine) is not { } exe)
             {
-                App.Announce("calmsynth.exe is not found. Choose it, with Set command line.");
+                App.Announce("calmsynth.exe is not found.");
                 return;
             }
             runner = new ProcessFitRunner(exe);

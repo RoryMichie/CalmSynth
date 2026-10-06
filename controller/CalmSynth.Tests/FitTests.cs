@@ -58,7 +58,7 @@ public sealed partial class PatchTreeTests
         var (ui, _) = Start();
         using var _ui = ui;
         ui.Press("ctrl+a");
-        ui.Expect("Nothing is chosen to fit. Control space chooses.");
+        ui.Expect("Nothing is chosen to fit.");
     }
 
     [Fact]
