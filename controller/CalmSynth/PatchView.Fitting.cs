@@ -6,7 +6,7 @@ using Srui;
 namespace Lightspeed.CalmSynth;
 
 /// <summary>The fitter in the controller (docs/analysis.md, section 4;
-/// Rory, 6 October 2026): Space chooses what is fitted, each with its own
+/// Rory, 6 October 2026): Ctrl+Space chooses what is fitted, each with its own
 /// options; Ctrl+A sets the fit up and starts it; it runs on a copy of the
 /// patch, says what it is doing, plays what it has come to as it comes
 /// nearer, and is kept in the patch or not.</summary>
@@ -68,7 +68,7 @@ internal sealed partial class PatchView
     private void MarkPick(PatchNode node) =>
         node.Checked = _picks.ContainsKey(node.Key) || _picks.ContainsKey(node.Key + "<") ? true : null;
 
-    /// <summary>Space: chooses the node under the cursor for fitting, or
+    /// <summary>Ctrl+Space: chooses the node under the cursor for fitting, or
     /// changes or takes back what was chosen, through its options.</summary>
     private void ChooseForFit()
     {
@@ -317,7 +317,7 @@ internal sealed partial class PatchView
         var picks = Picks();
         if (picks.Count == 0)
         {
-            App.Announce("Nothing is chosen to fit. Space chooses.");
+            App.Announce("Nothing is chosen to fit. Control space chooses.");
             return;
         }
         var dialog = App.OpenDialog();

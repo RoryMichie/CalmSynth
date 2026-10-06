@@ -4,7 +4,7 @@ using Xunit;
 
 namespace CalmSynth.Tests;
 
-/// <summary>The fitter in the controller: Space chooses, Ctrl+A sets up and
+/// <summary>The fitter in the controller: Ctrl+Space chooses, Ctrl+A sets up and
 /// starts, the fit's lines are taken up, and what it found is kept.</summary>
 public sealed partial class PatchTreeTests
 {
@@ -31,19 +31,19 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void SpaceChoosesAnInputForFittingThroughItsOptionsAndTheTreeSaysItChecked()
+    public void CtrlSpaceChoosesAnInputForFittingThroughItsOptionsAndTheTreeSaysItChecked()
     {
         var (ui, _) = Start();
         using var _ui = ui;
         ui.Press("right");
         ui.Press("down");
         ui.Expect("pitch 0 semitones (1)");
-        ui.Press("space");
+        ui.Press("ctrl+space");
         ui.Expect("lowest edit selected -1");
         ui.Press("enter");
         ui.Expect("Bass tree view pitch 0 semitones checked (1)");
         // Space again offers to leave it out.
-        ui.Press("space");
+        ui.Press("ctrl+space");
         ui.Expect("lowest edit selected -1");
         for (var i = 0; i < 5; i++)
             ui.Press("tab");
@@ -58,7 +58,7 @@ public sealed partial class PatchTreeTests
         var (ui, _) = Start();
         using var _ui = ui;
         ui.Press("ctrl+a");
-        ui.Expect("Nothing is chosen to fit. Space chooses.");
+        ui.Expect("Nothing is chosen to fit. Control space chooses.");
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed partial class PatchTreeTests
             using var _ui = ui;
             ui.Press("right");
             ui.Press("down");
-            ui.Press("space");
+            ui.Press("ctrl+space");
             ui.Press("enter");
             // With no target yet, the setup opens on Add target; a target added, on Start.
             ui.Press("ctrl+a");
@@ -116,7 +116,7 @@ public sealed partial class PatchTreeTests
             using var _ui = ui;
             ui.Press("right");
             ui.Press("down");
-            ui.Press("space");
+            ui.Press("ctrl+space");
             ui.Press("enter");
             ui.Press("ctrl+a");
             ui.Press("space");

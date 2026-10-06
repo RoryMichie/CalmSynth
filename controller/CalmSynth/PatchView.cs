@@ -2120,7 +2120,9 @@ internal sealed partial class PatchView(
         {
             Name = "Choose for fitting",
             Category = "Patch",
-            Binding = KeyCombo.Plain(Key.Space),
+            // Ctrl, not Space alone, which typeahead has (Rory, 6 October 2026); marking, as
+            // Ctrl+Space marks a file in Lightspeed's browser.
+            Binding = KeyCombo.WithCtrl(Key.Space),
             Execute = ChooseForFit,
         });
         commands.Add(new Lightspeed.Core.Command

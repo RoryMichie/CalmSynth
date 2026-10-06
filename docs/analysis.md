@@ -131,6 +131,8 @@ Claude's proposal, unconfirmed:
 
 Rory's answers, the same day: Lightspeed plays audio well through SRUI, so the best is heard by rendering it and playing it in the controller, never by touching the instance; and as it works, the fit plays the patch it has come to whenever there is a large change, with a volume slider in the setup dialog and the running one, starting at 25 percent. The confidence presets, low, middle, and high, are taken.
 
+Rory, the same day, once built: Ctrl+Space and not Space, which typeahead uses; Rory had forgotten it, typeahead being instinct.
+
 Rory, 6 October 2026: the analysis wanted in the controller, for a later session. Its outputs are already worded for a person; the region list of 3.3 is the first Rory wants.
 
 ## 5. A note on the docs
