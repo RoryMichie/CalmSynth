@@ -405,7 +405,7 @@ public sealed class ControllerTests
 
 /// <summary>The patch tree: the staircase, the Shift gesture, Delete,
 /// Enter, and the palette's commands, with the plugin played by the test.</summary>
-public sealed class PatchTreeTests
+public sealed partial class PatchTreeTests
 {
     /// <summary>Each test begins with nothing from patches.</summary>
     public PatchTreeTests() => File.Delete(RecentFromPatches.TestPath!);

@@ -8,12 +8,16 @@ namespace Lightspeed.CalmSynth;
 /// <summary>One instance's patch as the controller shows it, and what the
 /// user's gestures ask of it: the tree's nodes, what is open, and which
 /// connections were last followed.</summary>
-internal sealed class PatchView(
+internal sealed partial class PatchView(
     SruiApp app, Func<FromController, bool> send, IReadOnlyList<Kind> catalogue,
     FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings,
     Func<string, Srui.Audio.DecodedAudio> decode)
 {
     private Dictionary<string, PatchNode> _nodes = [];
+    // What the part of this class in another file reaches the constructor's by.
+    private SruiApp App => app;
+    private CalmSynthSettings Settings => settings;
+    private FileDialogs? Files => files;
     private readonly List<PatchNode> _roots = [];
     private readonly Dictionary<uint, long> _followed = [];
     private long _follows;
@@ -240,6 +244,8 @@ internal sealed class PatchView(
             _nodes = [];
             _followed.Clear();
             _nudged.Clear();
+            // A patch loaded is numbered afresh: nothing chosen for fitting is kept.
+            _picks.Clear();
         }
         if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
             tree.Name = name;
@@ -645,6 +651,7 @@ internal sealed class PatchView(
             node.SkipsTypeahead = part is Part.Connection or Part.Side or Part.VelocityAdd;
             if (node.Value != text)
                 node.Value = text;
+            MarkPick(node);
             node.Children.Clear();
             kept[key] = node;
             return node;
@@ -1454,6 +1461,7 @@ internal sealed class PatchView(
     {
         while (_decoded.TryDequeue(out var then))
             then();
+        TakeFit();
     }
 
     /// <summary>With no sample folder yet, offers the chosen file's own,
@@ -2107,6 +2115,38 @@ internal sealed class PatchView(
             Binding = KeyCombo.WithCtrl(Key.Char('w')),
             Execute = EditWavetable,
             Enabled = () => Cursor is { } node && HasTable(node),
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Choose for fitting",
+            Category = "Patch",
+            Binding = KeyCombo.Plain(Key.Space),
+            Execute = ChooseForFit,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Fit",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('a')),
+            Execute = SetUpFit,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Set command line",
+            Category = "Patch",
+            Execute = () =>
+            {
+                if (files is null)
+                {
+                    app.Announce("Files cannot be browsed here.");
+                    return;
+                }
+                files.PushOpenFile(Folder(Path.GetDirectoryName(settings.CommandLine)), path =>
+                {
+                    if (path is not null)
+                        settings.CommandLine = path;
+                });
+            },
         });
         commands.Add(new Lightspeed.Core.Command
         {

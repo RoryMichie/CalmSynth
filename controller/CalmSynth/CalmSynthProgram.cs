@@ -40,6 +40,9 @@ public static class CalmSynthProgram
         Build = context => _ = new Instance(context, link(), index, clients?.Invoke(), decode ?? Srui.Audio.Sound.Decode),
     };
 
+    /// <summary>For the tests: what starts a fit, in place of the command line.</summary>
+    internal static IFitRunner? TestFitRunner { get; set; }
+
     /// <summary>An instance of CalmSynth connected to this controller: its
     /// connection, what it is called, and its patch.</summary>
     private sealed class Connected(int connection, string instance, string name, PatchView view)
@@ -90,6 +93,20 @@ public static class CalmSynthProgram
 
         private readonly Func<string, Srui.Audio.DecodedAudio> _decode;
 
+        /// <summary>A channel for a fit's best to be heard on.</summary>
+        private IAudioChannel? OpenAudio()
+        {
+            try
+            {
+                return _context.OpenAudioChannel();
+            }
+            catch (Exception error) when (error is InvalidOperationException or Srui.Audio.AudioException)
+            {
+                return null;
+            }
+        }
+
+
         public Instance(
             ProgramContext context, ILink link, FileIndexService? index, IClientLink? clients,
             Func<string, Srui.Audio.DecodedAudio> decode)
@@ -126,6 +143,9 @@ public static class CalmSynthProgram
                             _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
                             _files, _context.Shell.Bindings,
                             _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings), _decode);
+                        view.InstanceName = arrived.Hello.Instance;
+                        view.OpenAudio = OpenAudio;
+                        view.FitRunner = TestFitRunner;
                         _instances.Add(new Connected(connection, arrived.Hello.Instance, name, view));
                         view.MakeTree(_app, name);
                         _status.Hidden = true;
@@ -307,6 +327,13 @@ public sealed class CalmSynthSettings
     /// <summary>The short tag the player's patch files end with, "CC",
     /// after the patch's name and a space.</summary>
     public string? AuthorTag { get; set; }
+
+    /// <summary>Where calmsynth.exe is, which runs a fit; looked for on the
+    /// path where unset.</summary>
+    public string? CommandLine { get; set; }
+
+    /// <summary>Where a fit's target was last chosen from.</summary>
+    public string? FitFolder { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
