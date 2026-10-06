@@ -101,8 +101,7 @@ pub struct Generation {
 
 pub struct Found {
     pub best: Vec<f64>,
-    /// The best value met, beyond the range's cost and all; the tests read it.
-    #[allow(dead_code)]
+    /// The best value met, beyond the range's cost and all.
     pub value: f64,
     pub evaluations: usize,
     pub stopped: Stopped,

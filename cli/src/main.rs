@@ -450,6 +450,16 @@ struct FitArgs {
     /// 0..1". Searched in octaves for hertz and seconds. May be given again.
     #[arg(long = "param")]
     params: Vec<String>,
+    /// A setting of options the fitter chooses among: a module and its setting, every option,
+    /// or after = the options joined by commas: "distortion1 shape", "filter1 kind=low pass,band
+    /// pass". Each combination of the choices is fitted briefly, from the same start, and the
+    /// best fitted in full. May be given again; at most 64 combinations.
+    #[arg(long = "choice")]
+    choices: Vec<String>,
+    /// The evaluations each combination of choices is given before the best is fitted in full;
+    /// by default a quarter of the budget.
+    #[arg(long)]
+    choice_budget: Option<usize>,
     /// A wavetable oscillator whose table is fitted too: solved for each candidate, not
     /// searched, a few frames sharing the target's phases, the curve through them the patch's
     /// own frame input and what modulates it.
@@ -1067,6 +1077,42 @@ fn compared(
     Ok(())
 }
 
+/// A choice as written: a module and its setting, and after = the options.
+fn fit_choice(patch: &Patch, text: &str) -> Result<fit::Choice, String> {
+    let (named, listed) = match text.split_once('=') {
+        Some((named, listed)) => (named.trim(), Some(listed)),
+        None => (text.trim(), None),
+    };
+    let words: Vec<&str> = named.split_whitespace().collect();
+    for split in (1..words.len()).rev() {
+        let (module, setting) = (words[..split].join(" "), words[split..].join(" "));
+        let Ok(found) = show::find_module(patch, &module) else { continue };
+        let Some(s) = found.settings.iter().find(|s| s.name.eq_ignore_ascii_case(&setting)) else {
+            continue;
+        };
+        let words: Vec<String> = match (listed, &s.value) {
+            (Some(listed), _) => listed.split(',').map(|w| w.trim().to_string()).collect(),
+            (None, SettingValue::Choice { options, .. }) => options.clone(),
+            (None, SettingValue::Switch { .. }) => vec!["off".into(), "on".into()],
+            (None, SettingValue::Whole { least, most, .. }) if most - least < 16 => {
+                (*least..=*most).map(|n| n.to_string()).collect()
+            }
+            _ => return Err(format!("\"{text}\": say its options after =, joined by commas")),
+        };
+        let options = words
+            .into_iter()
+            .map(|w| setting_change(&s.value, &w).map(|c| (w, c)))
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok(fit::Choice {
+            module: found.id,
+            name: found.name.clone(),
+            setting: s.name.clone(),
+            options,
+        });
+    }
+    Err(format!("\"{text}\" names no module's setting"))
+}
+
 fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
     let document = session.document()?;
     let patch = session.patch();
@@ -1090,7 +1136,16 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             Ok(fit::Target::new(note.trim().to_string(), played, sound))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    if parameters.is_empty() && args.table.is_none() {
+    let choices = args
+        .choices
+        .iter()
+        .map(|text| fit_choice(&patch, text))
+        .collect::<Result<Vec<_>, _>>()?;
+    let combinations: usize = choices.iter().map(|c| c.options.len()).product();
+    if combinations > 64 {
+        return Err(format!("{combinations} combinations of choices is more than 64; name fewer options"));
+    }
+    if parameters.is_empty() && args.table.is_none() && choices.is_empty() {
         return Err("say what to fit: --param for a parameter, --table for a wavetable oscillator's table".into());
     }
     let table = args
@@ -1156,7 +1211,70 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         },
     };
     let aim = table.as_ref().zip(prepared.as_ref());
-    let fitted = fit::fit(&document, &macros, &parameters, &targets, aim, &settings, |g| {
+    // Each combination of choices briefly, measured against the patch as it stands; then the
+    // best in full, from where its brief fit came to.
+    let mut chosen: Vec<(usize, usize)> = Vec::new();
+    let original = document.clone();
+    let began: Vec<f64> = parameters.iter().map(|p| p.value(p.place(p.found.now))).collect();
+    let baseline = (!choices.is_empty()).then(|| fit::baseline(&document, &macros, &targets, &settings));
+    let (document, parameters) = if choices.is_empty() {
+        (document, parameters)
+    } else {
+        let baseline = baseline.as_deref().unwrap_or_default();
+        let brief = fit::Settings {
+            options: cmaes::Options {
+                budget: args.choice_budget.unwrap_or(budget / 4).max(population),
+                ..settings.options
+            },
+            ..settings
+        };
+        println!("Trying {combinations} combinations of choices, {} evaluations each.", brief.options.budget);
+        let mut best: Option<(f64, Vec<usize>, Vec<f64>)> = None;
+        for combination in 0..combinations {
+            let mut picks = Vec::new();
+            let mut rest = combination;
+            for c in &choices {
+                picks.push(rest % c.options.len());
+                rest /= c.options.len();
+            }
+            let mut tried = document.clone();
+            for (c, &pick) in choices.iter().zip(&picks) {
+                c.set(&mut tried, pick)?;
+            }
+            let said: Vec<String> = choices
+                .iter()
+                .zip(&picks)
+                .map(|(c, &pick)| format!("{} {} {}", c.name, c.setting, c.options[pick].0))
+                .collect();
+            match fit::fit(&tried, &macros, &parameters, &targets, aim, &brief, Some(baseline), |_| {}) {
+                Ok(f) => {
+                    println!("{}: {:.3} of where it began", said.join(", "), f.value);
+                    let values: Vec<f64> = parameters.iter().zip(&f.places).map(|(p, &place)| p.value(place)).collect();
+                    if best.as_ref().is_none_or(|b| f.value < b.0) {
+                        best = Some((f.value, picks.clone(), values));
+                    }
+                }
+                Err(error) => println!("{}: not played, {error}", said.join(", ")),
+            }
+        }
+        let (_, picks, values) = best.ok_or("no combination of choices could be played")?;
+        let mut tried = document.clone();
+        for (c, &pick) in choices.iter().zip(&picks) {
+            c.set(&mut tried, pick)?;
+        }
+        chosen = picks.iter().copied().enumerate().collect();
+        let said: Vec<String> = chosen
+            .iter()
+            .map(|&(c, pick)| format!("{} {} {}", choices[c].name, choices[c].setting, choices[c].options[pick].0))
+            .collect();
+        println!("Fitting {} in full.", said.join(", "));
+        let mut started = parameters.clone();
+        for (p, v) in started.iter_mut().zip(values) {
+            p.found.now = v;
+        }
+        (tried, started)
+    };
+    let fitted = fit::fit(&document, &macros, &parameters, &targets, aim, &settings, baseline.as_deref(), |g| {
         if g.number % 10 == 0 {
             println!(
                 "generation {}, {} evaluations: the best {:.3} of where it began, the cloud {:.3} of the ranges across",
@@ -1176,8 +1294,19 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         },
         fitted.value
     );
-    let mut commands = Vec::new();
-    for (p, (&start, &place)) in parameters.iter().zip(fitted.start.iter().zip(&fitted.places)) {
+    let mut commands: Vec<String> = chosen
+        .iter()
+        .map(|&(c, pick)| {
+            let quoted = |s: &str| if s.contains(' ') { format!("\"{s}\"") } else { s.to_string() };
+            format!(
+                "setting {} {} {}",
+                quoted(&choices[c].name),
+                quoted(&choices[c].setting),
+                quoted(&choices[c].options[pick].0)
+            )
+        })
+        .collect();
+    for (p, (&start, &place)) in parameters.iter().zip(began.iter().zip(&fitted.places)) {
         let unit = if p.found.unit.is_empty() { String::new() } else { format!(" {}", p.found.unit) };
         let edge = if place < 0.01 || place > 0.99 {
             "; at the edge of its range, which a wider range may take further"
@@ -1187,7 +1316,7 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         println!(
             "{}: {}{unit} to {}{unit}, of {} to {}{edge}",
             p.found.full,
-            sweep::number(p.value(start)),
+            sweep::number(start),
             sweep::number(p.value(place)),
             sweep::number(p.low),
             sweep::number(p.high)
@@ -1202,7 +1331,8 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         }
         Ok((d, m))
     };
-    let (first, first_macros) = at(&fitted.start)?;
+    // Where it began: the patch as it stood, before any choice.
+    let (first, first_macros) = (original, macros.clone());
     let (mut last, last_macros) = at(&fitted.places)?;
     if let (Some(t), Some(solved)) = (&table, &fitted.table) {
         last = tablefit::with_table(&last, t.module, std::sync::Arc::new(solved.to_wavetable()), "fitted")?;
@@ -1237,6 +1367,16 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             .zip(&fitted.places)
             .filter_map(|(p, &place)| p.found.knob.edit(p.value(place)))
             .collect();
+        for &(c, pick) in &chosen {
+            edits.insert(
+                0,
+                Command::SetSetting {
+                    module: choices[c].module,
+                    setting: choices[c].setting.clone(),
+                    value: choices[c].options[pick].1.clone(),
+                },
+            );
+        }
         if let (Some(t), Some(solved)) = (&table, &fitted.table) {
             // Through a file, which a live instance reads as a file session does.
             let path = std::env::temp_dir().join(format!("{} fitted.wav", t.name));
@@ -1912,6 +2052,18 @@ fn describe(patch: &Patch, module: &str, part: Option<&str>) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_choice_is_every_option_or_those_named() {
+        let patch = calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0, 0).patch;
+        let all = fit_choice(&patch, "VA1 shape").unwrap();
+        let words: Vec<&str> = all.options.iter().map(|o| o.0.as_str()).collect();
+        assert_eq!(words, ["sine", "triangle", "saw", "square"]);
+        let some = fit_choice(&patch, "VA1 shape=saw, square").unwrap();
+        assert_eq!(some.options.len(), 2);
+        assert!(fit_choice(&patch, "VA1 shape=kazoo").is_err());
+        assert!(fit_choice(&patch, "VA1 nothing").is_err());
+    }
 
     #[test]
     fn nothing_changed_is_said_only_where_nothing_else_was() {

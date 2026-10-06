@@ -42,6 +42,13 @@ pub struct Distance {
     pub mean_db: f64,
     /// Each size, with its convergence and mean dB.
     pub sizes: Vec<(usize, f64, f64)>,
+    /// Moment by moment, each moment counting alike however quiet, so that a fade weighs as
+    /// the ear follows it: how far apart the spectra's shapes are in dB, each moment's spectrum
+    /// taken against its own loudness, over the bins within 60 dB of that moment's loudest; and
+    /// how far apart the moments' loudness is in dB. Over the moments either is within 80 dB of
+    /// its loudest moment, the mean over the sizes.
+    pub shape_db: f64,
+    pub level_db: f64,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -106,7 +113,7 @@ pub fn distance(patch: &[f32], target: &[f32]) -> Distance {
 
 /// The distance between two sounds of one length, from their spectra.
 pub fn distance_between(patch: &Spectra, target: &Spectra) -> Distance {
-    let mut sizes = Vec::new();
+    let (mut sizes, mut shapes, mut levels) = (Vec::new(), Vec::new(), Vec::new());
     for (bits, (p, t)) in (8..=12).zip(patch.0.iter().zip(&target.0)) {
         let loudest = p.iter().chain(t).flatten().copied().fold(0.0, f64::max);
         let floor = loudest * 1e-4;
@@ -125,12 +132,56 @@ pub fn distance_between(patch: &Spectra, target: &Spectra) -> Distance {
         let convergence = if size > 0.0 { (difference / size).sqrt() } else { 0.0 };
         let mean_db = if db_count > 0 { db_sum / db_count as f64 } else { 0.0 };
         sizes.push((1usize << bits, convergence, mean_db));
+        let (shape, level) = by_moment(p, t);
+        shapes.push(shape);
+        levels.push(level);
     }
     let n = sizes.len() as f64;
     Distance {
         convergence: sizes.iter().map(|s| s.1).sum::<f64>() / n,
         mean_db: sizes.iter().map(|s| s.2).sum::<f64>() / n,
         sizes,
+        shape_db: shapes.iter().sum::<f64>() / n,
+        level_db: levels.iter().sum::<f64>() / n,
+    }
+}
+
+/// How far apart two spectrograms are moment by moment, each moment alike: the shapes of their
+/// spectra in dB, and their loudness in dB.
+fn by_moment(patch: &[Vec<f64>], target: &[Vec<f64>]) -> (f64, f64) {
+    let energy = |frame: &Vec<f64>| frame.iter().map(|m| m * m).sum::<f64>();
+    let (pe, te): (Vec<f64>, Vec<f64>) = (patch.iter().map(energy).collect(), target.iter().map(energy).collect());
+    let loudest = pe.iter().chain(&te).copied().fold(0.0, f64::max);
+    let (mut shapes, mut levels, mut moments) = (0.0, 0.0, 0usize);
+    for (n, (p, t)) in patch.iter().zip(target).enumerate() {
+        let (ep, et) = (pe[n], te[n]);
+        if ep.max(et) <= loudest * 1e-8 || loudest <= 0.0 {
+            continue;
+        }
+        // Each against its own loudness; one silent where the other is not is as far as a
+        // moment's floor allows.
+        let floor_e = loudest * 1e-8;
+        levels += (10.0 * (ep.max(floor_e) / et.max(floor_e)).log10()).abs();
+        let (sp, st) = (1.0 / ep.max(floor_e).sqrt(), 1.0 / et.max(floor_e).sqrt());
+        let peak = p.iter().zip(t).map(|(&a, &b)| (a * sp).max(b * st)).fold(0.0, f64::max);
+        let floor = peak * 1e-3;
+        let (mut sum, mut count) = (0.0, 0usize);
+        for (&a, &b) in p.iter().zip(t) {
+            let (a, b) = (a * sp, b * st);
+            if a.max(b) > floor {
+                sum += (20.0 * (a.max(floor) / b.max(floor)).log10()).abs();
+                count += 1;
+            }
+        }
+        if count > 0 {
+            shapes += sum / count as f64;
+        }
+        moments += 1;
+    }
+    if moments == 0 {
+        (0.0, 0.0)
+    } else {
+        (shapes / moments as f64, levels / moments as f64)
     }
 }
 
@@ -227,6 +278,10 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
         .map(|(size, conv, db)| format!("{size} {conv:.3} {db:.1} dB"))
         .collect();
     lines.push(format!("distance by transform size, convergence and dB: {}", sizes.join(", ")));
+    lines.push(format!(
+        "moment by moment, each alike however quiet: the spectra's shapes {:.1} dB apart, the levels {:.1} dB apart",
+        c.distance.shape_db, c.distance.level_db
+    ));
     lines.extend(crate::regions::lines(&c.regions, "the patch", 8));
     lines.push(format!(
         "lined up: patch moved {} {}; it was {} LU against the target before levelling by integrated loudness",
@@ -401,6 +456,32 @@ mod tests {
         assert!((comparison.louder_db + 6.02).abs() < 0.1, "{}", comparison.louder_db);
         assert!(comparison.distance.convergence < 1e-3, "{:?}", comparison.distance);
         assert!(comparison.distance.mean_db < 0.01, "{:?}", comparison.distance);
+    }
+
+    #[test]
+    fn a_fade_differing_40_db_down_is_heard_moment_by_moment() {
+        // A saw, then 40 dB down for as long: in one a saw still, in the other a sine.
+        let sound = |fade_saw: bool| -> Vec<f32> {
+            (0..48_000)
+                .map(|n| {
+                    let t = n as f64 / 48_000.0;
+                    let x = if n < 24_000 || fade_saw {
+                        2.0 * (t * 220.0).fract() - 1.0
+                    } else {
+                        (std::f64::consts::TAU * 220.0 * t).sin()
+                    };
+                    (x * if n < 24_000 { 0.5 } else { 0.005 }) as f32
+                })
+                .collect()
+        };
+        let (a, b) = (sound(true), sound(false));
+        let same = distance(&a, &a);
+        assert!(same.shape_db < 1e-9 && same.level_db < 1e-9, "{same:?}");
+        let apart = distance(&a, &b);
+        assert!(apart.convergence < 0.02, "the loud half hides it from the convergence: {apart:?}");
+        // Half the moments are the fade, a sine against a saw: some 18 dB apart in shape each.
+        assert!(apart.shape_db > 7.0, "{apart:?}");
+        assert!(apart.shape_db > 3.0 * apart.mean_db, "{apart:?}");
     }
 
     #[test]

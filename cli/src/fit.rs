@@ -5,9 +5,15 @@
 //! Each parameter is searched from 0 to 1 across its range, in octaves for hertz and seconds,
 //! so that a step means as much anywhere along it. A candidate beyond the range is played at
 //! the range's edge and costs the square of how far beyond, which leads the cloud back. Each
-//! note's distance is half its spectral convergence and half its mean dB apart, each over what
-//! it was at the start, so that 1 is where the fit began and no one note decides it; the notes
-//! are averaged, or with `worst`, the worst is taken.
+//! note's distance is the mean of four, each over what it was at the start, so that 1 is where
+//! the fit began and no one note or measure decides it: the spectral convergence, which the
+//! loud moments rule; the mean dB apart; and, moment by moment with each moment alike however
+//! quiet, the spectra's shapes and the levels, so that a fade steers the fit as the ear follows
+//! it. The notes are averaged, or with `worst`, the worst is taken.
+//!
+//! A setting of options, the fitter's `choices`, is fitted by fitting each combination of the
+//! options named, each from the same start and measured against the same start, and keeping
+//! the best.
 
 use calmsynth_engine::Document;
 
@@ -23,6 +29,7 @@ use crate::knob::{self, Found};
 use crate::play::{self, Tail, Timed};
 
 /// A parameter the fitter may turn, and the range it keeps to.
+#[derive(Clone)]
 pub struct Parameter {
     pub found: Found,
     pub low: f64,
@@ -87,6 +94,28 @@ pub struct Settings {
 pub struct Apart {
     pub convergence: f64,
     pub mean_db: f64,
+    pub shape_db: f64,
+    pub level_db: f64,
+}
+
+impl Apart {
+    /// This, against where a fit began: the mean of each measure over its own there, leaving
+    /// out a measure that was all but nothing there already, as two sounds of one shape that
+    /// differ only in level have no shape to bring nearer.
+    fn against(&self, start: &Apart) -> f64 {
+        let pairs = [
+            (self.convergence, start.convergence, 1e-4),
+            (self.mean_db, start.mean_db, 0.01),
+            (self.shape_db, start.shape_db, 0.01),
+            (self.level_db, start.level_db, 0.01),
+        ];
+        let kept: Vec<f64> = pairs.iter().filter(|p| p.1 > p.2).map(|p| p.0 / p.1).collect();
+        if kept.is_empty() {
+            0.0
+        } else {
+            kept.iter().sum::<f64>() / kept.len() as f64
+        }
+    }
 }
 
 /// The patch at these places of the parameters.
@@ -121,12 +150,11 @@ fn apart(document: &Document, macros: &[(usize, f32)], target: &Target, settings
             Apart {
                 convergence: distance.convergence,
                 mean_db: distance.mean_db,
+                shape_db: distance.shape_db,
+                level_db: distance.level_db,
             }
         }
-        Err(_) => Apart {
-            convergence: f64::INFINITY,
-            mean_db: f64::INFINITY,
-        },
+        Err(_) => FAR,
     }
 }
 
@@ -158,7 +186,6 @@ fn in_parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T>
 
 /// What the fit came to.
 pub struct Fitted {
-    pub start: Vec<f64>,
     pub places: Vec<f64>,
     /// Each target, at the start and at the end.
     pub before: Vec<Apart>,
@@ -178,6 +205,8 @@ pub type TableAim<'a> = Option<(&'a TableFit, &'a Prepared)>;
 const FAR: Apart = Apart {
     convergence: f64::INFINITY,
     mean_db: f64::INFINITY,
+    shape_db: f64::INFINITY,
+    level_db: f64::INFINITY,
 };
 
 /// Each candidate against each target, and the table solved for it: the probe played at every
@@ -242,6 +271,7 @@ pub fn fit(
     targets: &[Target],
     table: TableAim,
     settings: &Settings,
+    baseline: Option<&[Apart]>,
     mut progress: impl FnMut(&cmaes::Generation),
 ) -> Result<Fitted, String> {
     let start: Vec<f64> = parameters.iter().map(|p| p.place(p.found.now)).collect();
@@ -249,12 +279,14 @@ pub fn fit(
     for target in targets {
         played(&first, &first_macros, target, settings).map_err(|e| format!("at the start, {}: {e}", target.note))?;
     }
-    // Where it began is the patch as it stands, its own table and all.
-    let before: Vec<Apart> = in_parallel(targets.len(), |t| apart(&first, &first_macros, &targets[t], settings));
+    // Where it began is the patch as it stands, its own table and all; or, among choices, the
+    // patch before any was made, so that every combination is measured alike.
+    let before: Vec<Apart> = match baseline {
+        Some(b) => b.to_vec(),
+        None => in_parallel(targets.len(), |t| apart(&first, &first_macros, &targets[t], settings)),
+    };
     let score = |aparts: &[Apart]| -> f64 {
-        let each = aparts.iter().zip(&before).map(|(a, b)| {
-            0.5 * a.convergence / b.convergence.max(1e-12) + 0.5 * a.mean_db / b.mean_db.max(1e-12)
-        });
+        let each = aparts.iter().zip(&before).map(|(a, b)| a.against(b));
         if settings.worst {
             each.fold(0.0, f64::max)
         } else {
@@ -280,7 +312,14 @@ pub fn fit(
             },
             &mut progress,
         );
-        (found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect::<Vec<_>>(), found.evaluations, Some(found.stopped))
+        // The start itself is never among the cloud's candidates; where nothing the cloud met
+        // beat it, it stands, so that a brief fit is never worse than where it began.
+        let started = measure(std::slice::from_ref(&start)).pop().map_or(f64::INFINITY, |(a, _)| score(&a));
+        if started <= found.value {
+            (start.clone(), found.evaluations + 1, Some(found.stopped))
+        } else {
+            (found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect::<Vec<_>>(), found.evaluations + 1, Some(found.stopped))
+        }
     };
     let (after, solved) = measure(std::slice::from_ref(&places)).pop().ok_or("nothing was measured")?;
     if after.iter().any(|a| !a.convergence.is_finite()) {
@@ -288,7 +327,6 @@ pub fn fit(
     }
     Ok(Fitted {
         value: score(&after),
-        start,
         places,
         before,
         after,
@@ -296,6 +334,34 @@ pub fn fit(
         stopped,
         table: solved,
     })
+}
+
+/// Where a patch stands against each target, for measuring choices alike.
+pub fn baseline(document: &Document, macros: &[(usize, f32)], targets: &[Target], settings: &Settings) -> Vec<Apart> {
+    in_parallel(targets.len(), |t| apart(document, macros, &targets[t], settings))
+}
+
+/// A setting of options the fitter chooses among: the module, the setting, and the options'
+/// words, with the command that makes each.
+pub struct Choice {
+    pub module: u32,
+    pub name: String,
+    pub setting: String,
+    pub options: Vec<(String, calmsynth_protocol::SettingChange)>,
+}
+
+impl Choice {
+    pub fn set(&self, document: &mut Document, option: usize) -> Result<(), String> {
+        calmsynth_editing::edit(
+            document,
+            calmsynth_protocol::Command::SetSetting {
+                module: self.module,
+                setting: self.setting.clone(),
+                value: self.options[option].1.clone(),
+            },
+        )
+        .map(drop)
+    }
 }
 
 /// A parameter as written: its module, its input or setting, and its range, "ladder1 cutoff
@@ -407,7 +473,7 @@ mod tests {
         let (aimed, _) = patched(&document, &[], &parameters, &[parameters[0].place(-7.0)]).unwrap();
         let targets = vec![target(&aimed, "C3"), target(&aimed, "C5")];
         let settings = Settings { level: false, ..settings() };
-        let fitted = fit(&document, &[], &parameters, &targets, None, &settings, |_| {}).unwrap();
+        let fitted = fit(&document, &[], &parameters, &targets, None, &settings, None, |_| {}).unwrap();
         let found = parameters[0].value(fitted.places[0]);
         assert!((found + 7.0).abs() < 0.05, "{found}, stopped {:?}", fitted.stopped);
         assert!(fitted.value < 0.01, "{}", fitted.value);
