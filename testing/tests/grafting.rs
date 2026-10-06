@@ -1,4 +1,4 @@
-//! Inserting from another patch (decided.md): the chosen modules come with the connections among
+//! Inserting from another patch (docs/controller/dialogs.md, section 4): the chosen modules come with the connections among
 //! them and to the core modules; every end is joined where the insert is, and every start takes
 //! what came into the place; a modulation comes with what it joins; and what is lost or renamed
 //! is said.

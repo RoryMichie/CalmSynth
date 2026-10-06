@@ -983,7 +983,7 @@ fn a_multiband_compressor_holds_a_steady_band_to_the_compressors_curves() {
 #[test]
 fn a_multiband_compressor_follows_a_note_out_of_silence_as_ott_does() {
     // At its rests, a 1 kHz sine at -30 dB out of silence: raised more for its first few
-    // milliseconds, while its level is rising, and then less, as OTT is (docs/tests.md).
+    // milliseconds, while its level is rising, and then less, as OTT is (docs/modules/effects/multiband-compressor.md, section 4).
     let mut patch = Document::new();
     let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
     let gain = patch.add(Gain { amplitude: 10f32.powf(-1.5) });

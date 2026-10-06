@@ -1,0 +1,341 @@
+# Instrument kit
+
+## 1. What it is
+
+An acoustic instrument in one module: an exciter acting on a part for each note, and a body every note shares. The exciter is a felt hammer, a round hammer, a pluck, a bow, a reed, or a jet of air; the part is strings, a part of modes (bar, tine, membrane, plate, modal string, closed tube), or a bore. The body is a plate soundboard, with an optional bank of sympathetic strings. A preset starts the kit as a piano, marimba, clarinet, flute, pan flute, or bowed string, and any exciter acts on any part, so a reed on a bar or a bow on a membrane is whatever the physics gives.
+
+Everything that changes over the keyboard is a pair of inputs, one at the bass end (A0) and one at the treble (C8). The kit evens its own keys by measuring itself, so every preset and every pairing comes out at about the same loudness on every key.
+
+Engine name "instrument kit", key "instrument", category kits; the kinds list offers it only as six shortcuts, one per preset: piano, marimba, clarinet, flute, pan flute, bowed string (engine/src/kinds.rs). A new kit is the piano. Code: engine/src/modules/kit.rs. Its arithmetic is drawn from the parts modules but none of them is used as a module: the mallet's blow (dsp/src/mallet.rs; docs/modules/oscillators/mallet.md), the string's Karplus-Strong lines and places (dsp/src/string.rs; docs/modules/filters/string.md), the resonator's modes (dsp/src/modal.rs; docs/modules/filters/resonator.md), the tube's bore (dsp/src/tube.rs; docs/modules/filters/tube.md), and the bow's and breath's exciters (engine/src/modules/wind.rs; docs/modules/oscillators/bow.md, breath.md).
+
+## 2. Two halves
+
+An instrument is both per voice and global: each note has its own exciter, part, and damper, and every note shares the bridge and the board. The kit is a module of two halves, an engine facility (`module::Half`; docs/engine/voices.md):
+
+* **The voice half** runs for each sounding voice, as a per-voice module. It holds the exciter, the part, the dampers, the tube, the thumps, the level and evening, and the width. Its inputs are the first 40.
+* **The whole half** runs once after the voices, as a global module. It holds the soundboard and the sympathetic strings, and both outputs. Its inputs are marked `.whole()`.
+* **The link** between them is hidden and summed across voices: three channels, the note placed left and right by the width, and the note unplaced (mono), which the board and the sympathetic bank hear.
+
+The tree shows one module. Nothing is on a cycle: the exciter and the part are joined inside the voice half's own loop. The voicing is per voice and fixed. A global input of the whole half hears per-voice modulators only as their sum. A kit's output connected into the voice sum is added once, not once per voice (docs/modules/core/voice-sum.md).
+
+The whole half learns which keys are held and whether the pedal is down from the patch's notes (`Voices::patch_notes`), and where each voice-half input rests through `Module::rest_moved`, so the sympathetic strings follow the pairs as they are moved.
+
+## 3. Settings
+
+Only the settings that apply to the current part and body are offered. One not offered can still be set (a patch file sets them in any order), is not saved, and is as the preset has it on load.
+
+* **preset**: piano, marimba, clarinet, flute, pan flute, bowed string. Choosing one starts the kit afresh, every setting and every rest (`ModuleSpec::forgets_rests`); it asks no confirmation, as there is undo.
+* **exciter** (category exciter): felt hammer, round hammer, pluck, bow, reed, jet.
+* **part** (category part): strings, bar, tine, membrane, plate, modal string, closed tube, bore.
+* **part modes**, 1 to 1024, for a part of modes. Rest 24.
+* **part aspect**, 1 to 16, for a plate part: length over width. Rest 1.5.
+* **mouth**, closed or open, for a bore.
+* **strings**, 1 to 3, for strings: the most strings a note has.
+* **two strings from**, **three strings from**, keys, for strings, offered where the most allows: a note below "two from" has one string, below "three from" two, else three, capped by "strings".
+* **dampers to** (category dampers), a key: notes at or below it have dampers; above, the part rings until it dies. 0 means no dampers.
+* **body** (category soundboard): plate or none.
+* **soundboard modes**, 1 to 1024, and **soundboard aspect**, 1 to 16, with a plate body.
+* **tubes** (category tube), a switch: a tube under each note, as a marimba's.
+* **sympathetic** (category sympathetic), a switch, and **sympathetic modes**, 1 to 64, when on.
+
+## 4. Inputs
+
+All add. Each pair is "bass X" and "treble X"; the tree shows a pair as one line saying what it comes to at C4, with the two ends inside it (docs/controller/tree.md). A key between A0 (MIDI 21) and C8 (MIDI 108) takes the geometric line between the ends where both are above 0, and the straight line otherwise; keys outside are held at the ends. The level pair is always a straight line, in dB.
+
+"Used" below says when the tree shows an input as in use.
+
+### 4.1. Module level
+
+* **pitch**, semitones from the note, key tracking 1.
+* **width**, 0 to 1: how far notes are spread left (bass) to right (treble) by key, by the pan module's law, the far side coming down and the near side staying. 0 is mono.
+
+### 4.2. Exciter
+
+* **bass/treble hardness**, Hz: the blow's hardness, as the mallet's (contact lasts about 1 / hardness). Hammers and pluck.
+* **dynamics**, dB, 0 to 60: how much softer the softest note is. A hammer or pluck strikes more gently; a bow, reed, or jet is quieter by this much in level.
+* **stiffening**, octaves, 0 to 4: how much less hard the hammer is for the softest note. Hammers and pluck.
+* **noise**, 0 to 1: the blow's rasp, or the breath's turbulence. Not with the bow.
+* **bass/treble give**, 0 to 4: the share of the part's travel the felt feels. Felt hammer.
+* **bounce time**, seconds, 0 to 1, and **bounciness**, up to 0.95: bounces as the mallet has them. Hammers and pluck.
+* **pressure**, 0 to 2: how hard a reed or jet is blown.
+* **jet**, 0.05 to 1: the jet's travel as a share of the period, at a pressure of 0.7. Jet.
+* **jet offset**, 0 to 1: how far off the edge the jet rests. Jet.
+* **jet cutoff**, 0.25 to 64 times the note: the low pass on the jet. Jet.
+* **velocity**, 0 to 1, and **force**: the bow's speed and pressure. Bow.
+* **knock**, dB, -60 to 24 (-60 is none): the hammer's knock. Hammers and pluck.
+
+### 4.3. Part
+
+* **detune**, semitones, 0 to 1: the outermost strings of a note either side of the pitch, the rest evenly between. Strings, more than one.
+* **bass/treble stiffness**, 0 to 0.1: inharmonicity B. Strings and modal string.
+* **bass/treble decay**, seconds, 0 to 60: T60 with the key held.
+* **bass/treble top decay**, seconds: T60 of the partials at 4 kHz. Not with the bore.
+* **bass/treble prompt decay**, seconds, 0 to 60: T60 of what a note's strings do together (section 6.3). Strings, more than one.
+* **bass/treble strike point**, 0 to 1: where the exciter acts. For strings, 0 is nowhere (the string as it is); for the bow, the bow's point from the bridge. Not with the bore.
+* **bass/treble pickup point**, 0 to 1: where a part of modes is heard. Parts of modes only; strings are heard everywhere and a bore at its bell.
+* **bass/treble bell**, Hz: the bore's bell cutoff. Bore.
+* **bass/treble level**, dB, -60 to 24: the player's tilt on top of the evening.
+
+### 4.4. Dampers
+
+* **bass/treble damped decay**, seconds: T60 with the damper down (key up and pedal up), never longer than the decay.
+* **damper noise**, dB, -60 to 24: the damper's fall as a key is let go.
+
+### 4.5. Tube
+
+* **tube level**, dB, and **tube decay**, seconds, 0.01 to 10. With tubes.
+
+### 4.6. Soundboard and sympathetic (whole half)
+
+* **soundboard frequency**, Hz: the board's lowest mode.
+* **soundboard decay**, **soundboard top decay**, seconds.
+* **soundboard strike point**, **soundboard pickup point**, 0 to 1.
+* **soundboard level**, dB: the board beside the part.
+* **soundboard strings level**, dB: the part itself in the audio output beside the board; at -60 or below, not heard, so the instrument is heard through its board alone.
+* **sympathetic level**, dB: the bank beside the strings that ring it. At 0, with the pedal down, the bank is about as loud as the notes.
+
+### 4.7. Outputs
+
+* **audio**: the part (at the strings level, placed by the width) plus the board and the bank (unplaced, alike on both sides).
+* **strings**: the part alone, placed, without board or bank, whatever the strings level says.
+
+## 5. Presets
+
+Numbers as bass, treble where a pair. Every preset's level pair is 0 dB; the evening does the rest.
+
+### 5.1. Piano
+
+Felt hammer on strings; up to 3 strings, two from F sharp 1 (MIDI 30), three from G2 (MIDI 43); dampers to E6 (MIDI 88); plate soundboard of 48 modes, aspect 1.6; sympathetic strings on, 8 modes; no tubes.
+
+* hardness 450, 15000 Hz; dynamics 14 dB; stiffening 1.5; noise 0.03; give 0.63, 1.62; no bounce.
+* detune 0.025; stiffness 0.000214, 0.00502; decay 50, 3 s (14 s at C4); top decay 6, 1; prompt decay 20, 1.2 (5.7 at C4); strike point 0.107, 0.0666; damped decay 0.12.
+* soundboard 85 Hz, decay 0.6, top decay 0.25, strike 0.3, pickup 0.65, level -14 dB, strings level 0.
+* width 0.5; knock -18 dB; damper noise -24 dB; sympathetic level 0 dB.
+
+The hammer pair is harder than a first guess (150 to 9000 Hz) would give: with a softer treble hammer, whose contact outlasts the string's period at the top, the felt fed on the returning wave and blew the top keys up by 20 dB. The decays are from the literature's rates for a piano, not measured from one.
+
+### 5.2. Marimba
+
+Round hammer on a bar of 24 modes; 1 string; no dampers; no body; no sympathetic strings; tubes on.
+
+* hardness 600, 3000 Hz; dynamics 14; stiffening 1; noise 0.02.
+* stiffness 0; decay 1.5, 0.3; top decay 0.6, 0.15; strike point 0.45; pickup point 0.3.
+* width 0.5; knock and damper noise -60; tube level 0 dB, tube decay 0.25 s.
+
+A first guess from the physics, not measured against a marimba.
+
+### 5.3. Clarinet
+
+Reed on a bore closed at the mouth; no dampers; no body; no sympathetic strings.
+
+* pressure 0.7; noise 0.05.
+* decay 1.5, 0.041 s; bell 535, 5350 Hz. Both pass through what they were at C4 (0.3 s, 1500 Hz). A decay the same in seconds on every key is a greater loss each trip on a long bore, too great below C3 for the reed to keep it going; a fixed bell sits under the note above C5. As pairs, the clarinet speaks within 2 cents from A1 to C7.
+* width 0; knock and damper noise as the piano (unused: the reed does not strike and there are no dampers).
+
+### 5.4. Flute
+
+The clarinet with a jet and an open mouth: jet 0.5, jet offset 0.2, jet cutoff 1 (times the note), decay 0.3 s on every key, bell 3000 Hz.
+
+### 5.5. Pan flute
+
+The flute with jet offset 0.1 and jet cutoff 16: the odd harmonics stand alone, hollow and near a square.
+
+### 5.6. Bowed string
+
+Bow on 1 string; dampers to 127 (every key damped when let go); plate body of 256 modes, aspect 1.6; no sympathetic strings.
+
+* velocity 0.2, force 0.9; stiffness 0; decay 6, 0.8 s; top decay 0.05, 0.02 s; strike point (the bow's) 0.127; damped decay 0.3; width 0; damper noise -60.
+* body: 110 Hz, decay 0.03, top decay 0.01, strike 0.11, pickup 0.83, level 14 dB, strings level -60: a plate of many modes that ring so briefly they run together, heard in place of the string, taking the sawtooth's edge off.
+
+No stiffness, because a bow holds a string to whole multiples of its note and a stiff string's own partials, a little sharp of those, ring beside the bowed ones as a shrill metallic resonance (at B = 0.0002 the share off the harmonics was -11 to -13 dB; with none, -22 to -27). A short top decay, because a string whose top rings long squeals under a bow, the corner breaking into many. Speed and force go together: 0.15 at 0.5 and 0.25 at 0.8 both play every key from E1 to C7, 0.25 at 0.5 does not; of six pairs tried, 0.2 at 0.9 settles cleanest.
+
+## 6. How it works
+
+### 6.1. A voice's sample
+
+```
+heard = inputs at this sample, pairs taken at the voice's key
+(decay, top) = damper down ? (min(damped, decay), min(top, damped)) : (decay, top)
+if the part is modes: retune every 16 samples where an input moved;
+    read how it moves at the strike point before anything goes in (modal::ahead)
+x = the exciter's push (section 6.2)
+given = the part's sample with x (section 6.3), giving what is heard and what the exciter feels
+sounded = given.heard + tube(given.heard) * tube_gain        (where tubes are on)
+out = sounded * gain(evening(key) + level(key) + softer) + thump
+link = (out * left_side, out * right_side, out)
+```
+
+`softer` is `-dynamics * (1 - velocity)` dB for a bow, reed, or jet, and 0 for a hammer or pluck, whose blow is already softer.
+
+Where every voice-half input is steady over a span, the pairs are taken once for the span. A part of modes is retuned on a 16-sample grid counted from the voice's building, and put at rest where a span ends on the grid, so the samples are the same however the spans are cut.
+
+A voice is held while the exciter is pending, sounding, bouncing, or acting, and after the key while the part rings above 90 dB under full scale, for no longer than 1.5 times its decay.
+
+### 6.2. Exciters
+
+* **Felt hammer, round hammer, pluck** strike once at note-on, with bounces as the mallet has them. A softer note is softer by the dynamics and duller by the stiffening:
+
+  ```
+  softer   = dB(-dynamics * (1 - velocity))
+  duller   = stiffening * (1 - velocity * share)       share is 1, or the bounce's share
+  hardness = hardness(key) * 2^(-duller)
+  blow: length mallet::contact(hardness), peak softer * share * mallet::height(hardness)
+  ```
+
+  The round hammer is the mallet's round hump and feels nothing. The pluck is a blow at its peak from its first sample, falling straight to nothing over the contact (`BlowShape::Pluck`), so its spectrum falls 6 dB an octave above the hardness where the hump's falls 18.
+
+  The felt hammer and the part are two bodies with the felt between (`Blow::next_against`). The part is read first, so the hammer knows how fast it moves under it at this sample and how much of the hammer's force moves it at once (for strings at a strike point, half: the other half goes the other way along the string). The string's travel since the blow began is the sum of that speed; the felt is pressed by the hammer's travel less the give times the string's. The force is always taken back from the hammer, which can only lose what the string takes. The string's travel is measured in the blow's own units, its length times its peak over 4, so a blow twice as hard moves the string twice as far and is the same blow. This applies to strings and parts of modes; on a bore the felt hammer feels the bore a sample late.
+
+* **Bow** acts while the key is held, landing and lifting over 15 ms. Its speed is `velocity * on`, and the friction is the Synthesis ToolKit's BowTable, as the bow module has it:
+
+  ```
+  slope = 5 - 4 * force
+  friction(d) = min(1, ((|d * slope| + 0.75)^-4))
+  gives = d * friction(d),   d = bow speed - string speed under the bow
+  ```
+
+  On strings, the bow is at the strike point, and the string is in two parts at the bow within the one loop (Smith; the ToolKit's Bowed). With nv what the bow gives, F the loop's loss and stiffness, P the period, and b the bow's share of the string from the bridge:
+
+  ```
+  L(t) = F[L(t - P)] + nv(t) - nv(t - (1 - b) P)
+  string speed under the bow = (F[L(t - P)] - nv(t - (1 - b) P)) - 0.9 * L(t - b P)
+  ```
+
+  The first term is exact, the loop's own return; the second is the loop tapped at the bow point. The short part between bow and bridge has a loss of its own, 0.9 (`BOW_BRIDGE`): taken as lossless, a pattern seven periods long built up in it, heard 24 dB under the high notes; with the loss it is 44 to 63 dB under. Nothing is a sample late. The bow point is clamped to 0.02 to 0.5, and is 0.127 where the strike point is 0. A unison's other strings are given what the first is. On a part of modes or a bore, the bow feels the part as read before it acts (modes) or a sample late (bore).
+
+* **Reed** and **jet** act while the key is held, starting and stopping over 15 ms. One draw of turbulence a sample:
+
+  ```
+  harder = 1 + 0.3 * max(0, velocity - 0.7)
+  blown  = clamp(pressure * harder * on, 0, 4) * (1 + noise * turbulence)
+  ```
+
+  A note harder than 0.7 is blown up to 1.09 times harder, which brightens it; a softer one is only quieter (by the dynamics), since blowing it less hard put the clarinet's soft notes too near where a reed begins to speak (25 dB down at a velocity of 0.1).
+
+  The reed is McIntyre, Schumacher, and Woodhouse's as the ToolKit's ReedTable has it (`tube::reed_reflection`): with `d = returned - blown`, it gives `blown + d * reed_reflection(d)`.
+
+  The jet: half of what returns from the bore is reflected at the open mouth and half bends the jet. What returns passes a DC-blocking high pass at 2 Hz (at 10 Hz, its lead at a low note's first harmonic set the harmonics against the bore and flattened the pan flute's C3 by 12 cents). The bent jet travels down a line, is low passed at the jet cutoff, and switches sides of the edge by a hyperbolic tangent of slope 3 (`tube::jet_switch`), resting at the jet offset plus a stir of 0.001 of the turbulence so a jet resting on the edge has something to begin from:
+
+  ```
+  travel = jet * period * sqrt(0.7 / pressure') - lag       pressure' = clamp(pressure * 1.6, ...)
+  gives  = blown * 1.6 * jet_switch(lowpass(jet line at travel) + offset + 0.001 * turbulence) + returned_half
+  ```
+
+  A jet on the edge with travel half the period feeds every odd harmonic and starves the even ones, which is a pan flute's sound. A concert flute's jet rests a little off the edge, so it spends longer on one side and makes even harmonics, and is slow, bending less to faster motion, so above the note the bore's own resonances ring (Fletcher; Verge). Those are the jet offset and the jet cutoff.
+
+  **The kit tunes the bore to the jet** (`tube::jet_tuning`, looked at every 16 samples). The loop speaks where
+
+  ```
+  H e^(-jwD) (1/2 - g e^(-j theta)) = 1,    theta = 2 pi * jet
+  ```
+
+  with H the bore's loss and filters, D its trip, and g whatever gain the jet settles at. The magnitude gives g without knowing the jet's curve, `g = cos(theta)/2 + sqrt(cos^2(theta)/4 - 1/4 + 1/H^2)`; the angle phi of `1/2 - g e^(-j theta)` then gives `D = P (1 + phi / 2 pi)`. At a jet of 0.5 the bore is the note's own length; shorter, the bore is longer and its harmonics sit off the note's, which softens them. Much below 0.35 the octave takes over, as on a flute. So the jet input sets tone, not tuning; the travel still shortens with the square root of harder breath, so the pitch rises a little with pressure, exact at 0.7. The bore's frequency is the note's divided by the tuning's stretch; the low pass's lag comes off the travel.
+
+Every exciter's view of the part is held within four times full scale (`FELT_MOST`): a string or bore gives back less than it is given, but a part of modes rings up under a steady push, and a reed on a membrane fed it without end, to 250 times full scale.
+
+### 6.3. Parts
+
+* **Strings.** One to three Karplus-Strong lines per note (dsp/src/string.rs), read in turn and run together as the string module's unison is, the first string's fit adopted by the others. The exciter goes in through the strike point's comb (`Place`), and what the exciter feels is read through a second comb at the strike point. Detune spreads the strings evenly between -detune and +detune semitones. The lowest note is 20 Hz, fixed (the lines are about 40 KB a voice for it).
+
+  **The bridge couples a note's strings** (Weinreich, 1977). Each trip, the bridge takes from every string a share of the mean of what came back round their loops (`KarplusStrong::rest_coupled`). What the strings do together falls in the prompt decay; what they do against one another falls in the decay; the detune turns the one into the other. So a note falls fast and then slowly, as a piano's does: one string with one decay either rings like a harpsichord or is muted. The share:
+
+  ```
+  P = rate / hertz                     (period in samples)
+  g(T) = 10^(-3 P / (rate * T))         (the loop gain for a T60 of T)
+  takes = 1 - g(prompt) / g(decay)      (0 where prompt >= decay)
+  ```
+
+  It costs an add and a multiply a string. A key with one string has no prompt sound.
+
+* **Parts of modes**: bar, tine, membrane, plate (with its aspect), modal string, closed tube, as the resonator has them (dsp/src/modal.rs; docs/modules/filters/resonator.md), with "part modes" modes. Driven at the strike point by how far each mode moves there, heard at the pickup point, tuned to the pitch with the stiffness, decay, and top decay. The exciter feels the sum of the modes by their shapes at the strike point. The damper is the whole part's: its loss retuned to the damped decay, with no damper point. The resonator's formula part is not offered.
+
+* **Bore**: the tube's waveguide (`tube::Bore`), closed or open at the mouth. What goes in at the mouth comes back after the trip for the exciter; what the bell's low pass lets out is heard. The top decay and the strike and pickup points are not used. The damper is the loss retuned to the damped decay. A bore is felt a sample late: its length has always allowed for that sample, so it is exact.
+
+### 6.4. Dampers
+
+A damper is down when the key is up and the pedal (MIDI controller 64, heard as the string module hears it) is up, on keys at or below "dampers to". Down, the part rings at the damped decay, and the top decay is held no longer than it.
+
+### 6.5. Tubes
+
+One mode per note at the note's own pitch, driven by what the part gives and heard beside it at the tube level, ringing for the tube decay (dsp modal arithmetic, one lane). It is driven by what it loses each sample, `1 - 0.001^(1 / (decay * rate))`, so at its pitch it comes to what rings it: at 0 dB, once rung up, it is as loud at the note's pitch as the part, which is the bloom after a marimba's stroke. A real tube also answers at three and five times the note, where a marimba's bar has nothing, so one mode is the tube. It is each note's, so it is in the voice half.
+
+### 6.6. Knock and damper noise
+
+Each is a low sine and low-passed noise, each falling 60 dB in its time, starting at a peak of 0.2 times its gain at 0 dB (about a note's own):
+
+* **knock**, at each note's own blow (not its bounces), softer for a softer note by the dynamics: 80 Hz at A0 to 160 at C8, falling in 0.06 s; noise under 1.5 kHz, falling in 0.02, at half the tone.
+* **damper noise**, as a key with a damper is let go: 50 to 100 Hz, falling in 0.08 s; noise under 800 Hz, falling in 0.03, at 0.7.
+
+Both come after the level and evening, so they are the same on every key, and go to the soundboard with the note.
+
+### 6.7. The evening
+
+The kit measures itself (`InstrumentKit::evening`). A kit as set, with its inputs at the preset's rests, sympathetic strings off, one voice, at 48 kHz, is played one key at a time, every third key from A0 (30 keys), at a velocity of 0.7. Each key is measured as
+
+```
+blend = (20 log10(peak) + 20 log10(rms)) / 2
+```
+
+over the first 0.4 s (from 0.15 s for an exciter that does not strike), and its gain is `clamp(-22.4 - blend, -36, 36)` dB, or 0 for a key that gives no sound. Keys between are read in a straight line in dB. -22.4 dB is what the piano came to with its hand-made table.
+
+It is measured when a kit so set is first built, on whatever thread builds (never the audio thread), and kept for every kit set alike for the life of the program, keyed by a hash of the kit's settings and rests as printed. It depends only on what the patch file holds, so a saved and loaded patch sounds the same. Where an input rests in the patch is not in it, only the preset's rests, so a harder hammer or a harder breath is still louder. It takes 30 keys of 0.4 s, a few tenths of a second, once per kit setting.
+
+### 6.8. The whole half
+
+* **Soundboard** (body plate): a plate of modes (dsp/src/modal.rs) driven by the unplaced link at the strike point, heard at the pickup point, each mode's drive scaled by 1 / sqrt(k + 1) for mode k (from 0). Retuned every 16 samples where an input has moved, on a grid counted from when the kit was built; its level and the strings level are applied run by run on the same grid, so the samples are the same however the spans are cut. A board left alone comes to rest and costs nothing.
+* **Sympathetic strings**: a bank of every key's string from A0 to C8 (88 keys) as "sympathetic modes" modes of a string, driven by the unplaced link at each key's strike point and heard everywhere. Each key's string is tuned as the key's own string from the kit's pairs (decay or damped decay, top decay, stiffness, strike point). A key's string is free (at its decay) while any voice holds the key, while the pedal is down, or above "dampers to"; damped otherwise. The string of a key a voice is playing is not driven, though it rings on: that string is the voice's own, and a second one driven at its own pitch for the whole note builds far over the others. Which keys are free is read at the start of each span. The level is in dB beside the strings: the bank's own gain is the input plus -44.5 dB (`SYMPATHETIC_AT_0_DB`), where 0 makes the bank under the pedal about as loud as the strings that ring it, measured on the piano. A patch file of format 3 or earlier, whose level was the bank's own dB, loads with 44.5 added. The bank comes to rest on the same 16-sample grid when it dies away.
+* The duplex scale is the bank's strings above "dampers to", always free; the extra short strings beyond the bridge are not built.
+
+## 7. Measured
+
+* **The kit plays what the parts play.** A mallet and a string module given the numbers the kit has at C4 (hardness 1038 Hz, give 0.845, stiffness 0.00088, decay 4.04 s, top decay 0.70, strike point 0.0866, three strings 0.025 apart), the kit with no body: peaks 0.1678 and 0.0912, a ratio of 0.544 against the kit's C4 evening of -5.2 dB (0.550), and the first sound at the same sample (`survey_bisect`). This was measured before the strings were coupled at the bridge and the hammer made two bodies.
+* **The piano's decay**, no room, a held note at 0.7, RMS in dB at 20 to 100 ms, 0.3 to 0.6 s, 1 s, 2 s, 4 s: C2 -24, -26, -28, -31, -38; C4 -23, -31, -30, -35, -43; C6 -35, -44, -53, -61, -83.
+* **The felt hammer**: at a velocity of 0.7, 28 keys from A0 to C8 peak between -20 and -14 dB with no two neighbours 2 dB apart; every step of velocity is 3 to 5 dB on C2, C4, C6, and C7.
+* **The evening**, each C at 0.7, peak/RMS while held in dB: piano -14.7/-27.9 at A0 to -11.7/-34.8 at C8; marimba -15.0/-33.3 at C2 to -14.3/-34.1 at C7; flute RMS -23.9 to -27.1; pan flute -26.5 to -29.3; bowed string -25.7 to -27.4.
+* **The flutes**: the flute within 2 cents from C3 to C7, its second harmonic 13 to 16 dB under the first and its third 9 to 23; the pan flute within 7 cents (the top a little sharp), its second harmonic 22 to 42 dB under and its third 4 to 11.
+* **The bowed string**: every key from G2 to E6 is -21 dB or better off its harmonics once settled, first harmonic strongest, within 4 cents, every C from C2 to C6 3 to 4 cents sharp. Through its body, from A5 up, the sound from 4 to 8 kHz is 18 to 34 dB under the whole where the bare string had 6 to 13. The body costs evenness: a standard deviation of 3.9 dB over 22 keys where the bare string had 2.0 (before the evening); a note under the plate's lowest mode is heard by its harmonics.
+* **Why the bowed string and the pan flute are sharp**: a low pass in a loop delays the first harmonic more than those above it, and the loop's length is corrected at the first harmonic alone, so the loop's upper resonances sit sharp of whole multiples and a note locked to whole multiples by a bow or a breath settles between, sharp. For the bowed string, the loss filter is heavy (the short top decay) and the string's 32 allpass stages cannot take its phase out (bowed A2 3.5 cents sharp, A4 1.9). For the pan flute, the bell's low pass (1.1 to 7 cents at C4 to C7 with the bell at 3000 Hz, 0 to 3 at 12000). The flute is not sharp because its jet follows the bore no higher than the note.
+* **Velocity on breath and bow**, peak dB over the seven velocities 0.1 to 1.0: the clarinet's C4 -25.9 to -11.1; the flute's C5 -30.9 to -12.1; the bowed string's A3 -27.9 to -15.8.
+* **The sympathetic strings**, on the pedal test: the phrase under the pedal is 4 dB louder by RMS with the bank than without, and with the pedal up 1.4.
+* **Cost**, 24 voices held, one thread, blocks of 64 at 48 kHz: the piano at a median of 14.0 percent with the bank (12.1 without), against 28.7 for the same piano as a patch of parts; on eight tasks about 5. A block in which 24 notes begin takes about 0.5 ms. Measured as each part was added: the marimba 10 percent, the clarinet 3.6, the flute 5.1, the bowed string 6.8.
+
+## 8. Tests
+
+testing/tests/kit.rs:
+
+* The piano with and without its board, a kit of modes (bar with and without board, tine, membrane, plate, modal string, closed tube), and the clarinet, flute, pan flute, bowed string, and piano with a pluck: each as the reference scheduler has it, to the bit.
+* The clarinet, the flutes, and the bowed string speak at A3 within a quarter tone; then by the strings output, each C over their keyboards (the clarinet from A1) in tune within 15 cents with no harmonic more than 12 dB over the first.
+* Every preset is within 4 dB of its own mean on every sixth key from C2 to C7, by the evening's measure, and the presets' means are within 4 dB of one another.
+* The felt hammer: the top two octaves at 0.7 step less than 3 dB between neighbours, span less than 6, and stay under full scale; on four keys each velocity step is 1 to 7 dB.
+* The kit on eight shards, 24 voices, chords, runs, the pedal, and a replan: the same bits as on one.
+* The sympathetic strings ring under the pedal: C4 held, G5 louder with the bank than without; as the reference has it.
+* The sympathetic strings follow a decay moved while playing, as the reference has it; a kit whose patch has the decay short from the start is built so.
+* The kit offers the settings of what it has, per preset, and a setting not offered may still be set.
+* A kit saved with the old names ("instrument", and the soundboard's unprefixed "modes", "aspect", "frequency", "decay", and so on) loads as it was; a kit saved at format 3 with the sympathetic level at -50 loads at -5.5.
+
+Ignored surveys in the same file print the kit beside the parts patch (`survey_the_kit_beside_the_parts`, `survey_bisect`), loudness over voices, chords, and runs (`survey_loudness`), and the kit into the voice sum (`survey_into_the_sum`).
+
+The random patches carry kits with every exciter and part, so the scheduler, shard, saving, and allocation tests hold every pairing (docs/testing.md).
+
+## 9. Dead ends
+
+* **A friction that grips** (Friedlander's, as McIntyre, Schumacher, and Woodhouse have it: the string held to the bow while holding takes less than the rosin's grip, sliding under a friction that falls with speed). In a copy of the loop it put every key from C2 to A6 in tune within a cent, first harmonic strongest, settling in 13 to 22 periods. On the kit's string the low and middle keys were so, but the sound off the harmonics was -9 to -35 dB (against -32 to -53 now), E6 never settled at any force, and A5 and A6 were 14 cents flat and 17 sharp. Shortening the treble top decay to 0.02 and 0.005 s, on the thought that the copy's linear interpolation was a loss the kit's cubic lacks, changed nothing. The difference was not found; the kit's string has a loss filter with its own phase, reads between samples by a cubic, and has 3 samples between bow and bridge at A6.
+* **Speeding the bow's settling.** The bow needs about 30 periods to settle on every key from C2 to A3 whatever its speed, force, or point (half a second at C2, 25 ms at C5): each trip of the corner is one chance for the bow to catch it. Tried and not the cure: the bow gathering speed over 6 and 16 periods; the string's decay from 6 s down to a quarter (no change until it broke the register). A faster bow at a lighter force (0.35 at 0.5) settles in 5 to 8 periods but onto two or three slips a period, the second or third harmonic strongest.
+* **A piano heard through its soundboard alone.** With the strings at -60 dB and the board made dense (256 modes from 40, 55, or 85 Hz, ringing 0.15 to 0.4 s), the keys were 5 to 8 dB apart by their peaks' standard deviation and the top two octaves fell 10 to 15 dB, the plate having few modes up there. A plate of modes is a body for a bowed string; a piano's board wants something else.
+* **A plate body that rings as long as the piano's** (0.15 s) for the bowed string is no body: 19 to 36 dB between one key and another.
+* **The sympathetic bank as a hidden link channel per key** would have been 128 channels of zeros written for every voice every span, about a twentieth of a core; the whole half reads the patch's notes instead.
+
+## 10. Open
+
+* **The bow's bottom octave**: slow to settle (above) and rough at C2 (-13 dB off its harmonics settled, -3 in its first half second). A player's cure is the attack, force and acceleration matched at the start (Guettler), and a friction that grips.
+* **The bowed string's high notes** are a bare sawtooth before the body; a width to the bow is not built.
+* **The bowed string and pan flute are sharp** (section 7), the bowed string by a constant 3 to 4 cents.
+* **The evening's limits**: a key that hardly speaks is brought up with the rest, so the clarinet's extremes are loud breath; the evening follows the preset's rests, not where the soundboard's inputs rest.
+* **Half-pedalling**, which wants the pedal as a number through the engine and the protocol rather than a switch.
+* **A pluck as a displacement** set on the string and let go, rather than a force pulse; a pluck's position and width.
+* **A second way of moving for each string** (vertical and horizontal polarisation), which would also give single-string keys a prompt sound.
+* **The duplex strings** beyond the bridge, tuned to harmonics.
+* **A piano's board** as a filter measured from a board, or far more modes.
+* **The sympathetic bank's cost**: every damped string is still run; gating could skip keys at rest.
+* **Whether the room** belongs in the whole half or stays the reverb module's.
+* **The breath noise** of the flutes is the same turbulence as the clarinet's and has not been listened to; the flutes' bell at 3000 Hz at both ends has not been revisited.

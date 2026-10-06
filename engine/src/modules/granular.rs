@@ -1,5 +1,6 @@
-//! Granular synthesis (Rory, 4 October 2026, decided.md): the granular oscillator, which plays
-//! grains of a sample, and the granulator, which plays grains of the sound going through it.
+//! Granular synthesis: the granular oscillator, which plays grains of a sample
+//! (docs/modules/oscillators/granular.md), and the granulator, which plays grains of the sound
+//! going through it (docs/modules/effects/granulator.md).
 //! Both are a cloud of grains (calmsynth_dsp::grains) read from a sound of their own.
 
 use std::sync::{Arc, OnceLock};

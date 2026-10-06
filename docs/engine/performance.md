@@ -1,0 +1,100 @@
+# Performance
+
+What the engine costs, how it was brought down, and what was tried and taken out, so nobody tries it again blind. A single module's cost is in that module's file; it is here only where it says something about the engine. Every figure is a share of a block's real time unless it says otherwise; the main machine is an i7-12700F (eight performance cores, four efficient).
+
+## 1. How it is measured
+
+* `cargo bench -p calmsynth-render` (render/benches/block_time.rs): the block times of section 2, as plain lines.
+* `cargo bench -p calmsynth-render --bench stress`: the stress patches of section 3, written to patches/stress as patch files.
+* `cargo bench -p calmsynth-render --bench threads`: the stress patches split among 1, 2, 4, 8, and 12 tasks on a pool of spinning threads such as a host keeps (render/benches/pool.rs).
+* `cargo run --release -p calmsynth-render --example profile -- <file> [tasks]`: a patch file played for ten seconds with every voice held, printing the mean, median, 99th percentile, worst, and the first block, in which every note begins; for VTune.
+* `cargo run --release -p calmsynth-render --example render_patch -- <file> <out.wav>`: a fixed phrase, for holding one build to another bit for bit after a change that should not change the sound.
+* The bench profile keeps debug symbols. docs/cli/commands.md has the rest.
+
+## 2. The block times, and what brought them down
+
+Blocks of 64 at 48 kHz; 32 voices, each of three sine oscillators into the summed voices, an envelope, and four modulators each by way of a modulation; every signal at audio rate, sound in two channels; one thread. The factor is the host's oversampling, which multiplies the cost. Median share of a block:
+
+| Factor | Modulators per voice | Modulators global | Per voice, a cycle in every voice |
+| --- | --- | --- | --- |
+| 1 | 5.9 | 2.7 | 17 |
+| 2 | 11.8 | 5.4 | 35 |
+| 4 | 24 | 10.7 | 69 |
+| 8 | 48 | 21 | 141 |
+
+The modulation modules cost about 1 percent of a block; the oscillators about 80 before the savings below. Every signal at audio rate is affordable at factors of 1 and 2, heavy at 4, too heavy at 8 with cycles.
+
+Engine-wide savings, each the same bits:
+
+* **Two channels only where they differ.** An oscillator or a modulation whose two sides are alike to the bit, inputs and state, computes the left and copies it; with it, the patch above went from about three times its cost before parameters had two channels to about twice. Modules with two sides follow the same rule where they can.
+* **An input that hears its rest and nothing else is filled once,** when the handover is built, not every span.
+* **A connection with no delay and no voices to sum is taken up straight** from the output into the input, with no buffer between.
+* **The engine goes through only the inputs that hear something** (the plan's live ports). A step had gone through every input twice to pass over those at rest: for an MSEG of a thousand points, 6146 looks a chunk, 5 ns a sample a voice. A thousand points played a second long went from 9.4 ns a sample a voice to 4.5; the block times above came out level or a little better.
+* **Builds target x86-64-v2** (.cargo/config.toml), so rounding is an instruction and not a library call. Windows 11 from 24H2 requires the same processors, and the samples are the same, as v2 has no fused multiply-add.
+* **The 64-bit phase** made the sine about a tenth slower (6.5 against 5.9 percent at a factor of 1) and was kept for the wavetable's precision.
+
+The rest of a patch without a cycle is about half the oscillators' arithmetic (2.6 ns a sample for a sine) and half the plumbing of ports, 47 channels a voice twice a block.
+
+## 3. The stress patches
+
+render/benches/stress.rs, made to find the engine's limits. Blocks of 64 at 48 kHz, one thread, flushing numbers too small to be normal as the plugin does; the median with a chord of every voice held, and again with a new note every block, stealing a voice every block. The two came out alike, so a note costs little beside a sounding voice. Worst blocks of 250 to 330 percent appear in every one and are mostly the operating system.
+
+* **Unison wall:** 64 voices of three wavetable oscillators of 16 copies, sync, harmonic stretch, frame, warps, and detune each swept by an LFO: 268 percent at first, 190 after the wavetable's own savings (docs/modules/oscillators/wavetable.md). A patch this wide affords about 24 voices on one thread.
+* **FM ring:** 64 voices of six sines each modulating the next's phase, the last the first's, so the voice is one cycle: 124 percent, about 50 voices.
+* **Ladder stack:** 64 voices of a saw through four ladders, each cutoff swept at audio rate and by its own output, a cycle on each: 118 percent.
+* **Modulation tower:** 64 voices of one sine under 32 LFOs, each moving the rate of the one before, every depth moved by a Lorenz attractor: 101 modules, 91 percent.
+* **Sprawl:** 16 voices of eight saws each through 60 gains and 60 pans, 971 modules: 74 percent, about 1 ns a sample a voice for a module that does next to nothing; planned in 12.7 ms, which each edit of it costs.
+* **Extreme values:** 64 voices with every input swept at audio rate far past its range (pitches by 600 semitones, cutoffs by a million hertz, Q to 1000): 136 percent, finite throughout.
+* **Runaway feedback:** a saw into a gain of 2 fed back into itself, then a filter after the summed voices: infinite within 128 samples (docs/engine/state.md, section 8).
+* **Denormal tail:** section 7.
+* **Bloat:** four wavetable oscillators each with 256 frames of every harmonic, an 8.4 MB file: loaded in 41 ms; saved in 62 ms once saving used zlib at its fastest (it was 1.3 s at its best, for a file 0.6 percent smaller).
+
+The gain's dB, mapped by the engine (docs/engine/modulation.md, section 2), cost the sprawl nothing measurable: two runs of one build differ by 15 percent on the slower machine, and the dB stayed within that.
+
+## 4. Cycles
+
+A cycle is dear. With every voice's first oscillator on one, most of the cost is the machinery of calling a module a voice and a sample at a time: in a small patch, switching the modules off saved 70 of 123 microseconds, half of that the oscillators' own arithmetic; writing the rings cost 15 and filling each port's rest 12. A modulation on the cycle makes it two modules, about 4 percent of a block more.
+
+**A cycle takes what it hears from outside once a span** (docs/engine/planning.md, section 6). The piano's hammer and string, about ten inputs each, had every port filled with its rest and its connections taken up for spans of one sample, 32 times a chunk, when two of the twenty connections came from within the cycle. Marking the ports took the cycle's cost from 13.4 points of the piano's block to 5.9. What is left is the module called a voice and a sample at a time.
+
+## 5. Voices side by side
+
+The threads bench, median with one task and with eight: unison wall 181.5 and 30.7 percent; FM ring 121.9 and 20.8; ladder stack 121.1 and 19.1; modulation tower 93.6 and 15.2; extreme values 123.8 and 19.3; sprawl, 16 voices, 77.3 and 16.3. Two tasks halve it and four quarter it almost exactly; eight give about six times. Twelve are slower than eight on every patch, as the four efficient cores are slower and a phase waits for its slowest shard; so the plugin asks for at most eight. One task costs nothing against the scheduler before shards: 181.5 against 184.
+
+**The host's threads are asked only where two shards have voices.** With nothing sounding, a wavetable oscillator into a multiband compressor showed blocks around 100 percent and one over 400. The engine alone, timed for a minute, was at 0.65 percent; the blocks were its waiting, as every chunk of 32 samples it asked the host's threads to work the shards and waited for them to wake, sixteen times in a block of 512. A side-by-side phase now runs in turn on the audio thread unless more than one shard has a voice sounding, with the same samples. Not yet measured in REAPER.
+
+## 6. Machine-dependent bits: the fused multiply-add
+
+The one place the engine's bits differ by machine, taken under the rule that speed comes before determinism across machines where the two part by more than a quarter (docs/principles.md, section 8). The piano's strings run 32 allpass stages a sample each, a chain where every stage waits on the one before. A unison's strings share a fit, so their chains run as lanes of vector arithmetic, four for up to four strings and eight beyond, the value kept in registers from stage to stage; and each chain is written twice, plainly and with the fused multiply-add, chosen at run time (`is_x86_feature_detected!("fma")`). A stage's y = a v + s is one instruction of four cycles' wait where a multiply then an add were about eight. The fused result is rounded once where the plain is rounded twice, so the last bits differ by machine; on any one machine they are the same, and the reference shares the code. The dsp crate denies unsafe code, allowed in the one call of a function compiled for the instruction. The piano from 34.3 to 28.7 percent on one thread, and its first block, 24 notes beginning, from 790 to about 360 microseconds. The string's own figures are in docs/modules/filters/string.md.
+
+Compiling the whole for x86-64-v3 (AVX2 and the fused multiply-add) was tried for the wavetable and not taken: 5 to 10 percent on top, mostly in building waves, the same samples as v2 without the fused instruction, and a free choice if processors without AVX2 are ever given up. It would shut out machines from before about 2013.
+
+## 7. Numbers too small to be normal
+
+Arithmetic on subnormal floats is some hundred times slower. A filter ringing down, or a part of modes dying away, has such numbers for seconds. The plugin flushes them to zero on the audio thread for a block and in each task on the host's thread pool for as long as it runs, putting back what it found (`FlushDenormals`); the profile example flushes too; the renderer and the tests do not. The denormal-tail stress patch (24 state-variable filters at Q 25 and 8 ladders after the summed voices, left ringing a minute) is 3.5 percent flushed and 65.6 not. The marimba, 24 voices held, a median of 3.3 percent and a 99th percentile of 7.0 flushed, against 11.2 and 91.2 unflushed.
+
+## 8. The piano, as a case study
+
+patches/piano.calmsynth was at 62.8 percent of a block, 24 voices held, one thread. The causes were four, none of them audio rate itself (its thirteen modulations a voice cost a third of a percent):
+
+* **A global module made per voice.** The soundboard sat per voice after the summed voices, so every voice heard the sum (`Across::SummedAndSpread`) and ran a 48-mode plate on the same sound, and the room heard them added: 27.6 dB too loud with 24 voices, and 4 points of a block. Made global in the file.
+* **Inputs read every sample though they stood still.** The map read its 16 entries through the layout at every sample, several times over. Now it and the function module work out once a span what stands for the span (`steady`), about 11 points.
+* **The cycle's inputs taken a sample at a time** (section 4).
+* **The strings' chains** (section 6), and a note's fit of the allpasses at 90 microseconds, three a note, which made a chord a glitch of itself: now about 15 microseconds a note, the first block from 6.8 ms to 0.8.
+
+After all of it, 28.7 percent on one thread, 250 ns a sample a voice; on eight tasks a median of 10.3. The floor by the arithmetic alone is about 500 floating-point operations a sample a voice, 30 to 60 ns.
+
+## 9. Tried, measured, and taken out
+
+* **Remembering what a pitch at rest maps to** for each voice, so the exponential is taken once a note and not once a span. Tried twice; neither time did it show.
+* **Oscillators side by side,** four voices or sides at once: the same bits and slower, 90 microseconds a block against 82, as once the phase chain was one addition, carrying four together saved little and gathering the runs in and out cost more. Computing voices together will pay where the work for each sample is heavy and alike across voices, as unison copies reading one wavetable are.
+* **Doubles converted to and from 64-bit phases side by side,** exactly, by adding 2^52: slower than the processor's one-instruction conversion (the unison wall from 184 to 210 percent).
+* **Working a gain's dB out once a span:** dearer than keeping the gain of the dB last heard; and that keeping, moved into the engine's map, cost nothing either way and is less code.
+* **The allpass chains as lanes through memory:** each stage waited on a store and a load as well, and the piano came out at 39.5 percent against 34.3 with the strings in turn. In registers they pay (section 6).
+
+## 10. Open
+
+* A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 10).
+* A modulation fused into the input it feeds, saving a module and a buffer.
+* Several voices of one module computed together where their work is alike, such as the strings of several voices, which would hide the chain's wait across voices.
+* An engine that told a module which of its inputs are at rest, so `steady` need not compare.

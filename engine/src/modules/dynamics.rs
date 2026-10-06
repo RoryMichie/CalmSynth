@@ -141,7 +141,7 @@ impl Voice for FollowerVoice {
 /// release, each in seconds to go 60 dB of the way, worked out in dB as Giannoulis, Massberg, and
 /// Reiss set it out; then raised by the makeup. Both sides are turned down alike, by the louder.
 ///
-/// Since 4 October 2026 (decided.md) it compresses upward too, as OTT does: below its upward
+/// It compresses upward too (docs/modules/effects/compressor.md), as OTT does: below its upward
 /// threshold the sound is raised, falling 1 dB for every upward ratio dB it would have, across the
 /// same knee, and raised by no more than the upward limit, so that silence and a noise floor are
 /// not raised without end. An upward ratio of 1 does nothing, and is where it rests. The raising

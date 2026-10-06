@@ -709,7 +709,7 @@ pub enum Command {
         name: String,
     },
     /// Mutes or unmutes a module: what it gives is not played, as if its connections were not
-    /// there, and it runs on (decided.md, muting and soloing).
+    /// there, and it runs on (docs/engine/graph.md, section 6).
     SetMuted {
         module: u32,
         muted: bool,
@@ -755,7 +755,7 @@ pub enum Command {
     /// Adds modules of a patch in a file, chosen by their names there, with the connections
     /// among them and to the note, the voice sum, and the output, joined where `place` says as
     /// one module inserted there would be, every one that feeds nothing chosen joined there
-    /// (decided.md, inserting from another patch). The reply's `made` is the first added, and
+    /// (docs/controller/dialogs.md, section 4). The reply's `made` is the first added, and
     /// `said` what was renamed and lost.
     InsertFrom {
         path: String,

@@ -1,6 +1,6 @@
 //! The classic FM kit: so many operators, each a wave read at a phase, run from the highest
 //! numbered down to the first in one loop, each feeding the one it is set to feed, or the
-//! output; feedback a one-sample delay inside the loop. docs/kits/classic-fm.md has the design.
+//! output; feedback a one-sample delay inside the loop. docs/modules/kits/classic-fm.md has the design.
 
 use std::sync::Arc;
 

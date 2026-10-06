@@ -17,17 +17,18 @@ use crate::module::Each;
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// An oscillator that plays a sample (Rory's idea, 30 September 2026): once, or looping, from
+/// An oscillator that plays a sample (docs/modules/oscillators/sampler.md): once, or looping, from
 /// its start point to its end point, a loop between its loop points with a crossfade.
 ///
 /// Its pitch is in semitones, as the other oscillators' is, and its speed follows it: at a key
 /// tracking of 1, the sample plays as it was recorded at its root key and a semitone faster for
 /// each key above; at 0, as it was recorded whatever the key; between, the key moves it by that
 /// share. The speed is (note / root)^tracking 2^(pitch / 12), times the sample's rate over the
-/// host's; where the pitch's two channels differ, the left sets the speed.
+/// host's. Where the pitch's two channels differ, each unison copy on a side takes that side's
+/// speed, and the middle copy of an odd unison, read once for both sides, the left's.
 ///
 /// It reads the sample through [`Prepared`], which keeps what would fold back out at any speed.
-/// Its points are inputs, in seconds from the sample's start (Rory, 30 September 2026): the
+/// Its points are inputs, in seconds from the sample's start: the
 /// start point is taken when a note begins it, and the end point, the loop's, and the crossfade
 /// as it plays, so that they may move; the crossfade is worked out as it plays for that. A
 /// one-shot sample that runs out is silent until the next note begins it; it does not hold its

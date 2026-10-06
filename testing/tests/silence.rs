@@ -1,4 +1,4 @@
-//! Muting and soloing (Rory, 5 October 2026, decided.md): a mute or a solo plays exactly as the
+//! Muting and soloing (docs/engine/graph.md, section 6): a mute or a solo plays exactly as the
 //! patch would with the connections it silences taken out by hand, bit for bit; a modulation goes
 //! with its modulator; what is silenced is said; and both are saved with the patch.
 

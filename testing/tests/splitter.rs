@@ -174,7 +174,7 @@ fn a_linear_phase_splitter_with_moving_tops_is_the_same_in_any_blocks_and_as_the
 /// as a share of real time. Run in release: `cargo test --release -p calmsynth-testing
 /// --test splitter cost -- --ignored --nocapture`.
 #[test]
-#[ignore = "prints the cost, for tests.md"]
+#[ignore = "prints the cost, for docs/modules/filters/splitter.md"]
 fn cost() {
     for (latency, voices) in [(0.02, 1), (0.02, 8), (0.1, 8)] {
         let mut patch = Document::new();

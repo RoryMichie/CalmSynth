@@ -615,7 +615,7 @@ impl Voice for DiodeVoice {
 
 // ── The disperser ──
 
-/// A disperser (Rory, 4 October 2026): the sound through so many second-order allpasses, a
+/// A disperser (docs/modules/filters/disperser.md): the sound through so many second-order allpasses, a
 /// setting, all at the one frequency and Q, an allpass of twice that order. Its level is the
 /// sound's at every frequency; what it changes is when each frequency arrives. Each stage turns
 /// the phase by a whole cycle from the bass to the top, half of it at the frequency, and delays
@@ -624,7 +624,7 @@ impl Voice for DiodeVoice {
 /// from 0 to 1, mixes the sound back in; at a half, each frequency the stages turn by an odd
 /// number of half cycles is cancelled.
 ///
-/// The stages are refused past 1024 as a guard (docs/open.md): each is 16 bytes a voice, but
+/// The stages are refused past 1024 as a guard (docs/modules/filters/disperser.md, section 3): each is 16 bytes a voice, but
 /// each costs its time on every sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Disperser {

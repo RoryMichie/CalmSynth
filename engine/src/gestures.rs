@@ -1,6 +1,6 @@
 //! The controller's gestures: edits of the patch as a player makes them, each one or a few of the
-//! document's own edits with the patch's rules about them. Rory's design, recorded in
-//! docs/decided.md: connections make a modulation where they join anything but sound to sound;
+//! document's own edits with the patch's rules about them, as docs/engine/graph.md, section 7,
+//! and docs/controller/tree.md have them: connections make a modulation where they join anything but sound to sound;
 //! deleting a module or a connection puts back together what it leaves apart; the output, the
 //! voice sum, and the note are part of every patch and are neither deleted nor added; and new
 //! modules are inserted between, before, or beside what the player is on, or free of anything.

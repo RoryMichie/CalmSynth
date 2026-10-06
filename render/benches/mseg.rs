@@ -7,7 +7,8 @@
 //! oscillator in the MSEG's place is measured first, and with nothing in its place, so that what
 //! the module itself costs is the difference.
 //!
-//! It is the grounds for what tests.md says of the MSEG, with what was tried to bring it down.
+//! It is the grounds for what docs/modules/oscillators/mseg.md says of the MSEG's cost (section 4.2),
+//! with what was done to bring it down (section 3.1).
 //!
 //! Each line gives the median, 99th percentile, and worst block as a share of the block's real
 //! time, and the median again as nanoseconds for one sample of one voice, less the empty

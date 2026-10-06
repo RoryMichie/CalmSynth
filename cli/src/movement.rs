@@ -20,8 +20,8 @@ pub struct Options {
 /// How one series moves: how far, and at what rate where it repeats.
 #[derive(Serialize, Debug, Clone)]
 pub struct Moves {
-    /// From its 5th percentile to its 95th, once its straight-line trend, such as a steady
-    /// decay in dB, is taken out: in its own unit.
+    /// From its 5th percentile to its 95th, once the parabola that fits it best, such as a
+    /// decay in dB, steady or bending, is taken out: in its own unit.
     pub range: f64,
     /// The rate it repeats at, in hertz, where a steady rate holds enough of its movement.
     pub rate: Option<f64>,
@@ -131,7 +131,7 @@ fn percentile(values: &[f64], share: f64) -> f64 {
     sorted[((sorted.len() - 1) as f64 * share).round() as usize]
 }
 
-/// How a series sampled `rate` times a second moves: its straight-line trend taken out, the
+/// How a series sampled `rate` times a second moves: its best-fitting parabola taken out, the
 /// range left, and the rate its movement repeats at, the lowest of which the strongest is a
 /// multiple, as a pitch is found from its harmonics.
 pub fn moves(series: &[f64], rate: f64) -> Moves {

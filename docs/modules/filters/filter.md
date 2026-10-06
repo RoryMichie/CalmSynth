@@ -1,0 +1,70 @@
+# Filter
+
+## 1. What it is
+
+The core filter: a two-pole state-variable filter, 12 dB an octave, giving low pass, band pass, high pass, notch, or peak. It is clean (no saturation) and stays well behaved however fast its cutoff moves, so any input may be swept at audio rate.
+
+The player's list does not show "filter" itself; it shows five shortcuts under filters/state variable, each this module with its response chosen: "low pass", "band pass", "high pass", "notch", "peak" (engine/src/kinds.rs, `shortcuts`). A new filter is a low pass at 1000 Hz, Q 0.7071.
+
+Code: engine/src/modules/filter.rs (`Filter`) over dsp/src/svf.rs (`Svf`).
+
+## 2. Ports and settings
+
+Inputs:
+
+* audio.
+* cutoff: hertz, two channels, rests at 1000. What is connected adds. A new modulation reaches 0 to 1000 Hz above the rest; a nudge is 50 Hz. Held from 0 to 0.499 of the sample rate; at or below 0 the filter holds still.
+* Q: 1 over the damping, one channel, rests at 0.7071 (the flattest low pass that does not rise before it falls). What is connected adds. Held from 0.1 (all but flat) to 25 (rings for seconds). A host's automation reaches 0 to 30.
+
+Settings:
+
+* response: low pass, band pass, high pass, notch, peak.
+* key tracking: a number, 0 to begin with. The cutoff is where it is for the A at 440 Hz and is multiplied by (note / 440) ^ tracking, so at 1 an octave up doubles it.
+
+Output: audio. Voicing: follows its inputs.
+
+## 3. How it works
+
+Andrew Simper's state-variable filter: trapezoidal integration with the loop solved as it runs ("zero delay feedback"), as Surge XT's CytomicSVF (reference/ladder-filters.md, section 6). It is the bilinear transform of the analog filter
+
+```text
+D(s) = s^2 + k s + 1,   k = 1 / Q,   s in units of the cutoff
+low pass   1 / D
+band pass  k s / D          (0 dB at its centre whatever the Q)
+high pass  s^2 / D
+notch      (s^2 + 1) / D
+peak       (1 - s^2) / D    (the low pass less the high pass)
+allpass    (s^2 - k s + 1) / D   (the sound less twice the band pass; used by the disperser)
+```
+
+so it has that response exactly at the frequency tan(pi f / rate) / tan(pi cutoff / rate) of the cutoff.
+
+Each sample, with coefficients worked out afresh so the cutoff and Q may move at audio rate:
+
+```text
+g  = fast_tan(pi * clamp(cutoff * scale / rate, 0, 0.499))
+k  = 1 / clamp(Q, 0.1, 25)
+a1 = 1 / (1 + g (g + k));  a2 = g a1;  a3 = g^2 a1
+v3 = x - ic2
+v1 = a1 ic1 + a2 v3          (band pass before damping)
+v2 = ic2 + a2 ic1 + a3 v3    (low pass)
+ic1 = 2 v1 - ic1;  ic2 = 2 v2 - ic2
+low pass  v2
+band pass k v1
+high pass x - k v1 - v2
+notch     x - k v1
+peak      x - k v1 - 2 v2
+```
+
+`fast_tan` is Surge's (sst-basic-blocks) Lambert continued fraction to seven terms, `x (-135135 + x^2 (17325 + x^2 (-378 + x^2))) / (-135135 + x^2 (62370 + x^2 (-3150 + 28 x^2)))`: within 1e-5 of tan up to 0.49 of the rate and 5e-5 up to 0.499, in single precision.
+
+Each channel has its own two integrators; the right channel's cutoff may differ from the left's.
+
+## 4. Tests
+
+* dsp/src/svf.rs: `fast_tan` against tan; every response held to the analog formula at the warped frequency within 0.05 dB, at three cutoffs and Qs and five frequencies; finite under a cutoff swept at audio rate with Q alternating between its extremes every sample.
+* testing/tests/filter.rs: full key tracking an octave up is, to the bit, the cutoff doubled; a low pass darkens and a high pass brightens white noise.
+
+## 5. Open
+
+* Key tracking is documented as 0 to 1 but the setting takes any number; negative or greater than 1 is accepted and works as the formula says.

@@ -42,7 +42,7 @@ pub struct MultibandBand {
 /// bands add up to what the split adds up to, and at 1 to the compressed bands alone; then the
 /// output gain.
 ///
-/// As OTT does, measured (docs/tests.md), each band's level is followed and its gain read from
+/// As OTT does, measured (docs/modules/effects/multiband-compressor.md, section 4), each band's level is followed and its gain read from
 /// the curves at that level: the larger of its two sides' amplitudes, each the size of the side
 /// with its quarter-cycle twin from a Hilbert transformer, so that a sine reads as its amplitude
 /// and not as its size from moment to moment, and never less than that size, so that an onset is
@@ -96,7 +96,8 @@ impl Multiband {
     }
 
     /// Three bands, split at 88 and 2500 Hz as OTT's are, Linkwitz-Riley, each set as a fit of
-    /// this module, its crossovers and all, to OTT at its defaults makes it (docs/tests.md).
+    /// this module, its crossovers and all, to OTT at its defaults makes it (docs/modules/effects/multiband-compressor.md,
+    /// section 4).
     pub fn three() -> Self {
         let band = |from, threshold, ratio, upward_threshold, upward_ratio, attack, release, gain| {
             MultibandBand {
@@ -307,7 +308,7 @@ impl ModuleSpec for Multiband {
 /// The level read is never more than 15 dB under the size as it is: at an onset the follower,
 /// rising from silence, would read the band as nothing and raise its first half millisecond by
 /// the whole limit, where OTT raises it hardly at all. 15 dB came closest to OTT's first 16 ms
-/// of every onset, of 6, 10, 13, 15, 17, and 20 tried (docs/tests.md).
+/// of every onset, of 6, 10, 13, 15, 17, and 20 tried (docs/modules/effects/multiband-compressor.md, section 3).
 const BEHIND_AT_MOST: f32 = 0.177_827_94;
 
 /// dB in a factor of two: 20 log10(2).

@@ -30,7 +30,8 @@ fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
 /// stretches its partials sharp as a stiff string's are. Its lowest note is a setting, as it
 /// sets the line it keeps.
 ///
-/// Since 3 October 2026 (instruments built from parts, docs/decided.md): the strike point is
+/// The places and the unison (docs/modules/filters/string.md, sections 3.3 and 3.4): the strike
+/// point is
 /// where along the string the sound goes in, and the pickup point where it is heard, each from
 /// 0 to 1, by a comb (calmsynth_dsp::string::Place), and each at 0 no place at all, the string
 /// as it was. The unison is so many strings for the one note, as a piano has three, the

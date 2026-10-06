@@ -36,7 +36,7 @@ A patch is `name`, what the player called the instance, which is saved with the 
 
 ## 5. Messages from a controller
 
-* **`request`**: `id`, a number the controller chooses and the reply carries back, and `command`, an object whose `kind` says which. Most are the gestures of CalmSynth's docs/decided.md. A probe's settings are `reads`, a choice; `when`, "once", "every interval", or "at trigger"; `windup` and `interval`, numbers in seconds; and `voices`, "latest note" or "every voice".
+* **`request`**: `id`, a number the controller chooses and the reply carries back, and `command`, an object whose `kind` says which. Most are the gestures of CalmSynth's docs/controller/tree.md and docs/controller/dialogs.md. A probe's settings are `reads`, a choice; `when`, "once", "every interval", or "at trigger"; `windup` and `interval`, numbers in seconds; and `voices`, "latest note" or "every voice".
   * `connect`: `from` and `to`, each a module and a port, and `side`, "left" or "right" for one side alone of an input with two channels, left out for both. From sound to sound it is a plain connection; anything else is made by way of a new modulation, starting at the depth the input declares and adding or multiplying as the input usually has it, whose connection to the input has the side. One that would close a cycle is made delayed. One side of an input with one channel is refused.
   * `modulate`: `from` and `to`, `side` as `connect` has it, and `minimum` and `maximum`: a new modulation between them, with its depth given.
   * `remove_connection`: `connection`. One to or from a modulation deletes the modulation. One of sound that leaves its source feeding nothing joins the source to wherever the module it fed sent its sound.

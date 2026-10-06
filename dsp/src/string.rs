@@ -1,11 +1,11 @@
 //! A string after Karplus and Strong, made stiff: a delay line, a gentle loss filter, and a
 //! chain of allpasses for the stiffness, fed back; its fundamental tuned and damped exactly.
 //!
-//! The loss is set by two times to fall 60 dB (docs/decided.md, feedback is a decay time):
+//! The loss is set by two times to fall 60 dB (docs/principles.md, section 1):
 //! the decay, at the fundamental, and the top decay, at 4 kHz, or twice the fundamental where
-//! that is higher, TOP_HERTZ. At half the rate, as the reverb has it, a one-pole filter hardly
-//! touched what can be heard: a partial at 1.1 kHz fell no faster than the fundamental
-//! (measured, 30 September 2026). With L = rate / f1 samples to a trip, the loop's gain at the
+//! that is higher, TOP_HERTZ, held under 0.45 of the rate. Pinned at half the rate, as the
+//! reverb has it, a one-pole filter hardly touched what can be heard: a partial at 1.1 kHz fell
+//! no faster than the fundamental (measured; docs/modules/filters/string.md, section 3.1). With L = rate / f1 samples to a trip, the loop's gain at the
 //! fundamental must be g1 = 10^(-3 L / (rate T60)), and at the top g_top likewise from the top
 //! decay. The loss filter is one pole, H(z) = c / (1 - b z^-1), solved for both:
 //!
@@ -36,8 +36,8 @@
 //! as a stiff string's must, so many gentle stages fit better than a few strong ones; measured
 //! by the fit's own arithmetic, doubling the stages about halves the worst error. There are as
 //! many as a period has room for, a third of its samples, up to MOST_STAGES; a is chosen so the
-//! worst error over the partials up to 5 kHz, at most the 24th, is least, by a ternary search,
-//! and the delay line makes the fundamental exact. Worst errors so fitted, at 32 stages: 1.4
+//! worst error over the partials up to 5 kHz, at most the 24th, is least, by a golden-section
+//! search of 28 steps, and the delay line makes the fundamental exact. Worst errors so fitted, at 32 stages: 1.4
 //! cents at C1, 2.0 at C2, 2.5 at C3, 1.6 at C4, and less above. Fitting takes about 15
 //! microseconds (90 as first written), so it is done again only where the pitch has moved 10
 //! cents or the stiffness has changed, and the strings of a unison share one fit; the line
@@ -48,7 +48,7 @@
 //! What would put an offset into the loop is taken out of what the string gives out instead, by
 //! a high pass at 5 Hz outside the loop, which turns no partial's phase inside it.
 //!
-//! A damper (3 October 2026) presses on the string at a place along it, from 0 to 1, with the
+//! A damper presses on the string at a place along it, from 0 to 1, with the
 //! key up: each partial is damped by how far it moves there, sin^2(n pi place), so one with a
 //! still point at the damper rings on, as a resonator's modes are damped by their shape at the
 //! point. In the loop that is a comb on the loss, taken with no phase of its own: what is read
@@ -310,7 +310,9 @@ impl KarplusStrong {
     /// [`FIT_STEPS`] steps, one evaluation each, over partials whose sines, cosines, and loss
     /// delays are worked out once. As first written, a ternary search of 40 steps with two
     /// evaluations each and every partial's trigonometry done afresh in each, it took about 90
-    /// microseconds, and a chord of notes beginning in one block was a glitch (tests.md).
+    /// microseconds, and a chord of notes beginning in one block was a glitch
+    /// (docs/engine/performance.md, section 8). The ternary search remains only as the tests'
+    /// oracle.
     fn fit(hertz: f64, stiffness: f64, b: f64, trip: f64, rate: f64) -> (usize, f64) {
         use std::f64::consts::{PI, TAU};
         let stages = ((trip / 3.0).floor() as usize).min(MOST_STAGES);
@@ -394,8 +396,8 @@ impl KarplusStrong {
     }
 
     /// The string's next sample, excited by `x`, at `hertz`, falling 60 dB in `decay` seconds
-    /// at its fundamental and in `top` at half the rate, stiff by `inharmonicity`, held from 0
-    /// to 0.1.
+    /// at its fundamental and in `top` at 4 kHz, or twice the fundamental where that is higher
+    /// (held under 0.45 of the rate), stiff by `inharmonicity`, held from 0 to 0.1.
     #[inline]
     pub fn next(&mut self, x: f32, hertz: f32, decay: f32, top: f32, inharmonicity: f32) -> f32 {
         let out = self.read_tuned(hertz, decay, top, inharmonicity, None);
@@ -458,7 +460,8 @@ impl KarplusStrong {
     /// for each, to the bit, but the strings' allpass chains taken a stage at a time side by
     /// side. One chain is a wait on each stage's result before the next can begin, about eight
     /// cycles a stage, and a unison of three run one after another is three such waits; side by
-    /// side the processor has the three in flight at once (tests.md).
+    /// side the processor has the three in flight at once (docs/modules/filters/string.md,
+    /// section 3.4).
     pub fn rest_many(strings: &mut [Self], x: f32, read: &mut [f32]) {
         Self::rest_coupled(strings, x, read, 0.0);
     }
@@ -576,7 +579,7 @@ impl KarplusStrong {
 /// and four for the one fused instruction. The fused result is rounded once where the plain is
 /// rounded twice, so the two differ in their last bits, and a machine without the instruction,
 /// before 2013 or so, gives different bits from one with it: speed before determinism across
-/// machines, as decided.md has it, and the same bits on any one machine.
+/// machines, as docs/principles.md, section 8, has it, and the same bits on any one machine.
 #[allow(unsafe_code)]
 mod chains {
     use super::MOST_TOGETHER;
@@ -618,7 +621,7 @@ mod chains {
     /// vector, and 8 otherwise. What goes down the chain, `v`, is a local, so that it stays in
     /// registers from stage to stage; through memory, as it first was, each stage waited on a
     /// store and a load as well as the arithmetic, and the lanes came out slower than the
-    /// strings in turn (tests.md).
+    /// strings in turn (docs/engine/performance.md, section 9).
     #[inline(always)]
     fn lanes_plain<const L: usize>(strings: &mut [KarplusStrong], into: &mut [f32; MOST_TOGETHER]) {
         let (a, used, n) = (strings[0].a, strings[0].used, strings.len());

@@ -1,0 +1,130 @@
+# Voices
+
+How notes become voices: what is played, which modules have a voice for every note, how voices are given out, taken, held, and let go, how they are summed, and how pitch glides. Code: engine/src/engine.rs (the voice board), engine/src/polyphony.rs, and `Document::per_voice` and `connections_played` in engine/src/document.rs.
+
+## 1. What is played
+
+What a player does reaches the engine as `Played` events, each at a sample of its block (`Event`):
+
+* **Pressed** a key, MIDI-numbered, with a velocity from 0 to 1; **Released** a key.
+* **Macro:** the host set one of 1024 macros (`MACROS`) to a value, clamped to 0 to 1. The engine keeps the latest value of each, four bytes apiece; a macro module reads one (docs/modules/modulators/macro.md).
+* **Rest:** where an input rests was set (docs/engine/state.md, section 4).
+* **Pedal:** the sustain pedal down or up (section 6.2).
+
+There is no MIDI beyond these, and no host transport.
+
+A module is told of notes without connections. Each voice has a `Note`: its frequency in hertz, gliding or not; its key; its velocity; its gate, true while its key is held; and the pedal, which is the patch's and not the voice's. A module is told:
+
+* `note_on_at(voice, first, now)`: a key went down and this voice is to play it, at sample `now` of the stream. `first` is true where no key was held beforehand. Most modules take it as `note_on(voice, first)`; the wavetable oscillator may draw its copies' phases from `now`.
+* `note_moved(voice)`: the voice's note moved to another key legato, with no new note: a mono glide or smart poly glide taking the voice.
+* `holds(voice)`, asked: whether the voice has more to say after its key is up (section 4).
+* `voice_ended(voice)`: the voice has been let go (section 4).
+
+The note module gives a voice's note as signals, for sending velocity or the key where a connection can take it (docs/modules/core/note.md).
+
+## 2. Per voice, global, or follow
+
+There is one graph, and whether a module has a voice for every note is a setting of the module (`Voicing`):
+
+* **Per voice:** one module, one set of settings, and every voice passes through it separately.
+* **Global:** one voice; the voices reach it already mixed. Its note is the key most lately pressed, with a gate open while any key is held.
+* **Follow:** per voice if anything connected to it gives it a signal for every voice, and global if not.
+
+A module starts as its kind usually is: an oscillator following the keyboard and an envelope per voice; an oscillator with no key tracking global; the echo, the reverbs, and the other heavy effects (convolver, spectral compressor, granulator, Nimbus) global, so a patch does not quietly make a reverb for every voice; a gain, a pan, a modulation, and anything else with no nature of its own follow. Some are fixed: the output and macros are global; the summed voices, the note, and a module of two halves are per voice.
+
+Followers are settled when a plan is made (`Document::per_voice`): starting with every follower global, each that hears a signal for every voice by any connection, delayed or not, is made per voice, over and over until none changes. A connection brings a signal for every voice if its module is per voice, is not the summed voices, and the output it starts from is not in a whole half. So followers that feed only one another in a ring are global.
+
+The default of follow exists because a gain that was global by default, placed between a per-voice oscillator and a per-voice envelope, heard every voice's oscillator summed and gave that sum to every voice: each new chord began with the last one in it.
+
+## 3. Giving out voices
+
+A patch is poly with 1 to 64 voices (16 for a new patch), mono with glide, or mono retriggering (`Polyphony`).
+
+### 3.1. Poly
+
+A poly patch runs 4 more voices than it has (`SPARE_VOICES`), for taken notes to fade out in. A key pressed:
+
+1. Where the patch holds at most so many notes (`Document::held`, none for all) and that many are held, the note held longest is released, as its key coming up would, so it rings out through its envelopes: for plucks, one held and the rest ringing. Its key is still down to everything else.
+2. Where as many notes sound as the patch has voices, fading ones aside, the one that has sounded longest is taken: it fades out down a straight line to silence over 5 ms (240 samples at 48 kHz) where the voices are summed, and is let go at the first chunk after its fade, whatever its key and modules say.
+
+       fade_gain(done) = (length - done - 1) / length   for done < length, else 0
+
+3. The note takes the lowest voice not sounding; if none, which is only where more notes were taken within a fade than there are spares, the one fading longest, cut off.
+
+A voice not fading is added as it was, to the bit. Cutting a taken note off without a fade clicked.
+
+### 3.2. Mono
+
+Mono is one voice and a stack of the keys held, up to 128. A key pressed with none held begins a note as poly does. One pressed while another is held moves the voice to it; letting go of the key playing moves it back to the latest still held; letting go of a key held but not playing does nothing. Retriggering, a move tells the voice of a note again (`note_on`, not first) at the new key's pitch and velocity, and its rings start afresh. With glide, a move keeps the velocity, changes where the pitch is going, and tells the voice its note moved.
+
+### 3.3. Glide
+
+Glide belongs to the note, not to a module, since the note reaches modules without connections; a slew on one connection would glide one oscillator and leave a filter's key tracking behind. A glide is by time, every glide taking the same seconds (0.1 for a new patch), or by rate, the same semitones a second (24); both are kept, so switching loses neither.
+
+A glide is a straight line in semitones, a whole number of chunks long, the time rounded up to the next chunk, and moves only where a chunk begins, so where it is does not depend on the host's blocks (`Glider`):
+
+    chunks = ceil(samples / 32)                     samples = time * rate, or |distance| / semitones_per_second * rate
+    pitch(k) = from + (target - from) * k / chunks  at chunk k, and target exactly at k = chunks
+
+Taking the place from the start each time, rather than adding a step, arrives exactly. A glide of less than a sample is a jump. At the target the frequency is the key's exactly.
+
+### 3.4. Changing polyphony
+
+Going from poly to mono or back, or changing the number of voices, cuts every note off (every per-voice module is rebuilt for its new count). From one mono to the other does not.
+
+## 4. When a voice ends
+
+A voice is let go only where a chunk begins, so the moment does not depend on the host's blocks; it costs a finished voice at most a chunk more. It is let go when its gate is closed and none of its per-voice modules holds it (`Module::holds`), or when it was taken and has faded out.
+
+* An envelope holds its voice until its release has run out. A patch with nothing holding its voice loses it when the key comes up.
+* A part may hold its voice by its sound, never by its note. The gate closes with the key, envelopes release, dampers come down; only the engine's decision to free the voice is held off. The string holds by a count of samples since it was last heard, the resonator by its modes as they stand at the chunk's start; each rule falls the same however the stream is cut. So a patch of a mallet and a part needs no envelope. A voice that only rings is not a held note to the notes-held limit or to smart glide, and is still a sounding voice when a new note must take one.
+* A global module is never asked.
+
+A voice let go is told to each per-voice module (`voice_ended`), where the chunk begins and before anything played then. What still rings in it is stilled, as a string and a resonator hold sound for seconds, and the voice's next note would otherwise begin with the last one's ringing at the new pitch. A voice's delay rings start afresh with its next note.
+
+## 5. Where the voices are summed
+
+The summed voices (docs/modules/core/voice-sum.md) are where a voice ends: a gain for every voice whose output is all the sounding voices added in the order of their numbers, starting from nothing, each fading voice brought down its line. What comes after it is global. A per-voice module connected straight to a global one, the output among them, is summed the same way; and a per-voice module fed from the sum hears the sum in every voice.
+
+Sound that is one signal and not one for each voice, connected to the sound input of the summed voices, is added once (`Document::connections_played`). Such sound comes from a global module, a follower settled global, another sum, or the whole half of a module of two halves. The patch keeps the connection as made, and the tree shows it so; played, it is one connection from the same output to each input the sum's own outputs feed, adding or multiplying and delayed as the sum's own connection there is (delayed if either is). So an oscillator for all voices into the sum is heard once, the same with a chord down as with nothing, and sounds with no key held; ocean waves of noise over a pad are made so. The sum's amplitude, and an envelope on it, do not touch it, being each voice's; a gain of its own is the way to shape it. A sum that feeds nothing gives it nowhere to go.
+
+## 6. Between the keys and the patch
+
+### 6.1. Release hold
+
+`Document::release_hold`, in seconds, 0 for none: every key's release is held back so long before the patch hears it, whatever the patch, mono or poly, so a note stays held and a chord played soon after can take it up (section 7). In a mono patch, a key pressed within the hold of the last is legato. A key pressed again while its release is held back has the release at once, just before it is pressed. The engine keeps a count of samples since the stream began and, for each key, when its release is due, and cuts spans there as at what is played, so a held release is heard at its sample whatever the host's blocks. Releases due at once come in the order of their keys, before anything played then.
+
+### 6.2. The sustain pedal
+
+While the pedal is down every key's release is kept, and a release held back and falling due under it is kept likewise. When the pedal comes up every kept release is heard at that sample, in the order of the keys, in the pedal event's place among what is played then. A key pressed again while its release is kept has the release first. A pedal put where it already is changes nothing. So every patch has the pedal with nothing wired, which is what a piano's dampers do; a key kept is a key still down to everything, the notes-held limit and a mono patch's held keys among them. Every note carries the pedal's state, and the note module gives it out, for a damper that follows the pedal and not only the key.
+
+## 7. Smart poly glide
+
+`Document::poly_glide`: off, retargeting, or nearest, and a chord window (50 ms by default). A poly patch's notes take the voices of the chord before and glide them to their keys, by the patch's glide, legato.
+
+* A chord opens with a note played once the last chord's window has closed, and takes notes for the window. The voices held when it opens (sounding, not fading, gated) are the chord before's, and may be taken for as long as they stay held, which a release hold keeps them; a voice the notes-held limit released is not.
+* A note takes one and glides it; the voice is told its note moved the first time the chord takes it, so an envelope may retrigger. The old key's release, when it comes, lets nothing go, as the voice plays the new key.
+* **Retargeting:** as each note comes, the chord's notes so far and the old voices are paired again, the pairing that moves least in all with none crossing (`polyphony::pair`), and a voice whose note changes turns to it from where it is.
+* **Nearest:** each note takes the nearest free old voice for good; of two as near, the lower, then the lower numbered.
+* A note with no voice to take waits until no voice of its chord is gliding, then begins as a note of its own. A chord that has taken nothing, as from silence, plays at once, so from silence smart glide sounds as none, to the bit. A note let go while it waits is never heard. A chord opening starts the last one's waiting notes.
+
+The pairing. Pitch is on a line, so where notes and voices are as many, the two sorted and paired in order is best. Where they are not, which of the more to leave out is found by dynamic programming over the two sorted lists, O(m p):
+
+    best[0][0] = 0
+    best[i][j] = min( best[i-1][j-1] + |note_i - voice_j|,
+                      best[i-1][j]  if notes are the more,  else  best[i][j-1] )
+
+walked back from the end, leaving out wherever that is as good as pairing, so that of pairings as good the lower pitches are paired. Nothing is allocated.
+
+## 8. Tests
+
+* testing/tests/voices.rs: a chord is the sum of its notes; a gain told to be global before the sum gives one signal, added once; sound for all voices into the sum added once whatever is played; a voice ends with its key if nothing holds it; an envelope holds it through its release; with every voice sounding the oldest note fades out in 5 ms, to its line and then to the bit what it would be had the note never been; a note beyond those held releases the oldest held as its key would; more taken than spares cuts the one fading longest; a global envelope at every note or the first, open while any key is held; an oscillator starting with the note; a module added under a held note joins it; a change in voices cuts every note; the note module's signals; release hold and pedal, each to the bit; mono legato within the hold; an envelope told to retrigger on glide.
+* testing/tests/mono.rs: legato with glide and retriggering. engine/src/polyphony.rs's own: glides by time and rate arriving exactly, a jump for no time, going back to the latest key held.
+* testing/tests/glide.rs: a chord gliding the chord before's voices, halfway and arriving exactly; retargeting against nearest; a note beyond the old voices joining when they arrive; old voices not taken let go when their hold is over; from silence as none, to the bit; a voice the held limit released not taken. The pairing is held to a brute-force search over 2000 random sets.
+* testing/tests/instrument.rs: a voice taken while a part rings is stilled.
+* The random patches set mono with short glides, held counts, smart glide, release holds, and the pedal, so the scheduler and shard tests hold all of it to the reference. The engine and the reference share `Mono`, `Chords`, and `Glider`, which therefore have tests of their own.
+* Deliberate breakages caught: voices let go at any span, a voice's rings not restarted with its note, the newest voice taken in place of the oldest, every note reported as the first, nothing holding a voice, a global module told the wrong note, voices summed in falling order, a released key leaving the global gate open, the engine not telling a voice's modules it was let go.
+
+## 9. Open
+
+* A per-voice module connected straight to a global one other than through the summed voices is summed without complaint, which is how the old chords fault could be built. Refusing such a connection, the output perhaps excepted, is not done.

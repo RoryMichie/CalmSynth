@@ -1,4 +1,4 @@
-//! The fitter (docs/analysis.md, section 3.5): the parameters a player names, each within its
+//! The fitter (docs/cli/analysis.md, section 10): the parameters a player names, each within its
 //! range, turned by CMA-ES until the patch is as close as it will come to one or more targets,
 //! each a recording of one note. Nothing else in the patch is changed.
 //!

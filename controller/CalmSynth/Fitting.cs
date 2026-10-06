@@ -7,7 +7,7 @@ namespace Lightspeed.CalmSynth;
 
 /// <summary>How sure the player is of a parameter's expected value: how
 /// far the fit's first candidates stray from it, a share of its range
-/// (docs/analysis.md, section 4).</summary>
+/// (docs/cli/analysis.md, section 10.3).</summary>
 internal enum Confidence { Low, Middle, High }
 
 /// <summary>Something chosen for fitting, by the tree's node it was

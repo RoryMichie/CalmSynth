@@ -94,7 +94,7 @@ impl Bend {
 /// e^x - 1, quickly and the same on every machine, to within 2e-9 of itself: near nothing by
 /// its own series, where taking 1 from e^x would lose what matters, and elsewhere by the
 /// pitch's [`exp2`](crate::pitch::exp2). A curved segment asks for it every sample (benchmarked,
-/// tests.md).
+/// docs/modules/oscillators/mseg.md, section 4.2).
 #[inline]
 fn expm1(x: f64) -> f64 {
     if x.abs() < 0.5 {

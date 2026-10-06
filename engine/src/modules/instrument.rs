@@ -1,6 +1,7 @@
-//! Parts of instruments (Rory's idea, 2 October 2026; docs/decided.md): the resonator, a part
-//! that rings as a bar, a skin, a plate, a string, or a tube does; the mallet that strikes it;
-//! and the pickup that hears an electric piano's tine.
+//! Parts of instruments: the resonator, a part that rings as a bar, a skin, a plate, a string,
+//! or a tube does (docs/modules/filters/resonator.md); the mallet that strikes it
+//! (docs/modules/oscillators/mallet.md); and the pickup that hears an electric piano's tine
+//! (docs/modules/distortion/pickup.md).
 
 use std::sync::Arc;
 

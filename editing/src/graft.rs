@@ -1,4 +1,4 @@
-//! Inserting from another patch (Rory, 4 October 2026, decided.md): modules chosen from a patch
+//! Inserting from another patch (docs/controller/dialogs.md, section 4): modules chosen from a patch
 //! in a file are added to this one with their settings, rests, voicing, and the connections among
 //! them, and joined where the insert says, as a module of the catalogue is.
 //!

@@ -1,0 +1,76 @@
+# Principles
+
+The rules that cut across the whole synthesizer, each stated once with its reason. Where a rule has a mechanism, the file that describes it is named.
+
+## 1. Every number is one a player can reason with
+
+A player working by numbers rather than knobs must be able to work out in their head what a change will do, and to read a preset by what each number means. So:
+
+* Every input is in natural units: hertz, seconds, plain multipliers; pitch in semitones; loudness and drive in dB. A connection adds or multiplies in those units. docs/engine/modulation.md, section 1.
+* A modulation is a straight line from a minimum to a maximum, mapped from the modulator's declared lowest and highest. The shape of a modulation is the modulator's, never the connection's. docs/engine/modulation.md, section 3.
+* Times are 60 dB of the way, as a decay is, where a module says "time": an envelope's exponential stage, the follower's and compressor's attack and release. This differs from the usual time constant (63 percent), so a compressor's attack of 20 ms here does what about 3 ms does elsewhere.
+* Feedback in something that resonates (the reverbs, the string, the comb) is a decay time, T60, the seconds it takes to fall 60 dB, turned into a gain per trip round its loop:
+
+      g = 10 ^ (-3 * loop_seconds / T60)
+
+  The echo is the exception: its repeats are counted by a player, so its feedback is dB a repeat.
+
+## 2. Two ways to modulate
+
+Most patches should need no second look at what a modulator is doing. Two ways carry nearly all of them:
+
+* The input rests at 0, or at its lowest useful value, and every modulation adds.
+* The input rests at its top (a cutoff at 20 kHz) and the modulator multiplies from 0 to 1. This suits an MSEG, whose curve is then the input's shape.
+
+Both on one input are for fringe cases, and are supported. A cutoff multiplied by a straight line from 0 to 1 hangs at the top and dives at the end, as octaves are heard evenly and hertz are not; for an even sweep put a function between the modulator and the cutoff, such as `2 ^ (10 * (x - 1))` for ten octaves below the rest. docs/engine/modulation.md, section 5.
+
+## 3. Names move a player's mind the right way
+
+A name is chosen for what it leads a player to expect. The gain's plain multiplier is "amplitude", not "gain", "level", or "signal": the envelope that goes there is the amplitude envelope, an oscillator there is amplitude modulation, and amplitude is the number dB are the logarithm of; "signal" already names what goes in at a modulation. Names are also chosen for typeahead: a new module is named by its kind's short name and a number with no space ("VA1"), and no short name ends in a digit ("korg", not "K35"), as a trailing digit would be heard as part of the number. The output's short name is "master", so that typing m finds it.
+
+## 4. Sound and parameters are one kind of signal
+
+Every port carries a stream of numbers at the host's rate, and any output may go to any input. Sound and a parameter differ only in channels (sound has two; a parameter one, unless it pays to have two, as pitch, phase, cutoff, pan, and a modulation do) and in how the controller joins them. Every signal is audio rate: there is no control rate, so every connection means the same thing and a modulator can move anything at any speed. docs/engine/graph.md, section 2.
+
+## 5. Every modulator gives out sound
+
+An envelope, a macro, the note, and every modulator give out sound, keeping their declared lowest and highest. Connected to an input for sound it goes straight in; to a parameter, by way of a modulation, as sound does. It hurts nobody, and a use nobody foresaw just works. The modulation module alone does not, being the connection itself, in its target's units.
+
+## 6. The voice sum adds and never multiplies
+
+The summed voices are where a voice ends: each sounding voice's sound, times its amplitude, added together. Sound that is one signal and not one for each voice (a module for all voices, the whole half of a kit, another sum) connected to the sum is added to what it gives once, whatever voices sound, and is not handed to every voice to be summed again, which would make it as many times louder as there are voices and step it down as they end. docs/engine/voices.md, section 5.
+
+## 7. The plan holds no state, and the audio thread never allocates
+
+The plan is only the schedule. State belongs to modules, is allocated once at full size when the module is made, never moves, and outlives plans for as long as the patch contains the module. An edit builds state only for what it added. The audio thread never allocates, frees, locks, or waits. docs/engine/state.md.
+
+## 8. Determinism
+
+* **The same samples whatever the host's blocks,** and whatever voices are run together or split among threads. This costs next to nothing (a count of samples, chunks counted from the start of the stream) and is what lets the reference scheduler catch mistakes bit for bit. docs/engine/planning.md, section 4; docs/testing.md.
+* **The same samples on every machine,** where it is cheap: transcendental functions from libm, not the platform's C library; an exp2 and Fourier transforms of our own, whose arithmetic is in a fixed order. Builds target x86-64-v2, which changes no sample.
+* **Speed before determinism across machines** where the two part by more than a quarter. The one place this is taken: the string's allpass chains use the fused multiply-add where the processor has it, which rounds once where two instructions round twice, so a machine with it and one without differ in the last bits. On any one machine the bits are the same, and the reference shares the code. docs/engine/performance.md, section 6.
+* **The order of connections is part of the patch,** since floating-point sums in another order give other bits.
+
+## 9. Latency is the engine's
+
+A module declares its latency, fixed for its life; the planner pads every early path so everything arrives together, and tells the host the latency of the output. A cycle is broken by one sample of latency on a connection marked delayed, as Phase Plant's Aux does it, and not by a chunk or a block. docs/engine/planning.md, sections 2 and 3.
+
+## 10. Oversampling is the host's
+
+The engine runs at whatever rate it is given, and no module assumes one. REAPER's oversampling sends a plugin a higher rate and nothing else, so it works with nothing added, and the plugin cannot tell it from a project at a high rate. A module whose algorithm leans on oversampling (the distortion) has its own, as a setting.
+
+## 11. What is outside the engine
+
+* The DSP core knows nothing of hosts, plugin formats, or the controller; dsp knows nothing of modules. docs/plugin/clap.md wraps the engine.
+* The interface is out of process, over a Unix domain socket, because every host has focus quirks in plugin windows that differ by host, version, and machine. docs/plugin/protocol.md.
+* The host's parameters are the macros, then a pool of slots that the patch's rests and settings take. docs/plugin/clap.md.
+* There is no limiter: the plugin turns a sample that is not a finite number into silence, and the rest is the host's.
+* Windows only, tested in REAPER.
+
+## 12. Tests and benchmarks come first
+
+The test suite and the benchmarks exist before the features they cover, and are the grounds for any claim of stability. docs/testing.md, docs/engine/performance.md.
+
+## 13. Licence
+
+GPL-3.0-only. Code may be ported straight from Surge XT and Vital (both GPL-3.0-or-later, taken at 3); CREDITS.md lists every ported file.

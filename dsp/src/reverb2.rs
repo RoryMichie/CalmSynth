@@ -34,7 +34,7 @@ const BLOCK_ALLPASSES: [[f64; 2]; BLOCKS] = [[38.2, 53.4], [44.0, 41.0], [48.3, 
 /// The loop's length in seconds at a size of 1: the four delays, Surge's 0.5508, and the eight
 /// allpasses in the loop, 0.3665, an allpass's group delay being its length on average over
 /// frequency. Surge counts the delays alone, so its decay rings about 1.67 times as long as it
-/// says; here the decay is the time to fall 60 dB (decided.md, feedback is a decay time).
+/// says; here the decay is the time to fall 60 dB (docs/principles.md, section 1).
 const LOOP_SECONDS: f64 = 0.5508 + 0.3665;
 /// The modulation's rate in hertz, and its depth in seconds at a modulation of 1.
 const SWING_HERTZ: f64 = 0.25;

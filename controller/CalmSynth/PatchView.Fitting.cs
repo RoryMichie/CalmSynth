@@ -5,8 +5,8 @@ using Srui;
 
 namespace Lightspeed.CalmSynth;
 
-/// <summary>The fitter in the controller (docs/analysis.md, section 4;
-/// Rory, 6 October 2026): Ctrl+Space chooses what is fitted, each with its own
+/// <summary>The fitter in the controller (docs/controller/dialogs.md,
+/// section 10): Ctrl+Space chooses what is fitted, each with its own
 /// options; Ctrl+A sets the fit up and starts it; it runs on a copy of the
 /// patch, says what it is doing, plays what it has come to as it comes
 /// nearer, and is kept in the patch or not.</summary>

@@ -1,4 +1,4 @@
-//! Fitting a wavetable (docs/analysis.md, section 3.5.1): a table of a few frames, solved for
+//! Fitting a wavetable (docs/cli/analysis.md, section 10.1): a table of a few frames, solved for
 //! each candidate of the fit rather than searched, as the table enters the sound linearly and
 //! the curve through it does not (variable projection, after Golub and Pereyra).
 //!

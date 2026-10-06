@@ -1,0 +1,253 @@
+# Wavetable oscillator
+
+## 1. What it is
+
+An oscillator that plays a wavetable, after Vital's: a table of frames, each one cycle, and a frame input choosing where in the table it plays. It has Vital's unison of up to 16 copies, its phase warps and spectral warps, a choice of how the wave between two frames is made, and a sync input with a phase output to feed another's. A new one plays a table of one frame, a sine, named "sine", to be written on in the wavetable editor (docs/controller/wavetable-editor.md). Like the VA oscillator it serves as a sound or, inserted free, as a 2 Hz LFO running free for all voices. Its short name is "WT".
+
+Code: engine/src/modules/wavetable.rs and unison.rs, over dsp/src/wavetable.rs (tables, waves, interpolation), dsp/src/warp.rs (phase warps), dsp/src/spectral.rs (spectral warps), dsp/src/fft.rs. Vital's own code, as read, is in reference/vital-oscillator.md. How tables are made, read from files, and saved is in docs/files/wavetables.md.
+
+## 2. Ports and settings
+
+### 2.1. Pitch, phase, and frame
+
+Settings: table (its name; chosen by file or made in the editor); key tracking (1; as the VA oscillator's, va.md section 2); retrigger (free running, every note, first note; every note).
+
+Inputs, each resting where shown, connections adding:
+
+* pitch: semitones, stereo, 0. Used where key tracking is not 0.
+* phase: cycles, stereo, 0. Phase modulation.
+* frequency: hertz, stereo, 440. Used where key tracking is 0.
+* frame: 0 at the first frame to 1 at the last, mono, 0. Held to 0..1.
+
+### 2.2. Unison
+
+Settings, in the category "unison":
+
+* unison: copies, 1 to 16, 1.
+* detune curve: Vital's power p, 1.5. 0 spaces the copies' pitches evenly; more bunches them towards the middle.
+* random phase: 0 to 1, 0. How much of a cycle each copy's phase is drawn from at a note's start; only where the note retriggers the wave.
+* random seed: by note (each voice's own series, going on note after note) or by time (the voice's seed mixed with the sample the note begins at, so a pre-roll changes the draws). By note.
+* spread mode: sides (Vital's) or spaced (Serum's); section 3.4. Sides.
+
+Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, rests at 0.2); blend (0, the middle pair alone, to 1, the rest alone; 0.8); spread (0, both channels the same, to 1; 1).
+
+### 2.3. Warps
+
+* warp mode (category "warp"): none, sync, formant, quantize, bend, squeeze, pulse width. Inputs warp (the amount, 0 to 1) and warp phase (cycles, where the warp sits). Choosing a mode sets the warp input's rest to the mode's neutral amount, where it leaves the phase as it is.
+* spectral warp mode (category "spectral warp"): none, vocode, formant scale, harmonic stretch, inharmonic stretch, smear, random amplitudes, low pass, high pass, phase disperse, skew. Input spectral warp (0 to 1), its rest set to the mode's neutral amount when chosen.
+
+### 2.4. Quality and interpolation
+
+* quality: how finely the number of harmonics a wave keeps follows the pitch. Exact, sixteenth octave steps, eighth octave steps (to begin with), quarter octave steps, or aliased (every harmonic the table has, whatever the pitch, folding back).
+* interpolation: how the wave between two frames is made. Crossfade (to begin with), smoothed step, instant step, spectral, or sweep (section 3.3). Sweep has an input, sweep, -1 to 1, resting at 0.5, used only in that mode.
+
+### 2.5. Sync
+
+* sync: off, hard, reverse, or window. Off to begin with.
+* sync smoothing: smooth or none; shown only with the sync on. Smooth.
+* Input sync: mono, taken straight (never through a modulation's mapping), used only with the sync on. A rise through 0 resets the wave.
+* Input sync window: 0 to 1, resting at 0.5, used only in window mode.
+
+### 2.6. Outputs
+
+* audio: stereo.
+* phase: stereo, -0.5 to 0.5, rising through 0 at the start of each cycle. The note's own phase, without the unison's detune, with the phase input's offset added, and not delayed. Fed into another's sync input it hard-syncs it.
+
+Voicing, by default: per voice with key tracking, global without.
+
+## 3. How it works
+
+### 3.1. Tables and waves
+
+A table is one or more frames of 2048 samples, kept as spectra: bins 0 to 1024 of an unscaled forward transform. It is built once and shared by every module that plays it.
+
+Each voice plays a wave it builds for itself, as Vital does: the spectrum where the frame is (section 3.3), warped (section 3.6), with every harmonic above a limit left out, made into one cycle of 2048 samples by our own inverse transform. The limit is what the fastest lane can play without passing half the sample rate:
+
+```text
+fastest   = max(|left hertz|, |right hertz|) / rate * sharpest copy's ratio * warp speed
+harmonics = min(floor(0.5 / fastest), 1024)       // 1024 where aliased
+with n steps an octave: harmonics rounded down to the nearest floor(2^(k / n)), k = 0 .. 10n
+```
+
+The steps are worked by our own exp2 so every machine has the same ones. With 8 steps an octave the highest harmonic kept may be as low as 2^(-1/8) of the limit, 22 kHz in place of 24 at 48 kHz; the saving is that a moving pitch, detune, or sync builds a new wave only when it crosses a step.
+
+A wave is looked at at the note's first sample and then every 7 ms (round(0.007 * rate) samples), counted in samples from the note's start, from the inputs at that sample, so when it is built does not depend on the host's blocks. After the first, each voice's looks are staggered through the 7 ms by its number among the patch's voices, so a chord struck at once does not build all its waves in one block: 32 notes of three oscillators had made a worst block of 90 percent of the budget, and with the stagger make 32. A wave is built only if what it is built from has changed: the position to the bit, the number of harmonics, the spectral warp's amount, for vocode the pitch, and for sweep its amount. The first wave since a note is played at once; any after is faded to linearly over the next 7 ms (the instant step excepted, section 3.3).
+
+A built wave keeps, for each of its samples, the four coefficients of the Catmull-Rom cubic from it to the next, as Vital reads its waves:
+
+```text
+for each n, with a, b, c, d the samples n-1, n, n+1, n+2 round the cycle:
+  c0 = b
+  c1 = (c - a) / 2
+  c2 = a - 2.5 b + 2c - d / 2
+  c3 = (d - a) / 2 + 1.5 (b - c)
+read at a phase: index = top 11 bits, t = next 24 bits as 0..1
+  out = ((c3 t + c2) t + c1) t + c0
+```
+
+A read is one 16-byte load and three steps of Horner's rule. `read_many` reads eight phases side by side.
+
+### 3.2. Phases
+
+Phases are the VA oscillator's 64-bit ones (va.md, section 3). Each copy is a pair of lanes, one left and one right; a left lane follows the left channel of the pitch and phase, a right lane the right. Every lane's step is worked out again only when the pitch, detune, or direction changes. One copy whose two channels hear alike is made once and copied.
+
+### 3.3. Between frames
+
+```text
+along = frame * (frames - 1); below = floor(along); share = along - below
+crossfade:      bin = lerp(below's, above's, share)         // the two waves crossfaded
+smoothed step:  the nearer frame, faded to over the 7 ms any new wave is
+instant step:   the nearer frame; a new wave is looked at the sample the nearest frame changes,
+                and played with no fade (it clicks where the frames differ, as it should)
+spectral:       size = lerp(|a|, |b|, share); angle turned from a's to b's the shorter way,
+                by share of atan2(cross(a, b), dot(a, b)); bins 0 and 1024, which are real,
+                crossfaded. No harmonic both frames have dips between them.
+sweep (s):      harmonic k (k >= 2) starts at |s| * (s >= 0 ? log2(k) / 10 : 1 - log2(k) / 10)
+                of the way and takes 1 - |s| of it:
+                bin = lerp(a, b, clamp((share - starts) / max(1 - |s|, 1e-6), 0, 1))
+                above 0 the low harmonics go over first, as a filter opening into the next frame;
+                below 0 the high; 0 is the crossfade; 1 or -1 steps each harmonic at its own point.
+```
+
+The interpolation applies wherever the table is read, the skew warp's reads included.
+
+### 3.4. Unison
+
+Vital's formulas (reference/vital-oscillator.md, section 5). The copies go in P = ceil(copies / 2) pairs; with an odd number, pair 0 is the middle copy at no detune, its two lanes given the same starting phase.
+
+```text
+bump  = 1 if copies even, else 0
+t_p   = (2p + bump) / max(1, copies - 1)                     // pair p, 0 .. P-1
+t'_p  = (e^(power t_p) - 1) / (e^power - 1)                  // t_p itself where |power| < 0.005
+up_p  = 2^(t'_p * detune / 12)
+pair p even: left lane at 1 / up_p, right at up_p; pair p odd: the reverse
+
+gains, more than two copies, blend b held to 0..1:
+  c = 1 - 0.6 b
+  d = 0.6 (1 - (1 - b)^2)
+  g = 1 / sqrt(c^2 + d^2 (P - 1))
+  pair 0's lanes at g c, the rest at g d
+two copies or fewer: every lane at 1
+```
+
+Spread, mode sides: each lane is hard on its side, and the two summed channels are then narrowed together:
+
+```text
+x = (1 + spread) / 2
+left'  = left sin(pi x / 2) + right cos(pi x / 2)
+right' = right sin(pi x / 2) + left cos(pi x / 2)
+```
+
+so 1 leaves them as they are (exactly, not by cos(pi / 2) in floating point) and 0 makes both the same. Spaced, from four copies up: the copies are spaced evenly across the field, the most detuned outermost, each pair's lanes panned by equal power to its own place w:
+
+```text
+w_p = (2p + 1) / (copies - 1)    for an even number of copies
+w_p = 2p / (copies - 1)          for an odd number, but w_0 = 1 for the middle copy
+each lane: stays on its side at sin(pi (1 + spread w_p) / 4), crosses at cos(pi (1 + spread w_p) / 4)
+```
+
+which is the sides' own spread applied pair by pair, so at a spread of 0 the two modes agree to within rounding, and up to three copies they are the same and are worked as sides, which costs less. The middle copy keeps the whole spread, as with sides: it is two lanes alike but for the stereo of the pitch and phase. The detune curve bunches pitches, not places. Spaced costs one more multiply and add a lane a sample, and only where some lane crosses. The reason for spaced: a copy between the sides need not choose one channel of a stereo pitch or phase.
+
+At a note that retriggers, each lane's phase is drawn uniformly within half the random phase of a cycle either way (the middle copy once for both lanes); the draws come from the voice's seeded stream (engine/src/modules/random.rs), so they are the same whatever the host's blocks.
+
+All the copies play one wave, built for the sharpest of them, so none folds back; Vital builds for the middle and its sharpest copies may fold a little. With four lanes or more they are read eight at a time, the last group filled with lanes at no gain.
+
+### 3.5. Phase warps
+
+Vital's phase distortions (reference/vital-oscillator.md, section 4.1), applied to each lane's phase before the wave is read: each gives where to read and how loud. u is the phase as 0..1, s as -0.5..0.5, d the warp phase, a the amount held to 0..1.
+
+```text
+sync:        m = 2^(8a - 4)  (1/16 to 16, 1 at a half);  read at frac(m (u - 0.5) + 0.5) + d
+formant:     as sync, loudness sin(pi u), so each restart is at silence
+quantize:    q = 2^(0.85 * 32 (1 - a)^3 + 1);  read at (round(s q + d) - d) / q
+             (about 2^28 steps at a = 0, none to hear; 2 steps at a = 1)
+bend:        o = 2(a - a^2); x = s(at - d) + 0.5
+             read at x^3 + (3a + o)(x^2 - x^3) + (3a - o)(x - 2x^2 + x^3) - 0.5, plus d
+             (towards the cycle's end at 0, straight at a half, towards its start at 1)
+squeeze:     k = 0.05 + 1.9a; f = s(at - d)
+             |f| <= k / 4:  |f| / k;   else 0.5 - (0.5 - |f|) / (2 - k);  sign of f, plus d
+pulse width: v = s / (1 - a); |v| >= 0.5: silence; else read at v + d
+             (the whole wave in the middle 1 - a of the cycle, round its start)
+neutral amounts: none, quantize, pulse width 0; sync, formant, bend, squeeze 0.5
+```
+
+Sync and formant play the wave up to m times faster than the phase goes, so the harmonics kept are divided by m (the warp's speed); the other warps have corners of their own that no band limit removes. Vital's FM and RM warps are not here: a modulation into the phase input is FM, and a multiplying connection RM. Our arithmetic is double precision, so quantize at small amounts steps more finely than Vital's.
+
+### 3.6. Spectral warps
+
+Vital's spectral morphs (reference/vital-oscillator.md, section 4.2), done to the spectrum when a wave is built, with the amount at that sample; the fade to the next wave smooths changes. X[h] is the table's spectrum at the frame, a the amount held to 0..1, and nothing is written above the voice's limit. A value put at a fractional bin d is shared between the bins either side.
+
+```text
+vocode:            s = 2^(1 - 2a) * voice hertz / (88200 / 2048)
+formant scale:     s = 2^(2 - 4a)
+  both:            out[h] = s * lerp(X[k], X[k + 2], (h s - k) / 2), k the bin of h's evenness at or
+                   below h s; vocode keeps formants fixed in hertz as the pitch moves, an octave
+                   either way; formant scale moves them two octaves either way, with the pitch
+harmonic stretch:  X[h] put at (h - 1) 2^(8a - 4) + 1
+inharmonic stretch: X[h] put at (h - 1) 2^((24a - 12) log2(h) / 10) + 1
+smear:             S = 1 - (1 - a)^3; two chains, even and odd harmonics; along each,
+                   level = |X[h]| + (level - |X[h]|) S, in X[h]'s direction (or the chain's last
+                   where X[h] is nothing); after each odd harmonic both levels times (i + 0.25) / i,
+                   i = h / 2. At a = 1 it is silence, as in Vital.
+random amplitudes: r = 15a, stage = min(floor r, 14); gain(stage, h) = (1 + r) max(0, 1 - r - r rand(stage, h));
+                   out[h] = X[h] * lerp(gain(stage), gain(stage + 1), frac r), level held to 1024;
+                   larger amounts keep fewer, louder harmonics
+low pass:          cut = 2^(10a) + 1; harmonics below floor(cut) kept, the one at it scaled by frac(cut)
+high pass:         cut = 2^(10a) * 1026 / 1025; harmonics below it gone, the one at it scaled by 1 - frac(cut)
+phase disperse:    p = 0.05 (1 - 2a); harmonic h turned by p ((h - 24)^2 - 23^2) radians,
+                   by recurrence in double precision (a chirp about the 24th; the fundamental stays)
+skew:              harmonic h read from position + 16 a^2 log2(h) / 11 of the table, folded back at its ends
+neutral amounts:   none, smear, random amplitudes, high pass, skew 0; low pass 1; the rest 0.5
+```
+
+High pass at 0 still takes off the constant and a thousandth of the first harmonic. rand(stage, h) is a fixed hash, the same every time. Where these differ from Vital: nothing is put above the harmonics the pitch allows (Vital, at twice the host's rate, puts some an octave above); nothing is read or written past the spectrum's end, which Vital's inharmonic stretch does; skew's reach is a share of the table's own length, where Vital's always counts 257 frames; random amplitudes draw from a hash of our own, so their detail differs; a harmonic with no level takes its neighbour's direction under smear, which Vital's tables have from their making; and the arithmetic is double precision. Inharmonic stretch at small amounts piles harmonics on one another and comes out louder (1.63 in the example where the others stay under 1).
+
+### 3.7. Sync
+
+A rise through 0 at the sync input, before <= 0 < now, falls f = before / (before - now) of the way between the two samples. The reset is put the same share of the way between this sample and the next, a sample late, so this sample is the one before the reset and can still be smoothed, and the sound itself is not late. After the first reset a hard-synced wave depends only on when the resets fall, so this sounds as delaying the sound by a sample would; the resets land 21 microseconds late at 48 kHz.
+
+* hard: every lane goes back to where it started with its note, random phase kept, so a reset unison stays as thick as its start; all reset together, so their beating stops.
+* reverse: every step turns round, so the wave plays backwards until the next rise.
+* window: as hard, only where the note's phase at the reset is at least 1 - window through its cycle.
+
+Smoothing, for a jump J and a bend D in the slope per sample summed over the lanes with their gains and spread:
+
+```text
+the sample before the reset:  + J (1 - f)^2 / 2 + D (1 - f)^3 / 6     // polyBLEP + polyBLAMP
+the sample after:             - J f^2 / 2 + D f^3 / 6
+slope at a phase: the wave's difference across 2^-16 of a cycle, times the step
+hard: J = wave(start) - wave(then), D = slope(start) - slope(then);  reverse: J = 0, D = -2 slope(then)
+```
+
+The bend is smoothed as well as the jump because a band-limited wave is smooth, so its slope changes at a reset nearly as much as its value. The sync input is mono: one signal resets both channels. The loop is compiled twice, with the sync and without, so an oscillator not synced runs none of its work.
+
+## 4. Differences from Vital
+
+* The wave is built on a grid of samples counted from the note, from the inputs at that sample, where Vital takes the pitch at the end of whatever block the host gave; and staggered by voice (section 3.1).
+* No wave is built where nothing it is built from has changed, so a held note on a still frame costs its reading alone.
+* Between frames is a straight line bin by bin (or the chosen interpolation), where Vital rounds to the nearest frame and leaves the fade to hide the steps.
+* Our own Fourier transform, as the usual crates choose their arithmetic by the processor and so do not promise the same bits on every machine.
+* The unison's wave is built for the sharpest copy; the detune is the outermost copies' distance in semitones, where Vital's is a range in cents times its control squared.
+* Vital runs at twice the host's rate and limits its waves to a 44.1 or 48 kHz Nyquist, leaving an octave for the sidebands of phase modulation and warps; this runs at the host's rate, so those sidebands fold back unless the host oversamples.
+
+## 5. Measured
+
+* A wave builds in 6.7 microseconds plain, 7 to 17 with a spectral warp.
+* Each copy costs about 3.3 ns a sample.
+* Folding from a saw at 2700 Hz hard-synced to 1010 Hz, summed power between its harmonics: below 2 kHz 5.6e-5 raw and 2.0e-7 smoothed (24 dB less); below 12 kHz 3.9e-4 and 4.7e-6; over everything 1.8e-3 and 4.1e-4. A Python model gave the same figures to six places. Reverse sync folds little even raw, 1.6e-7 below 2 kHz; smoothed, 1.0e-7.
+* Tried and taken out: smoothing the jump alone by polyBLEP, which took only 3.6 dB off below 2 kHz; smoothing only after the reset and on time, which folded more than none (7.6e-5 below 2 kHz).
+* Optimisations kept: the cubics kept per sample, the largest saving (sixteen copies from 48.7 to 33.5 on the stress bench); eight lanes side by side; the sharpest copy found by halves rather than a chain of sixteen maxima; exp2 for eight at once. Tried and taken out: converting doubles to and from 64-bit phases side by side exactly, which made the unison stress patch slower (184 to 210 percent), as the processor converts one double in one instruction. AVX2 (x86-64-v3) gave 5 to 10 percent with the same bits, and is not used, so processors without it still run it.
+* docs/engine/performance.md has the stress patches.
+
+## 6. Tests
+
+testing/tests/wavetable.rs: a table of one sine plays as the VA sine does; a saw near half the sample rate folds back almost nothing; sweeping the frame never jumps more than the frames do; a jump in the frame is faded over from the next wave, to the bit; random phases by note are the same whenever the note, by time not; copies not detuned add up by the blend; detuned copies sound where they should (three copies: the middle in both channels, sharp on the left, flat on the right); no spread makes the channels the same to the bit; spaced copies at their places, the modes the same up to three copies and at no spread, and a synced spaced unison at no spread the synced sides; random phases take copies apart; the sharpest copy folds nothing back; sync at twice plays a sine an octave up and builds its wave for the speed it reads at; pulse width silent between pulses; vocode keeps a formant in hertz; a jump in the spectral warp is heard; eighth-octave quality keeps 98 harmonics where exact keeps 101; smoothed step, instant step, spectral interpolation of a harmonic whose phase turns over (1 halfway, where the crossfade is silent), and the sweep at 1, -1, and 0; aliased keeps a saw's fifth harmonic folded to 23 kHz; the phase output is the ramp to a millionth; hard sync repeats at the leader's 160 samples to 1e-5 and reverse at 320; a window of 0 never syncs and of 1 always does, to the bit; smoothing folds back less, is on time, and changes nothing without a reset; reverse sync is smoothed where it turns; and the unison and warps are in their categories.
+
+dsp: wavetable.rs (one sine plays a sine, harmonics above the limit left out, between two frames their mix, the read wraps, a saved table reads back to the bit); warp.rs (each warp straight at its neutral amount, sync reaching sixteen times, formant silent at the restart, quantize to two steps, bend and squeeze on their curves, pulse width silent outside its pulse, the offset moving the warp); spectral.rs (each neutral, nothing above the limit at any amount, low pass cutting where it says, harmonic stretch at twice to the odd bins, smear at 1 silent, phase disperse keeping levels, skew, random amplitudes keeping fewer as the amount grows). It is in the random patches with every warp.
+
+## 7. Open
+
+* Leaving vocode's pitch out of what a wave is built from is not caught by a test: it matters only where the pitch moves too little to change the number of harmonics, and then the stale wave differs in one harmonic's level by under a hundredth.
+* A sample-late sound, as a sync smoothing choice, for a sync fed by a gate that must land exactly.
+* Not built: Vital's shepard tone; spreading a warp's amount over the unison; a level and pan inside the oscillator; more frames than a table is given (Vital renders 257 from keyframes); a phase output and sync on the VA and FM oscillators.
+* Left in cost, largest first: the phase warps worked a lane at a time in doubles; a wave built and faded to at every look while the frame or a spectral warp moves; every lane's step worked out again each sample the detune or pitch moves.

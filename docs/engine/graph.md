@@ -1,0 +1,116 @@
+# The patch as a graph
+
+A patch is a document (engine/src/document.rs): modules, the connections between them, where each input rests, and how the patch plays its notes. It is a free graph; any output may be connected to any input, and cycles are allowed under one rule (section 3.2). The document is the editing side's; the planner turns it into a plan (docs/engine/planning.md).
+
+## 1. The document
+
+* **Modules,** each a spec (section 4) with a voicing (docs/engine/voices.md, section 2), a name the player hears, a generation, and whether it is muted or soloed. A module is named by a `ModuleId`, a number never reused within the document; modules are kept in the order they were added.
+* **Connections,** each named by a `ConnectionId`, never reused, and kept in the order they were made. That order is part of the patch: an input adds its connections in that order, and a different order gives different bits.
+* **Rests:** where an input rests, where the patch sets it; otherwise where the spec says. Setting a rest changes no module's state.
+* **Polyphony, glide, notes held, release hold, and smart poly glide** (docs/engine/voices.md).
+* **A lineage:** a number given when a document is made and kept by every copy of it, so by a patch through all its edits. A new document, as one loaded from a file is, has a new lineage. Module numbers start from 0 in every document, so a number says which module only within one lineage; the planner carries state by number only within it (docs/engine/state.md, section 3).
+
+Every document is made with its output module, which cannot be removed. The note and the summed voices are core modules too (`ModuleSpec::is_core`): every patch has one of each, named by its kind alone, and the gestures neither add nor delete them.
+
+A module's name is its kind's short name and the first number from 1 that no module has after it ("VA1"), or for a core module the short name alone. A rename must have something besides spaces and be unique.
+
+## 2. Ports
+
+A port has a `Signal`: `Stereo` (two channels), `Mono` (one), or `Many(n)` for the hidden link of a module of two halves alone (section 5). Nothing else in the engine sets sound apart from a parameter.
+
+Where a connection joins ports of different widths:
+
+* a mono signal is heard alike on both channels of a stereo input;
+* a stereo signal reaches a mono input as the mean of its two channels, `(left + right) * 0.5`, so a signal sent to both sides and brought back is the signal it was.
+
+### 2.1. Inputs
+
+An `Input` (engine/src/module.rs) says:
+
+* `audio`: whether it is for sound. Sound and parameters carry the same signal; the flag only tells the controller to join sound to sound straight and anything else to a parameter by way of a modulation.
+* `rest`: what it hears with nothing connected, in its own units.
+* `unit`: as spoken after a number, "Hz", "semitones", "dB", or empty for a plain number.
+* `usually`: whether a new connection adds or multiplies (docs/engine/modulation.md, section 1).
+* `map`: nothing, pitch, or dB (docs/engine/modulation.md, section 2).
+* `depth`: where a modulation made for a new connection starts, its minimum and maximum, audible and modest.
+* `used`: whether the module listens to it as its settings stand. An unused input keeps its rest and connections and is saved, so nothing is lost when a setting takes it up again; the controller does not show it. An oscillator's pitch is unused at a key tracking of 0, and its frequency is used only then.
+* `step`: a nudge of its own; otherwise a nudge is half the depth's span where it adds and 0.1 where it multiplies.
+* `straight`: whether what is connected is heard as it is, never through a modulation: gates and triggers, where a minimum and maximum would only move the threshold, and the inputs of comparing, logic, and arithmetic.
+* `range`: how far a host's automation of the rest reaches; otherwise by unit: 0 to 20 kHz, 0 to 10 seconds, 0 to 100 ms, -48 to 48 semitones, -60 to 24 dB, 0 to 1 cycle; for a plain number -1 to 1 where straight, 0 to 2 where it multiplies, 0 to 1 where it adds.
+* `category`: the branch the controller's tree shows it under, for a module with many ports.
+* `half`: which half of a module of two halves it is in.
+
+The constructors set these together: `audio` (stereo, rests at 0, adds), `parameter` (mono; depth -0.1 to 0.1 where it adds, 1 to 2 where it multiplies), `stereo_parameter`, `gate` (straight, depth 0 to 1, nudge 1), `straight` (stereo, adds), `frequency` (stereo, Hz, adds, depth -1 to 1 Hz), `decibels` (mono, dB map, adds, depth 0 to 6 dB, nudge 1 dB), `pitch` (stereo, semitones, pitch map, adds, depth -1 to 1).
+
+### 2.2. Gates
+
+A gate opens at 0.5 or above and closes only below 0.45 (`GATE_OPENS`, `GATE_CLOSES`, `module::Gate`), so a signal hovering at the line does not chatter. A gate from 0 to 1, as the note's and an envelope's are, opens halfway; a signal from -1 to 1 that is to open on its positive half is moved there by a modulation first. Each module that has a gate keeps the gate's state itself and looks for edges every sample.
+
+### 2.3. Outputs
+
+An `Output` says its signal, whether it is sound, and its lowest and highest: where its signal usually lies, sound from -1 to 1, an envelope from 0 to 1, a modulation from its minimum to its maximum. Anything may go beyond them; they are what a modulation made from the output takes as its ends. `ModuleSpec::output_range(port, rests)` gives the range as the patch stands, given where the module's inputs rest, where it depends on them, as a map's does on its entries' outs; `Document::output_range` asks it. `Output::sound()` gives a modulator's output out as sound, its range kept (docs/principles.md, section 5).
+
+## 3. Connections
+
+A `Connection` has an output (`from`), an input (`to`), a side, whether it is delayed, and whether it adds or multiplies (`combines`), which starts as the input usually has it and may be changed.
+
+### 3.1. Sides
+
+A connection reaches both channels of its input, or the left or the right alone (`Side`). One side is refused on an input with one channel. To one side, a signal with two channels brings its channel of that side, and one with one channel its one; so a connection to both is, to the bit, one to the left and one to the right. The rest is one number, heard on both sides. The same two ports may be connected once to each side and once to both; the same pair and side twice is refused. Where a connection to one side has a delay, the ring of the side it does not reach is neither written nor read.
+
+### 3.2. The rule of cycles
+
+With its delayed connections taken out, the patch has no cycle. A delayed connection carries one sample of latency, which is what lets a cycle run (docs/engine/planning.md, section 3).
+
+* `connect` makes a connection delayed where it would close a cycle: where the module it arrives at already reaches the module it starts from along undelayed connections. A module connected to itself is delayed.
+* Delay may be put on any connection, and taken off only where the rule still holds (`EditError::WouldCloseCycle`).
+* A delayed connection stays delayed when the cycle it closed is broken elsewhere, so no edit changes a connection the player did not touch. As the flag is in the document, the sound is a function of the document and not of the order it was built in.
+* Deleting never breaks the rule.
+
+### 3.3. Modulations
+
+`Document::modulate` adds a modulation module, takes the modulator's lowest and highest from its output range as the patch stands, connects the modulator to the modulation's signal, and the modulation to the input, on the side asked; either connection that would close a cycle is delayed. The module itself is docs/modules/core/modulation.md; what it means is docs/engine/modulation.md.
+
+## 4. Specs and settings
+
+A module is described by a spec (`ModuleSpec`, engine/src/module.rs), fixed for the life of the module. It names its inputs and outputs, says what it usually is (per voice, global, or follow) and whether the patch may say otherwise, how late it is, how many bytes building it allocates for a given number of voices, and builds it. It may also say it is core, a modulation, an oscillator (whose voicing a new oscillator inserted beside it takes), where the voices are summed, that it reports (docs/engine/reports.md), that it has two halves, how it is made when inserted free (`freed`: an oscillator with no key tracking at 2 Hz, running free, for all voices) or into a path of sound (`threaded`: a sample and hold set to hold its input at 8000 Hz), and what wavetables or samples a saved patch carries for it.
+
+Settings (engine/src/settings.rs) are what about a module is not an input: an oscillator's shape, which wavetable, how many bands. A setting is a number with a unit, a whole number in a range, a choice, a switch, a table, a key, a sample, or a formula. Changing one makes a new spec (`with_setting`), which `Document::replace` puts in the old one's place: the name, connections, and rests are kept port for port by number, the rests of ports the new spec lacks are forgotten, a connection to such a port is refused (`DifferentPorts`), and the generation is counted up, so the planner builds the module anew and what it held while playing is lost. An MSEG's points are split and removed by `replace_moving`, which moves connections with their inputs.
+
+Every kind of module but the output is listed once in engine/src/kinds.rs: the key a request names it by, its engine name, its title in the player's list, whether the player may insert one, its category (oscillators, kits, filters, distortion, effects, mixing, modulators, logic, debugging; and core, never listed), and how a new one is made. The plugin's catalogue, the patch file's blanks, and the tests every kind is held to all read it, so a new kind is added there and nowhere else. Every kind and each of its parts is described in engine/src/about.rs.
+
+## 5. Modules of two halves
+
+A spec whose `link_channels` is above 0 is a module of two halves (`module::Half`), made for the instrument kit, whose parts are worked once for all the voices: a voice half, run for each voice as a per-voice module is, and a whole half, run once for the patch as a global module is. Each port is marked with its half (`Input::whole`, `Output::whole`). The patch sees one module, per voice, its voicing fixed.
+
+The planner, and the reference scheduler likewise, make two bodies of it, each a slot of the plan, laid out by `module::half_ports`: the half's ports in the module's order, then the hidden link, which is the voice body's last output and the whole body's last input, of `link_channels` channels (`Signal::Many` beyond two). The link is a connection the document never sees, adding, from a per-voice body to a global one, so it is the voices summed, as any such connection is, and padded for latency like any other. `whole_latency`, `whole_memory`, and `build_whole` are the whole half's. From there on everything is as for any module, slots being bodies: the graph, the groups, the latency, what a connection does, and the carrying of state, which is keyed by the module and its half. A rest is set by the module's own port number, which each slot keeps for its ports. What follows the whole half's outputs is global; what follows the voice half's is per voice.
+
+The whole half is told where the voice half's inputs rest, which it does not hear, by `Module::rest_moved` (docs/engine/state.md, section 5).
+
+## 6. Muting and soloing
+
+Each module carries muted and soloed, saved with the patch. engine/src/silence.rs works out which connections are not played; `Document::connections_played` leaves them out, so the planner and the reference both play the patch without them, and every mute or solo is a new plan.
+
+* **A mute:** every connection out of the module, and out of every modulation whose modulators are all muted (a modulation left without its modulator would hold the input at its minimum). The muted module still runs, so unmuted it is where it would have been.
+* **A solo of a module with a sound connection** (one into an input for sound of a module that is not a modulation): every sound connection into anything downstream of it by sound that comes from neither it nor anything downstream of it. Soloing one of two oscillators into a filter takes the other's connection away. Modulations into the soloed path are left alone.
+* **A solo of a modulator:** every connection from a modulation into the modules it modulates (through its modulations or directly), unless the modulation's modulators include something soloed.
+* Two solos keep what either keeps. A module both muted and soloed is muted.
+* **Silenced modules,** for the controller to say: not muted, not modulations, with something going out and all of it silent or into modulations all of whose connections out are.
+
+## 7. Edits as a player makes them
+
+engine/src/gestures.rs makes the player's edits out of the document's: connecting is straight where both ends are sound or the input is straight, and otherwise makes a modulation at the input's depth; deleting a module joins what fed its sound to where its sound went; inserting goes between, before, beside, or free; replacing keeps what it can by port name. docs/controller/tree.md describes them.
+
+## 8. Tests
+
+* testing/tests/document.rs: the rule of cycles through any run of edits, what a new connection starts as, and which modules are per voice.
+* testing/tests/signals.rs: what an input hears of its connections and channels, sides among them.
+* testing/tests/halves.rs: a module of two halves, with calmsynth_testing::TestOnlyHalves, against the reference in any blocks and among shards; what follows each half; a plan made again carrying both halves.
+* testing/tests/silence.rs: a mute or solo plays exactly as the patch would with the connections it silences taken out by hand, to the bit; a modulation goes with its modulator; both are saved.
+* testing/tests/kinds.rs: every kind in the list is held to its name, to playing with every input moved and giving only numbers, to the rules of blocks and voices, and to saving and loading.
+* testing/tests/settings.rs: what each module lists as settings, and what it refuses.
+
+## 9. Open
+
+* A modulation's minimum and maximum have no nudge while a note sounds; they are reached by the connections listed after the modulation (docs/controller/tree.md).
+* An input's range could be worked out and said by interval arithmetic along the connections (docs/engine/modulation.md, section 7).

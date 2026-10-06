@@ -34,7 +34,7 @@ pub struct Kind {
 }
 
 const OSCILLATORS: &str = "oscillators";
-/// Kits: modules that hold a whole way of making sound, docs/kits.
+/// Kits: modules that hold a whole way of making sound, docs/modules/kits.
 const KITS: &str = "kits";
 const FILTERS: &str = "filters";
 const DISTORTION: &str = "distortion";

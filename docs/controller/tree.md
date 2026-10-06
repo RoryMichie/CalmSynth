@@ -1,0 +1,197 @@
+# The patch tree
+
+The controller is a Lightspeed program written with SRUI, in controller/ (controller/CLAUDE.md has building and testing). It is CalmSynth's whole interface: the plugin has no window of its own (docs/plugin/clap.md). public-manual.md is the player's account of the same gestures; this file is the developer's.
+
+The files: CalmSynthProgram.cs (the program, instances, clients, settings), Link.cs and ClientLink.cs (the sockets), Protocol.cs (the protocol's C# side), PatchView.cs (one instance's tree and its gestures), PatchView.Fitting.cs and Fitting.cs (the fitter, docs/controller/dialogs.md, section 10), PatchTree.cs (the tree widget and its node kinds), Readings.cs (probe readings), Recent.cs (From patches), Samples.cs, Snippets.cs, KeyNames.cs, WavetableEditor.cs.
+
+## 1. Instances
+
+The controller listens while its task is open. Each plugin that connects becomes a tree of its own (a `PatchTree` over a `PatchView`), named by the patch's name where the player has given one, else by the host's name for the instance, else "Instance 1", "Instance 2", in order of arrival. Tab goes from one instance's tree to the next; an instance coming or going adds or removes its tree. With nothing connected there is only a label, "No instances connected"; a plugin refused (another protocol) or a socket that could not listen is shown on that label and not announced, since a plugin tries again every second.
+
+The listeners own only their sockets and hand what they hear to the program through a channel drained on a ticker (20 ms, up to 32 events a tick), never pushed; the link holds no widget, as Lightspeed's MUD session does.
+
+## 2. What a patch arriving does
+
+The whole patch arrives after every change. `PatchView` keeps the tree's nodes by key from one patch to the next ("m3" a module, "m3i2" its third input, "m3o0c7" connection 7 under its first output, "m3g<category>", "m3q<pair>", "m3s<setting>", "m3v" its voicing), so a patch arriving changes what nodes say and not which node the cursor is on: the reader hears what changed, not the whole line again.
+
+A patch loaded from a file is numbered afresh, so after one the tree starts again: nothing is kept, and the cursor lands on the note. The first patch also lands on the note.
+
+`rests` messages (rests the host moved) change the input lines in place and say nothing, since a lane moving a rest is no news each time it moves; the patch's revision does not move.
+
+## 3. The roots, in order
+
+1. "MIDI velocity add 0" (docs/plugin/clap.md, section 7). Tab into a tree, the first patch, a patch loaded, and a cursor whose module has gone all land on the note below it, not on this, and typeahead skips it so that typing m finds an MSEG.
+2. The modules, in the order of the sound (section 3.1). A modulation shown as a connection is not a root.
+3. The polyphony (section 7).
+
+### 3.1. The order of the modules
+
+`PatchView.Ordered`. Sound flows downward and a module's modulators are directly above it, so modules connected to one another are near one another, and the order is predictable:
+
+    links: the connections shown, plus each connection into a modulation's
+           minimum or maximum counted as a link to what that modulation moves;
+           delayed connections are left out, so what is left has no cycle
+    feeders of m: sorted sound inputs first, then parameters, then by input
+                  number, then by connection number (the order made)
+    walk(m): depth first, without recursion, place every feeder before m
+    order = walk(note), then walk(master)
+    for each module the walks did not reach (it leads nowhere, or only back
+        round a cycle: a probe, a delay that feeds back):
+        put it directly below the last of what feeds it, after any put there
+        before it; if nothing placed feeds it, at the bottom, in the patch's order
+
+A modulator shared by several modules lands above the first of them. The walk keeps its own stack, as a patch may be a chain of thousands. Nothing is said when the order changes, and the cursor stays on its node. The order is the patch's alone, so two machines show the same, and it changes only when a connection does. The order is not a setting, and there is no way back to the order of making.
+
+Why a rule and not an optimum: putting a graph's nodes in a line with connected ones nearest is the minimum linear arrangement problem, which is NP-hard, and the heuristics that do well at it (spectral ordering, Cuthill-McKee) reshuffle the whole list after a small edit. A predictable rule was put before the shortest distances. The cost: a module's place by count no longer holds across an edit; typed letters and the staircase do not need it.
+
+## 4. Inside a module
+
+A module's line is its name, then ", muted", ", soloed", ", muted, soloed", or ", silenced" (section 8.6). Inside it, in this order:
+
+1. Its outputs, "audio out", each with its connections inside.
+2. Its inputs in use: a parameter as its name and rest with the unit, "pitch 0 semitones" (a unit is singular at 1 either way, "1 semitone", "-1 cycle"); an input for sound as "audio in". An input not used as the module is set (an oscillator's frequency while key tracking is on, a halfway of a straight MSEG segment) is kept and saved but not shown.
+3. Its voicing, where its nature does not settle it: "voicing per voice", "voicing all voices", or "voicing follows its inputs".
+4. Its settings: "shape saw", a number with its unit, a whole number, a choice's words, "on" or "off", a key's name ("C 4"), a table's name, a sample's name (", missing" where it is not found), or a formula's text.
+5. Its categories (section 4.1).
+
+Inputs come before settings within a module and within a category.
+
+### 4.1. Categories
+
+Every input, output, and setting has a category, empty for none (`in_category` in the engine, `category` in the protocol). The ports and settings of one category go under a node named for it, "operator 3 (4)", after the module's own, in the order the categories first appear, so a kit's overview is heard before its detail. Inside it a name that begins with the category and something after is spoken without it, "operator 3 ratio" being "ratio"; a name that is the category alone, an output "operator 3", keeps it. Port names stay unique within the module for the command line and the patch file; only the speaking strips them. An MSEG's points are categories, "point 3".
+
+### 4.2. Pairs
+
+Two inputs of one category named "bass x" and "treble x", both in use and neither for sound, are one line, a `Part.Pair`: "hardness 2170 Hz at C 4", what the pair comes to at middle C, and inside it the two as "bass 450 Hz" and "treble 15000 Hz", each still a port to nudge, set, and connect to. The figure at middle C is the instrument kit's rule (docs/modules/kits/instrument-kit.md), kept beside it in `PatchView.AtMiddleC`:
+
+    along = (60 - 21) / (108 - 21)            ends at A0 and C8
+    if unit is not dB and both ends > 0:
+        at = bass * (treble / bass) ^ along   geometric
+    else:
+        at = bass + (treble - bass) * along   straight
+    said to three significant figures
+
+Shift on a pair says "Not a port; its bass and treble are inside." Alt+Space on a pair gives its bass end's description.
+
+### 4.3. Sides
+
+A parameter with two channels (pitch, phase, cutoff, pan and the like) has "left" and "right" inside it, after its connections, each with the connections to that side alone. Shift onto a side connects to that side. The rest is the input's own, for both sides: Enter and the nudges do nothing on a side. An input for sound shows its sides only where something is connected to one side, which only the command line makes; otherwise every sound input would say "(2)" for branches a pan does the work of. What one side hears of a signal with two channels is that side's channel, so "both" is left and right to the bit.
+
+## 5. Connections
+
+Under each port, its connections, each named by the module at the other end, with the port where that module has more than one on that side: "lfo 1", "filter 1 cutoff". Those most lately followed come first (section 6).
+
+* **Modulations.** A modulation module between one source and one input is shown as one connection, "lfo 1, adds -1 to 1 semitones", and is not a root. A multiplying one is said without the input's unit, "lfo 1, times 0 to 1", since a multiplier is a plain number. A modulation is a module in the tree only where it has more than one modulator, moves more than one input, or hears another modulation as its signal (or is heard by one as its signal). Of modulations that move one another's ends round in a ring, the first found is shown as a module.
+* **A modulation's minimum and maximum** are modulated on its line, not as nodes of their own. The connections that move them are listed after it, under the input it moves, "osc 1 to lfo 1 maximum, adds -0.1 to 0.1 semitones", in the units of the input at the end of the chain, each followed by those that move its own. From the output's side they read "maximum of lfo 1 to osc 1 pitch, adds -0.1 to 0.1 semitones", and Right leads to the modulation's line. Enter and Delete on such a line act on its own range and itself. Minimum and maximum were not made nodes inside the line because Right already leads through a connection, so the way in would need a key of its own, and every modulation would say "(2)" for a way in that Right does not take.
+* A plain connection that multiplies says ", multiplies"; a delayed one ", delayed"; one into an input not used as its module is set ", not used".
+* From an output's side, a connection to one side reads "filter 1 cutoff left, adds 0 to 5000 Hz".
+
+## 6. Moving
+
+The tree is a staircase through the patch: modules at the root, ports inside, connections inside ports.
+
+* **Right on a connection** goes to the port at its other end, and puts that connection first under both its ports from then on. Following one into an input not used says "That input is not used as its module is set."
+* **Left on a port, setting, or category** goes to its parent: from a port in a category to the category, from the category to the module. Left goes out of a branch at once.
+* No line says whether a branch is open or shut, only how many items it has, "(3)" at the end (SRUI's `showsExpansion: false`): the tree is walked by stepping in and out, where open or shut is never news.
+* **Typed letters** find modules, ports, and settings. They pass over connections (which carry the names of the modules they lead to, and landing on one was taken for landing on the module), over sides (so "r" does not find the nearest "right"), and over the velocity add (`TreeNode.SkipsTypeahead`). SRUI's typeahead searches inside closed branches and opens what it lands on.
+
+## 7. The polyphony
+
+The last root, "polyphony 16 voices". Enter offers mono with glide, mono retriggering, then 2 to 64 voices. Inside it:
+
+* poly: "notes held all" (Enter: all, or 1 to one fewer than the voices) and "smart glide off" (off, retargeting, nearest);
+* with smart glide on: "chord window N milliseconds";
+* mono with glide, or poly with smart glide: "glide by time" or "by rate" (Enter switches it at once, with no dialog), and "glide time N seconds" or "glide rate N semitones per second";
+* always, last: "release hold N milliseconds".
+
+Times are shown and typed in milliseconds and sent in seconds. Numbers below 0 are refused, "Not below 0." docs/engine/voices.md has what each does.
+
+## 8. Keys
+
+Every command that cannot act where the player is says why, and is never refused in silence.
+
+### 8.1. In the tree
+
+* **Enter** edits (section 8.3).
+* **Delete** on a connection asks the plugin to delete it and stands on its port when the patch comes back; on a module, deletes it and stands on the next root (the one before where it was last); a core module is refused there and then, "note is always there; it cannot be deleted."; on an MSEG point's own line, removes the point and says "Point 2 removed.", as the next point takes its number and the line may read the same. What a delete reconnects is calmsynth-engine's gestures (docs/engine/graph.md): deleting a module joins what fed its sound to where its sound went; deleting a sound connection that leaves its source feeding nothing joins it onward; deleting a modulation reconnects nothing and takes the modulations of its minimum and maximum with it; deleting a module takes the modulations it moved things through or was moved through.
+* **Shift**, pressed on one node and released on another, connects them (section 8.2).
+* **Ctrl+Up and Ctrl+Down** nudge (section 8.4).
+* **Alt+Space** (Describe) says what the part under the cursor is, or its module where it has no description of its own. Alt+Space reaches the tree because SDL does not pass it to Windows as the system menu.
+
+### 8.2. Connecting with Shift
+
+SRUI reports Shift pressed and released as keys of their own. Shift pressed on an output, an input, a side, or a modulation's line starts a connection; the arrows with Shift held move rather than select. Released on another such node:
+
+* output and input, in either order: `connect`. Sound to sound is a plain connection; anything else is made through a new modulation at the depth the input declares, and its range dialog opens as soon as the patch shows it (docs/controller/dialogs.md, section 6). A side connects to that side.
+* output and a modulation's line: a list, "Modulate", minimum or maximum (the cursor on maximum), then a connection to that input of the modulation, which makes a modulation of its own, whose range is asked for in turn; the reading is held between the two dialogs.
+* output onto a module: its one audio input in use, where it has exactly one; otherwise "vocoder 1 has 2 audio inputs; end on one of them." or "lfo 2 has no audio input; nothing connected." Begun on a module, nothing starts, there being many outputs.
+
+Refused: "Both are outputs; nothing connected.", "Both are inputs; nothing connected.", "Neither is an output; nothing connected.", "Not a port; nothing connected."
+
+Shift pressed where nothing can be connected says so at once: "Settings can't be modulated." on a setting, a voicing, or a part of the polyphony; "A plain connection can't be modulated."; "Not a port; the ports are inside." on a category. On a module nothing is said as Shift goes down, since Shift is pressed there for Shift+Tab and the like; if the player then goes elsewhere with it held, the release says "Can only connect from an input, an output, or a modulation."
+
+### 8.3. Enter
+
+* a parameter: its rest, in a box; a modulation's line: its range dialog;
+* a number or whole-number setting: a box (a whole number outside its bounds, "From 1 to 64.", keeps the box open);
+* a choice: a list; a key: a box taking "C 4", "C sharp 4", "D flat 4", or a MIDI number (middle C is C 4, key 60; a sharp is spoken as a word, as "C#4" is read unevenly by screen readers);
+* a switch, or a voicing: changed at once with no dialog, heard changing where the player is (voicing goes per voice, all voices, follows its inputs, and round);
+* a formula: a box with its snippets beside it (docs/controller/dialogs.md, section 8); one the plugin refuses is said in the plugin's words;
+* a table: Lightspeed's file dialog in the wavetable folder last used; a sample: the file dialog in the folder a sample was last opened from, then, the first time in a session with no sample folder set, an offer to use that folder ("Use <folder>" or "Not now"; Escape is Not now);
+* the velocity add: a whole number from -127 to 127, "A whole number from -127 to 127." otherwise;
+* the polyphony and its parts: section 7.
+
+### 8.4. Nudging
+
+Ctrl+Up and Ctrl+Down nudge a parameter's rest by its nudge (`Input::nudge`): where it adds, as far as a new modulation reaches either way (a tenth, a semitone for pitch); where it multiplies, a tenth; or a step the input declares. A whole-number setting, the velocity add, the chord window, and the release hold go by one, a glide by a hundredth of a second or one semitone a second; whole numbers stop at their ends and say "64 is the most." A nudge is heard as the value alone, "1 semitone", not the whole line. A nudge made before the patch comes back counts from the one sent, so a held key loses nothing. Anywhere else: "Can only nudge a number."
+
+### 8.5. The palette and its keys
+
+Each command is in Lightspeed's command palette, category "Patch", most with a key:
+
+* Insert between Ctrl+T, Insert before Ctrl+B, Insert beside Ctrl+E, Insert free Ctrl+F (docs/controller/dialogs.md, sections 1 to 4).
+* Replace Ctrl+R (dialogs, section 5).
+* Rename F2, the module under the cursor; Rename instance F3, which names the instance in its patch, so the name is saved with it.
+* Save patch Ctrl+S, Open patch Ctrl+O (dialogs, section 7).
+* Render patch Ctrl+Shift+R (dialogs, section 9).
+* Edit wavetable Ctrl+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
+* Split point Ctrl+L, on an MSEG point or anything in it: splits it and goes to the new point; "Can only split a point of an MSEG." elsewhere. Remove point, palette only. (L for split, S and P being taken.)
+* Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
+* Mute F5, Solo F6, Unmute all Shift+F5, Unsolo all Shift+F6 (section 8.6).
+* Instance information Ctrl+I (section 9).
+* Describe Alt+Space.
+* Palette only: Set author, Choose sample folder, Set command line (where calmsynth.exe is, for the fitter), Clear from patches.
+
+### 8.6. Muting and soloing
+
+F5 mutes or unmutes the module under the cursor, F6 solos or unsolos it; on a connection, "Can only mute a module." Shift+F5 unmutes all, Shift+F6 unsolos all, or "Nothing is muted." What each does is the engine's (engine/src/silence.rs; docs/engine/graph.md). What is said, once the patch after it comes and not as the line it changed: "Muted.", "Unmuted.", "Soloed; silenced lfo 1 and gain 1.", "Unmuted 2 modules." A patch that arrives, opened or on connecting, with mutes or solos says so: "osc 1 soloed; gain 1 muted."
+
+## 9. What the tree says unasked
+
+* **Instance information**, Ctrl+I: a list of how the instance last said it runs, a line to a fact, numbers first: "load 4.2 percent, worst block 7.9"; the thread pool and its tasks, or none; voices sounding of the patch's; memory in megabytes; rate and largest block; latency in samples; blocks in the last second; the host's name and version. Before the first info: "The instance hasn't said how it runs yet."
+* **A block over its time**: when an instance's info says its worst block took more than its time, the controller says so once, "Bass: a block took 150 percent of its time, 0.25 seconds into the sound, 3 voices." or "with nothing sounding", and not again until a second has passed with none, so that a patch too heavy for the machine is not said every second.
+* **Probe readings** (Readings.cs): each pass of the ticker says each probe's latest readings as one line, the latest of each voice: "440 Hz"; "cutoff, 2300 Hz" where another probe also reads frequency; "Lead, probe 1, -6.0 dB" where a probe of the same name reads the same way in another instance; "A4 plus 12 cents, voice 1; C4, voice 3" for every voice. Decibels to a tenth, "silence" for nothing, a note by its nearest with cents, a range as "from 0.1 to 0.9", other numbers to four figures, "not finite", and "left 0.25, right 0.5" where the sides differ.
+* **Samples**: a sample missing when a patch arrives is looked for once, in the sample folder and then at its path, and decoded where found; otherwise "x is missing from sampler1. Press Enter on its sample to find it." A sample found changed since the patch was saved is said once.
+* A client's edits (the command line's `--live`) are not announced: the tree shows them as any patch that arrives, and the cursor stays where it is.
+
+## 10. Holding the reading
+
+Every dialog that changes the patch (an insert, a replace, a patch opened, a value or setting set in its box or list, a modulation's range and operator, either rename, a wavetable or sample loaded) holds the screen reader's reading (SRUI's `HoldReading`) from its closing until the patch after the last of its requests' replies, so the tree is read once as it has become and never first as it was. For an insert the hold lasts until the patch that answers it has put the cursor on the new module. A refusal releases it and is heard before where the player is.
+
+A file chosen in Lightspeed's file dialogs is sent once the dialog has closed (`AfterClosing`, SRUI's `Post`), since the dialogs give the path before closing and a dialog closing ends a hold: held in the callback, the tree was read first with the old table's name. A sample is decoded off the ticker's thread, and the reading is held from the dialog's closing until the patch with the sample in it; a file that cannot be read releases it and is said. Saving, which changes nothing, does not hold; a switch or a voicing, changed with no dialog, is heard changing where the player is.
+
+## 11. Tests
+
+controller/CalmSynth.Tests, xUnit through Lightspeed's headless harness, each asserting what a reader hears; `dotnet test` in controller/ runs them in a second or so. CalmSynthTests.cs walks the tree through every gesture against a plugin played by the test over a real socket: instances coming and going, every fixture read and written back, the order of the roots (a patch made out of order read down its roots; a module that moves above what it is connected to with the cursor on it and nothing said), categories, pairs (`ABassAndATrebleAreOneLineSayingMiddleCWithTheEndsInside`), sides, modulations of a modulation's ends, ending a connection on a module (`FromAnOutputAModuleWithOneAudioInputTakesItThere`), the velocity add, mutes and solos, a block over its time (`ABlockOverItsTimeIsSaidOnceUntilASecondWithoutOne`), and a multiplying modulation said without its unit. FitTests.cs, RenderTests.cs, SaveTests.cs, and WavetableEditorTests.cs hold the dialogs and the editor. Scenario files under CalmSynth.Tests are recorded speech; `SRUI_RECORD=1 dotnet test` records them afresh.
+
+## 12. Open
+
+* Within a category, inputs are listed before settings, so a unison's count comes after its detune, blend, and spread. Whether to change that for every module is open.
+* Nudging a pair's own line to move both its ends is not built.
+* No history of probe readings to arrow through, and the readings the engine drops when its room is full do not reach the controller.
+* A wavetable is chosen from a file, not from a list.
+* The range an input can reach is not shown, and derived numbers in general are not said.
+* There is no cue when the Shift gesture starts.
+* A slip of Ctrl+W off a wavetable oscillator closes the controller's task, since the command is disabled there and Lightspeed's key for closing a task falls through (docs/controller/wavetable-editor.md, section 6).
+* The analysis tools (the region list first) are wanted in the controller (docs/cli/analysis.md, section 12).
+* The controller has no undo, so a fit kept or an insert made is undone by hand.

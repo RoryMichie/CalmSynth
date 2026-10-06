@@ -1,4 +1,5 @@
-//! The controller's gestures, each as Rory's design in docs/decided.md has it.
+//! The controller's gestures, each as docs/engine/graph.md, section 7, and docs/controller/tree.md and
+//! docs/controller/dialogs.md have them.
 
 use std::sync::Arc;
 

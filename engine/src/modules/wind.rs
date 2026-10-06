@@ -1,5 +1,5 @@
-//! Parts of instruments that push back (Rory's idea, 2 October 2026; docs/decided.md): a tube,
-//! and a breath that blows it. The breath sends a wave into the tube, and the tube sends back
+//! Parts of instruments that push back: a tube (docs/modules/filters/tube.md), and a breath
+//! that blows it (docs/modules/oscillators/breath.md). The breath sends a wave into the tube, and the tube sends back
 //! what returns from its bell; connected both ways they are a cycle, which the patch closes with
 //! one connection a sample late, and the tube is made a sample shorter for it. What blows is a
 //! reed or a jet, one nonlinear function in the loop with a linear tube (McIntyre, Schumacher,

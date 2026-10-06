@@ -130,7 +130,7 @@ struct Port {
 /// for the span before the cycle begins, so those inputs are taken once over the span, and only
 /// the inputs from within the cycle are taken with each sample: the same bits, as every input
 /// is filled sample by sample either way, and far less of the plumbing, which for a string of ten
-/// inputs and a hammer on a cycle was a sixth of the piano's cost (tests.md).
+/// inputs and a hammer on a cycle was a sixth of the piano's cost (docs/engine/performance.md, section 4).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Whole,
@@ -262,7 +262,7 @@ pub struct Plan {
     ports: Vec<Port>,
     /// The ports that are not constant, each slot's together: all that a module's step goes
     /// through, as a module may have thousands of inputs at rest, an MSEG's points, and going
-    /// through them only to pass them over was heard (benchmarked, tests.md).
+    /// through them only to pass them over was heard (benchmarked; docs/engine/performance.md, section 2).
     live: Vec<usize>,
     sources: Vec<Source>,
     feeds: Vec<Feed>,
@@ -754,7 +754,7 @@ impl Handover {
             let (prepared, macros) = (&main.prepared[..], playing.macros);
             // Shards are worked side by side only where more than one has a voice sounding:
             // asking the host's threads costs their waking, which in silence was the whole of
-            // a block and more, four times over now and then (docs/tests.md). Each shard is
+            // a block and more, four times over now and then (docs/engine/performance.md, section 5). Each shard is
             // worked alike either way, so the samples are the same.
             let busy = shards.iter().filter(|shard| shard.count > 0).count();
             let parallel: &dyn Parallel = if busy > 1 { parallel } else { &Serial };

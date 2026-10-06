@@ -7,7 +7,7 @@
 //! same patch gives the same samples on every machine, with one exception: the string's allpass
 //! chains use the fused multiply-add where the processor has it (string::chains), which rounds
 //! once where two instructions round twice, so a machine with it and one without differ in the
-//! last bits; speed before determinism across machines, as decided.md has it.
+//! last bits; speed before determinism across machines, as docs/principles.md, section 8, has it.
 //!
 //! Unsafe code is denied, and allowed in one place: calling a function compiled for the fused
 //! instruction once the processor has said it has it.

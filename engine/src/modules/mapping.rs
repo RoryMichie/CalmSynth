@@ -770,7 +770,7 @@ impl Voice for MapVoice {
         let lookup = self.lookup;
         // The entries gathered once a span where none moves within it, which is nearly always,
         // and once a sample where one does: reading each of them through the layout for every
-        // sample, several times over in the scan, was most of what the map cost (tests.md). An
+        // sample, several times over in the scan, was most of what the map cost (docs/engine/performance.md, section 8). An
         // in that stands for the span, as a key does, is looked up once.
         let standing = (0..self.now.len()).all(|k| {
             match (inputs.steady(Map::entry_in(k)), inputs.steady(Map::entry_out(k))) {

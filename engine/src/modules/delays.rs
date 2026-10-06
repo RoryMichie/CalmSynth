@@ -317,7 +317,8 @@ impl Voice for EchoVoice {
         let [left, right] = outputs.stereo(0);
         let most = if self.saturate { 6.0 } else { 0.0 };
         for at in 0..sound[0].len() {
-            // Read before the sample goes in, so a time of one sample is the sample before.
+            // Read before the sample goes in, and the line's reads are held at 1, so the shortest
+            // echo is two samples: a time of one sample or less still reads the sample before last.
             let wet = [0, 1].map(|c| self.lines[c].read(time[c][at] * self.rate - 1.0));
             let gain = from_decibels(feedback[at].min(most));
             let c = cross[at].clamp(0.0, 1.0);

@@ -1,0 +1,61 @@
+# The wavetable editor
+
+The controller's editor for a wavetable oscillator's table, controller/CalmSynth/WavetableEditor.cs. The plugin holds the table and does the work (calmsynth-editing's editing/src/tables.rs over calmsynth-wavetables, docs/files/wavetables.md); the editor asks, by the protocol's `edit_table`, `read_table`, `save_table`, and `load_wavetable`, and shows what the plugin reads back. The command line's `table` commands make the same edits (docs/cli/commands.md, section 6).
+
+What it is for: a player who cannot see a waveform can change a wave by its harmonics, type a formula and get the wave the mathematics describes, edit frames one at a time or over a range, sort frames by a measure or a formula, resample the patch into a table as Serum does (again and again on its own result), and cut a recording into frames.
+
+## 1. Opening
+
+Ctrl+W anywhere in a module with a table (a wavetable oscillator) reads its table with the first frame's harmonics, and the editor opens when the reading comes, so it is heard once, whole: "Wavetable sine Frames list brightness 1, peak 1, 1 harmonic 1 of 1" for a new oscillator, whose table is one frame, a sine. Off such a module the command is not enabled, so its key falls through to Lightspeed, where Ctrl+W closes the task (section 6).
+
+The editor is a dialog of a title label, "Wavetable <name>", and two lists, with no buttons: its commands are on keys and in the palette, as the patch tree's are, rather than a row of a dozen buttons to tab through. Escape closes it. It also closes when its module goes or no longer has a table.
+
+## 2. The two lists
+
+* **Frames**: each frame said by its brightness, peak, and count of harmonics, each to three figures, "brightness 4.6, peak 1.18, 1024 harmonics", or "silent"; the list says its place, "3 of 64", after the words. Brightness is the mean harmonic number weighted by power, harmonics the count within 60 dB of the loudest (docs/files/wavetables.md, section 2.3).
+* **Harmonics**: all 1024 of the frame the frames' cursor is on, each its number, its amplitude to four figures, and its phase where it has one, to a thousandth of a cycle: "3, 0.2122, phase 0.25". Each line begins with its number, so typed digits find a harmonic; the list does not count them as well. The harmonics are read again from the plugin whenever the frames' cursor moves; a reading asked for before a later one is passed over.
+
+Enter on a frame goes to its harmonics; Enter on a harmonic opens a dialog of its amplitude and phase. Delete takes the frame away, or silences the harmonic.
+
+Lines change in place when the table is read back, so the reader hears what changed under the cursor and not the list again. Any patch that arrives reads the table again, so a change from the command line or the host is shown.
+
+## 3. Commands
+
+Each is on its key and in the palette under "Wavetable", from either list.
+
+* **Wave formula, Ctrl+F**: a box "Wave formula", its snippets list (docs/controller/dialogs.md, section 8), and "First frame" and "Last frame", both starting as the frame under the cursor, so by default a formula writes one frame. A last frame past the table's end makes the table longer, to at most 1024 frames.
+* **Harmonic formula, Ctrl+H**: an amplitude formula, a phase formula (blank keeps the phases), the snippets list, which fills both boxes, and the first and last frame.
+* **Sort frames, Ctrl+T**: a list "Sort by" of brightness, level (rms), peak, crest, number of harmonics, highest harmonic, odd share, first harmonic (amp(1)), and formula; a checkbox "Greatest first"; and a box for the formula, used only where "formula" is chosen. The editor sorts the whole table; the command line can sort a range.
+* **Resample patch, Ctrl+R**: Note (kept in the controller's settings, `WavetableNote`, C 3 at first, and shared with Hear frame), Seconds (1 each time), Frames (256), and Pre-roll seconds: a number, or a range such as 2-8 from which a length is drawn at random and said, "Pre-roll 5.31 seconds.", at most 60; kept for as long as the controller runs. The key is played at velocity 0.8.
+* **Hear frame, Ctrl+P**: sets the oscillator's frame input to the frame under the cursor, as Serum's editor does when a frame is chosen, and plays the note for 0.75 seconds on the instance. Moving through the frames does not change the patch; this key does.
+* **Duplicate frame, Ctrl+D**: a copy after it.
+* **Move frame earlier and later, Ctrl+Up and Ctrl+Down**: the cursor goes with the frame; "Already first." at the ends.
+* **Frame count, Ctrl+L**: the table remade with so many frames, from 1 to 1024, read at evenly spaced places.
+* **Normalize, Ctrl+N**: the table's highest peak to 1. **Normalize each frame**, palette only: each frame's own peak to 1.
+* **Flatten**, palette only: Slope in dB an octave (-6, from -48 to 48), Amount (1, from 0 to 1), Width in octaves (0.5, from 0 to 4), and "This frame only"; a number out of range is refused in words. It takes out a tilt that creeps in, as when a table is resampled over and over (docs/files/wavetables.md, section 2.6).
+* **Undo, Ctrl+Z**: the plugin keeps the last 32 changes of each table; "Nothing to undo." There is no redo.
+* **Rename wavetable, F2**, the key that renames a module in the tree: a box holding the name; nothing is sent where it is left as it was, a name of nothing keeps the dialog open ("Name: a name has something in it."), and "Renamed." is said when the plugin has done it, since the name is in the title, where the cursor never is. A rename is a table edit, so it is undone as one.
+* **Open wavetable, Ctrl+O**: a .wav or .wt file, from the wavetable folder last used. **Save wavetable, Ctrl+S**: a WAV as Serum writes one, the file first named for the table; "Saved."
+* **Cut a recording into frames**, palette only: a WAV file (from the folder a sample was last opened from), then "Pitch in hertz", blank to find it, and "Most frames", 256.
+
+F1 in a formula's box says what the formula may name, first that the snippets list is there.
+
+Box contents are checked before anything is sent, and a bad one keeps the dialog open and says why: "Frames: a whole number from 1 to 1024.", "Note: a note and octave, such as C 3 or F sharp 2, or a MIDI number."
+
+The formulas typed are kept from one opening to the next while the controller runs (`TableMemory`), as they are long to type again after a slip.
+
+## 4. What is heard
+
+* A change asked by a key alone (Delete, duplicate, normalize, undo, move) is heard as the line under the cursor, said once the table has been read back, changed or not, so that normalizing a table already at full scale is not met with silence.
+* A change asked through a dialog holds the reading from the dialog's closing until the table has been read back, so the list is heard once, as it became.
+* A refusal is said in the plugin's words, and then where the player is.
+
+## 5. Tests
+
+controller/CalmSynth.Tests/WavetableEditorTests.cs, 24, each asserting what a reader hears: Ctrl+W opening the table once it has been read, and not being the editor's off a wavetable oscillator; a table that cannot be read saying why; walking the frames and the harmonics under the cursor; a change by a key heard as the line under the cursor; a frame moved taking the cursor; a formula typed in a dialog and the list heard once; snippets (three); a formula refused, then where the player is; a range that is not one keeping the dialog open; sorting by a measure or a formula; resampling at a remembered note, with a remembered pre-roll, and the pre-roll's forms; F2 renaming; a harmonic set and silenced by Delete; undo; hearing a frame; the editor closing with its module; the commands in the palette from either list; flattening's refusals; lines to four figures. On the Rust side, testing/tests/tables.rs and the plugin's editing.rs hold the edits (docs/files/wavetables.md, section 5).
+
+## 6. Open
+
+* Ctrl+W is also Lightspeed's key for closing a task. The command is disabled off a wavetable oscillator so the key closes there as everywhere, but a slip of one module closes the controller, and every instance is without it until it is opened again. Another key would end that.
+* Not built: redo; choosing several frames at once; setting a wave's samples one at a time; formants given in hertz; a table for each side of a stereo sound; resampling a phrase or a MIDI file rather than one held note; lining up the phases of frames whose pitch drifted.
+* `rand` is seeded by the frame, so a player who wants another draw has no way to ask for one.

@@ -1,0 +1,172 @@
+# The controller's dialogs
+
+The dialogs the patch tree opens (docs/controller/tree.md has the tree, its keys, and holding the reading). Code in controller/CalmSynth/PatchView.cs, PatchView.Fitting.cs, Fitting.cs, Recent.cs, and Snippets.cs; the edits themselves are the plugin's, made by calmsynth-editing (editing/src/lib.rs, graft.rs) over calmsynth-engine's gestures (engine/src/gestures.rs), shared with the command line.
+
+## 1. Choosing a kind
+
+Every insert and Replace asks for a kind in a dialog holding a tree named "Module" (`AskKind`), built from the catalogue the plugin's hello carried (engine/src/kinds.rs, docs/engine/graph.md):
+
+* A category is a path, "filters/ladder", and each step is a branch made where it first comes (`PatchView.KindTree`), so the roots stay the top-level categories (oscillators, kits, filters, distortion, effects, mixing, modulators, logic, debugging, in the catalogue's order) and the kinds under each are in the catalogue's order.
+* Enter on a category opens it and stands on its first kind; Enter on a kind takes it. No line says open or shut, only its count, "(3)".
+* Alt+Space says what the kind under the cursor is: its description, from engine/src/about.rs.
+* A kind with shortcuts (`kinds::Shortcut`: the VA's four shapes, the noise's colours, the state-variable filter's responses, the ladder's, Korg 35's, and diode ladder's slopes, the EQ band's three, the distortion's shapes, the logic gates, the math operations) is listed only as its shortcuts, "ladder low pass 24 dB", each making the kind itself with a setting chosen. Shortcuts are named without their category's word where the category says it, but never so that two are alike, since SRUI's typeahead searches inside closed branches and opens what it lands on.
+* Tab reaches a button, "From a patch" (section 4), in the dialogs of every insert and of Replace.
+* Last, where any are kept, the category "From patches" (section 5).
+
+## 2. Inserting
+
+Four commands insert a module of the kind chosen. Each says why where it cannot act, and lands the cursor on the new module when the patch comes back, the reading held until then. The new module is named by its kind's short name and the first free number, "VA1", "WT2", "korg1" (`Document::first_free_name`); a short name never ends in a digit, so "korg" and not "K35".
+
+### 2.1. Insert between, Ctrl+T
+
+On a connection: a to b becomes a to new to b. The new module takes the connection's sound at its first input for sound, or its first input, and gives it on from its first output, with the connection's side and how it combined. A kind with no input for sound is refused by the plugin: "The LFO has no sound input; insert it before an input, beside, or free instead." Refused in the tree: "Can only insert into a connection.", and on a modulation's line "Can't insert into a modulation."
+
+### 2.2. Insert before, Ctrl+B
+
+On an input, or on a module with exactly one input for sound (such as the master), which means that input; elsewhere "Can only insert before an input."
+
+* **Before an input for sound,** everything connected there is moved to the new module's input for sound, and the new module feeds the input: threaded into the sound. A kind with no input for sound, an oscillator, is connected beside what is there, which stays: so an oscillator goes in before the voice sum or the master. A kind that is made otherwise in a path of sound is made so (`ModuleSpec::threaded`: a sample and hold holds the sound it is put in).
+* **Before a parameter,** the new module is made as Insert free makes it (an oscillator free running, with no key tracking, for all voices; `ModuleSpec::freed`), though not named "free", and connected to the parameter as Shift connects: by a new modulation, or straight into a gate. What was connected there stays. When the patch shows the new modulation, its range dialog opens (section 6), the reading held from the list of kinds to it, so the tree is not read between. Escape leaves the modulation at the depth its input declares. Before a gate no modulation is made and nothing is asked.
+
+### 2.3. Insert beside, Ctrl+E
+
+On a module or anything in it: the new module is connected to wherever that module's outputs go, each output by its number (or the new module's last), with the same sides and combining; no modulation of its own is made. Refused on a connection, "Can only insert beside a module.", and beside a core module, "Can't insert beside the master."
+
+### 2.4. Insert free, Ctrl+F
+
+Connected to nothing, named "free" and its short name, "free VA1", and made ready to modulate (`ModuleSpec::freed`): an oscillator with no key tracking, at 2 Hz, free running, for all voices. There is no LFO in the catalogue; Insert free makes any oscillator one.
+
+### 2.5. Voicing of a new oscillator
+
+An oscillator inserted beside another, or between or before where another feeds, plays per voice or for all voices as that one does (`ModuleSpec::is_oscillator`). Every other kind takes its own voicing.
+
+## 3. Replace, Ctrl+R
+
+On a module: asks for a kind and puts a new module in its place (`gestures::replace`). It keeps:
+
+* each connection to an input or from an output where the new module has a port of the same name, pitch to pitch; failing a name, the old module's first port for sound goes to the new one's;
+* the rest of every input of the same name, and the side of each connection kept where the new input has two channels (both where it has one);
+* the voicing, where the new kind's is not fixed by its nature;
+* its name where the player gave it; a name made for its kind is made again for the new kind, "VA1" becoming "WT1", "free VA1" "free WT1".
+
+A modulation left feeding nothing or fed by nothing is deleted. Refused: "Can only replace a module.", "The master can't be replaced." The dialog also offers "From a patch" (section 4), which replaces the module with modules of another patch.
+
+## 4. From a patch
+
+The button "From a patch" in the kind dialog opens Lightspeed's file browser in the patch folder, then a dialog "Reading <patch>." with a Cancel button while the plugin reads the file (`read_patch`), then `ChooseModules`: a tree, "Modules of <patch>", of every module of that patch but the core ones (note, voice sum, master) and modulations, in the patch's order, each "<name>, <kind>", with lines inside for what reaches it ("cutoff from lfo1") and where it goes ("to filter1 audio").
+
+* Space checks one module.
+* Shift+Space checks it and everything that feeds it, back to the note, through modulations, or unchecks them, and says "gain 1 and 2 more checked" once (`ChoiceTree` swallows the space Shift+Space would also type).
+* Enter inserts what is checked, or the module under the cursor where nothing is; "Nothing chosen." otherwise. The names are sent in the patch's order, so the same choice is always named the same.
+
+The insert is one edit, all or nothing (editing/src/graft.rs, `graft`, shared by the plugin and the command line's `insert-from`):
+
+* The chosen modules come with their settings, rests, and voicing, and the connections among them. A modulation comes where every module it joins comes (chosen, core, or another that comes) and at least one is chosen.
+* Connections to the note, voice sum, and master are made to this patch's own, keeping their side, combining, and delay.
+* An **end** is a chosen module that feeds nothing chosen (through modulations that come, and not by a delayed connection, so that a cycle chosen whole has one end, the module that leads out of it). A **start** is a chosen module whose first input for sound nothing that comes feeds.
+* Every end is joined where the insert is, as `gestures::insert` joins one module. Between: every start takes the connection's sound and every end gives it on. Before a sound input: what arrived there goes to every start, and every end to the input. Before a parameter: every end modulates it, and each modulation made is asked about in turn, as one inserted alone is. Beside: every end gets the module's connections out. Free: nothing.
+* Where the insert is in a path, the ends' connections into the voice sum's or master's sound are not made, the place standing for them; and between, before a sound input, or replacing, neither are those from the note or voice sum into a start's sound.
+* Replacing: what came into the module's sound goes to every start, where it went from every end, and the module is removed.
+* Names: a name made for its kind, "VA1", is numbered afresh; another is kept where free, and numbered where not.
+* What is said, before the new module is read: every rename; what fed a chosen module from one not chosen (by connection, or by modulation through to its source), which is lost, except a start's sound where the place stands for it; a macro whose number this patch already uses (a macro keeps its number).
+* Refused: a core module or a modulation chosen, nothing chosen, between with no start.
+
+So two filters and the oscillator feeding them, inserted before the voice sum, become the oscillator into both filters and both into the voice sum; two modulating oscillators inserted before a parameter give the range dialog for the first and then the second.
+
+The patch's own settings (polyphony, glide, release hold) are untouched. Samples and wavetables come with the modules.
+
+## 5. From patches
+
+What was inserted from a patch is kept as a library (controller/CalmSynth/Recent.cs, `RecentFromPatches`), in `%LOCALAPPDATA%\CalmSynth\recent-from-patches.json`, `{"recent": [{"path": ..., "modules": [...]}]}`, newest first, every one kept, the same file and modules kept once (moved to the top). It is a file of its own beside the controller's socket, and not in the controller's settings, so that the command line's `recent` reads the same list; the command line never writes it, so Claude's inserts do not become the player's.
+
+An entry is the file and the names, not a copy: the file is read again on each insert, so an improved chain comes as it is now.
+
+In the kind dialog, the last category is "From patches", an entry for each, titled the patch's file name and then the modules, "lead VA1, filter1", so typing the patch's name finds it (typeahead reaches into the closed category where nothing open matches).
+
+* Enter inserts it at once, as "From a patch" with those modules would.
+* Shift+Enter reads the patch and opens `ChooseModules` with its modules checked, to choose again.
+* Alt+Space says the path.
+* Delete takes the entry out, "Removed."; the category goes with its last entry.
+* The palette's "Clear from patches" asks, "Clear all 40 entries in From patches? This cannot be undone.", then empties the list, "Cleared.", or says "From patches is empty."
+
+An insert is kept only when its reply has no error. An entry whose file has gone, or whose reply is "that patch has no module called ...", is forgotten, and "Entry removed." follows the refusal.
+
+## 6. The modulation dialog
+
+On Enter on a modulation's line, and whenever a new modulation appears from a Shift connection or an insert before a parameter (`AskRange`): boxes "minimum" and "maximum", in the units of the input it moves, and a list "operator", adds or multiplies. OK sends only what changed: the minimum and maximum are the rests of the modulation module's second and third inputs, the operator is the connection's combining. "Not a number." keeps the dialog open.
+
+A new modulation starts at the depth its input declares (audible but modest, in the input's own units), so Escape leaves something that does something. A new modulation of a modulation's minimum or maximum starts at a tenth either way, in the units of what the first modulation moves, which for a cutoff is too little to hear until set here.
+
+## 7. Saving and opening
+
+**Save patch, Ctrl+S.** With an author set in the controller's settings, a patch that credits no one, or the player already, is credited to the player. One credited to someone else (compared in full, case and all) asks, in a list named "Author", "Keep StaticMaster" (first and selected) or "Change to Rory A. Michie (CalmComputers)"; Escape saves nothing. With no author set the patch keeps what it has, and a tag set with no author credits only a patch that credits no one. Then Lightspeed's save dialog, in the folder last used for patches, suggesting the instance's name, a space, and the author's tag, "Brutal Drops SM.calmsynth". A patch with no name takes its file's name, without the tag where the file name ends with a space and the tag in any case (`NameOfFile`). The plugin writes the file; "Saved." is said, as nothing on screen shows it. Saving brings no patch and holds no reading.
+
+**Set author**, palette only: one dialog of two boxes, Author and Tag, each holding what is set; an empty box clears it. The author belongs to the patch: a patch file loaded brings its author, while the instance keeps its own name.
+
+**Open patch, Ctrl+O**: the file dialog in the folder last used for patches; the plugin reads the file (`load_patch`), and the patch replaces the instance's, keeping the instance's name, its velocity add, and nothing of the old patch's module state. The tree starts afresh on the note. A patch from an older format is brought to this one as it loads (docs/files/patchfile.md, section 4). A patch opened soloed or muted says so.
+
+## 8. Formula boxes and snippets
+
+A formula setting (an MSEG segment's curve, a resonator's ratio or level formula, a function's formula) opens a box holding the formula, with a list named "Snippets" after it (Snippets.cs). The wavetable editor's wave and harmonic formula dialogs have the same list (docs/controller/wavetable-editor.md, section 3).
+
+* Tab from the box reaches the list; Alt+S goes to it from anywhere in the dialog.
+* Each line is a snippet's name, found by typed letters; the formula is not heard until chosen.
+* Enter replaces what the box holds with the snippet's formula (and, in the harmonics dialog, the phase box with its phase formula, blank where the snippet leaves phases as they are) and goes to the box, which reads the formula, selected; Enter there is OK. The replacement is an edit of the box, so Ctrl+Z brings back what it held.
+
+Enter replaces rather than inserting at the cursor because every snippet is a whole formula, and one put into a box with something typed in it would run the two together into a formula that is refused.
+
+The snippets are in controller/CalmSynth/snippets.json, built into the controller's assembly, with six lists: `harmonics` (23, each a name, a formula, and where it has one a phase), `wave` (17), `curve` (8), `ratios` (11), `levels` (9), and `function` (19). They are in the controller and not the plugin because a snippet is text for a box, and sending lists over the protocol would bump it for nothing the plugin does. testing/tests/snippets.rs reads the same file and runs every snippet through the formula language, so one the language refuses cannot ship; a snippet is added by adding it to the file. Which formulas the wavetable lists hold is in docs/files/wavetables.md, section 3.9; the curve, ratio, level, and function lists belong to their modules (docs/modules/oscillators/mseg.md, docs/modules/filters/resonator.md, docs/modules/logic/function.md).
+
+## 9. Render patch, Ctrl+Shift+R
+
+A dialog of "Note" (a note and octave or a MIDI number; it starts as the one last rendered, C 3 at first) and "Seconds" (starting at 1 each time), whose key help says the file goes on after the key until the patch is silent, 30 seconds at most. A note or seconds that are not ones keep the dialog open and say why ("Seconds: a number above 0, 600 at most."). Then Lightspeed's save dialog in the folder the last rendering went to, the file named for the instance and the note, "Bass A 2.wav". Nothing is asked of the plugin until the file is chosen. The note and folder are in the controller's settings (`RenderNote`, `RenderFolder`), apart from the patches', samples', and wavetables'.
+
+The command is `render`: a key, seconds, a velocity (the controller sends 0.8), and a path. The plugin (link.rs, `rendered`) plays a copy of the patch with its lock let go, at the host's rate with the macros where the host has them, and writes the file itself; nothing in the patch changes, no plan reaches the audio thread, and the instance plays on. An edit made meanwhile is not in the file. "Rendered." is said when the file is written, or why it could not be.
+
+The playing is calmsynth-render's `notes::held` (render/src/notes.rs), the same code the command line's `render` uses, so the two give the same file: one key pressed and held for the seconds (more than 0, at most 600), let go, then played on until half a second below -100 dB with a tenth of a second of it kept, or 30 seconds after the release where it never falls silent; the latency is taken off the start, as a host would. So the starting patch held for 1 second gives a file of 1.1 seconds. The file is two channels of 32-bit floats at the instance's rate, not normalised. The plugin answers nothing else while it renders.
+
+## 10. The fitter
+
+The fitter in the controller runs the command line's fit (docs/cli/analysis.md, section 9) on the instance and shows it. Code in PatchView.Fitting.cs and Fitting.cs.
+
+### 10.1. Choosing, Ctrl+Space
+
+On a node, opens its options; OK is "Fit it", and the tree then says the node checked. Ctrl+Space on one already chosen opens the same with a "Leave out" button.
+
+* **An input's rest, or a number setting**: lowest, highest, expected (starting where it stands), and confidence, a list of low, middle, high (middle at first). The range starts a quarter to four times the value for hertz, seconds, and milliseconds above 0, and otherwise the value plus or minus max(|value|, 1). "The lowest is under the highest."
+* **A modulation's line**: its minimum's lowest and highest, its maximum's lowest and highest, and one confidence; the two go to the fit as numbers of their own. Each range starts at its value plus or minus twice the larger of |minimum|, |maximum|, and 1.
+* **A setting of options, a switch, or a whole number of fewer than 16 values**: a list, "options to try", every one checked at first; at least two.
+* **A wavetable oscillator's table**: frames (8), smoothing (0.1), "Frames' levels may differ", and seconds to solve from, empty for all. One table at a time: choosing another drops the first.
+
+Anywhere else: "This can't be fitted." A patch loaded clears what is chosen.
+
+### 10.2. Setting up, Ctrl+A
+
+A dialog: the list "to fit", what is chosen; the list "targets", with buttons Add target (a recording from the file browser, then its note as `--notes` writes a step, "C4" or "C4:0.95" held for 0.95 seconds, starting at the render note) and Remove target; "minutes", 3 at first; a volume slider, 25 percent at first; "Fit the worst note"; "Match loudness", on; and Start, where the dialog lands once a target is added. "Nothing is chosen to fit.", "Add a target first.", "Not a number of minutes."
+
+Start writes the setup as JSON (`Fitting.Setup`) to a folder in the temporary folder, `CalmSynth fit\<instance>`, and runs `calmsynth --instance <its name> fit --setup <file>`, the command line found where Set command line says, then on the path, then at C:\CalmComputersCentral\repos\CalmSynth\target\release\calmsynth.exe, at below-normal priority on all but two of the processor's threads, so the host's audio comes first. The mathematics stays in one place, in Rust; the fit does not run in the plugin, which shares the host's audio threads.
+
+### 10.3. Running
+
+A dialog with a list: its first line how far the fit has come and the heard distance, then a line for each number chosen, "cutoff: settled near 2210 Hz", "makes little difference", or "searching, best ...". The lines change in place and are kept out of the reading, so they are read only as the player moves in the list; the announcements stand for them. Then the volume slider, Stop and keep, and Stop and discard.
+
+It speaks at each quarter of its evaluations, "50 percent; 3.2 dB apart.", and as it comes nearer, playing the best it has found through the controller's own audio (never touching the instance) and saying "Nearer: 2.9 dB apart.", no oftener than every ten seconds. Stop and keep stops it at the end of its generation and keeps what it found; Stop and discard, or Escape, stops it and sends nothing. Done, it says each note's heard distance, lists every value found, names its buttons Keep and Discard, and lands on Keep.
+
+### 10.4. Keeping
+
+Keeping sends each number, each choice, and the table, loaded from the file the fit wrote. Where the player changed a number chosen while the fit ran, it asks first. A macro's value is said for the host to set, a macro not being the patch's. The fit is played on a copy the instance saves and the command line reads back, so the player may go on playing and editing while it runs. The controller has no undo, so a fit kept is undone by hand.
+
+What the fit refuses names no key or command: a hint belongs in the command palette, not an error.
+
+## 11. Tests
+
+In controller/CalmSynth.Tests: CalmSynthTests.cs holds the inserts and their refusals, insert before a parameter opening the range dialog, the modulation dialog, From a patch (three) and From patches (four: an entry named, found by typing, inserted at once and not doubled, the file in the form the command line reads; a refused insert not kept; Shift+Enter with the modules checked; an entry whose module has gone forgotten and said; Delete to the last and the category; forty kept and cleared after asking), and the snippets (four: chosen by typed letters filling both boxes, with undo and redo in the box; one that changes what is there blanking the phase, reached by Alt+S; the wave formula's own list; an MSEG's). SaveTests.cs, eight, with five cases of the name from the file: the author credited, asked about, or kept. RenderTests.cs, four: the dialogs and what is sent, the note and folder kept, a refusal said, a note or seconds refused, and no files to browse. FitTests.cs, five: Ctrl+Space opens options and the tree says checked, Leave out; Ctrl+A with nothing chosen; a fit set up, started, said by its quarter and done, and kept; a fit discarded sending nothing; the command line itself refusing an instance not there, coming back as the fit's error. The tests' recent list is a file of their own (CalmSynth.Tests/Initialise.cs), never the player's.
+
+On the Rust side: testing/tests/grafting.rs (eight: two filters between, two modulators before a parameter, free with the note, a cycle keeping its delay, replacing, refusals), testing/tests/rendering.rs (`held`: the starting patch stops within a chunk of its release and keeps a tenth of a second; a release of 0.2 s played out; a patch that never falls silent ends 30 s after its key; bad seconds, keys, and rates refused in words), plugin/src/editing.rs (a `render` request writes a WAV at the planner's rate, builds no plan, and leaves the revision; a refusal writes nothing), and testing/tests/snippets.rs.
+
+## 12. Open
+
+* Cancelling a modulation dialog after an insert before a parameter does not take the insert back; there is no undo.
+* A fit's setup is kept only while the controller runs, not with the patch, so after changing the patch's structure the same fit is not one keystroke away.
+* The fitter's result could be followed by a summary and the region list, the controller's first analysis tool (docs/cli/analysis.md, section 12).
+* Rendering cannot be cancelled, and the plugin answers nothing else while it renders.

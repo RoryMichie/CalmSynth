@@ -3,7 +3,7 @@
 //! It starts from one patch, made here, with every one of its macros shown to the host as a
 //! parameter, and a controller connected over its socket may change it. The host saves the patch
 //! with its project, with the macros' values, as NIH-plug saved them before
-//! (docs/built.md), so that a project saved by either loads in the other.
+//! (docs/plugin/clap.md, section 11), so that a project saved by either loads in the other.
 //!
 //! Three kinds of thread touch it. The host's main thread activates it and saves and loads its
 //! state; the audio thread processes, and asks the host's thread pool, where it has one, to run
@@ -83,7 +83,7 @@ const MOST_EVENTS: usize = 1024;
 const READINGS_WAITING: usize = 1024;
 
 /// The most tasks the voices are split among, where the host has a thread pool: on Rory's
-/// i7-12700F, eight did best and twelve worse (docs/tests.md), as its four efficient
+/// i7-12700F, eight did best and twelve worse (docs/engine/performance.md, section 5), as its four efficient
 /// cores are slower than the rest and a phase waits for its slowest shard. Half the logical
 /// processors, which is about the cores, and never more than eight.
 /// CALMSYNTH_THREADS, where it is set to a whole number, is the most instead, 1 running every
@@ -168,7 +168,7 @@ impl PluginThreadPoolImpl for Instance {
         // Flushed here too, and put back after: a host's pool threads may or may not flush, and
         // a part of modes dying away has its top modes too small to be normal for seconds while
         // its low ones ring, which without this is a block in a hundred at ten times its cost
-        // (tests.md, the kits' cost).
+        // (docs/engine/performance.md, section 7).
         let _flushed = FlushDenormals::new();
         if index < job.count {
             unsafe { (*job.work)(&mut *job.shards.add(index)) };

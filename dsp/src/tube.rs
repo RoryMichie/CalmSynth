@@ -13,7 +13,7 @@
 //! rings for 60 dB left alone, as the string's is.
 //!
 //! The tube is made to sit in a loop with a breath, and a loop has one connection a sample
-//! late (docs/decided.md, every cycle has a delayed connection): the line is a sample shorter
+//! late (docs/engine/graph.md, section 3.2): the line is a sample shorter
 //! than the trip for it, and shorter again by the bell's delay at the note. A tube with nothing
 //! in a loop with it is a sample sharp for that.
 

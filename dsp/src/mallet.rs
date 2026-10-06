@@ -48,9 +48,9 @@ struct FeltShape {
 }
 
 impl FeltShape {
-    /// Found once for the whole program and kept: the integration takes about 2 ms, and until 3
-    /// October 2026 was done again for every felt blow made, which a voice let go did on the
-    /// audio thread, a block of 150 percent each time (tests.md, the instrument kit).
+    /// Found once for the whole program and kept: the integration takes about 2 ms, and when it
+    /// was done again for every felt blow made, which a voice let go did on the audio thread,
+    /// it cost a block of 150 percent each time (docs/modules/oscillators/mallet.md, section 3.2).
     fn find() -> Self {
         static FOUND: std::sync::OnceLock<FeltShape> = std::sync::OnceLock::new();
         *FOUND.get_or_init(Self::integrate)

@@ -492,7 +492,7 @@ internal sealed partial class PatchView(
     /// keys 21 and 108, and a key between takes the geometric line where
     /// both ends are above nothing, and the straight line otherwise and for
     /// decibels, which are a logarithm already. The instrument kit's rule
-    /// (docs/kits/instrument-kit.md, section 7), kept here beside it.</summary>
+    /// (docs/modules/kits/instrument-kit.md, section 4), kept here beside it.</summary>
     internal static double AtMiddleC(double bass, double treble, string unit)
     {
         const double along = (60.0 - 21.0) / (108.0 - 21.0);
@@ -1681,7 +1681,7 @@ internal sealed partial class PatchView(
             roots.Add(new KindNode("From patches", null,
                 [.. recents.Select(r => new KindNode(r.Title, null, []) { Recent = r })]));
         var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
-        // Tab reaches modules of another patch instead (decided.md, inserting from another patch).
+        // Tab reaches modules of another patch instead (docs/controller/dialogs.md, sections 1 and 4).
         if (fromPatch is not null)
         {
             var other = new Button(dialog, "From a patch");

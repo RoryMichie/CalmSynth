@@ -1,4 +1,4 @@
-//! The instrument kit (docs/kits/instrument-kit.md): the same bits as the reference with and
+//! The instrument kit (docs/modules/kits/instrument-kit.md): the same bits as the reference with and
 //! without its soundboard; and, as a survey, what it plays beside the piano built from parts.
 
 use calmsynth_engine::modules::InstrumentKit;

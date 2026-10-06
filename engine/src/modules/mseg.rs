@@ -543,7 +543,8 @@ struct Drawing {
     points: Arc<[MsegPoint]>,
     looping: bool,
     /// The halfway last heard, to the bit, and the bend it makes: a halfway at rest is turned
-    /// into its bend once, and not every sample (benchmarked, tests.md).
+    /// into its bend once, and not every sample (benchmarked;
+    /// docs/modules/oscillators/mseg.md, section 3.1).
     bend: Cell<(u32, Bend)>,
 }
 
@@ -612,7 +613,8 @@ impl Drawing {
     }
 
     /// The point after `point`, round to the first; by a comparison, as a remainder is a
-    /// division, and a point passed asked for several (benchmarked, tests.md).
+    /// division, and a point passed asked for several (benchmarked;
+    /// docs/modules/oscillators/mseg.md, section 3.1).
     #[inline]
     fn next(&self, point: usize) -> usize {
         if point + 1 == self.points.len() { 0 } else { point + 1 }
@@ -759,8 +761,8 @@ impl Voice for MsegVoice {
                 break;
             }
             // Where the segment starts, where it is going, how long it is, and how it goes,
-            // found once for as long as the voice is in it and not every sample (benchmarked,
-            // tests.md).
+            // found once for as long as the voice is in it and not every sample (benchmarked;
+            // docs/modules/oscillators/mseg.md, section 3.1).
             let starts = inputs.mono(Mseg::start(here));
             let nexts = inputs.mono(Mseg::start(drawing.next(here)));
             let lengths = inputs.mono(Mseg::length(here));

@@ -1,4 +1,4 @@
-//! The fitter as the controller runs it (docs/analysis.md, section 4): the whole fit read from
+//! The fitter as the controller runs it (docs/cli/analysis.md, section 10.3): the whole fit read from
 //! a JSON file, `fit --setup <file>`, and what it does said a line of JSON at a time, for the
 //! controller to show and speak. Nothing is kept: the last line says what was found, and the
 //! controller writes it into the patch, or does not. A line `stop` on its input stops it early,

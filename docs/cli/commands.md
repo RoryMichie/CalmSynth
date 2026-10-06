@@ -1,0 +1,152 @@
+# Commands
+
+Every command for working with CalmSynth outside a host: the `calmsynth` command line (section 1 to 9) and the cargo, script, and example commands for building, testing, benchmarking, and profiling (sections 10 to 13). `calmsynth help` and `calmsynth help <command>` say each command's own arguments; the skill in .claude/skills/calmsynth teaches Claude to use it. The measuring commands are in docs/cli/analysis.md.
+
+## 1. The command line
+
+The crate calmsynth-cli, in cli/, builds `calmsynth.exe`: `cargo build --release -p calmsynth-cli` puts it at target/release/calmsynth.exe. It is for Claude Code working with a player, or any player's agent: every gesture of the controller by name, on a patch file or a live instance; playing a patch offline to a WAV, or on a live instance for the player to hear; and measuring what it plays.
+
+Its edits are calmsynth-editing's, the same code the plugin runs for the controller's requests, so the two cannot drift. Each run does one thing and ends; `batch` does many.
+
+### 1.1. Where the patch is
+
+* `--patch <file>` (`-p`), or the environment variable CALMSYNTH_PATCH: a patch file, read whole, edited in memory, and written back once everything asked has been done (`FileSession`).
+* `--live` (`-l`): the one instance connected to the controller, which must be open, reached through its client socket (docs/plugin/protocol.md, section 1). `--instance <name>` (`-i`): the instance by the controller's name for it, its patch's name, or its hello's name. Either overrides `--patch`.
+
+On a live instance each edit is a request, answered with the patch after it. Rendering, sweeping, tapping, and fitting play a copy of the patch, which the instance saves and the command line reads back; a copy is numbered afresh, so each finds what it plays in the copy by name (`Session::copy`) and turns its commands back to the instance's own modules by name (`session::to_instance`).
+
+### 1.2. Names
+
+Modules, inputs, outputs, and settings are named as `show` names them; a module may also be named `#` and its number. A module's name with spaces is found by the longest prefix that names one (cli/src/knob.rs). Connections are named by the numbers `show` gives them, which a file gives afresh on loading.
+
+### 1.3. What an edit prints
+
+After an edit, what changed: the lines that were, then the lines that are now, compared without connections' numbers. "Nothing changed" is said only where no line changed and the edit said nothing itself. A table's contents are in no line of the patch, so `wavetable`, `sample`, and `load`, and every table edit, say what was loaded or what the table became in a line of their own.
+
+## 2. Reading the patch
+
+* `show [module]`: the patch, or one module and its connections, a line for each thing, each whole in itself. The first line is `patch "x" by "<author>" tagged <tag>:`, with "MIDI velocity add n" at its end only where it is not 0. A modulation of one source and one target is one connection, "connection 3 and 4: lfo1 audio to VA1 pitch, adds -1 to 1 semitones, by mod1"; a multiplying one is said without the input's unit; an input not used as its module is set says "not used"; a module muted, soloed, or silenced says so.
+* `describe <module> [part]`: what a module is, and each of its parts, or one part (engine/src/about.rs).
+* `kinds [category] [--describe]`: the kinds of module by the keys `insert` and `replace` take.
+* `instances`: the instances connected to the controller.
+* `recent`: what the player last inserted from other patches in the controller, newest first (docs/controller/dialogs.md, section 5): each its title, then the file and names as `insert-from` takes them, and "(the file is gone)" where it is. It reads and never writes that list.
+
+## 3. Making and changing the patch
+
+* `new <file> [--force]`: a new patch file, the patch a new instance starts with.
+* `insert <kind> between <connection>` | `before <module> <input>` | `beside <module>` | `free`: as the controller's inserts (docs/controller/dialogs.md, section 2). A shortcut key ("ladder low pass 24 dB") inserts its kind with its choice made.
+* `insert-from <file> "<names>" [between|before|beside|free ...]`, or `--replace <module>`: modules of another patch by their names there, comma-separated, joined where the place says (docs/controller/dialogs.md, section 4); prints what is said of it.
+* `replace <module> <kind>`, `rename <module> <name>`, `remove <module>`.
+* `connect <from> <output> <to> <input> [--side left|right]`: sound to sound is a plain connection; anything else goes through a new modulation at the depth the input declares.
+* `modulate <from> <output> <to> <input> <minimum> <maximum> [--side left|right]`: a new modulation with its depth given.
+* `depth <connection> <minimum> <maximum>`: the depth of the modulation a connection goes through.
+* `disconnect <connection>`: one through a modulation takes the modulation with it.
+* `combines <connection> adds|multiplies`; `delay <connection> on|off`, whether a connection carries a sample of latency.
+* `set <module> <input> <value>`: an input's rest, in its units.
+* `setting <module> <setting> <value>`: a number, a whole number, an option by its words, on or off, or a formula.
+* `voicing <module> per-voice|global|follow`.
+* `split-point <module> <point>`, `remove-point <module> <point>`: an MSEG's points, from 1.
+* `mute <module> [--off]`, `solo <module> [--off]`, `unmute-all`, `unsolo-all`.
+* `name <name>`: the patch's (the instance's) name. `author "<in full>" [--tag <tag>]`: sets both, either left out cleared, so `author` alone credits no one.
+* Polyphony: `voices <n>`, `mono glide|retrigger`, `glide time|rate <amount>`, `held <n|all>`, `release-hold <seconds>`, `smart-glide off|retarget|nearest [--window <seconds>]`.
+* `velocity-add <n>`, live only: what the instance adds to the velocity of every note its host plays, -127 to 127 (docs/plugin/clap.md, section 7).
+* `wavetable <module> <file>`: a table from a WAV or .wt file, as Serum or Surge writes them. `sample <module> <file>`: a sample into a sampler from a WAV file, its root key and loop from the file.
+* `save <file>`: the patch to a file, wavetables and all. `load <file>`: the patch from a file; the instance keeps its name.
+
+Numbers may be negative where an argument is a number.
+
+## 4. Batches
+
+`batch <file>`, or `batch -` for what is typed in: commands one to a line, `#` for a comment, all or none. Every line is read before any is carried out, so a line that cannot be read changes nothing; a byte order mark at the start, as PowerShell pipes, is left out. A line refused stops the rest. On a file the patch is written only at the end. On a live instance, where each edit is carried out as it is asked, the instance saves its patch before the first edit, and a refusal loads it back, its connections then numbered afresh as after any load: "The patch is as it was before the batch." `new`, `instances`, `migrate`, and `batch` are not allowed inside a batch.
+
+## 5. Migrating
+
+`migrate <file or folder>...`: brings patch files saved by an earlier CalmSynth to the format this one writes (docs/files/patchfile.md, section 4.1). Each file named, and every .calmsynth file directly in each folder named; the file as it was kept beside it with ".before" after its name; one in this format already left alone. A patch is brought over whenever it is loaded too, so this is for bringing files over without opening each.
+
+## 6. Tables
+
+`table <command> <module> ...`, a wavetable oscillator's table, read in words and changed (docs/files/wavetables.md has what each does; `calmsynth help table` sets out the formula language). Frames and harmonics from 1; `--frames` is one frame (3), a range (1-16), or all, which is the default.
+
+* `table show <module> [frame] [--harmonics <n|all>] [--hertz <pitch>]`: a line to a frame, or one frame with its sixteen loudest harmonics and as many more in order as asked, each with its frequency where a pitch is given.
+* `table wave <module> "<formula>" [--frames ...]`; `table harmonics <module> "<amplitude>" [--phase "<phase>"] [--frames ...]`. A formula may begin with a minus.
+* `table harmonic <module> <frame> <harmonic> <amplitude> [phase]`.
+* `table sort <module> "<formula>" [--descending] [--frames ...]`.
+* `table duplicate <module> <frame>`; `table remove <module> <first> [last]`; `table move <module> <from> <to>`; `table resize <module> <frames>`.
+* `table normalize <module> [--each]`; `table flatten <module> [--slope -6] [--amount 1] [--width 0.5] [--frames ...]`.
+* `table resample <module> [--note C3] [--seconds 1] [--frames 256] [--velocity 0.8] [--pre-roll <seconds or a-b>] [--seed <n>]`: the pre-roll is a length, or a range from which one is drawn at random by SplitMix64, from `--seed` or the clock, and said.
+* `table slice <module> <file> [--hertz <pitch>] [--frames 256]`.
+* `table rename <module> <name>`; `table save <module> <file>`; `table undo <module>` (a live instance only, which keeps 32 changes; a file has no undo).
+
+Each change says the table after it in a line.
+
+## 7. Playing
+
+What is played, for `render`, `compare`, `play`, `sweep`:
+
+* `--notes "<steps>"` (`-n`): steps one after another, a chord's keys joined by `+`, `_` a rest, `:seconds` after a step to hold it longer or shorter than `--length`, and `*` after a step for the sustain pedal, down from the first marked step until the step after the last of a run of them: "C3+E3+G3 F3+A3+C4:2 _ G2", "C3* E3* G3* C4". Notes as C3 or C sharp 3; middle C is C4, key 60.
+* `--midi <file>` (`-m`): a MIDI file instead, every track, by its tempo map (midly).
+* `--length <seconds>` each step (1), `--gap <seconds>` between steps (0), `--velocity` of written notes (0.8).
+* `--tail <seconds>` after the last release; by default until half a second of silence (below -100 dB), at most 30 seconds.
+* `--rate <hz>`: by default a live instance's rate, or 48000; `compare` plays at its target's.
+* `--macro <n>=<value>`, again for more: a macro from the start, numbered from 1; a live instance's macros are taken as they are, under any given.
+* `--tap "<module> <port>"`, again for more, and `--tap-wav <folder>`: listen to a module's input or output through the rendering (docs/cli/analysis.md, section 2).
+
+Commands:
+
+* `render -o <out.wav> [--png <file>]`: plays the patch offline to a WAV of two channels of 32-bit floats, the latency a host would compensate taken off the start, at a live instance's rate and with its macros; says the rendering's level and loudness; `--png` writes its spectrogram too. calmsynth-render's `notes::render` (render/src/notes.rs) is the same code an instance's own rendering uses, so the two give the same file.
+* `play`: the same notes played on a live instance itself, for the player listening to the host: sent through the controller and scheduled by the plugin's audio thread (docs/plugin/clap.md, section 9). It sounds only while the host runs the plugin.
+* `stop`: releases every key `play` holds on a live instance, and forgets what waits.
+
+## 8. Measuring
+
+Each in docs/cli/analysis.md:
+
+* `analyze <file.wav> [--json] [--harmonics 16] [--png <file>]`: level, loudness, envelope, pitch, harmonics, bands, brightness, stereo.
+* `compare --against <target.wav> [--no-align] [--no-level] [-o <out.wav>]` with what to play: the patch rendered at the target's rate, lined up, levelled, and measured side by side, with the distance and the regions where they differ.
+* `differ <file.wav> --against <target.wav>`: the same for two files.
+* `partials <file.wav> [--count 24] [--hertz <spacing>] [--json]`.
+* `movement <file.wav> [--json]`.
+* `sweep <module> <input or setting> <from>..<to> [--steps 9] [--spacing even|ratio] [--measure ...] [--against <target>] [--json]`, or `sweep macro <n> ...`.
+* `fit --param "<module> <part> <from>..<to>" --target <note>=<file.wav> [...]`, or `fit --setup <file.json>` as the controller runs it.
+
+## 9. Tests
+
+cli's own tests (`cargo test -p calmsynth-cli`): note names and steps; pitch and harmonics of a known tone, and of a held one loudest at its very end; an envelope's onset and fall; a band; a sound later and quieter lined up and levelled to nothing apart; the live session against a controller played by the test; a command made against a live instance's copy reaching the module of that name in the instance; "Nothing changed" said only where nothing else was said; and the measuring tests of docs/cli/analysis.md, section 11.
+
+## 10. Building
+
+* `cargo build --release -p calmsynth-cli`: the command line, target/release/calmsynth.exe.
+* `.\build-clap.ps1`: the plugin, build\CalmSynth.clap, for REAPER. Close REAPER first (docs/plugin/clap.md, section 13).
+* `dotnet build` in controller/: the controller; a Debug build copies it into Lightspeed's programs-dev folder. controller/CLAUDE.md has the rest.
+
+Builds target x86-64-v2 (.cargo/config.toml), so rounding is an instruction and not a call; Windows 11 from 24H2 needs such processors anyway (docs/engine/performance.md).
+
+## 11. Testing
+
+* `cargo test --workspace`: every test, optimised (Cargo.toml's test profile), about 45 s to run and a minute to build from nothing; unoptimised it takes nearly eight minutes, mostly five property tests. While working, run only the tests of what changed, `cargo test -p calmsynth-plugin` or one file, `cargo test -p calmsynth-testing --test saving`; the whole suite before a commit. docs/testing.md has what the tests hold.
+* `cargo test -p calmsynth-testing --test kit -- --ignored --nocapture`: the instrument kit's surveys, its level over the keys with the evening table to paste, and the kit beside the parts.
+* `dotnet test` in controller/: the controller's tests, headless, in about a second. `SRUI_RECORD=1 dotnet test` records the scenario files afresh.
+* `CALMSYNTH_RECORD=1 cargo test -p calmsynth-protocol`: writes the protocol's fixtures afresh (docs/plugin/protocol.md, section 3).
+
+## 12. Benchmarks and profiling
+
+* `cargo bench -p calmsynth-render`: the block times (render/benches/block_time.rs): 32 voices of three oscillators and four modulators, at 48 kHz times the oversampling factor, modulators per voice, global, and per voice with a cycle in every voice; worst block first.
+* `cargo bench -p calmsynth-render --bench stress`: the stress patches, each written to patches/stress as a .calmsynth file for the controller to open. The largest, bloat, is 8 MB and not committed; running the bench makes it. Runaway feedback gives out infinities and then NaN: open it with the track muted.
+* `cargo bench -p calmsynth-render --bench threads`: the stress patches with their voices split among 1, 2, 4, 8, and 12 tasks, on a pool of spinning threads such as a host keeps (render/benches/pool.rs).
+* `cargo bench -p calmsynth-render --bench mseg`: the MSEG beside the VA oscillator, by points, curve, pitch, points moved, and as a modulator, a line each, with its memory.
+* `cargo bench -p calmsynth-render --bench instrument`: the resonator by modes, kind, the two sides apart, pitch, decay, and strike point moved, struck by a mallet and ringing, and at rest; the mallet alone; the string plain, with places, and in unison; the parts that push back; a line each, with a resonator's memory.
+* `cargo run --release -p calmsynth-render --example profile -- <file> [tasks] [run]`: plays a patch file for ten seconds with every voice held, for a profiler, and prints the mean share of a block's real time, the median, the 99th percentile, the worst, and the first block's cost (the one in which every note begins). Given a number of tasks, it splits the voices among them on the threads bench's spinning pool, as the plugin does on a host's, which says what a host sees, the pool's noise in the mean; without, everything runs on one thread, which is what a profiler wants. `run` plays a key pressed every block and let go eight blocks on, so voices begin and end all the while. Denormals are flushed as in the plugin. Under Intel VTune give it Windows paths with the drive letter, `C:/...`, as it refuses a POSIX one; the example's header has VTune command lines whose reports are plain text. VTune's installer fails under NVDA 2026.1's release candidate (it does not pass the installer's signature check, 0xc0000428); run silently, `<installer>.exe -s -a --silent --eula accept`, it installs.
+
+## 13. Example renders
+
+Each writes a file to listen to, in the working folder:
+
+* `cargo run --release -p calmsynth-render --example render_patch -- <file> <out.wav>`: a fixed phrase on a patch file (single notes up the keyboard, a chord, the lowest and a high key), for comparing one build's samples with another's bit for bit (`cmp`) after a change that should not change the sound.
+* `--example piano_kit`: the instrument kit's six instruments as patches (piano kit, marimba kit, clarinet kit, flute kit, pan flute kit, bowed string kit), each with a room, and render_patch's phrase on each to a WAV of the same name.
+* `--example chords`: chords.wav, four chords of two sines an octave apart (the upper 12 dB down) into the voice sum under an envelope, one slow global oscillator bending all their phases.
+* `--example wavetable [-- <file>]`: wavetable.wav, the four chords with a bass note under each, on one wavetable oscillator of seven copies 15 cents out at most, 64 frames from sine through saw to square, the frame swept end to end and back every four seconds; or any wavetable file, brought to a peak of 0.8.
+* `--example warps`: warps.wav, the six phase warps in turn, three seconds each on a held A of a five-copy saw, each amount swept from nothing to all and back.
+* `--example spectral`: spectral.wav, the ten spectral warps in the same way over a saw-to-square table, each brought to one peak, the peaks printed.
+* `--example feedback_fm`: feedback_fm.wav, three seconds of an oscillator modulating its own phase, the smallest patch with a cycle.
+* `python demos/make.py [instrument]`: renders the instrument kit's listening set with the release command line (which must be built) and measures it: a folder in demos for each instrument and variant (the piano without its sympathetic strings, from parts, without its knock and damper noise; the marimba without tubes, with strong tubes, with a knock), an .ogg for each test (keys, velocities, a chromatic octave, chords, repeats, short and long notes, a phrase, and for the piano the pedal and the top), and measurements.txt: every note's peak and RMS in dB, its pitch from its key in cents, its strongest partial, and what looks wrong under Flags. It wants numpy and ffmpeg.
+* Patches in patches/ to render with the command line, such as `calmsynth --patch "patches/marimba.calmsynth" render -o marimba.wav --notes "A2:0.3 _:1.2 C4+E4+G4:0.3 _:1.5"`: the marimba (a mallet and a resonator), the electric piano (a hammer, a tine, and a pickup), the clarinet (a reed into a closed tube and back), the flute (a jet into an open tube), and the bowed string (a bow on a string).

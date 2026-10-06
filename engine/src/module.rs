@@ -575,8 +575,8 @@ impl Output {
     }
 }
 
-/// Which half of a module of two halves a port belongs to (docs/kits/instrument-kit.md, two
-/// halves): the voice half, run for each sounding voice as a per-voice module is, or the whole
+/// Which half of a module of two halves a port belongs to (docs/engine/graph.md, section 5;
+/// docs/modules/kits/instrument-kit.md, section 2): the voice half, run for each sounding voice as a per-voice module is, or the whole
 /// half, run once for the patch after it as a global module is, hearing what the voice half gives
 /// it summed over the voices by a hidden connection, the link. A module of one half, which every
 /// module is unless [`ModuleSpec::link_channels`] says otherwise, has every port in its voice

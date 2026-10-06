@@ -14,7 +14,7 @@ Disagree when there is reason to. Rory would rather hear "I think that's wrong, 
 
 ## 2. The decisions that shape everything
 
-These hold across the code; docs/decided.md has the history of each.
+These hold across the code; docs/principles.md has each with its reason.
 
 * **GPL-3.0-only.** Code may be ported straight from Surge XT and Vital; CREDITS.md lists every file that is, and a new port is added there.
 * **The DSP core knows nothing of hosts, formats, or the controller.** The plugin is by clack.
@@ -32,29 +32,26 @@ These hold across the code; docs/decided.md has the history of each.
 ## 3. Where things are written down
 
 * docs/next.md - what the next session is to do. Read it first when a session begins; rewrite it when one ends.
-* docs/decided.md - Rory's decisions about the player's experience and the product, and the reasons.
-* docs/open.md - questions on Rory's ground that Claude had to answer provisionally to keep building. Not for Claude's own decisions, which are recorded with the thing itself.
-* docs/proposed.md - designs put forward and not yet settled.
-* docs/built.md - every crate, module, and feature as built.
-* docs/internals.md - how the engine works: plan, state, handovers, chunks, connections, voices on threads.
-* docs/tests.md - what the tests hold, and every benchmark and optimisation, including those tried and taken out.
-* docs/running.md - every command, the examples and benches among them.
-* docs/formulas.md - the wavetable formula language, and the formulas of an MSEG's curve and a resonator's modes, for players.
-* docs/analysis.md - the command line's tools for measuring sound, and the plan for them.
-* docs/kits/ - one file for each kit: what it is, why it is one module, its ports, and what is open.
+* docs/principles.md - the rules that hold across the code, each with its reason.
+* docs/engine/ - how the engine works: the graph, planning, state, voices, modulation, reports, performance.
+* docs/modules/<category>/ - one file for each module, in the categories of engine/src/kinds.rs: what it is, its ports, how it works, what it was measured against, and what is open.
+* docs/plugin/, docs/controller/, docs/files/, docs/cli/ - the CLAP plugin, the controller, the file formats, and the command line.
+* docs/testing.md - the testing crate and what each test file holds.
+* docs/ideas.md - designs not yet built that have no module to live in.
 * public-manual.md - the user manual. Rory's text; Claude edits it when asked, and suggests freely.
-* protocol/PROTOCOL.md - the controller protocol. controller/CLAUDE.md - building and testing the controller. reference/ - what Vital's, Surge's, and Serum's code or sound does, read from source or measured.
+* protocol/PROTOCOL.md - the protocol's specification. controller/CLAUDE.md - building and testing the controller. reference/ - what Vital's, Surge's, and Serum's code or sound does, read from source or measured.
 
 ### 3.1. How to write them
 
-* Describe what is, in the present tense and plain technical English. History belongs in the commit log; a doc says when something changed only where the change still matters to a reader.
-* Numbered headings, and references by section ("built.md, section 4.2"), as the knowledge base's documentation guideline says.
-* Say who decided something where that matters, which is mostly decided.md. Paraphrase rather than quote, except where the exact words are the decision, such as a name.
-* Keep a file to one job. Much of docs/ was written in an older, more ceremonial style and has grown large (built.md is over 250 KB); restructuring it is planned. Until then, write new material in this style and tidy what you touch.
+* Describe what is, in the present tense and plain technical English. History belongs in the commit log.
+* No attribution and no dates: nobody's decisions are recorded. A rule is stated as a rule, with its reason; if it needs an owner to stand up, it is not holding its own weight.
+* Numbered headings, and references by section ("docs/engine/voices.md, section 3"), as the knowledge base's documentation guideline says.
+* Keep a file to one job. Unbuilt designs and known problems go in the "Open" section at the end of the file they belong to.
+* When something is built or changed, update its file in the same commit.
 
 ## 4. Crates
 
-A Cargo workspace; built.md has each in full.
+A Cargo workspace.
 
 * dsp - primitives, no allocation, no plugin types.
 * engine - the document, modules, planner, and engine. engine/src/kinds.rs is the one list of module kinds, and engine/src/about.rs holds their descriptions.
@@ -76,7 +73,7 @@ A Cargo workspace; built.md has each in full.
 * A test that grows past about 10 s is raised with Rory. The cure is usually fewer random cases by default, with a way to ask for more; a new property test starts with a modest number of cases.
 * `.\build-clap.ps1` builds build\CalmSynth.clap for REAPER. REAPER must be closed first, as it holds the file open, often even after CalmSynth is off every track.
 * `cargo build --release -p calmsynth-cli` builds target/release/calmsynth.exe.
-* running.md has benchmarks, profiling, and the example renders.
+* docs/cli/commands.md has benchmarks, profiling, and the example renders.
 
 ## 6. Git
 

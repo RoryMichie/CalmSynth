@@ -1,0 +1,187 @@
+# The CLAP plugin
+
+The crate calmsynth-plugin, in plugin/, is the engine as a CLAP instrument, built with clack (github.com/prokopyl/clack, from git at a fixed revision; plugin/Cargo.toml has it). It has one stereo output, one note input that takes CLAP notes and MIDI, and no audio input. Plugin ID "com.calmcomputers.calmsynth", features instrument, synthesizer, stereo.
+
+Its interface is not a plugin window: the plugin talks to the controller over a socket (docs/plugin/protocol.md), because every host has its own focus quirks inside plugin windows, and a window of our own has none.
+
+The files:
+
+* plugin/src/lib.rs: the plugin, its threads, the host's events, state, latency, and the thread pool.
+* plugin/src/params.rs: the host's parameters, the macros and the slot pool.
+* plugin/src/editing.rs: the editing side, which holds the patch, makes plans, carries out requests, and keeps table undo.
+* plugin/src/link.rs: the thread that talks to the controller.
+* plugin/src/playing.rs: keys a client of the controller plays.
+* plugin/src/patch.rs: the patch a new instance starts with (calmsynth_editing::starting_patch).
+
+## 1. The starting patch
+
+A new instance plays the barest patch there is: the note, a VA saw that follows the keyboard, straight into the voice sum, and the master output. There is no envelope, so a note sounds while its key is held and for at most one chunk after. The voice sum's amplitude rests at 0.25, so four notes together never pass full scale, where REAPER mutes a track.
+
+## 2. Threads
+
+clack divides the plugin into three parts, and each thread touches its own.
+
+* **Instance** (shared by every thread): the link's shared state, each macro's value as an atomic, the velocity add as an atomic, the host's thread pool and latency extensions, and the job the host's pool is running.
+* **MainThread**: activation, parameters, state, latency, the audio and note ports, and the handle of the link's thread.
+* **Processor** (the audio thread): the engine, the queues to and from the editing side, the queue of probe readings, the queue of keys a client plays, and the queue of values the host set.
+
+The editing side (struct Editing: the document, the planner, the revision count, the instance's name, the author, and table undo) sits behind a mutex that the main thread and the link take and the audio thread never does. New plans and rests reach the audio thread through a lock-free queue (rtrb, 256 entries, `ToAudio::Plan` or `ToAudio::Rest`); old plans go back through another (64 entries) to be dropped off the audio thread. If the return queue is ever full, the old plan is leaked rather than freed on the audio thread.
+
+A rest set by the controller builds no plan: it goes to the audio thread in the same queue as plans, so a plan carries every rest set before it and a rest set after reaches the audio thread after it. The engine moves it there in 5 ms (docs/engine/state.md has the ramp).
+
+The link, a thread of the plugin's own (section 8), starts at the first activation, so a host that only scans the plugin never starts it. It is joined when the main thread's side is dropped.
+
+## 3. Processing a block
+
+Each block, on the audio thread:
+
+1. Denormals are flushed (FTZ and DAZ set in MXCSR for the block, restored after).
+2. Plans and rests waiting in the queue are taken up in order. A rest the controller set that has a host slot is told to the host as a parameter event at sample 0.
+3. A macro set off the audio thread since the last block becomes an event at sample 0.
+4. The host's events: note on and off by CLAP or by MIDI (status 0x90 with velocity above 0 presses, 0x80 or 0x90 at 0 releases), the sustain pedal as MIDI controller 64 (down from 64), and parameter values. A note for "every key" (CLAP's wildcard) is ignored. The velocity add (section 7) is applied to every note-on.
+5. Keys a client plays are scheduled (section 9). Everything is sorted by sample; at most 1024 events a block, more dropped.
+6. The engine runs, on the host's thread pool where there is one and the plan has more than one shard (section 5), otherwise on the audio thread.
+7. Probe readings go into a queue of 1024 for the link; more are dropped.
+8. Any sample that is not finite is replaced by 0, for the host's sake.
+9. The block is counted for the instance's info (section 10).
+
+## 4. Host parameters
+
+The host's parameters are every macro and a pool of slots for the patch's rests and settings: 1024 + 1024 parameters declared, nearly all hidden at any moment.
+
+### 4.1. Why a pool
+
+CLAP lets a parameter's name and hidden flag change while the plugin runs (an info rescan), but changing the count or a range needs a full rescan while the plugin is deactivated, which cuts every note. So the pool is declared whole, every slot runs from 0 to 1, and a slot is hidden until a part takes it. An edit that gives a part a slot or takes one away is an info rescan and never a restart.
+
+Showing all 1024 macros as visible parameters makes REAPER build a control for each, which made the FX window unusable with NVDA; hidden parameters get no control.
+
+### 4.2. Macros
+
+There are 1024 macros (engine MACROS). Each keeps the CLAP ID NIH-plug gave it, a 31-bit hash of "macro1" onwards (`macro_id`), so automation drawn under the older NIH-plug build still lands on them; a test holds Macro 11's ID to the one clap-validator printed. A macro is hidden until a macro module reads it, and is then named after the first module that reads it ("Timbre"). Its text is its value to three decimals.
+
+A macro the host sets while processing reaches the engine at its sample. One set off the audio thread is taken up at the start of the next block.
+
+### 4.3. Slots
+
+Slot IDs start at 0x4000_0000, above every macro ID (a test holds that no macro ID is a slot's). What takes a slot (params.rs, `wanted`):
+
+* every rest of an input in use that is not for sound;
+* every setting that is a number, a whole number, a choice, a switch, or a key;
+* a wavetable oscillator's table and a sampler's sample, where the controller has sent the folder they are chosen from (section 4.5).
+
+Inputs for sound, and tables and samples with no folder, take none.
+
+A slot is named "<module> <part>", "ladder1 cutoff". Its 0 to 1 maps linearly onto the part's automation range, in the part's own units. For an input, `Input::automation_range` (engine/src/module.rs): the range the input declares, else by unit:
+
+    Hz           0 to 20000
+    seconds      0 to 10
+    milliseconds 0 to 100
+    semitones    -48 to 48
+    dB           -60 to 24
+    cycles       0 to 1
+    plain number -1 to 1 where the input takes its signal straight,
+                 0 to 2 where it usually multiplies, 0 to 1 where it adds
+
+A modulation's minimum and maximum take the range of the input its output moves. For a setting: a number by its unit (Hz 0 to 20000, seconds 0 to 10, semitones -48 to 48, otherwise 0 to 2); a whole number its least to most; a choice its options; a switch 0 or 1; a key 0 to 127. A rest set by hand beyond the range is kept; only the lane cannot reach it. The mapping is linear even for hertz, because "a lane at 0.5 is 10 kHz" is a number a player can reason with. No slot is flagged stepped, as that flag cannot change without a restart; a choice or switch rounds.
+
+The text the host shows is the value in its units, "1000 Hz", "low pass 24 dB", "C 4" (decimals by size: none from 100, one from 10, two from 1, four below), and text typed in the host is read back the same way, with or without the unit.
+
+After every edit the table is reconciled with the patch (`Params::reconcile`): a part gone frees its slot; a new part takes the next free slot after the last one given, round the pool, so a freed slot is not reused until the pool has gone round and a lane drawn on it is not quietly given to a stranger; a renamed module renames its slots. The link then asks the host for a callback on the main thread (`request_callback`, `on_main_thread`), which asks for an info rescan, and a values rescan where values moved other than by the host.
+
+### 4.4. Values from the host
+
+A value the host sets while processing goes into the engine at once where the slot is a rest, and into a queue (1024) for the link, which puts it into the patch at its next look, every 100 ms, whether or not a controller is connected. A rest changes the patch quietly: the controller is sent a `rests` message with each moved rest once at its last value, and the patch's revision does not move. A setting is an edit like any other, made through calmsynth-editing as the controller's `set_setting` is; a refusal is logged and the value put back; the revision moves and the controller gets the patch. A value set while not processing (the params flush on the main thread) goes into the patch directly, and from there to the audio thread.
+
+### 4.5. Files from a folder
+
+The controller sends its wavetable folder and sample folder (`set_folders`) when a plugin arrives and whenever either changes. The plugin lists the .wav and .wt files of the first and the .wav files of the second, by name, sorted without regard to case, once, when the folders come; a file added later is not offered until a folder changes or the plugin connects again. A table's or sample's slot then runs over the files: 0 is what the module has now, said by its name, and k is the kth file, said by its file name. The module's current table sits at the file whose stem is its name (a sample also at its full file name). Typed text is matched to a file name or stem. Moving the slot loads that file through the editing side, as the controller's `load_wavetable` and `load_sample` do, and the plugin reads the file itself, so only files the plugin can read are listed.
+
+### 4.6. Order
+
+REAPER lists hidden parameters too, so the order parameters are declared in is the order a player browses (`params::Entry`, `Table::order`): macros a module reads first, then the slots from 0, which parts take from the bottom up so the parameters in use sit at the top, then the unread macros last. CLAP lets the order change only by a full rescan while the plugin is deactivated, so:
+
+* the order is set when the plugin is deactivated, with a full rescan where it changed;
+* a macro module added or taken away asks the host for a restart (`request_restart`), which cuts the notes sounding; a macro renamed keeps its place and needs no restart;
+* a state loaded while the plugin is inactive sets the order from the patch as saved, before the host reads the parameters.
+
+### 4.7. Saved with the host's state
+
+The slots are saved in the host's state by their modules' and parts' names (`SavedSlot`: slot number, module, rest or setting) and found again by name on load, so a project keeps its lanes. A slot saved under an older format's names is brought to the current names with `calmsynth_patchfile::input_now` and `module_now` (docs/files/patchfile.md, section 4). A patch opened from a file in the controller has new modules and takes new slots.
+
+## 5. The host's thread pool
+
+Where the host offers CLAP's thread pool, the planner splits the voices into tasks (`tasks_wanted`): half the logical processors, at most 8, at least 1. On an i7-12700F (8 performance and 4 efficient cores), 8 tasks did best and 12 did worse on every stress patch, since the efficient cores are slower and a phase waits for its slowest shard (docs/engine/performance.md). The environment variable CALMSYNTH_THREADS, a whole number, overrides it (clamped to 1 to 64); 1 runs every voice on the audio thread, for finding out whether the pool is behind a problem. Without a pool everything runs on the audio thread.
+
+Each phase of the plan that can run in parallel is handed to the pool: the audio thread puts the job where `PluginThreadPoolImpl::exec` finds it, calls `request_exec`, and withdraws the job once it returns. Each task flushes denormals for as long as it runs, since a host's pool threads may not, and a part of modes dying away otherwise costs a block in a hundred at ten times its usual cost. A host that refuses the request has the shards run in turn on the audio thread.
+
+## 6. Latency
+
+The plugin tells the host the patch's latency in samples, as CLAP requires: a latency change is announced while the plugin is being activated. The editing side keeps its latest plan's latency; where an edit or a loaded patch leaves it other than what the host was told at activation, the link asks the host to restart the plugin (`request_restart`, thread-safe, through a host handle kept for the link with a `'static` lifetime it stands in for). Activating, which keeps the patch, calls the host's `latency.changed` and answers `get` with the new value. The restart cuts notes sounding, as any activation does. REAPER lines the rest of the mix up from then.
+
+## 7. The velocity add
+
+What the instance adds to the velocity of every note its host plays, from -127 to 127 as MIDI counts velocity: for testing different velocities from a keyboard whose velocity cannot be set, such as REAPER's virtual one. It is an AtomicI32 in the link's shared state, set by the editing side on `set_velocity_add` and read by the audio thread once a block:
+
+    velocity = clamp(velocity + add / 127, 0, 1)
+
+applied to each CLAP note-on and each MIDI note-on. A note pressed stays pressed even at 0, so the whole range is reachable from any key. Keys a client plays with `play` are not changed, since their velocities are given by number. It is the instance's, not the patch's: carried in the patch message beside the instance's name, kept through a patch loaded, and saved in neither the patch file nor the host's state, so a project opens at 0. It is not a host parameter. The plugin's editing side handles the command itself; calmsynth-editing refuses it ("the velocity is added by the plugin, to the notes its host plays"), so on a patch file the command line refuses it.
+
+## 8. The link
+
+plugin/src/link.rs. A thread that connects to the controller's socket (`%LOCALAPPDATA%\CalmSynth\controller.sock`) with uds_windows, and tries again once a second while it cannot (also when a controller of another protocol refuses it at once). While connected it sends the hello (protocol, synth, version, instance name, the instance's name, and the catalogue of kinds), then the patch whenever its revision changes, `rests` when the host moved rests, probe readings, and `info` once a second; and it carries each request to the editing side and its reply back. It takes the editing lock only for as long as a request takes, and looks at the socket every 100 ms. Readings made while no controller listens are dropped.
+
+Two kinds of request are made with the lock let go, so that the host's main thread never waits on them:
+
+* a table edit that plays the patch or reads a file (`calmsynth_editing::is_slow`: resample, slice, load): the table is made from a copy of the patch, then only the table is put in, whatever else changed meanwhile;
+* `render`: the patch is copied and played to a WAV file (docs/controller/dialogs.md, section 9); nothing in the patch changes and no plan goes to the audio thread.
+
+Whether or not a controller is connected, every 100 ms the link puts values the host set into the patch, tells the host of changed parameters, and asks for a restart where the latency or the macro order needs one.
+
+## 9. Keys played by a client
+
+A client of the controller (the command line's `play`) sends keys with times. They reach the audio thread through a queue of 8192 (`playing::MOST_WAITING`); the audio thread schedules each by its own count of samples from the block it takes it up in, beside the host's notes. `stop_notes` forgets what waits and releases what is held. Keys played this way sound only while the host is running the plugin.
+
+## 10. What the instance tells the controller
+
+Once a second, `info` (link::Running): the host's name and version, rate, largest block, latency, whether there is a thread pool and how many tasks, voices and voices sounding, memory, blocks since the last info, mean and worst load as a share of real time, every macro not at 0, and for the worst block, how long sound had been made when it began (`worst_after`, seconds from the first of the voices then sounding) and how many voices were sounding (`worst_sounding`).
+
+A block that is silent (peak under 1e-6) after two seconds of silent output (`QUIET`, `IDLE_AFTER_SECONDS`) is counted in the mean load but never as the worst: REAPER lets a silent plugin's threads sleep, and the block that wakes them is slow for the host's reasons. The controller says a block over its time unasked (docs/controller/tree.md, section 9).
+
+## 11. State
+
+The state is saved in NIH-plug's format, so a project saved by the NIH-plug build loads and one saved now loads in that build: eight bytes of length, little-endian, then JSON with the plugin's `version`, `params` holding each macro not at 0 as `{"f32": value}` under "macroN", `fields.patch` holding the patch file's JSON as a string, and `slots` (section 4.7), which the older build ignores. Loading checks the length against what there is, so random bytes are refused rather than read as a length to reserve.
+
+A state loaded while active replaces the patch at once (`Editing::replace_with`) and asks for a restart if the latency changed; one loaded before activation waits for it. The host is told the parameters changed. The patch's name and author are saved with it; the velocity add and table undo are not.
+
+A patch loaded in place of another carries none of the old patch's module state: a document has a lineage, kept by every copy and edit, and the planner carries state only within one lineage (docs/engine/state.md).
+
+## 12. Logging
+
+`log` appends lines, each with a Unix time in seconds, to `%LOCALAPPDATA%\CalmSynth\log.txt`. Never called on the audio thread. It records activation (rate, largest block, whether there is a thread pool and how many tasks), latency changes and the restarts they ask for, parameter rescans, connections to the controller, and states that could not be read.
+
+## 13. Building and validation
+
+`.\build-clap.ps1` runs `cargo build --release -p calmsynth-plugin` and copies target\release\calmsynth_plugin.dll to build\CalmSynth.clap, for REAPER to find there. REAPER holds the file open while the plugin is loaded, and often after the last instance is gone, until REAPER closes; the script says so when it cannot replace the file. Close REAPER before building.
+
+The plugin crate depends on calmsynth-render, for rendering a patch to a file.
+
+clap-validator (github.com/free-audio/clap-validator) under clack: 44 checks, 34 passed, none failed, 10 skipped. Under NIH-plug four had failed, all NIH-plug's own: three of state saved and reloaded with parameters set while processing coming back at their defaults, and a crash on random bytes as state.
+
+## 14. Tests
+
+* lib.rs: the starting patch saved and loaded to the bit; the velocity add at its ends; the macros' IDs; the state saved and loaded with slots; a state NIH-plug saved loads, and nonsense is refused.
+* params.rs: no macro ID is a slot ID; every rest and setting takes a slot named after its module with its range and text; a gone module frees its slots and they are not reused until the pool goes round; a renamed module renames its slots; a macro is named after its reader; slots saved by name are found again; a setting slot makes the change the host asks; a wavetable folder gives each table a slot over its files; a modulation takes the range of what it moves; named macros, then slots, then the rest; number text.
+* editing.rs: a value from the host moves a rest or changes a setting, and a load keeps the slots; an edit that changes the latency is kept for the host; a rest builds no plan; a velocity add reaches the audio thread and builds no plan; the author is saved and comes from a patch loaded; table edits and undo; a table renamed and undone; the patch rendered to a file and left as it was; inserts, replace, and refusals.
+* link.rs: a controller over a real socket hears the patch and changes it; an idle block is in the mean and never the worst.
+* playing.rs: keys played at their samples; stopping.
+* patch.rs: a note at a quarter of full scale that stops with its key; a chord below full scale.
+* testing/tests/kinds.rs holds every input's automation range to contain its rest.
+
+## 15. Open
+
+* Opening the plugin's window in the host could focus its tree in the controller, starting the controller if it is not running. Not built.
+* REAPER still lists the hidden free slots and unread macros at the end of its parameter list. A smaller pool would shorten the list at the price of a restart when it fills; not done.
+* A macro module added or removed restarts the plugin to reorder the list. Leaving the macro where its slot falls until the next activation would avoid cutting notes.
+* A host's lane on a renamed input of the instrument kit is not carried over (docs/files/patchfile.md, section 4).
+* The velocity add could take a slot if wanted.
+* Half-pedalling: the pedal is a switch through the plugin, protocol, and engine (MIDI controller 64 at 64 or more is down); a half pedal would need a number.

@@ -1,0 +1,95 @@
+# Testing
+
+Tests and benchmarks come first and are the grounds for any claim of stability (docs/principles.md, section 12). Most of the engine's tests live in the calmsynth-testing crate, testing/, against a second, simple scheduler and over random patches. Benchmarks are docs/engine/performance.md.
+
+## 1. The testing crate
+
+FOR TESTS ONLY: nothing in it is part of the synthesizer, and the synthesizer never depends on it. Every file in it opens so.
+
+* **The reference scheduler** (testing/src/reference.rs, `render_one_sample_at_a_time`): a patch run the simplest way there is. Every body advances one sample at a time and one voice at a time, in one fixed order (repeatedly, the oldest that waits on nothing still to come); every delay is a queue; latency is pushed along the wires until nothing moves. There are no groups, spans, rings, shards, or plan. It shares no code with the planner, scheduler, or voice board, which is the point: the engine is right when it gives the same samples bit for bit, on any patch and whatever is played. It does share the document's settling of voicings, `connections_played`, `Rest`, and the polyphony crate's `Mono`, `Chords`, and `Glider`, each of which has tests of its own. It does the rest by its own code: spare voices and the 5 ms fade of a taken note, the notes-held limit, telling modules a voice ended, release hold and the pedal (by rewriting what is played before playing it), modules of two halves, rests set while playing, and `rest_moved`. It allocates as it goes, is many times slower than the engine, and cannot follow an edit.
+* **TestOnlyDelay** (testing/src/delay.rs): passes sound through so many samples late and declares that latency, for the null test of latency compensation.
+* **TestOnlyHalves** (testing/src/halves.rs): a module of two halves as plain as can be. The voice half gives each voice's sound times its amplitude, on its own output and down the link; the whole half gives the link, the voices summed, plus an offset. So the whole output is what a gain into the summed voices gives, plus the offset once.
+* **The counting allocator** (testing/src/allocation.rs): linking the crate makes it the allocator of the whole test program. It passes every request to the system allocator and counts, per thread, allocations, frees, and bytes asked; `measure(work)` says what `work` asked on this thread.
+* **Random patches** (testing/src/patches.rs, by proptest): a patch is a random run of edits made to an empty document (adding VA and wavetable oscillators, FM and instrument kits, resonators, mallets, pickups, strings, tubes, breaths, bows, gains, pans, envelopes, delays, macros, notes, and sums; connecting, modulating, to one side or both; delaying; changing what a connection does, settings, rests, names, and voicings; removing; polyphony, held counts, release holds, smart glide, and mono with short glides), after which some modules are connected to the output, half of them by way of a pan, so most patches can be heard and many sound different on the two sides. Modules, ports, and connections are picked by position, wrapping round, so every edit means something on every patch. A change to a whole-number setting stays within 16 of its least, as a kit of a thousand operators took the reference minutes. Random playing: a few keys pressed and released with no regard to whether they were held, so keys are pressed twice, released unpressed, and pressed beyond the voices; the pedal; macros; and rests set while playing.
+* **Threads:** a `Parallel` that runs every shard on a thread of its own, started for the call; for tests, as starting threads allocates.
+* `test_table()`, a shared wavetable of a sine, a saw, and a square to the 200th harmonic; `assert_same_bits`, which says where two runs first differ.
+
+## 2. What every module is held to
+
+testing/tests/kinds.rs and allocation.rs hold every kind in engine/src/kinds.rs, so a kind added to the list is tested from the moment it is there:
+
+* its name is the list's, found by key and name, and does not end in a digit; its shortcuts make it with their choice made;
+* every parameter's automation range holds its rest;
+* it plays with every input moved and gives nothing that is not a number;
+* the same bits in blocks of any size, and as the reference has it (which advances one voice at a time);
+* it is saved and loaded to the same file and the same sound;
+* it takes the memory it declares, for 1, 5, and 64 voices.
+
+And over random patches, built of the kinds whose interplay the engine most needs held (section 1): the same bits in any blocks and as the reference (scheduler.rs); the same bits among 2 to 8 shards (shards.rs); no allocation or free while running or installing (allocation.rs); the same file and sound saved and loaded (saving.rs).
+
+## 3. The files of testing/tests
+
+* about.rs: every kind described whole, every part with words of its own and nothing described it lacks; an ignored `print_parts` lists every part with its rest, unit, and nudge.
+* allocation.rs: the counting allocator counts; a module takes the memory it declares; running and installing never allocate or free.
+* convolver.rs: the convolver's impulse response, mix and gain, blocks, and saving.
+* document.rs: the rule of cycles, what a new connection starts as, which modules are per voice.
+* edits.rs: an edit builds only what it added, and what was sounding goes on; a patch loaded over another takes nothing from it.
+* effects.rs: the delays, echo, chorus, flanger, comb, phaser, compressors, string's damper, DC blocker, and the rest of the effects.
+* envelope.rs: an envelope's times and sustain as inputs, turned mid-note.
+* filter.rs: the core filter's cutoff moved by connections and the keyboard.
+* fm.rs: the classic FM kit.
+* gestures.rs: the controller's gestures on the document.
+* glide.rs: smart poly glide.
+* glitch.rs: the buffer glitch against Buffr Glitch.
+* grafting.rs: inserting from another patch.
+* granular.rs: the granular oscillator and the granulator.
+* halves.rs: modules of two halves against the reference, in any blocks and among shards.
+* instrument.rs: resonators, mallets, pickups, strings; a part holding its voice and being stilled.
+* kinds.rs: section 2.
+* kit.rs: the instrument kit against the reference; ignored surveys of its level and of it beside the parts.
+* latency.rs: the null test, the latency reported, a late module on a cycle.
+* logic.rs: gates, the alternator, the flip-flop, sample and hold.
+* modulators.rs: envelope modes, modulators giving out sound, comparing, arithmetic, logic, counting, chance, chaos, the function, the map, the constant.
+* mono.rs: mono legato with glide, and retriggering.
+* mseg.rs: the MSEG.
+* noise.rs: noise colours and sample and hold.
+* probe.rs: the probe and its readings.
+* rendering.rs: a patch rendered to a file as an instance renders it.
+* rests.rs: rests set while playing.
+* sampler.rs: the sampler.
+* saving.rs: any patch saved and loaded is the same file and the same sound.
+* scheduler.rs: any patch the same in blocks of any size and as the reference; a patch with a cycle.
+* settings.rs: what each module lists as settings, and what it refuses.
+* shards.rs: voices split among shards sound the same, through edits, and every stress patch eight ways; the host's threads asked only where two shards have voices.
+* signals.rs: what an input hears (docs/engine/modulation.md).
+* silence.rs: muting and soloing.
+* snippets.rs: the controller's formula snippets, read from controller/CalmSynth/snippets.json.
+* spectral.rs: the spectral compressor.
+* splitter.rs: the band splitter; an ignored `cost` of the linear-phase bands.
+* surge_reverbs.rs: Surge XT's reverbs and Nimbus.
+* tables.rs: a wavetable made and changed by the protocol's commands.
+* taps.rs: taps.
+* voices.rs: voices given out, taken, held, summed, and let go; release hold and the pedal.
+* wavetable.rs: the wavetable oscillator.
+* wind.rs: breath, bow, and tube cycles.
+
+What each holds is in the file it tests: docs/engine/*.md and docs/modules/.
+
+Elsewhere: unit tests in each crate's source (dsp's primitives, the engine's plan and polyphony, the wavetables crate, the patch file and its migrations, the protocol's fixtures, the plugin's editing and link, the command line's analysis); the controller's own (`dotnet test`, controller/CLAUDE.md).
+
+## 4. Running them
+
+* **While working, run only the tests of what changed:** a crate, `cargo test -p calmsynth-dsp`, or one file of testing/tests, `cargo test -p calmsynth-testing --test voices`, or one test by name after it.
+* **The whole suite, `cargo test --workspace`, is run on the workstation, not by Claude:** the property tests make it take minutes, far longer on the laptop. It is built optimised (Cargo.toml's test profile, opt-level 2, with debug assertions and overflow checks still on; optimising changes no sample). Where a change touches every kind or the engine's loop, the targeted run adds the files that cover every kind, such as kinds.rs and allocation.rs, and next.md says the whole suite is due.
+* **The controller's** `dotnet test` takes under a second; run it whenever the controller changes.
+* **Slow tests:** a test that grows past about 10 s is raised rather than lived with; the cure is usually fewer random cases by default, with a way to ask for more. A new property test keeps its default number of cases modest. The property tests use proptest's default, 256 cases. Unoptimised, the five property-test binaries (scheduler, allocation, saving, and the two shard tests) were nearly all of a 471 s run.
+* **Surveys** are ignored tests that print rather than assert, for voicing and measuring: `cargo test -p calmsynth-testing --test kit -- --ignored --nocapture`, dsp's `survey_stages` and `survey_program_cost`, wind.rs's `print_the_jet` and `print_the_bow`.
+* **Regressions:** proptest keeps every failing case it has found in a `.proptest-regressions` file beside the test (scheduler, allocation, saving, shards) and tries those first, for good.
+
+## 5. Deliberate breakages
+
+A test is trusted for what it has been seen to catch. The engine has been broken on purpose, one fault at a time, and each was caught: among them cycles run a span at a time, no padding, rings carried whatever their delay, modules rebuilt every plan, the old handover dropped on the audio side, sums made in the opposite order, voices let go at any span, a voice's rings not restarted, the newest voice taken, every note reported as first, a released key leaving the global gate open, the map taken after what multiplies, a modulation ignoring its modulator's lowest, a ring's read turning a negative zero positive, voices added in the order of their shards, and the engine or the reference not telling a voice's modules it was let go. Two were not caught at first and each now has a test of its own. A fading voice cut early was in the engine and the reference alike, so their agreement could not show it; a test of the fade itself did. A patch loaded over another taking up its modules by number was found by ear, as every test until then made its second plan of the same document edited; edits.rs now holds it.
+
+## 6. Open
+
+* cargo-nextest would run every binary's tests at once and bring the suite's run near its slowest test; not adopted.

@@ -1,0 +1,128 @@
+# Planning and running
+
+The planner (engine/src/plan.rs, `Planner`) turns a document into a plan on the editing side; the engine (engine/src/engine.rs, `Engine`) runs it on the audio side. This file is the schedule: the order, latency, chunks, what a connection brings, cycles, and shards. What carries over from plan to plan is docs/engine/state.md.
+
+## 1. The plan
+
+A plan is the schedule and nothing else, and does not change once built. It holds:
+
+* **Slots,** one for each body (a module, or one half of a module of two halves, docs/engine/graph.md, section 5), in run order, each per voice or global, with where its ports' buffers are.
+* **Groups:** runs of slots scheduled together, each either a span at a time or, for a cycle, a sample at a time.
+* **Phases:** runs of groups, each run on the audio thread or by every shard side by side (section 7).
+* **Ports, sources, and feeds:** each input's rest and map and the connections arriving at it, the adding ones first in the order made and then the multiplying ones; and for each module, the delayed connections it writes into.
+* **Live ports:** each slot's inputs that are not constant (section 5.3), all that a module's step goes through.
+* The patch's polyphony, glide, held count, release hold, smart glide, shard count, sample rate, latency, and memory.
+
+Every edit is a new plan, a change of what a connection does included; a rest set while playing is not (docs/engine/state.md, section 4). Planning the sprawl stress patch, 971 modules, takes 12.7 ms.
+
+## 2. The run order
+
+The bodies and every connection played (`Document::connections_played`, which leaves out what mutes and solos silence and plays sound of one signal past the voice sum, docs/engine/voices.md, section 5), plus the hidden links of modules of two halves, make a graph.
+
+1. Its strongly connected components are found by Tarjan's algorithm, with a stack of its own rather than recursion so a long chain of modules cannot overflow the thread's. They come out in reverse topological order and are taken last first, so each comes after everything that reaches it.
+2. A component of more than one body, or of one body connected to itself, is a cycle: a group run a sample at a time. Every other body is a group of one run a span at a time.
+3. Within a cycle, the members are ordered so each comes after the members that reach it undelayed (the rule of cycles guarantees this is possible); of members ready at once, the oldest goes first.
+
+## 3. Latency
+
+A module declares its latency (`ModuleSpec::latency`), fixed for its life; a setting that changes it is a new spec. The run order puts every body after what reaches it undelayed, so one pass finds the longest path to each:
+
+    arrival(b)   = max over undelayed connections a -> b of departure(a), or 0
+    departure(b) = arrival(b) + latency(b)
+
+A connection's delay is then:
+
+    delay = 1                                   if the connection is delayed
+          = arrival(to) - departure(from)       otherwise
+
+so a connection arriving early is padded to arrive with the latest, and a delayed connection carries its one sample and no padding. A module with latency L on a cycle makes that loop L + 1 samples long and the output no later. The plan's latency, which the host is told, is the arrival at the output.
+
+A connection with a delay has a ring (dsp/src/delay.rs, `DelayRing`): storage of a power of two at least the delay plus a chunk, whose writer and reader each count their own samples from the start of the stream. So the writer may put a whole span in before the reader takes any of it, and, where the delay is at least one sample, the reader may take a sample before the matching one is written, which is what lets a connection close a cycle. What is read before the stream is `delay` samples old is silence; a read gives back what was written to the bit, the sign of a zero included, since a multiplying connection carries that sign on.
+
+There is a ring for each channel of the input the connection reaches, and for each voice as well where the connection carries a signal for every voice along its length (both ends per voice, the source not the voice sum). The module the connection starts from writes the ring after it runs; the module it ends at reads before it runs. On a cycle the read comes first, which a delay of one allows. A voice's rings start afresh with its note.
+
+## 4. Chunks and spans
+
+Time is cut into chunks of 32 samples (`CHUNK`) counted from the start of the stream, whatever the host's block sizes. The engine runs spans: a span never crosses from one chunk into the next, nor past something played, nor past a held-back release falling due. So everything a module sees is cut at the same samples whatever the host does, and a module given a span of 32 and 32 spans of 1 must give the same bits (section 8).
+
+At any one sample, in order:
+
+1. If the sample begins a chunk: voices that have finished are let go and their modules told (docs/engine/voices.md, section 4); glides move on; smart glide's waiting notes are started where their chord has arrived.
+2. Releases held back and due now, in the order of their keys.
+3. What was played at that sample (keys, macros, rests set, the pedal), in the order given.
+4. The span is made.
+
+An event timed past the end of its block is the caller's mistake; it is played at the end of the block, late, and not lost.
+
+## 5. What a connection brings, and what an input hears
+
+### 5.1. Three steps
+
+The signal a connection brings to one channel of its input is made in three steps, in this order, and the order is part of what a patch means:
+
+1. **Channels,** for each voice of the module it starts from: the same channel of the output where both ends have as many; its one channel where the output has one; the mean of the two where the input has one. A connection to one side brings this to that channel and nothing to the other.
+2. **Voices.** From a signal for every voice to a module with one (`Across::Summed`), the sounding voices are added in the order of their numbers, starting from nothing, each fading voice first brought down its line (docs/engine/voices.md, section 3). From one signal to a per-voice module (`Across::Spread`), every voice hears the same. From the voice sum to a per-voice module (`Across::SummedAndSpread`), every voice hears the sum. Otherwise (`Across::Level`) each voice hears its own.
+3. **Delay,** where the connection has one.
+
+### 5.2. Taking it up
+
+The input then hears, for each channel and voice:
+
+    heard = map(rest + s1 + s2 + ...) * t1 * t2 * ...
+
+the rest first (moving, where it was set while playing), then every connection that adds in the order made, then the input's map, then every connection that multiplies in the order made. docs/engine/modulation.md has what the map is and why.
+
+### 5.3. Short ways through, the same bits
+
+* **A constant input,** with nothing connected and no map, has its buffers filled with its rest when the handover is built and never touched again, unless its rest is set while playing (docs/engine/state.md, section 4).
+* **Only live inputs are visited:** the plan lists each slot's inputs that are not constant, and a step goes through those alone. A module may have thousands of inputs at rest, an MSEG's points.
+* **A connection with no delay and no voices to sum is taken up straight** from the output's buffer into the input's, with no buffer between; the same arithmetic in the same order.
+* **The map is taken once a span** for each voice where nothing adds and the rest is still.
+* **A steady input:** `VoiceInputs::steady(port)` gives the one value a mono input holds for the whole span, compared bit for bit, so a module may work out once a span what it would otherwise work out every sample.
+
+## 6. Cycles
+
+A group on a cycle advances a sample at a time, as it must: each member's input from within the cycle depends on the sample before. What reaches it from outside the cycle is complete for the whole span before the cycle begins, the groups being in topological order, and an input is filled sample by sample whichever way it is cut. So when the plan is made, each port of a module on a cycle is marked (`Port::inside`) for whether any connection into it starts within the cycle, and running the group is:
+
+    for each member: take every unmarked port over the whole span           (Step::FromOutside)
+    for each sample of the span:
+        for each member: take the marked ports for this sample, advance it  (Step::WithinCycle)
+
+The same bits as taking every port every sample. For the piano's hammer and string, two inputs of about twenty were marked. What is left of a cycle's cost is calling each module a voice and a sample at a time (docs/engine/performance.md, section 4).
+
+## 7. Voices side by side
+
+A planner made with `Planner::with_tasks(config, n)` splits the voices among n shards, never more than the patch runs voices: voice v is shard (v mod n)'s voice (v div n). The plugin asks for half the logical processors, at most eight, where the host offers a thread pool (`CALMSYNTH_THREADS` overrides it; 1 runs every voice on the audio thread).
+
+* Each shard has every per-voice module, built for as many voices as the fullest shard has, with their buffers and the rings that are for every voice. Global modules, and the other rings and buffers, are the audio thread's.
+* A group whose members are all per voice and none of which hears another across voices within the group can run within the shards. The run order is cut into phases: runs of such groups, run by every shard side by side through the `Parallel` the engine is given (`Engine::process_with`; `Serial`, one shard after another, for `Engine::process`), and runs of other groups, run on the audio thread, a per-voice module there being run shard by shard. A phase is cut where a member hears across voices from a module earlier in the same run, which has to be finished first.
+* What a per-voice module hears from beyond its voice, from a global module or the voices added together, is made ready on the audio thread before its phase (`prepare`); what it gives beyond its voice into a ring is added up after (`finish`).
+* A side-by-side phase goes to the host's threads only where more than one shard has a voice sounding; otherwise the shards are worked in turn on the audio thread, alike, so the samples are the same. Waking the host's threads every chunk cost most of a block with nothing sounding (docs/engine/performance.md, section 5).
+
+Voices are added in the order of their numbers whatever the shards, and a module is built with a `Numbering` (the patch's number for each of its voices: first, stride, count, and the patch's voices), from which anything that differs from voice to voice, a random seed or a stagger, is worked out. So a patch gives the same samples to the bit however its voices are split.
+
+## 8. The rules a module keeps
+
+`Module::process` advances the sounding voices by a span of 1 to 32 samples, and every module is held to four rules:
+
+* The samples do not depend on how the stream is cut into spans.
+* Nor on which voices are advanced together.
+* Every sample of every channel of every output of every sounding voice is written; buffers hold leftovers from earlier spans.
+* Nothing is allocated, freed, locked, or waited for.
+
+A module is handed all its sounding voices at once so it may compute several together; one with no use for that is written as a `Voice` and wrapped in `Each`. A global module is a module with one voice. Voices a per-voice module is not asked to advance stand still. A module may keep its own time where working every sample would cost too much, provided it is counted so as to fall at the same samples however the stream is cut: the resonator looks at its inputs every 16 samples, counted from when the voice was built, and at once at a note's start and a key let go, both of which fall where spans are cut anyway.
+
+## 9. Tests
+
+* testing/tests/scheduler.rs: any random patch, whatever is played, gives the same bits in blocks of any size and the same bits as the reference; a patch with a cycle likewise.
+* testing/tests/latency.rs: a late path and a straight one cancel to exact silence for delays of 0 to 1000 samples, and again after an edit that changes the latency; a patch late without saying so does not cancel; a parameter is held back as sound is; the output is as late as the engine says; a late module on a cycle makes the cycle longer and the output no later.
+* testing/tests/shards.rs: random patches and playing split among 2 to 8 shards on threads of their own, random edits while playing, and every stress patch split eight ways, all to the bit; the host's threads asked only where two shards have voices.
+* engine/src/plan.rs's own: Tarjan on a chain and a cycle, a chain of 200,000 not overflowing the stack, the order within a group.
+* The deliberate breakages each caught: cycles run a span at a time, no padding, sums made in the opposite order, voices added in the order of their shards, shards' modules built with their own numbers.
+
+## 10. Open
+
+* A cycle through a delay could run a chunk at a time: a delay promising a chunk of latency could stand for the cycle's delayed connection, so that loops of one's own are cheap.
+* A per-sample way in for a module on a cycle, tighter than the general step, would take most of what a cycle still costs.
+* A modulation could be fused into the input it feeds, saving a module and a buffer for each; the reference would keep it honest.
+* `steady` compares a whole span; a port known constant from the plan would not need to. Measured under 1 percent for the map's 32 ports, so not done.

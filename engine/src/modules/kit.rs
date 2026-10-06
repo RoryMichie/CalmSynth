@@ -1,6 +1,6 @@
-//! The instrument kit (docs/kits/instrument-kit.md): an exciter driving a part for each note,
-//! and a body every note shares, in one module of two halves. The first step, 3 October 2026, was
-//! the piano built from parts the same day, as one module: a hammer, one to three strings for
+//! The instrument kit (docs/modules/kits/instrument-kit.md): an exciter driving a part for each
+//! note, and a body every note shares, in one module of two halves. The first step was the piano
+//! built from parts, as one module: a hammer, one to three strings for
 //! each note with dampers, and a plate soundboard. The second step made the part a setting: the
 //! strings, or a bar, a tine, a membrane, a plate, a string of modes, or a closed tube, the
 //! resonator's parts (calmsynth_dsp::modal). The third made the exciter a setting too: a felt or
