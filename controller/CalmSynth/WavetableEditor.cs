@@ -763,7 +763,7 @@ internal sealed class WavetableEditor
         Add("Move frame later", KeyCombo.WithCtrl(Key.Down), () => Move(1));
         Add("Frame count", KeyCombo.WithCtrl(Key.Char('l')), Resize);
         Add("Normalize", KeyCombo.WithCtrl(Key.Char('n')), () => Edit(new NormalizeEdit(false)));
-        Add("Normalize each frame", null, () => Edit(new NormalizeEdit(true)));
+        Add("Normalize each frame", KeyCombo.CtrlShift(Key.Char('n')), () => Edit(new NormalizeEdit(true)));
         Add("Flatten", null, Flatten);
         Add("Undo", KeyCombo.WithCtrl(Key.Char('z')), () =>
         {

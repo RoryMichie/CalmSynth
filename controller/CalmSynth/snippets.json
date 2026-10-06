@@ -8,6 +8,7 @@
     { "name": "impulse", "formula": "1 / 1024", "phase": "0.25" },
     { "name": "keep the first 32 harmonics", "formula": "if(h <= 32, a, 0)" },
     { "name": "take out the even harmonics", "formula": "if(h % 2 == 1, a, 0)" },
+    { "name": "take out the fundamental", "formula": "if(h == 1, 0, a)" },
     { "name": "keep every fourth harmonic, from the third", "formula": "if(h % 4 == 3, a, 0)" },
     { "name": "dull by 6 dB an octave", "formula": "a * db(-6 * log2(h))" },
     { "name": "brighten by 3 dB an octave", "formula": "a * db(3 * log2(h))" },

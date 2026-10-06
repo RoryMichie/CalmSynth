@@ -155,6 +155,7 @@ Changing what is there, with the phase formula blank:
     halve the level                         a / 2
     keep the first 32 harmonics             if(h <= 32, a, 0)
     take out the even harmonics             if(h % 2 == 1, a, 0)
+    take out the fundamental                if(h == 1, 0, a)
     every fourth from the third             if(h % 4 == 3, a, 0)
     dull by 6 dB an octave                  a * db(-6 * log2(h))
     a formant at 650 Hz, 150 Hz wide,

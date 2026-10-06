@@ -334,6 +334,15 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
+    public void ControlShiftNNormalizesEachFrame()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+shift+n");
+        Assert.Equal(new EditTable(Table, new NormalizeEdit(true)), link.Sent[^1]);
+    }
+
+    [Fact]
     public void ThePatchIsResampledForALengthThatIsRemembered()
     {
         var (ui, link) = Open();

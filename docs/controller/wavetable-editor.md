@@ -31,7 +31,7 @@ Each is on its key and in the palette under "Wavetable", from either list.
 * **Duplicate frame, Ctrl+D**: a copy after it.
 * **Move frame earlier and later, Ctrl+Up and Ctrl+Down**: the cursor goes with the frame; "Already first." at the ends.
 * **Frame count, Ctrl+L**: the table remade with so many frames, from 1 to 1024, read at evenly spaced places.
-* **Normalize, Ctrl+N**: the table's highest peak to 1. **Normalize each frame**, palette only: each frame's own peak to 1.
+* **Normalize, Ctrl+N**: the table's highest peak to 1. **Normalize each frame, Ctrl+Shift+N**: each frame's own peak to 1.
 * **Flatten**, palette only: Slope in dB an octave (-6, from -48 to 48), Amount (1, from 0 to 1), Width in octaves (0.5, from 0 to 4), and "This frame only"; a number out of range is refused in words. It takes out a tilt that creeps in, as when a table is resampled over and over (docs/files/wavetables.md, section 2.6).
 * **Undo, Ctrl+Z**: the plugin keeps the last 32 changes of each table; "Nothing to undo." There is no redo.
 * **Rename wavetable, F2**, the key that renames a module in the tree: a box holding the name; nothing is sent where it is left as it was, a name of nothing keeps the dialog open ("Name: a name has something in it."), and "Renamed." is said when the plugin has done it, since the name is in the title, where the cursor never is. A rename is a table edit, so it is undone as one.
