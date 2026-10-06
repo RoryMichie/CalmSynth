@@ -241,7 +241,14 @@ Catmull-Rom's worst error on a sinusoid r of the way to its copy's rate, as a sh
   r = 1/4: 0.116    r = 1/8: 0.0092    r = 1/16: 0.0010    r = 1/32: 0.00012     // about r^3
 ```
 
-so the highest harmonic of a level up to 128 harmonics is out by about a thousandth (-60 dB) of its own level, and lower ones by less. Above 128 harmonics N stops at 2048 and the copy is the wave a crossfade builds; the top level reads to the bit as the built wave. Each copy is kept padded round, [x(N-1), x(0) .. x(N-1), x(0), x(1)], so a read is four loads in a row and never wraps. The read is the built wave's Catmull-Rom cubic, worked from the four samples at each read. That is 314 KB a frame: 79 MB for a table of 256 frames, 20 MB for 64, 314 MB for the most, 1024. The module's memory counts the mipmaps, once for each module that plays the table this way.
+so the highest harmonic of a level up to 128 harmonics is out by about a thousandth (-60 dB) of its own level, and lower ones by less. Above 128 harmonics N stops at 2048 and the copy is the wave a crossfade builds; the top level reads to the bit as the built wave. Each copy is kept padded round, [x(N-1), x(0) .. x(N-1), x(0), x(1)], so a read is four loads in a row and never wraps. The read is the built wave's Catmull-Rom cubic, worked from the four samples at each read. The cubic is linear in its samples, and both frames' copies at one level are as long, so a phase falls at the same index and t in each: the two frames' four samples are mixed first and one cubic is worked from the mix, the mix of the two cubics but for rounding.
+
+```text
+mix_k = a_k + (b_k - a_k) share, k = 0 .. 3      // a below's four samples, b above's
+out   = cubic(mix, t)
+```
+
+That is one cubic in place of two, and the index and t worked out once: about 20 operations a lane in place of 33. A share of 0 reads one frame alone. That is 314 KB a frame: 79 MB for a table of 256 frames, 20 MB for 64, 314 MB for the most, 1024. The module's memory counts the mipmaps, once for each module that plays the table this way.
 
 A look chooses the level, from the same limit as a built wave (section 3.1), rounded down to the levels' steps whatever the quality but aliased, which takes the top level. A new level is faded to over the rebuild time as a new wave is, reading both levels during the fade. The quality's other steps do not apply, and the spectral warp is not done, as the mipmaps hold the table as it is. Phase warps and sync read the mipmaps as they read a wave.
 
@@ -259,7 +266,7 @@ Moving the frame with a sine at f between a frame and silence makes sidebands at
 ## 5. Measured
 
 * A wave builds in 6.7 microseconds plain, 7 to 17 with a spectral warp.
-* The audio-rate wall (the unison wall read from mipmaps, each frame moved at about 200 Hz; docs/engine/performance.md) on the laptop: 331 percent with every voice held, against the unison wall's 209 on the same machine, about 1.6 times. Making the mipmaps of the default table and planning took 28 ms against 10.
+* The audio-rate wall (the unison wall read from mipmaps, each frame moved at about 200 Hz; docs/engine/performance.md) on the laptop: about 297 percent with every voice held, against the unison wall's 235 to 253 in the same runs, about 1.25 times. Reading each frame's cubic and then mixing the two had made it 331 against 209, 1.6 times. Making the mipmaps of the default table and planning took 28 ms against 10.
 * A frame moved at 150 Hz from a sine to silence at 1 kHz: sidebands at 850 and 1150 Hz of 0.25 to a thousandth and nothing at 950 or 1050 by the audio-rate crossfade; rebuilt every 5 ms, 950 and 1050 at 0.25 sinc^2(1/4) = 0.2026 and 850 and 1150 at 0.25 sinc^2(3/4) = 0.0225, each within 1 percent, as section 3.1 predicts.
 * Each copy costs about 3.3 ns a sample.
 * Folding from a saw at 2700 Hz hard-synced to 1010 Hz, summed power between its harmonics: below 2 kHz 5.6e-5 raw and 2.0e-7 smoothed (24 dB less); below 12 kHz 3.9e-4 and 4.7e-6; over everything 1.8e-3 and 4.1e-4. A Python model gave the same figures to six places. Reverse sync folds little even raw, 1.6e-7 below 2 kHz; smoothed, 1.0e-7.
@@ -278,7 +285,7 @@ dsp: wavetable.rs (one sine plays a sine, harmonics above the limit left out, be
 * Leaving vocode's pitch out of what a wave is built from is not caught by a test: it matters only where the pitch moves too little to change the number of harmonics, and then the stale wave differs in one harmonic's level by under a hundredth.
 * A sample-late sound, as a sync smoothing choice, for a sync fed by a gate that must land exactly.
 * Not built: Vital's shepard tone; spreading a warp's amount over the unison; a level and pan inside the oscillator; more frames than a table is given (Vital renders 257 from keyframes); a phase output and sync on the VA and FM oscillators.
-* The audio-rate crossfade's read gathers four samples twice and works two cubics for each lane, where a built wave's is one 16-byte load and one cubic. Keeping the coefficients for the smaller levels, which are most of the count and little of the memory, would halve its arithmetic. Not measured apart from the warps the audio-rate wall also does.
+* The audio-rate crossfade's read works its cubic's coefficients from four samples at every read, where a built wave keeps them. Keeping them for the 32 levels shorter than a frame would take a frame's mipmaps from 314 KB to 489, and help only notes above about 190 Hz, as lower ones read the full-length levels; not worth it as it stands. Not profiled apart from the warps the audio-rate wall also does.
 * Audio-rate spectral or sweep interpolation: not linear in the share, so not a mix of copies; a short rebuild time is the way to them, at its cost.
 * The mipmaps of a table stay as long as the table, though nothing may play it that way any more.
 * Left in cost, largest first: the phase warps worked a lane at a time in doubles; a wave built and faded to at every look while the frame or a spectral warp moves; every lane's step worked out again each sample the detune or pitch moves.

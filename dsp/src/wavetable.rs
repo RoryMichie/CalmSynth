@@ -521,35 +521,41 @@ impl Mipmaps {
         )
     }
 
-    /// The four samples about a phase in a copy beginning at `start` of `bits`, and how far
-    /// through the piece between the middle two, from 0 up to 1.
+    /// Where a phase falls in a copy of `bits`: the index of the first of its four samples from
+    /// the copy's start, padding and all, and how far through the piece between the middle two,
+    /// from 0 up to 1. The same for every frame at one level.
     #[inline(always)]
-    fn around(&self, start: usize, bits: u32, phase: Phase) -> ([f32; 4], f32) {
+    fn place(bits: u32, phase: Phase) -> (usize, f32) {
         let index = (phase >> (64 - bits)) as usize;
         let t = ((phase >> (64 - bits - 24)) & 0xFF_FFFF) as f32 * (1.0 / 16_777_216.0);
-        let at = start + index;
-        let s = &self.samples[at..at + 4];
-        ([s[0], s[1], s[2], s[3]], t)
+        (index, t)
     }
 
-    /// The wave between frames `below` and `above`, `share` of the way, at `level`, at `phase`:
-    /// each read by Catmull-Rom's cubic, as [`Wave::read`] reads, and the two mixed.
+    #[inline(always)]
+    fn four(&self, at: usize) -> [f32; 4] {
+        let s = &self.samples[at..at + 4];
+        [s[0], s[1], s[2], s[3]]
+    }
+
+    /// The wave between frames `below` and `above`, `share` of the way, at `level`, at `phase`.
+    /// The cubic is linear in its samples, and both frames' copies at one level are as long, so
+    /// the two frames' four samples are mixed first and one cubic is worked from the mix, which
+    /// is the mix of the two frames' cubics but for rounding: Catmull-Rom's, as [`Wave::read`]
+    /// reads.
     #[inline(always)]
     pub fn read(&self, below: usize, above: usize, share: f32, level: usize, phase: Phase) -> f32 {
-        let (start, bits) = self.copy(below, level);
-        let (four, t) = self.around(start, bits, phase);
-        let from = catmull_rom(four, t);
+        let (from, bits) = self.copy(below, level);
+        let (index, t) = Self::place(bits, phase);
+        let a = self.four(from + index);
         if share == 0.0 {
-            return from;
+            return catmull_rom(a, t);
         }
-        let (start, bits) = self.copy(above, level);
-        let (four, t) = self.around(start, bits, phase);
-        let to = catmull_rom(four, t);
-        from + (to - from) * share
+        let b = self.four(self.copy(above, level).0 + index);
+        catmull_rom(std::array::from_fn(|k| a[k] + (b[k] - a[k]) * share), t)
     }
 
     /// The same at each of `N` phases, each exactly as [`Mipmaps::read`] gives it, the samples
-    /// gathered first and the cubics worked side by side.
+    /// gathered and mixed first and the cubics worked side by side.
     #[inline(always)]
     pub fn read_many<const N: usize>(
         &self,
@@ -559,26 +565,26 @@ impl Mipmaps {
         level: usize,
         phases: &[Phase; N],
     ) -> [f32; N] {
-        let at_frame = |frame: usize| {
-            let (start, bits) = self.copy(frame, level);
-            let mut fours = [[0.0f32; N]; 4];
-            let mut t = [0.0f32; N];
-            for (n, &phase) in phases.iter().enumerate() {
-                let (four, along) = self.around(start, bits, phase);
-                t[n] = along;
-                for (column, value) in fours.iter_mut().zip(four) {
-                    column[n] = value;
-                }
+        let (from, bits) = self.copy(below, level);
+        let to = self.copy(above, level).0;
+        let mut fours = [[0.0f32; N]; 4];
+        let mut t = [0.0f32; N];
+        for (n, &phase) in phases.iter().enumerate() {
+            let (index, along) = Self::place(bits, phase);
+            t[n] = along;
+            let a = self.four(from + index);
+            let mixed = if share == 0.0 {
+                a
+            } else {
+                let b = self.four(to + index);
+                std::array::from_fn(|k| a[k] + (b[k] - a[k]) * share)
+            };
+            for (column, value) in fours.iter_mut().zip(mixed) {
+                column[n] = value;
             }
-            let [a, b, c, d] = fours;
-            std::array::from_fn(|n| catmull_rom([a[n], b[n], c[n], d[n]], t[n]))
-        };
-        let from: [f32; N] = at_frame(below);
-        if share == 0.0 {
-            return from;
         }
-        let to: [f32; N] = at_frame(above);
-        std::array::from_fn(|n| from[n] + (to[n] - from[n]) * share)
+        let [a, b, c, d] = fours;
+        std::array::from_fn(|n| catmull_rom([a[n], b[n], c[n], d[n]], t[n]))
     }
 }
 
