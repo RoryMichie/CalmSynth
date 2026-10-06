@@ -91,16 +91,28 @@ fn magnitudes(samples: &[f32], bits: u32) -> Vec<Vec<f64>> {
     frames
 }
 
+/// A sound's magnitudes at each size of transform the distance uses, 256 to 4096 samples:
+/// worked out once for a target that many sounds are measured against.
+pub struct Spectra(Vec<Vec<Vec<f64>>>);
+
+pub fn spectra(samples: &[f32]) -> Spectra {
+    Spectra((8..=12).map(|bits| magnitudes(samples, bits)).collect())
+}
+
 /// The distance between two sounds of one length, at transforms of 256 to 4096 samples.
 pub fn distance(patch: &[f32], target: &[f32]) -> Distance {
+    distance_between(&spectra(patch), &spectra(target))
+}
+
+/// The distance between two sounds of one length, from their spectra.
+pub fn distance_between(patch: &Spectra, target: &Spectra) -> Distance {
     let mut sizes = Vec::new();
-    for bits in 8..=12 {
-        let (p, t) = (magnitudes(patch, bits), magnitudes(target, bits));
-        let loudest = p.iter().chain(&t).flatten().copied().fold(0.0, f64::max);
+    for (bits, (p, t)) in (8..=12).zip(patch.0.iter().zip(&target.0)) {
+        let loudest = p.iter().chain(t).flatten().copied().fold(0.0, f64::max);
         let floor = loudest * 1e-4;
         let (mut difference, mut size) = (0.0, 0.0);
         let (mut db_sum, mut db_count) = (0.0, 0usize);
-        for (p, t) in p.iter().zip(&t) {
+        for (p, t) in p.iter().zip(t) {
             for (&p, &t) in p.iter().zip(t) {
                 difference += (t - p) * (t - p);
                 size += t * t;

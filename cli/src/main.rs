@@ -5,7 +5,10 @@
 #![forbid(unsafe_code)]
 
 mod analysis;
+mod cmaes;
 mod compare;
+mod fit;
+mod knob;
 mod loudness;
 mod movement;
 mod partials;
@@ -295,6 +298,10 @@ enum Action {
     /// less than is heard. Against a target, how far each step is from it, where that is
     /// lowest, and how many dips it has, as the fitter would meet them.
     Sweep(SweepArgs),
+    /// Turns the parameters named, each within its range, until the patch is as close as it
+    /// comes to one or more targets, each a recording of one note; nothing else is changed. Says
+    /// where each parameter went and how much closer each note came, and keeps it with --keep.
+    Fit(FitArgs),
     /// Compares a WAV file with another, --against, as compare does a patch: lined up and
     /// levelled, every measure side by side, and where and when the two would be heard to
     /// differ; the file is called "the patch" in what is said.
@@ -433,6 +440,57 @@ struct SweepArgs {
     json: bool,
     #[command(flatten)]
     playing: Playing,
+}
+
+#[derive(Args)]
+struct FitArgs {
+    /// A parameter the fitter may turn and the range it keeps to: a module, its input (its
+    /// rest) or a setting that is a number, and from..to; "ladder1 cutoff 200..8000", "macro 3
+    /// 0..1". Searched in octaves for hertz and seconds. May be given again.
+    #[arg(long = "param", required = true)]
+    params: Vec<String>,
+    /// A note and the recording of it to fit to, joined by =, the note written as --notes
+    /// writes a step: "C3=target.wav", "C2:2=low.wav" to hold it 2 seconds. May be given again,
+    /// such as a low note and a high one for a patch played over the keyboard.
+    #[arg(long = "target", required = true)]
+    targets: Vec<String>,
+    /// Seconds each note is held where its step does not say.
+    #[arg(long, default_value_t = 1.0)]
+    length: f64,
+    /// Velocity of the notes, from 0 to 1.
+    #[arg(long, default_value_t = 0.8)]
+    velocity: f32,
+    /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
+    #[arg(long = "macro", value_parser = parse_macro)]
+    macros: Vec<(usize, f32)>,
+    /// The most evaluations, each one candidate played at every note; by default 100 and 150
+    /// for each parameter.
+    #[arg(long)]
+    budget: Option<usize>,
+    /// Candidates a generation; by default 4 and 3 times the natural log of the number of
+    /// parameters. More are slower and surer where the distance is rough.
+    #[arg(long)]
+    population: Option<usize>,
+    /// How far the first candidates stray from the start, as a share of each range.
+    #[arg(long, default_value_t = 0.25)]
+    spread: f64,
+    /// The seed the candidates are drawn by: one seed fits the same on every machine.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// Fits the worst note rather than the notes' mean.
+    #[arg(long)]
+    worst: bool,
+    /// Leaves each rendering where it is in time, where otherwise it is moved to begin where its
+    /// target does.
+    #[arg(long)]
+    no_align: bool,
+    /// Leaves each rendering as loud as it is, where otherwise it is brought to its target's
+    /// loudness; for fitting a level.
+    #[arg(long)]
+    no_level: bool,
+    /// Keeps what was found in the patch.
+    #[arg(long)]
+    keep: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -727,6 +785,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::Sweep(args) => sweep(session, args),
+        Action::Fit(args) => fit_command(session, args),
         Action::Compare { playing, args } => {
             let target = analysis::Sound::read(&args.against)?;
             let rendered = playing.render(session, target.rate)?;
@@ -949,6 +1008,7 @@ fn is_edit(action: &Action) -> bool {
             | Action::Differ { .. }
             | Action::Movement { .. }
             | Action::Sweep(_)
+            | Action::Fit(_)
     )
 }
 
@@ -983,6 +1043,154 @@ fn compared(
     Ok(())
 }
 
+fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
+    let document = session.document()?;
+    let patch = session.patch();
+    let mut macros = session.macros();
+    macros.retain(|(number, _)| !args.macros.iter().any(|(given, _)| given == number));
+    macros.extend_from_slice(&args.macros);
+    let parameters = args
+        .params
+        .iter()
+        .map(|text| fit::parameter(&patch, &macros, text))
+        .collect::<Result<Vec<_>, _>>()?;
+    let targets = args
+        .targets
+        .iter()
+        .map(|text| {
+            let (note, file) = text
+                .split_once('=')
+                .ok_or_else(|| format!("\"{text}\": a target is a note, =, and a WAV file, as \"C3=target.wav\""))?;
+            let played = play::notes(note.trim(), args.length, 0.0, args.velocity)?;
+            let sound = analysis::Sound::read(Path::new(file.trim()))?;
+            Ok(fit::Target::new(note.trim().to_string(), played, sound))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let n = parameters.len();
+    let budget = args.budget.unwrap_or(100 + 150 * n);
+    let population = args.population.unwrap_or_else(|| cmaes::population(n));
+    for p in &parameters {
+        if p.found.unit == "semitones" {
+            println!(
+                "{} is a pitch: a spectral distance is rough along pitch, so measure the target's with analyze and set it rather than fit it",
+                p.found.full
+            );
+        }
+        if p.found.now < p.low || p.found.now > p.high {
+            println!(
+                "{} stands at {}, outside its range, and is started from the nearer end",
+                p.found.full,
+                sweep::number(p.found.now)
+            );
+        }
+    }
+    println!(
+        "Fitting {n} parameter{} to {} note{}, {population} candidates a generation, at most {budget} evaluations.",
+        if n == 1 { "" } else { "s" },
+        targets.len(),
+        if targets.len() == 1 { "" } else { "s" }
+    );
+    let settings = fit::Settings {
+        align: !args.no_align,
+        level: !args.no_level,
+        worst: args.worst,
+        options: cmaes::Options {
+            sigma: args.spread,
+            budget,
+            population: Some(population),
+            seed: args.seed,
+            tolerance: 1e-4,
+        },
+    };
+    let fitted = fit::fit(&document, &macros, &parameters, &targets, &settings, |g| {
+        if g.number % 10 == 0 {
+            println!(
+                "generation {}, {} evaluations: the best {:.3} of where it began, the cloud {:.3} of the ranges across",
+                g.number, g.evaluations, g.best, g.spread
+            );
+        }
+    })?;
+    println!(
+        "Stopped after {} evaluations, {}. The fit is {:.3} of where it began.",
+        fitted.evaluations,
+        match fitted.stopped {
+            cmaes::Stopped::Budget => "its budget spent",
+            cmaes::Stopped::Settled => "the cloud settled",
+            cmaes::Stopped::Still => "the best no longer moving",
+            cmaes::Stopped::Exact => "the targets met exactly",
+        },
+        fitted.value
+    );
+    let mut commands = Vec::new();
+    for (p, (&start, &place)) in parameters.iter().zip(fitted.start.iter().zip(&fitted.places)) {
+        let unit = if p.found.unit.is_empty() { String::new() } else { format!(" {}", p.found.unit) };
+        let edge = if place < 0.01 || place > 0.99 {
+            "; at the edge of its range, which a wider range may take further"
+        } else {
+            ""
+        };
+        println!(
+            "{}: {}{unit} to {}{unit}, of {} to {}{edge}",
+            p.found.full,
+            sweep::number(p.value(start)),
+            sweep::number(p.value(place)),
+            sweep::number(p.low),
+            sweep::number(p.high)
+        );
+        commands.push(p.found.knob.command(&p.found, p.value(place)));
+    }
+    // Each note, at the start and the end, with the heard distance beside the fit's own.
+    let at = |places: &[f64]| -> Result<(calmsynth_engine::Document, Vec<(usize, f32)>), String> {
+        let (mut d, mut m) = (document.clone(), macros.clone());
+        for (p, &place) in parameters.iter().zip(places) {
+            p.found.knob.set(&mut d, &mut m, p.value(place))?;
+        }
+        Ok((d, m))
+    };
+    let (first, first_macros) = at(&fitted.start)?;
+    let (last, last_macros) = at(&fitted.places)?;
+    for (t, target) in targets.iter().enumerate() {
+        let heard = |d: &calmsynth_engine::Document, m: &[(usize, f32)]| -> Result<f64, String> {
+            let sound = fit::played(d, m, target, &settings)?;
+            Ok(regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db)
+        };
+        let (b, a) = (fitted.before[t], fitted.after[t]);
+        println!(
+            "{}: heard {:.2} dB apart, from {:.2}; convergence {:.3}, from {:.3}; magnitudes {:.1} dB apart, from {:.1}",
+            target.note,
+            heard(&last, &last_macros)?,
+            heard(&first, &first_macros)?,
+            a.convergence,
+            b.convergence,
+            a.mean_db,
+            b.mean_db
+        );
+    }
+    if args.keep {
+        let edits: Vec<_> = parameters
+            .iter()
+            .zip(&fitted.places)
+            .filter_map(|(p, &place)| p.found.knob.edit(p.value(place)))
+            .collect();
+        let before = show::lines(&session.patch(), None);
+        session.begin()?;
+        for edit in edits {
+            if let Err(error) = session.apply(edit) {
+                session.abandon()?;
+                return Err(format!("the fit could not be kept: {error}"));
+            }
+        }
+        session.finish()?;
+        print_changes(&before, &show::lines(&session.patch(), None), false);
+        if parameters.iter().any(|p| matches!(p.found.knob, knob::Knob::Macro(_))) {
+            println!("A macro is the host's, not the patch's, so set it there: {}", commands.iter().filter(|c| c.starts_with("--macro")).cloned().collect::<Vec<_>>().join(" "));
+        }
+    } else {
+        println!("To keep it, run again with --keep, or: {}", commands.join("; "));
+    }
+    Ok(())
+}
+
 /// The steps of a sweep: each value, and the patch and macros it is played with.
 fn sweep_steps(
     session: &mut dyn Session,
@@ -1012,7 +1220,7 @@ fn sweep_steps(
     let spacing_for = |unit: &str, low: f64| match args.spacing {
         Some(SpacingArg::Even) => sweep::Spacing::Even,
         Some(SpacingArg::Ratio) => sweep::Spacing::Ratio,
-        None if low > 0.0 && matches!(unit, "Hz" | "seconds" | "ms") => sweep::Spacing::Ratio,
+        None if knob::by_ratio(unit, low) => sweep::Spacing::Ratio,
         None => sweep::Spacing::Even,
     };
     let numbers = |unit: &str| -> Result<(Vec<f64>, sweep::Spacing), String> {
@@ -1038,91 +1246,47 @@ fn sweep_steps(
             (None, None) => Err("say the values: from..to, as 200..8000, or values joined by commas".into()),
         }
     };
-    let changed = |command: Command| -> Result<calmsynth_engine::Document, String> {
-        let mut changed = document.clone();
-        calmsynth_editing::edit(&mut changed, command)?;
-        Ok(changed)
-    };
-    let with_unit = |v: f64, unit: &str| {
-        if unit.is_empty() { sweep::number(v) } else { format!("{} {unit}", sweep::number(v)) }
-    };
     let mut steps = Vec::new();
-    if args.module.eq_ignore_ascii_case("macro") {
-        let number: usize = args
-            .what
-            .trim()
-            .parse()
-            .map_err(|_| "a macro is named by its number, from 1")?;
-        let (values, spacing) = numbers("")?;
+    if let Some(found) = knob::find(&patch, &macros, &args.module, &args.what)? {
+        let (values, spacing) = numbers(&found.unit)?;
         for v in values {
-            let mut played = macros.clone();
-            played.retain(|(n, _)| *n != number);
-            played.push((number, v as f32));
+            let (mut changed, mut played) = (document.clone(), macros.clone());
+            found.knob.set(&mut changed, &mut played, v)?;
+            let value = if found.unit.is_empty() {
+                sweep::number(v)
+            } else {
+                format!("{} {}", sweep::number(v), found.unit)
+            };
             steps.push(sweep::Step {
-                label: format!("macro {number} {}", sweep::number(v)),
+                label: format!("{} {value}", found.short),
                 coordinate: Some(spacing.coordinate(v)),
-                document: document.clone(),
+                document: changed,
                 macros: played,
             });
         }
-        return Ok((steps, spacing, String::new(), format!("macro {number}")));
+        return Ok((steps, spacing, found.unit, found.full));
     }
+    // A setting that is not a number: whole, a choice, a switch, a key, or a formula.
     let module = show::find_module(&patch, &args.module)?;
-    let what = args.what.trim();
-    if let Some(port) = module.inputs.iter().position(|i| i.name.eq_ignore_ascii_case(what)) {
-        let input = &module.inputs[port];
-        let unit = input.unit.clone();
-        let (values, spacing) = numbers(&unit)?;
-        for v in values {
-            steps.push(sweep::Step {
-                label: format!("{} {}", input.name, with_unit(v, &unit)),
-                coordinate: Some(spacing.coordinate(v)),
-                document: changed(Command::SetRest {
-                    module: module.id,
-                    port: port as u32,
-                    value: v as f32,
-                })?,
-                macros: macros.clone(),
-            });
-        }
-        return Ok((steps, spacing, unit, format!("{} {}", module.name, input.name)));
-    }
-    let Some(setting) = module.settings.iter().find(|s| s.name.eq_ignore_ascii_case(what)) else {
-        let names: Vec<_> = module
-            .inputs
-            .iter()
-            .map(|i| i.name.as_str())
-            .chain(module.settings.iter().map(|s| s.name.as_str()))
-            .collect();
-        return Err(format!(
-            "\"{}\" has no input or setting called \"{what}\"; it has {}",
-            module.name,
-            names.join(", ")
-        ));
-    };
+    let setting = module
+        .settings
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case(args.what.trim()))
+        .ok_or("no such setting")?;
     let set = |change: SettingChange| {
-        changed(Command::SetSetting {
-            module: module.id,
-            setting: setting.name.clone(),
-            value: change,
-        })
+        let mut changed = document.clone();
+        calmsynth_editing::edit(
+            &mut changed,
+            Command::SetSetting {
+                module: module.id,
+                setting: setting.name.clone(),
+                value: change,
+            },
+        )?;
+        Ok::<_, String>(changed)
     };
     let mut spacing = sweep::Spacing::Even;
-    let mut unit = String::new();
     match (&setting.value, range, &list) {
-        (SettingValue::Number { unit: u, .. }, _, _) => {
-            unit = u.clone();
-            let (values, s) = numbers(&unit)?;
-            spacing = s;
-            for v in values {
-                steps.push(sweep::Step {
-                    label: format!("{} {}", setting.name, with_unit(v, &unit)),
-                    coordinate: Some(spacing.coordinate(v)),
-                    document: set(SettingChange::Number { value: v })?,
-                    macros: macros.clone(),
-                });
-            }
-        }
         (SettingValue::Whole { least, most, .. }, Some(_), _) => {
             let (values, s) = numbers("")?;
             spacing = s;
@@ -1162,7 +1326,7 @@ fn sweep_steps(
             return Err(format!("\"{}\" is not a number, so it is swept by its values joined by commas", setting.name));
         }
     }
-    Ok((steps, spacing, unit, format!("{} {}", module.name, setting.name)))
+    Ok((steps, spacing, String::new(), format!("{} {}", module.name, setting.name)))
 }
 
 fn sweep(session: &mut dyn Session, args: SweepArgs) -> Result<(), String> {

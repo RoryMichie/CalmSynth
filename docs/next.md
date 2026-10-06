@@ -14,7 +14,9 @@ Built, each in built.md: taps, `render --tap`; partial tracking, `calmsynth part
 
 **Sweeps were built later the same day,** `calmsynth sweep` (built.md): a parameter played at many values on copies of the patch, each measure's shape said, and against a target its dips. The first sweeps found that the heard distance is jagged step to step and spectral convergence smooth, and that pitch is to be measured, not searched (analysis.md, section 3.5). The least-heard figures behind "no heard change" are Claude's, unconfirmed.
 
-**Next:** the fitter (analysis.md, section 3.5). Rory decided the fitter fits one note only, and was writing down more ideas for it while sweeps were built; read them first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
+**The fitter was built after them,** `calmsynth fit` (built.md), to Rory's design: only the parameters named, each within a range, at one note or several, C2 and C6 for a keys patch. It found three of the ladder's parameters exactly at two notes in 3 s. Not yet tried on a real recording, nor by Rory; its constants are Claude's, unconfirmed (built.md).
+
+**Next:** the fitter on a real sound, such as the jitter growl's recording or a piano note, and what it teaches; a small pull toward where a fit began, if fits wander where a parameter does nothing (analysis.md, section 3.5). Later: the analysis tools in the controller (analysis.md, section 4), the region list first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
 
 ## 2. Open from the hypergrowl session, 5 October 2026
 
@@ -46,4 +48,4 @@ A modulation that follows its source's declared range when the source's settings
 
 1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with REAPER closed; `dotnet build` in controller. The protocol is 25.
 2. Read docs/analysis.md and this file.
-3. Read Rory's ideas for the fitter, then build it.
+3. Try the fitter on a real recording with Rory.

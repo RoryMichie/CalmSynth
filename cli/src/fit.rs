@@ -1,0 +1,347 @@
+//! The fitter (docs/analysis.md, section 3.5): the parameters a player names, each within its
+//! range, turned by CMA-ES until the patch is as close as it will come to one or more targets,
+//! each a recording of one note. Nothing else in the patch is changed.
+//!
+//! Each parameter is searched from 0 to 1 across its range, in octaves for hertz and seconds,
+//! so that a step means as much anywhere along it. A candidate beyond the range is played at
+//! the range's edge and costs the square of how far beyond, which leads the cloud back. Each
+//! note's distance is half its spectral convergence and half its mean dB apart, each over what
+//! it was at the start, so that 1 is where the fit began and no one note decides it; the notes
+//! are averaged, or with `worst`, the worst is taken.
+
+use calmsynth_engine::Document;
+
+use crate::analysis::Sound;
+use crate::cmaes;
+use crate::compare::{self, Spectra};
+use crate::knob::{self, Found};
+use crate::play::{self, Tail, Timed};
+
+/// A parameter the fitter may turn, and the range it keeps to.
+pub struct Parameter {
+    pub found: Found,
+    pub low: f64,
+    pub high: f64,
+    pub ratio: bool,
+}
+
+impl Parameter {
+    pub fn value(&self, place: f64) -> f64 {
+        let place = place.clamp(0.0, 1.0);
+        if place == 1.0 {
+            self.high
+        } else if self.ratio {
+            (self.low.log2() + place * (self.high.log2() - self.low.log2())).exp2()
+        } else {
+            self.low + place * (self.high - self.low)
+        }
+    }
+
+    pub fn place(&self, value: f64) -> f64 {
+        let place = if self.ratio {
+            (value.max(1e-30).log2() - self.low.log2()) / (self.high.log2() - self.low.log2())
+        } else {
+            (value - self.low) / (self.high - self.low)
+        };
+        place.clamp(0.0, 1.0)
+    }
+}
+
+/// A note and the recording it is fitted to.
+pub struct Target {
+    pub note: String,
+    pub played: Vec<Timed>,
+    pub sound: Sound,
+    /// Seconds played after the last release, so that the rendering is the target's length.
+    pub tail: f64,
+    spectra: Spectra,
+}
+
+impl Target {
+    pub fn new(note: String, played: Vec<Timed>, sound: Sound) -> Self {
+        let last = played.iter().map(|t| t.seconds).fold(0.0, f64::max);
+        Self {
+            tail: (sound.seconds() - last).max(0.0),
+            spectra: compare::spectra(&sound.mid()),
+            note,
+            played,
+            sound,
+        }
+    }
+}
+
+pub struct Settings {
+    pub align: bool,
+    pub level: bool,
+    pub worst: bool,
+    pub options: cmaes::Options,
+}
+
+/// How one candidate stood against one target.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Apart {
+    pub convergence: f64,
+    pub mean_db: f64,
+}
+
+/// The patch at these places of the parameters.
+fn patched(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    places: &[f64],
+) -> Result<(Document, Vec<(usize, f32)>), String> {
+    let (mut document, mut macros) = (document.clone(), macros.to_vec());
+    for (parameter, &place) in parameters.iter().zip(places) {
+        parameter.found.knob.set(&mut document, &mut macros, parameter.value(place))?;
+    }
+    Ok((document, macros))
+}
+
+/// Plays a patch for a target, lined up and levelled against it.
+pub fn played(document: &Document, macros: &[(usize, f32)], target: &Target, settings: &Settings) -> Result<Sound, String> {
+    let rendered = play::render(document, target.sound.rate, &target.played, macros, Tail::Seconds(target.tail), &[])?;
+    let sound = Sound {
+        rate: rendered.rate,
+        left: rendered.left,
+        right: rendered.right,
+    };
+    Ok(compare::line_up(&sound, &target.sound, settings.align, settings.level).2)
+}
+
+fn apart(document: &Document, macros: &[(usize, f32)], target: &Target, settings: &Settings) -> Apart {
+    match played(document, macros, target, settings) {
+        Ok(sound) => {
+            let distance = compare::distance_between(&compare::spectra(&sound.mid()), &target.spectra);
+            Apart {
+                convergence: distance.convergence,
+                mean_db: distance.mean_db,
+            }
+        }
+        Err(_) => Apart {
+            convergence: f64::INFINITY,
+            mean_db: f64::INFINITY,
+        },
+    }
+}
+
+/// Runs jobs on as many threads as there are, keeping their order.
+fn in_parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(count).max(1);
+    let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if n >= count {
+                            break;
+                        }
+                        done.push((n, job(n)));
+                    }
+                    done
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().expect("a fitting thread failed")).collect()
+    });
+    done.sort_by_key(|(n, _)| *n);
+    done.into_iter().map(|(_, t)| t).collect()
+}
+
+/// What the fit came to.
+pub struct Fitted {
+    pub start: Vec<f64>,
+    pub places: Vec<f64>,
+    /// Each target, at the start and at the end.
+    pub before: Vec<Apart>,
+    pub after: Vec<Apart>,
+    /// The fit's own measure at the end, 1 being where it began.
+    pub value: f64,
+    pub evaluations: usize,
+    pub stopped: cmaes::Stopped,
+}
+
+pub fn fit(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    targets: &[Target],
+    settings: &Settings,
+    mut progress: impl FnMut(&cmaes::Generation),
+) -> Result<Fitted, String> {
+    let start: Vec<f64> = parameters.iter().map(|p| p.place(p.found.now)).collect();
+    let (first, first_macros) = patched(document, macros, parameters, &start)?;
+    for target in targets {
+        played(&first, &first_macros, target, settings).map_err(|e| format!("at the start, {}: {e}", target.note))?;
+    }
+    let before: Vec<Apart> = in_parallel(targets.len(), |t| apart(&first, &first_macros, &targets[t], settings));
+    let score = |aparts: &[Apart]| -> f64 {
+        let each = aparts.iter().zip(&before).map(|(a, b)| {
+            0.5 * a.convergence / b.convergence.max(1e-12) + 0.5 * a.mean_db / b.mean_db.max(1e-12)
+        });
+        if settings.worst {
+            each.fold(0.0, f64::max)
+        } else {
+            each.sum::<f64>() / aparts.len() as f64
+        }
+    };
+    let found = cmaes::minimise(
+        &start,
+        &settings.options,
+        |candidates| {
+            // Every candidate against every target, side by side.
+            let pairs = candidates.len() * targets.len();
+            let aparts = in_parallel(pairs, |job| {
+                let (c, t) = (job / targets.len(), job % targets.len());
+                match patched(document, macros, parameters, &candidates[c]) {
+                    Ok((d, m)) => apart(&d, &m, &targets[t], settings),
+                    Err(_) => Apart {
+                        convergence: f64::INFINITY,
+                        mean_db: f64::INFINITY,
+                    },
+                }
+            });
+            candidates
+                .iter()
+                .enumerate()
+                .map(|(c, places)| {
+                    let beyond: f64 = places.iter().map(|p| (p - p.clamp(0.0, 1.0)).powi(2)).sum();
+                    score(&aparts[c * targets.len()..(c + 1) * targets.len()]) + 4.0 * beyond
+                })
+                .collect()
+        },
+        &mut progress,
+    );
+    let places: Vec<f64> = found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect();
+    let (last, last_macros) = patched(document, macros, parameters, &places)?;
+    let after: Vec<Apart> = in_parallel(targets.len(), |t| apart(&last, &last_macros, &targets[t], settings));
+    Ok(Fitted {
+        value: score(&after),
+        start,
+        places,
+        before,
+        after,
+        evaluations: found.evaluations,
+        stopped: found.stopped,
+    })
+}
+
+/// A parameter as written: its module, its input or setting, and its range, "ladder1 cutoff
+/// 200..8000"; a module's name may have spaces, and the longest that names a module is taken.
+pub fn parameter(patch: &calmsynth_protocol::Patch, macros: &[(usize, f32)], text: &str) -> Result<Parameter, String> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let range = words.last().and_then(|w| w.split_once("..")).ok_or_else(|| {
+        format!("\"{text}\" wants a range at its end, as \"ladder1 cutoff 200..8000\"")
+    })?;
+    let read = |t: &str| {
+        t.parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| format!("\"{t}\" is not a number, in \"{text}\""))
+    };
+    let (low, high) = (read(range.0)?, read(range.1)?);
+    if low >= high {
+        return Err(format!("\"{text}\": a range runs from the lower to the higher"));
+    }
+    let mut refused = format!("\"{text}\" names a module and its input or setting before its range");
+    for split in (1..words.len().saturating_sub(1)).rev() {
+        let (module, what) = (words[..split].join(" "), words[split..words.len() - 1].join(" "));
+        match knob::find(patch, macros, &module, &what) {
+            Ok(Some(found)) => {
+                return Ok(Parameter {
+                    ratio: knob::by_ratio(&found.unit, low),
+                    found,
+                    low,
+                    high,
+                });
+            }
+            Ok(None) => {
+                return Err(format!(
+                    "\"{module}\" \"{what}\" is not a number, and the fitter turns only numbers; sweep it to choose"
+                ));
+            }
+            Err(error) => {
+                if !error.starts_with("there is no module") {
+                    refused = error;
+                }
+            }
+        }
+    }
+    Err(refused)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rest(module: &str, input: &str, low: f64, high: f64, now: f64) -> Parameter {
+        let document = calmsynth_editing::starting_patch();
+        let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
+        let mut p = parameter(&patch, &[], &format!("{module} {input} {low}..{high}")).unwrap();
+        p.found.now = now;
+        p
+    }
+
+    fn target(document: &Document, note: &str) -> Target {
+        let played = play::notes(note, 0.5, 0.0, 0.8).unwrap();
+        let rendered = play::render(document, 48_000, &played, &[], Tail::Seconds(0.1), &[]).unwrap();
+        Target::new(
+            note.into(),
+            played,
+            Sound {
+                rate: rendered.rate,
+                left: rendered.left,
+                right: rendered.right,
+            },
+        )
+    }
+
+    fn settings() -> Settings {
+        Settings {
+            align: true,
+            level: true,
+            worst: false,
+            options: cmaes::Options {
+                sigma: 0.25,
+                budget: 400,
+                population: None,
+                seed: 1,
+                tolerance: 1e-4,
+            },
+        }
+    }
+
+    #[test]
+    fn a_range_by_ratio_is_searched_in_octaves() {
+        let p = rest("VA1", "frequency", 100.0, 1600.0, 400.0);
+        assert!(p.ratio);
+        assert!((p.place(400.0) - 0.5).abs() < 1e-12);
+        assert!((p.value(0.75) - 800.0).abs() < 1e-9);
+        assert_eq!(p.value(1.5), 1600.0, "held at the range's edge");
+    }
+
+    #[test]
+    fn a_module_with_spaces_in_its_name_is_found() {
+        let p = rest("voice sum", "dB", -12.0, 0.0, 0.0);
+        assert_eq!(p.found.full, "voice sum dB");
+        assert!(!p.ratio);
+    }
+
+    #[test]
+    fn the_level_a_target_was_made_at_is_found_again() {
+        // Unlevelled, so that the level is what differs: two notes, from 7 dB off.
+        let document = calmsynth_editing::starting_patch();
+        let parameters = vec![rest("voice sum", "dB", -24.0, 6.0, 0.0)];
+        let (aimed, _) = patched(&document, &[], &parameters, &[parameters[0].place(-7.0)]).unwrap();
+        let targets = vec![target(&aimed, "C3"), target(&aimed, "C5")];
+        let settings = Settings { level: false, ..settings() };
+        let fitted = fit(&document, &[], &parameters, &targets, &settings, |_| {}).unwrap();
+        let found = parameters[0].value(fitted.places[0]);
+        assert!((found + 7.0).abs() < 0.05, "{found}, stopped {:?}", fitted.stopped);
+        assert!(fitted.value < 0.01, "{}", fitted.value);
+        assert!(fitted.after.iter().zip(&fitted.before).all(|(a, b)| a.convergence < 0.01 * b.convergence));
+    }
+}
