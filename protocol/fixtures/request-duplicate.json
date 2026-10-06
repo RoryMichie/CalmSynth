@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "duplicate",
+    "module": 1
+  }
+}

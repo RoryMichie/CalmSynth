@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 26;
+pub const PROTOCOL: u32 = 27;
 
 /// True, for a switch that is on where a message leaves it out.
 fn yes() -> bool {
@@ -740,6 +740,11 @@ pub enum Command {
     Replace {
         module: u32,
         module_kind: String,
+    },
+    /// Copies a module with its settings and connections, each to or from the same module as
+    /// the original's, its modulations copied with it; the reply's `made` is the copy.
+    Duplicate {
+        module: u32,
     },
     /// Names the instance; the name is saved with its patch.
     RenameInstance {

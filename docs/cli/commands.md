@@ -36,7 +36,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `new <file> [--force]`: a new patch file, the patch a new instance starts with.
 * `insert <kind> between <connection>` | `before <module> <input>` | `beside <module>` | `free`: as the controller's inserts (docs/controller/dialogs.md, section 2). A shortcut key ("ladder low pass 24 dB") inserts its kind with its choice made.
 * `insert-from <file> "<names>" [between|before|beside|free ...]`, or `--replace <module>`: modules of another patch by their names there, comma-separated, joined where the place says (docs/controller/dialogs.md, section 4); prints what is said of it.
-* `replace <module> <kind>`, `rename <module> <name>`, `remove <module>`.
+* `replace <module> <kind>`, `duplicate <module>`, `rename <module> <name>`, `remove <module>`.
 * `connect <from> <output> <to> <input> [--side left|right]`: sound to sound is a plain connection; anything else goes through a new modulation at the depth the input declares.
 * `modulate <from> <output> <to> <input> <minimum> <maximum> [--side left|right]`: a new modulation with its depth given.
 * `depth <connection> <minimum> <maximum>`: the depth of the modulation a connection goes through.

@@ -831,6 +831,17 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void CtrlCDuplicatesTheModuleThePlayerIsIn()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // From a part of osc 1 as from osc 1 itself.
+        ui.Press("right");
+        ui.Press("ctrl+c");
+        Assert.Equal(new Duplicate(1), Assert.Single(link.Sent));
+    }
+
+    [Fact]
     public void ThePolyphonyIsLastAndItsListStartsWithMono()
     {
         var (ui, link) = Start();
@@ -1157,6 +1168,8 @@ public sealed partial class PatchTreeTests
         ui.Expect("Can only insert beside a module.");
         ui.Press("ctrl+r");
         ui.Expect("Can only replace a module.");
+        ui.Press("ctrl+c");
+        ui.Expect("Can only duplicate a module.");
         // The output: always there.
         ui.Press("left");
         ui.Press("left");
@@ -1166,6 +1179,8 @@ public sealed partial class PatchTreeTests
         ui.Expect("Can't insert beside the output.");
         ui.Press("ctrl+r");
         ui.Expect("The output can't be replaced.");
+        ui.Press("ctrl+c");
+        ui.Expect("The output can't be duplicated.");
         Assert.Empty(link.Sent);
         // Its one audio input: before it, it can.
         ui.Press("ctrl+b");

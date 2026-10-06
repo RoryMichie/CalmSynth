@@ -655,6 +655,7 @@ fn requests() {
             },
         ),
     );
+    check("request-duplicate", request(6, Command::Duplicate { module: 1 }));
     check(
         "request-rename-instance",
         request(

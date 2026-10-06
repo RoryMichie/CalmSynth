@@ -151,6 +151,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 
 * Insert between Ctrl+T, Insert before Ctrl+B, Insert beside Ctrl+E, Insert free Ctrl+F (docs/controller/dialogs.md, sections 1 to 4).
 * Replace Ctrl+R (dialogs, section 5).
+* Duplicate Ctrl+C: a copy of the module under the cursor, or the module of the part it is on, with its settings and connections, each to or from the same module as the original's (docs/engine/graph.md, section 7); the cursor goes to the copy, as after an insert. Named as the original with the next free number, "VA2" from "VA1", or "Bass 2" from "Bass". On a connection, "Can only duplicate a module."; on a core module, "The output can't be duplicated."
 * Rename F2, the module under the cursor; Rename instance F3, which names the instance in its patch, so the name is saved with it.
 * Save patch Ctrl+S, Open patch Ctrl+O (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).

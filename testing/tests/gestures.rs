@@ -454,6 +454,110 @@ fn a_core_module_is_not_replaced() {
     );
 }
 
+/// The modulations whose signal is `from` and which move `to`.
+fn modulations_between(patch: &Document, from: ModuleId, to: End) -> Vec<ModuleId> {
+    let wired = wiring(patch);
+    patch
+        .modules()
+        .filter(|(_, spec)| spec.is_modulation())
+        .map(|(id, _)| id)
+        .filter(|&m| {
+            wired.contains(&(from, 0, m, Modulation::SIGNAL)) && wired.contains(&(m, 0, to.module, to.port))
+        })
+        .collect()
+}
+
+#[test]
+fn a_duplicate_is_connected_to_the_same_modules_with_its_modulations_copied() {
+    let (mut patch, osc, gain, lfo) = modulated();
+    patch.set_voicing(osc, Voicing::PerVoice).unwrap();
+    let before = wiring(&patch);
+    let copy = gestures::duplicate(&mut patch, osc).unwrap();
+    assert_eq!(patch.name(copy), Some("VA3"));
+    assert!(Arc::ptr_eq(&patch.spec(copy).unwrap(), &patch.spec(osc).unwrap()));
+    assert_eq!(patch.voicing(copy), Some(Voicing::PerVoice));
+    assert_eq!(patch.rest(copy.port(Oscillator::PITCH)), Some(7.0));
+    // The original is as it was, and the copy feeds the same gain.
+    let after = wiring(&patch);
+    assert!(before.iter().all(|w| after.contains(w)));
+    assert!(after.contains(&(copy, 0, gain, Gain::AUDIO)));
+    // The LFO moves the copy's pitch through a modulation of its own, of the same depth.
+    let original = modulations_between(&patch, lfo, osc.port(Oscillator::PITCH));
+    let copied = modulations_between(&patch, lfo, copy.port(Oscillator::PITCH));
+    assert_eq!((original.len(), copied.len(), modulations(&patch)), (1, 1, 2));
+    assert!(Arc::ptr_eq(&patch.spec(original[0]).unwrap(), &patch.spec(copied[0]).unwrap()));
+}
+
+#[test]
+fn a_duplicated_modulator_moves_what_the_original_moves() {
+    let (mut patch, osc, _, lfo) = modulated();
+    let copy = gestures::duplicate(&mut patch, lfo).unwrap();
+    assert_eq!(modulations_between(&patch, copy, osc.port(Oscillator::PITCH)).len(), 1);
+    assert_eq!(modulations_between(&patch, lfo, osc.port(Oscillator::PITCH)).len(), 1);
+    assert_eq!(modulations(&patch), 2);
+}
+
+#[test]
+fn a_duplicate_s_modulations_keep_what_moves_their_depth() {
+    // The envelope opens the gain through a modulation whose maximum the LFO moves: the copy of
+    // the envelope opens the gain through a modulation of its own, its maximum moved by the same
+    // LFO through a modulation of its own too.
+    let (mut patch, _, gain, env, lfo) = depth_modulated();
+    let copy = gestures::duplicate(&mut patch, env).unwrap();
+    assert_eq!(modulations(&patch), 4);
+    let opening = modulations_between(&patch, copy, gain.port(Gain::AMPLITUDE));
+    assert_eq!(opening.len(), 1);
+    assert_eq!(modulations_between(&patch, lfo, opening[0].port(Modulation::MAXIMUM)).len(), 1);
+
+    // The copy of the LFO moves the same maximum, the envelope's modulation not copied.
+    let (mut patch, _, gain, env, lfo) = depth_modulated();
+    let copy = gestures::duplicate(&mut patch, lfo).unwrap();
+    assert_eq!(modulations(&patch), 3);
+    let opening = modulations_between(&patch, env, gain.port(Gain::AMPLITUDE));
+    assert_eq!(opening.len(), 1);
+    assert_eq!(modulations_between(&patch, copy, opening[0].port(Modulation::MAXIMUM)).len(), 1);
+}
+
+#[test]
+fn a_duplicate_sounds_as_the_original_does() {
+    // VA1, its pitch moved by an LFO, into the output: duplicated, the output hears exactly twice
+    // what it did.
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    let output = patch.output();
+    patch.connect(osc.port(0), output.port(0)).unwrap();
+    let lfo = patch.add(Oscillator::hertz(3.0));
+    gestures::connect(&mut patch, lfo.port(0), osc.port(Oscillator::PITCH)).unwrap();
+    patch.set_tempo_synced(osc, true).unwrap();
+    let render = |patch: &Document| {
+        let played = [calmsynth_engine::Event {
+            at: 0,
+            played: calmsynth_engine::Played::Pressed { key: 60, velocity: 0.7 },
+        }];
+        calmsynth_render::render(patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 100], &played).left
+    };
+    let once = render(&patch);
+    let copy = gestures::duplicate(&mut patch, osc).unwrap();
+    assert_eq!(patch.tempo_synced(copy), Some(true));
+    let twice = render(&patch);
+    assert!(once.iter().any(|&s| s != 0.0));
+    assert_eq!(twice, once.iter().map(|s| 2.0 * s).collect::<Vec<f32>>());
+}
+
+#[test]
+fn a_duplicate_takes_the_next_number_or_one_of_its_own() {
+    let (mut patch, osc, ..) = chain();
+    patch.rename(osc, "Bass").unwrap();
+    let first = gestures::duplicate(&mut patch, osc).unwrap();
+    let second = gestures::duplicate(&mut patch, osc).unwrap();
+    assert_eq!((patch.name(first), patch.name(second)), (Some("Bass 2"), Some("Bass 3")));
+    let free = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
+    let copy = gestures::duplicate(&mut patch, free).unwrap();
+    assert_eq!(patch.name(copy), Some("free VA2"));
+    let output = patch.output();
+    assert_eq!(gestures::duplicate(&mut patch, output), Err(EditError::Core));
+}
+
 #[test]
 fn an_oscillator_inserted_free_is_ready_to_modulate() {
     let mut patch = Document::new();

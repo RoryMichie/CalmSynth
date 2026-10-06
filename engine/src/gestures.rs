@@ -348,6 +348,103 @@ pub fn insert(
     Ok(added)
 }
 
+/// Copies a module (Rory, 6 October 2026): its kind and settings, where its inputs rest, its
+/// voicing and tempo sync, and every connection to or from it, each to or from the same module
+/// as the original's, to the same side, adding or multiplying as it did. A modulation is a
+/// connection's, so one the original has, modulating or modulated, is copied with it, with its
+/// minimum and maximum and the modulations that move them; a modulation the original only
+/// reaches into, moving its minimum or maximum, is the same one. Mutes and solos are the
+/// player's listening and are not copied. The copy is named as the original with the next free
+/// number, "VA1" making "VA2", or a name with no number "Bass 2". A core module is not copied.
+pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, EditError> {
+    if spec(document, module)?.is_core() {
+        return Err(EditError::Core);
+    }
+    let name = document.name(module).unwrap_or_default();
+    let taken = |name: &str| document.modules().any(|(id, _)| document.name(id) == Some(name));
+    let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let name = if stem.len() < name.len() && !stem.is_empty() {
+        document.first_free_name(stem)
+    } else {
+        (2..)
+            .map(|number| format!("{name} {number}"))
+            .find(|name| !taken(name))
+            .expect("some number is free")
+    };
+    copy_of(document, module, name, &mut Vec::new())
+}
+
+/// Adds a copy of `original` named `name`, and copies its connections with every module in
+/// `copied`, and `original` itself, swapped for its copy. A modulation joined to the original as
+/// part of one of its connections is copied in its turn: one whose output the original hears,
+/// or one the original is the signal of.
+fn copy_of(
+    document: &mut Document,
+    original: ModuleId,
+    name: String,
+    copied: &mut Vec<(ModuleId, ModuleId)>,
+) -> Result<ModuleId, EditError> {
+    let kind = document.spec(original).ok_or(EditError::NoSuchModule)?;
+    let rests: Vec<(usize, f32)> = kind
+        .inputs()
+        .iter()
+        .enumerate()
+        .filter_map(|(port, input)| {
+            let rest = document.rest(original.port(port))?;
+            (rest.to_bits() != input.rest.to_bits()).then_some((port, rest))
+        })
+        .collect();
+    let fixed = kind.voicing_is_fixed();
+    let voicing = document.voicing(original).expect("the document's own module");
+    let synced = document.tempo_synced(original);
+    let copy = document.add_named(kind, name);
+    if !fixed {
+        document.set_voicing(copy, voicing)?;
+    }
+    if synced == Some(true) {
+        document.set_tempo_synced(copy, true)?;
+    }
+    for (port, rest) in rests {
+        document.set_rest(copy.port(port), rest)?;
+    }
+    copied.push((original, copy));
+    let mine = copied.len() - 1;
+    let touching: Vec<crate::Connection> = document
+        .connections()
+        .map(|(_, connection)| connection)
+        .filter(|c| c.from.module == original || c.to.module == original)
+        .collect();
+    for was in touching {
+        let other = if was.from.module == original { was.to.module } else { was.from.module };
+        // A module copied after this one, from this loop, copied the connection with itself.
+        match copied.iter().position(|&(module, _)| module == other) {
+            Some(index) if index > mine => continue,
+            Some(_) => {}
+            None if spec(document, other)?.is_modulation()
+                && (was.from.module == other
+                    || was.to == other.port(crate::modules::Modulation::SIGNAL)) =>
+            {
+                let name = document.first_free_name(spec(document, other)?.short_name());
+                copy_of(document, other, name, copied)?;
+                continue;
+            }
+            None => {}
+        }
+        let swap = |end: End| {
+            copied
+                .iter()
+                .find(|&&(module, _)| module == end.module)
+                .map_or(end, |&(_, copy)| copy.port(end.port))
+        };
+        let made = document.connect_side(swap(was.from), swap(was.to), was.side)?;
+        document.set_combines(made.id, was.combines)?;
+        if was.delayed && !made.delayed {
+            document.set_delayed(made.id, true)?;
+        }
+    }
+    Ok(copy)
+}
+
 /// Replaces a module with a new one, of another kind or the same, keeping what it can (Rory, 29
 /// September 2026). A connection to an input or from an output is kept where the new module has
 /// a port of the same name, pitch to pitch, and failing a name, the old module's first port for

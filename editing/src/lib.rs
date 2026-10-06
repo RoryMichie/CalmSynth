@@ -458,6 +458,9 @@ pub fn edit_with(
                 .map(Some)
                 .map_err(words)
         }
+        Command::Duplicate { module: id } => gestures::duplicate(document, module(id))
+            .map(Some)
+            .map_err(words),
         Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
         Command::SetAuthor { .. } => Err("the author is kept elsewhere".into()),
         Command::SetVelocityAdd { .. } => {

@@ -177,6 +177,9 @@ enum Action {
     },
     /// Puts a module of another kind in a module's place, keeping what can be kept.
     Replace { module: String, kind: String },
+    /// Copies a module with its settings and connections, each to or from the same module as
+    /// the original's, its modulations copied with it.
+    Duplicate { module: String },
     /// Renames a module.
     Rename { module: String, name: String },
     /// Mutes a module, or with --off unmutes it: nothing it gives is heard, as if its
@@ -1742,6 +1745,9 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         Action::Replace { module: name, kind } => Command::Replace {
             module: module(&name)?.id,
             module_kind: kind_key(&kind)?,
+        },
+        Action::Duplicate { module: name } => Command::Duplicate {
+            module: module(&name)?.id,
         },
         Action::Rename { module: name, name: new } => Command::Rename {
             module: module(&name)?.id,

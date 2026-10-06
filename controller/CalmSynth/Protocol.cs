@@ -291,6 +291,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(ClearMutes), "clear_mutes")]
 [JsonDerivedType(typeof(ClearSolos), "clear_solos")]
 [JsonDerivedType(typeof(Replace), "replace")]
+[JsonDerivedType(typeof(Duplicate), "duplicate")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetAuthor), "set_author")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
@@ -342,6 +343,9 @@ public sealed record SetSoloed(uint Module, bool Soloed) : Command;
 public sealed record ClearMutes : Command;
 public sealed record ClearSolos : Command;
 public sealed record Replace(uint Module, string ModuleKind) : Command;
+/// <summary>A copy of a module, connected to the same modules; the reply's
+/// made is the copy.</summary>
+public sealed record Duplicate(uint Module) : Command;
 public sealed record RenameInstance(string Name) : Command;
 /// <summary>Credits the patch to an author, in full, with the tag their
 /// patch files end with; a null clears either.</summary>
@@ -546,7 +550,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 26;
+    public const uint Version = 27;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

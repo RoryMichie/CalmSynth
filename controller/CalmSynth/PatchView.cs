@@ -2106,6 +2106,25 @@ internal sealed partial class PatchView(
                         (path, names) => SendAndGo(new ReplaceFrom(path, names, module.Id)));
             },
         });
+        // A copy with its settings and connections, each to the same module as the
+        // original's (Rory, 6 October 2026); the cursor goes to it, as after an insert.
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Duplicate",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('c')),
+            Execute = () =>
+            {
+                if (Cursor is not { } node)
+                    return;
+                if (node.Part == Part.Connection || ModuleOf(node) is not { } module)
+                    app.Announce("Can only duplicate a module.");
+                else if (module.Core)
+                    app.Announce($"The {module.Name} can't be duplicated.");
+                else
+                    SendAndGo(new Duplicate(module.Id));
+            },
+        });
         // Lightspeed closes a task on the same key: off a wavetable oscillator the command is
         // not enabled, so the key falls through and closes as it does everywhere.
         commands.Add(new Lightspeed.Core.Command

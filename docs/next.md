@@ -17,11 +17,13 @@ Checking the old docs against the code found nine places the code did not do wha
 
 The rest: the instrument kit's and function's descriptions (about.rs), `calmsynth migrate` keeping the author, PROTOCOL.md's version, the granulator's mix held to 0 to 1, and the function giving 0 for infinity as for no number.
 
-## 3. Tempo sync and Serum's resample, built, to be tried in REAPER
+## 3. Tempo sync, Serum's resample, and duplicate, built, to be tried in REAPER
 
 * **Tempo sync** (docs/engine/tempo.md): a "tempo sync" switch on every module with an input in hertz or seconds; on, hertz times and seconds over the host's tempo / 120. The plugin reads the tempo from CLAP's transport. To try: an LFO synced in REAPER, the tempo changed while it plays.
 * **The resample is Serum's** (docs/files/wavetables.md, section 4.1; reference/serum-resample.md): Length, "Tempo sync, length in minims", Frames, Pre-roll seconds, Normalize in the dialog; 2 minims is Serum's bar. Protocol 26. Rory to run Au5's hypergrowl in the plugin with the 2-bar ramp synced and say whether it is his; the dialog's names are his to change.
 * The resample takes the left channel, as Serum does, where it took the mean; a wide patch resamples differently.
+
+* **Duplicate, Ctrl+C** (docs/controller/tree.md, section 8.5; docs/engine/graph.md, section 7): a copy of the module with its settings and connections, each to the same module as the original's, its modulations copied with it. Protocol 27. To try: duplicate an oscillator that an LFO modulates, and an LFO that moves something; the name of the copy, and whether mutes and solos should be copied (they are not), are Rory's to change.
 
 The renders of the hypergrowl, Serum's way by a script and the plugin's own ("built in, 2-bar ramp, pass 5"), and the whole recipe as a patch, are in Rory's desktop folder "hypergrowl renders".
 
@@ -29,7 +31,7 @@ The renders of the hypergrowl, Serum's way by a script and the plugin's own ("bu
 
 * **The fitter in the controller** is built; Rory to try it on note.wav, with a vibrato envelope or the chorus's rate held lower (docs/cli/analysis.md).
 * **Serum's static filters:** the comb's flange form and the static phaser to be heard on a growl bass, keytracked, against Serum (docs/modules/filters/comb.md, static-phaser.md).
-* **The controller and plugin want rebuilding** for the last session's changes, together: protocol 26.
+* **The controller and plugin want rebuilding** for the last session's changes, together: protocol 27.
 * The bow's friction, the pan flute's sharp top, the piano's soundboard, half-pedalling, the pluck as a displacement, and the kit's evening are in docs/modules/kits/instrument-kit.md and the parts' files, under Open.
 
 ## 5. How to start

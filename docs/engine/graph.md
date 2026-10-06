@@ -99,7 +99,7 @@ Each module carries muted and soloed, saved with the patch. engine/src/silence.r
 
 ## 7. Edits as a player makes them
 
-engine/src/gestures.rs makes the player's edits out of the document's: connecting is straight where both ends are sound or the input is straight, and otherwise makes a modulation at the input's depth; deleting a module joins what fed its sound to where its sound went; inserting goes between, before, beside, or free; replacing keeps what it can by port name. docs/controller/tree.md describes them.
+engine/src/gestures.rs makes the player's edits out of the document's: connecting is straight where both ends are sound or the input is straight, and otherwise makes a modulation at the input's depth; deleting a module joins what fed its sound to where its sound went; inserting goes between, before, beside, or free; replacing keeps what it can by port name; duplicating copies a module with its settings, rests, voicing, and tempo sync, and every connection to or from it, each to or from the same module as the original's. A modulation is part of a connection, so one the original hears, or is the signal of, is copied with it, with the modulations of its minimum and maximum in their turn; a modulation the original only moves the minimum or maximum of is another connection's, and the copy moves the same one. Mutes and solos are not copied. docs/controller/tree.md describes them.
 
 ## 8. Tests
 
