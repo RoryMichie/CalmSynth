@@ -18,7 +18,9 @@ Built, each in built.md: taps, `render --tap`; partial tracking, `calmsynth part
 
 **A table can be fitted too,** `fit --table WT1` (built.md; analysis.md, section 3.5.1), solved for each candidate under a curve the fitter searches, kept from copying the recording by few frames, smoothing, and frames of one power; tried only on a table of the synth's own making.
 
-**Next:** the fitter on a real sound, such as the jitter growl's recording or a piano note, and what it teaches; a small pull toward where a fit began, if fits wander where a parameter does nothing (analysis.md, section 3.5). Later: the analysis tools in the controller (analysis.md, section 4), the region list first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
+**Tried on Rory's note.wav** (built.md, the fitter on a real recording): 26 dB heard apart to 5.85, the note's length and the effects' order the biggest wins, the reverb always fitted to nothing. Rory to say how note.wav was made, which says whether the patch's structure can make it.
+
+**Next:** note.wav again with what Rory says of how it was made; a small pull toward where a fit began, if fits wander where a parameter does nothing (analysis.md, section 3.5). Later: the analysis tools in the controller (analysis.md, section 4), the region list first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
 
 ## 2. Open from the hypergrowl session, 5 October 2026
 

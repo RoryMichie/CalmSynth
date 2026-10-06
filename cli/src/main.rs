@@ -465,6 +465,11 @@ struct FitArgs {
     /// power and the loudness over time is left to the patch.
     #[arg(long)]
     table_levels: bool,
+    /// Solves the table from only so many seconds of each target, from its start: before an
+    /// effect that smears time, such as a reverb, dominates, as the solve takes each moment's
+    /// sound to come from the table at that moment. Fit the reverb after, the table kept.
+    #[arg(long)]
+    table_until: Option<f64>,
     /// The most harmonics the fitted table has.
     #[arg(long, default_value_t = 256)]
     table_harmonics: usize,
@@ -1091,7 +1096,7 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
     let table = args
         .table
         .as_deref()
-        .map(|module| tablefit::TableFit::new(&patch, module, args.table_frames, args.table_smooth, args.table_levels))
+        .map(|module| tablefit::TableFit::new(&patch, module, args.table_frames, args.table_smooth, args.table_levels, args.table_until))
         .transpose()?;
     let prepared = table
         .as_ref()

@@ -45,6 +45,8 @@ pub struct TableFit {
     pub smooth: f64,
     /// Whether the frames may differ in level; otherwise each is brought to one power.
     pub levels: bool,
+    /// Seconds of each target the table is solved from, from its start; all where none.
+    pub until: Option<f64>,
     /// Whether the oscillator steps from frame to frame rather than crossfading.
     nearest: bool,
     tap: Tapped,
@@ -57,6 +59,7 @@ impl TableFit {
         frames: usize,
         smooth: f64,
         levels: bool,
+        until: Option<f64>,
     ) -> Result<Self, String> {
         let found = crate::show::find_module(patch, module)?;
         if found.kind != "wavetable oscillator" {
@@ -77,6 +80,7 @@ impl TableFit {
             frames,
             smooth,
             levels,
+            until,
             nearest,
             tap,
         })
@@ -158,7 +162,8 @@ pub fn prepare(fit: &TableFit, targets: &[Target], most: usize) -> Result<Prepar
         // written, so that an octave's mistake cannot be made.
         let period = find_period(&mid, rate, expected / 2f64.sqrt(), expected * 2f64.sqrt())
             .unwrap_or(rate / expected);
-        let starts = starts(mid.len(), analysis::onset(&target.sound), period, target.sound.rate);
+        let length = fit.until.map_or(mid.len(), |s| ((s * rate) as usize).min(mid.len()));
+        let starts = starts(length, analysis::onset(&target.sound), period, target.sound.rate);
         if starts.is_empty() {
             return Err(format!("{} is shorter than a period of its note", target.note));
         }
@@ -430,7 +435,7 @@ mod tests {
         }
         let target_patch = with_table(&document, module.id, Arc::new(aimed.to_wavetable()), "aimed").unwrap();
         let targets = vec![rendered(&target_patch, "C3"), rendered(&target_patch, "C5")];
-        let table = TableFit::new(&patch, &module.name, 4, 0.1, false).unwrap();
+        let table = TableFit::new(&patch, &module.name, 4, 0.1, false, None).unwrap();
         let prepared = prepare(&table, &targets, 256).unwrap();
         let settings = Settings {
             align: true,
