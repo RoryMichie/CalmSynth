@@ -136,14 +136,15 @@ fn shifted(channel: &[f32], shift: i64, length: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Lines up and levels the patch's sound against the target's, both made as long as the
-/// target.
-pub fn compare(patch: &Sound, target: &Sound, args: &CompareArgs) -> (Comparison, Sound) {
+/// Lines up and levels the patch's sound against the target's, made as long as the target:
+/// how many samples later it was moved, how much louder it was before levelling, and the
+/// sound as lined up.
+pub fn line_up(patch: &Sound, target: &Sound, align: bool, level: bool) -> (i64, f64, Sound) {
     let length = target.left.len();
-    let shift = if args.no_align {
-        0
-    } else {
+    let shift = if align {
         analysis::onset(target) as i64 - analysis::onset(patch) as i64
+    } else {
+        0
     };
     let mut lined = Sound {
         rate: patch.rate,
@@ -160,10 +161,17 @@ pub fn compare(patch: &Sound, target: &Sound, args: &CompareArgs) -> (Comparison
             if p > 0.0 && t > 0.0 { 10.0 * (p / t).log10() } else { 0.0 }
         }
     };
-    if !args.no_level && louder_db != 0.0 {
+    if level && louder_db != 0.0 {
         let gain = 10f64.powf(-louder_db / 20.0) as f32;
         lined.left.iter_mut().chain(&mut lined.right).for_each(|s| *s *= gain);
     }
+    (shift, louder_db, lined)
+}
+
+/// Lines up and levels the patch's sound against the target's, both made as long as the
+/// target, and measures the two side by side.
+pub fn compare(patch: &Sound, target: &Sound, args: &CompareArgs) -> (Comparison, Sound) {
+    let (shift, louder_db, lined) = line_up(patch, target, !args.no_align, !args.no_level);
     let comparison = Comparison {
         shifted: shift,
         louder_db,

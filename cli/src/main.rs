@@ -14,6 +14,7 @@ mod picture;
 mod play;
 mod session;
 mod show;
+mod sweep;
 mod table;
 mod tap;
 
@@ -289,6 +290,11 @@ enum Action {
         #[command(flatten)]
         options: movement::Options,
     },
+    /// Plays the patch at each of several values of one input, setting, or macro, keeping
+    /// nothing, and says how each measure moves: where it rises and falls, where most, and where
+    /// less than is heard. Against a target, how far each step is from it, where that is
+    /// lowest, and how many dips it has, as the fitter would meet them.
+    Sweep(SweepArgs),
     /// Compares a WAV file with another, --against, as compare does a patch: lined up and
     /// levelled, every measure side by side, and where and when the two would be heard to
     /// differ; the file is called "the patch" in what is said.
@@ -394,6 +400,45 @@ struct RenderArgs {
     png: Option<PathBuf>,
     #[command(flatten)]
     playing: Playing,
+}
+
+#[derive(Args)]
+struct SweepArgs {
+    /// The module, or "macro" to sweep a macro.
+    module: String,
+    /// The input, as its rest; or a setting; or for a macro, its number from 1.
+    what: String,
+    /// From..to, as 200..8000, or values joined by commas, as 1,2,4; for a choice or a switch,
+    /// nothing goes through every option.
+    #[arg(allow_hyphen_values = true)]
+    values: Option<String>,
+    /// How many values from..to is played at.
+    #[arg(long, default_value_t = 9)]
+    steps: usize,
+    /// How the values are spread: by ratio for hertz and seconds, evenly otherwise, unless said.
+    #[arg(long, value_enum)]
+    spacing: Option<SpacingArg>,
+    /// What is measured at each step, joined by commas: loudness, peak, pitch, brightness,
+    /// rolloff, flatness, attack, length, decay, width, harmonic2 to harmonic32, and against a
+    /// target, heard and distance. By default loudness, pitch, and brightness, and heard first
+    /// against a target.
+    #[arg(long, value_delimiter = ',')]
+    measure: Vec<String>,
+    /// A WAV file to measure each step against, lined up and levelled as compare does; played
+    /// at its rate.
+    #[arg(long, short)]
+    against: Option<PathBuf>,
+    /// Prints the steps as JSON.
+    #[arg(long)]
+    json: bool,
+    #[command(flatten)]
+    playing: Playing,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum SpacingArg {
+    Even,
+    Ratio,
 }
 
 /// What is played, and how.
@@ -681,6 +726,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             }
             Ok(())
         }
+        Action::Sweep(args) => sweep(session, args),
         Action::Compare { playing, args } => {
             let target = analysis::Sound::read(&args.against)?;
             let rendered = playing.render(session, target.rate)?;
@@ -902,6 +948,7 @@ fn is_edit(action: &Action) -> bool {
             | Action::Partials { .. }
             | Action::Differ { .. }
             | Action::Movement { .. }
+            | Action::Sweep(_)
     )
 }
 
@@ -932,6 +979,229 @@ fn compared(
         for path in compare::pictures(&lined, target, png)? {
             println!("spectrogram: {}", path.display());
         }
+    }
+    Ok(())
+}
+
+/// The steps of a sweep: each value, and the patch and macros it is played with.
+fn sweep_steps(
+    session: &mut dyn Session,
+    args: &SweepArgs,
+) -> Result<(Vec<sweep::Step>, sweep::Spacing, String, String), String> {
+    let document = session.document()?;
+    let patch = session.patch();
+    let mut macros = session.macros();
+    macros.retain(|(number, _)| !args.playing.macros.iter().any(|(given, _)| given == number));
+    macros.extend_from_slice(&args.playing.macros);
+    let values = args.values.as_deref().map(str::trim);
+    let range = values.and_then(|v| v.split_once("..")).map(|(from, to)| {
+        let read = |t: &str| {
+            t.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| format!("\"{}\" is not a number", t.trim()))
+        };
+        Ok::<_, String>((read(from)?, read(to)?))
+    });
+    let range = range.transpose()?;
+    let list: Option<Vec<String>> = match (values, range) {
+        (Some(v), None) => Some(v.split(',').map(|t| t.trim().to_string()).collect()),
+        _ => None,
+    };
+    let spacing_for = |unit: &str, low: f64| match args.spacing {
+        Some(SpacingArg::Even) => sweep::Spacing::Even,
+        Some(SpacingArg::Ratio) => sweep::Spacing::Ratio,
+        None if low > 0.0 && matches!(unit, "Hz" | "seconds" | "ms") => sweep::Spacing::Ratio,
+        None => sweep::Spacing::Even,
+    };
+    let numbers = |unit: &str| -> Result<(Vec<f64>, sweep::Spacing), String> {
+        match (range, &list) {
+            (Some((from, to)), _) => {
+                if args.steps < 2 {
+                    return Err("a sweep from one value to another has 2 steps or more".into());
+                }
+                let spacing = spacing_for(unit, from.min(to));
+                if spacing == sweep::Spacing::Ratio && from.min(to) <= 0.0 {
+                    return Err("a sweep by ratio is between two values above 0".into());
+                }
+                Ok((sweep::spread(from, to, args.steps, spacing), spacing))
+            }
+            (None, Some(list)) => {
+                let values = list
+                    .iter()
+                    .map(|t| t.parse::<f64>().map_err(|_| format!("\"{t}\" is not a number")))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let low = values.iter().copied().fold(f64::MAX, f64::min);
+                Ok((values, spacing_for(unit, low)))
+            }
+            (None, None) => Err("say the values: from..to, as 200..8000, or values joined by commas".into()),
+        }
+    };
+    let changed = |command: Command| -> Result<calmsynth_engine::Document, String> {
+        let mut changed = document.clone();
+        calmsynth_editing::edit(&mut changed, command)?;
+        Ok(changed)
+    };
+    let with_unit = |v: f64, unit: &str| {
+        if unit.is_empty() { sweep::number(v) } else { format!("{} {unit}", sweep::number(v)) }
+    };
+    let mut steps = Vec::new();
+    if args.module.eq_ignore_ascii_case("macro") {
+        let number: usize = args
+            .what
+            .trim()
+            .parse()
+            .map_err(|_| "a macro is named by its number, from 1")?;
+        let (values, spacing) = numbers("")?;
+        for v in values {
+            let mut played = macros.clone();
+            played.retain(|(n, _)| *n != number);
+            played.push((number, v as f32));
+            steps.push(sweep::Step {
+                label: format!("macro {number} {}", sweep::number(v)),
+                coordinate: Some(spacing.coordinate(v)),
+                document: document.clone(),
+                macros: played,
+            });
+        }
+        return Ok((steps, spacing, String::new(), format!("macro {number}")));
+    }
+    let module = show::find_module(&patch, &args.module)?;
+    let what = args.what.trim();
+    if let Some(port) = module.inputs.iter().position(|i| i.name.eq_ignore_ascii_case(what)) {
+        let input = &module.inputs[port];
+        let unit = input.unit.clone();
+        let (values, spacing) = numbers(&unit)?;
+        for v in values {
+            steps.push(sweep::Step {
+                label: format!("{} {}", input.name, with_unit(v, &unit)),
+                coordinate: Some(spacing.coordinate(v)),
+                document: changed(Command::SetRest {
+                    module: module.id,
+                    port: port as u32,
+                    value: v as f32,
+                })?,
+                macros: macros.clone(),
+            });
+        }
+        return Ok((steps, spacing, unit, format!("{} {}", module.name, input.name)));
+    }
+    let Some(setting) = module.settings.iter().find(|s| s.name.eq_ignore_ascii_case(what)) else {
+        let names: Vec<_> = module
+            .inputs
+            .iter()
+            .map(|i| i.name.as_str())
+            .chain(module.settings.iter().map(|s| s.name.as_str()))
+            .collect();
+        return Err(format!(
+            "\"{}\" has no input or setting called \"{what}\"; it has {}",
+            module.name,
+            names.join(", ")
+        ));
+    };
+    let set = |change: SettingChange| {
+        changed(Command::SetSetting {
+            module: module.id,
+            setting: setting.name.clone(),
+            value: change,
+        })
+    };
+    let mut spacing = sweep::Spacing::Even;
+    let mut unit = String::new();
+    match (&setting.value, range, &list) {
+        (SettingValue::Number { unit: u, .. }, _, _) => {
+            unit = u.clone();
+            let (values, s) = numbers(&unit)?;
+            spacing = s;
+            for v in values {
+                steps.push(sweep::Step {
+                    label: format!("{} {}", setting.name, with_unit(v, &unit)),
+                    coordinate: Some(spacing.coordinate(v)),
+                    document: set(SettingChange::Number { value: v })?,
+                    macros: macros.clone(),
+                });
+            }
+        }
+        (SettingValue::Whole { least, most, .. }, Some(_), _) => {
+            let (values, s) = numbers("")?;
+            spacing = s;
+            let mut wholes: Vec<i64> = values.iter().map(|v| (v.round() as i64).clamp(*least, *most)).collect();
+            wholes.dedup();
+            for v in wholes {
+                steps.push(sweep::Step {
+                    label: format!("{} {v}", setting.name),
+                    coordinate: Some(spacing.coordinate(v as f64)),
+                    document: set(SettingChange::Whole { value: v })?,
+                    macros: macros.clone(),
+                });
+            }
+        }
+        (value, None, list) => {
+            let texts: Vec<String> = match (value, list) {
+                (_, Some(list)) => list.clone(),
+                (SettingValue::Choice { options, .. }, None) => options.clone(),
+                (SettingValue::Switch { .. }, None) => vec!["off".into(), "on".into()],
+                _ => return Err("say the values: from..to, or values joined by commas".into()),
+            };
+            for text in texts {
+                let change = setting_change(value, &text)?;
+                let coordinate = match change {
+                    SettingChange::Whole { value } => Some(value as f64),
+                    _ => None,
+                };
+                steps.push(sweep::Step {
+                    label: format!("{} {text}", setting.name),
+                    coordinate,
+                    document: set(change)?,
+                    macros: macros.clone(),
+                });
+            }
+        }
+        (_, Some(_), _) => {
+            return Err(format!("\"{}\" is not a number, so it is swept by its values joined by commas", setting.name));
+        }
+    }
+    Ok((steps, spacing, unit, format!("{} {}", module.name, setting.name)))
+}
+
+fn sweep(session: &mut dyn Session, args: SweepArgs) -> Result<(), String> {
+    if !args.playing.taps.is_empty() {
+        return Err("a sweep does not tap; render one step with --tap instead".into());
+    }
+    let target = args.against.as_deref().map(analysis::Sound::read).transpose()?;
+    let mut measures = args
+        .measure
+        .iter()
+        .map(|m| sweep::Measure::parse(m))
+        .collect::<Result<Vec<_>, _>>()?;
+    if measures.is_empty() {
+        measures = vec![sweep::Measure::Loudness, sweep::Measure::Pitch, sweep::Measure::Brightness];
+        if target.is_some() {
+            measures.insert(0, sweep::Measure::Heard);
+        }
+    }
+    if target.is_none() && measures.iter().any(|m| m.needs_target()) {
+        return Err("heard and distance are measured against a target, given by --against".into());
+    }
+    let (steps, spacing, unit, swept) = sweep_steps(session, &args)?;
+    let rate = target.as_ref().map_or_else(|| args.playing.rate(session), |t| t.rate);
+    let played = args.playing.played()?;
+    let result = sweep::sweep(&steps, rate, &played, args.playing.tail(), &measures, target.as_ref())?;
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+        return Ok(());
+    }
+    println!(
+        "Swept {swept} over {} steps{}.",
+        steps.len(),
+        match spacing {
+            sweep::Spacing::Ratio => ", each the same ratio from the last",
+            sweep::Spacing::Even => "",
+        }
+    );
+    for line in sweep::lines(&result, &measures, spacing, &unit) {
+        println!("{line}");
     }
     Ok(())
 }

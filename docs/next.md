@@ -12,7 +12,9 @@ Built, each in built.md: taps, `render --tap`; partial tracking, `calmsynth part
 * **The controller wants rebuilding** to say a multiplying modulation without its unit. No protocol change.
 * **The piano's first partial drifting down 27 cents at C2** was the unison: with the strings' detune at 0 it drifts 2.3 cents (Rory's guess, measured). Rory: the model doing what it does, to be worked on in a later session.
 
-**Next:** sweeps, then the fitter (analysis.md, section 3.5). Rory decided the fitter fits one note only, and has more ideas for it, to be written down first; sweeps do not wait on them. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
+**Sweeps were built later the same day,** `calmsynth sweep` (built.md): a parameter played at many values on copies of the patch, each measure's shape said, and against a target its dips. The first sweeps found that the heard distance is jagged step to step and spectral convergence smooth, and that pitch is to be measured, not searched (analysis.md, section 3.5). The least-heard figures behind "no heard change" are Claude's, unconfirmed.
+
+**Next:** the fitter (analysis.md, section 3.5). Rory decided the fitter fits one note only, and was writing down more ideas for it while sweeps were built; read them first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
 
 ## 2. Open from the hypergrowl session, 5 October 2026
 
@@ -44,4 +46,4 @@ A modulation that follows its source's declared range when the source's settings
 
 1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with REAPER closed; `dotnet build` in controller. The protocol is 25.
 2. Read docs/analysis.md and this file.
-3. Ask Rory for their ideas for the fitter, then build sweeps.
+3. Read Rory's ideas for the fitter, then build it.
