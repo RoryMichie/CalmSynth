@@ -105,6 +105,9 @@ Built as designed below, `fit --table <module>` (built.md has it in full), with 
 
 Rory's verdicts on a render ("too nasal", "attack too soft") kept beside its measures, so that in time it is known which measures foretell what Rory hears.
 
+**The first entry, 6 October 2026,** patches/note fit.calmsynth against note.wav, the fit's 5.85 dB heard. Rory, paraphrased: pretty close to the ear; it would not use the reverb, and used the chorus for two things at once; where it strayed was telling, as the sound has vinyl noise, and an LFO pulsing and wobbling something like a filter as it fades; and with no filter to reach for, it made an FM-like table that a single voice could be spread from, and that part it did perfectly. What the measures had said of the same: the energy between the harmonics at 315, 400, and 630 Hz, 30 dB short, which Claude took for distortion of the chorus's copies and is more likely the vinyl noise; and the level dipping every half second in the tail, `movement`'s 1.86 Hz, and the presence and air moving at 0.96 Hz, which is Rory's LFO on a filter, the chorus's depth driven to its range's edge to stand in for it. So the region list and `movement` had named both; what was missing was structure in the patch for them, a noise and a filter under an LFO.
+
+
 ## 4. Later: the tools in the controller
 
 Rory, 6 October 2026: the analysis wanted in the controller, for a later session. Its outputs are already worded for a person; the region list of 3.3 is the first Rory wants.
