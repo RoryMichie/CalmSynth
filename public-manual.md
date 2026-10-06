@@ -7,7 +7,7 @@ Last updated 2026-10-06 by Rory A. Michie
 Note to sighted users: unfortunately, it is not usable from a GUI. I am blind and unable to add this functionality, and I figure you have other similar options if you want a plugin like this anyway. For free alternatives, you can try Surge XT, VCV Rack (likely the closest relative to CalmSynth) and Vital for a modern Serum-like.
 CalmSynth is a screen-reader-friendly modular synthesizer, in the manner of Phase Plant or Eurorack.
 It is a powerful synth in its own right, with lots of modern oscillators, filters and effects to choose from, packaged with a bespoke accessible interface that helps you stay in flow. No more losing your spot in the UI because you went to play the VMK!
-Some of its standout offerings include its sampler, wavetable editor, MSEG, physical modelling parts, and broad array of modulation possibilities. The general idea of a modular synth is that anything connects to anything, and CalmSynth is exactly this idea in plugin-form.
+Some of its standout offerings include its sampler, wavetable editor, MSEG, physical modelling parts, and broad array of modulation possibilities. The general idea of a modular synth is that anything connects to anything, and CalmSynth is exactly this idea in plugin form.
 
 ## 1.1. Feature list
 
