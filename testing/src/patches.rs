@@ -2,7 +2,7 @@
 
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
-use calmsynth_engine::modules::{FmKit, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
+use calmsynth_engine::modules::{FmKit, FrameInterpolation, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
     Pickup, Resonator, ResonatorKind, Retrigger, Shape, SpreadMode, StageShape, StringResonator, SummedVoices, WavetableOscillator,
     BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth, InstrumentKit, Exciter, KitBody,
 };
@@ -244,6 +244,12 @@ impl Edit {
                     warp_amount: unison.warp_amount,
                     spectral: unison.spectral,
                     spectral_amount: unison.spectral_amount,
+                    interpolation: if unison.audio_rate {
+                        FrameInterpolation::AudioRateCrossfade
+                    } else {
+                        FrameInterpolation::Crossfade
+                    },
+                    rebuild_milliseconds: unison.rebuild_milliseconds,
                     ..WavetableOscillator::ratio(crate::test_table(), ratio).copies(unison.copies)
                 });
             }
@@ -589,6 +595,9 @@ pub struct Unison {
     pub spread: f32,
     pub spread_mode: SpreadMode,
     pub random_phase: f32,
+    /// Whether it reads its table's mipmaps by the audio-rate crossfade.
+    pub audio_rate: bool,
+    pub rebuild_milliseconds: f64,
 }
 
 /// Mostly one copy, as most oscillators are, and sometimes up to five.
@@ -602,9 +611,22 @@ fn unison() -> impl Strategy<Value = Unison> {
         (warp(), -0.2f32..1.2),
         (spectral(), -0.2f32..1.2),
         prop_oneof![Just(SpreadMode::Sides), Just(SpreadMode::Spaced)],
+        prop_oneof![4 => Just(false), 1 => Just(true)],
+        prop_oneof![3 => Just(WavetableOscillator::REBUILD_MILLISECONDS), 1 => 0.2f64..20.0],
     )
         .prop_map(
-            |(copies, detune, blend, spread, random_phase, warp, spectral, spread_mode)| Unison {
+            |(
+                copies,
+                detune,
+                blend,
+                spread,
+                random_phase,
+                warp,
+                spectral,
+                spread_mode,
+                audio_rate,
+                rebuild_milliseconds,
+            )| Unison {
                 warp: warp.0,
                 warp_amount: warp.1,
                 spectral: spectral.0,
@@ -615,6 +637,8 @@ fn unison() -> impl Strategy<Value = Unison> {
                 spread,
                 spread_mode,
                 random_phase,
+                audio_rate,
+                rebuild_milliseconds,
             },
         )
 }

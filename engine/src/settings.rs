@@ -249,6 +249,7 @@ pub(crate) mod options {
     ];
     pub const FRAME_INTERPOLATIONS: &[&str] = &[
         "crossfade",
+        "audio-rate crossfade",
         "smoothed step",
         "instant step",
         "spectral",

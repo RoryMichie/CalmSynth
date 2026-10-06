@@ -864,6 +864,193 @@ fn aliased_quality_keeps_what_folds_back() {
     );
 }
 
+/// A table of a sine and then silence: between them, the sine at 1 minus the frame.
+fn sine_to_silence() -> Arc<Wavetable> {
+    Arc::new(Wavetable::from_harmonics(2, |frame, h| {
+        if frame == 0 && h == 1 { 1.0 } else { 0.0 }
+    }))
+}
+
+/// `spec` at 1 kHz on [`sine_to_silence`], its frame moved from 0 to 1 by a sine at `hertz`, a
+/// second of it after the first tenth.
+fn frame_moved(spec: WavetableOscillator, hertz: f64) -> Vec<f32> {
+    let mut patch = Document::new();
+    let table = patch.add(spec);
+    let mover = patch.add(Oscillator::hertz(hertz));
+    let output = patch.output();
+    patch.connect(table.port(0), output.port(0)).unwrap();
+    patch
+        .modulate(
+            mover.port(0),
+            table.port(WavetableOscillator::FRAME),
+            0.0,
+            1.0,
+        )
+        .unwrap();
+    render(&patch, CONFIG, &[52_800], &[]).left[4800..].to_vec()
+}
+
+/// sin(pi x) / (pi x).
+fn sinc(x: f64) -> f64 {
+    libm::sin(std::f64::consts::PI * x) / (std::f64::consts::PI * x)
+}
+
+#[test]
+fn the_audio_rate_crossfade_follows_a_frame_moved_at_150_hz() {
+    // The sine at 1 kHz times 1 - (0.5 + 0.5 sin 150 Hz): the carrier at a half and sidebands at
+    // 850 and 1150 Hz, a quarter each, and nothing folded back to 950 or 1050.
+    let played = frame_moved(
+        between(sine_to_silence(), 1000.0, 0.0, FrameInterpolation::AudioRateCrossfade),
+        150.0,
+    );
+    let carrier = level(&played, 1000);
+    assert!((carrier - 0.5).abs() < 1e-3, "the carrier at {carrier}");
+    for side in [850, 1150] {
+        let heard = level(&played, side);
+        assert!((heard - 0.25).abs() < 1e-3, "{side} Hz at {heard}");
+    }
+    for folded in [950, 1050] {
+        let heard = level(&played, folded);
+        assert!(heard < 1e-4, "{folded} Hz at {heard}");
+    }
+}
+
+#[test]
+fn a_frame_moved_past_half_the_rebuild_rate_folds_back() {
+    // Rebuilt every 5 ms, the frame is looked at 200 times a second and faded between looks in
+    // straight lines, which passes a movement at f by sinc^2(f / 200) and folds 150 Hz to 50:
+    // sidebands at 950 and 1050 Hz of a quarter times sinc^2(1/4), 0.2026, and what is left at
+    // 850 and 1150 a quarter times sinc^2(3/4), 0.0225.
+    let played = frame_moved(
+        WavetableOscillator {
+            rebuild_milliseconds: 5.0,
+            ..between(sine_to_silence(), 1000.0, 0.0, FrameInterpolation::Crossfade)
+        },
+        150.0,
+    );
+    for (sides, expected) in [([950, 1050], 0.25 * sinc(0.25).powi(2)), ([850, 1150], 0.25 * sinc(0.75).powi(2))] {
+        for side in sides {
+            let heard = level(&played, side);
+            assert!(
+                (heard - expected).abs() < 0.01 * expected,
+                "{side} Hz at {heard}, where {expected} was expected"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rebuild_time_of_1_ms_follows_a_frame_moved_at_200_hz() {
+    // Looked at 1000 times a second, 200 Hz comes through at sinc^2(1/5), 0.875 of its depth.
+    // The looks also leave images of the movement at 1000 k +- 200 Hz, at sinc^2 of their own
+    // frequency over 1000, and those at 1800 and 2200 Hz fall on the sidebands from the far side
+    // of 0 (1000 - 1800 = -800): measured, 800 Hz at 0.2162, which is 0.2188 less
+    // 0.25 sinc^2(1.8) = 0.0027.
+    let played = frame_moved(
+        WavetableOscillator {
+            rebuild_milliseconds: 1.0,
+            ..between(sine_to_silence(), 1000.0, 0.0, FrameInterpolation::Crossfade)
+        },
+        200.0,
+    );
+    let expected = 0.25 * sinc(0.2).powi(2);
+    let images = 0.25 * sinc(1.8).powi(2);
+    for side in [800, 1200] {
+        let heard = level(&played, side);
+        assert!(
+            (heard - expected).abs() < images + 1e-4,
+            "{side} Hz at {heard}, where {expected} was expected"
+        );
+    }
+}
+
+#[test]
+fn the_audio_rate_crossfade_on_a_still_frame_plays_as_the_crossfade_does() {
+    // Between the sine and the saw. Low, the mipmaps are a whole frame long, as a built wave is,
+    // and differ only by rounding; at 2 kHz the saw's 11 harmonics are kept in 256 samples, and
+    // the cubic's error is under a thousandth of the highest.
+    for (hertz, bound) in [(110.0, 1e-5), (2000.0, 2e-4)] {
+        let (mipmapped, _) = alone(
+            between(test_table(), hertz, 0.3, FrameInterpolation::AudioRateCrossfade),
+            9600,
+        );
+        let (built, _) = alone(
+            between(test_table(), hertz, 0.3, FrameInterpolation::Crossfade),
+            9600,
+        );
+        let apart = mipmapped
+            .iter()
+            .zip(&built)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(apart < bound, "at {hertz} Hz they are {apart} apart");
+    }
+}
+
+#[test]
+fn the_audio_rate_crossfade_folds_back_almost_nothing() {
+    // As a_saw_near_half_the_sample_rate_folds_back_almost_nothing, from the mipmaps.
+    let (played, _) = alone(
+        between(test_table(), 5000.0, 0.5, FrameInterpolation::AudioRateCrossfade),
+        4800 + 4800,
+    );
+    let played = &played[4800..];
+    assert!(level(played, 500) > 0.5);
+    for bin in (50..2400).step_by(50).filter(|bin| bin % 500 != 0) {
+        let folded = level(played, bin);
+        assert!(folded < 1e-4, "{folded} at bin {bin}");
+    }
+}
+
+#[test]
+fn the_audio_rate_crossfade_has_no_spectral_warp() {
+    let play = |spectral| {
+        alone(
+            WavetableOscillator {
+                spectral,
+                spectral_amount: 0.0,
+                ..between(test_table(), 220.0, 0.4, FrameInterpolation::AudioRateCrossfade)
+            },
+            4800,
+        )
+        .0
+    };
+    let (plain, warped) = (play(SpectralWarp::None), play(SpectralWarp::LowPass));
+    assert!(plain.iter().zip(&warped).all(|(a, b)| a.to_bits() == b.to_bits()));
+    let spec = between(test_table(), 220.0, 0.4, FrameInterpolation::AudioRateCrossfade);
+    let warp = spec.inputs().into_iter().find(|input| input.name == "spectral warp").unwrap();
+    assert!(!warp.used, "the spectral warp input is shown as not used");
+}
+
+#[test]
+fn the_rebuild_time_is_any_time_above_nothing() {
+    use calmsynth_engine::settings::SettingChange;
+    let spec = WavetableOscillator::hertz(test_table(), 220.0);
+    for refused in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(
+            spec.with_setting("rebuild time", &SettingChange::Number(refused)).is_err(),
+            "{refused}"
+        );
+    }
+    for taken in [1e-6, 0.25, 7.0, 1000.0] {
+        let changed = spec
+            .with_setting("rebuild time", &SettingChange::Number(taken))
+            .unwrap();
+        let shown = changed
+            .settings()
+            .into_iter()
+            .find(|setting| setting.name == "rebuild time")
+            .unwrap();
+        assert_eq!(
+            shown.value,
+            calmsynth_engine::settings::SettingValue::Number {
+                value: taken,
+                unit: "milliseconds"
+            }
+        );
+    }
+}
+
 /// What a module at the output gives from its output `port`, left, with nothing played.
 fn alone_from(spec: impl ModuleSpec + 'static, port: usize, samples: usize) -> Vec<f32> {
     let mut patch = Document::new();

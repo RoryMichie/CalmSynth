@@ -4,7 +4,7 @@
 
 An oscillator that plays a wavetable, after Vital's: a table of frames, each one cycle, and a frame input choosing where in the table it plays. It has Vital's unison of up to 16 copies, its phase warps and spectral warps, a choice of how the wave between two frames is made, and a sync input with a phase output to feed another's. A new one plays a table of one frame, a sine, named "sine", to be written on in the wavetable editor (docs/controller/wavetable-editor.md). Like the VA oscillator it serves as a sound or, inserted free, as a 2 Hz LFO running free for all voices. Its short name is "WT".
 
-Code: engine/src/modules/wavetable.rs and unison.rs, over dsp/src/wavetable.rs (tables, waves, interpolation), dsp/src/warp.rs (phase warps), dsp/src/spectral.rs (spectral warps), dsp/src/fft.rs. Vital's own code, as read, is in reference/vital-oscillator.md. How tables are made, read from files, and saved is in docs/files/wavetables.md.
+Code: engine/src/modules/wavetable.rs and unison.rs, over dsp/src/wavetable.rs (tables, waves, mipmaps, interpolation), dsp/src/warp.rs (phase warps), dsp/src/spectral.rs (spectral warps), dsp/src/fft.rs. Vital's own code, as read, is in reference/vital-oscillator.md. How tables are made, read from files, and saved is in docs/files/wavetables.md.
 
 ## 2. Ports and settings
 
@@ -39,7 +39,8 @@ Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, 
 ### 2.4. Quality and interpolation
 
 * quality: how finely the number of harmonics a wave keeps follows the pitch. Exact, sixteenth octave steps, eighth octave steps (to begin with), quarter octave steps, or aliased (every harmonic the table has, whatever the pitch, folding back).
-* interpolation: how the wave between two frames is made. Crossfade, smoothed step, instant step, spectral (to begin with), or sweep (section 3.3). Spectral begins because it never hollows a harmonic whose phase differs from frame to frame, as a resampled table's do: on a hypergrowl's table, crossfade measured about 1 dB duller above 3 kHz, for a tenth less of a ten-copy oscillator's cost. A patch saved before the choice existed loads as crossfade, as it played. Sweep has an input, sweep, -1 to 1, resting at 0.5, used only in that mode.
+* interpolation: how the wave between two frames is made. Crossfade, audio-rate crossfade, smoothed step, instant step, spectral (to begin with), or sweep (section 3.3). The audio-rate crossfade reads the table's mipmaps sample by sample (section 3.8), so the frame may move at any speed; with it the spectral warp does nothing, and its input is shown as not used. Spectral begins because it never hollows a harmonic whose phase differs from frame to frame, as a resampled table's do: on a hypergrowl's table, crossfade measured about 1 dB duller above 3 kHz, for a tenth less of a ten-copy oscillator's cost. A patch saved before the choice existed loads as crossfade, as it played. Sweep has an input, sweep, -1 to 1, resting at 0.5, used only in that mode.
+* rebuild time: milliseconds, any number above 0, 7 to begin with. How often a wave is looked at and how long the fade to a new one takes (section 3.1). It has no lower bound: a time shorter than a sample is a sample. In the audio-rate crossfade it is only how quickly the level of the mipmaps follows the pitch.
 
 ### 2.5. Sync
 
@@ -71,7 +72,9 @@ with n steps an octave: harmonics rounded down to the nearest floor(2^(k / n)), 
 
 The steps are worked by our own exp2 so every machine has the same ones. With 8 steps an octave the highest harmonic kept may be as low as 2^(-1/8) of the limit, 22 kHz in place of 24 at 48 kHz; the saving is that a moving pitch, detune, or sync builds a new wave only when it crosses a step.
 
-A wave is looked at at the note's first sample and then every 7 ms (round(0.007 * rate) samples), counted in samples from the note's start, from the inputs at that sample, so when it is built does not depend on the host's blocks. After the first, each voice's looks are staggered through the 7 ms by its number among the patch's voices, so a chord struck at once does not build all its waves in one block: 32 notes of three oscillators had made a worst block of 90 percent of the budget, and with the stagger make 32. A wave is built only if what it is built from has changed: the position to the bit, the number of harmonics, the spectral warp's amount, for vocode the pitch, and for sweep its amount. The first wave since a note is played at once; any after is faded to linearly over the next 7 ms (the instant step excepted, section 3.3).
+A wave is looked at at the note's first sample and then every rebuild time, T, 7 ms to begin with (round(T * rate) samples, at least one), counted in samples from the note's start, from the inputs at that sample, so when it is built does not depend on the host's blocks. After the first, each voice's looks are staggered through T by its number among the patch's voices, so a chord struck at once does not build all its waves in one block: 32 notes of three oscillators had made a worst block of 90 percent of the budget, and with the stagger make 32. A wave is built only if what it is built from has changed: the position to the bit, the number of harmonics, the spectral warp's amount, for vocode the pitch, and for sweep its amount. The first wave since a note is played at once; any after is faded to linearly over the next T (the instant step excepted, section 3.3).
+
+So a moving frame, or spectral warp, is heard as its value at each look joined by straight lines a look late: sampled at R = 1 / T and passed through a first-order hold, whose response is sinc^2(f / R), with sinc(x) = sin(pi x) / (pi x). A movement below R / 2 comes through at sinc^2(f / R) of its depth, with faint images at k R +- f; one above R / 2 folds back to |f - k R|, the nearest. At 7 ms, R is 142.9 Hz: a 200 Hz movement is heard as a wobble at 57.1 Hz. At 1 ms a 200 Hz movement keeps 0.875 of its depth. About R / 5 is the fastest movement that comes through cleanly, 200 / T in hertz for T in milliseconds. Shorter times build more waves, about 6.7 microseconds a voice each.
 
 A built wave keeps, for each of its samples, the four coefficients of the Catmull-Rom cubic from it to the next, as Vital reads its waves:
 
@@ -96,7 +99,8 @@ Phases are the VA oscillator's 64-bit ones (va.md, section 3). Each copy is a pa
 ```text
 along = frame * (frames - 1); below = floor(along); share = along - below
 crossfade:      bin = lerp(below's, above's, share)         // the two waves crossfaded
-smoothed step:  the nearer frame, faded to over the 7 ms any new wave is
+audio-rate crossfade: the same, by the frame at each sample, from the mipmaps (section 3.8)
+smoothed step:  the nearer frame, faded to over the rebuild time any new wave is
 instant step:   the nearer frame; a new wave is looked at the sample the nearest frame changes,
                 and played with no fade (it clicks where the frames differ, as it should)
 spectral:       size = lerp(|a|, |b|, share); angle turned from a's to b's the shorter way,
@@ -219,7 +223,29 @@ slope at a phase: the wave's difference across 2^-16 of a cycle, times the step
 hard: J = wave(start) - wave(then), D = slope(start) - slope(then);  reverse: J = 0, D = -2 slope(then)
 ```
 
-The bend is smoothed as well as the jump because a band-limited wave is smooth, so its slope changes at a reset nearly as much as its value. The sync input is mono: one signal resets both channels. The loop is compiled twice, with the sync and without, so an oscillator not synced runs none of its work.
+The bend is smoothed as well as the jump because a band-limited wave is smooth, so its slope changes at a reset nearly as much as its value. The sync input is mono: one signal resets both channels. The loop is compiled four times, with the sync and without, and reading built waves or mipmaps, so an oscillator not synced runs none of the sync's work and each way of reading is its own loop.
+
+### 3.8. Mipmaps and the audio-rate crossfade
+
+The audio-rate crossfade builds no wave. A crossfade is linear in the spectrum, and the inverse transform is linear, so the wave between two frames is the mix of the two frames' waves, each limited to the same harmonics. The mix can then be made at every sample:
+
+```text
+along = frame(n) * (frames - 1); below = floor(along); above = min(below + 1, frames - 1)
+out(n) = lerp(copy(below, level)(phase), copy(above, level)(phase), along - below)
+```
+
+The copies are the table's mipmaps (dsp/src/wavetable.rs, `Mipmaps`), made once for a table, the first time an oscillator is built to play it this way, off the audio thread, and shared by every module that plays it. Each frame has 64 levels: 0 harmonics and then floor(2^(k / 8)) for k = 0 .. 80, the eighth-octave steps of the quality setting. A level of h harmonics is kept in N = 16 h samples, rounded up to a power of two from 16 to 2048, by an inverse transform of N with each bin scaled by N / 2048:
+
+```text
+Catmull-Rom's worst error on a sinusoid r of the way to its copy's rate, as a share of its level:
+  r = 1/4: 0.116    r = 1/8: 0.0092    r = 1/16: 0.0010    r = 1/32: 0.00012     // about r^3
+```
+
+so the highest harmonic of a level up to 128 harmonics is out by about a thousandth (-60 dB) of its own level, and lower ones by less. Above 128 harmonics N stops at 2048 and the copy is the wave a crossfade builds; the top level reads to the bit as the built wave. Each copy is kept padded round, [x(N-1), x(0) .. x(N-1), x(0), x(1)], so a read is four loads in a row and never wraps. The read is the built wave's Catmull-Rom cubic, worked from the four samples at each read. That is 314 KB a frame: 79 MB for a table of 256 frames, 20 MB for 64, 314 MB for the most, 1024. The module's memory counts the mipmaps, once for each module that plays the table this way.
+
+A look chooses the level, from the same limit as a built wave (section 3.1), rounded down to the levels' steps whatever the quality but aliased, which takes the top level. A new level is faded to over the rebuild time as a new wave is, reading both levels during the fade. The quality's other steps do not apply, and the spectral warp is not done, as the mipmaps hold the table as it is. Phase warps and sync read the mipmaps as they read a wave.
+
+Moving the frame with a sine at f between a frame and silence makes sidebands at f either side of each harmonic, each a quarter of it, with nothing folded back; a crossfade with any rebuild time folds a movement above half its look rate (section 3.1).
 
 ## 4. Differences from Vital
 
@@ -233,6 +259,8 @@ The bend is smoothed as well as the jump because a band-limited wave is smooth, 
 ## 5. Measured
 
 * A wave builds in 6.7 microseconds plain, 7 to 17 with a spectral warp.
+* The audio-rate wall (the unison wall read from mipmaps, each frame moved at about 200 Hz; docs/engine/performance.md) on the laptop: 331 percent with every voice held, against the unison wall's 209 on the same machine, about 1.6 times. Making the mipmaps of the default table and planning took 28 ms against 10.
+* A frame moved at 150 Hz from a sine to silence at 1 kHz: sidebands at 850 and 1150 Hz of 0.25 to a thousandth and nothing at 950 or 1050 by the audio-rate crossfade; rebuilt every 5 ms, 950 and 1050 at 0.25 sinc^2(1/4) = 0.2026 and 850 and 1150 at 0.25 sinc^2(3/4) = 0.0225, each within 1 percent, as section 3.1 predicts.
 * Each copy costs about 3.3 ns a sample.
 * Folding from a saw at 2700 Hz hard-synced to 1010 Hz, summed power between its harmonics: below 2 kHz 5.6e-5 raw and 2.0e-7 smoothed (24 dB less); below 12 kHz 3.9e-4 and 4.7e-6; over everything 1.8e-3 and 4.1e-4. A Python model gave the same figures to six places. Reverse sync folds little even raw, 1.6e-7 below 2 kHz; smoothed, 1.0e-7.
 * Tried and taken out: smoothing the jump alone by polyBLEP, which took only 3.6 dB off below 2 kHz; smoothing only after the reset and on time, which folded more than none (7.6e-5 below 2 kHz).
@@ -241,13 +269,16 @@ The bend is smoothed as well as the jump because a band-limited wave is smooth, 
 
 ## 6. Tests
 
-testing/tests/wavetable.rs: a table of one sine plays as the VA sine does; a saw near half the sample rate folds back almost nothing; sweeping the frame never jumps more than the frames do; a jump in the frame is faded over from the next wave, to the bit; random phases by note are the same whenever the note, by time not; copies not detuned add up by the blend; detuned copies sound where they should (three copies: the middle in both channels, sharp on the left, flat on the right); no spread makes the channels the same to the bit; spaced copies at their places, the modes the same up to three copies and at no spread, and a synced spaced unison at no spread the synced sides; random phases take copies apart; the sharpest copy folds nothing back; sync at twice plays a sine an octave up and builds its wave for the speed it reads at; pulse width silent between pulses; vocode keeps a formant in hertz; a jump in the spectral warp is heard; eighth-octave quality keeps 98 harmonics where exact keeps 101; smoothed step, instant step, spectral interpolation of a harmonic whose phase turns over (1 halfway, where the crossfade is silent), and the sweep at 1, -1, and 0; aliased keeps a saw's fifth harmonic folded to 23 kHz; the phase output is the ramp to a millionth; hard sync repeats at the leader's 160 samples to 1e-5 and reverse at 320; a window of 0 never syncs and of 1 always does, to the bit; smoothing folds back less, is on time, and changes nothing without a reset; reverse sync is smoothed where it turns; and the unison and warps are in their categories.
+testing/tests/wavetable.rs: a table of one sine plays as the VA sine does; a saw near half the sample rate folds back almost nothing; sweeping the frame never jumps more than the frames do; a jump in the frame is faded over from the next wave, to the bit; random phases by note are the same whenever the note, by time not; copies not detuned add up by the blend; detuned copies sound where they should (three copies: the middle in both channels, sharp on the left, flat on the right); no spread makes the channels the same to the bit; spaced copies at their places, the modes the same up to three copies and at no spread, and a synced spaced unison at no spread the synced sides; random phases take copies apart; the sharpest copy folds nothing back; sync at twice plays a sine an octave up and builds its wave for the speed it reads at; pulse width silent between pulses; vocode keeps a formant in hertz; a jump in the spectral warp is heard; eighth-octave quality keeps 98 harmonics where exact keeps 101; smoothed step, instant step, spectral interpolation of a harmonic whose phase turns over (1 halfway, where the crossfade is silent), and the sweep at 1, -1, and 0; aliased keeps a saw's fifth harmonic folded to 23 kHz; the phase output is the ramp to a millionth; hard sync repeats at the leader's 160 samples to 1e-5 and reverse at 320; a window of 0 never syncs and of 1 always does, to the bit; smoothing folds back less, is on time, and changes nothing without a reset; reverse sync is smoothed where it turns; the unison and warps are in their categories; the audio-rate crossfade follows a frame moved at 150 Hz, on a still frame plays as the crossfade does (within 1e-5 at 110 Hz, 2e-4 at 2 kHz), folds back almost nothing at 5 kHz, and does no spectral warp; a frame moved past half the rebuild rate folds back as predicted; a rebuild time of 1 ms follows 200 Hz; and the rebuild time takes any finite time above 0.
 
-dsp: wavetable.rs (one sine plays a sine, harmonics above the limit left out, between two frames their mix, the read wraps, a saved table reads back to the bit); warp.rs (each warp straight at its neutral amount, sync reaching sixteen times, formant silent at the restart, quantize to two steps, bend and squeeze on their curves, pulse width silent outside its pulse, the offset moving the warp); spectral.rs (each neutral, nothing above the limit at any amount, low pass cutting where it says, harmonic stretch at twice to the odd bins, smear at 1 silent, phase disperse keeping levels, skew, random amplitudes keeping fewer as the amount grows). It is in the random patches with every warp.
+dsp: wavetable.rs (one sine plays a sine, harmonics above the limit left out, between two frames their mix, the read wraps, a saved table reads back to the bit; the top mipmap reads as the built wave to the bit, each level is the saw to its harmonics within the cubic's error, read and read_many the same and between two frames their mix, and the levels are the eighth-octave steps at 314 KB a frame); warp.rs (each warp straight at its neutral amount, sync reaching sixteen times, formant silent at the restart, quantize to two steps, bend and squeeze on their curves, pulse width silent outside its pulse, the offset moving the warp); spectral.rs (each neutral, nothing above the limit at any amount, low pass cutting where it says, harmonic stretch at twice to the odd bins, smear at 1 silent, phase disperse keeping levels, skew, random amplitudes keeping fewer as the amount grows). It is in the random patches with every warp, the audio-rate crossfade, and rebuild times from 0.2 to 20 ms.
 
 ## 7. Open
 
 * Leaving vocode's pitch out of what a wave is built from is not caught by a test: it matters only where the pitch moves too little to change the number of harmonics, and then the stale wave differs in one harmonic's level by under a hundredth.
 * A sample-late sound, as a sync smoothing choice, for a sync fed by a gate that must land exactly.
 * Not built: Vital's shepard tone; spreading a warp's amount over the unison; a level and pan inside the oscillator; more frames than a table is given (Vital renders 257 from keyframes); a phase output and sync on the VA and FM oscillators.
+* The audio-rate crossfade's read gathers four samples twice and works two cubics for each lane, where a built wave's is one 16-byte load and one cubic. Keeping the coefficients for the smaller levels, which are most of the count and little of the memory, would halve its arithmetic. Not measured apart from the warps the audio-rate wall also does.
+* Audio-rate spectral or sweep interpolation: not linear in the share, so not a mix of copies; a short rebuild time is the way to them, at its cost.
+* The mipmaps of a table stay as long as the table, though nothing may play it that way any more.
 * Left in cost, largest first: the phase warps worked a lane at a time in doubles; a wave built and faded to at every look while the frame or a spectral warp moves; every lane's step worked out again each sample the detune or pitch moves.

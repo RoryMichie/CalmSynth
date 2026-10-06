@@ -2,6 +2,7 @@
 //! harmonics is built for playing.
 
 use std::fmt;
+use std::sync::{Arc, OnceLock};
 
 use crate::fft::{Complex, RealInverse, forward_real};
 use crate::oscillator::Phase;
@@ -21,6 +22,8 @@ pub struct Wavetable {
     /// Frame by frame, bins 0 to [`MOST_HARMONICS`], as an unscaled forward transform gives them.
     spectra: Box<[Complex]>,
     frames: usize,
+    /// Its mipmaps, made the first time something asks for them.
+    mipmaps: OnceLock<Arc<Mipmaps>>,
 }
 
 impl fmt::Debug for Wavetable {
@@ -42,6 +45,7 @@ impl Wavetable {
         Self {
             spectra: spectra.into_boxed_slice(),
             frames: frames.len(),
+            mipmaps: OnceLock::new(),
         }
     }
 
@@ -57,6 +61,7 @@ impl Wavetable {
         Self {
             spectra: all.into_boxed_slice(),
             frames: spectra.len(),
+            mipmaps: OnceLock::new(),
         }
     }
 
@@ -128,16 +133,26 @@ impl Wavetable {
                 im: float(&b[4..]),
             })
             .collect();
-        Ok(Self { spectra, frames })
+        Ok(Self {
+            spectra,
+            frames,
+            mipmaps: OnceLock::new(),
+        })
     }
 
     pub fn frames(&self) -> usize {
         self.frames
     }
 
-    /// How many bytes it takes.
+    /// How many bytes it takes, its mipmaps not counted.
     pub fn memory(&self) -> usize {
         size_of::<Self>() + self.spectra.len() * size_of::<Complex>()
+    }
+
+    /// Its mipmaps, made now if they have not been: off the audio thread, as making them
+    /// allocates and takes an inverse transform for every frame and every level.
+    pub fn mipmaps(&self) -> &Arc<Mipmaps> {
+        self.mipmaps.get_or_init(|| Arc::new(Mipmaps::new(self)))
     }
 
     fn frame(&self, frame: usize) -> &[Complex] {
@@ -350,6 +365,234 @@ impl Wave {
     }
 }
 
+/// Every frame of a table made ready to be read sample by sample, so that the frame can move as
+/// fast as the sound: for each frame, a copy of its cycle limited to each of a ladder of harmonic
+/// counts, its levels. Between two frames, the two copies at one level are read and mixed, which
+/// is the crossfade of their spectra, as the inverse transform is linear.
+///
+/// The levels are 0 harmonics and then floor(2^(k / 8)) for k from 0 to 80, eighth-octave
+/// steps, as the oscillator's quality has them, 64 levels in all. A level of h harmonics is kept
+/// in N = 16 h samples, rounded up to a power of two from 16 to [`FRAME`]: a Catmull-Rom read of
+/// the highest harmonic, a sixteenth of N, is out by at most about a thousandth of that
+/// harmonic's level (-60 dB), and each lower harmonic by less. The highest levels are cut off
+/// at [`FRAME`], as a built [`Wave`] is. Each copy is kept padded round, its last sample before
+/// it and its first two after, so a read never wraps: [x(N-1), x(0) .. x(N-1), x(0), x(1)].
+///
+/// That is about 314 KB a frame: 79 MB for a table of 256 frames.
+pub struct Mipmaps {
+    layout: Layout,
+    frames: usize,
+    samples: Box<[f32]>,
+}
+
+/// How the levels of one frame lie in its run.
+struct Layout {
+    /// Each level's harmonics, rising, the first 0.
+    harmonics: Box<[u16]>,
+    /// The bits of each level's length.
+    bits: Box<[u32]>,
+    /// Where each level's padded copy begins within a frame's run.
+    starts: Box<[usize]>,
+    /// The length of one frame's run.
+    run: usize,
+}
+
+impl Layout {
+    fn new() -> Self {
+        let mut harmonics = vec![0u16];
+        let steps = Mipmaps::STEPS_AN_OCTAVE;
+        for k in 0..=10 * steps {
+            // By our own exp2, so that every machine has the same steps; 2^10 is exact.
+            let count =
+                crate::pitch::semitones_from(1.0, 12.0 * f64::from(k) / f64::from(steps)).floor();
+            let count = count as u16;
+            if harmonics.last() != Some(&count) {
+                harmonics.push(count);
+            }
+        }
+        let bits: Vec<u32> = harmonics
+            .iter()
+            .map(|&h| {
+                let wanted = (Mipmaps::SAMPLES_A_HARMONIC * usize::from(h)).max(16);
+                wanted.next_power_of_two().min(FRAME).trailing_zeros()
+            })
+            .collect();
+        let mut starts = Vec::with_capacity(bits.len());
+        let mut run = 0;
+        for &b in &bits {
+            starts.push(run);
+            run += (1 << b) + 3;
+        }
+        Self {
+            harmonics: harmonics.into_boxed_slice(),
+            bits: bits.into_boxed_slice(),
+            starts: starts.into_boxed_slice(),
+            run,
+        }
+    }
+}
+
+impl Mipmaps {
+    /// How many levels an octave.
+    pub const STEPS_AN_OCTAVE: u32 = 8;
+    /// How many samples a level has for each of its harmonics, at least.
+    const SAMPLES_A_HARMONIC: usize = 16;
+
+    /// The mipmaps of `table`. It allocates, and takes an inverse transform for each frame and
+    /// level.
+    pub fn new(table: &Wavetable) -> Self {
+        let layout = Layout::new();
+        let mut samples = vec![0.0f32; table.frames * layout.run].into_boxed_slice();
+        let inverses: Vec<RealInverse> = (0..=FRAME_BITS)
+            .map(|bits| RealInverse::new(bits.max(3)))
+            .collect();
+        let mut spectrum = vec![Complex::ZERO; BINS];
+        let mut cycle = vec![0.0f32; FRAME];
+        let mut scratch = vec![0.0f32; FRAME];
+        for frame in 0..table.frames {
+            let source = table.frame(frame);
+            let run = &mut samples[frame * layout.run..(frame + 1) * layout.run];
+            for level in 0..layout.harmonics.len() {
+                let bits = layout.bits[level];
+                let length = 1usize << bits;
+                let kept = usize::from(layout.harmonics[level]);
+                // The table's bins are of an unscaled transform of FRAME samples, and the
+                // inverse divides by its own length, so each is scaled by length / FRAME, a
+                // power of two, exactly.
+                let scale = length as f32 / FRAME as f32;
+                let bins = &mut spectrum[..length / 2 + 1];
+                for (bin, into) in bins.iter_mut().enumerate() {
+                    *into = if bin <= kept {
+                        source[bin].scale(scale)
+                    } else {
+                        Complex::ZERO
+                    };
+                }
+                let made = &mut cycle[..length];
+                inverses[bits as usize].run(bins, made, &mut scratch[..length]);
+                let padded = &mut run[layout.starts[level]..layout.starts[level] + length + 3];
+                padded[0] = made[length - 1];
+                padded[1..=length].copy_from_slice(made);
+                padded[length + 1] = made[0];
+                padded[length + 2] = made[1];
+            }
+        }
+        Self {
+            layout,
+            frames: table.frames,
+            samples,
+        }
+    }
+
+    /// How many bytes the mipmaps of a table of so many frames take.
+    pub fn memory(frames: usize) -> usize {
+        let layout = Layout::new();
+        size_of::<Self>()
+            + layout.harmonics.len() * (size_of::<u16>() + size_of::<u32>() + size_of::<usize>())
+            + frames * layout.run * size_of::<f32>()
+    }
+
+    pub fn frames(&self) -> usize {
+        self.frames
+    }
+
+    /// The level with the most harmonics that is not more than `harmonics`.
+    pub fn level_for(&self, harmonics: usize) -> usize {
+        let levels = &self.layout.harmonics;
+        levels.partition_point(|&h| usize::from(h) <= harmonics).max(1) - 1
+    }
+
+    /// The highest level, of every harmonic.
+    pub fn top(&self) -> usize {
+        self.layout.harmonics.len() - 1
+    }
+
+    /// How many harmonics a level has.
+    pub fn harmonics(&self, level: usize) -> usize {
+        usize::from(self.layout.harmonics[level])
+    }
+
+    /// Where a level of a frame begins, and its bits.
+    #[inline(always)]
+    fn copy(&self, frame: usize, level: usize) -> (usize, u32) {
+        (
+            frame * self.layout.run + self.layout.starts[level],
+            self.layout.bits[level],
+        )
+    }
+
+    /// The four samples about a phase in a copy beginning at `start` of `bits`, and how far
+    /// through the piece between the middle two, from 0 up to 1.
+    #[inline(always)]
+    fn around(&self, start: usize, bits: u32, phase: Phase) -> ([f32; 4], f32) {
+        let index = (phase >> (64 - bits)) as usize;
+        let t = ((phase >> (64 - bits - 24)) & 0xFF_FFFF) as f32 * (1.0 / 16_777_216.0);
+        let at = start + index;
+        let s = &self.samples[at..at + 4];
+        ([s[0], s[1], s[2], s[3]], t)
+    }
+
+    /// The wave between frames `below` and `above`, `share` of the way, at `level`, at `phase`:
+    /// each read by Catmull-Rom's cubic, as [`Wave::read`] reads, and the two mixed.
+    #[inline(always)]
+    pub fn read(&self, below: usize, above: usize, share: f32, level: usize, phase: Phase) -> f32 {
+        let (start, bits) = self.copy(below, level);
+        let (four, t) = self.around(start, bits, phase);
+        let from = catmull_rom(four, t);
+        if share == 0.0 {
+            return from;
+        }
+        let (start, bits) = self.copy(above, level);
+        let (four, t) = self.around(start, bits, phase);
+        let to = catmull_rom(four, t);
+        from + (to - from) * share
+    }
+
+    /// The same at each of `N` phases, each exactly as [`Mipmaps::read`] gives it, the samples
+    /// gathered first and the cubics worked side by side.
+    #[inline(always)]
+    pub fn read_many<const N: usize>(
+        &self,
+        below: usize,
+        above: usize,
+        share: f32,
+        level: usize,
+        phases: &[Phase; N],
+    ) -> [f32; N] {
+        let at_frame = |frame: usize| {
+            let (start, bits) = self.copy(frame, level);
+            let mut fours = [[0.0f32; N]; 4];
+            let mut t = [0.0f32; N];
+            for (n, &phase) in phases.iter().enumerate() {
+                let (four, along) = self.around(start, bits, phase);
+                t[n] = along;
+                for (column, value) in fours.iter_mut().zip(four) {
+                    column[n] = value;
+                }
+            }
+            let [a, b, c, d] = fours;
+            std::array::from_fn(|n| catmull_rom([a[n], b[n], c[n], d[n]], t[n]))
+        };
+        let from: [f32; N] = at_frame(below);
+        if share == 0.0 {
+            return from;
+        }
+        let to: [f32; N] = at_frame(above);
+        std::array::from_fn(|n| from[n] + (to[n] - from[n]) * share)
+    }
+}
+
+/// Catmull-Rom's cubic through `b` and `c`, `t` of the way from one to the other, with the
+/// slope at each the half-difference of its neighbours: the arithmetic of [`Wave::build`]'s
+/// coefficients and [`Wave::read`], so that the same four samples read the same.
+#[inline(always)]
+fn catmull_rom([a, b, c, d]: [f32; 4], t: f32) -> f32 {
+    let c1 = 0.5 * (c - a);
+    let c2 = a - 2.5 * b + 2.0 * c - 0.5 * d;
+    let c3 = 0.5 * (d - a) + 1.5 * (b - c);
+    ((c3 * t + c2) * t + c1) * t + b
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -433,6 +676,81 @@ mod tests {
                 "at {x}: {read} and {expected}"
             );
         }
+    }
+
+    #[test]
+    fn the_top_mipmap_reads_as_the_wave_built_whole_to_the_bit() {
+        // At every harmonic, the copy is the same inverse transform of the same bins, and read
+        // by the same arithmetic.
+        let table = Wavetable::from_harmonics(2, |frame, h| 1.0 / (h + frame) as f32);
+        let mipmaps = table.mipmaps();
+        assert_eq!(mipmaps.harmonics(mipmaps.top()), MOST_HARMONICS);
+        for frame in 0..2 {
+            let built = wave(&table, frame as f32, MOST_HARMONICS);
+            for n in 0..3000u64 {
+                let phase = n.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let read = mipmaps.read(frame, frame, 0.0, mipmaps.top(), phase);
+                assert_eq!(read.to_bits(), built.read(phase).to_bits(), "frame {frame} at {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_mipmap_is_the_saw_to_its_harmonics() {
+        let table = Wavetable::from_harmonics(1, |_, h| 1.0 / h as f32);
+        let mipmaps = table.mipmaps();
+        for level in 0..=mipmaps.top() {
+            let kept = mipmaps.harmonics(level);
+            for n in 0..400 {
+                let x = n as f64 / 400.0 + 0.000_37;
+                let expected: f64 = (1..=kept)
+                    .map(|h| libm::sin(TAU * h as f64 * x) / h as f64)
+                    .sum();
+                let read = f64::from(mipmaps.read(0, 0, 0.0, level, phase_of_cycles(x)));
+                // The cubic's error at a harmonic r of the way to its copy's sample rate is
+                // about 1.2e-3 (16 r)^3 of its level, r = h / N, where N is 16 times the
+                // harmonics but at most a frame; summed over the harmonics, and rounding.
+                let length = (16 * kept).max(16).next_power_of_two().min(FRAME) as f64;
+                let bound = (1..=kept)
+                    .map(|h| 1.2e-3 * (16.0 * h as f64 / length).powi(3) / h as f64)
+                    .sum::<f64>()
+                    + 2e-5;
+                assert!(
+                    (read - expected).abs() < bound,
+                    "{kept} harmonics at {x}: {read} and {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn between_two_frames_the_mipmaps_mix_them() {
+        let table = Wavetable::from_harmonics(2, |frame, h| if h == frame + 1 { 1.0 } else { 0.0 });
+        let mipmaps = table.mipmaps();
+        let level = mipmaps.level_for(8);
+        let phases: [Phase; 8] = std::array::from_fn(|k| phase_of_cycles(k as f64 / 8.0 + 0.01));
+        let many = mipmaps.read_many(0, 1, 0.25, level, &phases);
+        for (k, &phase) in phases.iter().enumerate() {
+            let x = k as f64 / 8.0 + 0.01;
+            let expected = 0.75 * libm::sin(TAU * x) + 0.25 * libm::sin(2.0 * TAU * x);
+            let read = mipmaps.read(0, 1, 0.25, level, phase);
+            assert_eq!(read.to_bits(), many[k].to_bits(), "read and read_many at {x}");
+            assert!((f64::from(read) - expected).abs() < 1e-4, "at {x}: {read} and {expected}");
+        }
+    }
+
+    #[test]
+    fn the_mipmap_levels_are_the_eighth_octave_steps() {
+        let mipmaps = Wavetable::from_harmonics(1, |_, _| 0.0).mipmaps().clone();
+        // As the quality's steps: below 1 harmonic, none; floor(2^(53/8)) = 98, and the next 107.
+        assert_eq!(mipmaps.harmonics(mipmaps.level_for(0)), 0);
+        assert_eq!(mipmaps.harmonics(mipmaps.level_for(1)), 1);
+        assert_eq!(mipmaps.harmonics(mipmaps.level_for(101)), 98);
+        assert_eq!(mipmaps.harmonics(mipmaps.level_for(107)), 107);
+        assert_eq!(mipmaps.level_for(100_000), mipmaps.top());
+        assert_eq!(mipmaps.top(), 63, "64 levels");
+        let per_frame = Mipmaps::memory(1001) - Mipmaps::memory(1);
+        assert_eq!(per_frame / 1000, 314 * 1024 + 512, "bytes a frame");
     }
 
     #[test]

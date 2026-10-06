@@ -40,6 +40,7 @@ The rest of a patch without a cycle is about half the oscillators' arithmetic (2
 render/benches/stress.rs, made to find the engine's limits. Blocks of 64 at 48 kHz, one thread, flushing numbers too small to be normal as the plugin does; the median with a chord of every voice held, and again with a new note every block, stealing a voice every block. The two came out alike, so a note costs little beside a sounding voice. Worst blocks of 250 to 330 percent appear in every one and are mostly the operating system.
 
 * **Unison wall:** 64 voices of three wavetable oscillators of 16 copies, sync, harmonic stretch, frame, warps, and detune each swept by an LFO: 268 percent at first, 190 after the wavetable's own savings (docs/modules/oscillators/wavetable.md). A patch this wide affords about 24 voices on one thread.
+* **Audio-rate wall:** the unison wall by the audio-rate crossfade, each oscillator's frame moved by a sine at 200, 237, and 274 Hz, so every copy reads two frames of the mipmaps every sample: on the laptop 331 percent with every voice held against the unison wall's 209 on the same machine.
 * **FM ring:** 64 voices of six sines each modulating the next's phase, the last the first's, so the voice is one cycle: 124 percent, about 50 voices.
 * **Ladder stack:** 64 voices of a saw through four ladders, each cutoff swept at audio rate and by its own output, a cycle on each: 118 percent.
 * **Modulation tower:** 64 voices of one sine under 32 LFOs, each moving the rate of the one before, every depth moved by a Lorenz attractor: 101 modules, 91 percent.

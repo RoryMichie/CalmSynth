@@ -6,7 +6,7 @@ What the next session is to do. Read it first; rewrite it when a session ends.
 
 The docs were restructured on 6 October 2026 into the topic tree CLAUDE.md section 3 describes. The old files (decided, open, proposed, built, tests, internals, formulas, running, analysis, docs/kits) are gone and live in git history. Every unbuilt design and known problem is now in the "Open" section of its file; docs/ideas.md holds those with no file of their own.
 
-The workspace suite has not been run since the taps changed the engine's process loop, nor since tempo sync changed how every input is heard; it is due on the workstation. The benchmarks have not been run since tempo sync either: an unsynced input costs one comparison more a span, and a synced one a multiply a sample.
+The workspace suite has not been run since the taps changed the engine's process loop, nor since tempo sync changed how every input is heard; it is due on the workstation, and with it the random patches, which now draw the audio-rate crossfade and rebuild times from 0.2 to 20 ms (shards.rs, already about 15 s on the laptop before them, is about 16). The benchmarks have not been run since tempo sync either: an unsynced input costs one comparison more a span, and a synced one a multiply a sample.
 
 ## 2. Fixed after the rewrite, to be heard
 
@@ -25,13 +25,15 @@ The rest: the instrument kit's and function's descriptions (about.rs), `calmsynt
 
 * **Duplicate, Ctrl+C** (docs/controller/tree.md, section 8.5; docs/engine/graph.md, section 7): a copy of the module with its settings and connections, each to the same module as the original's, its modulations copied with it. Protocol 27. To try: duplicate an oscillator that an LFO modulates, and an LFO that moves something; the name of the copy, and whether mutes and solos should be copied (they are not), are Rory's to change.
 
+* **Audio-rate crossfade and the rebuild time** (docs/modules/oscillators/wavetable.md, sections 3.1 and 3.8): a sixth interpolation that reads the table's mipmaps sample by sample, so the frame can be moved at audio rate with nothing folding back, and a "rebuild time" setting in milliseconds, 7 to begin with, any time above 0. The spectral warp does nothing in the audio-rate crossfade. Measured and tested; not yet heard. To try: a wavetable's frame moved by an oscillator at 100 to 400 Hz, audio-rate against crossfade at 7 ms and at 1 ms; and how long a 256-frame table takes to make its mipmaps when the choice is first made (79 MB; the unison wall's default table took 18 ms more to plan).
+
 The renders of the hypergrowl, Serum's way by a script and the plugin's own ("built in, 2-bar ramp, pass 5"), and the whole recipe as a patch, are in Rory's desktop folder "hypergrowl renders".
 
 ## 4. Carried over
 
 * **The fitter in the controller** is built; Rory to try it on note.wav, with a vibrato envelope or the chorus's rate held lower (docs/cli/analysis.md).
 * **Serum's static filters:** the comb's flange form and the static phaser to be heard on a growl bass, keytracked, against Serum (docs/modules/filters/comb.md, static-phaser.md).
-* **The controller and plugin want rebuilding** for the last session's changes, together: protocol 28.
+* **The controller and plugin want rebuilding** for the last two sessions' changes, together: protocol 28 (the new interpolation and setting travel as settings do, and change no message).
 * The bow's friction, the pan flute's sharp top, the piano's soundboard, half-pedalling, the pluck as a displacement, and the kit's evening are in docs/modules/kits/instrument-kit.md and the parts' files, under Open.
 
 ## 5. How to start

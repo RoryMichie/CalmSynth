@@ -8,7 +8,9 @@ use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase,
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
 use calmsynth_dsp::warp::{PhaseWarp, Warp};
-use calmsynth_dsp::wavetable::{BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Wave, Wavetable};
+use calmsynth_dsp::wavetable::{
+    BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Mipmaps, Wave, Wavetable,
+};
 
 use super::random::{draw, seed};
 use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
@@ -21,7 +23,10 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 pub enum FrameInterpolation {
     /// The two frames crossfaded.
     Crossfade,
-    /// The nearer frame, faded to over the 7 ms any new wave is.
+    /// The two frames crossfaded sample by sample, read from the table's mipmaps, so that the
+    /// frame can move as fast as the sound. No spectral warp.
+    AudioRateCrossfade,
+    /// The nearer frame, faded to over the rebuild time, as any new wave is.
     SmoothedStep,
     /// The nearer frame, played at once, with no fade.
     InstantStep,
@@ -31,8 +36,9 @@ pub enum FrameInterpolation {
     Sweep,
 }
 
-const FRAME_INTERPOLATIONS_IN_ORDER: [FrameInterpolation; 5] = [
+const FRAME_INTERPOLATIONS_IN_ORDER: [FrameInterpolation; 6] = [
     FrameInterpolation::Crossfade,
+    FrameInterpolation::AudioRateCrossfade,
     FrameInterpolation::SmoothedStep,
     FrameInterpolation::InstantStep,
     FrameInterpolation::Spectral,
@@ -47,7 +53,7 @@ impl FrameInterpolation {
     /// What the table is asked for, with the sweep's amount.
     fn of_table(self, sweep: f32) -> Interpolation {
         match self {
-            Self::Crossfade => Interpolation::Crossfade,
+            Self::Crossfade | Self::AudioRateCrossfade => Interpolation::Crossfade,
             Self::SmoothedStep | Self::InstantStep => Interpolation::Step,
             Self::Spectral => Interpolation::Spectral,
             Self::Sweep => Interpolation::Sweep(sweep),
@@ -132,12 +138,18 @@ use crate::module::{
 /// It plays each voice from a wave it builds for that voice, as Vital does: the table's spectrum
 /// where the frame is, between two frames bin by bin in a straight line, with the harmonics that
 /// would pass half the sample rate at the voice's pitch left out, made into one cycle by the
-/// inverse Fourier transform. The wave is built at the note's first sample, and again every 7 ms,
-/// counted in samples from the note's start and staggered by the voice's number, from the pitch
-/// and frame at that sample, so that when it is built does not depend on how the host cuts its
-/// blocks and the voices of a chord do not all build at once; and over the 7 ms after, the voice
-/// fades from the wave before to the new one. Where neither the frame nor the number of harmonics
-/// has changed, the wave would be the same, and it is not built again.
+/// inverse Fourier transform. The wave is built at the note's first sample, and again every
+/// rebuild time, 7 ms to begin with, counted in samples from the note's start and staggered by
+/// the voice's number, from the pitch and frame at that sample, so that when it is built does not
+/// depend on how the host cuts its blocks and the voices of a chord do not all build at once; and
+/// over the rebuild time after, the voice fades from the wave before to the new one. Where neither
+/// the frame nor the number of harmonics has changed, the wave would be the same, and it is not
+/// built again.
+///
+/// The audio-rate crossfade builds nothing: it reads the table's mipmaps, its frames made ready
+/// at every eighth-octave count of harmonics, two frames at a time, mixed at each sample by the
+/// frame at that sample. Only the count of harmonics is chosen at a look, and a new count faded
+/// to.
 ///
 /// # Unison
 ///
@@ -239,6 +251,9 @@ pub struct WavetableOscillator {
     pub steps_an_octave: u32,
     /// How the wave between two frames is made.
     pub interpolation: FrameInterpolation,
+    /// How long a wave is played before the next is looked at, and how long the fade to it
+    /// takes, in milliseconds, more than 0.
+    pub rebuild_milliseconds: f64,
     /// Where the sweep rests, from -1 to 1: how far apart the harmonics go over between frames,
     /// the low first above 0 and the high first below.
     pub sweep: f32,
@@ -298,8 +313,8 @@ impl WavetableOscillator {
     /// Where the note is in its cycle.
     pub const PHASE_OUT: usize = 1;
 
-    /// How long a wave is played before the next is built, and how long the fade to it takes.
-    const REBUILT_EVERY_SECONDS: f64 = 0.007;
+    /// The rebuild time a new oscillator has, in milliseconds.
+    pub const REBUILD_MILLISECONDS: f64 = 7.0;
 
     /// A wavetable at a multiple of the note's frequency, which starts its wave with the note and
     /// rests at its first frame.
@@ -349,6 +364,7 @@ impl WavetableOscillator {
             spectral_amount: 0.0,
             steps_an_octave: 8,
             interpolation: FrameInterpolation::Crossfade,
+            rebuild_milliseconds: Self::REBUILD_MILLISECONDS,
             sweep: 0.5,
             sync: SyncMode::Off,
             sync_smoothing: SyncSmoothing::Smooth,
@@ -384,8 +400,13 @@ impl WavetableOscillator {
         self.unison.clamp(1, MOST_COPIES).div_ceil(2)
     }
 
-    fn every(config: &EngineConfig) -> u32 {
-        ((Self::REBUILT_EVERY_SECONDS * config.sample_rate).round() as u32).max(1)
+    /// The rebuild time in samples, at least one; as long as there are, past them.
+    fn every(&self, config: &EngineConfig) -> u32 {
+        ((self.rebuild_milliseconds * config.sample_rate / 1000.0).round() as u32).max(1)
+    }
+
+    fn audio_rate(&self) -> bool {
+        self.interpolation == FrameInterpolation::AudioRateCrossfade
     }
 }
 
@@ -425,6 +446,9 @@ struct WaveVoice {
     warp_was: u32,
     /// The wave being faded to, or played, and the one before it.
     waves: [Wave; 2],
+    /// For the audio-rate crossfade, the level of the mipmaps faded to, or played, and the one
+    /// before it, in place of the waves.
+    levels: [usize; 2],
     /// Which of the two is being faded to.
     current: usize,
     built: Option<Built>,
@@ -471,6 +495,8 @@ struct Wavetables {
     seed_by_time: bool,
     warping: PhaseWarp,
     spectral: SpectralWarp,
+    /// The table's mipmaps, read in place of built waves by the audio-rate crossfade.
+    mipmaps: Option<Arc<Mipmaps>>,
     /// What a spectral warp works in.
     warping_room: SpectralScratch,
     voices: Vec<WaveVoice>,
@@ -635,6 +661,14 @@ impl ModuleSpec for WavetableOscillator {
             },
             Setting {
                 category: "",
+                name: "rebuild time",
+                value: SettingValue::Number {
+                    value: self.rebuild_milliseconds,
+                    unit: "milliseconds",
+                },
+            },
+            Setting {
+                category: "",
                 name: "sync",
                 value: choice(
                     SYNC_MODES_IN_ORDER
@@ -708,6 +742,13 @@ impl ModuleSpec for WavetableOscillator {
                 changed.interpolation =
                     FRAME_INTERPOLATIONS_IN_ORDER[change.choice(options::FRAME_INTERPOLATIONS)?];
             }
+            "rebuild time" => {
+                let milliseconds = change.number()?;
+                if !(milliseconds.is_finite() && milliseconds > 0.0) {
+                    return Err(EditError::OutOfRange);
+                }
+                changed.rebuild_milliseconds = milliseconds;
+            }
             "sync" => changed.sync = SYNC_MODES_IN_ORDER[change.choice(options::SYNC_MODES)?],
             "sync smoothing" => {
                 changed.sync_smoothing =
@@ -732,7 +773,8 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("warp", self.warp_amount, Combines::Adds).in_category("warp"),
             Input::parameter("warp phase", 0.0, Combines::Adds).in_category("warp"),
             Input::parameter("spectral warp", self.spectral_amount, Combines::Adds)
-                .in_category("spectral warp"),
+                .in_category("spectral warp")
+                .used(!self.audio_rate()),
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
             Input::parameter("sweep", self.sweep, Combines::Adds)
                 .range(-1.0, 1.0)
@@ -774,11 +816,17 @@ impl ModuleSpec for WavetableOscillator {
             + SpectralScratch::MEMORY
             + Wave::SCRATCH * size_of::<f32>()
             + RealInverse::memory(FRAME_BITS)
+            // Shared with every other module that plays the table this way, and counted by each.
+            + if self.audio_rate() {
+                Mipmaps::memory(self.table.frames())
+            } else {
+                0
+            }
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        let every = WavetableOscillator::every(config);
+        let every = self.every(config);
         let copies = self.unison.clamp(1, MOST_COPIES);
         let pairs = self.pairs();
         let bump = if copies % 2 == 0 { 1.0 } else { 0.0 };
@@ -813,6 +861,7 @@ impl ModuleSpec for WavetableOscillator {
             warp: Warp::new(self.warp, self.warp_amount),
             warp_was: STALE,
             waves: [Wave::new(), Wave::new()],
+            levels: [0; 2],
             current: 0,
             built: None,
             until: 0,
@@ -846,7 +895,16 @@ impl ModuleSpec for WavetableOscillator {
             random_phase: self.random_phase,
             seed_by_time: self.seed_by_time,
             warping: self.warp,
-            spectral: self.spectral,
+            // The mipmaps are made from the table as it is, so no spectral warp can be read.
+            spectral: if self.audio_rate() {
+                SpectralWarp::None
+            } else {
+                self.spectral
+            },
+            // Made here, off the audio thread, the first time the table is played this way.
+            mipmaps: self
+                .audio_rate()
+                .then(|| Arc::clone(self.table.mipmaps())),
             warping_room: SpectralScratch::new(),
             voices: voices_made,
             inverse: RealInverse::new(FRAME_BITS),
@@ -881,8 +939,8 @@ fn quarter_turn(x: f32) -> (f32, f32) {
 }
 
 impl Wavetables {
-    /// How far into the 7 ms a voice looks again at its wave, after its note's first: spread
-    /// evenly over the patch's voices, by the patch's number for the voice.
+    /// How far into the rebuild time a voice looks again at its wave, after its note's first:
+    /// spread evenly over the patch's voices, by the patch's number for the voice.
     fn stagger(&self, voice: usize) -> u32 {
         let number = self.numbering.number(voice) as u64;
         (number * u64::from(self.every) / self.numbering.patch as u64) as u32
@@ -908,6 +966,20 @@ impl Wavetables {
         } else {
             MOST_HARMONICS
         };
+        // The audio-rate crossfade builds nothing: a look chooses the level of the mipmaps, in
+        // their own eighth-octave steps, and fades to a new one as to a new wave.
+        if let Some(mipmaps) = &self.mipmaps {
+            let level = mipmaps.level_for(harmonics);
+            let playing = &mut self.voices[voice];
+            if playing.built.is_some_and(|built| built.1 == level) {
+                return;
+            }
+            playing.faded = if playing.built.is_some() { 0 } else { self.every };
+            playing.built = Some((0, level, 0, 0, 0));
+            playing.current = 1 - playing.current;
+            playing.levels[playing.current] = level;
+            return;
+        }
         let steps = &self.steps[..self.counts];
         let harmonics = match steps.partition_point(|&step| usize::from(step) <= harmonics) {
             _ if steps.is_empty() => harmonics,
@@ -1096,11 +1168,13 @@ impl Wavetables {
 
 impl Module for Wavetables {
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, outputs: Outputs<'_>) {
-        // Made twice, so that an oscillator not synced runs none of the sync's work.
-        if self.sync == SyncMode::Off {
-            self.play::<false>(voices, inputs, outputs);
-        } else {
-            self.play::<true>(voices, inputs, outputs);
+        // Made four times, so that an oscillator not synced runs none of the sync's work, and
+        // each way of reading is its own loop.
+        match (self.sync != SyncMode::Off, self.mipmaps.is_some()) {
+            (false, false) => self.play::<false, false>(voices, inputs, outputs),
+            (true, false) => self.play::<true, false>(voices, inputs, outputs),
+            (false, true) => self.play::<false, true>(voices, inputs, outputs),
+            (true, true) => self.play::<true, true>(voices, inputs, outputs),
         }
     }
 
@@ -1148,10 +1222,100 @@ impl Module for Wavetables {
     }
 }
 
-impl Wavetables {
-    /// What [`Module::process`] does, `SYNCING` where the sync is on.
+/// What a voice's lanes are read from at a sample.
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    /// Its built wave, faded to from the one before by the share given.
+    Built {
+        now: &'a Wave,
+        before: &'a Wave,
+        fade: Option<f32>,
+    },
+    /// The table's mipmaps, `share` of the way from frame `below` to `above`, at level `now`,
+    /// faded to from level `before` by the share given.
+    Mipmapped {
+        mipmaps: &'a Mipmaps,
+        below: usize,
+        above: usize,
+        share: f32,
+        now: usize,
+        before: usize,
+        fade: Option<f32>,
+    },
+}
+
+impl Source<'_> {
     #[inline(always)]
-    fn play<const SYNCING: bool>(
+    fn read(&self, at: Phase) -> f32 {
+        match *self {
+            Self::Built { now, before, fade } => {
+                let sample = now.read(at);
+                match fade {
+                    Some(share) => {
+                        let was = before.read(at);
+                        was + (sample - was) * share
+                    }
+                    None => sample,
+                }
+            }
+            Self::Mipmapped {
+                mipmaps,
+                below,
+                above,
+                share,
+                now,
+                before,
+                fade,
+            } => {
+                let sample = mipmaps.read(below, above, share, now, at);
+                match fade {
+                    Some(faded) => {
+                        let was = mipmaps.read(below, above, share, before, at);
+                        was + (sample - was) * faded
+                    }
+                    None => sample,
+                }
+            }
+        }
+    }
+
+    /// Each of `N` phases as [`Source::read`] reads it.
+    #[inline(always)]
+    fn read_many<const N: usize>(&self, at: &[Phase; N]) -> [f32; N] {
+        let (mut samples, was, fade) = match *self {
+            Self::Built { now, before, fade } => (
+                now.read_many(at),
+                fade.map(|_| before.read_many(at)),
+                fade,
+            ),
+            Self::Mipmapped {
+                mipmaps,
+                below,
+                above,
+                share,
+                now,
+                before,
+                fade,
+            } => (
+                mipmaps.read_many(below, above, share, now, at),
+                fade.map(|_| mipmaps.read_many(below, above, share, before, at)),
+                fade,
+            ),
+        };
+        if let (Some(was), Some(share)) = (was, fade) {
+            for k in 0..N {
+                samples[k] = was[k] + (samples[k] - was[k]) * share;
+            }
+        }
+        samples
+    }
+}
+
+impl Wavetables {
+    /// What [`Module::process`] does, `SYNCING` where the sync is on, and `MIPMAPPED` for the
+    /// audio-rate crossfade, which reads the table's mipmaps in place of a built wave.
+    #[inline(always)]
+    fn play<const SYNCING: bool, const MIPMAPPED: bool>(
         &mut self,
         voices: &Voices<'_>,
         inputs: Inputs<'_>,
@@ -1201,7 +1365,7 @@ impl Wavetables {
                         pitch_hertz * self.period * playing.sharpest * playing.warp.speed();
                     self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz, sweep[n]);
                     // After a note's first wave, each voice looks again at a different point of
-                    // the 7 ms, by its number, so that a chord struck at once does not build
+                    // the rebuild time, by its number, so that a chord struck at once does not build
                     // all its waves in the same block for as long as it is held.
                     self.voices[voice].until = if first {
                         self.every - self.stagger(voice)
@@ -1216,25 +1380,34 @@ impl Wavetables {
                     playing.faded += 1;
                     playing.faded as f32 / every as f32
                 });
-                let (now, before) = (
-                    &playing.waves[playing.current],
-                    &playing.waves[1 - playing.current],
-                );
+                let source = match &self.mipmaps {
+                    Some(mipmaps) if MIPMAPPED => {
+                        let last = mipmaps.frames() - 1;
+                        let along = frame[n].clamp(0.0, 1.0) * last as f32;
+                        let below = (along as usize).min(last);
+                        Source::Mipmapped {
+                            mipmaps,
+                            below,
+                            above: (below + 1).min(last),
+                            share: along - below as f32,
+                            now: playing.levels[playing.current],
+                            before: playing.levels[1 - playing.current],
+                            fade,
+                        }
+                    }
+                    _ => Source::Built {
+                        now: &playing.waves[playing.current],
+                        before: &playing.waves[1 - playing.current],
+                        fade,
+                    },
+                };
                 let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
                 let warp_offset = offset_of(warp_phase[n]);
                 // A lane's sample at a phase, as the reading below makes it.
                 let lane_at = |at: Phase, side: usize| {
                     let at = at.wrapping_add(offsets[side]);
                     let (at, loud) = playing.warp.apply(at, warp_offset);
-                    let sample = now.read(at);
-                    let sample = match fade {
-                        Some(share) => {
-                            let was = before.read(at);
-                            was + (sample - was) * share
-                        }
-                        None => sample,
-                    };
-                    sample * loud
+                    source.read(at) * loud
                 };
                 // A lane's slope at a phase, per sample at `step`, by the difference across a
                 // 65536th of a cycle.
@@ -1358,13 +1531,7 @@ impl Wavetables {
                                 (at[k], loud[k]) = playing.warp.apply(at[k], warp_offset);
                             }
                         }
-                        let mut samples = now.read_many(&at);
-                        if let Some(share) = fade {
-                            let was = before.read_many(&at);
-                            for k in 0..GROUP {
-                                samples[k] = was[k] + (samples[k] - was[k]) * share;
-                            }
-                        }
+                        let samples = source.read_many(&at);
                         let gains = &playing.lane_gains[start..start + GROUP];
                         for k in 0..GROUP {
                             sums[k] += gains[k] * (samples[k] * loud[k]);

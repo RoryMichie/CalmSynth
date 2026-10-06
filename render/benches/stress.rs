@@ -25,7 +25,7 @@ use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::kinds::default_table;
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Filter, Gain, Ladder, LadderResponse, Lorenz, Modulation, Oscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Filter, FrameInterpolation, Gain, Ladder, LadderResponse, Lorenz, Modulation, Oscillator,
     Pan, Response, Retrigger, SampleAndHold, Shape, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{
@@ -103,6 +103,19 @@ fn lfo(patch: &mut Document, hertz: f64, shape: Shape) -> ModuleId {
 /// a spectral warp, and the frame, both warps, and the detune of each swept by LFOs of its
 /// voice, so that every oscillator builds a new wave as often as it may.
 fn unison_wall() -> Document {
+    wall(FrameInterpolation::Crossfade, None)
+}
+
+/// The unison wall read from the table's mipmaps by the audio-rate crossfade, each frame moved
+/// by a sine at about 200 Hz, so that every sample of every copy reads two frames.
+fn audio_rate_wall() -> Document {
+    wall(FrameInterpolation::AudioRateCrossfade, Some(200.0))
+}
+
+/// The unison wall, its frames between as `interpolation` says, moved by a sine at
+/// `frame_hertz` and a little more for each oscillator where it is given, and otherwise by a
+/// slow triangle.
+fn wall(interpolation: FrameInterpolation, frame_hertz: Option<f64>) -> Document {
     let mut patch = Document::new();
     let sum = voice(&mut patch, 64, 0.004, 0.3);
     for (n, ratio) in [1.0, 2.0, 0.5].into_iter().enumerate() {
@@ -117,6 +130,7 @@ fn unison_wall() -> Document {
             warp_amount: 0.6,
             spectral: SpectralWarp::HarmonicStretch,
             spectral_amount: 0.5,
+            interpolation,
             ..WavetableOscillator::ratio(default_table(), ratio)
         });
         patch.connect(oscillator.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
@@ -127,7 +141,12 @@ fn unison_wall() -> Document {
             (WavetableOscillator::DETUNE, -0.2, 0.2),
         ];
         for (k, (port, minimum, maximum)) in sweeps.into_iter().enumerate() {
-            let sweep = lfo(&mut patch, 3.0 + (4 * n + k) as f64 * 0.7, Shape::Triangle);
+            let sweep = match frame_hertz {
+                Some(hertz) if port == WavetableOscillator::FRAME => {
+                    lfo(&mut patch, hertz + 37.0 * n as f64, Shape::Sine)
+                }
+                _ => lfo(&mut patch, 3.0 + (4 * n + k) as f64 * 0.7, Shape::Triangle),
+            };
             patch
                 .modulate(sweep.port(0), oscillator.port(port), minimum, maximum)
                 .unwrap();
@@ -517,6 +536,11 @@ fn modules_and_connections(patch: &Document) -> (usize, usize) {
 }
 
 fn report(name: &str, patch: &Document, plays: &[(&str, Play, bool)], folder: &PathBuf) {
+    // Given words after `--`, only the patches whose names hold them.
+    let wanted: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
+    if !wanted.is_empty() && !wanted.iter().any(|w| name.contains(w.as_str())) {
+        return;
+    }
     let (modules, connections) = modules_and_connections(patch);
     let start = Instant::now();
     let handover = Planner::new(EngineConfig { sample_rate: RATE }).plan(patch);
@@ -577,6 +601,7 @@ fn main() {
     let storm = ("A new note every block", Play::Storm, true);
 
     report("unison wall", &unison_wall(), &[chord, storm], &folder);
+    report("audio-rate wall", &audio_rate_wall(), &[chord, storm], &folder);
     report("fm ring", &fm_ring(), &[chord, storm], &folder);
     report("ladder stack", &ladder_stack(), &[chord, storm], &folder);
     report("modulation tower", &modulation_tower(), &[chord, storm], &folder);
