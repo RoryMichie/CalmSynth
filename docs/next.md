@@ -20,7 +20,7 @@ Built, each in built.md: taps, `render --tap`; partial tracking, `calmsynth part
 
 **Tried on Rory's note.wav** (built.md, the fitter on a real recording): 26 dB heard apart to 5.85, the note's length and the effects' order the biggest wins, the reverb always fitted to nothing. Rory to say how note.wav was made, which says whether the patch's structure can make it.
 
-**Next:** note.wav again with what Rory says of how it was made; a small pull toward where a fit began, if fits wander where a parameter does nothing (analysis.md, section 3.5). Later: the analysis tools in the controller (analysis.md, section 4), the region list first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
+**Next:** a distance that weighs a sound's fade as the ear follows it, as note.wav's LFO in its fade could not steer the fit (built.md); and fitting a setting of options, which the fitter does not yet (Rory asked); a small pull toward where a fit began, if fits wander where a parameter does nothing (analysis.md, section 3.5). Later: the analysis tools in the controller (analysis.md, section 4), the region list first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
 
 ## 2. Open from the hypergrowl session, 5 October 2026
 
