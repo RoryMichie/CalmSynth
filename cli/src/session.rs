@@ -7,6 +7,28 @@ use std::path::{Path, PathBuf};
 use calmsynth_engine::Document;
 use calmsynth_protocol::{Command, Patch};
 
+/// A command made against a copy of the patch, turned to the module numbers of `instance`, by
+/// the module's name, which a patch has once.
+pub fn to_instance(copy: &Patch, instance: &Patch, mut command: Command) -> Result<Command, String> {
+    let module = match &mut command {
+        Command::SetRest { module, .. } | Command::SetSetting { module, .. } | Command::LoadWavetable { module, .. } => module,
+        _ => return Ok(command),
+    };
+    let name = &copy
+        .modules
+        .iter()
+        .find(|m| m.id == *module)
+        .ok_or_else(|| format!("module {module} is not in the copy of the patch"))?
+        .name;
+    *module = instance
+        .modules
+        .iter()
+        .find(|m| m.name == *name)
+        .ok_or_else(|| format!("\"{name}\" is no longer in the patch"))?
+        .id;
+    Ok(command)
+}
+
 pub trait Session {
     /// The patch as it stands.
     fn patch(&self) -> Patch;
@@ -24,8 +46,16 @@ pub trait Session {
         module: u32,
         frame: Option<u32>,
     ) -> Result<calmsynth_protocol::TableReading, String>;
-    /// The patch as the engine plays it, wavetables and all.
+    /// The patch as the engine plays it, wavetables and all. A live instance's is saved and
+    /// read back, which numbers its modules afresh: find what is in it by [`Session::copy`].
     fn document(&mut self) -> Result<Document, String>;
+    /// The patch as the engine plays it, and what is said of that copy, numbered as it is; a
+    /// live instance's numbers may differ, and [`to_instance`] turns a command back to them.
+    fn copy(&mut self) -> Result<(Document, Patch), String> {
+        let document = self.document()?;
+        let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
+        Ok((document, patch))
+    }
     /// The rate the patch is played at, where it is played somewhere.
     fn rate(&self) -> Option<u32> {
         None
@@ -564,5 +594,27 @@ mod tests {
         };
         assert_eq!(saved, loaded);
         assert_eq!(heard.len(), 5);
+    }
+
+    /// A module replaced takes a new number, and a patch saved and read back is numbered afresh,
+    /// as a live instance's copy is: a command made against the copy is turned back by name.
+    #[test]
+    fn a_command_on_the_copy_reaches_the_module_of_that_name_in_the_instance() {
+        let mut document = calmsynth_editing::starting_patch();
+        let instance = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
+        let va = instance.modules.iter().find(|m| m.name == "VA1").unwrap().id;
+        calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() }).unwrap();
+        let instance = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
+        let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
+        let read = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
+        let copy = calmsynth_editing::patch_message(&read, None, 0, 0).patch;
+        let id = |patch: &Patch| patch.modules.iter().find(|m| m.kind == "wavetable oscillator").unwrap().id;
+        assert_ne!(id(&copy), id(&instance), "the copy is numbered as the instance is, so this tests nothing");
+        let command = Command::SetRest { module: id(&copy), port: 2, value: 0.5 };
+        assert_eq!(
+            to_instance(&copy, &instance, command),
+            Ok(Command::SetRest { module: id(&instance), port: 2, value: 0.5 })
+        );
+        assert_eq!(to_instance(&copy, &instance, Command::StopNotes), Ok(Command::StopNotes));
     }
 }

@@ -285,8 +285,8 @@ fn fit_from(session: &mut dyn Session, path: &std::path::Path) -> Result<(), Str
     let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
     let setup: Setup = serde_json::from_str(&text).map_err(|e| format!("the setup cannot be read: {e}"))?;
     fit::THREADS.store(setup.threads, Ordering::Relaxed);
-    let document = session.document()?;
-    let patch = session.patch();
+    // Found in the copy that is played, numbered as it is, not as the instance is.
+    let (document, patch) = session.copy()?;
     let macros = session.macros();
 
     let mut parameters = Vec::new();

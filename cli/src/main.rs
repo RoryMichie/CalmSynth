@@ -608,8 +608,7 @@ impl Playing {
     /// Plays the patch offline, with the macros a live instance has, and any given over them,
     /// and says what the taps heard.
     fn render(&self, session: &mut dyn Session, rate: u32) -> Result<play::Rendered, String> {
-        let document = session.document()?;
-        let patch = session.patch();
+        let (document, patch) = session.copy()?;
         let taps = self
             .taps
             .iter()
@@ -1125,8 +1124,7 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
     if args.targets.is_empty() {
         return Err("say what to fit to, with --target".into());
     }
-    let document = session.document()?;
-    let patch = session.patch();
+    let (document, patch) = session.copy()?;
     let mut macros = session.macros();
     macros.retain(|(number, _)| !args.macros.iter().any(|(given, _)| given == number));
     macros.extend_from_slice(&args.macros);
@@ -1378,7 +1376,13 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
                 path: absolute(&path),
             });
         }
-        let before = show::lines(&session.patch(), None);
+        let instance = session.patch();
+        let edits = edits
+            .into_iter()
+            .map(|edit| session::to_instance(&patch, &instance, edit))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("the fit could not be kept: {error}"))?;
+        let before = show::lines(&instance, None);
         session.begin()?;
         for edit in edits {
             if let Err(error) = session.apply(edit) {
@@ -1403,8 +1407,7 @@ fn sweep_steps(
     session: &mut dyn Session,
     args: &SweepArgs,
 ) -> Result<(Vec<sweep::Step>, sweep::Spacing, String, String), String> {
-    let document = session.document()?;
-    let patch = session.patch();
+    let (document, patch) = session.copy()?;
     let mut macros = session.macros();
     macros.retain(|(number, _)| !args.playing.macros.iter().any(|(given, _)| given == number));
     macros.extend_from_slice(&args.playing.macros);

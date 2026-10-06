@@ -271,6 +271,51 @@ fn measured(
         .collect()
 }
 
+/// Why a candidate measured as unplayable: `measured` keeps only that it was, so each step is
+/// taken again here, keeping what went wrong.
+fn unplayable(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    targets: &[Target],
+    table: TableAim,
+    settings: &Settings,
+    places: &[f64],
+) -> String {
+    let (mut d, m) = match patched(document, macros, parameters, places) {
+        Ok(p) => p,
+        Err(e) => return format!("setting the parameters, {e}"),
+    };
+    if let Some((fit, prepared)) = table {
+        let mut heard = Vec::new();
+        for (t, target) in targets.iter().enumerate() {
+            match tablefit::listen(fit, prepared, &d, &m, target, t, settings) {
+                Ok(h) => heard.push(h),
+                Err(e) => return format!("hearing what the patch does to {}'s table at {}, {e}", fit.name, target.note),
+            }
+        }
+        let each: Vec<&tablefit::Heard> = heard.iter().collect();
+        let solved = tablefit::solve(fit, prepared, &each).to_wavetable();
+        if (0..solved.frames()).flat_map(|f| solved.spectrum(f)).any(|c| !c.re.is_finite() || !c.im.is_finite()) {
+            return format!("the table solved for {} is not all numbers", fit.name);
+        }
+        d = match tablefit::with_table(&d, fit.module, Arc::new(solved), "fitted") {
+            Ok(d) => d,
+            Err(e) => return format!("putting the solved table into {}, {e}", fit.name),
+        };
+    }
+    for target in targets {
+        match played(&d, &m, target, settings) {
+            Err(e) => return format!("at {}, {e}", target.note),
+            Ok(sound) if sound.left.iter().chain(&sound.right).any(|s| !s.is_finite()) => {
+                return format!("at {}, it plays samples that are not numbers", target.note);
+            }
+            Ok(_) => {}
+        }
+    }
+    "it played when tried again, so the fault comes and goes".into()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn fit(
     document: &Document,
@@ -334,7 +379,10 @@ pub fn fit(
     };
     let (after, solved) = measure(std::slice::from_ref(&places)).pop().ok_or("nothing was measured")?;
     if after.iter().any(|a| !a.convergence.is_finite()) {
-        return Err("the fitted patch could not be played".into());
+        return Err(format!(
+            "the fitted patch could not be played: {}",
+            unplayable(document, macros, parameters, targets, table, settings, &places)
+        ));
     }
     Ok(Fitted {
         value: score(&after),
