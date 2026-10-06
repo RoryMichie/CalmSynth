@@ -1,7 +1,7 @@
 CalmSynth Alpha
 User Manual
 
-Last updated 2026-10-03 by Rory A. Michie
+Last updated 2026-10-06 by Rory A. Michie
 
 # 1. Introduction
 Note to sighted users: unfortunately, it is not usable from a GUI. I am blind and unable to add this functionality, and I figure you have other similar options if you want a plugin like this anyway. For free alternatives, you can try Surge XT, VCV Rack (likely the closest relative to CalmSynth) and Vital for a modern Serum-like.
@@ -11,24 +11,23 @@ Some of its standout offerings include a sampler, wavetable editor, MSEG, physic
 
 ## 1.1. Feature list
 
-* A CLAP plugin for Windows, tested in REAPER, with its interface in a separate program, the CalmSynth controller, which runs inside Lightspeed and shows every instance as a tree.
-* A free patch graph: any output into any input, feedback loops included. Every parameter is a port; a connection to a parameter becomes a modulation with its own depth.
-* Every value in natural units: hertz, seconds, semitones, decibels, plain multipliers. What you type is what you get.
-* Up to 64 voices, or mono with glide, or mono retriggering; smart poly glide between chords; a limit on notes held; a release hold.
-* 1024 macros, which the host can automate; module parameters are internal to the patch.
-* Oscillators: a virtual analogue oscillator with four shapes, a wavetable oscillator with unison and phase and spectral warps, a sampler with loops and unison, an MSEG that is an oscillator, an LFO or an envelope depending on how you play it, noise in three colours, and sample and hold.
-* The classic FM kit: a chunk of a DX7 with as many operators as you like, each with its own ratio, index, feedback and wave.
-* Filters: a state-variable filter with five responses, a ladder filter, a diode ladder, the Korg 35, an EQ band, a formant filter, a comb, and a band splitter.
-* Physical modelling parts: a Karplus-Strong string with stiffness, strike and pickup points and a unison; a resonator that is a bar, a tine, a drum skin, a plate, a string, a tube or a formula; a mallet that strikes; a pickup; a tube that is a clarinet's or a flute's bore, and a breath, reed or jet, that blows it; and a bow.
-* Distortion: soft and hard clipping, wavefolding, a lopsided shaper, a bit crusher, and the pickup, all antialiased and oversampled.
-* Effects: delay, echo, chorus, flanger, phaser, reverb, frequency shifter, pitch shifter, vocoder, and compressor.
-* Mixing: gain, pan, and width.
-* Modulators: an envelope with timed or exponential stages and curves, a level follower, macros, an alternator, and a Lorenz attractor.
-* Logic: comparator, flip-flop, counter, probability gate, and, or, xor and their inversions, min, max, difference, absolute value and crossfade.
-* A probe, for reading what any signal is doing.
-* A wavetable editor: frames and harmonics, formulas for waves, harmonics and sorting, resampling the patch into a table, and cutting a recording into frames.
-* Patches saved as readable text files; wavetables saved as WAV files other synthesizers read.
-* Rendering a patch to a WAV file from the controller.
+* A CLAP plugin for Windows, primarily tested in Reaper, with an accessible Lightspeed-powered user interface.
+* Custom signal path support including feedback, with audio-rate modulation suitable for PM, AM etc.
+* Every value in natural units: hertz, seconds, semitones, decibels, or a plain number where that's what the parameter really is, like an FM operator's ratio.
+* Synthesis engine with up to 64 simultaneous voices, legato/glide and smart polyphonic glide.
+* All parameters visible in Reaper's parameter list, plus up to 1024 macros.
+* Choose from virtual-analog, wavetable, sampler, granular, noise, and many other oscillators to get your sounds started.
+* Synth kits for fun and easy experimentation.
+* Physical modeling support capable of simulating a clarinet, flute, marimba, bell, bowed string and many more. Create your own instruments (including those which cannot exist) or mix and match these with more conventional oscillators just for fun!
+* Incredibly large number of filters, including lowpass, bandpass and highpass in several flavours, ladder filters and analog emulations, combs and dispersers.
+* Distortion: soft and hard clipping, wavefolding, a lopsided shaper, a bit crusher, and a pickup. They include built-in oversampling for maximum quality.
+* Some effects (read: a lot of effects). What? We just can't help ourselves! Reverbs, granular effects, a vocoder, chorus, compressors, and more. Use them in whatever order and configuration you like, thanks to the synth's modular architecture.
+* Mixing: gain, pan, and width, plus polarity invert and other niceties.
+* The first accessible synth to support...modulation? You'd be surprised (or perhaps you already know) how close to true this is. Any output can modulate any parameter: oscillators, envelopes, an envelope follower, even a Lorenz attractor if you're feeling chaotic. Spruce things up with surgical editing tools like the first fully-accessible MSEG.
+* Logic modules for when you want your patch to make decisions: comparators, flip-flops, counters, probability gates, and/or/xor, min and max, and crossfades. Build a sequencer, or a patch that never plays the same thing twice.
+* A probe: audio in, info out, straight to your screen reader. Adjust its mode to taste - it can do a lot, from a simple readout to dB and range.
+* Wavetable editor, with helpful bonuses like turning a recording into a wavetable. Read and adjust each harmonic of each frame, or use a formula for bulk edits.
+* Patches saved as readable text files, and rendered to WAV straight from the controller; wavetables saved as WAV files other synthesizers read. Load patches in all at once, or select chains of modules from a patch and slot them into your current one without overriding the whole thing.
 * A command line, `calmsynth`, that does everything the controller does on a patch file or a live instance, renders, plays, and measures sound, written for working with an AI assistant.
 
 # 2. Getting Started
@@ -48,9 +47,7 @@ Pressing Tab moves between instances, and pressing F3 renames an instance. Use C
 
 Your modules are in a tree view. Each module has a spot on the root level. The tree is sorted so that connected modules sit near one another: sound flows downward, and a module's modulators sit directly above it.
 
-Pressing the right arrow opens up a module, and shows its parameters and ports. Some modules also have submodules, such as the operators of the FM kit or the points of an MSEG, so pressing right arrow opens them up too.
-
-If you hear a bracketed number after something, it means there are items inside. Press right arrow to access them.
+If you hear a bracketed number after something, it means there are items inside; press right arrow to open it. On a module, this shows its parameters and ports. Some modules also have submodules, such as the operators of the FM kit or the points of an MSEG, and right arrow opens those up too.
 
 Above the modules sits one line that belongs to the instance rather than the patch: MIDI velocity add, which adds a number from -127 to 127 to the velocity of every note the host plays before the patch hears it. It is for testing a sound at velocities a virtual keyboard cannot give, and is not saved with the patch. Below the modules is the polyphony, described in chapter 4.
 
@@ -62,7 +59,7 @@ If a port or parameter has a bracketed number, it means something is connected t
 
 To sever a connection or delete a module, press Delete. The graph will be reconstituted automatically for you.
 
-For example: you have osc > filter > voice sum. We therefore have a transitive edge between osc and voice sum; deleting filter will directly connect osc to voice sum, so osc is not lonely.
+For example: you have osc into filter into voice sum. If you delete filter, which lies between osc and voice sum, the two remaining modules will be connected so that osc is not lonely.
 
 To create a new connection, hold down Shift on the starting port. Then navigate, using multiletter navigation or with the arrow keys, to the target point, and release Shift.
 
@@ -79,8 +76,6 @@ There are a few ways to insert new modules, each serving slightly different func
 * Insert Between (Ctrl+T) is similar, but is used on a connection rather than a whole input port. The sister connections will be unaffected.
 * Insert Beside (Ctrl+E) is used to create sister modules. Place your cursor on a module m; the connections running to m's ports will be duplicated on the ports of the new module.
 * Insert Free (Ctrl+F) creates a module with no connections at all. It often initializes them with different starting settings, like giving oscillators frequencies and turning off their key tracking - preparing them to be used to modulate other things, rather than output as sound.
-
-The letters are unusual, so here is how to remember them: B is taken by before, so beside takes its second letter, E, and between its third, T.
 
 Each of these opens a list of module kinds, grouped by category, which typed letters search. Some entries are shortcuts to a kind with a setting already chosen: "saw" is the VA oscillator with its shape set to saw, "low pass" the state-variable filter with that response.
 
