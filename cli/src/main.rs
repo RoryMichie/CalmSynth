@@ -19,6 +19,7 @@ mod session;
 mod show;
 mod sweep;
 mod table;
+mod tablefit;
 mod tap;
 
 use std::io::Read as _;
@@ -447,8 +448,26 @@ struct FitArgs {
     /// A parameter the fitter may turn and the range it keeps to: a module, its input (its
     /// rest) or a setting that is a number, and from..to; "ladder1 cutoff 200..8000", "macro 3
     /// 0..1". Searched in octaves for hertz and seconds. May be given again.
-    #[arg(long = "param", required = true)]
+    #[arg(long = "param")]
     params: Vec<String>,
+    /// A wavetable oscillator whose table is fitted too: solved for each candidate, not
+    /// searched, a few frames sharing the target's phases, the curve through them the patch's
+    /// own frame input and what modulates it.
+    #[arg(long)]
+    table: Option<String>,
+    /// How many frames the fitted table has: few, so that it cannot copy the recording.
+    #[arg(long, default_value_t = 8)]
+    table_frames: usize,
+    /// How much neighbouring frames are held alike, against the targets: 0 for not at all.
+    #[arg(long, default_value_t = 0.1)]
+    table_smooth: f64,
+    /// Lets the fitted table's frames differ in level, where otherwise each is brought to one
+    /// power and the loudness over time is left to the patch.
+    #[arg(long)]
+    table_levels: bool,
+    /// The most harmonics the fitted table has.
+    #[arg(long, default_value_t = 256)]
+    table_harmonics: usize,
     /// A note and the recording of it to fit to, joined by =, the note written as --notes
     /// writes a step: "C3=target.wav", "C2:2=low.wav" to hold it 2 seconds. May be given again,
     /// such as a low note and a high one for a patch played over the keyboard.
@@ -1066,6 +1085,18 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             Ok(fit::Target::new(note.trim().to_string(), played, sound))
         })
         .collect::<Result<Vec<_>, String>>()?;
+    if parameters.is_empty() && args.table.is_none() {
+        return Err("say what to fit: --param for a parameter, --table for a wavetable oscillator's table".into());
+    }
+    let table = args
+        .table
+        .as_deref()
+        .map(|module| tablefit::TableFit::new(&patch, module, args.table_frames, args.table_smooth, args.table_levels))
+        .transpose()?;
+    let prepared = table
+        .as_ref()
+        .map(|t| tablefit::prepare(t, &targets, args.table_harmonics))
+        .transpose()?;
     let n = parameters.len();
     let budget = args.budget.unwrap_or(100 + 150 * n);
     let population = args.population.unwrap_or_else(|| cmaes::population(n));
@@ -1084,12 +1115,29 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             );
         }
     }
-    println!(
-        "Fitting {n} parameter{} to {} note{}, {population} candidates a generation, at most {budget} evaluations.",
-        if n == 1 { "" } else { "s" },
-        targets.len(),
-        if targets.len() == 1 { "" } else { "s" }
-    );
+    let notes = format!("{} note{}", targets.len(), if targets.len() == 1 { "" } else { "s" });
+    if let (Some(t), Some(p)) = (&table, &prepared) {
+        let periods: Vec<String> = targets
+            .iter()
+            .zip(p.periods())
+            .map(|(target, period)| format!("{} at {:.2} Hz", target.note, f64::from(target.sound.rate) / period))
+            .collect();
+        println!(
+            "The table of {}: {} frames of {} harmonics, solved for each candidate; the targets' pitches {}.",
+            t.name,
+            t.frames,
+            p.harmonics(),
+            periods.join(", ")
+        );
+    }
+    if n == 0 {
+        println!("Solving the table alone, to {notes}.");
+    } else {
+        println!(
+            "Fitting {n} parameter{} to {notes}, {population} candidates a generation, at most {budget} evaluations.",
+            if n == 1 { "" } else { "s" },
+        );
+    }
     let settings = fit::Settings {
         align: !args.no_align,
         level: !args.no_level,
@@ -1102,7 +1150,8 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             tolerance: 1e-4,
         },
     };
-    let fitted = fit::fit(&document, &macros, &parameters, &targets, &settings, |g| {
+    let aim = table.as_ref().zip(prepared.as_ref());
+    let fitted = fit::fit(&document, &macros, &parameters, &targets, aim, &settings, |g| {
         if g.number % 10 == 0 {
             println!(
                 "generation {}, {} evaluations: the best {:.3} of where it began, the cloud {:.3} of the ranges across",
@@ -1114,10 +1163,11 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         "Stopped after {} evaluations, {}. The fit is {:.3} of where it began.",
         fitted.evaluations,
         match fitted.stopped {
-            cmaes::Stopped::Budget => "its budget spent",
-            cmaes::Stopped::Settled => "the cloud settled",
-            cmaes::Stopped::Still => "the best no longer moving",
-            cmaes::Stopped::Exact => "the targets met exactly",
+            Some(cmaes::Stopped::Budget) => "its budget spent",
+            Some(cmaes::Stopped::Settled) => "the cloud settled",
+            Some(cmaes::Stopped::Still) => "the best no longer moving",
+            Some(cmaes::Stopped::Exact) => "the targets met exactly",
+            None => "nothing to search",
         },
         fitted.value
     );
@@ -1148,7 +1198,17 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         Ok((d, m))
     };
     let (first, first_macros) = at(&fitted.start)?;
-    let (last, last_macros) = at(&fitted.places)?;
+    let (mut last, last_macros) = at(&fitted.places)?;
+    if let (Some(t), Some(solved)) = (&table, &fitted.table) {
+        last = tablefit::with_table(&last, t.module, std::sync::Arc::new(solved.to_wavetable()), "fitted")?;
+        let each: Vec<String> = (0..solved.frames())
+            .map(|f| {
+                let m = solved.measure(f);
+                format!("{} brightness {:.1}", f + 1, m.brightness)
+            })
+            .collect();
+        println!("{}'s table, each frame's mean harmonic by power: {}", t.name, each.join(", "));
+    }
     for (t, target) in targets.iter().enumerate() {
         let heard = |d: &calmsynth_engine::Document, m: &[(usize, f32)]| -> Result<f64, String> {
             let sound = fit::played(d, m, target, &settings)?;
@@ -1167,11 +1227,21 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         );
     }
     if args.keep {
-        let edits: Vec<_> = parameters
+        let mut edits: Vec<_> = parameters
             .iter()
             .zip(&fitted.places)
             .filter_map(|(p, &place)| p.found.knob.edit(p.value(place)))
             .collect();
+        if let (Some(t), Some(solved)) = (&table, &fitted.table) {
+            // Through a file, which a live instance reads as a file session does.
+            let path = std::env::temp_dir().join(format!("{} fitted.wav", t.name));
+            std::fs::write(&path, calmsynth_wavetables::wav::to_wav(solved))
+                .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+            edits.push(Command::LoadWavetable {
+                module: t.module,
+                path: absolute(&path),
+            });
+        }
         let before = show::lines(&session.patch(), None);
         session.begin()?;
         for edit in edits {
@@ -1186,7 +1256,8 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             println!("A macro is the host's, not the patch's, so set it there: {}", commands.iter().filter(|c| c.starts_with("--macro")).cloned().collect::<Vec<_>>().join(" "));
         }
     } else {
-        println!("To keep it, run again with --keep, or: {}", commands.join("; "));
+        let table_too = if table.is_some() { " (the table only so)" } else { "" };
+        println!("To keep it, run again with --keep{table_too}, or: {}", commands.join("; "));
     }
     Ok(())
 }

@@ -16,6 +16,8 @@ Built, each in built.md: taps, `render --tap`; partial tracking, `calmsynth part
 
 **The fitter was built after them,** `calmsynth fit` (built.md), to Rory's design: only the parameters named, each within a range, at one note or several, C2 and C6 for a keys patch. It found three of the ladder's parameters exactly at two notes in 3 s. Not yet tried on a real recording, nor by Rory; its constants are Claude's, unconfirmed (built.md).
 
+**A table can be fitted too,** `fit --table WT1` (built.md; analysis.md, section 3.5.1), solved for each candidate under a curve the fitter searches, kept from copying the recording by few frames, smoothing, and frames of one power; tried only on a table of the synth's own making.
+
 **Next:** the fitter on a real sound, such as the jitter growl's recording or a piano note, and what it teaches; a small pull toward where a fit began, if fits wander where a parameter does nothing (analysis.md, section 3.5). Later: the analysis tools in the controller (analysis.md, section 4), the region list first. Later: the analysis tools in the controller (analysis.md, section 4), the region list first.
 
 ## 2. Open from the hypergrowl session, 5 October 2026

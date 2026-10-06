@@ -11,7 +11,12 @@
 
 use calmsynth_engine::Document;
 
+use std::sync::Arc;
+
+use calmsynth_wavetables::Table;
+
 use crate::analysis::Sound;
+use crate::tablefit::{self, Prepared, TableFit};
 use crate::cmaes;
 use crate::compare::{self, Spectra};
 use crate::knob::{self, Found};
@@ -161,14 +166,81 @@ pub struct Fitted {
     /// The fit's own measure at the end, 1 being where it began.
     pub value: f64,
     pub evaluations: usize,
-    pub stopped: cmaes::Stopped,
+    /// None where nothing was searched, only a table solved.
+    pub stopped: Option<cmaes::Stopped>,
+    /// The table solved, where one was fitted.
+    pub table: Option<Table>,
 }
 
+/// A table to fit, and what was worked out of the targets for it.
+pub type TableAim<'a> = Option<(&'a TableFit, &'a Prepared)>;
+
+const FAR: Apart = Apart {
+    convergence: f64::INFINITY,
+    mean_db: f64::INFINITY,
+};
+
+/// Each candidate against each target, and the table solved for it: the probe played at every
+/// target side by side, each candidate's table solved, then every candidate played again with
+/// its table, side by side.
+fn measured(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    targets: &[Target],
+    table: TableAim,
+    settings: &Settings,
+    candidates: &[Vec<f64>],
+) -> Vec<(Vec<Apart>, Option<Table>)> {
+    let (count, notes) = (candidates.len(), targets.len());
+    let patches: Vec<Option<(Document, Vec<(usize, f32)>)>> =
+        candidates.iter().map(|c| patched(document, macros, parameters, c).ok()).collect();
+    let tables: Vec<Option<Table>> = match table {
+        None => (0..count).map(|_| None).collect(),
+        Some((fit, prepared)) => {
+            let heard = in_parallel(count * notes, |job| {
+                let (c, t) = (job / notes, job % notes);
+                patches[c]
+                    .as_ref()
+                    .and_then(|(d, m)| tablefit::listen(fit, prepared, d, m, &targets[t], t, settings).ok())
+            });
+            (0..count)
+                .map(|c| {
+                    let each: Option<Vec<&tablefit::Heard>> = heard[c * notes..(c + 1) * notes].iter().map(Option::as_ref).collect();
+                    each.map(|each| tablefit::solve(fit, prepared, &each))
+                })
+                .collect()
+        }
+    };
+    let played: Vec<Option<(Document, Vec<(usize, f32)>)>> = patches
+        .into_iter()
+        .zip(&tables)
+        .map(|(patch, solved)| match (patch, solved, table) {
+            (Some(p), None, None) => Some(p),
+            (Some((d, m)), Some(t), Some((fit, _))) => {
+                tablefit::with_table(&d, fit.module, Arc::new(t.to_wavetable()), "fitted").ok().map(|d| (d, m))
+            }
+            _ => None,
+        })
+        .collect();
+    let aparts = in_parallel(count * notes, |job| {
+        let (c, t) = (job / notes, job % notes);
+        played[c].as_ref().map_or(FAR, |(d, m)| apart(d, m, &targets[t], settings))
+    });
+    tables
+        .into_iter()
+        .enumerate()
+        .map(|(c, t)| (aparts[c * notes..(c + 1) * notes].to_vec(), t))
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn fit(
     document: &Document,
     macros: &[(usize, f32)],
     parameters: &[Parameter],
     targets: &[Target],
+    table: TableAim,
     settings: &Settings,
     mut progress: impl FnMut(&cmaes::Generation),
 ) -> Result<Fitted, String> {
@@ -177,6 +249,7 @@ pub fn fit(
     for target in targets {
         played(&first, &first_macros, target, settings).map_err(|e| format!("at the start, {}: {e}", target.note))?;
     }
+    // Where it began is the patch as it stands, its own table and all.
     let before: Vec<Apart> = in_parallel(targets.len(), |t| apart(&first, &first_macros, &targets[t], settings));
     let score = |aparts: &[Apart]| -> f64 {
         let each = aparts.iter().zip(&before).map(|(a, b)| {
@@ -188,44 +261,40 @@ pub fn fit(
             each.sum::<f64>() / aparts.len() as f64
         }
     };
-    let found = cmaes::minimise(
-        &start,
-        &settings.options,
-        |candidates| {
-            // Every candidate against every target, side by side.
-            let pairs = candidates.len() * targets.len();
-            let aparts = in_parallel(pairs, |job| {
-                let (c, t) = (job / targets.len(), job % targets.len());
-                match patched(document, macros, parameters, &candidates[c]) {
-                    Ok((d, m)) => apart(&d, &m, &targets[t], settings),
-                    Err(_) => Apart {
-                        convergence: f64::INFINITY,
-                        mean_db: f64::INFINITY,
-                    },
-                }
-            });
-            candidates
-                .iter()
-                .enumerate()
-                .map(|(c, places)| {
-                    let beyond: f64 = places.iter().map(|p| (p - p.clamp(0.0, 1.0)).powi(2)).sum();
-                    score(&aparts[c * targets.len()..(c + 1) * targets.len()]) + 4.0 * beyond
-                })
-                .collect()
-        },
-        &mut progress,
-    );
-    let places: Vec<f64> = found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect();
-    let (last, last_macros) = patched(document, macros, parameters, &places)?;
-    let after: Vec<Apart> = in_parallel(targets.len(), |t| apart(&last, &last_macros, &targets[t], settings));
+    let measure = |candidates: &[Vec<f64>]| measured(document, macros, parameters, targets, table, settings, candidates);
+    let (places, evaluations, stopped) = if parameters.is_empty() {
+        (start.clone(), 1, None)
+    } else {
+        let found = cmaes::minimise(
+            &start,
+            &settings.options,
+            |candidates| {
+                measure(candidates)
+                    .into_iter()
+                    .zip(candidates)
+                    .map(|((aparts, _), places)| {
+                        let beyond: f64 = places.iter().map(|p| (p - p.clamp(0.0, 1.0)).powi(2)).sum();
+                        score(&aparts) + 4.0 * beyond
+                    })
+                    .collect()
+            },
+            &mut progress,
+        );
+        (found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect::<Vec<_>>(), found.evaluations, Some(found.stopped))
+    };
+    let (after, solved) = measure(std::slice::from_ref(&places)).pop().ok_or("nothing was measured")?;
+    if after.iter().any(|a| !a.convergence.is_finite()) {
+        return Err("the fitted patch could not be played".into());
+    }
     Ok(Fitted {
         value: score(&after),
         start,
         places,
         before,
         after,
-        evaluations: found.evaluations,
-        stopped: found.stopped,
+        evaluations,
+        stopped,
+        table: solved,
     })
 }
 
@@ -338,7 +407,7 @@ mod tests {
         let (aimed, _) = patched(&document, &[], &parameters, &[parameters[0].place(-7.0)]).unwrap();
         let targets = vec![target(&aimed, "C3"), target(&aimed, "C5")];
         let settings = Settings { level: false, ..settings() };
-        let fitted = fit(&document, &[], &parameters, &targets, &settings, |_| {}).unwrap();
+        let fitted = fit(&document, &[], &parameters, &targets, None, &settings, |_| {}).unwrap();
         let found = parameters[0].value(fitted.places[0]);
         assert!((found + 7.0).abs() < 0.05, "{found}, stopped {:?}", fitted.stopped);
         assert!(fitted.value < 0.01, "{}", fitted.value);
