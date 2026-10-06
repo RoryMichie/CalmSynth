@@ -88,15 +88,27 @@ pub enum Stopped {
     Still,
     /// A candidate met the target exactly.
     Exact,
+    /// Told to stop.
+    Asked,
 }
 
 /// What a generation came to, for progress.
-pub struct Generation {
+pub struct Generation<'a> {
     pub number: usize,
     pub evaluations: usize,
     pub best: f64,
     /// The cloud's size: the mean's step times the root of the covariance's largest eigenvalue.
     pub spread: f64,
+    /// Where the cloud's middle is now, coordinate by coordinate.
+    pub mean: &'a [f64],
+    /// How far the cloud spreads along each coordinate: the step times the root of the
+    /// covariance's diagonal.
+    pub spreads: Vec<f64>,
+    /// The best candidate met so far.
+    pub best_at: &'a [f64],
+    /// This generation's candidates and their values.
+    pub candidates: &'a [Vec<f64>],
+    pub values: &'a [f64],
 }
 
 pub struct Found {
@@ -107,6 +119,7 @@ pub struct Found {
     pub stopped: Stopped,
 }
 
+#[derive(Clone)]
 pub struct Options {
     /// The cloud's starting size, in the coordinates' own units.
     pub sigma: f64,
@@ -117,6 +130,11 @@ pub struct Options {
     pub seed: u64,
     /// Stops where the cloud is smaller than this in every direction.
     pub tolerance: f64,
+    /// How far the cloud first spreads along each coordinate, as a share of `sigma`; alike
+    /// where none is given.
+    pub scales: Option<Vec<f64>>,
+    /// Stopped from outside: checked after every generation.
+    pub stop: Option<&'static std::sync::atomic::AtomicBool>,
 }
 
 /// The default number of candidates a generation for n coordinates.
@@ -151,8 +169,13 @@ pub fn minimise(
     let mut random = Random::new(options.seed);
     let mut mean = start.to_vec();
     let mut sigma = options.sigma;
-    let mut covariance: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j))).collect()).collect();
-    let (mut basis, mut scales) = (covariance.clone(), vec![1.0; n]);
+    // A spread of its own along each coordinate, where given, is the covariance's diagonal.
+    let first: Vec<f64> = options.scales.clone().filter(|s| s.len() == n).unwrap_or_else(|| vec![1.0; n]);
+    let mut covariance: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { first[i] * first[i] } else { 0.0 }).collect())
+        .collect();
+    let mut basis: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j))).collect()).collect();
+    let mut scales = first.clone();
     let (mut p_sigma, mut p_c) = (vec![0.0; n], vec![0.0; n]);
     let mut best = (start.to_vec(), f64::INFINITY);
     let mut evaluations = 0;
@@ -224,10 +247,17 @@ pub fn minimise(
             evaluations,
             best: best.1,
             spread,
+            mean: &mean,
+            spreads: (0..n).map(|i| sigma * covariance[i][i].max(0.0).sqrt()).collect(),
+            best_at: &best.0,
+            candidates: &candidates,
+            values: &values,
         });
         history.push(values[order[0]]);
         let stopped = if best.1 <= 0.0 {
             Some(Stopped::Exact)
+        } else if options.stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed)) {
+            Some(Stopped::Asked)
         } else if spread < options.tolerance {
             Some(Stopped::Settled)
         } else if history.len() > still_after && {
@@ -277,6 +307,8 @@ mod tests {
             population: None,
             seed: 1,
             tolerance: 1e-9,
+            scales: None,
+            stop: None,
         }
     }
 
@@ -305,6 +337,20 @@ mod tests {
         let found = minimise(&[-1.0, 0.0, 0.5, -0.5], &options(40_000), |xs| xs.iter().map(|x| rosenbrock(x)).collect(), |_| {});
         assert!(found.value < 1e-8, "{} after {}", found.value, found.evaluations);
         assert!(found.evaluations < 20_000, "{}", found.evaluations);
+    }
+
+    #[test]
+    fn a_coordinate_held_surer_starts_narrower() {
+        let mut widths = (0.0, 0.0);
+        let opts = Options { scales: Some(vec![1.0, 0.1]), population: Some(400), ..options(400) };
+        minimise(&[0.0, 0.0], &opts, |xs| xs.iter().map(|x| x[0] * x[0] + x[1] * x[1]).collect(), |g| {
+            if g.number == 1 {
+                let width = |i: usize| (g.candidates.iter().map(|c| c[i] * c[i]).sum::<f64>() / g.candidates.len() as f64).sqrt();
+                widths = (width(0), width(1));
+            }
+        });
+        let ratio = widths.1 / widths.0;
+        assert!((ratio - 0.1).abs() < 0.02, "{widths:?}");
     }
 
     #[test]

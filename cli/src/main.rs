@@ -8,6 +8,7 @@ mod analysis;
 mod cmaes;
 mod compare;
 mod fit;
+mod fitjob;
 mod knob;
 mod loudness;
 mod movement;
@@ -448,6 +449,10 @@ struct FitArgs {
     /// A parameter the fitter may turn and the range it keeps to: a module, its input (its
     /// rest) or a setting that is a number, and from..to; "ladder1 cutoff 200..8000", "macro 3
     /// 0..1". Searched in octaves for hertz and seconds. May be given again.
+    /// Reads the whole fit from a JSON file and says what it does a line of JSON at a time,
+    /// keeping nothing, as the controller runs it; `stop` on the input stops it.
+    #[arg(long, conflicts_with_all = ["params", "targets", "table", "choices"])]
+    setup: Option<PathBuf>,
     #[arg(long = "param")]
     params: Vec<String>,
     /// A setting of options the fitter chooses among: a module and its setting, every option,
@@ -486,7 +491,7 @@ struct FitArgs {
     /// A note and the recording of it to fit to, joined by =, the note written as --notes
     /// writes a step: "C3=target.wav", "C2:2=low.wav" to hold it 2 seconds. May be given again,
     /// such as a low note and a high one for a patch played over the keyboard.
-    #[arg(long = "target", required = true)]
+    #[arg(long = "target")]
     targets: Vec<String>,
     /// Seconds each note is held where its step does not say.
     #[arg(long, default_value_t = 1.0)]
@@ -1114,6 +1119,12 @@ fn fit_choice(patch: &Patch, text: &str) -> Result<fit::Choice, String> {
 }
 
 fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
+    if let Some(setup) = &args.setup {
+        return fitjob::run(session, setup);
+    }
+    if args.targets.is_empty() {
+        return Err("say what to fit to, with --target".into());
+    }
     let document = session.document()?;
     let patch = session.patch();
     let mut macros = session.macros();
@@ -1208,6 +1219,8 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             population: Some(population),
             seed: args.seed,
             tolerance: 1e-4,
+            scales: None,
+            stop: None,
         },
     };
     let aim = table.as_ref().zip(prepared.as_ref());
@@ -1224,57 +1237,34 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         let brief = fit::Settings {
             options: cmaes::Options {
                 budget: args.choice_budget.unwrap_or(budget / 4).max(population),
-                ..settings.options
+                ..settings.options.clone()
             },
             ..settings
         };
         println!("Trying {combinations} combinations of choices, {} evaluations each.", brief.options.budget);
-        let mut best: Option<(f64, Vec<usize>, Vec<f64>)> = None;
-        for combination in 0..combinations {
-            let mut picks = Vec::new();
-            let mut rest = combination;
-            for c in &choices {
-                picks.push(rest % c.options.len());
-                rest /= c.options.len();
-            }
-            let mut tried = document.clone();
-            for (c, &pick) in choices.iter().zip(&picks) {
-                c.set(&mut tried, pick)?;
-            }
-            let said: Vec<String> = choices
-                .iter()
-                .zip(&picks)
-                .map(|(c, &pick)| format!("{} {} {}", c.name, c.setting, c.options[pick].0))
-                .collect();
-            match fit::fit(&tried, &macros, &parameters, &targets, aim, &brief, Some(baseline), |_| {}) {
-                Ok(f) => {
-                    println!("{}: {:.3} of where it began", said.join(", "), f.value);
-                    let values: Vec<f64> = parameters.iter().zip(&f.places).map(|(p, &place)| p.value(place)).collect();
-                    if best.as_ref().is_none_or(|b| f.value < b.0) {
-                        best = Some((f.value, picks.clone(), values));
-                    }
-                }
-                Err(error) => println!("{}: not played, {error}", said.join(", ")),
-            }
-        }
-        let (_, picks, values) = best.ok_or("no combination of choices could be played")?;
-        let mut tried = document.clone();
-        for (c, &pick) in choices.iter().zip(&picks) {
-            c.set(&mut tried, pick)?;
-        }
+        let (tried, started, picks) = fit::choose(
+            &document,
+            &macros,
+            &parameters,
+            &targets,
+            aim,
+            &brief,
+            &choices,
+            baseline,
+            |said, value| match value {
+                Some(value) => println!("{said}: {value:.3} of where it began"),
+                None => println!("{said}: not played"),
+            },
+        )?;
         chosen = picks.iter().copied().enumerate().collect();
         let said: Vec<String> = chosen
             .iter()
             .map(|&(c, pick)| format!("{} {} {}", choices[c].name, choices[c].setting, choices[c].options[pick].0))
             .collect();
         println!("Fitting {} in full.", said.join(", "));
-        let mut started = parameters.clone();
-        for (p, v) in started.iter_mut().zip(values) {
-            p.found.now = v;
-        }
         (tried, started)
     };
-    let fitted = fit::fit(&document, &macros, &parameters, &targets, aim, &settings, baseline.as_deref(), |g| {
+    let fitted = fit::fit(&document, &macros, &parameters, &targets, aim, &settings, baseline.as_deref(), |g, _| {
         if g.number % 10 == 0 {
             println!(
                 "generation {}, {} evaluations: the best {:.3} of where it began, the cloud {:.3} of the ranges across",
@@ -1290,6 +1280,7 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             Some(cmaes::Stopped::Settled) => "the cloud settled",
             Some(cmaes::Stopped::Still) => "the best no longer moving",
             Some(cmaes::Stopped::Exact) => "the targets met exactly",
+            Some(cmaes::Stopped::Asked) => "told to stop",
             None => "nothing to search",
         },
         fitted.value

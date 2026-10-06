@@ -441,9 +441,9 @@ mod tests {
             align: true,
             level: true,
             worst: false,
-            options: crate::cmaes::Options { sigma: 0.25, budget: 10, population: None, seed: 1, tolerance: 1e-4 },
+            options: crate::cmaes::Options { sigma: 0.25, budget: 10, population: None, seed: 1, tolerance: 1e-4, scales: None, stop: None },
         };
-        let fitted = fit::fit(&document, &[], &[], &targets, Some((&table, &prepared)), &settings, None, |_| {}).unwrap();
+        let fitted = fit::fit(&document, &[], &[], &targets, Some((&table, &prepared)), &settings, None, |_, _| {}).unwrap();
         let solved = fitted.table.unwrap();
         for (after, before) in fitted.after.iter().zip(&fitted.before) {
             assert!(after.convergence < 0.1 * before.convergence, "{after:?} from {before:?}");

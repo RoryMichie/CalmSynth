@@ -159,9 +159,17 @@ fn apart(document: &Document, macros: &[(usize, f32)], target: &Target, settings
 }
 
 /// Runs jobs on as many threads as there are, keeping their order.
+/// The most threads a fit plays on, or 0 for as many as the machine has: the controller leaves
+/// some to the host's audio.
+pub static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn in_parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(count).max(1);
+    let most = match THREADS.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => std::thread::available_parallelism().map_or(4, |n| n.get()),
+        n => n,
+    };
+    let threads = most.min(count).max(1);
     let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
@@ -272,7 +280,7 @@ pub fn fit(
     table: TableAim,
     settings: &Settings,
     baseline: Option<&[Apart]>,
-    mut progress: impl FnMut(&cmaes::Generation),
+    mut progress: impl FnMut(&cmaes::Generation, &dyn Fn(&[f64]) -> Option<(Sound, f64)>),
 ) -> Result<Fitted, String> {
     let start: Vec<f64> = parameters.iter().map(|p| p.place(p.found.now)).collect();
     let (first, first_macros) = patched(document, macros, parameters, &start)?;
@@ -310,7 +318,10 @@ pub fn fit(
                     })
                     .collect()
             },
-            &mut progress,
+            |g: &cmaes::Generation| {
+                let audition = |places: &[f64]| heard_at(document, macros, parameters, targets, table, settings, places);
+                progress(g, &audition)
+            },
         );
         // The start itself is never among the cloud's candidates; where nothing the cloud met
         // beat it, it stands, so that a brief fit is never worse than where it began.
@@ -334,6 +345,35 @@ pub fn fit(
         stopped,
         table: solved,
     })
+}
+
+/// The patch at these places, its table solved where one is fitted, played at the first
+/// target, lined up and levelled, with how far it is heard to be from it in dB.
+pub fn heard_at(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    targets: &[Target],
+    table: TableAim,
+    settings: &Settings,
+    places: &[f64],
+) -> Option<(Sound, f64)> {
+    let (mut d, m) = patched(document, macros, parameters, places).ok()?;
+    if let Some((fit, prepared)) = table {
+        let heard: Option<Vec<tablefit::Heard>> = targets
+            .iter()
+            .enumerate()
+            .map(|(t, target)| tablefit::listen(fit, prepared, &d, &m, target, t, settings).ok())
+            .collect();
+        let heard = heard?;
+        let each: Vec<&tablefit::Heard> = heard.iter().collect();
+        let solved = tablefit::solve(fit, prepared, &each);
+        d = tablefit::with_table(&d, fit.module, Arc::new(solved.to_wavetable()), "fitted").ok()?;
+    }
+    let target = targets.first()?;
+    let sound = played(&d, &m, target, settings).ok()?;
+    let heard = crate::regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db;
+    Some((sound, heard))
 }
 
 /// Where a patch stands against each target, for measuring choices alike.
@@ -362,6 +402,63 @@ impl Choice {
         )
         .map(drop)
     }
+}
+
+/// Each combination of the choices fitted briefly, from one start and measured against
+/// `baseline`, each said as it ends with its value, or none where it could not be played; then
+/// the patch with the best combination made, the parameters starting where its brief fit came
+/// to, and which option of each choice it is.
+#[allow(clippy::too_many_arguments)]
+pub fn choose(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    targets: &[Target],
+    table: TableAim,
+    brief: &Settings,
+    choices: &[Choice],
+    baseline: &[Apart],
+    mut said: impl FnMut(&str, Option<f64>),
+) -> Result<(Document, Vec<Parameter>, Vec<usize>), String> {
+    let combinations: usize = choices.iter().map(|c| c.options.len()).product();
+    let mut best: Option<(f64, Vec<usize>, Vec<f64>)> = None;
+    for combination in 0..combinations {
+        let mut picks = Vec::new();
+        let mut rest = combination;
+        for c in choices {
+            picks.push(rest % c.options.len());
+            rest /= c.options.len();
+        }
+        let mut tried = document.clone();
+        for (c, &pick) in choices.iter().zip(&picks) {
+            c.set(&mut tried, pick)?;
+        }
+        let words: Vec<String> = choices
+            .iter()
+            .zip(&picks)
+            .map(|(c, &pick)| format!("{} {} {}", c.name, c.setting, c.options[pick].0))
+            .collect();
+        match fit(&tried, macros, parameters, targets, table, brief, Some(baseline), |_, _| {}) {
+            Ok(f) => {
+                said(&words.join(", "), Some(f.value));
+                let values: Vec<f64> = parameters.iter().zip(&f.places).map(|(p, &place)| p.value(place)).collect();
+                if best.as_ref().is_none_or(|b| f.value < b.0) {
+                    best = Some((f.value, picks.clone(), values));
+                }
+            }
+            Err(_) => said(&words.join(", "), None),
+        }
+    }
+    let (_, picks, values) = best.ok_or("no combination of choices could be played")?;
+    let mut tried = document.clone();
+    for (c, &pick) in choices.iter().zip(&picks) {
+        c.set(&mut tried, pick)?;
+    }
+    let mut started = parameters.to_vec();
+    for (p, v) in started.iter_mut().zip(values) {
+        p.found.now = v;
+    }
+    Ok((tried, started, picks))
 }
 
 /// A parameter as written: its module, its input or setting, and its range, "ladder1 cutoff
@@ -445,6 +542,8 @@ mod tests {
                 population: None,
                 seed: 1,
                 tolerance: 1e-4,
+                scales: None,
+                stop: None,
             },
         }
     }
@@ -473,7 +572,7 @@ mod tests {
         let (aimed, _) = patched(&document, &[], &parameters, &[parameters[0].place(-7.0)]).unwrap();
         let targets = vec![target(&aimed, "C3"), target(&aimed, "C5")];
         let settings = Settings { level: false, ..settings() };
-        let fitted = fit(&document, &[], &parameters, &targets, None, &settings, None, |_| {}).unwrap();
+        let fitted = fit(&document, &[], &parameters, &targets, None, &settings, None, |_, _| {}).unwrap();
         let found = parameters[0].value(fitted.places[0]);
         assert!((found + 7.0).abs() < 0.05, "{found}, stopped {:?}", fitted.stopped);
         assert!(fitted.value < 0.01, "{}", fitted.value);

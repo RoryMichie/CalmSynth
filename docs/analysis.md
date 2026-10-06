@@ -129,6 +129,8 @@ Claude's proposal, unconfirmed:
 * **A fit's setup is kept,** the selections and their options with the patch, so that after changing the patch's structure the same fit is one keystroke away.
 * **Ctrl+A in the tree only,** as in a text box it selects all.
 
+Rory's answers, the same day: Lightspeed plays audio well through SRUI, so the best is heard by rendering it and playing it in the controller, never by touching the instance; and as it works, the fit plays the patch it has come to whenever there is a large change, with a volume slider in the setup dialog and the running one, starting at 25 percent. The confidence presets, low, middle, and high, are taken.
+
 Rory, 6 October 2026: the analysis wanted in the controller, for a later session. Its outputs are already worded for a person; the region list of 3.3 is the first Rory wants.
 
 ## 5. A note on the docs
