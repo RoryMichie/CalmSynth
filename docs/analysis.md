@@ -79,6 +79,18 @@ So: "1 to 2 kHz moves at 4 Hz, 12 dB deep". LFO wobbles, tremolo, and beating, w
 
 Sweeps were built on 6 October 2026, as `sweep <module> <input or setting> <from>..<to> --steps n --measure <measures>` (built.md has them in full): each value rendered on a copy of the patch and measured, each measure's shape said, and against a target where the distance is lowest and how many dips it has. What the first sweeps found for the fitter, Claude's reading, unconfirmed: along a cutoff both distances had one dip; along pitch the spectral convergence had one dip within 2 semitones and the heard distance six, jagged by half a dB from step to step. So the fitter should search with a smooth distance and report with the heard one, and should measure pitch and set it rather than search for it, as Turian and Henry (2020, "I'm Sorry for Your Loss: Spectrally-Based Audio Distances Are Bad at Pitch") found of spectral distances in general. Then the fitter: a set of parameters and a target, and an optimiser (CMA-ES, or Nelder-Mead for few parameters) minimising the distance of 3.3. Spectral distance is rough along pitch and detune, where harmonics slide past one another, so the fitter starts from a patch Claude builds and fits its continuous parameters, not its structure. A multi-resolution distance and fitting coarse to fine smooth the roughness.
 
+### 3.5.1. Fitting a wavetable: proposed
+
+**What Rory wants** (6 October 2026): give the fitter a recording, and let a wavetable be one of the parameters it is given, where the patch has one. Copying the recording into the table matches the sound perfectly and is not what is wanted. The note may be told; Claude's view: the pitch is found by YIN as `table slice` finds it, and a note given is checked against it, as an octave mistake would ruin every frame.
+
+**Claude's design, unconfirmed.** The table enters the sound linearly, and the curve through it does not, so by variable projection (Golub and Pereyra) CMA-ES searches the curve and the patch's other named parameters, and for each candidate the best table is solved exactly by least squares, harmonic by harmonic, its phases taken relative to the fundamental's so that neighbouring frames crossfade without hollowing; the approach of Horner, Beauchamp, and Haken's multiple wavetable synthesis (1993). The copy is kept out by limiting what the table can hold, so that it carries the timbre and its morph and leaves the rest to the modules meant for it:
+
+* **Few frames:** 8 or 16, not a frame a period; added only while each lowers the heard distance by a set amount, as a model's order is chosen by an information criterion.
+* **A curve of few points** through the table, so the table cannot follow the recording period by period.
+* **Smooth from frame to frame:** a penalty on the difference between neighbouring frames, added to the least squares, which keeps the solve linear (Tikhonov's regularisation).
+* **Frames of one power,** so that the loudness over time must come from an envelope and not the table.
+* **Several notes:** a table copied from one note carries that note's formants and is wrong at another, where a fixed filter is right; fitting C2 and C6 at once, or fitting at one and checking at another, tells a copy from a model.
+
 ### 3.6. Smaller
 
 * Built, 6 October 2026 (built.md): loudness by EBU R128 (BS.1770's K-weighting), integrated, momentary, short-term, range, and true peak, and `compare`'s levelling by it. Not yet: and psychoacoustic sharpness, which follows "bright" better than the centroid does.
