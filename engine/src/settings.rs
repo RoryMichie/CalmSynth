@@ -227,6 +227,7 @@ pub(crate) mod options {
     pub const PROBE_VOICES: &[&str] = &["latest note", "every voice"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
     pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak"];
+    pub const COMB_FORMS: &[&str] = &["rings", "flange"];
     pub const LADDER_RESPONSES: &[&str] =
         &["low pass 24 dB", "low pass 12 dB", "band pass", "high pass"];
     pub const PHASE_WARPS: &[&str] = &[

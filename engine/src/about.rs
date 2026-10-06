@@ -683,17 +683,37 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "comb",
-        text: "A comb filter: the sound fed back through a delay one period of the note long. It rings at the note's pitch and every one of its harmonics, with a metallic, resonant tone. Turned negative, it rings at only the odd harmonics, an octave lower, which sounds hollow like a clarinet. You can use it to tune noise into pitched tones, make metallic and flanged textures, or add a resonant body to a sound.",
+        text: "A comb filter: the sound fed back through a delay one period of a pitch long. It rings at the pitch and every one of its harmonics, with a metallic, resonant tone. Turned negative, it rings at only the odd harmonics, an octave lower, which sounds hollow like a clarinet. As a flange, it is Serum's comb and flange: the sound is mixed back in so that between the peaks it cuts to nothing, and with the shortest decay it is the plain notches of a flanger standing still. You can use it to tune noise into pitched tones, add resonances to a bass that follow its notes, make metallic and flanged textures, or add a resonant body to a sound.",
         inputs: &[
             ("audio", PROCESSED),
-            ("pitch", "The pitch it rings at, in semitones counted from the note being played."),
+            ("pitch", "The pitch it rings at, in semitones counted from the note being played. Used with key tracking on."),
+            ("frequency", "The frequency it rings at, in hertz. Used with key tracking off."),
             ("decay", "How long it rings, in seconds, until it has faded by 60 dB. Longer decays ring more sharply at the pitch."),
             ("mix", MIX),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
+            ("form", "Rings hears only what comes round the loop, which rings at the pitch. Flange mixes the sound back in as Serum's comb and flange do, cutting deep notches between the peaks; the peaks are the same, and the decay sets how sharply they ring."),
             ("negative", "When on, the feedback is turned upside down each time round. It then rings at only the odd harmonics, an octave lower, and sounds hollow."),
+            ("key tracking", "When on, it rings at its pitch, which follows the note played. When off, it rings at its frequency whatever is played."),
             ("lowest", LOWEST_NOTE),
+        ],
+    },
+    About {
+        name: "static phaser",
+        text: "A phaser that stands still: a chain of allpass stages at a pitch, mixed with the sound so that they cancel it at some frequencies and add to it at others, with feedback to make the peaks ring. With two stages, it is a single notch at its pitch, or turned negative a single ringing peak there; more stages make more notches and peaks spread around the pitch. Played keytracked, its resonances follow the notes, which makes a growl bass more interesting while it stays harmonic.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("pitch", "Where the stages sit, in semitones counted from the note being played. Used with key tracking on."),
+            ("frequency", "Where the stages sit, in hertz. Used with key tracking off."),
+            ("feedback", "How strongly it rings, from 0 to 1. At 0 the notches are plain; higher, the peaks between them grow and ring longer. The notches stay deep whatever it is."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            ("stages", "How many allpass stages, from 1 to 16. Two make one notch or one peak at the pitch; every two more add another notch and peak around it."),
+            ("negative", "When off, two stages cut a notch at the pitch. When on, they ring a peak there instead, and every notch and peak changes places."),
+            ("key tracking", "When on, the stages sit at its pitch, which follows the note played. When off, they sit at its frequency whatever is played."),
         ],
     },
     About {

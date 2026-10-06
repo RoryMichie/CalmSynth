@@ -608,7 +608,7 @@ fn a_formant_filter_is_loudest_at_its_first_formant() {
     assert!(between < at * 0.1, "{between}");
 }
 
-use calmsynth_engine::modules::{Comb, PitchShifter, Vocoder};
+use calmsynth_engine::modules::{Comb, PitchShifter, StaticPhaser, Vocoder};
 
 #[test]
 fn a_comb_repeats_a_period_apart_falling_as_its_decay_says() {
@@ -641,6 +641,99 @@ fn a_comb_repeats_a_period_apart_falling_as_its_decay_says() {
             assert!((ratio - expected).abs() < 0.01, "negative {negative}: {ratio} against {expected}");
         }
         assert!((repeat(1) - 1.0).abs() < 1e-3, "{}", repeat(1));
+    }
+}
+
+/// What an impulse at key 69 through `comb`, all wet, gives over `samples`.
+fn comb_heard(comb: Comb, samples: usize) -> Vec<f32> {
+    let (mut patch, impulse) = with_impulse();
+    let comb = patch.add(Comb { mix: 1.0, ..comb });
+    let output = patch.output();
+    patch.connect(impulse.port(0), comb.port(Comb::AUDIO)).unwrap();
+    patch.connect(comb.port(0), output.port(0)).unwrap();
+    let played = [Event {
+        at: 0,
+        played: Played::Pressed { key: 69, velocity: 1.0 },
+    }];
+    render(&patch, CONFIG, &[samples], &played).left
+}
+
+#[test]
+fn a_comb_as_a_flange_is_half_the_sound_then_half_its_echo_falling_by_the_feedback() {
+    // 0.5 / (1 + g) * (1 + s z^-D) / (1 - s g z^-D): the sound at 0.5 / (1 + g), the first
+    // echo at s / 2, and each after it s g times the last.
+    for negative in [false, true] {
+        let left = comb_heard(Comb { decay: 0.1, negative, flange: true, ..Comb::default() }, 2000);
+        let period = 48_000.0 / 440.0;
+        let repeat = |k: usize| -> f32 {
+            let centre = (k as f64 * period).round() as usize;
+            left[centre.saturating_sub(20)..centre + 20].iter().sum()
+        };
+        let gain = 10f32.powf(-3.0 * period as f32 / (48_000.0 * 0.1));
+        let sign = if negative { -1.0 } else { 1.0 };
+        assert!((repeat(0) - 0.5 / (1.0 + gain)).abs() < 1e-3, "{}", repeat(0));
+        assert!((repeat(1) - 0.5 * sign).abs() < 1e-3, "{}", repeat(1));
+        for k in 1..6 {
+            let ratio = repeat(k + 1) / repeat(k);
+            assert!((ratio - sign * gain).abs() < 0.01, "negative {negative}: {ratio} against {}", sign * gain);
+        }
+    }
+}
+
+#[test]
+fn a_comb_without_key_tracking_rings_at_its_frequency() {
+    let left = comb_heard(Comb { decay: 0.1, tracking: false, frequency: 300.0, ..Comb::default() }, 2000);
+    // The loudest sample after the impulse is the first echo, 160 samples on at 300 Hz.
+    let loudest = (1..400).max_by(|&a, &b| left[a].abs().total_cmp(&left[b].abs())).unwrap();
+    assert_eq!(loudest, 160);
+}
+
+/// How loud a sine at `hertz` comes through `phaser`, all wet, at key 69, once settled.
+fn through_static_phaser(phaser: StaticPhaser, hertz: f64) -> f32 {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(hertz).shaped(Shape::Sine));
+    let phaser = patch.add(StaticPhaser { mix: 1.0, ..phaser });
+    let output = patch.output();
+    patch.connect(sine.port(0), phaser.port(0)).unwrap();
+    patch.connect(phaser.port(0), output.port(0)).unwrap();
+    let played = [Event {
+        at: 0,
+        played: Played::Pressed { key: 69, velocity: 1.0 },
+    }];
+    let left = render(&patch, CONFIG, &[24_000], &played).left;
+    left[12_000..].iter().fold(0.0f32, |most, s| most.max(s.abs()))
+}
+
+#[test]
+fn a_static_phaser_of_two_stages_notches_its_pitch_or_rings_there() {
+    // Positive, a notch at the pitch whatever the feedback; negative, 1 / (1 - g^2) there.
+    for feedback in [0.0, 0.5, 0.9] {
+        let phaser = StaticPhaser { feedback, ..StaticPhaser::default() };
+        let notched = through_static_phaser(phaser, 440.0);
+        assert!(notched < 0.01, "feedback {feedback}: {notched}");
+        let rung = through_static_phaser(StaticPhaser { negative: true, ..phaser }, 440.0);
+        let expected = 1.0 / (1.0 - feedback * feedback);
+        assert!((rung / expected - 1.0).abs() < 0.02, "feedback {feedback}: {rung} against {expected}");
+    }
+    // Without key tracking, at its frequency.
+    let phaser = StaticPhaser { tracking: false, frequency: 1000.0, ..StaticPhaser::default() };
+    assert!(through_static_phaser(phaser, 1000.0) < 0.01);
+    assert!(through_static_phaser(phaser, 440.0) > 0.3);
+}
+
+#[test]
+fn a_static_phaser_fed_back_hardest_through_every_stage_stays_finite() {
+    for negative in [false, true] {
+        let phaser = StaticPhaser {
+            feedback: 1.0,
+            stages: StaticPhaser::MOST_STAGES,
+            negative,
+            ..StaticPhaser::default()
+        };
+        for hertz in [30.0, 440.0, 15_000.0] {
+            let heard = through_static_phaser(phaser, hertz);
+            assert!(heard.is_finite() && heard < 200.0, "{hertz} Hz: {heard}");
+        }
     }
 }
 

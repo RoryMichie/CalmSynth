@@ -348,3 +348,10 @@ Choices Claude made alone on 30 September 2026, while Rory was away with leave t
   * **What the fit refuses names no key or command:** a hint belongs in the command palette, not an error (Rory, 6 October 2026).
   * **Escape discards,** as Stop and discard does; a fit kept asks first only where a number chosen was changed while it ran.
   * **calmsynth.exe** is found where Set command line says, then on the path, then in the knowledge base's checkout; it runs below normal priority on all but two threads.
+* **The comb's form and the static phaser's mathematics** (Claude, 6 October 2026; reference/serum-static-filters.md has Serum measured):
+  * **The comb's form is "rings" or "flange".** Rings is the comb as it was, to the bit; flange is Serum's comb and flange, `0.5 / (1 + g) * (1 + s z^-D) / (1 - s g z^-D)`, the decay giving g as before. A flange with the shortest decay is the plain feed-forward comb, so no third form.
+  * **Without key tracking, the comb and the static phaser play a frequency in hertz,** 220 to begin with, as the resonator does.
+  * **The static phaser's pitch is where its stages sit,** each turning a quarter cycle there, so that two stages notch at the pitch, or ring there negative. Serum puts its stages at half its cutoff, some 30 cents above it at 330 Hz; a Serum cutoff is an octave above our pitch.
+  * **Its feedback is solved with no delay in the loop,** so it sounds the same at any sample rate, with the same 0.5 / (1 + g) as the comb, so the notches stay deep. Serum's loop has about a sample and a low pass, which puts its positive form's peaks at a few kilohertz, depending on the rate; ours rises at the lowest and highest instead. If Rory hears the difference on a growl bass, the loop is the place to look.
+  * **Its feedback runs from 0 to 0.99, with a negative switch** that turns the sound's sign and the loop's together, as Serum's plus and minus do; not a feedback from -1 to 1, which would part them.
+  * **1 to 16 stages, 2 to begin with** (Serum's Phs12); its mix 1, as a filter's; the feedback 0.5.
