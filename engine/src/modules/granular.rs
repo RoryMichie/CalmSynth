@@ -870,7 +870,7 @@ impl Voice for GranulatorVoice {
                 let delay = newest - at;
                 [lines[0].read_far(delay), lines[1].read_far(delay)]
             });
-            let wet = number(mix[n], 0.5) as f32;
+            let wet = number(mix[n], 0.5).clamp(0.0, 1.0) as f32;
             left[n] = x + wet * (l - x);
             right[n] = y + wet * (r - y);
         }

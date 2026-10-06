@@ -12,7 +12,7 @@ Code: engine/src/modules/granular.rs (Granulator), over dsp/src/grains.rs (Cloud
 * **position**, seconds back from now, adds. Default 0.1. Where a grain begins, held to where it can be read whole (section 3).
 * **pitch**, semitones, adds. Default 0.
 * **freeze**, a gate. While open the buffer takes nothing in.
-* **mix**, adds. Default 0.5. 0 is the sound, 1 the grains alone.
+* **mix**, adds, held from 0 to 1. Default 0.5. 0 is the sound, 1 the grains alone.
 * **density**, grains begun a second, Hz, multiplies. Default 20. At least 0.01.
 * **length**, seconds, multiplies. Default 0.1. At most half the buffer.
 * **regularity**, adds, 0 to 1. Default 0: grains begun at random; 1, evenly.
@@ -103,5 +103,4 @@ testing/tests/granular.rs: `the_granulator_at_no_mix_is_the_sound`; `the_granula
 
 ## 6. Open
 
-* The mix is not held to 0 to 1: past either end it extrapolates.
 * Not built: a grain output for logic to follow; feedback into the buffer; pitch-synchronous grains, which would need marks found in live sound.

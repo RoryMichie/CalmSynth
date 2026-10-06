@@ -677,8 +677,8 @@ fn one_side_of_an_input_with_one_channel_is_refused_and_nothing_is_made() {
 
 #[test]
 fn a_macro_glides_to_what_the_host_sets_it_to() {
-    // Set to a half at the start, taken at once; then to 1 at 1000, reached most of the way,
-    // 1 - 1/e, in 5 ms, 240 samples, and not jumped to.
+    // Set to a half at the start, taken at once; then to 1 at 1000, moving there in a straight
+    // line over 5 ms, 240 samples, as a rest does, and not jumped to.
     let mut patch = Document::new();
     let knob = patch.add(Macro { index: 3 });
     let output = patch.output();
@@ -691,11 +691,8 @@ fn a_macro_glides_to_what_the_host_sets_it_to() {
     let heard = rendered.left;
     assert!((heard[500] - 0.5).abs() < 1e-6, "{}", heard[500]);
     assert!(heard[1000] < 0.51, "it jumped: {}", heard[1000]);
-    let most = 1.0 - 0.5 / std::f32::consts::E;
-    assert!(
-        (heard[1239] - most).abs() < 0.01,
-        "{} and {most}",
-        heard[1239]
-    );
-    assert!(heard[1999] > 0.99);
+    assert!((heard[1119] - 0.75).abs() < 1e-6, "halfway: {}", heard[1119]);
+    assert!(heard[1238] < 1.0, "arrived early: {}", heard[1238]);
+    assert_eq!(heard[1239], 1.0);
+    assert_eq!(heard[1999], 1.0);
 }

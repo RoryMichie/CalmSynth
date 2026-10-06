@@ -65,7 +65,7 @@ What the host keeps by name beside a patch, the plugin's slots (docs/plugin/clap
 
 ### 4.1. `calmsynth migrate`
 
-`calmsynth migrate <file or folder>...` brings each file named, and every .calmsynth file directly in each folder named (not in folders inside it), to this format by loading and saving it. The file as it was is kept beside it with ".before" after its name; one whose ".before" is there already is refused and left; one in this format already is left. It writes the patch as loading and saving it gives, not the old file with the step's changes alone.
+`calmsynth migrate <file or folder>...` brings each file named, and every .calmsynth file directly in each folder named (not in folders inside it), to this format by loading and saving it. The file as it was is kept beside it with ".before" after its name; one whose ".before" is there already is refused and left; one in this format already is left. It writes the patch as loading and saving it gives, not the old file with the step's changes alone, crediting the author the file did (cli/src/main.rs, `a_migrated_patch_keeps_its_author`).
 
 ## 5. Tests
 
@@ -80,4 +80,3 @@ What the host keeps by name beside a patch, the plugin's slots (docs/plugin/clap
 
 * A readable text format for patches, as preset format, test fixture, and editing surface, beyond the JSON; not built.
 * The older reads (section 3.1) could be steps of their own, were format 1 split at the days they changed; they were not moved.
-* `calmsynth migrate` saves with `save`, which credits no one, so a file migrated loses an `author` it carried. Only files older than format 5 are migrated, and few of those have an author, but the migration should carry it.

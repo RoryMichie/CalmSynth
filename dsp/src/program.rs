@@ -253,8 +253,8 @@ impl Program {
     /// is `m` before the span's first sample and is left as it is after its last; `keeps` says
     /// what is kept of each sample's result, which is also what is given out. `registers` is
     /// [`Program::registers`] times [`SPAN`] numbers of the caller's, whose contents do not
-    /// matter. A result that is not a number is kept and given as 0, so that one bad sample
-    /// does not stay in the memory for good.
+    /// matter. A result that is not a finite number is kept and given as 0, as the function's
+    /// table has it, so that one bad sample does not stay in the memory for good.
     pub fn run(&self, x: &[f32], out: &mut [f32], memory: &mut f32, keeps: Keeps, registers: &mut [f32]) {
         let n = x.len().min(out.len()).min(SPAN);
         let count = self.ops.len();
@@ -295,7 +295,7 @@ impl Program {
             // kept of it goes a sample at a time.
             let result = &registers[last * SPAN..last * SPAN + n];
             for k in 0..n {
-                let given = if result[k].is_nan() { 0.0 } else { result[k] };
+                let given = if result[k].is_finite() { result[k] } else { 0.0 };
                 m = match keeps {
                     Keeps::Last => given,
                     Keeps::Highest => m.max(given),
@@ -326,7 +326,7 @@ impl Program {
                     registers[at * SPAN + k] = value;
                 }
                 let result = registers[last * SPAN + k];
-                let given = if result.is_nan() { 0.0 } else { result };
+                let given = if result.is_finite() { result } else { 0.0 };
                 m = match keeps {
                     Keeps::Last => given,
                     Keeps::Highest => m.max(given),

@@ -24,4 +24,3 @@ The version is `calmsynth_protocol::PROTOCOL`, 25. A controller that finds a dif
 ## 4. Open
 
 * PROTOCOL.md, section 7, leaves for later: presets loaded and saved through the protocol, the plugin's window in the host bringing its tree to the front, and meters.
-* PROTOCOL.md's description of `hello` still says the version is 24; the code is 25.

@@ -1,6 +1,6 @@
 //! Surge XT's spring reverb, Jatin Chowdhury's (ChowDSP), ported from Surge's
 //! src/common/dsp/effects/chowdsp/spring_reverb (GPL-3.0-or-later; CREDITS.md), with its
-//! controls in natural units (Rory, 5 October 2026).
+//! controls in natural units.
 //!
 //! Each side is a loop: the sound less the loop's delay, times its feedback, through a soft clip
 //! (Surge's fasttanh) and a 40 Hz high pass, is the spring's input. Two lanes then pass sixteen
@@ -11,7 +11,7 @@
 //! pass at the damping, is the spring's output, and the next sample's second lane.
 //!
 //! ```text
-//! delay   = 20.8 ms + 0.099 size s (+ chaos^3 of a wandering 7 percent of it)
+//! delay   = 20.8 ms + 0.099 size s (+ chaos^3 of a wander up to 7 percent of it)
 //! g_loop  = 0.001 ^ (delay / T60)
 //! ```
 //!
@@ -20,8 +20,10 @@
 //! dB as the damping darkens. A knock is a half sine of half a millisecond to a millisecond,
 //! longer for a larger spring, of amplitude 2, put in after the high pass.
 //!
-//! Surge works out its control values once a block of 32; so does this, at its own count of
-//! samples. Its random draws, for the chaos and the knock, are this module's own seeded stream,
+//! The wander moves to a fresh random target every 50 ms along a raised cosine, where Surge's
+//! never reaches one (`Wander`). Surge works out its control values once a block of 32; so does
+//! this, at its own count of samples, but for the knock's gate, which is read every sample. Its
+//! random draws, for the chaos and the knock, are this module's own seeded stream,
 //! so that a patch plays the same every time.
 
 use crate::line::Line;
@@ -201,12 +203,16 @@ impl Reflections {
     }
 }
 
-/// A linear ramp toward a target over a fixed number of samples, chowdsp's SmoothedValue.
+/// The chaos's wander: from one random target to the next over a fixed time, along a raised
+/// cosine, so the delay's slope, and so the pitch it bends, is continuous where segments join.
+/// Surge redraws its target every block and restarts its ramp each time, so its delay never
+/// reaches one and moves by a fraction of a percent; this reaches each.
 #[derive(Clone, Copy, Debug, Default)]
-struct Smoothed {
-    now: f32,
-    step: f32,
-    left: usize,
+struct Wander {
+    from: f32,
+    to: f32,
+    /// Samples into the segment.
+    at: usize,
 }
 
 /// Surge's spring reverb, stereo.
@@ -225,7 +231,7 @@ pub struct Spring {
     reflections: [Reflections; 2],
     rate: f64,
     countdown: usize,
-    chaos: Smoothed,
+    chaos: Wander,
     /// The knock: samples left, its length, and whether the gate was open.
     knocking: Option<(usize, usize)>,
     knock_open: bool,
@@ -277,7 +283,7 @@ impl Spring {
             reflections: [reflections(), reflections()],
             rate,
             countdown: 0,
-            chaos: Smoothed::default(),
+            chaos: Wander::default(),
             knocking: None,
             knock_open: false,
             random: seed | 1,
@@ -302,25 +308,16 @@ impl Spring {
         // power of one less this.
         let damping = 1.0 - (damping_hertz / DAMPING_LOW).ln() / (DAMPING_HIGH / DAMPING_LOW).ln();
 
-        // The knock, as the gate opens.
-        if s.knock && !self.knock_open && self.knocking.is_none() {
-            let amount = f64::from(self.uniform());
-            let seconds = (SHORT_KNOCK + (LONG_KNOCK - SHORT_KNOCK) * amount) * (1.0 + 0.5 * f64::from(size));
-            let length = ((self.rate * seconds) as usize).max(1);
-            self.knocking = Some((length, length));
-        }
-        self.knock_open = s.knock;
-
         let mut delay = (LEAST_DELAY * self.rate) as f32 + size * 0.099 * rate;
-        let target = self.uniform() * delay * 0.07;
-        // A fresh target, reached in a straight line over 50 ms; the value a control step on.
+        // A segment of the wander lasts 50 ms; at its end a fresh target up to 7 percent of the
+        // delay is drawn. The value is the wander's a control step on.
         let steps = ((0.05 * self.rate) as usize).max(1);
-        self.chaos.step = (target - self.chaos.now) / steps as f32;
-        self.chaos.left = steps;
-        let skip = CONTROL.min(self.chaos.left);
-        self.chaos.now += self.chaos.step * skip as f32;
-        self.chaos.left -= skip;
-        delay += chaos.powi(3) * self.chaos.now;
+        if self.chaos.at >= steps {
+            self.chaos = Wander { from: self.chaos.to, to: self.uniform() * delay * 0.07, at: 0 };
+        }
+        self.chaos.at = (self.chaos.at + CONTROL).min(steps);
+        let along = 0.5 - 0.5 * (std::f32::consts::PI * self.chaos.at as f32 / steps as f32).cos();
+        delay += chaos.powi(3) * (self.chaos.from + (self.chaos.to - self.chaos.from) * along);
         self.loop_delay = delay;
         // A trip round the loop is the delay and the allpasses twice, each stage two allpasses
         // deep, an allpass's group delay being its length on average over frequency. Surge's
@@ -366,6 +363,15 @@ impl Spring {
             self.countdown = CONTROL;
         }
         self.countdown -= 1;
+        // The knock, as the gate opens, heard at its sample however briefly it is open.
+        if settings.knock && !self.knock_open && self.knocking.is_none() {
+            let size = if settings.size.is_finite() { settings.size.clamp(0.0, 1.0) } else { 0.0 };
+            let amount = f64::from(self.uniform());
+            let seconds = (SHORT_KNOCK + (LONG_KNOCK - SHORT_KNOCK) * amount) * (1.0 + 0.5 * f64::from(size));
+            let length = ((self.rate * seconds) as usize).max(1);
+            self.knocking = Some((length, length));
+        }
+        self.knock_open = settings.knock;
         let knock = match self.knocking {
             Some((left, length)) if left > 0 => {
                 let i = length - left;
@@ -456,5 +462,32 @@ mod tests {
             (0..20_000).map(|n| spring.next([if n % 5000 == 0 { 1.0 } else { 0.0 }; 2], &s)[1]).collect::<Vec<_>>()
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn the_chaos_reaches_across_its_range() {
+        let mut spring = Spring::new(48_000.0, 3);
+        let s = Settings { chaos: 1.0, ..settings() };
+        let (mut low, mut high) = (f32::INFINITY, f32::NEG_INFINITY);
+        for _ in 0..96_000 {
+            spring.next([0.0; 2], &s);
+            low = low.min(spring.loop_delay);
+            high = high.max(spring.loop_delay);
+        }
+        // Twenty segments of draws up to 7 percent span most of it; Surge's walk spanned under 1.
+        let least = (LEAST_DELAY * 48_000.0) as f32 + 0.5 * 0.099 * 48_000.0;
+        assert!(high - low > 0.04 * least, "{} of {least}", high - low);
+    }
+
+    #[test]
+    fn a_knock_shorter_than_a_control_step_is_heard() {
+        let mut spring = Spring::new(48_000.0, 7);
+        let mut s = settings();
+        let mut heard = 0.0f64;
+        for n in 0..9_600 {
+            s.knock = (40..43).contains(&n);
+            heard += f64::from(spring.next([0.0; 2], &s)[0]).powi(2);
+        }
+        assert!(heard > 1e-3, "{heard}");
     }
 }

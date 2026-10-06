@@ -8,19 +8,14 @@ The docs were restructured on 6 October 2026 into the topic tree CLAUDE.md secti
 
 The workspace suite has not been run since the taps changed the engine's process loop; it is due on the workstation.
 
-## 2. Found by the rewrite: code that does not do what was meant
+## 2. Fixed after the rewrite, to be heard
 
-Each was found by checking the old docs against the code. Comments that were simply stale have been fixed; these want a decision or a code change.
+Checking the old docs against the code found nine places the code did not do what was meant; all are fixed. Two change the sound:
 
-1. **The spring reverb's chaos never reaches a target.** A new target is drawn every 32 samples and the 50 ms ramp toward it restarts each time, so the delay moves 32/2400 of the way and wanders as a smoothed random walk. Either fix it to reach each target, or keep the walk if it sounds right and say so in docs/modules/effects/spring-reverb.md.
-2. **The spring's knock gate is read every 32 samples,** so a gate shorter than that is missed.
-3. **engine/src/about.rs, the instrument kit's description:** the knock is said to be -60 in every preset (the piano's is -18), the pan flute is missing, and the setting is called "instrument" where it is "preset".
-4. **engine/src/about.rs, the function's description:** says the output is held to the formula's lowest and highest, which is true only for the ranges -1 to 1 and 0 to 1.
-5. **`calmsynth migrate` loses a patch's author,** saving with `save` and not `with_author` (docs/files/patchfile.md, Open).
-6. **protocol/PROTOCOL.md says version 24;** the code is 25.
-7. **A macro eases toward its value** (about two thirds of the way in 5 ms), where rests move in a straight line over 5 ms. Probably fine; worth deciding whether macros should glide as rests do.
-8. **The granulator's mix is not held to 0 to 1,** unlike every other effect's.
-9. **Function results:** infinity passes through the program path, where the table path makes it 0.
+* **The spring reverb's chaos now reaches its targets** (docs/modules/effects/spring-reverb.md, section 3). Surge's never did, so its chaos moved the delay by a fraction of a percent; now it spans the full 7 percent, along raised-cosine segments of 50 ms. At a chaos of 1 that bends the pitch by up to about 3 semitones; chaos^3 keeps the lower half of the knob subtle. Rory to hear it against Surge's, and say whether the range wants scaling down. The knock gate is read every sample now, so a gate of any length knocks.
+* **A macro moves to a new value in a straight line over 5 ms,** as a rest does, where it used to ease.
+
+The rest: the instrument kit's and function's descriptions (about.rs), `calmsynth migrate` keeping the author, PROTOCOL.md's version, the granulator's mix held to 0 to 1, and the function giving 0 for infinity as for no number.
 
 ## 3. Carried over
 

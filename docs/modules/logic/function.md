@@ -70,7 +70,7 @@ min:     kept = min(kept, f(x)); out = kept
 formula: out = f(x, m), m = the out of the sample before
 ```
 
-Max and min run by the table or the program, as the range says; formula always runs the program. Before anything is given, max holds below every number and min above every number, so the first value is kept; a formula's `m` starts at 0. A result that is not a number is kept as 0 (an infinite one by the program is kept as it is). Max and min are kept as modes beside the formula `max(x, m)` because they need no `m` to write and run by the table.
+Max and min run by the table or the program, as the range says; formula always runs the program. Before anything is given, max holds below every number and min above every number, so the first value is kept; a formula's `m` starts at 0. A result that is not a finite number is kept and given as 0, by the table and the program alike. Max and min are kept as modes beside the formula `max(x, m)` because they need no `m` to write and run by the table.
 
 The memory is forgotten as reset says:
 

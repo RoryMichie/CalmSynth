@@ -23,21 +23,21 @@ No settings. Global when made. Latency 0. Its random draws come from the module'
 
 ## 3. How it works
 
-Control values are worked out every 32 samples of its own count, as Surge's once a block; the knock gate and chaos are heard there too.
+Control values are worked out every 32 samples of its own count, as Surge's once a block; the chaos moves there too. The knock gate is read every sample.
 
 At each control step:
 
 ```
 delay   = 1000 samples at 48 kHz (20.8 ms) + 0.099 s * size, in samples at the rate
-target  = a draw from 0 to 1 * 0.07 * delay; the chaos value set on a straight line toward it
-          over 50 ms, and moved 32 samples' worth along it
-delay  += chaos^3 * the chaos value
+wander  = from + (to - from) * (1 - cos(pi * t)) / 2,   t from 0 to 1 over 50 ms
+          at t = 1: from = to, to = a draw from 0 to 1 * 0.07 * delay, t = 0
+delay  += chaos^3 * wander
 allpass = (0.35 + 3 size) ms                                   each allpass's delay
 trip    = delay + 64 * allpass                                 two lanes of 16 stages, each two allpasses deep
 feedback = 0.001 ^ (delay / (T60' * rate)),   T60' = decay * delay / trip
 ```
 
-so a trip round the whole loop, allpasses included, falls 60 dB in the decay. A fresh target is drawn at every control step, so the chaos value is a smoothed random walk that never quite arrives at any one target.
+so a trip round the whole loop, allpasses included, falls 60 dB in the decay. The wander reaches each target and sets off for the next; the raised cosine makes the delay's slope, and so the pitch it bends, continuous where segments join. At a chaos of 1 and a size of 0.5 a segment moves the delay by up to 4.8 ms in 50 ms, a bend of up to about 3 semitones at its steepest (the slope there is pi/2 * 4.8 / 50, about 0.15); chaos^3 keeps the lower half of the control subtle.
 
 Per sample, for each side:
 
@@ -58,6 +58,8 @@ A knock, as the gate opens, is a half sine of amplitude 2, 0.5 to 1 ms long (dra
 * Surge's decay counts only the delay, so with sixty-four allpass delays a trip it rings about 2.7 times as long as it says, and its decay changes with the size; here the decay is the time to fall 60 dB.
 * Surge's damping is 0 to 1; here it is hertz, 4 kHz times 4.5 to the power of one less Surge's.
 * Surge seeds its draws from the machine; here from the module's stream.
+* Surge's chaos draws a fresh target every block and restarts its ramp each time, so its delay never reaches one and moves by a fraction of a percent. Here each target is reached, so the chaos spans its full 7 percent.
+* Surge reads the knock gate once a block; here every sample, so a gate of any length knocks.
 * The loop's least delay of 1000 samples is taken as at 48 kHz.
 * The Padé tanh is held to plus or minus 5, past which Surge's turns back.
 * Its delays are read at 2 samples at least, as chowdsp's Lagrange reads a stale sample below that.
@@ -68,9 +70,9 @@ On a saw note with every default, the tail fell 60 dB in 1.46 s at a decay of 1.
 
 ## 5. Tests
 
-* dsp/src/spring.rs: `an_impulse_rings_and_dies_away_in_about_its_decay`, falling 40 to 75 dB a second on at a decay of a second; `a_knock_rings_it_with_nothing_put_in`; `the_same_seed_plays_the_same_with_chaos`.
+* dsp/src/spring.rs: `an_impulse_rings_and_dies_away_in_about_its_decay`, falling 40 to 75 dB a second on at a decay of a second; `a_knock_rings_it_with_nothing_put_in`; `a_knock_shorter_than_a_control_step_is_heard`, a gate open 3 samples; `the_same_seed_plays_the_same_with_chaos`; `the_chaos_reaches_across_its_range`, the loop delay spanning more than 4 percent over two seconds at a chaos of 1.
 * testing/tests/surge_reverbs.rs: `the_spring_is_the_same_whatever_the_blocks_with_chaos_and_a_knock`, at a chaos of a half, knocked, the spin and size moved, to the bit in blocks of 1, 31, 32, 33, and 500; `a_knock_alone_rings_the_spring`, silent with nothing in and ringing once knocked.
 
 ## 6. Open
 
-* A knock gate that opens and closes again within one 32-sample control step is not heard, as the gate is looked at only at control steps.
+* How the full chaos sounds against Surge's has not been heard.

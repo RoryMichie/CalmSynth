@@ -1204,17 +1204,14 @@ pub struct Macro {
     pub index: usize,
 }
 
-impl Macro {
-    /// How long, in seconds, a macro takes to come most of the way, 1 - 1/e, to a new value.
-    const GLIDE_SECONDS: f64 = 0.005;
-}
-
 struct MacroState {
     index: usize,
-    /// Where it is, or nothing before its first sample, which it takes at once.
-    value: Option<f32>,
-    /// How much of the way it goes each sample.
-    rate: f32,
+    /// Where it is and where it is going, in a straight line over the time a rest takes, so that
+    /// a macro and a rest turned alike move alike; nothing before its first sample, which takes
+    /// the macro's value at once.
+    value: Option<crate::module::Rest>,
+    /// Samples a new value takes to arrive.
+    glide: u32,
 }
 
 impl ModuleSpec for Macro {
@@ -1276,11 +1273,10 @@ impl ModuleSpec for Macro {
     }
 
     fn build(&self, config: &EngineConfig, _: Numbering) -> Box<dyn Module> {
-        let rate = -libm::expm1(-1.0 / (Macro::GLIDE_SECONDS * config.sample_rate));
         Box::new(MacroState {
             index: self.index.min(crate::MACROS - 1),
             value: None,
-            rate: rate as f32,
+            glide: crate::module::rest_glide_samples(config.sample_rate),
         })
     }
 }
@@ -1288,11 +1284,16 @@ impl ModuleSpec for Macro {
 impl Module for MacroState {
     fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
         let target = voices.macro_value(self.index);
-        let mut value = self.value.unwrap_or(target);
-        for sample in outputs.mono(0, 0) {
-            value += (target - value) * self.rate;
-            *sample = value;
+        let mut value = self.value.unwrap_or(crate::module::Rest::at(target));
+        if value.target() != target {
+            value.set(target, self.glide);
         }
+        let samples = outputs.mono(0, 0);
+        let length = samples.len();
+        for (ahead, sample) in samples.iter_mut().enumerate() {
+            *sample = value.ahead(ahead);
+        }
+        value.advance(length);
         self.value = Some(value);
     }
 }

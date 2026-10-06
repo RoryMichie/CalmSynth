@@ -425,8 +425,8 @@ impl Gate {
     }
 }
 
-/// How long a resting value set while the patch plays takes to arrive, in seconds: as long as a
-/// macro's glide, so that turning a knob does not click.
+/// How long a resting value set while the patch plays, or a macro's new value, takes to arrive,
+/// in a straight line, in seconds, so that turning a knob does not click.
 pub const REST_GLIDE_SECONDS: f64 = 0.005;
 
 /// How many samples a resting value takes to arrive, at `sample_rate`; at least one.

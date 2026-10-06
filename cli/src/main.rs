@@ -987,9 +987,11 @@ fn migrate_file(file: &std::path::Path) -> Result<Option<(u32, PathBuf)>, String
     if saved.calmsynth == calmsynth_patchfile::FORMAT {
         return Ok(None);
     }
-    // Loaded, which brings it over, and saved as a patch is saved now.
+    // Loaded, which brings it over, and saved as a patch is saved now, crediting whom it did.
     let patch = calmsynth_patchfile::load(&saved)?;
-    let now = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, saved.name.as_deref()));
+    let now = calmsynth_patchfile::to_text(
+        &calmsynth_patchfile::save(&patch, saved.name.as_deref()).with_author(&saved.author()),
+    );
     let mut kept = file.as_os_str().to_owned();
     kept.push(".before");
     let kept = PathBuf::from(kept);
@@ -2095,5 +2097,34 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), written);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&edits);
+    }
+
+    #[test]
+    fn a_migrated_patch_keeps_its_author() {
+        let text = r#"{
+  "calmsynth": 1,
+  "name": "lead",
+  "author": "Someone Else (Elsewhere)",
+  "author_tag": "SE",
+  "voices": 16,
+  "glide": { "by": "time", "time": 0.1, "rate": 24.0 },
+  "modules": [
+    { "kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {} }
+  ],
+  "connections": [],
+  "tables": []
+}"#;
+        let path = std::env::temp_dir().join(format!("calmsynth-migrate-test-{}.calmsynth", std::process::id()));
+        let mut kept = path.as_os_str().to_owned();
+        kept.push(".before");
+        let _ = std::fs::remove_file(&kept);
+        std::fs::write(&path, text).unwrap();
+        assert!(migrate_file(&path).unwrap().is_some());
+        let saved = calmsynth_patchfile::from_text(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.calmsynth, calmsynth_patchfile::FORMAT);
+        assert_eq!(saved.author.as_deref(), Some("Someone Else (Elsewhere)"));
+        assert_eq!(saved.author_tag.as_deref(), Some("SE"));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&kept);
     }
 }
