@@ -645,6 +645,11 @@ pub fn load_finding(
                 let settings: Vec<(String, Value)> = if pass == 0 {
                     let mut settings: Vec<(String, Value)> =
                         module.settings.iter().map(|(n, v)| (n.clone(), v.clone())).collect();
+                    // A wavetable oscillator saved before it had a choice of interpolation
+                    // crossfaded, which a new one no longer does.
+                    if module.kind == "wavetable oscillator" && !module.settings.contains_key("interpolation") {
+                        settings.push(("interpolation".into(), Value::from("crossfade")));
+                    }
                     settings.sort_by_key(|(name, _)| {
                         listed.iter().position(|&l| l == name).unwrap_or(usize::MAX)
                     });

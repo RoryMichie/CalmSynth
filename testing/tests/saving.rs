@@ -72,3 +72,36 @@ fn a_multiband_compressor_saved_with_shared_times_and_ratios_gives_them_to_every
     assert_eq!(rest("band 2 threshold"), -30.0);
     assert_eq!(loaded.connections().count(), 1);
 }
+
+/// A new wavetable oscillator is spectral between frames; one saved before the choice existed
+/// loads as crossfade, as it played.
+#[test]
+fn a_wavetable_oscillator_saved_without_an_interpolation_crossfades() {
+    use calmsynth_engine::settings::SettingValue;
+    let interpolation = |spec: &dyn ModuleSpec| {
+        spec.settings()
+            .into_iter()
+            .find(|setting| setting.name == "interpolation")
+            .map(|setting| match setting.value {
+                SettingValue::Choice { chosen, options } => options[chosen],
+                _ => unreachable!(),
+            })
+    };
+    let made = calmsynth_patchfile::blank("wavetable oscillator").unwrap();
+    assert_eq!(interpolation(&*made), Some("spectral"));
+    let mut patch = calmsynth_engine::Document::new();
+    let id = patch.add_named(made, "WT1".into());
+    let mut saved = save(&patch, None);
+    let module = saved.modules.iter_mut().find(|module| module.name == "WT1").unwrap();
+    assert_eq!(module.settings.get("interpolation").and_then(|v| v.as_str()), Some("spectral"));
+    // Saved as it is, it loads as it is.
+    let loaded = load_with(&saved, &blank).unwrap();
+    let (again, _) = loaded.modules().find(|(other, _)| loaded.name(*other) == patch.name(id)).unwrap();
+    assert_eq!(interpolation(loaded.module(again).unwrap()), Some("spectral"));
+    // Saved before the choice, it crossfades.
+    let module = saved.modules.iter_mut().find(|module| module.name == "WT1").unwrap();
+    module.settings.remove("interpolation");
+    let loaded = load_with(&saved, &blank).unwrap();
+    let (old, _) = loaded.modules().find(|(other, _)| loaded.name(*other) == patch.name(id)).unwrap();
+    assert_eq!(interpolation(loaded.module(old).unwrap()), Some("crossfade"));
+}

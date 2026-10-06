@@ -39,7 +39,7 @@ Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, 
 ### 2.4. Quality and interpolation
 
 * quality: how finely the number of harmonics a wave keeps follows the pitch. Exact, sixteenth octave steps, eighth octave steps (to begin with), quarter octave steps, or aliased (every harmonic the table has, whatever the pitch, folding back).
-* interpolation: how the wave between two frames is made. Crossfade (to begin with), smoothed step, instant step, spectral, or sweep (section 3.3). Sweep has an input, sweep, -1 to 1, resting at 0.5, used only in that mode.
+* interpolation: how the wave between two frames is made. Crossfade, smoothed step, instant step, spectral (to begin with), or sweep (section 3.3). Spectral begins because it never hollows a harmonic whose phase differs from frame to frame, as a resampled table's do: on a hypergrowl's table, crossfade measured about 1 dB duller above 3 kHz, for a tenth less of a ten-copy oscillator's cost. A patch saved before the choice existed loads as crossfade, as it played. Sweep has an input, sweep, -1 to 1, resting at 0.5, used only in that mode.
 
 ### 2.5. Sync
 
