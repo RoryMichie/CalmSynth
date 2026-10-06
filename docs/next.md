@@ -19,10 +19,7 @@ The rest: the instrument kit's and function's descriptions (about.rs), `calmsynt
 
 ## 3. Resampling as Serum does, awaiting Rory
 
-reference/serum-resample.md has Serum's resample, read from its binary, and why the hypergrowl went to static: the recipe followed had a sine on the frame where Au5's has a ramp, and stopped before the clean-up that makes the growl (section 5 there). Rory to decide, when ready:
-
-* Whether CalmSynth's resample becomes Serum's (F0 at 2048 times its frequency, 256 periods in order), as an option or in its place; the Note and Seconds of the dialog would go.
-* "Normalize each", the one step of Au5's recipe CalmSynth lacks: each frame to its own peak, a table edit beside `normalize`.
+reference/serum-resample.md has Serum's resample, read from its binary, and why the hypergrowl went to static: the recipe followed had a sine on the frame where Au5's has a ramp, and stopped before the clean-up that makes the growl (section 5 there). Rory to decide, when ready, whether CalmSynth's resample becomes Serum's (F0 at 2048 times its frequency, 256 periods in order), as an option or in its place; the Note and Seconds of the dialog would go.
 
 The renders, and the whole recipe built as a patch, are in Rory's desktop folder "hypergrowl renders"; the tables were made by a script that follows Serum's procedure, not by the plugin.
 
