@@ -6,7 +6,18 @@ What the next session is to do. Read it first; rewrite it when a session ends.
 
 The docs were restructured on 6 October 2026 into the topic tree CLAUDE.md section 3 describes. The old files (decided, open, proposed, built, tests, internals, formulas, running, analysis, docs/kits) are gone and live in git history. Every unbuilt design and known problem is now in the "Open" section of its file; docs/ideas.md holds those with no file of their own.
 
-The workspace suite has not been run since the taps changed the engine's process loop, nor since tempo sync changed how every input is heard; it is due on the workstation, and with it the random patches, which now draw the audio-rate crossfade and rebuild times from 0.2 to 20 ms (shards.rs, already about 15 s on the laptop before them, is about 16). The benchmarks have not been run since tempo sync either: an unsynced input costs one comparison more a span, and a synced one a multiply a sample.
+The workspace suite passed on the workstation after the taps, tempo sync, and the audio-rate crossfade, the random patches with it; no file took over 10 s. The benchmarks have not been run since tempo sync: an unsynced input costs one comparison more a span, and a synced one a multiply a sample.
+
+### 1.1. Drum patches to be heard
+
+Four drum patches by Claude are in CalmSynth-Factory, patches/drum, each measured to the README's loudness and its macros swept, none yet heard:
+
+* **Tuned Sine Kick:** tail at the key, designed at G1 (49 Hz); mono with its phase free running, so a hit cuts the last without a click, and each hit after the first starts at another phase. Listen for whether later hits sound alike.
+* **Snappy Snare:** a membrane at the Bessel ratios, wires following the head, a 22 dB soft clip holding the stick's spike. Designed at G3. Listen for whether the clip is heard as crunch at soft velocities.
+* **Round Tom:** the snare's head without wires, softer stick, 2 semitones of tension bend at 0.8. Designed at C3, for fills up the keys.
+* **Metallic Hat:** six squares at the 808's frequencies, band passed at 8 kHz, at fixed frequencies whatever the key; mono, so a closed hit chokes an open one. Macros open, bright, sizzle.
+
+Which key each is designed at, and whether the hat should follow the key as the others do, are Rory's to change.
 
 ## 2. Fixed after the rewrite, to be heard
 

@@ -128,7 +128,7 @@ impl calmsynth_engine::Parallel for Counting {
 #[test]
 fn the_host_s_threads_are_asked_only_where_two_shards_have_voices() {
     use calmsynth_engine::modules::Oscillator;
-    use calmsynth_engine::{Parallel, Played};
+    use calmsynth_engine::Played;
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::ratio(1.0));
     let output = patch.output();
