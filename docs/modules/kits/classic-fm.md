@@ -68,7 +68,7 @@ audio = sum
 ```
 
 * An operator reads its wave where its phase is and then steps on, as the VA oscillator does, so one operator at an index of 1 is the VA sine to the bit.
-* The feedback source's last two outputs are averaged, as the DX7 did, which keeps high feedback civil. Feedback is of the source's output after its index, so an operator at an index of 0 feeds nothing back.
+* The feedback source's last two outputs are averaged, as the DX7 did, which keeps high feedback civil. Feedback is of the source's output after its index, so an operator at an index of 0 feeds nothing back, and what an operator hears of itself is its feedback times its index: a modulator at an index of 3.5 with a feedback of 1.5 is fed back about 5 radians, which is noise, where a saw-like tone wants about 1 to 1.5 in all, a feedback near 0.35. As its index falls, so does its feedback, which suits a pluck.
 * Phases are 64-bit fixed-point (dsp/src/oscillator.rs, `Phase`, `sin_of_phase`).
 * Where the pitch and every phase input are alike on both channels to the bit, and so is the state, the left is computed once and copied to the right; otherwise each channel has its own phases and history.
 * State (phases, two samples of history, scratch) is boxes sized by the operator count, allocated when the module is built and declared in its memory.
