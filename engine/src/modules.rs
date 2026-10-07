@@ -59,7 +59,8 @@ pub use tone::{EqBand, Formant, FrequencyShifter, Vocoder};
 pub use dynamics::{Compressor, Follower, compressed, raised};
 pub use calmsynth_dsp::eq::Band as EqResponse;
 pub use effects::{
-    Crusher, DcBlocker, Distortion, MOST_STRINGS, PhaseInverter, Phaser, StringResonator, Width,
+    Crusher, DcBlocker, Distortion, MOST_STRINGS, MidSideJoin, MidSideSplit, PhaseInverter, Phaser,
+    StringResonator, Width,
 };
 pub use instrument::{Mallet, ModeFormula, Pickup, Resonator, ResonatorKind};
 pub use calmsynth_dsp::mallet::BlowShape;

@@ -34,7 +34,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * convolver.rs: the convolver's impulse response, mix and gain, blocks, and saving.
 * document.rs: the rule of cycles, what a new connection starts as, which modules are per voice.
 * edits.rs: an edit builds only what it added, and what was sounding goes on; a patch loaded over another takes nothing from it.
-* effects.rs: the delays, echo, chorus, flanger, comb, phaser, compressors, string's damper, DC blocker, and the rest of the effects.
+* effects.rs: the delays, echo, chorus, flanger, comb, phaser, compressors, string's damper, DC blocker, mid side split and join, and the rest of the effects.
 * envelope.rs: an envelope's times and sustain as inputs, turned mid-note.
 * filter.rs: the core filter's cutoff moved by connections and the keyboard.
 * fm.rs: the classic FM kit.

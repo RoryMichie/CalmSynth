@@ -262,6 +262,15 @@ impl Input {
         }
     }
 
+    /// An input for sound of one channel, as a mid or a side is: a sound of two channels
+    /// connected to it is heard as their average.
+    pub const fn mono_audio(name: &'static str) -> Self {
+        Self {
+            signal: Signal::Mono,
+            ..Self::audio(name)
+        }
+    }
+
     /// A parameter: a setting of the module that may be connected to. It has one channel. A
     /// modulation made to it starts at a tenth either way where it adds, and from 1 to 2 where
     /// it multiplies, as a multiplier is best never a divider.

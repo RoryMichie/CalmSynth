@@ -14,7 +14,7 @@ use crate::modules::{
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FrameInterpolation, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
-    Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter, Reverb1, Reverb2, SpringReverb, Nimbus,
+    Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter, MidSideSplit, MidSideJoin, Reverb1, Reverb2, SpringReverb, Nimbus,
 };
 
 /// A kind of module.
@@ -343,6 +343,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: MIXING,
             make: || Arc::new(DcBlocker { frequency: 5.0 }),
+        },
+        Kind {
+            key: "mid side split",
+            name: "mid side split",
+            title: "mid side split",
+            insertable: true,
+            category: MIXING,
+            make: || Arc::new(MidSideSplit),
+        },
+        Kind {
+            key: "mid side join",
+            name: "mid side join",
+            title: "mid side join",
+            insertable: true,
+            category: MIXING,
+            make: || Arc::new(MidSideJoin),
         },
         Kind {
             key: "phase inverter",

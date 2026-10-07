@@ -518,6 +518,26 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "mid side split",
+        text: "Splits a stereo sound into its mid and its side, each a sound of one channel: the mid is what the two sides have in common, and the side is how they differ. Put a mid side join after it, and whatever you connect between the two works on the mid or the side alone: an EQ on the side alone, a compressor on the mid alone, a reverb on the side only. A mono sound has no side.",
+        inputs: &[("audio", PROCESSED)],
+        outputs: &[
+            ("mid", "What the two sides have in common: half their sum."),
+            ("side", "How the two sides differ: half their difference. Silent for a mono sound."),
+        ],
+        settings: &[],
+    },
+    About {
+        name: "mid side join",
+        text: "Turns a mid and a side back into a stereo sound: the other end of a mid side split. The mid alone is heard in the middle; the side alone is a sound whose middle is gone, which vanishes in mono. A stereo sound connected to either input is heard as the average of its two sides.",
+        inputs: &[
+            ("mid", "What the two sides are to have in common."),
+            ("side", "How the two sides are to differ: the left is the mid plus this, the right the mid less it."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[],
+    },
+    About {
         name: "phase inverter",
         text: "A phase inverter: it turns the sound upside down, every sample times -1. Alone it sounds the same; added to the sound it came from, it cancels it, so it can take one sound away from another, or, after a filter, leave what the filter took out. On one side alone it makes a sound whose middle is gone, which vanishes in mono.",
         inputs: &[("audio", PROCESSED)],

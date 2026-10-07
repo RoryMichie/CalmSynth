@@ -2,7 +2,8 @@
 //! at the ends of their mix.
 
 use calmsynth_engine::modules::{
-    Chorus, Delay, Echo, Flanger, Math, MathOperator, NoteSignals, Oscillator, Pan, Shape,
+    Chorus, Delay, Echo, Flanger, Math, MathOperator, MidSideJoin, MidSideSplit, NoteSignals,
+    Oscillator, Pan, Shape,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_render::render;
@@ -460,6 +461,82 @@ fn width_of_nothing_is_mono_and_of_one_is_as_it_was() {
     let ([l, r], [pl, pr]) = wide_through(Width { width: 1.0, mono_below: 0.0 });
     assert!(l.iter().zip(&pl).all(|(a, b)| (a - b).abs() < 1e-6));
     assert!(r.iter().zip(&pr).all(|(a, b)| (a - b).abs() < 1e-6));
+}
+
+/// The two sides split into mid and side and joined again, with `between` wired from the split's
+/// outputs to the join's inputs: `between(patch, split, join)`.
+fn split_and_joined(
+    between: impl FnOnce(&mut Document, ModuleId, ModuleId),
+) -> ([Vec<f32>; 2], [Vec<f32>; 2]) {
+    let played = [pressed(0)];
+    let (mut through, [l, r]) = two_sides();
+    let split = through.add(MidSideSplit);
+    let join = through.add(MidSideJoin);
+    let output = through.output();
+    through.connect(l.port(0), split.port(MidSideSplit::AUDIO)).unwrap();
+    through.connect(r.port(0), split.port(MidSideSplit::AUDIO)).unwrap();
+    between(&mut through, split, join);
+    through.connect(join.port(0), output.port(0)).unwrap();
+    let (mut plain, [l, r]) = two_sides();
+    let output = plain.output();
+    plain.connect(l.port(0), output.port(0)).unwrap();
+    plain.connect(r.port(0), output.port(0)).unwrap();
+    let a = render(&through, CONFIG, &[4800], &played);
+    let b = render(&plain, CONFIG, &[4800], &played);
+    ([a.left, a.right], [b.left, b.right])
+}
+
+#[test]
+fn split_and_joined_is_the_sound_again() {
+    let ([l, r], [pl, pr]) = split_and_joined(|patch, split, join| {
+        patch.connect(split.port(MidSideSplit::MID), join.port(MidSideJoin::MID)).unwrap();
+        patch.connect(split.port(MidSideSplit::SIDE), join.port(MidSideJoin::SIDE)).unwrap();
+    });
+    assert!(l.iter().zip(&pl).all(|(a, b)| (a - b).abs() < 1e-6));
+    assert!(r.iter().zip(&pr).all(|(a, b)| (a - b).abs() < 1e-6));
+    assert!(l.iter().any(|&s| s.abs() > 0.1));
+}
+
+#[test]
+fn the_mid_alone_is_in_the_middle_and_the_side_alone_has_no_middle() {
+    let ([l, r], [pl, pr]) = split_and_joined(|patch, split, join| {
+        patch.connect(split.port(MidSideSplit::MID), join.port(MidSideJoin::MID)).unwrap();
+    });
+    assert!(l.iter().zip(&r).all(|(a, b)| a == b));
+    assert!(l.iter().zip(pl.iter().zip(&pr)).all(|(m, (a, b))| (m - 0.5 * (a + b)).abs() < 1e-6));
+    let ([l, r], [pl, pr]) = split_and_joined(|patch, split, join| {
+        patch.connect(split.port(MidSideSplit::SIDE), join.port(MidSideJoin::SIDE)).unwrap();
+    });
+    assert!(l.iter().zip(&r).all(|(a, b)| *a == -b));
+    assert!(l.iter().zip(pl.iter().zip(&pr)).all(|(s, (a, b))| (s - 0.5 * (a - b)).abs() < 1e-6));
+}
+
+#[test]
+fn a_mono_sound_has_no_side() {
+    // One saw into the split: the sides are the same, so the side is exactly nothing and the mid
+    // exactly the saw.
+    let played = [pressed(0)];
+    let mut patch = Document::new();
+    let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let split = patch.add(MidSideSplit);
+    let output = patch.output();
+    patch.connect(saw.port(0), split.port(MidSideSplit::AUDIO)).unwrap();
+    patch.connect(split.port(MidSideSplit::SIDE), output.port(0)).unwrap();
+    let side = render(&patch, CONFIG, &[4800], &played);
+    assert!(side.left.iter().chain(&side.right).all(|&s| s == 0.0));
+    let mut mid = Document::new();
+    let saw = mid.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let split = mid.add(MidSideSplit);
+    let output = mid.output();
+    mid.connect(saw.port(0), split.port(MidSideSplit::AUDIO)).unwrap();
+    mid.connect(split.port(MidSideSplit::MID), output.port(0)).unwrap();
+    let mut alone = Document::new();
+    let saw = alone.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let output = alone.output();
+    alone.connect(saw.port(0), output.port(0)).unwrap();
+    let (mid, alone) = (render(&mid, CONFIG, &[4800], &played), render(&alone, CONFIG, &[4800], &played));
+    calmsynth_testing::assert_same_bits(&mid.left, &alone.left);
+    calmsynth_testing::assert_same_bits(&mid.right, &alone.right);
 }
 
 #[test]
