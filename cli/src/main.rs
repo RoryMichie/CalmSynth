@@ -632,8 +632,12 @@ impl Playing {
         let taps = self
             .taps
             .iter()
-            .map(|text| tap::parse(&patch, text))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|text| {
+                let mut tap = tap::parse(&patch, text)?;
+                tap::in_units_heard(&mut tap, &document);
+                Ok(tap)
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         let tapped: Vec<_> = taps.iter().map(|tap| tap.tapped).collect();
         let mut macros = session.macros();
         macros.retain(|(number, _)| !self.macros.iter().any(|(given, _)| given == number));

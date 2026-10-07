@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use calmsynth_engine::{End, ModuleId, Tapped};
+use calmsynth_engine::{Document, End, Map, ModuleId, Tapped};
 use calmsynth_protocol::Patch;
 
 use crate::analysis;
@@ -89,6 +89,20 @@ pub fn parse(patch: &Patch, text: &str) -> Result<Tap, String> {
             "a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"; \"{text}\" names none"
         )),
     }
+}
+
+/// Says a tapped input in the units the module is given it in, which an input's map changes: a
+/// pitch is summed in semitones and heard in hertz, and an input in dB is heard as the gain the
+/// dB are, a plain multiplier.
+pub fn in_units_heard(tap: &mut Tap, document: &Document) {
+    let Tapped::Input(end) = tap.tapped else { return };
+    let Some(spec) = document.spec(end.module) else { return };
+    let heard = match spec.inputs().get(end.port).map(|input| input.map) {
+        Some(Map::Pitch { .. }) => ", in Hz",
+        Some(Map::Decibels) => ", as the gain its dB are",
+        _ => return,
+    };
+    tap.what = format!("input as the module hears it{heard}");
 }
 
 fn list<'a>(names: impl Iterator<Item = &'a str>) -> String {

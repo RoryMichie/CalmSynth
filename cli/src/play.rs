@@ -52,15 +52,21 @@ pub fn key(name: &str) -> Result<u8, String> {
 /// seconds of nothing between steps. "C3+E3+G3 F3+A3+C4:2 _ G2". A step ending in * is played
 /// with the sustain pedal down: the pedal goes down as the first of a run of marked steps
 /// begins, and comes up as the step after the last of them would begin, so "C3* E3* G3" holds
-/// C3 and E3 until G3 is played.
+/// C3 and E3 until G3 is played; the mark may come before a length or after it, "C3*:2" or
+/// "C3:2*". The velocity is from 0 to 1, and any other is refused.
 pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Timed>, String> {
+    if !(0.0..=1.0).contains(&velocity) {
+        return Err(format!("a velocity is from 0 to 1, a share of the hardest, and {velocity} is not"));
+    }
     let mut timed = Vec::new();
     let mut at = 0.0;
     let mut pedal = false;
     for step in text.split_whitespace() {
-        let (step, marked) = match step.strip_suffix('*') {
+        // The mark may come before the length as well as after it: "C3*:2" as "C3:2*".
+        let unmarked = step.replacen("*:", ":", 1);
+        let (step, marked) = match unmarked.strip_suffix('*') {
             Some(step) => (step, true),
-            None => (step, false),
+            None => (unmarked.as_str(), unmarked.len() != step.len()),
         };
         if marked != pedal {
             pedal = marked;
@@ -215,5 +221,15 @@ mod tests {
         // Down as C3 begins, up as G3 begins, down again as C4 begins, and up at the end.
         assert_eq!(pedal, [(0.0, true), (1.5, false), (2.5, true), (3.5, false)]);
         assert!(notes("*", 1.0, 0.0, 0.5).is_err());
+        // The mark before the length is the same step.
+        assert_eq!(notes("C3*:0.5 G3", 1.0, 0.0, 0.5), notes("C3:0.5* G3", 1.0, 0.0, 0.5));
+    }
+
+    #[test]
+    fn a_velocity_outside_0_to_1_is_refused() {
+        assert!(notes("C3", 1.0, 0.0, 1.0).is_ok());
+        assert!(notes("C3", 1.0, 0.0, 0.0).is_ok());
+        assert!(notes("C3", 1.0, 0.0, 127.0).is_err());
+        assert!(notes("C3", 1.0, 0.0, -0.1).is_err());
     }
 }

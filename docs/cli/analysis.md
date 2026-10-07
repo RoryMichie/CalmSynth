@@ -16,7 +16,7 @@ A WAV is read (hound) as whole numbers of 8 to 32 bits or 32-bit floats; one cha
 
 ## 2. Taps
 
-cli/src/tap.rs; in the engine, `Engine::process_tapped`. `render --tap "<module> <port>"`, and `compare`, listen to a module's input as the module hears it (its rest, every connection, its map taken), or to its output, through the rendering, without touching the patch. The port is named after the module; where an input and an output share the name, the output is taken unless "in" or "out" follows: "filter1 cutoff", "lfo1 out", "voice sum audio in". A name that begins no module says so and lists the modules there are.
+cli/src/tap.rs; in the engine, `Engine::process_tapped`. `render --tap "<module> <port>"`, and `compare`, listen to a module's input as the module hears it (its rest, every connection, its map taken, so a pitch is said in hertz and an input in dB as the gain its dB are), or to its output, through the rendering, without touching the patch. The port is named after the module; where an input and an output share the name, the output is taken unless "in" or "out" follows: "filter1 cutoff", "lfo1 out", "voice sum audio in". A name that begins no module says so and lists the modules there are.
 
 In the engine, `process_tapped` hands a listener each tapped port's buffers after every span: a per-voice module's for each voice sounding, with its key and which press its note was (`TapHeard`, `TapVoice`, `Tapped`). A module of two halves is tapped by its own port numbering (`document_outputs`). The plugin does not use it; `process_with` is `process_tapped` with nothing tapped. calmsynth-render's `notes::render` takes the taps and gives `Rendered::traces`, lined up with the sound, the latency taken off.
 
