@@ -680,7 +680,7 @@ fn a_macro_glides_to_what_the_host_sets_it_to() {
     // Set to a half at the start, taken at once; then to 1 at 1000, moving there in a straight
     // line over 5 ms, 240 samples, as a rest does, and not jumped to.
     let mut patch = Document::new();
-    let knob = patch.add(Macro { index: 3 });
+    let knob = patch.add(Macro::new(3));
     let output = patch.output();
     patch.connect(knob.port(0), output.port(0)).unwrap();
     let set = |at, value| Event {
@@ -695,4 +695,76 @@ fn a_macro_glides_to_what_the_host_sets_it_to() {
     assert!(heard[1238] < 1.0, "arrived early: {}", heard[1238]);
     assert_eq!(heard[1239], 1.0);
     assert_eq!(heard[1999], 1.0);
+}
+
+#[test]
+fn a_macro_from_minus_1_to_1_gives_out_twice_the_host_s_value_less_1() {
+    let mut patch = Document::new();
+    let knob = patch.add(Macro {
+        index: 3,
+        bipolar: true,
+    });
+    let output = patch.output();
+    patch.connect(knob.port(0), output.port(0)).unwrap();
+    assert_eq!(patch.output_range(knob.port(0)), Some((-1.0, 1.0)));
+    let set = |at, value| Event {
+        at,
+        played: Played::Macro { index: 3, value },
+    };
+    let rendered = render(&patch, CONFIG, &[SAMPLES], &[set(0, 0.25), set(1000, 0.5)]);
+    assert!((rendered.left[500] + 0.5).abs() < 1e-6, "{}", rendered.left[500]);
+    assert!(rendered.left[1999].abs() < 1e-6, "{}", rendered.left[1999]);
+}
+
+#[test]
+fn a_macro_s_range_changed_keeps_what_each_modulation_from_it_gives_at_each_value() {
+    // A macro adding 0 to 0.1875 to the output, turned to -1 to 1, adds -0.1875 to 0.1875: at
+    // its middle what it gave at 0, at its top what it gave at its top, and below its middle
+    // past where it reached before. Turned back, it is as it was.
+    let mut patch = Document::new();
+    let knob = patch.add(Macro::new(0));
+    let output = patch.output();
+    let made = patch.modulate(knob.port(0), output.port(0), 0.0, 0.1875).unwrap();
+    let ends = |patch: &Document| {
+        let spec = patch.spec(made.modulation).unwrap();
+        let kept = |name: &str| {
+            spec.settings().into_iter().find_map(|setting| match setting.value {
+                calmsynth_engine::settings::SettingValue::Number { value, .. } if setting.name == name => {
+                    Some(value as f32)
+                }
+                _ => None,
+            })
+        };
+        (
+            kept("lowest").unwrap(),
+            kept("highest").unwrap(),
+            patch.rest(made.modulation.port(Modulation::MINIMUM)).unwrap(),
+            patch.rest(made.modulation.port(Modulation::MAXIMUM)).unwrap(),
+        )
+    };
+    let range = |patch: &mut Document, chosen| {
+        let spec = patch.spec(knob).unwrap();
+        let changed = spec
+            .with_setting("range", &calmsynth_engine::settings::SettingChange::Choice(chosen))
+            .unwrap();
+        patch.replace(knob, changed).unwrap();
+    };
+    let heard = |patch: &Document, host: f32| {
+        let set = Event {
+            at: 0,
+            played: Played::Macro { index: 0, value: host },
+        };
+        render(patch, CONFIG, &[SAMPLES], &[set]).left[SAMPLES - 1]
+    };
+    let before = [heard(&patch, 0.0), heard(&patch, 0.5), heard(&patch, 1.0)];
+    range(&mut patch, 1);
+    assert_eq!(ends(&patch), (-1.0, 1.0, -0.1875, 0.1875));
+    // The host's 0.5 is the macro's 0, 0.75 its 0.5, and 1 its 1.
+    let after = [heard(&patch, 0.5), heard(&patch, 0.75), heard(&patch, 1.0)];
+    for (before, after) in before.iter().zip(after) {
+        assert!((before - after).abs() < 1e-6, "{before} became {after}");
+    }
+    assert!((heard(&patch, 0.0) + 0.1875).abs() < 1e-6);
+    range(&mut patch, 0);
+    assert_eq!(ends(&patch), (0.0, 1.0, 0.0, 0.1875));
 }

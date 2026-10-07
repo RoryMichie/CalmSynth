@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 21,
+  "command": {
+    "kind": "set_macro",
+    "number": 2,
+    "value": 0.75
+  }
+}

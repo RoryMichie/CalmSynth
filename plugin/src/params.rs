@@ -261,6 +261,9 @@ pub struct Table {
     next: usize,
     /// Each macro's module's name, where a macro module reads it.
     pub macro_names: Vec<Option<String>>,
+    /// Whether that module gives the macro out from -1 to 1, so that the host shows it so and
+    /// its default is the middle of its travel.
+    pub macro_bipolar: Vec<bool>,
     /// The parameters in the host's order: every slot and every macro once.
     pub order: Vec<Entry>,
 }
@@ -292,6 +295,11 @@ pub struct Params {
     pub values_changed: AtomicBool,
     /// Whether the order must change, which takes a restart: a macro module came or went.
     pub restart_wanted: AtomicBool,
+    /// Each macro's value from 0 to 1, as the bits of an f32, set by the host or the controller.
+    pub macros: Box<[AtomicU32]>,
+    /// Each macro whose value was set other than by the host, which the audio thread is to tell
+    /// the host of.
+    macros_to_tell: Box<[AtomicBool]>,
 }
 
 impl Default for Params {
@@ -301,6 +309,7 @@ impl Default for Params {
                 slots: (0..POOL).map(|_| None).collect(),
                 next: 0,
                 macro_names: (0..MACROS).map(|_| None).collect(),
+                macro_bipolar: vec![false; MACROS],
                 order: ordered(&vec![false; MACROS]),
             }),
             folders: Mutex::new(Folders::default()),
@@ -310,13 +319,73 @@ impl Default for Params {
             info_changed: AtomicBool::new(false),
             values_changed: AtomicBool::new(false),
             restart_wanted: AtomicBool::new(false),
+            macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
+            macros_to_tell: (0..MACROS).map(|_| AtomicBool::new(false)).collect(),
         }
     }
+}
+
+/// Each macro's name and whether it gives out -1 to 1: those of the first module that reads it.
+fn macros_read(document: &Document) -> (Vec<Option<String>>, Vec<bool>) {
+    let mut names: Vec<Option<String>> = (0..MACROS).map(|_| None).collect();
+    let mut bipolar = vec![false; MACROS];
+    for (id, spec) in document.modules() {
+        if spec.name() != "macro" {
+            continue;
+        }
+        let settings = spec.settings();
+        let index = settings.iter().find_map(|setting| match setting.value {
+            SettingValue::Whole { value, .. } if setting.name == "macro" => Some(value),
+            _ => None,
+        });
+        let range = settings.iter().find_map(|setting| match setting.value {
+            SettingValue::Choice { chosen, .. } if setting.name == "range" => Some(chosen),
+            _ => None,
+        });
+        if let Some(index) = index.and_then(|n| usize::try_from(n - 1).ok()) {
+            if index < MACROS && names[index].is_none() {
+                names[index] = document.name(id).map(str::to_string);
+                bipolar[index] = range == Some(1);
+            }
+        }
+    }
+    (names, bipolar)
 }
 
 const TARGET_SET: u64 = 1 << 63;
 
 impl Params {
+    pub fn macro_value(&self, index: usize) -> f32 {
+        f32::from_bits(self.macros[index].load(Ordering::Relaxed))
+    }
+
+    /// Takes up a macro's value from the host, held to 0 to 1.
+    pub fn set_macro(&self, index: usize, value: f32) {
+        let value = if value.is_nan() { 0.0 } else { value.clamp(0.0, 1.0) };
+        self.macros[index].store(value.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Sets a macro's value other than by the host's hand, as the controller does: the audio
+    /// thread tells the host at its next block, and the host shows it.
+    pub fn move_macro(&self, index: usize, value: f32) {
+        self.set_macro(index, value);
+        self.macros_to_tell[index].store(true, Ordering::Relaxed);
+        self.values_changed.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the host is to be told of macro `index`, for the audio thread, which tells it.
+    pub fn take_macro_to_tell(&self, index: usize) -> bool {
+        self.macros_to_tell[index].load(Ordering::Relaxed)
+            && self.macros_to_tell[index].swap(false, Ordering::Relaxed)
+    }
+
+    /// The host's 0 to 1 for macro `index` as its module gives it out: 2 value - 1 where its
+    /// range is -1 to 1.
+    pub fn macro_heard(&self, index: usize, value: f32) -> f32 {
+        let bipolar = self.table.lock().expect("never poisoned").macro_bipolar[index];
+        if bipolar { 2.0 * value - 1.0 } else { value }
+    }
+
     pub fn value(&self, slot: usize) -> f32 {
         f32::from_bits(self.values[slot].load(Ordering::Relaxed))
     }
@@ -452,21 +521,18 @@ impl Params {
                 self.values_changed.store(true, Ordering::Relaxed);
             }
         }
-        // Each macro's name: the first module that reads it.
-        let mut names: Vec<Option<String>> = (0..MACROS).map(|_| None).collect();
-        for (id, spec) in document.modules() {
-            if spec.name() != "macro" {
-                continue;
-            }
-            let index = spec.settings().into_iter().find_map(|setting| match setting.value {
-                SettingValue::Whole { value, .. } if setting.name == "macro" => Some(value),
-                _ => None,
-            });
-            if let Some(index) = index.and_then(|n| usize::try_from(n - 1).ok()) {
-                if index < MACROS && names[index].is_none() {
-                    names[index] = document.name(id).map(str::to_string);
+        // Each macro's name and range: the first module that reads it. A macro read whose range
+        // changes goes to where the patch is as designed, the middle of -1 to 1 or 0 of 0 to 1,
+        // and the host is told.
+        let (names, bipolar) = macros_read(document);
+        if bipolar != table.macro_bipolar {
+            for index in 0..MACROS {
+                if bipolar[index] != table.macro_bipolar[index] && names[index].is_some() {
+                    self.move_macro(index, if bipolar[index] { 0.5 } else { 0.0 });
                 }
             }
+            table.macro_bipolar = bipolar;
+            changed = true;
         }
         if names != table.macro_names {
             let named_before: Vec<bool> = table.macro_names.iter().map(Option::is_some).collect();
@@ -522,6 +588,9 @@ impl Params {
     /// free.
     pub fn restore(&self, saved: &[SavedSlot], document: &Document) {
         let mut table = self.table.lock().expect("never poisoned");
+        // The ranges as saved, so that reconciling does not take the macros' saved values for
+        // ranges just changed.
+        table.macro_bipolar = macros_read(document).1;
         for slot in 0..POOL {
             table.slots[slot] = None;
             self.publish_target(slot, None);
@@ -879,10 +948,63 @@ mod tests {
         let params = Params::default();
         params.reconcile(&document);
         assert!(params.table.lock().unwrap().macro_names.iter().all(Option::is_none));
-        let timbre = document.add(Macro { index: 4 });
+        let timbre = document.add(Macro::new(4));
         document.rename(timbre, "Timbre").unwrap();
         assert!(params.reconcile(&document));
         assert_eq!(params.table.lock().unwrap().macro_names[4].as_deref(), Some("Timbre"));
+    }
+
+    #[test]
+    fn a_macro_whose_range_changes_goes_to_where_the_patch_is_as_designed_and_the_host_is_told() {
+        let (mut document, _, _) = patch();
+        let params = Params::default();
+        let timbre = document.add(Macro::new(4));
+        params.reconcile(&document);
+        params.set_macro(4, 0.8);
+        assert!(!params.take_macro_to_tell(4));
+        // To -1 to 1: its middle, which the host shows as 0, and rests at by default.
+        let range = |document: &mut Document, chosen| {
+            let spec = document.spec(timbre).unwrap();
+            let changed = spec
+                .with_setting("range", &calmsynth_engine::settings::SettingChange::Choice(chosen))
+                .unwrap();
+            document.replace(timbre, changed).unwrap();
+        };
+        range(&mut document, 1);
+        params.values_changed.store(false, Ordering::Relaxed);
+        assert!(params.reconcile(&document));
+        assert_eq!(params.macro_value(4), 0.5);
+        assert!(params.take_macro_to_tell(4), "the audio thread tells the host");
+        assert!(!params.take_macro_to_tell(4), "once");
+        assert!(params.values_changed.load(Ordering::Relaxed));
+        assert!(params.table.lock().unwrap().macro_bipolar[4]);
+        assert_eq!(params.macro_heard(4, 0.25), -0.5);
+        // Unchanged, it stays where the host puts it.
+        params.set_macro(4, 0.9);
+        params.reconcile(&document);
+        assert_eq!(params.macro_value(4), 0.9);
+        // Back to 0 to 1: at 0.
+        range(&mut document, 0);
+        params.reconcile(&document);
+        assert_eq!(params.macro_value(4), 0.0);
+        assert!(params.take_macro_to_tell(4));
+    }
+
+    #[test]
+    fn a_state_restored_keeps_its_macros_whatever_their_ranges() {
+        let (mut document, _, _) = patch();
+        let timbre = document.add(Macro {
+            index: 4,
+            bipolar: true,
+        });
+        document.rename(timbre, "Timbre").unwrap();
+        // As a host's state loads: the macros first, then the patch and its slots.
+        let params = Params::default();
+        params.set_macro(4, 0.3);
+        params.restore(&[], &document);
+        params.reconcile(&document);
+        assert_eq!(params.macro_value(4), 0.3);
+        assert!(!params.take_macro_to_tell(4));
     }
 
     #[test]
@@ -991,7 +1113,7 @@ mod tests {
             assert_eq!(table.order[POOL], Entry::Macro(0));
             assert_eq!(table.order.len(), POOL + MACROS);
         }
-        let timbre = document.add(Macro { index: 4 });
+        let timbre = document.add(Macro::new(4));
         document.rename(timbre, "Timbre").unwrap();
         params.reconcile(&document);
         assert!(params.restart_wanted.load(Ordering::Relaxed), "a macro named asks for a restart");

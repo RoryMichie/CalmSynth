@@ -436,13 +436,38 @@ impl Session for LiveSession {
             .filter(|&rate| rate > 0)
     }
 
+    /// Every macro the patch reads, as its module gives it out where the host has it now: -1
+    /// to 1 where its range says, and at the bottom of its range where the host has it at 0,
+    /// which `info` leaves out.
     fn macros(&self) -> Vec<(usize, f32)> {
-        self.connected.info.as_ref().map_or_else(Vec::new, |info| {
-            info.macros
-                .iter()
-                .map(|m| (m.number as usize, m.value))
-                .collect()
-        })
+        let host = |number: u32| {
+            self.connected.info.as_ref().and_then(|info| {
+                info.macros.iter().find(|m| m.number == number).map(|m| m.value)
+            })
+        };
+        let mut read: Vec<(usize, f32)> = Vec::new();
+        for module in &self.connected.patch.patch.modules {
+            if module.kind != "macro" {
+                continue;
+            }
+            let number = module.settings.iter().find_map(|setting| match setting.value {
+                calmsynth_protocol::SettingValue::Whole { value, .. } if setting.name == "macro" => {
+                    u32::try_from(value).ok()
+                }
+                _ => None,
+            });
+            let bipolar = module.settings.iter().any(|setting| {
+                setting.name == "range"
+                    && matches!(setting.value, calmsynth_protocol::SettingValue::Choice { chosen: 1, .. })
+            });
+            let Some(number) = number else { continue };
+            if read.iter().any(|&(n, _)| n == number as usize) {
+                continue;
+            }
+            let value = host(number).unwrap_or(0.0);
+            read.push((number as usize, if bipolar { 2.0 * value - 1.0 } else { value }));
+        }
+        read
     }
 
     fn finish(&mut self) -> Result<(), String> {

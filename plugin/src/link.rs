@@ -31,8 +31,6 @@ pub struct Shared {
     pub running: Running,
     /// What the patch's probes said, from the audio thread, for as long as it is active.
     pub readings: Mutex<Option<rtrb::Consumer<Reading>>>,
-    /// Each macro's value, from 0 to 1, as the bits of an f32.
-    pub macros: Box<[AtomicU32]>,
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127
     /// (Rory, 3 October 2026, for testing from a keyboard whose velocity cannot be set): set
     /// by the editing side, read by the audio thread at each block, and not saved.
@@ -106,7 +104,8 @@ impl Shared {
 
     /// Every macro not at 0, numbered from 1.
     pub fn macros_set(&self) -> Vec<protocol::MacroValue> {
-        self.macros
+        self.params
+            .macros
             .iter()
             .enumerate()
             .map(|(index, bits)| (index, f32::from_bits(bits.load(Ordering::Relaxed))))
@@ -430,6 +429,9 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         return;
     }
     let mut sent_revision = None;
+    // Each macro as the controller was last told of it; at 0 to begin with, so that every macro
+    // not at 0 is told of once the patch has gone.
+    let mut told_macros = vec![0.0f32; calmsynth_engine::MACROS];
     let mut informed = Instant::now();
     let mut frames = Frames::new();
     let mut buffer = vec![0u8; 64 * 1024];
@@ -465,6 +467,27 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         if !moved.is_empty() {
             let rests = FromPlugin::Rests(protocol::Rests { rests: moved });
             if stream.write_all(&protocol::frame(&rests)).is_err() {
+                return;
+            }
+        }
+        // Macros moved by the host or the controller since the controller was last told.
+        let macros: Vec<protocol::MacroValue> = told_macros
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(index, told)| {
+                let value = shared.params.macro_value(index);
+                (value.to_bits() != told.to_bits()).then(|| {
+                    *told = value;
+                    protocol::MacroValue {
+                        number: index as u32 + 1,
+                        value,
+                    }
+                })
+            })
+            .collect();
+        if !macros.is_empty() {
+            let message = FromPlugin::Macros(protocol::Macros { macros });
+            if stream.write_all(&protocol::frame(&message)).is_err() {
                 return;
             }
         }
@@ -593,9 +616,6 @@ mod tests {
             loaded: Mutex::new(None),
             running: Running::default(),
             readings: Mutex::new(None),
-            macros: (0..calmsynth_engine::MACROS)
-                .map(|_| AtomicU32::new(0))
-                .collect(),
             velocity_add,
             tempo: Arc::clone(&tempo),
             host: None,

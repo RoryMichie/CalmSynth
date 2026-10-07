@@ -930,6 +930,46 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void AMacroIsSetOnItsModuleInItsRangeAndTheHostsMovesAreNotSaid()
+    {
+        var speed = new Module(7, "speed", "macro", "", false, false, Voicing.Global, true,
+            [], [Out("value", audio: false)],
+            [new Setting("macro", new WholeValue(1, 1, 1024)), new Setting("range", new ChoiceValue(1, ["0 to 1", "-1 to 1"]))]);
+        var (ui, link) = Start(speed);
+        using var _ui = ui;
+        // In the middle of the host's travel, which is 0 from -1 to 1.
+        link.Heard.Enqueue(new LinkEvent.MacrosMoved(1, [new MacroValue(1, 0.5f)]));
+        ui.Wait(50);
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("speed (4)");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("value 0");
+        // A nudge is a twentieth, sent where the host has it, and said when it comes back.
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetMacro(1, 0.525f), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.MacrosMoved(1, [new MacroValue(1, 0.525f)]));
+        ui.Wait(50);
+        ui.Expect("0.05");
+        // The host moving it is no news.
+        link.Heard.Enqueue(new LinkEvent.MacrosMoved(1, [new MacroValue(1, 1f)]));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        ui.Press("ctrl+up");
+        ui.Expect("1 is the most.");
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("2");
+        ui.Press("enter");
+        ui.Expect("From -1 to 1.");
+        ui.Press("ctrl+a");
+        ui.Type("-1");
+        ui.Press("enter");
+        Assert.Equal(new SetMacro(1, 0f), link.Sent[^1]);
+    }
+
+    [Fact]
     public void TheReleaseHoldIsInMilliseconds()
     {
         var (ui, link) = Start();

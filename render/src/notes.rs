@@ -62,17 +62,30 @@ pub fn render(
 ) -> Result<Rendered, String> {
     const BLOCK: usize = 512;
     let mut events: Vec<Event> = Vec::new();
+    // Each macro is given as its module gives it out, -1 to 1 where its range says, and set
+    // where the host would have it; one from -1 to 1 that is not given is at its middle, where
+    // the patch is as designed.
+    let bipolar = document.bipolar_macros();
     for &(number, value) in macros {
         if number == 0 || number > MACROS {
             return Err(format!("macros are numbered from 1 to {MACROS}"));
         }
+        let host = if bipolar[number - 1] { (value + 1.0) / 2.0 } else { value };
         events.push(Event {
             at: 0,
             played: Played::Macro {
                 index: number - 1,
-                value: value.clamp(0.0, 1.0),
+                value: host.clamp(0.0, 1.0),
             },
         });
+    }
+    for index in (0..MACROS).filter(|&index| bipolar[index]) {
+        if !macros.iter().any(|&(number, _)| number == index + 1) {
+            events.push(Event {
+                at: 0,
+                played: Played::Macro { index, value: 0.5 },
+            });
+        }
     }
     let sample = |seconds: f64| (seconds * f64::from(rate)).round().max(0.0) as usize;
     let mut sorted = played.to_vec();

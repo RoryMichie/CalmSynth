@@ -161,6 +161,9 @@ public static class CalmSynthProgram
                         if (instance.Latest is { } latest && instance.View.Patch is { } patch)
                             instance.Latest = latest with { Patch = patch };
                         break;
+                    case LinkEvent.MacrosMoved macros when Find(macros.Connection) is { } instance:
+                        instance.View.MoveMacros(macros.Macros);
+                        break;
                     case LinkEvent.Replied replied when _relayed.TryGetValue(replied.Reply.Id, out var relayed):
                         relayed.Reply = replied.Reply;
                         AnswerClients(relayed.Instance);

@@ -502,7 +502,9 @@ struct FitArgs {
     /// Velocity of the notes, from 0 to 1.
     #[arg(long, default_value_t = 0.8)]
     velocity: f32,
-    /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
+    /// A macro set from the start, numbered from 1, as its module gives it out: --macro 3=0.5,
+    /// or --macro 3=-1 for one whose range is -1 to 1, which is at 0 unless given. May be given
+    /// again.
     #[arg(long = "macro", value_parser = parse_macro)]
     macros: Vec<(usize, f32)>,
     /// The most evaluations, each one candidate played at every note; by default 100 and 150
@@ -569,7 +571,9 @@ pub struct Playing {
     /// Samples a second: by default a live instance's, or 48000; compare plays at the target's.
     #[arg(long)]
     rate: Option<u32>,
-    /// A macro set from the start, numbered from 1: --macro 3=0.5. May be given again.
+    /// A macro set from the start, numbered from 1, as its module gives it out: --macro 3=0.5,
+    /// or --macro 3=-1 for one whose range is -1 to 1, which is at 0 unless given. May be given
+    /// again.
     #[arg(long = "macro", value_parser = parse_macro)]
     macros: Vec<(usize, f32)>,
     /// The host's tempo, in beats a minute, which modules with tempo sync on follow; 120 if
@@ -591,7 +595,7 @@ pub struct Playing {
 fn parse_macro(text: &str) -> Result<(usize, f32), String> {
     let (number, value) = text
         .split_once('=')
-        .ok_or("a macro is its number, =, and a value from 0 to 1")?;
+        .ok_or("a macro is its number, =, and a value in its range")?;
     Ok((
         number.trim().parse().map_err(|_| "a macro's number is a whole number")?,
         value.trim().parse().map_err(|_| "a macro's value is a number")?,

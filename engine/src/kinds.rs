@@ -523,7 +523,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "macro",
             insertable: true,
             category: MODULATORS,
-            make: || Arc::new(Macro { index: 0 }),
+            make: || Arc::new(Macro::new(0)),
         },
         Kind {
             key: "alternator",

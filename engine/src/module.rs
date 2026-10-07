@@ -1372,6 +1372,15 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     fn outputs(&self) -> Vec<Output>;
 
+    /// Whether a modulation made from this module keeps its line as the module's outputs change
+    /// their range: where a setting changes what an output's signal means, as a macro's range
+    /// does, every modulation from it is given the new ends and the minimum and maximum its line
+    /// reaches at them, so that each value of the signal is heard as it was before
+    /// ([`Document::replace`](crate::Document::replace)).
+    fn modulations_follow_range(&self) -> bool {
+        false
+    }
+
     /// The lowest and highest an output reaches, given where each of the module's inputs rests
     /// in the patch, in the order of [`ModuleSpec::inputs`]: what the output declares, unless
     /// the range depends on the rests, as a map's does on its entries' outs. A modulation made

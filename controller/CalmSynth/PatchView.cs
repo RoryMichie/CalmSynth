@@ -78,6 +78,12 @@ internal sealed partial class PatchView(
     /// <summary>Values nudged and sent, by node, until a patch shows
     /// them: a nudge before the patch comes back counts from here.</summary>
     private readonly Dictionary<string, double> _nudged = [];
+    /// <summary>Where the host has each macro, by its number from 1, from 0
+    /// to 1, as the plugin last said; a macro not here is at 0.</summary>
+    private readonly Dictionary<uint, float> _macros = [];
+    /// <summary>Macros the player set and has not yet heard back, whose
+    /// arrival is said as a nudged rest's is; the host's moves are not.</summary>
+    private readonly HashSet<uint> _macrosSet = [];
     /// <summary>The port a Shift press started a connection from.</summary>
     private PatchNode? _from;
     /// <summary>The module a Shift press was on, where it started nothing:
@@ -311,6 +317,56 @@ internal sealed partial class PatchView(
         }
         SupplyMissing(patch);
         _editor?.Patched();
+    }
+
+    /// <summary>Macros the host or the controller moved: their lines change
+    /// and nothing is said, as for rests.</summary>
+    public void MoveMacros(IReadOnlyList<MacroValue> macros)
+    {
+        var mine = false;
+        foreach (var moved in macros)
+        {
+            _macros[moved.Number] = moved.Value;
+            mine |= _macrosSet.Remove(moved.Number);
+        }
+        if (_patch is null)
+            return;
+        // Said as its value alone where the player set it, as a nudged rest
+        // is, and not at all where the host moved it.
+        var cursor = _tree?.SelectedNode;
+        var before = cursor?.Value;
+        _tree?.Suppress();
+        Build();
+        if (mine && cursor is { Part: Part.MacroValue, Said: { } said } && cursor.Value != before)
+        {
+            _tree?.Suppress();
+            app.Announce(said);
+        }
+    }
+
+    /// <summary>A macro module's number, from 1, and whether its range is
+    /// -1 to 1; null for any other module.</summary>
+    private static (uint Number, bool Bipolar)? MacroOf(Module module)
+    {
+        if (module.Kind != "macro"
+            || module.Settings.FirstOrDefault(s => s.Name == "macro")?.Value is not WholeValue number)
+            return null;
+        var bipolar = module.Settings.FirstOrDefault(s => s.Name == "range")?.Value is ChoiceValue { Chosen: 1 };
+        return ((uint)number.Value, bipolar);
+    }
+
+    /// <summary>A macro as its module gives it out: 2 v - 1 for -1 to 1.</summary>
+    private double Heard(uint number, bool bipolar)
+    {
+        var host = (double)_macros.GetValueOrDefault(number);
+        return Math.Round(bipolar ? 2 * host - 1 : host, 6);
+    }
+
+    /// <summary>Sets a macro from what its module is to give out.</summary>
+    private SetMacro MacroAt(uint number, bool bipolar, double heard)
+    {
+        _macrosSet.Add(number);
+        return new(number, (float)(bipolar ? (heard + 1) / 2 : heard));
     }
 
     /// <summary>Rests the host moved: the patch is as it was but for them,
@@ -741,6 +797,16 @@ internal sealed partial class PatchView(
                 node.Port = (uint)i;
                 node.Children.AddRange(Connections(key, module, (uint)i, output: true));
                 Under(output.Category).Add(node);
+            }
+            // A macro module's macro, where the host has it, as the module gives
+            // it out, set and nudged as a rest is (Rory, 7 October 2026).
+            if (MacroOf(module) is var (number, bipolar))
+            {
+                var heard = Heard(number, bipolar);
+                var node = Node($"m{module.Id}value", Part.MacroValue, module.Id, $"value {Number(heard)}");
+                node.Said = Number(heard);
+                Arrived(node.Key, heard);
+                root.Children.Add(node);
             }
             // A parameter with a bass end and a treble end, "bass hardness" and
             // "treble hardness" in one category, is one line, "hardness", saying
@@ -1320,6 +1386,18 @@ internal sealed partial class PatchView(
             case Part.Setting when module.Settings.FirstOrDefault(s => s.Name == node.Setting) is { } setting:
                 EditSetting(module, setting);
                 break;
+            case Part.MacroValue when MacroOf(module) is var (number, bipolar):
+                AskNumber(Heard(number, bipolar), value =>
+                {
+                    if (value < (bipolar ? -1 : 0) || value > 1)
+                    {
+                        app.Announce(bipolar ? "From -1 to 1." : "From 0 to 1.");
+                        return false;
+                    }
+                    SendAndGo(MacroAt(number, bipolar, value));
+                    return true;
+                });
+                break;
             case Part.Connection when node.Link is { Modulation: { } modulation } link:
                 AskRange(link, modulation);
                 break;
@@ -1571,6 +1649,10 @@ internal sealed partial class PatchView(
         }
         if (ModuleOf(node) is not { } module)
             return null;
+        // A macro: by a twentieth, within its range.
+        if (node.Part == Part.MacroValue && MacroOf(module) is var (number, bipolar))
+            return (_nudged.GetValueOrDefault(node.Key, Heard(number, bipolar)), 0.05,
+                value => MacroAt(number, bipolar, value), new WholeValue(0, bipolar ? -1 : 0, 1));
         if (node.Part == Part.Input && module.Inputs[(int)node.Port] is { Nudge: > 0 } input)
             return (_nudged.GetValueOrDefault(node.Key, input.Rest), input.Nudge,
                 value => new SetRest(module.Id, node.Port, (float)value), null);

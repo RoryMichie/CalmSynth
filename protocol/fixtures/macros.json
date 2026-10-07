@@ -1,0 +1,13 @@
+{
+  "type": "macros",
+  "macros": [
+    {
+      "number": 1,
+      "value": 0.5
+    },
+    {
+      "number": 4,
+      "value": 0.0
+    }
+  ]
+}

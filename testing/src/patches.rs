@@ -254,7 +254,7 @@ impl Edit {
                 });
             }
             Self::AddMacro { index } => {
-                document.add(Macro { index });
+                document.add(Macro::new(index));
             }
             Self::AddResonator {
                 kind,

@@ -37,6 +37,9 @@ internal enum Part
     Glide,
     /// <summary>The most notes of a poly patch held at once, or all.</summary>
     Held,
+    /// <summary>Where the host has a macro module's macro, as the module
+    /// gives it out: from 0 to 1, or -1 to 1 where its range says.</summary>
+    MacroValue,
     /// <summary>How long a key's release is held back, in milliseconds.</summary>
     ReleaseHold,
     /// <summary>Smart poly glide: off, retargeting, or nearest.</summary>

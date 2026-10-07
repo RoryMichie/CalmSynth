@@ -264,6 +264,21 @@ fn info() {
 #[test]
 fn readings() {
     check(
+        "macros",
+        FromPlugin::Macros(Macros {
+            macros: vec![
+                MacroValue {
+                    number: 1,
+                    value: 0.5,
+                },
+                MacroValue {
+                    number: 4,
+                    value: 0.0,
+                },
+            ],
+        }),
+    );
+    check(
         "rests",
         FromPlugin::Rests(Rests {
             rests: vec![
@@ -919,6 +934,16 @@ fn requests() {
     check(
         "request-set-velocity-add",
         request(21, Command::SetVelocityAdd { add: -20 }),
+    );
+    check(
+        "request-set-macro",
+        request(
+            21,
+            Command::SetMacro {
+                number: 2,
+                value: 0.75,
+            },
+        ),
     );
     check(
         "request-set-folders",

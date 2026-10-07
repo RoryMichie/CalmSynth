@@ -20,7 +20,7 @@ fn every_kind_with_settings() -> Vec<Arc<dyn ModuleSpec>> {
             retrigger_on_glide: false,
             curves: Default::default(),
         }),
-        Arc::new(Macro { index: 2 }),
+        Arc::new(Macro::new(2)),
         Arc::new(WavetableOscillator::ratio(test_table(), 1.0).copies(3)),
     ]
 }

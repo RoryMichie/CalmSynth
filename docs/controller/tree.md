@@ -49,6 +49,7 @@ Why a rule and not an optimum: putting a graph's nodes in a line with connected 
 A module's line is its name, then ", muted", ", soloed", ", muted, soloed", or ", silenced" (section 8.6). Inside it, in this order:
 
 1. Its outputs, "audio out", each with its connections inside.
+   A macro module then has its macro where the host has it, as the module gives it out, "value 0.25", or "value -0.5" where its range is -1 to 1 (docs/modules/modulators/macro.md, section 3.1). It is the host's, not the patch's: the host moving it changes the line and says nothing, as a rest the host moves does.
 2. Its inputs in use: a parameter as its name and rest with the unit, "pitch 0 semitones" (a unit is singular at 1 either way, "1 semitone", "-1 cycle"); an input for sound as "audio in". An input not used as the module is set (an oscillator's frequency while key tracking is on, a halfway of a straight MSEG segment) is kept and saved but not shown.
 3. Its voicing, where its nature does not settle it: "voicing per voice", "voicing all voices", or "voicing follows its inputs".
 4. Its settings: "shape saw", a number with its unit, a whole number, a choice's words, "on" or "off", a key's name ("C 4"), a table's name, a sample's name (", missing" where it is not found), or a formula's text.
@@ -139,11 +140,12 @@ Shift pressed where nothing can be connected says so at once: "Settings can't be
 * a formula: a box with its snippets beside it (docs/controller/dialogs.md, section 8); one the plugin refuses is said in the plugin's words;
 * a table: Lightspeed's file dialog in the wavetable folder last used; a sample: the file dialog in the folder a sample was last opened from, then, the first time in a session with no sample folder set, an offer to use that folder ("Use <folder>" or "Not now"; Escape is Not now);
 * the velocity add: a whole number from -127 to 127, "A whole number from -127 to 127." otherwise;
+* a macro's value: a number in its range, "From 0 to 1." or "From -1 to 1." otherwise, sent with `set_macro` and so to the host;
 * the polyphony and its parts: section 7.
 
 ### 8.4. Nudging
 
-Ctrl+Up and Ctrl+Down nudge a parameter's rest by its nudge (`Input::nudge`): where it adds, as far as a new modulation reaches either way (a tenth, a semitone for pitch); where it multiplies, a tenth; or a step the input declares. A whole-number setting, the velocity add, the chord window, and the release hold go by one, a glide by a hundredth of a second or one semitone a second; whole numbers stop at their ends and say "64 is the most." A nudge is heard as the value alone, "1 semitone", not the whole line. A nudge made before the patch comes back counts from the one sent, so a held key loses nothing. Anywhere else: "Can only nudge a number."
+Ctrl+Up and Ctrl+Down nudge a parameter's rest by its nudge (`Input::nudge`): where it adds, as far as a new modulation reaches either way (a tenth, a semitone for pitch); where it multiplies, a tenth; or a step the input declares. A macro's value goes by a twentieth and stops at its range's ends ("1 is the most."). A whole-number setting, the velocity add, the chord window, and the release hold go by one, a glide by a hundredth of a second or one semitone a second; whole numbers stop at their ends and say "64 is the most." A nudge is heard as the value alone, "1 semitone", not the whole line. A nudge made before the patch comes back counts from the one sent, so a held key loses nothing. Anywhere else: "Can only nudge a number."
 
 ### 8.5. The palette and its keys
 
@@ -183,7 +185,7 @@ A file chosen in Lightspeed's file dialogs is sent once the dialog has closed (`
 
 ## 11. Tests
 
-controller/CalmSynth.Tests, xUnit through Lightspeed's headless harness, each asserting what a reader hears; `dotnet test` in controller/ runs them in a second or so. CalmSynthTests.cs walks the tree through every gesture against a plugin played by the test over a real socket: instances coming and going, every fixture read and written back, the order of the roots (a patch made out of order read down its roots; a module that moves above what it is connected to with the cursor on it and nothing said), categories, pairs (`ABassAndATrebleAreOneLineSayingMiddleCWithTheEndsInside`), sides, modulations of a modulation's ends, ending a connection on a module (`FromAnOutputAModuleWithOneAudioInputTakesItThere`), the velocity add, mutes and solos, falling behind (`FallingBehindIsSaidOnceUntilASecondWithoutIt`), and a multiplying modulation said without its unit. FitTests.cs, RenderTests.cs, SaveTests.cs, and WavetableEditorTests.cs hold the dialogs and the editor. Scenario files under CalmSynth.Tests are recorded speech; `SRUI_RECORD=1 dotnet test` records them afresh.
+controller/CalmSynth.Tests, xUnit through Lightspeed's headless harness, each asserting what a reader hears; `dotnet test` in controller/ runs them in a second or so. CalmSynthTests.cs walks the tree through every gesture against a plugin played by the test over a real socket: instances coming and going, every fixture read and written back, the order of the roots (a patch made out of order read down its roots; a module that moves above what it is connected to with the cursor on it and nothing said), categories, pairs (`ABassAndATrebleAreOneLineSayingMiddleCWithTheEndsInside`), sides, modulations of a modulation's ends, ending a connection on a module (`FromAnOutputAModuleWithOneAudioInputTakesItThere`), the velocity add, a macro's value set and nudged in its range with the host's moves unsaid (`AMacroIsSetOnItsModuleInItsRangeAndTheHostsMovesAreNotSaid`), mutes and solos, falling behind (`FallingBehindIsSaidOnceUntilASecondWithoutIt`), and a multiplying modulation said without its unit. FitTests.cs, RenderTests.cs, SaveTests.cs, and WavetableEditorTests.cs hold the dialogs and the editor. Scenario files under CalmSynth.Tests are recorded speech; `SRUI_RECORD=1 dotnet test` records them afresh.
 
 ## 12. Open
 

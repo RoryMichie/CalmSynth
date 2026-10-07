@@ -22,7 +22,7 @@ Output:
 
 Settings:
 
-* lowest, highest: plain numbers, where the modulator usually lies. Taken from the modulator's output when the modulation is made and kept; a saved patch keeps them. Any finite number is accepted.
+* lowest, highest: plain numbers, where the modulator usually lies. Taken from the modulator's output when the modulation is made and kept; a saved patch keeps them. Any finite number is accepted. A macro whose range changes gives every modulation from it its new ends, with the minimum and maximum its line reaches there, so the line is what it was (docs/modules/modulators/macro.md, section 3.1); for any other modulator they stay as made.
 
 Voicing: follow.
 

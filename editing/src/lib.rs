@@ -466,6 +466,7 @@ pub fn edit_with(
         Command::SetVelocityAdd { .. } => {
             Err("the velocity is added by the plugin, to the notes its host plays".into())
         }
+        Command::SetMacro { .. } => Err("a macro is the host's, set through the plugin".into()),
         Command::SetFolders { .. } => Err("the folders are the plugin's to take, not the patch's".into()),
         Command::SetRest {
             module: id,

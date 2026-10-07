@@ -55,7 +55,7 @@ fn a_module_takes_the_memory_it_declares() {
     };
     let wavetable = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0);
     let unison = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0).copies(7);
-    let a_macro = Macro { index: 2 };
+    let a_macro = Macro::new(2);
     let linear_phase = Splitter::new(5).summed(Split::LinearPhase);
     let linkwitz_riley = Splitter::new(12).summed(Split::LinkwitzRiley);
     // Convolvers whose responses end in each part of the convolution, one at another rate.

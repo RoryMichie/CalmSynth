@@ -88,7 +88,7 @@ What is played, for `render`, `compare`, `play`, `sweep`:
 * `--length <seconds>` each step (1), `--gap <seconds>` between steps (0), `--velocity` of written notes, from 0 to 1 (0.8); any other is refused.
 * `--tail <seconds>` after the last release; by default until half a second of silence (below -100 dB), at most 30 seconds.
 * `--rate <hz>`: by default a live instance's rate, or 48000; `compare` plays at its target's.
-* `--macro <n>=<value>`, again for more: a macro from the start, numbered from 1; a live instance's macros are taken as they are, under any given.
+* `--macro <n>=<value>`, again for more: a macro from the start, numbered from 1, as its module gives it out, so from -1 to 1 where its range says; one from -1 to 1 not given is at 0, the middle, where the patch is as designed. A live instance's macros are taken as they are, under any given. `sweep macro <n>` and `fit` take a macro's values the same way.
 * `--tempo <bpm>`: the host's tempo, which modules with tempo sync on follow (docs/engine/tempo.md); 120 where not given, at which they play as unsynced.
 * `--tap "<module> <port>"`, again for more, and `--tap-wav <folder>`: listen to a module's input or output through the rendering (docs/cli/analysis.md, section 2).
 

@@ -360,6 +360,29 @@ impl Editing {
         // Naming the instance changes nothing the audio thread plays.
         // What is added to the host's velocities is the instance's, not the patch's: nothing
         // is built anew, and the next block has it.
+        // A macro is the host's: it is set where the host keeps it, and the host is told, with
+        // nothing built anew.
+        if let protocol::Command::SetMacro { number, value } = &request.command {
+            let error = match (*number as usize).checked_sub(1) {
+                Some(index) if index < calmsynth_engine::MACROS && value.is_finite() => {
+                    self.params.move_macro(index, *value);
+                    None
+                }
+                Some(index) if index < calmsynth_engine::MACROS => {
+                    Some("a macro is a number from 0 to 1".to_string())
+                }
+                _ => Some(format!("a macro is numbered from 1 to {}", calmsynth_engine::MACROS)),
+            };
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read: None,
+            };
+        }
         if let protocol::Command::SetVelocityAdd { add } = &request.command {
             let error = if !(-127..=127).contains(add) {
                 Some("a velocity add is from -127 to 127".to_string())
@@ -894,6 +917,46 @@ mod tests {
         );
         assert!(refused.error.is_some());
         assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
+    }
+
+    #[test]
+    fn a_macro_set_by_the_controller_is_set_where_the_host_keeps_it_and_builds_no_plan() {
+        let (mut editing, mut plans) = editing();
+        let reply = ask(
+            &mut editing,
+            protocol::Command::SetMacro {
+                number: 3,
+                value: 0.75,
+            },
+        );
+        assert_eq!((reply.error, reply.revision), (None, 0), "not an edit to the patch");
+        assert_eq!(editing.params.macro_value(2), 0.75);
+        assert!(editing.params.take_macro_to_tell(2), "the host is told");
+        assert!(plans.pop().is_err(), "a macro builds no plan");
+        let past = ask(
+            &mut editing,
+            protocol::Command::SetMacro {
+                number: 3,
+                value: 2.0,
+            },
+        );
+        assert_eq!(past.error, None);
+        assert_eq!(editing.params.macro_value(2), 1.0, "held to 1");
+        for number in [0, calmsynth_engine::MACROS as u32 + 1] {
+            let refused = ask(&mut editing, protocol::Command::SetMacro { number, value: 0.5 });
+            assert_eq!(
+                refused.error.as_deref(),
+                Some("a macro is numbered from 1 to 1024")
+            );
+        }
+        let refused = ask(
+            &mut editing,
+            protocol::Command::SetMacro {
+                number: 3,
+                value: f32::NAN,
+            },
+        );
+        assert_eq!(refused.error.as_deref(), Some("a macro is a number from 0 to 1"));
     }
 
     #[test]

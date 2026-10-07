@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 29;
+pub const PROTOCOL: u32 = 30;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +63,15 @@ pub enum FromPlugin {
     Info(Info),
     Reading(Reading),
     Rests(Rests),
+    Macros(Macros),
+}
+
+/// Macros whose values changed since the last, by the host's hand or the controller's: sent for
+/// every macro not at 0 when a controller connects, and then for each one that moves. Not the
+/// patch: no new patch is sent and the revision does not move.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Macros {
+    pub macros: Vec<MacroValue>,
 }
 
 /// Rests the host moved, by automation or its own controls, since the last: the patch is as it
@@ -919,6 +928,13 @@ pub enum Command {
     /// instance.
     SetVelocityAdd {
         add: i32,
+    },
+    /// Sets macro `number`, from 1, where the host has it, from 0 to 1, as the host's own
+    /// control would, and tells the host; a macro whose range is -1 to 1 gives out 2 value - 1.
+    /// Not an edit to the patch, and refused where there is no instance.
+    SetMacro {
+        number: u32,
+        value: f32,
     },
     /// Plays keys on the instance, each at its time after the request reaches the audio thread,
     /// as the host's notes are played; changes nothing in the patch.

@@ -18,7 +18,13 @@ namespace Lightspeed.CalmSynth;
 [JsonDerivedType(typeof(Info), "info")]
 [JsonDerivedType(typeof(Reading), "reading")]
 [JsonDerivedType(typeof(RestsMessage), "rests")]
+[JsonDerivedType(typeof(MacrosMessage), "macros")]
 public abstract record FromPlugin;
+
+/// <summary>Macros whose values changed since the last, by the host's hand
+/// or the controller's, each where the host has it, from 0 to 1: every one
+/// not at 0 when the controller connects, then each that moves.</summary>
+public sealed record MacrosMessage(IReadOnlyList<MacroValue> Macros) : FromPlugin;
 
 /// <summary>Rests the host moved, by automation or its own controls, since
 /// the last: the patch is as it was but for these, so no patch comes and the
@@ -308,6 +314,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetAuthor), "set_author")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
+[JsonDerivedType(typeof(SetMacro), "set_macro")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
 [JsonDerivedType(typeof(ReadPatch), "read_patch")]
@@ -366,6 +373,9 @@ public sealed record SetAuthor(string? Author, string? Tag) : Command;
 /// <summary>What the instance adds to the velocity of every note its host
 /// plays, from -127 to 127; the instance's, not the patch's.</summary>
 public sealed record SetVelocityAdd(int Add) : Command;
+/// <summary>Sets macro Number, from 1, where the host has it, from 0 to 1,
+/// and the host is told; the host's, not the patch's.</summary>
+public sealed record SetMacro(uint Number, float Value) : Command;
 public sealed record SavePatch(string Path) : Command;
 public sealed record LoadPatch(string Path) : Command;
 /// <summary>A patch read from a file, changing nothing, to choose modules
@@ -563,7 +573,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 29;
+    public const uint Version = 30;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

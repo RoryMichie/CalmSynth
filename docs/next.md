@@ -19,6 +19,14 @@ Four drum patches by Claude are in CalmSynth-Factory, patches/drum, each measure
 
 Which key each is designed at, and whether the hat should follow the key as the others do, are Rory's to change.
 
+### 1.2. Macros from -1 to 1, and set from the controller, built, to be tried in REAPER
+
+Protocol 30: the plugin and the controller want rebuilding together, with REAPER closed.
+
+* **A macro's range** (docs/modules/modulators/macro.md, section 3.1): a setting, "0 to 1" or "-1 to 1", on the macro module. The host's parameter stays 0 to 1; from -1 to 1 the module gives out 2 v - 1, the host shows that, and its default is 0.5 from the next full rescan. Changing the range keeps every modulation's line ("adds 0 to 0.1875" becomes "adds -0.1875 to 0.1875") and moves the macro to its middle or to 0, telling the host.
+* **Set from the controller** (docs/controller/tree.md, section 4): a macro module's "value" line, after its outputs, in the module's own range; Enter types it, Ctrl+Up and Down nudge by a twentieth. The host moving it changes the line silently. The command line's `--macro` takes the module's units too.
+* To try: a macro set to -1 to 1 in REAPER, that the host's knob and automation read -1 to 1 and the lane follows the controller's nudges; and whether REAPER takes the default of 0.5 after the plugin is restarted. Endless Riser's speed could then fall below its centre; not yet changed in the factory patch.
+
 ## 2. Fixed after the rewrite, to be heard
 
 Checking the old docs against the code found nine places the code did not do what was meant; all are fixed. Two change the sound:

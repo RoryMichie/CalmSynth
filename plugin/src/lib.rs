@@ -143,11 +143,11 @@ pub struct Instance {
 
 impl Instance {
     fn macro_value(&self, index: usize) -> f32 {
-        f32::from_bits(self.link.macros[index].load(Ordering::Relaxed))
+        self.link.params.macro_value(index)
     }
 
     fn set_macro(&self, index: usize, value: f32) {
-        self.link.macros[index].store(value.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.link.params.set_macro(index, value);
     }
 
     /// Takes up a parameter's new value, and says which macro it was for.
@@ -256,7 +256,6 @@ impl DefaultPluginFactory for CalmSynth {
                 loaded: Mutex::new(None),
                 running: Running::default(),
                 readings: Mutex::new(None),
-                macros: (0..MACROS).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
                 velocity_add: Arc::new(AtomicI32::new(0)),
                 tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
                 host: Some(host_for_link),
@@ -305,7 +304,8 @@ impl<'a> PluginMainThread<'a, Instance> for MainThread<'a> {
         let params = &self.instance.link.params;
         let mut flags = ParamRescanFlags::empty();
         if params.info_changed.swap(false, Ordering::Relaxed) {
-            flags |= ParamRescanFlags::INFO;
+            // A macro's range changes the words the host shows for it as well as its default.
+            flags |= ParamRescanFlags::INFO | ParamRescanFlags::TEXT;
         }
         if params.values_changed.swap(false, Ordering::Relaxed) {
             flags |= ParamRescanFlags::VALUES;
@@ -567,9 +567,20 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         }
         let block = audio.frames_count() as usize;
         self.played.clear();
-        // Macros set off the audio thread since it last ran, at the block's start.
+        // Macros set off the audio thread since it last ran, at the block's start; the host is
+        // told of those the controller set, or a range changed.
         for (index, sent) in self.sent.iter_mut().enumerate() {
             let value = self.instance.macro_value(index);
+            if self.instance.link.params.take_macro_to_tell(index) {
+                let event = ParamValueEvent::new(
+                    0,
+                    ClapId::new(macro_id(index)),
+                    Pckn::match_all(),
+                    f64::from(value),
+                    Cookie::empty(),
+                );
+                let _ = events.output.try_push(event);
+            }
             if value.to_bits() != sent.to_bits() {
                 *sent = value;
                 self.played.push(Event {
@@ -769,7 +780,9 @@ impl PluginMainThreadParams for MainThread<'_> {
             return;
         };
         if let Entry::Macro(index) = entry {
-            // A macro is shown while a module reads it, by that module's name.
+            // A macro is shown while a module reads it, by that module's name; one from -1 to 1
+            // rests in the middle of the host's travel.
+            let default_value = if table.macro_bipolar[index] { 0.5 } else { 0.0 };
             let (name, flags) = match &table.macro_names[index] {
                 Some(name) => (name.clone(), ParamInfoFlags::IS_AUTOMATABLE),
                 None => (
@@ -785,7 +798,7 @@ impl PluginMainThreadParams for MainThread<'_> {
                 module: b"",
                 min_value: 0.0,
                 max_value: 1.0,
-                default_value: 0.0,
+                default_value,
             });
             return;
         }
@@ -835,10 +848,11 @@ impl PluginMainThreadParams for MainThread<'_> {
             };
             return write!(writer, "{}", entry.text(value as f32));
         }
-        if !self.instance.macro_of.contains_key(&id.get()) {
+        let Some(&index) = self.instance.macro_of.get(&id.get()) else {
             return Err(std::fmt::Error);
-        }
-        write!(writer, "{value:.3}")
+        };
+        let heard = self.instance.link.params.macro_heard(index, value as f32);
+        write!(writer, "{heard:.3}")
     }
 
     fn text_to_value(&mut self, id: ClapId, text: &CStr) -> Option<f64> {
@@ -848,11 +862,14 @@ impl PluginMainThreadParams for MainThread<'_> {
             let entry = table.slots[slot].as_ref()?;
             return entry.from_text(text).map(f64::from);
         }
-        if !self.instance.macro_of.contains_key(&id.get()) {
-            return None;
-        }
-        let value: f64 = text.trim().parse().ok()?;
-        Some(value.clamp(0.0, 1.0))
+        let &index = self.instance.macro_of.get(&id.get())?;
+        let heard: f32 = text.trim().parse().ok()?;
+        // The words are what the module gives out; the host's value is found from them.
+        let (zero, one) = (
+            self.instance.link.params.macro_heard(index, 0.0),
+            self.instance.link.params.macro_heard(index, 1.0),
+        );
+        Some(f64::from(((heard - zero) / (one - zero)).clamp(0.0, 1.0)))
     }
 
     /// Values the host sets while the plugin is not processing: a slot's goes into the patch

@@ -211,6 +211,8 @@ pub(crate) mod options {
     /// What an MSEG's levels run between, which is what it declares as its lowest and highest.
     pub const MSEG_RANGES: &[&str] = &["-1 to 1", "0 to 1"];
     pub const FUNCTION_RANGES: &[&str] = &["-1 to 1", "0 to 1", "any"];
+    /// What a macro gives out over the host's travel: 0 to 1, or -1 to 1 with its centre at 0.
+    pub const MACRO_RANGES: &[&str] = &["0 to 1", "-1 to 1"];
     pub const FUNCTION_MEMORIES: &[&str] = &["off", "max", "min", "formula"];
     pub const FUNCTION_RESETS: &[&str] = &["each note", "all notes released", "reset input"];
     /// The FM kit's waves, the TX81Z's eight, in the order of modules::FmWave.

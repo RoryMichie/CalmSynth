@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::module::{Combines, Half, MOST_VOICES, ModuleSpec, Pace, Signal, Voicing};
 use crate::polyphony::{Glide, PolyGlide, Polyphony};
 use crate::modules::{Modulation, Output};
-use crate::settings::{Setting, SettingValue};
+use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// Whether a module of this spec offers [`TEMPO_SYNC`]: it has an input that is a time.
 pub fn offers_tempo_sync(spec: &dyn ModuleSpec) -> bool {
@@ -675,13 +675,95 @@ impl Document {
         }
         self.rests
             .retain(|&(module, port), _| module != id || port < inputs);
+        let follows = spec.modulations_follow_range();
+        let before: Vec<(f32, f32)> = (0..outputs)
+            .map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0)))
+            .collect();
         let placed = self.modules.get_mut(&id).expect("looked for above");
         if spec.voicing_is_fixed() {
             placed.voicing = spec.voicing();
         }
         placed.spec = spec;
         placed.generation += 1;
+        if follows {
+            self.follow_range(id, &before);
+        }
         Ok(())
+    }
+
+    /// Gives every modulation from `id` whose output's range is no longer `before` the new
+    /// ends, and the minimum and maximum its line reaches at them, so that the line, as a
+    /// function of the signal, is what it was:
+    ///
+    /// ```text
+    /// line(s)  = minimum + (maximum - minimum) * (s - lowest) / (highest - lowest)
+    /// minimum' = line(lowest'),  maximum' = line(highest')
+    /// ```
+    ///
+    /// A macro turned from 0 to 1 to -1 to 1 so keeps at its centre what it gave at 0, and at
+    /// its top what it gave at its top, and goes on past the old minimum below its centre.
+    fn follow_range(&mut self, id: ModuleId, before: &[(f32, f32)]) {
+        let modulations: Vec<(ModuleId, usize)> = self
+            .connections
+            .values()
+            .filter(|connection| {
+                connection.from.module == id
+                    && connection.to.port == Modulation::SIGNAL
+                    && self
+                        .modules
+                        .get(&connection.to.module)
+                        .is_some_and(|placed| placed.spec.is_modulation())
+            })
+            .map(|connection| (connection.to.module, connection.from.port))
+            .collect();
+        for (modulation, port) in modulations {
+            let Some((lowest, highest)) = self.output_range(id.port(port)) else {
+                continue;
+            };
+            if before.get(port) == Some(&(lowest, highest)) {
+                continue;
+            }
+            let Some(spec) = self.spec(modulation) else {
+                continue;
+            };
+            let kept = |name: &str| {
+                spec.settings().into_iter().find_map(|setting| match setting.value {
+                    SettingValue::Number { value, .. } if setting.name == name => {
+                        Some(value as f32)
+                    }
+                    _ => None,
+                })
+            };
+            let (Some(was_lowest), Some(was_highest)) = (kept("lowest"), kept("highest")) else {
+                continue;
+            };
+            let minimum = self.rest(modulation.port(Modulation::MINIMUM)).unwrap_or(0.0);
+            let maximum = self.rest(modulation.port(Modulation::MAXIMUM)).unwrap_or(0.0);
+            let apart = was_highest - was_lowest;
+            let line = |signal: f32| {
+                if apart == 0.0 {
+                    minimum
+                } else {
+                    minimum + (maximum - minimum) * (signal - was_lowest) / apart
+                }
+            };
+            let changed = spec
+                .with_setting("lowest", &SettingChange::Number(f64::from(lowest)))
+                .and_then(|changed| {
+                    changed.with_setting("highest", &SettingChange::Number(f64::from(highest)))
+                });
+            let Ok(changed) = changed else {
+                continue;
+            };
+            let (new_minimum, new_maximum) = (line(lowest), line(highest));
+            let placed = self.modules.get_mut(&modulation).expect("found among the modules");
+            placed.spec = changed;
+            placed.generation += 1;
+            self.rests
+                .insert((modulation, Modulation::MINIMUM), new_minimum);
+            self.rests
+                .insert((modulation, Modulation::MAXIMUM), new_maximum);
+        }
     }
 
     /// Replaces a module's spec with one whose inputs have moved, as an MSEG's do when a point
@@ -732,6 +814,34 @@ impl Document {
         placed.spec = spec;
         placed.generation += 1;
         Ok(cut)
+    }
+
+    /// Whether each macro, from 0, gives out -1 to 1: as the first macro module that reads it
+    /// says, and 0 to 1 where none does.
+    pub fn bipolar_macros(&self) -> Vec<bool> {
+        let mut bipolar = vec![false; crate::MACROS];
+        let mut read = vec![false; crate::MACROS];
+        for placed in self.modules.values() {
+            if placed.spec.name() != "macro" {
+                continue;
+            }
+            let settings = placed.spec.settings();
+            let index = settings.iter().find_map(|setting| match setting.value {
+                SettingValue::Whole { value, .. } if setting.name == "macro" => {
+                    usize::try_from(value - 1).ok()
+                }
+                _ => None,
+            });
+            let range = settings.iter().find_map(|setting| match setting.value {
+                SettingValue::Choice { chosen, .. } if setting.name == "range" => Some(chosen),
+                _ => None,
+            });
+            if let Some(index) = index.filter(|&index| index < crate::MACROS && !read[index]) {
+                read[index] = true;
+                bipolar[index] = range == Some(1);
+            }
+        }
+        bipolar
     }
 
     /// Where each of a module's inputs rests, in the order of its spec's inputs: what the patch

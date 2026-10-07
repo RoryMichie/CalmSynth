@@ -142,10 +142,13 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "macro",
-        text: "A macro: one of the 1024 controls the host can see and automate. It gives out the value the host has set, from 0 to 1, gliding to each new value over 5 milliseconds so that nothing clicks. You can use it to put the important controls of a patch within reach of the host's automation, or of a hardware controller.",
+        text: "A macro: one of the 1024 controls the host can see and automate. It gives out the value the host has set, from 0 to 1, or from -1 to 1 with 0 in the middle, gliding to each new value over 5 milliseconds so that nothing clicks. Its value can be set here as well as in the host. You can use it to put the important controls of a patch within reach of the host's automation, or of a hardware controller.",
         inputs: &[],
-        outputs: &[("value", "The macro's value, from 0 to 1.")],
-        settings: &[("macro", "Which of the host's 1024 macros this one follows. Two macro modules on the same number move together.")],
+        outputs: &[("value", "The macro's value, from 0 to 1, or from -1 to 1 where its range says.")],
+        settings: &[
+            ("macro", "Which of the host's 1024 macros this one follows. Two macro modules on the same number move together."),
+            ("range", "What the macro gives out across the host's travel: 0 to 1, or -1 to 1, with 0 in the middle, so that it can move what it modulates both ways. Changing it keeps what every modulation from it gives at each value, and puts the macro where the patch is as designed, the middle of -1 to 1 or the bottom of 0 to 1."),
+        ],
     },
     About {
         name: "alternator",
