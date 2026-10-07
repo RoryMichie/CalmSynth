@@ -431,6 +431,42 @@ fn a_maps_range_is_its_entries_outs_as_they_rest_and_a_modulation_takes_it() {
     let message = calmsynth_editing::patch_message(&patch, None, 0, 0);
     let said = message.patch.modules.iter().find(|m| m.kind == "map").unwrap();
     assert_eq!((said.outputs[0].lowest, said.outputs[0].highest), (-28.8, 3.0));
+    // An entry typed afterwards moves the map's range, and the modulation takes the new ends
+    // while its minimum and maximum stay as they were set, so the map's numbers still pass.
+    patch.set_rest(map.port(Map::entry_out(1)), 6.0).unwrap();
+    let settings = patch.module(made.modulation).unwrap().settings();
+    let number = |name: &str| match settings.iter().find(|s| s.name == name).unwrap().value {
+        SettingValue::Number { value, .. } => value as f32,
+        _ => panic!("a number"),
+    };
+    assert_eq!((number("lowest"), number("highest")), (-28.8, 6.0));
+    assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MINIMUM)), Some(-28.8));
+    assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MAXIMUM)), Some(3.0));
+}
+
+/// A modulation made from a function keeps the input's minimum and maximum the player set and
+/// takes the function's new ends when its range setting is changed, where before it kept the
+/// ends it was made with: a stretch meant to add 0.005 semitones added 0.47.
+#[test]
+fn a_functions_range_changed_moves_the_ends_of_the_modulations_made_from_it() {
+    let mut patch = Document::new();
+    let function = patch.add(Function::identity());
+    let gain = patch.add(calmsynth_engine::modules::Gain { amplitude: 1.0 });
+    let made = patch.modulate(function.port(0), gain.port(calmsynth_engine::modules::Gain::DB), -3.0, 3.0).unwrap();
+    let ends = |patch: &Document| {
+        let settings = patch.module(made.modulation).unwrap().settings();
+        let number = |name: &str| match settings.iter().find(|s| s.name == name).unwrap().value {
+            SettingValue::Number { value, .. } => value as f32,
+            _ => panic!("a number"),
+        };
+        (number("lowest"), number("highest"))
+    };
+    assert_eq!(ends(&patch), (0.0, 1.0));
+    let bipolar = patch.spec(function).unwrap().with_setting("range", &SettingChange::Choice(0)).unwrap();
+    patch.replace(function, bipolar).unwrap();
+    assert_eq!(ends(&patch), (-1.0, 1.0));
+    assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MINIMUM)), Some(-3.0));
+    assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MAXIMUM)), Some(3.0));
 }
 
 #[test]

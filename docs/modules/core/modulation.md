@@ -53,4 +53,4 @@ Deleting a modulation (gestures::remove_module) puts nothing back, and deletes w
 
 ## 5. Open
 
-* **A source's range is taken when the modulation is made and not again.** A function's output declares its lowest and highest over its range setting; a modulation made from it keeps that pair, so a range changed afterwards (0 to 1 made -1 to 1 and back) leaves the modulation mapping the old pair, and a stretch meant to add 0.005 semitones added 0.47. The cure is to disconnect and modulate again; the fix is for an edit that changes a source's declared range to tell its modulations, as the macro's range change already does.
+* A modulation from a source whose range moved before this was built (docs/engine/modulation.md, section 3: the ends now follow a setting replaced or a rest set) keeps the stale ends it was saved with until its source's range moves again; a patch saved with one wants the modulation made again, or the source's range nudged and put back.

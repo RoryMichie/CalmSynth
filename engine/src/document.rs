@@ -685,15 +685,23 @@ impl Document {
         }
         placed.spec = spec;
         placed.generation += 1;
-        if follows {
-            self.follow_range(id, &before);
-        }
+        self.ranges_moved(id, &before, follows);
         Ok(())
     }
 
+    /// The lowest and highest of each of a module's outputs as the patch stands, for
+    /// [`Document::ranges_moved`] after an edit that may move them.
+    fn ranges_of(&self, id: ModuleId) -> Vec<(f32, f32)> {
+        let outputs = self.modules.get(&id).map_or(0, |placed| placed.spec.outputs().len());
+        (0..outputs)
+            .map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0)))
+            .collect()
+    }
+
     /// Gives every modulation from `id` whose output's range is no longer `before` the new
-    /// ends, and the minimum and maximum its line reaches at them, so that the line, as a
-    /// function of the signal, is what it was:
+    /// ends. With `keeps_line`, as a macro's modulations do, the minimum and maximum become
+    /// what its line reaches at the new ends, so that the line, as a function of the signal,
+    /// is what it was:
     ///
     /// ```text
     /// line(s)  = minimum + (maximum - minimum) * (s - lowest) / (highest - lowest)
@@ -702,7 +710,12 @@ impl Document {
     ///
     /// A macro turned from 0 to 1 to -1 to 1 so keeps at its centre what it gave at 0, and at
     /// its top what it gave at its top, and goes on past the old minimum below its centre.
-    fn follow_range(&mut self, id: ModuleId, before: &[(f32, f32)]) {
+    /// Without, the minimum and maximum stay as the player set them, in the input's own units,
+    /// and the new ends are what reach them: a function whose range setting is changed, or a
+    /// map whose entries are typed, is heard through the modulation as its output now stands,
+    /// where before the modulation kept the ends it was made with and mapped the new output
+    /// wrongly until it was made again.
+    fn ranges_moved(&mut self, id: ModuleId, before: &[(f32, f32)], keeps_line: bool) {
         let modulations: Vec<(ModuleId, usize)> = self
             .connections
             .values()
@@ -755,14 +768,16 @@ impl Document {
             let Ok(changed) = changed else {
                 continue;
             };
-            let (new_minimum, new_maximum) = (line(lowest), line(highest));
             let placed = self.modules.get_mut(&modulation).expect("found among the modules");
             placed.spec = changed;
             placed.generation += 1;
-            self.rests
-                .insert((modulation, Modulation::MINIMUM), new_minimum);
-            self.rests
-                .insert((modulation, Modulation::MAXIMUM), new_maximum);
+            if keeps_line {
+                let (new_minimum, new_maximum) = (line(lowest), line(highest));
+                self.rests
+                    .insert((modulation, Modulation::MINIMUM), new_minimum);
+                self.rests
+                    .insert((modulation, Modulation::MAXIMUM), new_maximum);
+            }
         }
     }
 
@@ -890,7 +905,11 @@ impl Document {
         if input.port >= placed.spec.inputs().len() {
             return Err(EditError::NoSuchPort);
         }
+        // A rest may move an output's range, as a map's entries do: the modulations from the
+        // module take the new ends.
+        let before = self.ranges_of(input.module);
         self.rests.insert((input.module, input.port), value);
+        self.ranges_moved(input.module, &before, false);
         Ok(())
     }
 

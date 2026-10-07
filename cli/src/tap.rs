@@ -23,15 +23,29 @@ pub struct Tap {
 /// "out" where the module has an input and an output of the name; the output is taken where it
 /// is not said. "filter1 cutoff", "voice sum audio in", "#3 out".
 pub fn parse(patch: &Patch, text: &str) -> Result<Tap, String> {
-    let mut words: Vec<&str> = text.split_whitespace().collect();
-    let side = match words.last().map(|w| w.to_ascii_lowercase()) {
+    let whole: Vec<&str> = text.split_whitespace().collect();
+    let side = match whole.last().map(|w| w.to_ascii_lowercase()) {
         Some(w) if w == "in" || w == "input" => Some(true),
         Some(w) if w == "out" || w == "output" => Some(false),
         _ => None,
     };
-    if side.is_some() && words.len() > 2 {
-        words.pop();
+    // A last word of "in" or "out" says which side, unless no port is found that way and the
+    // word is the port's own name, as a function's output "out" is: "free fn1 out".
+    let mut tries = vec![(whole.clone(), None)];
+    if side.is_some() && whole.len() > 2 {
+        tries.insert(0, (whole[..whole.len() - 1].to_vec(), side));
     }
+    let mut refused = None;
+    for (words, side) in tries {
+        match parse_words(patch, &words, side) {
+            Ok(tap) => return Ok(tap),
+            Err(reason) => refused.get_or_insert(reason),
+        };
+    }
+    Err(refused.unwrap_or_else(|| "a tap is a module and then one of its inputs or outputs".into()))
+}
+
+fn parse_words(patch: &Patch, words: &[&str], side: Option<bool>) -> Result<Tap, String> {
     let mut refused = None;
     for split in (1..words.len()).rev() {
         let (module, port) = (words[..split].join(" "), words[split..].join(" "));
@@ -87,7 +101,8 @@ pub fn parse(patch: &Patch, text: &str) -> Result<Tap, String> {
     match show::find_module(patch, first) {
         Err(no_module) => Err(format!("{no_module}; a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"")),
         Ok(_) => Err(format!(
-            "a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"; \"{text}\" names none"
+            "a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"; \"{}\" names none",
+            words.join(" ")
         )),
     }
 }
@@ -370,6 +385,25 @@ mod tests {
         assert_eq!(number(0.250_04), "0.25");
         assert_eq!(number(-3.14159), "-3.142");
         assert_eq!(number(0.0), "0");
+    }
+
+    /// A port named "out" or "in" is found, the last word being the port and not the side,
+    /// where "free fn1 out" once read "out" as the side and "free" as the module.
+    #[test]
+    fn a_port_named_out_is_tapped_by_its_name() {
+        use calmsynth_engine::modules::Function;
+        let mut patch = calmsynth_engine::Document::new();
+        let function = patch.add(Function::identity());
+        patch.rename(function, "free fn1").unwrap();
+        let said = calmsynth_editing::patch_message(&patch, None, 0, 0).patch;
+        let _ = function;
+        let out = parse(&said, "free fn1 out").unwrap();
+        assert!(out.what.starts_with("output") && out.name.contains("free fn1"), "{} {}", out.name, out.what);
+        let x = parse(&said, "free fn1 x").unwrap();
+        assert!(x.what.starts_with("input"), "{}", x.what);
+        let out_out = parse(&said, "free fn1 out out").unwrap();
+        assert!(out_out.what.starts_with("output"), "{}", out_out.what);
+        assert!(parse(&said, "free fn1 nothing").is_err());
     }
 
     #[test]
