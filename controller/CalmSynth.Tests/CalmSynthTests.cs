@@ -348,6 +348,8 @@ public sealed class ControllerTests
         ui.Press("ctrl+i");
         ui.Expect("Instance information list load 12.5 percent, worst block 50");
         ui.Press("down");
+        ui.Expect("behind at most 0 milliseconds");
+        ui.Press("down");
         ui.Expect("thread pool, 8 tasks");
         ui.Press("down");
         ui.Expect("3 of 16 voices sounding");
@@ -355,37 +357,39 @@ public sealed class ControllerTests
         ui.Expect("memory 5.2 megabytes");
     }
 
-    /// <summary>A block that took longer to make than it sounds for is said
-    /// when the instance first tells of one, with where in the sound it
-    /// fell, and not again until a second has passed with none.</summary>
+    /// <summary>Falling behind by more than a driver holds is said once,
+    /// with where in the sound the worst block fell, and not again until a
+    /// second has passed without it; a slow block the quick ones make up,
+    /// whatever its share of its time, is not said.</summary>
     [Fact]
-    public void ABlockOverItsTimeIsSaidOnceUntilASecondWithoutOne()
+    public void FallingBehindIsSaidOnceUntilASecondWithoutIt()
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        Info Told(float worst, float? after, uint sounding) => new(
+        Info Told(float worst, float debt, float? after, uint sounding) => new(
             "REAPER 7.42", 48000, 512, 0, true, 8, 16, sounding, 5_452_595, 750, 0.125f, worst,
-            WorstAfter: after, WorstSounding: sounding);
+            WorstAfter: after, WorstSounding: sounding, WorstDebt: debt);
         link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
-        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(0.5f, 0.1f, 3)));
+        // A block of 150 percent, made up at once: 5 ms behind at most, not said.
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(1.5f, 0.005f, 0.1f, 3)));
         ui.Wait(50);
         ui.ExpectNoSpeech();
-        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(1.5f, 0.25f, 3)));
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(1.5f, 0.012f, 0.25f, 3)));
         ui.Wait(50);
-        ui.Expect("Bass: a block took 150 percent of its time, 0.25 seconds into the sound, 3 voices.");
-        // Still over, a second later: not said again.
-        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(2.25f, 1.25f, 4)));
-        ui.Wait(50);
-        ui.ExpectNoSpeech();
-        // A second with none, and then one with nothing sounding.
-        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(0.4f, null, 0)));
+        ui.Expect("Bass: fell 12 milliseconds behind, 0.25 seconds into the sound, 3 voices.");
+        // Still behind, a second later: not said again.
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(2.25f, 0.03f, 1.25f, 4)));
         ui.Wait(50);
         ui.ExpectNoSpeech();
-        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(1.04f, null, 0)));
+        // A second without it, and then behind with nothing sounding.
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(0.4f, 0, null, 0)));
         ui.Wait(50);
-        ui.Expect("Bass: a block took 104 percent of its time, with nothing sounding.");
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Told(1.04f, 0.011f, null, 0)));
+        ui.Wait(50);
+        ui.Expect("Bass: fell 11 milliseconds behind, with nothing sounding.");
     }
 
     [Fact]

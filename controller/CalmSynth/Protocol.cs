@@ -80,7 +80,10 @@ public sealed record Info(
     IReadOnlyList<MacroValue>? Macros = null,
     // How long sound had been being made when the worst block began, in seconds from the
     // first of the voices then sounding, and how many were sounding; nothing where none was.
-    float? WorstAfter = null, uint WorstSounding = 0) : FromPlugin;
+    float? WorstAfter = null, uint WorstSounding = 0,
+    // The furthest behind the instance fell, in seconds: each block adds the time it took less
+    // the time it sounds for, never below 0, so only lateness that piles up grows.
+    float WorstDebt = 0) : FromPlugin;
 
 /// <summary>A macro not at 0: its number, from 1, and its value, from 0
 /// to 1.</summary>
@@ -560,7 +563,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 28;
+    public const uint Version = 29;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

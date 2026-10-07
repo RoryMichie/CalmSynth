@@ -143,9 +143,11 @@ A client of the controller (the command line's `play`) sends keys with times. Th
 
 ## 10. What the instance tells the controller
 
-Once a second, `info` (link::Running): the host's name and version, rate, largest block, latency, whether there is a thread pool and how many tasks, voices and voices sounding, memory, blocks since the last info, mean and worst load as a share of real time, every macro not at 0, and for the worst block, how long sound had been made when it began (`worst_after`, seconds from the first of the voices then sounding) and how many voices were sounding (`worst_sounding`).
+Once a second, `info` (link::Running): the host's name and version, rate, largest block, latency, whether there is a thread pool and how many tasks, voices and voices sounding, memory, blocks since the last info, mean and worst load as a share of real time, every macro not at 0, and for the worst block, how long sound had been made when it began (`worst_after`, seconds from the first of the voices then sounding) and how many voices were sounding (`worst_sounding`); and the furthest behind it fell (`worst_debt`).
 
-A block that is silent (peak under 1e-6) after two seconds of silent output (`QUIET`, `IDLE_AFTER_SECONDS`) is counted in the mean load but never as the worst: REAPER lets a silent plugin's threads sleep, and the block that wakes them is slow for the host's reasons. The controller says a block over its time unasked (docs/controller/tree.md, section 9).
+The debt is what can be heard of lateness. A driver holds some audio ahead of the sound card, so a block late by a little is covered, and the quick blocks after it make the time up; only lateness that piles up past what the driver holds is a dropout. Each block adds the time it took and takes away the time it sounds for, and the debt never goes below 0, kept in nanoseconds by the audio thread alone (`Running::count_block`). A block of 150 percent followed by blocks of 13 percent is half a block behind and paid off by the next; a patch too heavy for the machine adds every block. Played live in REAPER, blocks of 150 percent were heard as nothing, where one sample of silence in a held chord was heard.
+
+A block that is silent (peak under 1e-6) after two seconds of silent output (`QUIET`, `IDLE_AFTER_SECONDS`) is counted in the mean load but never as the worst: REAPER lets a silent plugin's threads sleep, and the block that wakes them is slow for the host's reasons; it pays the debt down and adds nothing. The controller says falling behind unasked (docs/controller/tree.md, section 9).
 
 ## 11. State
 

@@ -138,6 +138,11 @@ pub struct Running {
     /// u32::MAX where none was, and how many voices were sounding after it.
     worst_after: AtomicU32,
     worst_sounding: AtomicU32,
+    /// How far behind the instance is, in nanoseconds: each block adds the time it took less the
+    /// time it sounds for, and it is never below 0. Only the audio thread writes it. And the
+    /// most it reached since the link last read.
+    debt: AtomicU64,
+    worst_debt: AtomicU64,
 }
 
 /// What the host set the instance up with, when it last activated it.
@@ -175,6 +180,14 @@ impl Running {
         let millionths = (load * 1e6).min(f64::from(u32::MAX)) as u32;
         self.blocks.fetch_add(1, Ordering::Relaxed);
         self.load.fetch_add(u64::from(millionths), Ordering::Relaxed);
+        // The debt: a block late by a little is made up by the quick ones after it, as the
+        // audio the driver holds ahead covers it, and only lateness that piles up is heard.
+        // An idle block pays it down and adds nothing, for the reason it is never the worst.
+        let sounds_for = (frames as f64 / sample_rate * 1e9).round() as u64;
+        let took = if idle { 0 } else { u64::try_from(took.as_nanos()).unwrap_or(u64::MAX) };
+        let debt = self.debt.load(Ordering::Relaxed).saturating_add(took).saturating_sub(sounds_for);
+        self.debt.store(debt, Ordering::Relaxed);
+        self.worst_debt.fetch_max(debt, Ordering::Relaxed);
         if idle {
             return;
         }
@@ -193,6 +206,7 @@ impl Running {
         let worst = self.worst.swap(0, Ordering::Relaxed);
         let worst_after = self.worst_after.swap(u32::MAX, Ordering::Relaxed);
         let worst_sounding = self.worst_sounding.swap(0, Ordering::Relaxed);
+        let worst_debt = self.worst_debt.swap(0, Ordering::Relaxed);
         protocol::Info {
             host: setup.host,
             sample_rate: setup.sample_rate,
@@ -213,6 +227,7 @@ impl Running {
             macros: Vec::new(),
             worst_after: (worst > 0 && worst_after != u32::MAX).then(|| worst_after as f32 / 1000.0),
             worst_sounding,
+            worst_debt: worst_debt as f32 / 1e9,
         }
     }
 }
@@ -719,5 +734,27 @@ mod tests {
         assert!((info.load - 5.5).abs() < 1e-4, "{}", info.load);
         assert!((info.worst_load - 1.0).abs() < 1e-4, "{}", info.worst_load);
         assert_eq!((info.worst_after, info.worst_sounding), (Some(0.5), 2));
+    }
+
+    #[test]
+    fn lateness_is_a_debt_the_quick_blocks_pay_off() {
+        let running = Running::default();
+        // Blocks of a millisecond: one taking 1.5 ms, then quarters, pay off its half.
+        running.count_block(Duration::from_micros(1500), 48, 48_000.0, None, 1, false);
+        running.count_block(Duration::from_micros(250), 48, 48_000.0, None, 1, false);
+        let info = running.info();
+        assert!((info.worst_debt - 0.0005).abs() < 1e-6, "{}", info.worst_debt);
+        // The next second starts from what is still owed, nothing, so its worst is 0.
+        running.count_block(Duration::from_micros(250), 48, 48_000.0, None, 1, false);
+        assert_eq!(running.info().worst_debt, 0.0);
+        // Twenty blocks each a tenth over pile up to 2 ms; an idle block pays a millisecond off.
+        for _ in 0..20 {
+            running.count_block(Duration::from_micros(1100), 48, 48_000.0, None, 1, false);
+        }
+        running.count_block(Duration::from_millis(10), 48, 48_000.0, None, 0, true);
+        running.count_block(Duration::from_millis(1), 48, 48_000.0, None, 1, false);
+        let info = running.info();
+        assert!((info.worst_debt - 0.002).abs() < 1e-6, "{}", info.worst_debt);
+        assert_eq!(running.debt.load(Ordering::Relaxed), 1_000_000);
     }
 }

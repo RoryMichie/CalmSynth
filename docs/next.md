@@ -33,7 +33,7 @@ The renders of the hypergrowl, Serum's way by a script and the plugin's own ("bu
 
 * **The fitter in the controller** is built; Rory to try it on note.wav, with a vibrato envelope or the chorus's rate held lower (docs/cli/analysis.md).
 * **Serum's static filters:** the comb's flange form and the static phaser to be heard on a growl bass, keytracked, against Serum (docs/modules/filters/comb.md, static-phaser.md).
-* **The controller and plugin want rebuilding** for the last two sessions' changes, together: protocol 28 (the new interpolation and setting travel as settings do, and change no message).
+* **The controller and plugin want rebuilding** together, with REAPER closed: protocol 29, `info`'s `worst_debt`. The controller now speaks only when the instance falls more than 10 ms behind, a debt that each block adds its time to and takes its budget from, in place of any block over 100 percent (docs/plugin/clap.md, section 10). Played live, blocks of 150 percent were heard as nothing, where Rory heard one sample of silence in a held FM chord in a blind test. To try: the 80s FM Piano held with the pedal, which spiked before; Ctrl+I says "behind at most". CALMSYNTH_THREADS is set to 1 in Rory's user environment on the workstation, to see whether the slow blocks thin out without the host's pool; remove it (`reg delete HKCU\Environment /v CALMSYNTH_THREADS /f`, then restart REAPER) once that is known, or when tracks with many patches show whether the pool pays.
 * The bow's friction, the pan flute's sharp top, the piano's soundboard, half-pedalling, the pluck as a displacement, and the kit's evening are in docs/modules/kits/instrument-kit.md and the parts' files, under Open.
 
 ## 5. How to start

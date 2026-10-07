@@ -122,36 +122,42 @@ internal sealed partial class PatchView(
     /// <summary>How the instance is running, as it last said.</summary>
     private Info? _info;
 
-    /// <summary>Whether the instance's last second had a block that took
-    /// longer to make than it sounds for.</summary>
+    /// <summary>Whether the instance fell further behind in its last second
+    /// than a driver's buffers cover.</summary>
     private bool _over;
 
-    /// <summary>The instance says how it is running, once a second. A block
-    /// that took longer to make than it sounds for is said, without being
-    /// asked for (Rory, 4 October 2026): once when it first happens, and
-    /// not again until a second has passed with none, so that a patch too
-    /// heavy for the machine is not said every second.</summary>
+    /// <summary>How far behind an instance may fall before it is said, in
+    /// seconds. A slow block that the quick ones after it make up is covered
+    /// by the audio a driver holds ahead and is never heard; lateness that
+    /// piles up past this is more than most drivers hold.</summary>
+    public const float MostDebt = 0.010f;
+
+    /// <summary>The instance says how it is running, once a second. Falling
+    /// behind by more than <see cref="MostDebt"/> is said, without being
+    /// asked for: once when it first happens, and not again until a second
+    /// has passed without it, so that a patch too heavy for the machine is
+    /// not said every second.</summary>
     public void Inform(Info info)
     {
         _info = info;
-        var over = info.WorstLoad > 1;
+        var over = info.WorstDebt > MostDebt;
         if (over && !_over)
             app.Announce(OverLine(_tree?.Name ?? _patch?.Name, info));
         _over = over;
     }
 
-    /// <summary>What is said of a block over its time: how far over, and
-    /// where in the sound it fell, from the first of the voices then
+    /// <summary>What is said of falling behind: how far, and where in the
+    /// sound the worst block fell, from the first of the voices then
     /// sounding, with how many there were.</summary>
     public static string OverLine(string? name, Info info)
     {
-        var percent = (100 * info.WorstLoad).ToString("0", CultureInfo.InvariantCulture);
+        var behind = (1000 * info.WorstDebt).ToString("0", CultureInfo.InvariantCulture);
         var where = info.WorstAfter is { } after
             ? $", {after.ToString("0.##", CultureInfo.InvariantCulture)} seconds into the sound, "
               + (info.WorstSounding == 1 ? "1 voice" : $"{info.WorstSounding} voices")
             : ", with nothing sounding";
         var named = string.IsNullOrEmpty(name) ? "" : $"{name}: ";
-        return $"{named}a block took {percent} percent of its time{where}.";
+        return $"{named}fell {behind} milliseconds behind{where}.";
     }
 
     /// <summary>What the instance last said of how it runs, a line to a
@@ -165,6 +171,7 @@ internal sealed partial class PatchView(
         return
         [
             $"load {Percent(info.Load)} percent, worst block {Percent(info.WorstLoad)}",
+            $"behind at most {(1000 * info.WorstDebt).ToString("0.#", CultureInfo.InvariantCulture)} milliseconds",
             pool,
             $"{info.Sounding} of {info.Voices} voices sounding",
             $"memory {(info.Memory / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} megabytes",

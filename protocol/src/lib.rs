@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 28;
+pub const PROTOCOL: u32 = 29;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +131,12 @@ pub struct Info {
     pub worst_after: Option<f32>,
     #[serde(default)]
     pub worst_sounding: u32,
+    /// The furthest behind the instance fell, in seconds: each block adds the time it took less
+    /// the time it sounds for, never going below 0, so a slow block that the quick ones after it
+    /// make up costs little, and only lateness that piles up, which a driver's buffers cannot
+    /// cover, grows.
+    #[serde(default)]
+    pub worst_debt: f32,
 }
 
 /// A macro's value: its number, from 1, and where it is, from 0 to 1.
