@@ -68,3 +68,7 @@ Oversampling belongs to the module because its algorithm leans on it; the engine
 * dsp/src/shaper.rs: antialiasing folds back at least 5 dB less for every shape; a quiet signal through soft is tanh of the mean of the last two samples.
 * dsp/src/oversample.rs: up and down again is the sound in level below 20 kHz; going up leaves no image worth hearing; going down keeps out what would fold back.
 * testing/tests/effects.rs: oversampled 4 times, a 3700 Hz sine folds back at least 80 dB less (45 for hard) than with none; mixed to nothing with no oversampling, it is the sound to the bit.
+
+## 6. Open
+
+* The lopsided shape leaves an offset, as any curve that is not odd does: driven 17 dB with a bias of 0.5, an FM bass came out with a mean of -0.36, which wastes headroom and thumps where a note starts and stops. A patch puts a DC blocker after it (the CalmSynth-Factory patch Punchy FM Bass does). Whether the distortion should take the offset out itself with the lopsided shape, as most hardware does with a capacitor, is open; it would change saved patches by their offset alone.
