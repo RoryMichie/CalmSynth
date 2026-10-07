@@ -420,6 +420,9 @@ struct RenderArgs {
     /// Writes a spectrogram of the rendering to this PNG file too, as analyze --png does.
     #[arg(long)]
     png: Option<PathBuf>,
+    /// Draws it on a linear frequency axis, as analyze --linear does.
+    #[arg(long, requires = "png")]
+    linear: bool,
     #[command(flatten)]
     playing: Playing,
 }
@@ -919,7 +922,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     left: rendered.left,
                     right: rendered.right,
                 };
-                picture::spectrogram(&sound, png)?;
+                picture::spectrogram(&sound, png, if args.linear { picture::Axis::Linear } else { picture::Axis::Log })?;
                 println!("spectrogram: {}", png.display());
             }
             Ok(())
@@ -1195,7 +1198,7 @@ fn compared(
         println!("rendering: {}", out.display());
     }
     if let Some(png) = &args.options.png {
-        for path in compare::pictures(&lined, target, png)? {
+        for path in compare::pictures(&lined, target, png, args.options.axis())? {
             println!("spectrogram: {}", path.display());
         }
     }

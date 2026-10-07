@@ -94,7 +94,7 @@ What is played, for `render`, `compare`, `play`, `sweep`:
 
 Commands:
 
-* `render -o <out.wav> [--png <file>]`: plays the patch offline to a WAV of two channels of 32-bit floats, the latency a host would compensate taken off the start, at a live instance's rate and with its macros; says the rendering's level and loudness; `--png` writes its spectrogram too. calmsynth-render's `notes::render` (render/src/notes.rs) is the same code an instance's own rendering uses, so the two give the same file.
+* `render -o <out.wav> [--png <file> [--linear]]`: plays the patch offline to a WAV of two channels of 32-bit floats, the latency a host would compensate taken off the start, at a live instance's rate and with its macros; says the rendering's level and loudness; `--png` writes its spectrogram too. calmsynth-render's `notes::render` (render/src/notes.rs) is the same code an instance's own rendering uses, so the two give the same file.
 * `play`: the same notes played on a live instance itself, for the player listening to the host: sent through the controller and scheduled by the plugin's audio thread (docs/plugin/clap.md, section 9). It sounds only while the host runs the plugin.
 * `stop`: releases every key `play` holds on a live instance, and forgets what waits.
 
@@ -102,7 +102,7 @@ Commands:
 
 Each in docs/cli/analysis.md:
 
-* `analyze [<file.wav>] [--json | --tree] [--harmonics 16] [--png <file>]`: level, loudness, envelope, pitch, harmonics, bands, brightness, stereo; given no file, of what the patch plays, with `--notes` or `--midi` and `--tap` as `render` takes them, the taps said first. `--tree` on any measure prints what is said as a tree of JSON, for the controller.
+* `analyze [<file.wav>] [--json | --tree] [--harmonics 16] [--png <file> [--linear]]`: level, loudness, envelope, pitch, harmonics, bands, brightness, stereo; given no file, of what the patch plays, with `--notes` or `--midi` and `--tap` as `render` takes them, the taps said first. `--tree` on any measure prints what is said as a tree of JSON, for the controller.
 * `compare --against <target.wav> [--no-align] [--no-level] [-o <out.wav>]` with what to play: the patch rendered at the target's rate, lined up, levelled, and measured side by side, with the distance and the regions where they differ.
 * `differ <file.wav> --against <target.wav>`: the same for two files.
 * `partials [<file.wav>] [--count 24] [--hertz <spacing>] [--json | --tree]`, of a file or of what the patch plays.

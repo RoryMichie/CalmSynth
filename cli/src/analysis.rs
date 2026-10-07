@@ -29,6 +29,17 @@ pub struct Options {
     /// from left to right.
     #[arg(long)]
     pub png: Option<std::path::PathBuf>,
+    /// Draws the spectrogram on a linear frequency axis, from 0 to half the rate, where
+    /// otherwise it is logarithmic from 20 Hz.
+    #[arg(long, requires = "png")]
+    pub linear: bool,
+}
+
+impl Options {
+    /// How frequency runs up a picture.
+    pub fn axis(&self) -> crate::picture::Axis {
+        if self.linear { crate::picture::Axis::Linear } else { crate::picture::Axis::Log }
+    }
 }
 
 /// Two channels at a rate.
@@ -799,7 +810,7 @@ pub fn tell(sound: &Sound, options: &Options, mut before: Vec<Said>) -> Result<(
     before.extend(said(&report));
     crate::said::emit(options.json, options.tree, &report, &before)?;
     if let Some(png) = &options.png {
-        crate::picture::spectrogram(sound, png)?;
+        crate::picture::spectrogram(sound, png, options.axis())?;
         println!("spectrogram: {}", png.display());
     }
     Ok(())
@@ -828,6 +839,7 @@ pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
         &Options {
             json: false,
             tree: false,
+            linear: false,
             harmonics: 0,
             png: None,
         },
@@ -868,6 +880,7 @@ mod tests {
         Options {
             json: false,
             tree: false,
+            linear: false,
             harmonics: 8,
             png: None,
         }
