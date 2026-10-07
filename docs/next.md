@@ -13,7 +13,7 @@ Built and not yet heard:
 * **Mid side split and join** (docs/modules/mixing/mid-side.md): two kinds under mixing. The names are Claude's and are Rory's to change. public-manual.md, section 5.6, does not mention them yet.
 * **A module found not a number is built anew** (docs/engine/state.md, section 7): the player hears "filter1 not a number, made anew". Not yet heard in REAPER.
 
-The engine changed (the kit's inputs, a new body, `modal::run_stereo`): **the workspace suite is due on the workstation.** The kit, allocation, kinds, saving, and dsp modal tests pass; the clap has not been rebuilt this session, so REAPER has the old kit until `.\build-clap.ps1` is run.
+The workspace suite has passed on the workstation with the spacing and the board in; the clap in build/ and the controller are rebuilt with them. Nothing is due.
 
 **The granulized sub is to be rebuilt before it is committed again.** patches/granulized sub.calmsynth embeds sub.wav, a Virtual Riot sample that is paid for and cannot be given away; the working copy's re-save of it is not to be committed. The sub is to be replaced by a render of the superclean square, embedded in its place, and the patch then added to CalmSynth-Factory under bass. The repository's history also embeds the sample and must be rewritten before it is ever made public.
 
