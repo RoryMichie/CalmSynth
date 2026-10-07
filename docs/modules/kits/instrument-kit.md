@@ -33,8 +33,8 @@ Only the settings that apply to the current part and body are offered. One not o
 * **strings**, 1 to 3, for strings: the most strings a note has.
 * **two strings from**, **three strings from**, keys, for strings, offered where the most allows: a note below "two from" has one string, below "three from" two, else three, capped by "strings".
 * **dampers to** (category dampers), a key: notes at or below it have dampers; above, the part rings until it dies. 0 means no dampers.
-* **body** (category soundboard): plate or none.
-* **soundboard modes**, 1 to 1024, and **soundboard aspect**, 1 to 16, with a plate body.
+* **body** (category soundboard): plate, none, or board. The plate is a body of a plate's modes beside the part; the board is a piano's board, dense modes heard on two sides (section 6.8), meant to be heard alone with the strings level at -60.
+* **soundboard modes**, 1 to 1024, with a plate or a board (a board wants hundreds: the patches use 768), and **soundboard aspect**, 1 to 16, with a plate.
 * **tubes** (category tube), a switch: a tube under each note, as a marimba's.
 * **sympathetic** (category sympathetic), a switch, and **sympathetic modes**, 1 to 64, when on.
 
@@ -48,6 +48,7 @@ All add. Each pair is "bass X" and "treble X"; the tree shows a pair as one line
 
 * **pitch**, semitones from the note, key tracking 1.
 * **width**, 0 to 1: how far notes are spread left (bass) to right (treble) by key, by the pan module's law, the far side coming down and the near side staying. 0 is mono.
+* **spacing**, seconds, 0 to 0.002: how late a note's far side arrives at either end of the keyboard, as a pair of microphones over the bridge hears it, the bass late on the right and the treble on the left, a key in the middle not at all and the rest by how far they are from it. 0, the rest, is no lateness. It is time beside the width's level, and the ear places a note by time far more readily; through the board alone (below) it is nothing, since the board hears the note before it is placed.
 
 ### 4.2. Exciter
 
@@ -89,7 +90,8 @@ All add. Each pair is "bass X" and "treble X"; the tree shows a pair as one line
 
 * **soundboard frequency**, Hz: the board's lowest mode.
 * **soundboard decay**, **soundboard top decay**, seconds.
-* **soundboard strike point**, **soundboard pickup point**, 0 to 1.
+* **soundboard strike point**, **soundboard pickup point**, 0 to 1. The plate's; the board has no places.
+* **soundboard width**, 0 to 1: how far apart the board's two sides hear its higher modes (section 6.8). The board's; the plate is alike on both sides.
 * **soundboard level**, dB: the board beside the part.
 * **soundboard strings level**, dB: the part itself in the audio output beside the board; at -60 or below, not heard, so the instrument is heard through its board alone.
 * **sympathetic level**, dB: the bank beside the strings that ring it. At 0, with the pedal down, the bank is about as loud as the notes.
@@ -162,7 +164,10 @@ x = the exciter's push (section 6.2)
 given = the part's sample with x (section 6.3), giving what is heard and what the exciter feels
 sounded = given.heard + tube(given.heard) * tube_gain        (where tubes are on)
 out = sounded * gain(evening(key) + level(key) + softer) + thump
-link = (out * left_side, out * right_side, out)
+far  = out late by spacing * rate * |2 (along(key) - 0.5)| samples   (a line, read by the cubic;
+                                                                      within a sample, a straight line)
+link = (left * left_side, right * right_side, out)     left, right = (out, far) below the middle,
+                                                                     (far, out) above it
 ```
 
 `softer` is `-dynamics * (1 - velocity)` dB for a bow, reed, or jet, and 0 for a hammer or pluck, whose blow is already softer.
@@ -283,6 +288,16 @@ It is measured when a kit so set is first built, on whatever thread builds (neve
 ### 6.8. The whole half
 
 * **Soundboard** (body plate): a plate of modes (dsp/src/modal.rs) driven by the unplaced link at the strike point, heard at the pickup point, each mode's drive scaled by 1 / sqrt(k + 1) for mode k (from 0). Retuned every 16 samples where an input has moved, on a grid counted from when the kit was built; its level and the strings level are applied run by run on the same grid, so the samples are the same however the spans are cut. A board left alone comes to rest and costs nothing.
+* **Board** (body board): a piano's board as statistics rather than as a plate, the same modal bank heard on two sides (`modal::run_stereo`). A grand's board has hundreds of modes below 1 kHz, about evenly spaced in hertz, overlapping into a continuum above, and radiates from a surface two metres long, so two ears or two microphones hear each mode with a magnitude and a phase of their own, alike where the wavelength spans the board and apart above. So: `modes` modes from the soundboard frequency to 12 kHz (or 0.45 of the rate), mode k at `lowest + (k + u) step` with u a uniform draw, so no two are alike; each falling by the loss the decay and top decay set, as the plate's; each driven alike; and each heard on a side by a complex gain,
+
+  ```
+  apart = width * clamp(log2(f / 150) / log2(10), 0, 1)       alike below 150 Hz, apart above 1.5 kHz
+  left  = (1 - apart) shared + apart / sqrt 2 * own_left        shared, own_left, own_right: normal draws,
+  right = (1 - apart) shared + apart / sqrt 2 * own_right       the own ones complex (a phase of their own)
+  each over sqrt((1 - apart)^2 + apart^2), and by sqrt(48 / modes), so the width moves nothing but the sides
+  ```
+
+  The draws come from one fixed seed (SplitMix64), so a board of so many modes is the same board on every machine and in every build. What a side hears of a mode is `re * gain.re + im * gain.im`, the mode and the mode a quarter of a cycle on, which is the phase. The sides' correlation at a frequency is `(1 - apart)^2 / ((1 - apart)^2 + apart^2)`: 1 in the bass, 0 above 1.5 kHz at a width of 1, a half at a width of a half. The strike and pickup points are not used; the strings level at -60 hears the piano through the board alone, as a piano is heard. Cost: a thousand modes with two outputs, about four thousand multiply-adds a sample, once for the instrument.
 * **Sympathetic strings**: a bank of every key's string from A0 to C8 (88 keys) as "sympathetic modes" modes of a string, driven by the unplaced link at each key's strike point and heard everywhere. Each key's string is tuned as the key's own string from the kit's pairs (decay or damped decay, top decay, stiffness, strike point). A key's string is free (at its decay) while any voice holds the key, while the pedal is down, or above "dampers to"; damped otherwise. The string of a key a voice is playing is not driven, though it rings on: that string is the voice's own, and a second one driven at its own pitch for the whole note builds far over the others. Which keys are free is read at the start of each span. The level is in dB beside the strings: the bank's own gain is the input plus -44.5 dB (`SYMPATHETIC_AT_0_DB`), where 0 makes the bank under the pedal about as loud as the strings that ring it, measured on the piano. A patch file of format 3 or earlier, whose level was the bank's own dB, loads with 44.5 added. The bank comes to rest on the same 16-sample grid when it dies away.
 * The duplex scale is the bank's strings above "dampers to", always free; the extra short strings beyond the bridge are not built.
 
@@ -298,13 +313,15 @@ It is measured when a kit so set is first built, on whatever thread builds (neve
 * **Velocity on breath and bow**, peak dB over the seven velocities 0.1 to 1.0: the clarinet's C4 -25.9 to -11.1; the flute's C5 -30.9 to -12.1; the bowed string's A3 -27.9 to -15.8.
 * **The sympathetic strings**, on the pedal test: the phrase under the pedal is 4 dB louder by RMS with the bank than without, and with the pedal up 1.4.
 * **Against a recording of a solo piece** (patches/raindrop piano.calmsynth; the measures are demos/track_note.py's, docs/cli/analysis.md, section 12). The piano is tuned to A 444 (every note +15 to +18 cents), so the kit's pitch rests at 0.16. Its D4 recurs 65 times from pianissimo to fortissimo: the fundamental spans 25 dB (dynamics 26), and from the softest to the loudest the second partial stays 3 to 8 dB under the first, the third rises from -21 to about -15, and the fifth to eighth rise by 15 to 25 dB, which stiffening 1.5 gives. Its spectrum falls from the first partial at every dynamic, about 20 dB an octave to the fifth partial and flatter after; the kit's felt at a corner that matches the first three partials falls at 30 to 40 dB an octave beyond them (at a velocity of 0.15, partials 2 to 6 at -6.5, -19, -32, -45, and -56 dB against the recording's -8, -21, -30, -34, and -32), so the fitter, given the hardness and a high shelf after the kit, took a harder hammer (D4 about 1070 Hz, 440 at pianissimo) under a shelf of -21 dB above 1.2 kHz, and the comparison by region came from 6.1 to 4.8 dB apart with the mids 500 Hz to 1.9 kHz still 10 dB quiet through the note. The partials' falls, as 60 dB times early and after: D1 7 and 12 s (one string), A2 7 and 2 (the second), F sharp 3 2 and 4, D4 3.4 and 4.5, F sharp 5 2.4, E6 and A6 0.85 and 3.5; the preset's pairs gave A6 1.9 and 4.9 and D1 29, so the patch has prompt 20 to 0.5, decay 8 to 3, top 2 to 1. The recording's treble notes sit 5 to 10 dB under the middle in a chord, where a soft hammer under the shelf left C8 33 dB under C1 at one velocity; the treble level at +26 dB brings C8 to 13 dB under. Its stereo is wide, correlation 0.5 and the sides 4 dB under the middle in a single note; the kit's width and a reverb at 0.22 reach 0.88 and 10 dB.
+* **The spacing and the board, four ways on one phrase** (demos/raindrop_piano.py; demos/raindrop piano/*.ogg and measurements.txt): the raindrop piano with its plate; the same with a spacing of 0.8 ms; the same piano through a board of 768 modes alone (patches/raindrop piano board.calmsynth, its board, shelf, and room fitted to the recording's quiet D4); and that board at half its width. The whole phrase's correlation and the sides under the middle: the plate 0.77 and -8.9 dB; spaced 0.74 and -8.1; the board 0.40 and -3.7; at half width 0.63 and -6.3. The recording's loud passage reads 0.59 and -5.8, its quiet opening 0.18 and -1.6. The first 60 ms of three notes, where the ear places them: a quiet D4, in the middle of the keyboard, is 1.00 through the plate with or without the spacing (the spacing is by distance from the middle), 0.69 through the board, 0.92 at half width; A6 is 0.96 through the plate, 0.82 spaced, 0.28 through the board, 0.63 at half width; D1 0.97, 0.94, 0.88, 0.90. Against the recording's quiet D4 the board's fit came to 5.3 dB apart by region (the plate's 4.8) with a better convergence, 0.31 against 0.38, and its shelf back at the 500 Hz edge: the board's own response is flat where the recording falls. Through the board alone every sixth key from C2 to C7 is within 6 dB of their mean by the evening's measure, with no evening of its own.
 * **Cost**, 24 voices held, one thread, blocks of 64 at 48 kHz: the piano at a median of 14.0 percent with the bank (12.1 without), against 28.7 for the same piano as a patch of parts; on eight tasks about 5. A block in which 24 notes begin takes about 0.5 ms. Measured as each part was added: the marimba 10 percent, the clarinet 3.6, the flute 5.1, the bowed string 6.8.
 
 ## 8. Tests
 
 testing/tests/kit.rs:
 
-* The piano with and without its board, a kit of modes (bar with and without board, tine, membrane, plate, modal string, closed tube), and the clarinet, flute, pan flute, bowed string, and piano with a pluck: each as the reference scheduler has it, to the bit.
+* The piano with and without its board, through its board alone on both sides, and with a spacing, a kit of modes (bar with and without board, tine, membrane, plate, modal string, closed tube), and the clarinet, flute, pan flute, bowed string, and piano with a pluck: each as the reference scheduler has it, to the bit.
+* The spacing puts A0's right side 48 samples late at 1 ms and the middle key's within a sample; through a board at a width of 1, C2's sides correlate above 0.7 and C7's under 0.5, and at a width of 0 both above 0.999; through the board alone every sixth key from C2 to C7 is within 6 dB of their mean.
 * The clarinet, the flutes, and the bowed string speak at A3 within a quarter tone; then by the strings output, each C over their keyboards (the clarinet from A1) in tune within 15 cents with no harmonic more than 12 dB over the first.
 * Every preset is within 4 dB of its own mean on every sixth key from C2 to C7, by the evening's measure, and the presets' means are within 4 dB of one another.
 * The felt hammer: the top two octaves at 0.7 step less than 3 dB between neighbours, span less than 6, and stay under full scale; on four keys each velocity step is 1 to 7 dB.
@@ -322,7 +339,7 @@ The random patches carry kits with every exciter and part, so the scheduler, sha
 
 * **A friction that grips** (Friedlander's, as McIntyre, Schumacher, and Woodhouse have it: the string held to the bow while holding takes less than the rosin's grip, sliding under a friction that falls with speed). In a copy of the loop it put every key from C2 to A6 in tune within a cent, first harmonic strongest, settling in 13 to 22 periods. On the kit's string the low and middle keys were so, but the sound off the harmonics was -9 to -35 dB (against -32 to -53 now), E6 never settled at any force, and A5 and A6 were 14 cents flat and 17 sharp. Shortening the treble top decay to 0.02 and 0.005 s, on the thought that the copy's linear interpolation was a loss the kit's cubic lacks, changed nothing. The difference was not found; the kit's string has a loss filter with its own phase, reads between samples by a cubic, and has 3 samples between bow and bridge at A6.
 * **Speeding the bow's settling.** The bow needs about 30 periods to settle on every key from C2 to A3 whatever its speed, force, or point (half a second at C2, 25 ms at C5): each trip of the corner is one chance for the bow to catch it. Tried and not the cure: the bow gathering speed over 6 and 16 periods; the string's decay from 6 s down to a quarter (no change until it broke the register). A faster bow at a lighter force (0.35 at 0.5) settles in 5 to 8 periods but onto two or three slips a period, the second or third harmonic strongest.
-* **A piano heard through its soundboard alone.** With the strings at -60 dB and the board made dense (256 modes from 40, 55, or 85 Hz, ringing 0.15 to 0.4 s), the keys were 5 to 8 dB apart by their peaks' standard deviation and the top two octaves fell 10 to 15 dB, the plate having few modes up there. A plate of modes is a body for a bowed string; a piano's board wants something else.
+* **A piano heard through its soundboard alone.** With the strings at -60 dB and the board made dense (256 modes from 40, 55, or 85 Hz, ringing 0.15 to 0.4 s), the keys were 5 to 8 dB apart by their peaks' standard deviation and the top two octaves fell 10 to 15 dB, the plate having few modes up there. A plate of modes is a body for a bowed string; a piano's board wants something else, which is the board body of section 6.8: modes placed by a density rather than a plate's law, so the treble has as many as the bass.
 * **A plate body that rings as long as the piano's** (0.15 s) for the bowed string is no body: 19 to 36 dB between one key and another.
 * **The sympathetic bank as a hidden link channel per key** would have been 128 channels of zeros written for every voice every span, about a twentieth of a core; the whole half reads the patch's notes instead.
 
@@ -332,7 +349,9 @@ The random patches carry kits with every exciter and part, so the scheduler, sha
 * **A pair is one geometric line from A0 to C8,** and a piano's inharmonicity, hammer, and decays are not: B sits near 1e-4 over the wound bass, 3e-4 at D4, and 4e-3 to 8e-3 by E6 and A6 (the recording's reads), a knee at the bass break that two ends overshoot in the middle by three times; the recording's prompt decay hardly falls from D1 to D4 and then falls fast. A third point in each pair, at the break, or a curve setting.
 * **A soft hammer under a shelf leaves the treble quiet,** the evening being measured at the preset's rests (section 6.7): the level pair carries +26 dB in the patch. An evening measured at the patch's own rests, or the evening made a setting the player can redo.
 * **A key struck while its strings still ring** starts a new voice beside the old one, so a repeated note under the pedal sums two sets of strings where a piano has one, struck again in motion. The second blow belongs on the first voice's strings.
-* **The piano's board**, as before: against the recording the fit took the soundboard level 16 dB above the preset's, to +2.5 dB, and the patch's lowest two octaves still rang 9 dB louder than the recording's through a D4, the plate's low modes and the room's bass rather than anything of the note, while its mids stayed 10 dB quiet. A plate of 48 modes is not a piano's board; a measured board as a filter, or far more modes.
+* **The board is statistics, not a board.** Its modes are placed by a flat density with flat drive, so its response is flat where a real board's rises toward coincidence, about 1 to 2 kHz for spruce, and falls above, and the fit against the recording leaned on the shelf for that. A radiation envelope over the modes, from the literature's bridge responses; and the board's impedance draining each partial of the strings, which stays in the decay pairs.
+* **The spacing is nothing through the board alone**, since the board hears the note before it is placed; a board that heard the placed sides, each side's modes driven by its own side, would carry it at twice the modal cost. The board's own phases give the attack its width instead.
+* **The board has no evening of its own**: the evening is measured at the preset's rests, and the raindrop patches hear the board at theirs. Through the board alone the keys are within 6 dB of their mean, which the test holds; an evening at the patch's rests would close it.
 * **The bow's bottom octave**: slow to settle (above) and rough at C2 (-13 dB off its harmonics settled, -3 in its first half second). A player's cure is the attack, force and acceleration matched at the start (Guettler), and a friction that grips.
 * **The bowed string's high notes** are a bare sawtooth before the body; a width to the bow is not built.
 * **The bowed string and pan flute are sharp** (section 7), the bowed string by a constant 3 to 4 cents.

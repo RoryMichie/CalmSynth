@@ -30,14 +30,139 @@ fn released(at: usize, key: u8) -> Event {
 
 /// The piano kit straight into the output, with or without its board.
 fn kit_patch(body: &str) -> Document {
+    kit_patch_and_id(body).0
+}
+
+/// The same, with the kit's id.
+fn kit_patch_and_id(body: &str) -> (Document, calmsynth_engine::ModuleId) {
     let mut patch = Document::new();
     let kit = patch.add(InstrumentKit::piano());
     let output = patch.output();
     patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
-    let chosen = ["plate", "none"].iter().position(|&b| b == body).unwrap();
+    let chosen = ["plate", "none", "board"].iter().position(|&b| b == body).unwrap();
     let spec = InstrumentKit::piano().with_setting("body", &SettingChange::Choice(chosen)).unwrap();
     patch.replace(kit, spec).unwrap();
+    (patch, kit)
+}
+
+/// The piano kit heard through a board of so many modes alone, its strings silent, with the
+/// board's width and the spacing as given.
+fn board_patch(modes: i64, width: f32, spacing: f32) -> Document {
+    let (mut patch, kit) = kit_patch_and_id("board");
+    let spec = patch
+        .spec(kit)
+        .unwrap()
+        .with_setting("soundboard modes", &SettingChange::Whole(modes))
+        .unwrap();
+    patch.replace(kit, spec).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::STRINGS_LEVEL), -60.0).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::BOARD_LEVEL), 0.0).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::BOARD_WIDTH), width).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::SPACING), spacing).unwrap();
     patch
+}
+
+/// The correlation of two sides, -1 to 1.
+fn correlation(left: &[f32], right: &[f32]) -> f32 {
+    let (mut lr, mut ll, mut rr) = (0.0f64, 0.0f64, 0.0f64);
+    for (&l, &r) in left.iter().zip(right) {
+        lr += f64::from(l) * f64::from(r);
+        ll += f64::from(l) * f64::from(l);
+        rr += f64::from(r) * f64::from(r);
+    }
+    (lr / (ll * rr).sqrt().max(1e-30)) as f32
+}
+
+#[test]
+fn the_kit_through_its_board_is_as_the_reference_has_it() {
+    let patch = board_patch(256, 1.0, 0.0);
+    let engine = render(&patch, CONFIG, &[64; 80], &played());
+    let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
+    assert_same_bits(&engine.left, &reference[0]);
+    assert_same_bits(&engine.right, &reference[1]);
+}
+
+#[test]
+fn a_spaced_kit_is_as_the_reference_has_it() {
+    let (mut patch, kit) = kit_patch_and_id("plate");
+    patch.set_rest(kit.port(InstrumentKit::SPACING), 0.0015).unwrap();
+    let engine = render(&patch, CONFIG, &[64; 80], &played());
+    let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
+    assert_same_bits(&engine.left, &reference[0]);
+    assert_same_bits(&engine.right, &reference[1]);
+}
+
+/// The spacing puts a bass note's right side later than its left by the spacing's share of the
+/// key's distance from the middle, and a note in the middle not at all.
+#[test]
+fn the_spacing_puts_the_far_side_late() {
+    let (mut patch, kit) = kit_patch_and_id("none");
+    // The sympathetic strings are alike on both sides and would blur the lag.
+    let spec = patch
+        .spec(kit)
+        .unwrap()
+        .with_setting("sympathetic", &SettingChange::Switch(false))
+        .unwrap();
+    patch.replace(kit, spec).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::SPACING), 0.001).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::WIDTH), 0.0).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::KNOCK), -60.0).unwrap();
+    let lag_of = |key: u8| {
+        let played = [Event { at: 0, played: Played::Pressed { key, velocity: 0.7 } }];
+        let out = render(&patch, CONFIG, &[64; 40], &played);
+        // The lag that lines the right side up with the left best, over the first 2560 samples.
+        let (left, right) = (&out.left[..2560], &out.right[..2560]);
+        (0..96usize)
+            .max_by(|&a, &b| {
+                let score = |lag: usize| {
+                    left[..2560 - lag].iter().zip(&right[lag..]).map(|(l, r)| l * r).sum::<f32>()
+                };
+                score(a).partial_cmp(&score(b)).unwrap()
+            })
+            .unwrap()
+    };
+    // A0 is 1 ms, 48 samples, late on the right; the middle key, 64.5, has no key, and 64 is
+    // half a sample late.
+    assert_eq!(lag_of(21), 48);
+    assert!(lag_of(64) <= 1);
+}
+
+/// Through the board alone, with its width at 1, a high note's sides are far apart and a low
+/// note's alike; with its width at 0 every note is alike on both sides.
+#[test]
+fn the_board_hears_the_treble_apart_and_the_bass_alike() {
+    let ringing = |patch: &Document, key: u8| {
+        let played = [Event { at: 0, played: Played::Pressed { key, velocity: 0.7 } }];
+        let out = render(patch, CONFIG, &[64; 400], &played);
+        correlation(&out.left[2400..], &out.right[2400..])
+    };
+    let wide = board_patch(768, 1.0, 0.0);
+    let (low, high) = (ringing(&wide, 36), ringing(&wide, 96));
+    assert!(low > 0.7, "C2 through the wide board: correlation {low:.2}");
+    assert!(high < 0.5, "C7 through the wide board: correlation {high:.2}");
+    let narrow = board_patch(768, 0.0, 0.0);
+    let (low, high) = (ringing(&narrow, 36), ringing(&narrow, 96));
+    assert!(low > 0.999 && high > 0.999, "through the narrow board: {low:.3}, {high:.3}");
+}
+
+/// Through the board alone the keys stay about as even as the evening leaves them: every sixth
+/// key from C2 to C7 within 6 dB of their mean, by the evening's own measure.
+#[test]
+fn the_keys_are_even_through_the_board_alone() {
+    let patch = board_patch(768, 1.0, 0.0);
+    let mut blends = Vec::new();
+    for key in (36..=96).step_by(6) {
+        let played = [Event { at: 0, played: Played::Pressed { key, velocity: 0.7 } }];
+        let out = render(&patch, CONFIG, &[64; 300], &played).left;
+        let piece = &out[..19_200];
+        let peak = piece.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
+        blends.push(0.5 * (20.0 * peak.log10() + 20.0 * rms.log10()));
+    }
+    let mean = blends.iter().sum::<f32>() / blends.len() as f32;
+    for (blend, key) in blends.iter().zip((36..=96).step_by(6)) {
+        assert!((blend - mean).abs() < 6.0, "key {key} through the board: {blend:.1} dB, the mean {mean:.1}; all {blends:?}");
+    }
 }
 
 fn played() -> Vec<Event> {

@@ -36,7 +36,7 @@ use std::sync::Arc;
 use calmsynth_dsp::decibels;
 use calmsynth_dsp::line::Line;
 use calmsynth_dsp::mallet::{self, Blow, BlowShape};
-use calmsynth_dsp::modal::{self, Body, LANES, Lane, Loss, MOST_MODES, Modes, Tuned};
+use calmsynth_dsp::modal::{self, Body, Heard as ModeHeard, LANES, Lane, Loss, MOST_MODES, Modes, Tuned};
 use calmsynth_dsp::pitch::exp2;
 use calmsynth_dsp::string::{KarplusStrong, Place, TOP_HERTZ};
 use calmsynth_dsp::tube::{Bore, JetTuning, Mouth, jet_switch, jet_tuning, reed_reflection};
@@ -131,9 +131,22 @@ pub enum KitBody {
     Plate,
     /// Nothing: the parts as they are.
     None,
+    /// A piano's board: modes as dense as a large board's, each heard at two places, so that
+    /// the sides differ more the higher the mode (section 6.8 of the kit's doc).
+    Board,
 }
 
-const BODIES: [KitBody; 2] = [KitBody::Plate, KitBody::None];
+const BODIES: [KitBody; 3] = [KitBody::Plate, KitBody::None, KitBody::Board];
+
+/// The most a spaced pair's far side is late by, in seconds, at the ends of the keyboard.
+const SPACING_MOST: f32 = 0.002;
+
+/// Below this the board's two sides hear each mode alike, and above [`BOARD_APART_ABOVE`] as
+/// apart as the soundboard width says; between, by the octaves from the one to the other.
+const BOARD_ALIKE_BELOW: f64 = 150.0;
+const BOARD_APART_ABOVE: f64 = 1500.0;
+/// The highest mode a board has, in hertz, where the rate allows.
+const BOARD_TOP: f64 = 12_000.0;
 
 /// What the kit starts as: every setting and every rest at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -378,6 +391,11 @@ pub struct Rests {
     pub strings_level: f32,
     /// How far the keys are spread left and right, from 0 to 1.
     pub width: f32,
+    /// How late the far side of a note at either end of the keyboard arrives, in seconds, as a
+    /// spaced pair over the bridge would hear it; 0 for not at all.
+    pub spacing: f32,
+    /// How far apart the board's two sides hear its higher modes, from 0 to 1.
+    pub board_width: f32,
     /// How loud the hammer's knock and the damper's fall are, in dB; at -60, not there.
     pub knock: f32,
     pub damper_noise: f32,
@@ -474,25 +492,27 @@ impl InstrumentKit {
     pub const BASS_DAMPED_DECAY: usize = 33;
     pub const TREBLE_DAMPED_DECAY: usize = 34;
     pub const WIDTH: usize = 35;
-    pub const KNOCK: usize = 36;
-    pub const DAMPER_NOISE: usize = 37;
-    pub const TUBE_LEVEL: usize = 38;
-    pub const TUBE_DECAY: usize = 39;
+    pub const SPACING: usize = 36;
+    pub const KNOCK: usize = 37;
+    pub const DAMPER_NOISE: usize = 38;
+    pub const TUBE_LEVEL: usize = 39;
+    pub const TUBE_DECAY: usize = 40;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 40;
+    pub const VOICE_INPUTS: usize = 41;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 40;
-    pub const BOARD_DECAY: usize = 41;
-    pub const BOARD_TOP_DECAY: usize = 42;
-    pub const BOARD_STRIKE_POINT: usize = 43;
-    pub const BOARD_PICKUP_POINT: usize = 44;
-    pub const BOARD_LEVEL: usize = 45;
-    pub const STRINGS_LEVEL: usize = 46;
-    pub const SYMPATHETIC_LEVEL: usize = 47;
+    pub const BOARD_FREQUENCY: usize = 41;
+    pub const BOARD_DECAY: usize = 42;
+    pub const BOARD_TOP_DECAY: usize = 43;
+    pub const BOARD_STRIKE_POINT: usize = 44;
+    pub const BOARD_PICKUP_POINT: usize = 45;
+    pub const BOARD_LEVEL: usize = 46;
+    pub const STRINGS_LEVEL: usize = 47;
+    pub const SYMPATHETIC_LEVEL: usize = 48;
+    pub const BOARD_WIDTH: usize = 49;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
-    const LINK: usize = 8;
+    const LINK: usize = 9;
     const LINK_CHANNELS: usize = 3;
     /// The sympathetic strings are those of the keyboard, A0 to C8.
     const KEYS: usize = 88;
@@ -572,6 +592,8 @@ impl InstrumentKit {
                 board_level: -14.0,
                 strings_level: 0.0,
                 width: 0.5,
+                spacing: 0.0,
+                board_width: 1.0,
                 // Rory heard the knock and liked it, 4 October 2026: on, with the damper's fall,
                 // as the listening set had them.
                 knock: -18.0,
@@ -984,26 +1006,26 @@ impl ModuleSpec for InstrumentKit {
             ),
         ]);
         // A soundboard has its modes and its aspect.
+        if self.body != KitBody::None {
+            settings.push(Setting {
+                category: "soundboard",
+                name: "soundboard modes",
+                value: SettingValue::Whole {
+                    value: self.modes as i64,
+                    least: 1,
+                    most: MOST_MODES as i64,
+                },
+            });
+        }
         if self.body == KitBody::Plate {
-            settings.extend([
-                Setting {
-                    category: "soundboard",
-                    name: "soundboard modes",
-                    value: SettingValue::Whole {
-                        value: self.modes as i64,
-                        least: 1,
-                        most: MOST_MODES as i64,
-                    },
+            settings.push(Setting {
+                category: "soundboard",
+                name: "soundboard aspect",
+                value: SettingValue::Number {
+                    value: shortest(self.aspect),
+                    unit: "",
                 },
-                Setting {
-                    category: "soundboard",
-                    name: "soundboard aspect",
-                    value: SettingValue::Number {
-                        value: shortest(self.aspect),
-                        unit: "",
-                    },
-                },
-            ]);
+            });
         }
         settings.extend([
             Setting {
@@ -1131,6 +1153,7 @@ impl ModuleSpec for InstrumentKit {
         let (strings, bore) = (self.part == Part::Strings, self.part == Part::Bore);
         let modes = !strings && !bore;
         let board = self.body != KitBody::None;
+        let plate = self.body == KitBody::Plate;
         let number = |name: &'static str, rest: f32, depth: (f32, f32), nudge: f32| {
             Input::parameter(name, rest, Combines::Adds)
                 .depth(depth.0, depth.1)
@@ -1277,6 +1300,7 @@ impl ModuleSpec for InstrumentKit {
                 .used(self.dampers_to > 0)
                 .in_category(DAMPERS),
             number("width", r.width, (0.0, 0.5), 0.1).range(0.0, 1.0),
+            seconds("spacing", r.spacing, 0.001, 0.0001).range(0.0, SPACING_MOST),
             db("knock", r.knock).used(strikes).in_category(EXCITER),
             db("damper noise", r.damper_noise).used(self.dampers_to > 0).in_category(DAMPERS),
             db("tube level", r.tube_level).used(self.tubes).in_category("tube"),
@@ -1297,11 +1321,11 @@ impl ModuleSpec for InstrumentKit {
                 .in_category(BOARD)
                 .whole(),
             place("soundboard strike point", r.board_strike)
-                .used(board)
+                .used(plate)
                 .in_category(BOARD)
                 .whole(),
             place("soundboard pickup point", r.board_pickup)
-                .used(board)
+                .used(plate)
                 .in_category(BOARD)
                 .whole(),
             db("soundboard level", r.board_level).used(board).in_category(BOARD).whole(),
@@ -1309,6 +1333,11 @@ impl ModuleSpec for InstrumentKit {
             db("sympathetic level", r.sympathetic_level)
                 .used(self.sympathetic)
                 .in_category("sympathetic")
+                .whole(),
+            number("soundboard width", r.board_width, (0.0, 1.0), 0.1)
+                .range(0.0, 1.0)
+                .used(self.body == KitBody::Board)
+                .in_category(BOARD)
                 .whole(),
         ]
     }
@@ -1355,7 +1384,8 @@ impl ModuleSpec for InstrumentKit {
         } else {
             0
         };
-        Each::<KitVoice>::memory(voices) + voices * (part + exciter)
+        let spaced = Line::storage_len(spacing_longest(rate)) * size_of::<f32>();
+        Each::<KitVoice>::memory(voices) + voices * (part + exciter + spaced)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -1441,6 +1471,7 @@ impl ModuleSpec for InstrumentKit {
                     three_from: self.three_from,
                     dampers_to: self.dampers_to,
                 },
+                spaced: Line::new(spacing_longest(rate)),
                 rate,
             }
         })
@@ -1455,7 +1486,7 @@ impl ModuleSpec for InstrumentKit {
             0
         };
         size_of::<KitWhole>()
-            + lanes * (size_of::<Lane>() + size_of::<Tuned>() + 2 * size_of::<[f32; LANES]>())
+            + lanes * (size_of::<Lane>() + size_of::<Tuned>() + 2 * size_of::<[f32; LANES]>() + 2 * size_of::<ModeHeard>())
             + bank
     }
 
@@ -1494,8 +1525,10 @@ impl ModuleSpec for InstrumentKit {
             state: vec![Lane::default(); lanes].into_boxed_slice(),
             tuned: vec![Tuned::default(); lanes].into_boxed_slice(),
             heard: vec![[0.0; LANES]; lanes].into_boxed_slice(),
+            left: vec![ModeHeard::default(); lanes].into_boxed_slice(),
+            right: vec![ModeHeard::default(); lanes].into_boxed_slice(),
             drive: vec![[0.0; LANES]; lanes].into_boxed_slice(),
-            last: [u32::MAX; 6],
+            last: [u32::MAX; 7],
             due: 0,
             still: true,
             gain: 0.0,
@@ -1649,6 +1682,7 @@ struct Heard {
     level: f32,
     damped_decay: f32,
     width: f32,
+    spacing: f32,
     knock: f32,
     damper_noise: f32,
     tube_level: f32,
@@ -1760,7 +1794,14 @@ struct KitVoice {
     released: u32,
     rings: f32,
     settings: VoiceSettings,
+    /// The note as placed, kept for the far side to be read late by the spacing.
+    spaced: Line,
     rate: f32,
+}
+
+/// The most samples the spacing keeps a far side late by, at `rate`.
+fn spacing_longest(rate: f32) -> usize {
+    (SPACING_MOST * rate).ceil() as usize + 1
 }
 
 impl KitVoice {
@@ -1805,6 +1846,7 @@ impl KitVoice {
                 InstrumentKit::TREBLE_DAMPED_DECAY,
             ),
             width: mono(InstrumentKit::WIDTH),
+            spacing: mono(InstrumentKit::SPACING),
             knock: mono(InstrumentKit::KNOCK),
             damper_noise: mono(InstrumentKit::DAMPER_NOISE),
             tube_level: mono(InstrumentKit::TUBE_LEVEL),
@@ -2325,6 +2367,16 @@ impl Voice for KitVoice {
             (1.0 - pan.max(0.0), 1.0 + pan.min(0.0))
         };
         let mut sides = placed(heard.width);
+        // The spacing: a pair of microphones over the bridge hears a note's far side late, by
+        // how far the key is from the middle, up to the spacing at either end. The bass is late
+        // on the right and the treble on the left; a key in the middle is not late at all.
+        let rate = self.rate;
+        let late_by = |spacing: f32| {
+            let spacing = if spacing.is_finite() { spacing.clamp(0.0, SPACING_MOST) } else { 0.0 };
+            spacing * rate * ((along(key) - 0.5) * 2.0).abs()
+        };
+        let far_is_right = along(key) < 0.5;
+        let mut late = late_by(heard.spacing);
         let [link_left, link_right, link_mono] =
             outputs.channel_three(0);
         for at in 0..span {
@@ -2338,6 +2390,7 @@ impl Voice for KitVoice {
                 if let KitPart::Modes(part) = &mut self.part {
                     part.due = 0;
                 }
+                self.spaced.clear();
             }
             // A felt hammer on strings feels them at this sample: its blow is found once the
             // strings are read, below, and here only whether one begins, and its draw.
@@ -2412,11 +2465,23 @@ impl Voice for KitVoice {
             let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level + softer(&heard)));
             if !standing {
                 sides = placed(heard.width);
+                late = late_by(heard.spacing);
             }
             let thump = if self.thump.sounding() { self.thump.next(draw(&mut self.random) as f32) } else { 0.0 };
             let out = sounded * gain + thump;
-            link_left[at] = out * sides.0;
-            link_right[at] = out * sides.1;
+            self.spaced.push(out);
+            // The far side late by `late` samples: within a sample, a straight line between this
+            // sample and the last; beyond, the line's cubic. At no spacing it is the note itself.
+            let far = if late <= 0.0 {
+                out
+            } else if late < 1.0 {
+                out + (self.spaced.at(1) - out) * late
+            } else {
+                self.spaced.read(late)
+            };
+            let (left, right) = if far_is_right { (out, far) } else { (far, out) };
+            link_left[at] = left * sides.0;
+            link_right[at] = right * sides.1;
             link_mono[at] = out;
         }
         let quiet_after = |quiet: &mut u32| {
@@ -2644,10 +2709,14 @@ struct KitWhole {
     rate: f64,
     state: Box<[Lane]>,
     tuned: Box<[Tuned]>,
+    /// How much of each mode is heard: by the plate, at its pickup point, alike on both sides;
+    /// by the board, on the left and on the right, each at a phase of its own.
     heard: Box<[[f32; LANES]]>,
+    left: Box<[ModeHeard]>,
+    right: Box<[ModeHeard]>,
     drive: Box<[[f32; LANES]]>,
     /// What the board's inputs were heard as when it was last tuned, to the bit.
-    last: [u32; 6],
+    last: [u32; 7],
     /// Samples until the inputs are next looked at.
     due: u32,
     /// Whether every mode is at rest, exactly.
@@ -2671,20 +2740,30 @@ impl KitWhole {
         let pickup = mono(InstrumentKit::BOARD_PICKUP_POINT);
         let level = mono(InstrumentKit::BOARD_LEVEL);
         let strings = mono(InstrumentKit::STRINGS_LEVEL);
+        let width = mono(InstrumentKit::BOARD_WIDTH);
         // The part itself beside the board: at -60 dB and below, not heard at all.
         self.dry = if strings > -60.0 { decibels::gain(strings) } else { 0.0 };
-        let now = [frequency, decay, top, strike, pickup, level].map(f32::to_bits);
+        let now = [frequency, decay, top, strike, pickup, level, width].map(f32::to_bits);
         if now == self.last {
             return;
         }
         if now[5] != self.last[5] {
             self.gain = decibels::gain(if level.is_finite() { level } else { -1000.0 });
         }
-        if now[..5] == self.last[..5] {
+        // The plate hears no width and the board no places.
+        let shaped_by = |now: &[u32; 7]| match self.body {
+            KitBody::Board => [now[0], now[1], now[2], now[6], 0, 0, 0],
+            _ => [now[0], now[1], now[2], now[3], now[4], 0, 0],
+        };
+        if shaped_by(&now) == shaped_by(&self.last) {
             self.last = now;
             return;
         }
         self.last = now;
+        if self.body == KitBody::Board {
+            self.tune_board(frequency, decay, top, width);
+            return;
+        }
         let finite = |x: f32, otherwise: f32| if x.is_finite() { x } else { otherwise };
         let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
         let lowest = f64::from(finite(frequency, 85.0)).clamp(0.0, self.rate);
@@ -2714,6 +2793,86 @@ impl KitWhole {
             self.drive[lane] = drive;
             self.tuned[lane].set(&cycles, &falls, &self.drive[lane]);
             self.heard[lane] = heard;
+        }
+    }
+}
+
+impl KitWhole {
+    /// Tunes the board: `modes` modes spread evenly in hertz from `lowest` to [`BOARD_TOP`],
+    /// each jittered within its slot so no two are alike, each falling by the loss the decay
+    /// and top decay set, each driven alike and heard by a gain of its own on each side. What a
+    /// side hears of a mode is drawn as a normal number: a share of one draw both sides have
+    /// and a share of a draw of its own, the latter growing with the mode's frequency from
+    /// [`BOARD_ALIKE_BELOW`] to [`BOARD_APART_ABOVE`] and with the width, so the sides are alike
+    /// in the bass and apart in the treble, as two ears hear a large board. The draws come from
+    /// one fixed seed, so a board of so many modes is the same board on every machine.
+    fn tune_board(&mut self, lowest: f32, decay: f32, top: f32, width: f32) {
+        let finite = |x: f32, otherwise: f32| if x.is_finite() { x } else { otherwise };
+        let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
+        let lowest = f64::from(finite(lowest, 50.0)).clamp(1.0, 0.45 * self.rate);
+        let highest = BOARD_TOP.min(0.45 * self.rate).max(lowest + 1.0);
+        let top_hertz = TOP_HERTZ.max(2.0 * lowest).min(0.45 * self.rate);
+        let loss = Loss::new(f64::from(decay), f64::from(top), lowest, top_hertz);
+        let width = f64::from(finite(width, 1.0).clamp(0.0, 1.0));
+        let per_sample = (modal::DRIVE / self.rate) as f32;
+        let per_rate = 1.0 / self.rate;
+        let modes = self.modes;
+        // About as loud as a plate of 48 modes, whatever the count.
+        let scale = (48.0 / modes as f64).sqrt();
+        let step = (highest - lowest) / modes as f64;
+        let octaves = (BOARD_APART_ABOVE / BOARD_ALIKE_BELOW).log2();
+        // SplitMix64 from a fixed seed, a uniform draw from 0 to 1 and a normal one by Box
+        // and Muller.
+        let mut state: u64 = 0x5EED_B0A2_D000_0001;
+        let mut uniform = move || {
+            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^= z >> 31;
+            (z >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut normal = move || {
+            let u = (1.0 - uniform()).max(1e-300);
+            let v = uniform();
+            (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
+        };
+        let lanes = modes.div_ceil(LANES);
+        for lane in 0..lanes {
+            let mut cycles = [1.0f64; LANES];
+            let mut falls = [0.0f64; LANES];
+            let mut left = ModeHeard::default();
+            let mut right = ModeHeard::default();
+            let mut drive = [0.0f32; LANES];
+            for l in 0..LANES {
+                let k = lane * LANES + l;
+                if k >= modes {
+                    continue;
+                }
+                let hertz = lowest + (k as f64 + uniform()) * step;
+                cycles[l] = hertz * per_rate;
+                falls[l] = loss.at(hertz) * per_rate;
+                // What both sides share is in phase; what each side has of its own is a
+                // complex draw, at a phase of its own, as a second microphone's would be.
+                let shared = normal();
+                let (own_left, own_right) = ((normal(), normal()), (normal(), normal()));
+                let apart = width * ((hertz / BOARD_ALIKE_BELOW).log2() / octaves).clamp(0.0, 1.0);
+                let alike = 1.0 - apart;
+                // Held to one power whatever the share, so the width moves nothing but the
+                // sides: the complex draw has twice a real one's power, so its share is halved.
+                let own = apart / std::f64::consts::SQRT_2;
+                let norm = scale / (alike * alike + apart * apart).sqrt();
+                let heard = modal::below_half_the_rate(cycles[l]);
+                left.re[l] = ((alike * shared + own * own_left.0) * norm) as f32 * heard;
+                left.im[l] = (own * own_left.1 * norm) as f32 * heard;
+                right.re[l] = ((alike * shared + own * own_right.0) * norm) as f32 * heard;
+                right.im[l] = (own * own_right.1 * norm) as f32 * heard;
+                drive[l] = per_sample;
+            }
+            self.drive[lane] = drive;
+            self.tuned[lane].set(&cycles, &falls, &self.drive[lane]);
+            self.left[lane] = left;
+            self.right[lane] = right;
         }
     }
 }
@@ -2759,16 +2918,17 @@ impl Module for KitWhole {
         for (strings, placed) in strings.into_iter().zip(placed) {
             strings.copy_from_slice(placed);
         }
-        // What the board and the sympathetic strings add, alike on both sides.
-        let mut added = [0.0f32; CHUNK];
-        let added = &mut added[..span];
+        // What the board and the sympathetic strings add: the plate and the bank alike on both
+        // sides, the board on each side as it hears it.
+        let mut added = [[0.0f32; CHUNK]; 2];
+        let [added_left, added_right] = &mut added;
         // The part's own gain, run by run as the board's is; all of it where there is no board.
         let mut dry = [1.0f32; CHUNK];
         if self.body != KitBody::None {
             // The board hears the note before it was placed. It is tuned every RETUNED_EVERY
             // samples where an input has moved, in runs, and its level is applied run by run too,
             // so that the samples are the same however the stream is cut into spans.
-            let mut board = [0.0f32; CHUNK];
+            let mut board = [[0.0f32; CHUNK]; 2];
             let mut at = 0;
             while at < span {
                 if self.due == 0 {
@@ -2776,20 +2936,44 @@ impl Module for KitWhole {
                     self.due = RETUNED_EVERY;
                 }
                 let run = (self.due as usize).min(span - at);
-                let (heard, out) = (&whole[at..at + run], &mut board[..run]);
+                let heard = &whole[at..at + run];
+                let [out_left, out_right] = &mut board;
+                let (out_left, out_right) = (&mut out_left[..run], &mut out_right[..run]);
                 let silence = heard.iter().all(|&x| x == 0.0);
                 if self.still && silence {
-                    out.fill(0.0);
+                    out_left.fill(0.0);
+                    out_right.fill(0.0);
                 } else {
                     self.still = false;
-                    if silence {
-                        modal::ring(&mut self.state, &self.tuned, &self.heard, out);
-                    } else {
-                        modal::run(&mut self.state, &self.tuned, &self.heard, heard, out);
+                    match (self.body, silence) {
+                        (KitBody::Board, true) => modal::ring_stereo(
+                            &mut self.state,
+                            &self.tuned,
+                            &self.left,
+                            &self.right,
+                            [out_left, out_right],
+                        ),
+                        (KitBody::Board, false) => modal::run_stereo(
+                            &mut self.state,
+                            &self.tuned,
+                            &self.left,
+                            &self.right,
+                            heard,
+                            [out_left, out_right],
+                        ),
+                        (_, true) => {
+                            modal::ring(&mut self.state, &self.tuned, &self.heard, out_left);
+                            out_right.copy_from_slice(out_left);
+                        }
+                        (_, false) => {
+                            modal::run(&mut self.state, &self.tuned, &self.heard, heard, out_left);
+                            out_right.copy_from_slice(out_left);
+                        }
                     }
                 }
-                for (k, &board) in out.iter().enumerate() {
-                    added[at + k] += board * self.gain;
+                for k in 0..run {
+                    added_left[at + k] += board[0][k] * self.gain;
+                    added_right[at + k] += board[1][k] * self.gain;
                     dry[at + k] = self.dry;
                 }
                 self.due -= run as u32;
@@ -2808,12 +2992,17 @@ impl Module for KitWhole {
             // begins, so the bank is tuned at the span's start and run over it whole.
             bank.follow(voices);
             let level = inputs.mono(InstrumentKit::SYMPATHETIC_LEVEL - InstrumentKit::VOICE_INPUTS, 0);
-            bank.run(whole, added, level);
+            let mut rung = [0.0f32; CHUNK];
+            bank.run(whole, &mut rung[..span], level);
+            for at in 0..span {
+                added_left[at] += rung[at];
+                added_right[at] += rung[at];
+            }
         }
         let [left, right] = audio;
         for at in 0..span {
-            left[at] = dry[at] * placed[0][at] + added[at];
-            right[at] = dry[at] * placed[1][at] + added[at];
+            left[at] = dry[at] * placed[0][at] + added_left[at];
+            right[at] = dry[at] * placed[1][at] + added_right[at];
         }
     }
 }

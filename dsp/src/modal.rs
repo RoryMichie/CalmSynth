@@ -527,6 +527,76 @@ pub fn ring(state: &mut [Lane], tuned: &[Tuned], heard: &[[f32; LANES]], output:
     }
 }
 
+/// How much of each of four modes a side hears, as a complex number: the real part is the mode
+/// as [`run`] hears it, the imaginary part the mode a quarter of a cycle on, so a side with both
+/// hears the mode at a phase of its own, which is what a second ear or microphone does.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Heard {
+    pub re: [f32; LANES],
+    pub im: [f32; LANES],
+}
+
+/// As [`run`], heard at two places at once, each mode by its [`Heard`] on the `left` and on the
+/// `right`, for a board heard by a pair of ears or microphones. The modes are turned once.
+#[inline]
+pub fn run_stereo(
+    state: &mut [Lane],
+    tuned: &[Tuned],
+    left: &[Heard],
+    right: &[Heard],
+    input: &[f32],
+    output: [&mut [f32]; 2],
+) {
+    let [out_left, out_right] = output;
+    for ((&x, out_l), out_r) in input.iter().zip(out_left).zip(out_right) {
+        let x = if x.is_nan() { 0.0 } else { x.clamp(-1e6, 1e6) };
+        let mut sums_l = [0.0f32; LANES];
+        let mut sums_r = [0.0f32; LANES];
+        for (((lane, tuned), left), right) in state.iter_mut().zip(tuned).zip(left).zip(right) {
+            let (re, im) = (lane.re, lane.im);
+            let turned_re: [f32; LANES] =
+                std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l] + tuned.ar[l] * x);
+            let turned_im: [f32; LANES] =
+                std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l] + tuned.ai[l] * x);
+            lane.re = turned_re;
+            lane.im = turned_im;
+            sums_l = std::array::from_fn(|l| sums_l[l] + left.re[l] * turned_re[l] + left.im[l] * turned_im[l]);
+            sums_r = std::array::from_fn(|l| sums_r[l] + right.re[l] * turned_re[l] + right.im[l] * turned_im[l]);
+        }
+        *out_l = (sums_l[0] + sums_l[1]) + (sums_l[2] + sums_l[3]);
+        *out_r = (sums_r[0] + sums_r[1]) + (sums_r[2] + sums_r[3]);
+    }
+}
+
+/// As [`ring`], heard at two places: [`run_stereo`] with silence put in, to the bit.
+#[inline]
+pub fn ring_stereo(
+    state: &mut [Lane],
+    tuned: &[Tuned],
+    left: &[Heard],
+    right: &[Heard],
+    output: [&mut [f32]; 2],
+) {
+    let [out_left, out_right] = output;
+    for (out_l, out_r) in out_left.iter_mut().zip(out_right) {
+        let mut sums_l = [0.0f32; LANES];
+        let mut sums_r = [0.0f32; LANES];
+        for (((lane, tuned), left), right) in state.iter_mut().zip(tuned).zip(left).zip(right) {
+            let (re, im) = (lane.re, lane.im);
+            let turned_re: [f32; LANES] =
+                std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l]);
+            let turned_im: [f32; LANES] =
+                std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l]);
+            lane.re = turned_re;
+            lane.im = turned_im;
+            sums_l = std::array::from_fn(|l| sums_l[l] + left.re[l] * turned_re[l] + left.im[l] * turned_im[l]);
+            sums_r = std::array::from_fn(|l| sums_r[l] + right.re[l] * turned_re[l] + right.im[l] * turned_im[l]);
+        }
+        *out_l = (sums_l[0] + sums_l[1]) + (sums_l[2] + sums_l[3]);
+        *out_r = (sums_r[0] + sums_r[1]) + (sums_r[2] + sums_r[3]);
+    }
+}
+
 /// What the modes add up to as they stand, each by its share in `weights`: how far the part
 /// moves at a place, given each mode's shape there, for an exciter that feels it (the instrument
 /// kit's felt hammer). What [`run`] gives for the sample just taken, read again elsewhere.
