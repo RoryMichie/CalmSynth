@@ -1379,6 +1379,16 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     fn inputs(&self) -> Vec<Input>;
 
+    /// The spec as it is with the patch's rests, one for each input in order, where what it
+    /// builds depends on them: the instrument kit evens its keys by measuring itself, and
+    /// measures itself as the patch has it. None, as most specs have it, is the spec as it is.
+    /// Called by the planner as it builds, so a rest moved while a module plays is taken up
+    /// when the module is next built.
+    fn at_rests(&self, rests: &[f32]) -> Option<std::sync::Arc<dyn ModuleSpec>> {
+        let _ = rests;
+        None
+    }
+
     fn outputs(&self) -> Vec<Output>;
 
     /// Whether a modulation made from this module keeps its line as the module's outputs change

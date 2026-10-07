@@ -1656,7 +1656,13 @@ impl Planner {
         for (slot, &body) in order.iter().enumerate() {
             let placed = &bodies[body];
             let module = placed.module;
-            let spec = specs[module];
+            // A spec that builds by the patch's rests is given them (the instrument kit's
+            // evening).
+            let rested = specs[module].at_rests(&document.rests_of(ids[module]));
+            let spec: &dyn crate::ModuleSpec = match &rested {
+                Some(rested) => rested.as_ref(),
+                None => specs[module],
+            };
             let voiced = placed.per_voice;
             let voices = if voiced { in_a_shard } else { 1 };
             // A module whose number of voices has changed, or whose spec has been replaced, is a

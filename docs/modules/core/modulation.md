@@ -50,3 +50,7 @@ Deleting a modulation (gestures::remove_module) puts nothing back, and deletes w
 * testing/tests/signals.rs: a modulation runs from its minimum to its maximum; one from nothing to nothing changes nothing; a modulation may itself be modulated.
 * testing/tests/gestures.rs: a connection to a parameter makes a modulation at the input's depth; deleting a connection through a modulation deletes the modulation; a modulation's maximum is modulated as any parameter is and goes with it.
 * testing/tests/silence.rs: a muted modulator takes its modulation with it.
+
+## 5. Open
+
+* **A source's range is taken when the modulation is made and not again.** A function's output declares its lowest and highest over its range setting; a modulation made from it keeps that pair, so a range changed afterwards (0 to 1 made -1 to 1 and back) leaves the modulation mapping the old pair, and a stretch meant to add 0.005 semitones added 0.47. The cure is to disconnect and modulate again; the fix is for an edit that changes a source's declared range to tell its modulations, as the macro's range change already does.

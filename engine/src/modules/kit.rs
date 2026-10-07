@@ -350,6 +350,10 @@ pub struct InstrumentKit {
     part_shapes: Option<Arc<Modes>>,
     shapes: Arc<Modes>,
     sympathetic_shapes: Arc<Modes>,
+    /// Where the patch has every input rest, one for each in order, given by the planner as
+    /// the kit is built ([`ModuleSpec::at_rests`]): what the evening measures the kit at. None
+    /// until the planner gives them, when the preset's rests stand in.
+    evened_at: Option<Box<[f32]>>,
 }
 
 /// Where the kit's inputs rest, in the order of its inputs; a pair is the bass end and then the
@@ -396,6 +400,8 @@ pub struct Rests {
     pub spacing: f32,
     /// How far apart the board's two sides hear its higher modes, from 0 to 1.
     pub board_width: f32,
+    /// The board's coincidence frequency, in hertz: its radiation rises to it and falls above.
+    pub board_coincidence: f32,
     /// How loud the hammer's knock and the damper's fall are, in dB; at -60, not there.
     pub knock: f32,
     pub damper_noise: f32,
@@ -427,6 +433,7 @@ impl std::fmt::Debug for InstrumentKit {
             .field("tubes", &self.tubes)
             .field("evens", &self.evens)
             .field("rests", &self.rests)
+            .field("evened_at", &self.evened_at)
             .finish_non_exhaustive()
     }
 }
@@ -451,6 +458,7 @@ impl PartialEq for InstrumentKit {
             && self.tubes == other.tubes
             && self.evens == other.evens
             && self.rests == other.rests
+            && self.evened_at == other.evened_at
     }
 }
 
@@ -510,9 +518,10 @@ impl InstrumentKit {
     pub const STRINGS_LEVEL: usize = 47;
     pub const SYMPATHETIC_LEVEL: usize = 48;
     pub const BOARD_WIDTH: usize = 49;
+    pub const BOARD_COINCIDENCE: usize = 50;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
-    const LINK: usize = 9;
+    const LINK: usize = 10;
     const LINK_CHANNELS: usize = 3;
     /// The sympathetic strings are those of the keyboard, A0 to C8.
     const KEYS: usize = 88;
@@ -540,7 +549,9 @@ impl InstrumentKit {
     /// treble hammer, whose contact outlasts the string's period, the felt feeding on the
     /// returning wave at a give of 1.6 blew the top two keys up by 20 dB.
     pub fn piano() -> Self {
-        let (modes, aspect) = (48, 1.6);
+        // Heard through its board alone, as a piano is (section 6.8 of its doc): a board of
+        // 768 modes, which has the treble's modes a plate lacks and the width of a real one.
+        let (modes, aspect) = (768, 1.6);
         Self {
             instrument: Instrument::Piano,
             exciter: Exciter::FeltHammer,
@@ -552,7 +563,7 @@ impl InstrumentKit {
             two_from: 30,
             three_from: 43,
             dampers_to: 88,
-            body: KitBody::Plate,
+            body: KitBody::Board,
             modes,
             aspect,
             sympathetic: true,
@@ -584,16 +595,19 @@ impl InstrumentKit {
                 bell: (1500.0, 1500.0),
                 level: (0.0, 0.0),
                 damped_decay: (0.12, 0.12),
-                board_frequency: 85.0,
-                board_decay: 0.6,
-                board_top_decay: 0.25,
+                // The board: from 50 Hz, a grand's first mode, ringing 0.4 s and 0.15 at 4 kHz,
+                // rising toward coincidence at 1.5 kHz; the strings heard through it alone.
+                board_frequency: 50.0,
+                board_decay: 0.4,
+                board_top_decay: 0.15,
                 board_strike: 0.3,
                 board_pickup: 0.65,
-                board_level: -14.0,
-                strings_level: 0.0,
+                board_level: 0.0,
+                strings_level: -60.0,
                 width: 0.5,
                 spacing: 0.0,
                 board_width: 1.0,
+                board_coincidence: 1500.0,
                 // Rory heard the knock and liked it, 4 October 2026: on, with the damper's fall,
                 // as the listening set had them.
                 knock: -18.0,
@@ -610,6 +624,7 @@ impl InstrumentKit {
             part_shapes: None,
             shapes: Arc::new(Modes::new(Body::Plate { aspect }, modes)),
             sympathetic_shapes: Arc::new(Modes::new(Body::String, 8)),
+            evened_at: None,
         }
     }
 
@@ -849,6 +864,14 @@ impl InstrumentKit {
         if patch.connect(kit.port(Self::AUDIO), output.port(0)).is_err() {
             return [0.0; EVENED_KEYS];
         }
+        // As the patch has the inputs rest, where the planner has said; else as the preset has.
+        if let Some(rests) = &self.evened_at {
+            for (port, &rest) in rests.iter().enumerate() {
+                if patch.set_rest(kit.port(port), rest).is_err() {
+                    break;
+                }
+            }
+        }
         let samples = (EVENED_OVER * RATE) as usize;
         let from = if strikes { 0 } else { (EVENED_FROM * RATE) as usize };
         let mut evening = [0.0f32; EVENED_KEYS];
@@ -866,9 +889,12 @@ impl InstrumentKit {
                     if at + k < from {
                         continue;
                     }
-                    let x = 0.5 * (l + r);
-                    peak = peak.max(x.abs());
-                    squares += f64::from(x * x);
+                    // The two sides' power and the louder peak, not the middle's: through a
+                    // board the sides differ in phase, and the middle loses what they cancel,
+                    // which a listener with two ears does not. Alike on both sides, as the
+                    // plate is, this is the middle to the bit.
+                    peak = peak.max(l.abs()).max(r.abs());
+                    squares += 0.5 * (f64::from(l * l) + f64::from(r * r));
                     counted += 1;
                 }
                 at += BLOCK;
@@ -1339,6 +1365,11 @@ impl ModuleSpec for InstrumentKit {
                 .used(self.body == KitBody::Board)
                 .in_category(BOARD)
                 .whole(),
+            hertz("soundboard coincidence", r.board_coincidence, 1000.0, 100.0)
+                .range(200.0, 8000.0)
+                .used(self.body == KitBody::Board)
+                .in_category(BOARD)
+                .whole(),
         ]
     }
 
@@ -1359,6 +1390,22 @@ impl ModuleSpec for InstrumentKit {
 
     fn link_channels(&self) -> usize {
         Self::LINK_CHANNELS
+    }
+
+    /// The kit with the patch's rests to even itself at, where they differ from the preset's;
+    /// a kit at the preset's rests is as it is, and shares its evening with every such kit.
+    fn at_rests(&self, rests: &[f32]) -> Option<Arc<dyn ModuleSpec>> {
+        if !self.evens || rests.len() != self.inputs().len() {
+            return None;
+        }
+        let preset: Vec<f32> = self.inputs().iter().map(|input| input.rest).collect();
+        if rests.iter().zip(&preset).all(|(a, b)| a.to_bits() == b.to_bits()) {
+            return None;
+        }
+        Some(Arc::new(Self {
+            evened_at: Some(rests.to_vec().into_boxed_slice()),
+            ..self.clone()
+        }))
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -1528,7 +1575,7 @@ impl ModuleSpec for InstrumentKit {
             left: vec![ModeHeard::default(); lanes].into_boxed_slice(),
             right: vec![ModeHeard::default(); lanes].into_boxed_slice(),
             drive: vec![[0.0; LANES]; lanes].into_boxed_slice(),
-            last: [u32::MAX; 7],
+            last: [u32::MAX; 8],
             due: 0,
             still: true,
             gain: 0.0,
@@ -2716,7 +2763,7 @@ struct KitWhole {
     right: Box<[ModeHeard]>,
     drive: Box<[[f32; LANES]]>,
     /// What the board's inputs were heard as when it was last tuned, to the bit.
-    last: [u32; 7],
+    last: [u32; 8],
     /// Samples until the inputs are next looked at.
     due: u32,
     /// Whether every mode is at rest, exactly.
@@ -2741,19 +2788,20 @@ impl KitWhole {
         let level = mono(InstrumentKit::BOARD_LEVEL);
         let strings = mono(InstrumentKit::STRINGS_LEVEL);
         let width = mono(InstrumentKit::BOARD_WIDTH);
+        let coincidence = mono(InstrumentKit::BOARD_COINCIDENCE);
         // The part itself beside the board: at -60 dB and below, not heard at all.
         self.dry = if strings > -60.0 { decibels::gain(strings) } else { 0.0 };
-        let now = [frequency, decay, top, strike, pickup, level, width].map(f32::to_bits);
+        let now = [frequency, decay, top, strike, pickup, level, width, coincidence].map(f32::to_bits);
         if now == self.last {
             return;
         }
         if now[5] != self.last[5] {
             self.gain = decibels::gain(if level.is_finite() { level } else { -1000.0 });
         }
-        // The plate hears no width and the board no places.
-        let shaped_by = |now: &[u32; 7]| match self.body {
-            KitBody::Board => [now[0], now[1], now[2], now[6], 0, 0, 0],
-            _ => [now[0], now[1], now[2], now[3], now[4], 0, 0],
+        // The plate hears no width or coincidence and the board no places.
+        let shaped_by = |now: &[u32; 8]| match self.body {
+            KitBody::Board => [now[0], now[1], now[2], now[6], now[7], 0, 0, 0],
+            _ => [now[0], now[1], now[2], now[3], now[4], 0, 0, 0],
         };
         if shaped_by(&now) == shaped_by(&self.last) {
             self.last = now;
@@ -2761,7 +2809,7 @@ impl KitWhole {
         }
         self.last = now;
         if self.body == KitBody::Board {
-            self.tune_board(frequency, decay, top, width);
+            self.tune_board(frequency, decay, top, width, coincidence);
             return;
         }
         let finite = |x: f32, otherwise: f32| if x.is_finite() { x } else { otherwise };
@@ -2806,10 +2854,17 @@ impl KitWhole {
     /// [`BOARD_ALIKE_BELOW`] to [`BOARD_APART_ABOVE`] and with the width, so the sides are alike
     /// in the bass and apart in the treble, as two ears hear a large board. The draws come from
     /// one fixed seed, so a board of so many modes is the same board on every machine.
-    fn tune_board(&mut self, lowest: f32, decay: f32, top: f32, width: f32) {
+    fn tune_board(&mut self, lowest: f32, decay: f32, top: f32, width: f32, coincidence: f32) {
         let finite = |x: f32, otherwise: f32| if x.is_finite() { x } else { otherwise };
         let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
         let lowest = f64::from(finite(lowest, 50.0)).clamp(1.0, 0.45 * self.rate);
+        // The radiation: a board's bridge-to-sound response is about level up to the
+        // coincidence frequency, where its bending waves reach the speed of sound, and falls
+        // beyond it as the modes damp: level up to it, 6 dB an octave down beyond. A rise of
+        // 3 dB an octave below it, tried first, put a D sharp 3's fundamental 20 dB under its
+        // partials where the Arius recording has it strongest.
+        let coincidence = f64::from(finite(coincidence, 1500.0)).clamp(200.0, 8000.0);
+        let radiates = |hertz: f64| if hertz < coincidence { 1.0 } else { coincidence / hertz };
         let highest = BOARD_TOP.min(0.45 * self.rate).max(lowest + 1.0);
         let top_hertz = TOP_HERTZ.max(2.0 * lowest).min(0.45 * self.rate);
         let loss = Loss::new(f64::from(decay), f64::from(top), lowest, top_hertz);
@@ -2832,11 +2887,32 @@ impl KitWhole {
             z ^= z >> 31;
             (z >> 11) as f64 / (1u64 << 53) as f64
         };
-        let mut normal = move || {
-            let u = (1.0 - uniform()).max(1e-300);
-            let v = uniform();
-            (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
+        // A mode's gain is a magnitude from a half to one (its power uniform over a quarter to
+        // one) at a random sign or, for a side's own part, a random phase. A normal draw would
+        // be a point on the board, whose mobility varies 10 dB and more from mode to mode;
+        // what is radiated is the board as a whole, which is smoother, and a normal draw put a
+        // note's fundamental 16 dB under its second partial.
+        // What both sides share is positive: with a random sign the tails of two neighbouring
+        // modes of opposite sign cancel between them, a true zero, as a point on a board has
+        // between its poles, and D sharp 3's fundamental fell into one 12 dB deep whatever the
+        // decay; the board as a whole radiates no such zeros.
+        let mut magnitude = move || (0.25 + 0.75 * uniform()).sqrt();
+        let mut phased = move || {
+            let (m, theta) = (magnitude(), std::f64::consts::TAU * uniform());
+            (m * theta.cos(), m * theta.sin())
         };
+        // The lowest modes sit one to a key, from the first key at or above the lowest up to
+        // where the even spacing is finer than a semitone, each within 2 percent of its key:
+        // spaced evenly, a mode every 15 Hz sits a bass note's fundamental between two modes
+        // as often as not, 10 to 20 dB down, a dead note, which a maker voices out of a
+        // board; the rest are spread evenly from there to the top.
+        let semitone = 2f64.powf(1.0 / 12.0);
+        let first_key = (lowest / 27.5).log2().mul_add(12.0, 0.0).ceil().max(0.0);
+        let keyed_to = (step / (semitone - 1.0)).max(lowest);
+        let keyed = ((keyed_to / 27.5).log2() * 12.0 - first_key).ceil().max(0.0) as usize;
+        let keyed = keyed.min(modes.saturating_sub(1));
+        let from = 27.5 * semitone.powf(first_key + keyed as f64);
+        let step = (highest - from).max(1.0) / (modes - keyed) as f64;
         let lanes = modes.div_ceil(LANES);
         for lane in 0..lanes {
             let mut cycles = [1.0f64; LANES];
@@ -2849,19 +2925,23 @@ impl KitWhole {
                 if k >= modes {
                     continue;
                 }
-                let hertz = lowest + (k as f64 + uniform()) * step;
+                let hertz = if k < keyed {
+                    27.5 * semitone.powf(first_key + k as f64) * (1.0 + 0.02 * (uniform() - 0.5))
+                } else {
+                    from + ((k - keyed) as f64 + uniform()) * step
+                };
                 cycles[l] = hertz * per_rate;
                 falls[l] = loss.at(hertz) * per_rate;
                 // What both sides share is in phase; what each side has of its own is a
                 // complex draw, at a phase of its own, as a second microphone's would be.
-                let shared = normal();
-                let (own_left, own_right) = ((normal(), normal()), (normal(), normal()));
+                let shared = magnitude();
+                let (own_left, own_right) = (phased(), phased());
                 let apart = width * ((hertz / BOARD_ALIKE_BELOW).log2() / octaves).clamp(0.0, 1.0);
                 let alike = 1.0 - apart;
                 // Held to one power whatever the share, so the width moves nothing but the
-                // sides: the complex draw has twice a real one's power, so its share is halved.
-                let own = apart / std::f64::consts::SQRT_2;
-                let norm = scale / (alike * alike + apart * apart).sqrt();
+                // sides.
+                let own = apart;
+                let norm = scale * radiates(hertz) / (alike * alike + apart * apart).sqrt();
                 let heard = modal::below_half_the_rate(cycles[l]);
                 left.re[l] = ((alike * shared + own * own_left.0) * norm) as f32 * heard;
                 left.im[l] = (own * own_left.1 * norm) as f32 * heard;

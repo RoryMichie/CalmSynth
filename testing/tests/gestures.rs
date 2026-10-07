@@ -646,7 +646,9 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
         calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played).left
     };
     let (one, three) = (peak(&render_notes(&[60])), peak(&render_notes(&[60, 64, 67])));
-    assert!(three < 2.0 * one, "one note {one}, three {three}");
+    // Through the board the three notes' partials add as they draw it: 2.3 times one note's
+    // peak, where three kits added would be three.
+    assert!(three < 2.6 * one, "one note {one}, three {three}");
     // And through the sum it is the kit straight to the output, sample for sample, its
     // soundboard ringing on after its voices have ended.
     let through = render_notes(&[60, 64, 67]);
