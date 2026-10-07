@@ -625,6 +625,28 @@ impl Editing {
     }
 
     /// Sends to the audio thread, where a slot has been seen to be free.
+    /// Builds the modules anew, with the rings at their ports, as the cure for a module whose
+    /// state is not a number (calmsynth_engine::Engine::take_unsound). The document is as it
+    /// was, so the controller is told nothing of the patch; the player hears of it by the
+    /// engine's reading. Where no plan can be sent, nothing is done: the engine tells again in
+    /// a second.
+    pub fn renew(&mut self, modules: Vec<ModuleId>) {
+        if modules.is_empty() || self.to_audio.slots() == 0 {
+            return;
+        }
+        for &module in &modules {
+            self.planner.renew(module);
+            let name = self
+                .document
+                .name(module)
+                .map_or_else(|| format!("module {}", module.number()), str::to_string);
+            crate::log(&format!("{name} was not a number: built anew"));
+        }
+        let handover = self.planner.plan(&self.document);
+        self.latency = handover.plan().latency();
+        self.send(ToAudio::Plan(handover));
+    }
+
     fn send(&mut self, item: ToAudio) {
         if self.to_audio.push(item).is_err() {
             unreachable!("a slot was free and only this side pushes");

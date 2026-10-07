@@ -2584,6 +2584,13 @@ public sealed class ReadingTests
     }
 
     [Fact]
+    public void AModuleFoundNotANumberIsSaidByName()
+    {
+        var module = new Module(7, "filter1", "filter", "", false, false, Voicing.Global, false, [], [], []);
+        Assert.Equal("filter1 not a number, made anew", Readings.SayUnsound(module));
+    }
+
+    [Fact]
     public void AReadingIsSaidInItsOwnTerms()
     {
         Assert.Equal("-6.0 dB", Readings.Decibels(0.5f));

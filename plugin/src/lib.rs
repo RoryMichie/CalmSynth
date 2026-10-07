@@ -81,6 +81,8 @@ const MOST_EVENTS: usize = 1024;
 
 /// How many readings may wait for the link to send them; more are dropped.
 const READINGS_WAITING: usize = 1024;
+/// How many modules found unsound wait for the link to build them anew.
+const UNSOUND_WAITING: usize = 64;
 
 /// The most tasks the voices are split among, where the host has a thread pool: on Rory's
 /// i7-12700F, eight did best and twelve worse (docs/engine/performance.md, section 5), as its four efficient
@@ -256,6 +258,7 @@ impl DefaultPluginFactory for CalmSynth {
                 loaded: Mutex::new(None),
                 running: Running::default(),
                 readings: Mutex::new(None),
+                unsound: Mutex::new(None),
                 velocity_add: Arc::new(AtomicI32::new(0)),
                 tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
                 host: Some(host_for_link),
@@ -363,6 +366,8 @@ pub struct Processor<'a> {
     finished: rtrb::Producer<Box<Handover>>,
     /// What the patch's probes said, on its way to the link.
     readings: rtrb::Producer<Reading>,
+    /// Modules the engine found unsound, for the link to build anew.
+    unsound: rtrb::Producer<calmsynth_engine::ModuleId>,
     /// Keys a client of the controller plays, and when.
     to_play: rtrb::Consumer<playing::ToPlay>,
     schedule: playing::Schedule,
@@ -465,9 +470,11 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let (to_audio, plans) = rtrb::RingBuffer::new(TO_AUDIO_WAITING);
         let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
         let (readings, to_send) = rtrb::RingBuffer::new(READINGS_WAITING);
+        let (unsound, found_unsound) = rtrb::RingBuffer::new(UNSOUND_WAITING);
         let (sends_to_play, to_play) = rtrb::RingBuffer::new(playing::MOST_WAITING);
         let (from_host, heard_from_host) = rtrb::RingBuffer::new(FROM_HOST_WAITING);
         *shared.readings.lock().expect("never poisoned") = Some(to_send);
+        *shared.unsound.lock().expect("never poisoned") = Some(found_unsound);
         *shared.from_host.lock().expect("never poisoned") = Some(heard_from_host);
         *editing = Some(Editing {
             document,
@@ -509,6 +516,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             plans,
             finished,
             readings,
+            unsound,
             to_play,
             schedule: playing::Schedule::default(),
             from_host,
@@ -697,6 +705,11 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let (readings, _) = self.engine.take_readings();
         for reading in readings {
             let _ = self.readings.push(reading);
+        }
+        // Modules found unsound, for the link to build anew; with the queue full, the rest are
+        // told of again in a second.
+        for module in self.engine.take_unsound() {
+            let _ = self.unsound.push(module);
         }
         // A sample that is not a number, or infinite, is silence, for the host's sake.
         let mut peak = 0.0f32;

@@ -165,7 +165,14 @@ fn a_summary_over_what_is_not_finite_is_not_a_number() {
         });
         patch.connect(second.port(0), probe.port(Probe::AUDIO)).unwrap();
         patch.connect(probe.port(0), output.port(0)).unwrap();
-        told.push(render(&patch, CONFIG, &[100], &[pressed(0, 60)]).readings[0].report.left[0]);
+        // The gains are found unsound and say so; the probe's reading is the one wanted.
+        let rendered = render(&patch, CONFIG, &[100], &[pressed(0, 60)]);
+        let reading = rendered
+            .readings
+            .iter()
+            .find(|reading| reading.module == probe && reading.report.reads != calmsynth_engine::UNSOUND)
+            .unwrap();
+        told.push(reading.report.left[0]);
     }
     assert!(told[0].is_nan(), "a peak over infinities: {}", told[0]);
     assert_eq!(told[1], f32::INFINITY, "the value is what it was");

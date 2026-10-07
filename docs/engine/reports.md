@@ -19,6 +19,8 @@ The engine asks every reporting module after every span, a per-voice one shard b
 
 Nothing is allocated on the audio side: the readings' room is made with the engine.
 
+A module found to give out what is not finite tells the player the same way, by a reading that reads "not a number" with no numbers, once a second at most, and is built anew (docs/engine/state.md, section 7).
+
 Where readings go:
 
 * The renderer gathers them (`Rendered::readings`, render/src/lib.rs and notes.rs), for tests and the command line.

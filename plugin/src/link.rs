@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use calmsynth_engine::Reading;
+use calmsynth_engine::{ModuleId, Reading};
 use calmsynth_patchfile::SavedPatch;
 use calmsynth_protocol::{self as protocol, Frames, FromController, FromPlugin};
 use clack_plugin::host::HostSharedHandle;
@@ -31,6 +31,9 @@ pub struct Shared {
     pub running: Running,
     /// What the patch's probes said, from the audio thread, for as long as it is active.
     pub readings: Mutex<Option<rtrb::Consumer<Reading>>>,
+    /// Modules the engine found unsound, from the audio thread, to be built anew
+    /// ([`Editing::renew`]).
+    pub unsound: Mutex<Option<rtrb::Consumer<ModuleId>>>,
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127
     /// (Rory, 3 October 2026, for testing from a keyboard whose velocity cannot be set): set
     /// by the editing side, read by the audio thread at each block, and not saved.
@@ -65,6 +68,22 @@ impl Shared {
         if edited {
             editing.revision += 1;
             self.restart_if_later(editing);
+        }
+    }
+
+    /// Builds anew the modules the engine has found unsound since this was last called, with
+    /// the rings at their ports. Where the editing side is busy they are let go: the engine
+    /// tells of a module still unsound once a second.
+    pub fn renew_unsound(&self) {
+        let mut unsound = self.unsound.lock().expect("never poisoned");
+        let Some(unsound) = unsound.as_mut() else { return };
+        if unsound.is_empty() {
+            return;
+        }
+        let found: Vec<ModuleId> = std::iter::from_fn(|| unsound.pop().ok()).collect();
+        let mut editing = self.editing.lock().expect("never poisoned");
+        if let Some(editing) = editing.as_mut() {
+            editing.renew(found);
         }
     }
 
@@ -274,6 +293,8 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             // What the host sets goes into the patch whether or not a controller listens; the
             // rests it moved are kept for one, and the host is told of the parameters.
             shared.hear_host();
+        shared.renew_unsound();
+            shared.renew_unsound();
             shared.tell_host_of_params();
         }
     }
@@ -616,6 +637,7 @@ mod tests {
             loaded: Mutex::new(None),
             running: Running::default(),
             readings: Mutex::new(None),
+            unsound: Mutex::new(None),
             velocity_add,
             tempo: Arc::clone(&tempo),
             host: None,

@@ -108,7 +108,16 @@ pub struct Engine {
     /// was; and how many were dropped for want of it.
     readings: Vec<Reading>,
     dropped: u64,
+    /// Modules found unsound and not yet taken ([`Engine::take_unsound`]), in room made when
+    /// the engine was; more than it has room for are lost, and found again a second on.
+    unsound: Vec<ModuleId>,
 }
+
+/// How many modules found unsound the engine keeps until they are taken.
+const MOST_UNSOUND: usize = 64;
+
+/// What a module found unsound tells the player ([`Report::reads`]).
+pub const UNSOUND: &str = "not a number";
 
 /// Which voices are sounding, and what each is playing.
 struct VoiceBoard {
@@ -411,7 +420,18 @@ impl Engine {
             pedal: Pedal::default(),
             readings: Vec::with_capacity(MOST_READINGS),
             dropped: 0,
+            unsound: Vec::with_capacity(MOST_UNSOUND),
         }
+    }
+
+    /// Takes the modules found unsound since this was last called: each gave out a sample
+    /// that is not finite, for a voice sounding, and its state may now be not a number for
+    /// good, as nothing resets a module's state in place. The cure is to build it anew,
+    /// [`Planner::renew`](crate::Planner::renew), with the rings at its ports. A module is
+    /// given once, and not again within a second, whether or not it is built anew; the player
+    /// is told the same way, by a reading that reads [`UNSOUND`].
+    pub fn take_unsound(&mut self) -> std::vec::Drain<'_, ModuleId> {
+        self.unsound.drain(..)
     }
 
     /// Takes what modules have told the player since this was last called, in order of time
@@ -610,6 +630,27 @@ impl Engine {
                 tell_taps(taps, &mut **heard, &self.voices, running, span, self.now);
             }
             gather(&mut self.readings, &mut self.dropped, &self.voices, running, self.now);
+            let (unsound, readings, now) = (&mut self.unsound, &mut self.readings, self.now);
+            running.unsound(now, &mut |module| {
+                if unsound.len() < unsound.capacity() {
+                    unsound.push(module);
+                }
+                if readings.len() < readings.capacity() {
+                    readings.push(Reading {
+                        module,
+                        time: now,
+                        report: Report {
+                            voice: None,
+                            at: 0,
+                            latest_only: false,
+                            reads: UNSOUND,
+                            values: 0,
+                            left: [0.0; 2],
+                            right: [0.0; 2],
+                        },
+                    });
+                }
+            });
             self.voices.fade_on(span);
             let heard = running.heard(span);
             left[done..done + span].copy_from_slice(heard[0]);

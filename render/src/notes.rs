@@ -97,12 +97,10 @@ pub fn render(
     let end = events.last().map_or(0, |e| e.at) + 1;
 
     let mut engine = Engine::new();
-    engine.install(
-        Planner::new(EngineConfig {
-            sample_rate: f64::from(rate),
-        })
-        .plan(document),
-    );
+    let mut planner = Planner::new(EngineConfig {
+        sample_rate: f64::from(rate),
+    });
+    engine.install(planner.plan(document));
     let (mut left, mut right) = (Vec::new(), Vec::new());
     let mut readings = Vec::new();
     let mut traces: Vec<Trace> = Vec::new();
@@ -144,6 +142,7 @@ pub fn render(
         left.extend_from_slice(&l[..block]);
         right.extend_from_slice(&r[..block]);
         readings.extend(engine.take_readings().0);
+        crate::renew_unsound(&mut engine, &mut planner, document);
         done += block;
         if let Tail::UntilSilent { .. } = tail {
             for (l, r) in l[..block].iter().zip(&r[..block]) {

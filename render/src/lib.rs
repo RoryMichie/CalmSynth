@@ -37,6 +37,20 @@ pub fn render(
     render_split(document, config, blocks, played, 1, &Serial)
 }
 
+/// Builds anew the modules the engine found unsound in the block just run, as the plugin does
+/// (docs/engine/state.md, section 7): a module whose state is not a number would otherwise be
+/// silent for the rest of the render. The readings say which were.
+pub fn renew_unsound(engine: &mut Engine, planner: &mut Planner, document: &Document) {
+    let unsound: Vec<_> = engine.take_unsound().collect();
+    if unsound.is_empty() {
+        return;
+    }
+    for module in unsound {
+        planner.renew(module);
+    }
+    drop(engine.install(planner.plan(document)));
+}
+
 /// As [`render`], with the voices split among as many as `tasks` shards, run by `parallel`.
 pub fn render_split(
     document: &Document,
@@ -47,7 +61,8 @@ pub fn render_split(
     parallel: &dyn Parallel,
 ) -> Rendered {
     let mut engine = Engine::new();
-    engine.install(Planner::with_tasks(config, tasks).plan(document));
+    let mut planner = Planner::with_tasks(config, tasks);
+    engine.install(planner.plan(document));
     let samples = blocks.iter().sum();
     let (mut left, mut right) = (vec![0.0; samples], vec![0.0; samples]);
     let mut played = played.iter().peekable();
@@ -67,6 +82,7 @@ pub fn render_split(
         let (taken, lost) = engine.take_readings();
         readings.extend(taken);
         dropped += lost;
+        renew_unsound(&mut engine, &mut planner, document);
         done += block;
     }
     Rendered {

@@ -41,7 +41,7 @@ Each block, on the audio thread:
 4. The host's events: note on and off by CLAP or by MIDI (status 0x90 with velocity above 0 presses, 0x80 or 0x90 at 0 releases), the sustain pedal as MIDI controller 64 (down from 64), parameter values, and a transport event's tempo where it changed. A note for "every key" (CLAP's wildcard) is ignored. The velocity add (section 7) is applied to every note-on.
 5. Keys a client plays are scheduled (section 9). Everything is sorted by sample; at most 1024 events a block, more dropped.
 6. The engine runs, on the host's thread pool where there is one and the plan has more than one shard (section 5), otherwise on the audio thread.
-7. Probe readings go into a queue of 1024 for the link; more are dropped.
+7. Probe readings go into a queue of 1024 for the link; more are dropped. Modules the engine found unsound (docs/engine/state.md, section 7) go into a queue of 64 for the link, which has the editing side build them anew with the rings at their ports; with the queue full they are told of again in a second.
 8. Any sample that is not finite is replaced by 0, for the host's sake.
 9. The block is counted for the instance's info (section 10).
 

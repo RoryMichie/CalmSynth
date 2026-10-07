@@ -14,6 +14,14 @@ internal static class Readings
     /// as the patch last had it.</summary>
     public sealed record Placed(string Instance, Module Probe);
 
+    /// <summary>What a reading reads where a module was found not a number
+    /// and built anew; it has no numbers.</summary>
+    public const string Unsound = "not a number";
+
+    /// <summary>What is said of a module found not a number: its name and
+    /// what became of it.</summary>
+    public static string SayUnsound(Module module) => $"{module.Name} not a number, made anew";
+
     /// <summary>The setting a probe's reading is named by.</summary>
     public static string? Reads(Module module) =>
         module.Kind == "probe"

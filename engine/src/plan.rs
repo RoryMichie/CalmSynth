@@ -53,7 +53,7 @@
 //! starts each voice from its number in the patch, so a patch sounds the same to the bit however
 //! its voices are split.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use calmsynth_dsp::delay::DelayRing;
@@ -357,6 +357,9 @@ struct Main {
     /// For each source that arrives at a per-voice module from beyond its voice, and each
     /// channel of the input, what it brings.
     prepared: Vec<Buffer>,
+    /// For each slot, whether a global module there gave out a sample that is not finite this
+    /// span (section [`Handover::unsound`]).
+    unsound: Vec<bool>,
 }
 
 /// Every so many voices of the patch, with the per-voice modules for them, their buffers, and
@@ -373,6 +376,9 @@ pub struct Shard {
     sounding: [usize; MOST_RUNNING_VOICES],
     count: usize,
     notes: [Note; MOST_RUNNING_VOICES],
+    /// For each slot, whether a per-voice module there gave out a sample that is not finite
+    /// this span, for a voice sounding.
+    unsound: Vec<bool>,
 }
 
 impl Shard {
@@ -399,6 +405,11 @@ pub(crate) struct Carried {
     modules: Vec<Option<usize>>,
     rings: Vec<Option<usize>>,
     voiced: Vec<Option<usize>>,
+    /// For each slot, the slot of the same module and half in the handover before, whether or
+    /// not the module itself is carried: when it was last found unsound goes with it, so that a
+    /// module built anew for being unsound and unsound again at once is not told of twice in a
+    /// second.
+    told: Vec<Option<usize>>,
 }
 
 /// What is being played, as the engine tells it to a handover.
@@ -431,7 +442,13 @@ pub struct Handover {
     /// last filled; and how many there are.
     unsettled: Vec<bool>,
     settling: usize,
+    /// For each slot, the sample of the stream at which its module was last found unsound and
+    /// told of, if it ever was.
+    unsound_at: Vec<Option<u64>>,
 }
+
+/// How long after a module is found unsound it is not told of again: a second.
+const UNSOUND_HOLD_SECONDS: f64 = 1.0;
 
 fn installed<T: ?Sized>(place: &mut Option<Box<T>>) -> &mut T {
     place
@@ -476,6 +493,11 @@ impl Handover {
             }
         }
         self.settling = self.unsettled.iter().filter(|&&unsettled| unsettled).count();
+        for (place, &from) in self.carried.told.iter().enumerate() {
+            if let Some(from) = from {
+                self.unsound_at[place] = before.unsound_at[from];
+            }
+        }
         for (place, &from) in self.carried.rings.iter().enumerate() {
             if let Some(from) = from {
                 self.main.rings[place] = before.main.rings[from].take();
@@ -701,6 +723,31 @@ impl Handover {
         }
     }
 
+    /// The modules found unsound this span: one that gave out a sample that is not finite, in
+    /// any output, for any voice sounding, at the span's last sample, which a state that has
+    /// become not a number shows at once. Each is told of once, and not again within
+    /// [`UNSOUND_HOLD_SECONDS`] of the stream, at `now`, so that a module nobody builds anew is
+    /// told of once a second and not once a span. The flags are cleared. Nothing is allocated.
+    pub(crate) fn unsound(&mut self, now: u64, out: &mut dyn FnMut(ModuleId)) {
+        let hold = (UNSOUND_HOLD_SECONDS * self.plan.sample_rate) as u64;
+        for slot in 0..self.plan.slots.len() {
+            let mut found = std::mem::take(&mut self.main.unsound[slot]);
+            for shard in &mut self.shards {
+                found |= std::mem::take(&mut shard.unsound[slot]);
+            }
+            if !found {
+                continue;
+            }
+            if let Some(since) = self.unsound_at[slot] {
+                if now.saturating_sub(since) < hold {
+                    continue;
+                }
+            }
+            self.unsound_at[slot] = Some(now);
+            out(self.plan.slots[slot].module);
+        }
+    }
+
     /// Whether any module has more to say for the voice.
     pub(crate) fn holds(&self, voice: usize) -> bool {
         let shards = self.plan.shards;
@@ -786,6 +833,23 @@ impl Handover {
         }
         self.advance_rests(span);
     }
+}
+
+/// Whether every output of a module is finite at sample `at`, for the voices `sounding`: the
+/// buffers of the module's outputs, laid out as `firsts` says, a buffer for each voice of each
+/// channel of each port. One sample a buffer, as a state that is not a number stays so.
+fn sound_at(outputs: &[Buffer], firsts: &[usize], voices: usize, sounding: &[usize], at: usize) -> bool {
+    for (port, &first) in firsts.iter().enumerate() {
+        let end = firsts.get(port + 1).copied().unwrap_or(outputs.len());
+        for channel in 0..(end - first) / voices {
+            for &voice in sounding {
+                if !outputs[first + channel * voices + voice][at].is_finite() {
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 /// Advances one module over the samples `from..to` of the span on the audio thread: a global
@@ -924,6 +988,7 @@ fn step_voices(
         sounding,
         count,
         notes,
+        unsound,
         ..
     } = shard;
     let (sounding, brought) = (&sounding[..*count], &mut brought[from..to]);
@@ -1001,6 +1066,15 @@ fn step_voices(
             to,
         ),
     );
+    if !sound_at(
+        &outputs[place.outputs.clone()],
+        &plan.firsts[place.output_firsts.clone()],
+        place.voices,
+        sounding,
+        to - 1,
+    ) {
+        unsound[slot] = true;
+    }
 
     for feed in &plan.feeds[place.feeds.clone()] {
         if feed.across != Across::Level {
@@ -1036,6 +1110,7 @@ fn step_global(
         outputs,
         brought,
         one,
+        unsound,
         ..
     } = main;
     let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
@@ -1099,6 +1174,15 @@ fn step_global(
             to,
         ),
     );
+    if !sound_at(
+        &outputs[place.outputs.clone()],
+        &plan.firsts[place.output_firsts.clone()],
+        place.voices,
+        sounding,
+        to - 1,
+    ) {
+        unsound[slot] = true;
+    }
 
     for feed in &plan.feeds[place.feeds.clone()] {
         for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
@@ -1359,6 +1443,9 @@ pub struct Planner {
     /// The lineage of the patch last planned. A patch of another lineage is another patch,
     /// whose modules' numbers mean other modules, and takes nothing from the plan before.
     lineage: Option<u64>,
+    /// Modules the next plan builds anew, with the rings at their ports, whatever they held:
+    /// those found unsound ([`Engine::take_unsound`](crate::Engine::take_unsound)).
+    renewing: HashSet<ModuleId>,
 }
 
 impl Planner {
@@ -1376,11 +1463,21 @@ impl Planner {
             slots: HashMap::new(),
             rings: HashMap::new(),
             lineage: None,
+            renewing: HashSet::new(),
         }
     }
 
     pub fn config(&self) -> EngineConfig {
         self.config
+    }
+
+    /// Has the next plan build the module anew, with every ring at its ports, whatever they
+    /// held: the cure for a module whose state is not a number
+    /// ([`Engine::take_unsound`](crate::Engine::take_unsound)), as nothing resets a module's
+    /// state in place. The document is not changed. A ring left as it was would feed the new
+    /// module what the old one gave out.
+    pub fn renew(&mut self, module: ModuleId) {
+        self.renewing.insert(module);
     }
 
     pub fn plan(&mut self, document: &Document) -> Box<Handover> {
@@ -1552,6 +1649,7 @@ impl Planner {
             .map(|_| Vec::with_capacity(ids.len()))
             .collect();
         let mut carried_modules = Vec::with_capacity(ids.len());
+        let mut told = Vec::with_capacity(ids.len());
         // Buffers are counted apart for the audio thread's side and a shard's.
         let (mut main_inputs, mut main_outputs) = (0, 0);
         let (mut voiced_inputs, mut voiced_outputs) = (0, 0);
@@ -1566,13 +1664,16 @@ impl Planner {
             let generation = document
                 .generation(ids[module])
                 .expect("the document's own module");
-            let carried_from = self.slots.get(&(ids[module], placed.half)).and_then(|before| {
+            let before = self.slots.get(&(ids[module], placed.half));
+            let carried_from = before.and_then(|before| {
                 (before.voices == voices
                     && before.patch_voices == patch_voices
                     && (before.per_voice == voiced || shards == 1)
-                    && before.generation == generation)
+                    && before.generation == generation
+                    && !self.renewing.contains(&ids[module]))
                     .then_some(before.slot)
             });
+            told.push(before.map(|before| before.slot));
             slot_of[body] = slot;
             slots_now.insert(
                 (ids[module], placed.half),
@@ -1740,10 +1841,13 @@ impl Planner {
                     voiced,
                     patch_voices,
                 };
+                let renewed = self.renewing.contains(&ids[bodies[from].module])
+                    || self.renewing.contains(&ids[bodies[to].module]);
                 let before = self.rings.get(&connection.key).filter(|before| {
                     (before.count, before.delay, before.voiced, before.patch_voices)
                         == (now.count, now.delay, now.voiced, now.patch_voices)
                         && before.across == now.across
+                        && !renewed
                 });
                 let storage = DelayRing::storage_len(delay, CHUNK);
                 let make = || DelayRing::new(vec![0.0; storage].into_boxed_slice(), delay);
@@ -1863,6 +1967,7 @@ impl Planner {
 
         self.slots = slots_now;
         self.rings = rings_now;
+        self.renewing.clear();
 
         let mut main_scratch = vec![[0.0; CHUNK]; main_inputs];
         let mut voiced_scratch = vec![[0.0; CHUNK]; voiced_inputs];
@@ -1881,6 +1986,7 @@ impl Planner {
             }
         }
 
+        let slot_count = slots.len();
         let shard_state: Vec<Shard> = shard_modules
             .into_iter()
             .zip(shard_rings)
@@ -1895,6 +2001,7 @@ impl Planner {
                 sounding: [0; MOST_RUNNING_VOICES],
                 count: 0,
                 notes: [Note::NONE; MOST_RUNNING_VOICES],
+                unsound: vec![false; slot_count],
             })
             .collect();
 
@@ -1934,16 +2041,19 @@ impl Planner {
                 brought: [0.0; CHUNK],
                 one: [0.0; CHUNK],
                 prepared: vec![[0.0; CHUNK]; prepared],
+                unsound: vec![false; slot_count],
             },
             shards: shard_state,
             carried: Carried {
                 modules: carried_modules,
                 rings: carried_rings,
                 voiced: carried_voiced,
+                told,
             },
             unsettled: vec![false; rests.len()],
             rests,
             settling: 0,
+            unsound_at: vec![None; slot_count],
         })
     }
 }

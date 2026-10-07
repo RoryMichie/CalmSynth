@@ -56,7 +56,17 @@ There is one buffer of 32 samples to a channel of a port and a voice, inputs and
 
 A plan's memory is what its modules declare (`ModuleSpec::memory`, sized for the most any parameter can reach, times the shards for a per-voice module), its rings, and its buffers. testing/tests/allocation.rs holds every kind to what it declares.
 
-## 7. Tests
+## 7. Not a number
+
+Nothing resets a module's state in place, so a module whose state has become not a number, as a filter after the voice sum fed a runaway feedback does, would give out nothing finite for good: the instance silent until the patch was loaded again, with no word of why. Instead the module is found, told of, and built anew.
+
+* **Found.** After every module's step of a span, the engine looks at the last sample of each buffer of each of its outputs, for each voice sounding (`sound_at`, engine/src/plan.rs). One sample a buffer is enough, as a state that is not a number stays so and shows at once; the cost is a float read a buffer a span. The samples are not touched, so the stream is the same whatever the blocks, and the reference scheduler is not concerned.
+* **Told of.** A module so found is given by `Engine::take_unsound`, in room of 64 made with the engine, and tells the player by a reading that reads "not a number" with no numbers (`UNSOUND`). It is told of once, and not again within a second of the stream (`UNSOUND_HOLD_SECONDS`), whether or not it is built anew: the sample it was told of at is kept with its slot (`Handover::unsound_at`) and carried to the next handover for the same module and half even where the module is built anew (`Carried::told`), so one that blows up again at once is not told of every block. One nobody builds anew is told of once a second.
+* **Built anew.** `Planner::renew(module)` has the next plan build the module anew, with every ring at its ports, whatever they held: a ring left as it was would feed the new module what the old one gave out, and a one-sample ring on a cycle would poison it again at once. The document is not changed, so the controller is told nothing of the patch. Every module downstream that carried the poison is found in the same block, so one plan cures the chain, rings included; the plugin's link thread (`Shared::renew_unsound`, `Editing::renew`) and the renderers (`calmsynth_render::renew_unsound`) do this after each block. Where the plugin's queue of plans is full, nothing is done, and the engine tells again in a second.
+
+Such a module is hard to make by playing; it has been made only by abusing bugs. What it costs is the one float read a buffer a span, and nothing when every module is sound.
+
+## 8. Tests
 
 * testing/tests/edits.rs: an edit elsewhere in the patch is not heard; an edit to a connection is heard and builds nothing; an edit builds only what it added; what an edit removed is handed back to be dropped; a change of rest is heard and builds nothing; a patch loaded in place of another, with the numbers crossed, keeps nothing of it, to the bit of the same patch on an engine that never had the other; a replaced module is built anew and keeps its name and connections.
 * testing/tests/rests.rs: the line to the bit and its arrival; a rest set again on its way; blocks of any size against the reference; a rest on its way carried through a new plan to the bit; an edit's own rest heard at once; inputs a patch lacks left alone. Filling no buffers, carrying no rests, and moving none on are each caught.
@@ -64,7 +74,8 @@ A plan's memory is what its modules declare (`ModuleSpec::memory`, sized for the
 * testing/tests/voices.rs: a module added under a held note joins it; a change in the number of voices cuts every note off.
 * Deliberate breakages caught: rings carried whatever their delay, modules rebuilt on every plan, the handover before dropped on the audio side.
 
-## 8. Open
+* testing/tests/unsound.rs: a saw through a gain that overflows into a low pass: both are found and told of, the readings say so, the filter gives out nothing finite after the gain is mended, and built anew it plays; a module is told of once a second; built anew and unsound again at once it is not told of again; the rings at a module built anew are new, by a cycle through the blown gain that plays on afterwards.
 
-* A module whose state becomes not a number stays so until it is built anew: a filter after the voice sum fed a runaway feedback holds NaN for good, and the instance is silent until the patch is loaded again. Without such a module the patch recovers, as a voice's rings start afresh with its next note. Nothing resets a module's state. (The plugin silences what reaches the host that is not a finite number.)
+## 9. Open
+
 * Buffers are not shared between ports whose lives do not overlap; sharing would save 128 bytes a buffer.

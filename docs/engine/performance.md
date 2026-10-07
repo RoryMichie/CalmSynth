@@ -46,7 +46,7 @@ render/benches/stress.rs, made to find the engine's limits. Blocks of 64 at 48 k
 * **Modulation tower:** 64 voices of one sine under 32 LFOs, each moving the rate of the one before, every depth moved by a Lorenz attractor: 101 modules, 91 percent.
 * **Sprawl:** 16 voices of eight saws each through 60 gains and 60 pans, 971 modules: 74 percent, about 1 ns a sample a voice for a module that does next to nothing; planned in 12.7 ms, which each edit of it costs.
 * **Extreme values:** 64 voices with every input swept at audio rate far past its range (pitches by 600 semitones, cutoffs by a million hertz, Q to 1000): 136 percent, finite throughout.
-* **Runaway feedback:** a saw into a gain of 2 fed back into itself, then a filter after the summed voices: infinite within 128 samples (docs/engine/state.md, section 8).
+* **Runaway feedback:** a saw into a gain of 2 fed back into itself, then a filter after the summed voices: infinite within 128 samples. The bench runs the engine alone; in the plugin and the renderers the modules are found unsound and built anew once a second, and blow up again at once (docs/engine/state.md, section 7).
 * **Denormal tail:** section 7.
 * **Bloat:** four wavetable oscillators each with 256 frames of every harmonic, an 8.4 MB file: loaded in 41 ms; saved in 62 ms once saving used zlib at its fastest (it was 1.3 s at its best, for a file 0.6 percent smaller).
 

@@ -265,6 +265,12 @@ public static class CalmSynthProgram
         {
             if (readings.Count == 0)
                 return;
+            foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads == Readings.Unsound))
+            {
+                var module = instance.View.Patch?.Modules.FirstOrDefault(m => m.Id == reading.Module);
+                if (module is not null)
+                    _app.Announce(Readings.SayUnsound(module));
+            }
             var probes = _instances
                 .SelectMany(instance => (instance.View.Patch?.Modules ?? [])
                     .Where(module => Readings.Reads(module) is not null)
