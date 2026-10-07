@@ -11,6 +11,8 @@ Two things were built and not yet heard:
 
 The workspace suite has passed on the workstation since the handover and the planner changed; nothing is due.
 
+**The granulized sub is to be rebuilt before it is committed again.** patches/granulized sub.calmsynth embeds sub.wav, a Virtual Riot sample that is paid for and cannot be given away; the working copy's re-save of it (format 5, density 640, periods 2) is not to be committed. The sub is to be replaced by a render of the superclean square, embedded in its place, and the patch then added to CalmSynth-Factory under bass. The version in this repository's history since the first commit of the patch also embeds the sample; the repository is private, and the history must be rewritten before it is ever made public.
+
 ## 2. How to start
 
 1. `git pull`; `cargo build --release -p calmsynth-cli`; `.\build-clap.ps1` with REAPER closed; `dotnet build` in controller.
