@@ -67,6 +67,13 @@ impl Pool {
                 let shared = Arc::clone(&shared);
                 std::thread::spawn(move || {
                     while !shared.stopping.load(Ordering::SeqCst) {
+                        // Wait for a job with a plain read before counting in: a worker
+                        // counted in while it spins on nothing keeps `looking` above 0 nearly
+                        // always among eight, and `each` waited on that for up to 50 ms.
+                        if shared.job.load(Ordering::Relaxed).is_null() {
+                            std::hint::spin_loop();
+                            continue;
+                        }
                         shared.looking.fetch_add(1, Ordering::SeqCst);
                         let job = shared.job.load(Ordering::SeqCst);
                         if !job.is_null() {
