@@ -1547,6 +1547,7 @@ internal sealed partial class PatchView(
         while (_decoded.TryDequeue(out var then))
             then();
         TakeFit();
+        TakeMeasure();
     }
 
     /// <summary>With no sample folder yet, offers the chosen file's own,
@@ -2309,6 +2310,22 @@ internal sealed partial class PatchView(
             Binding = KeyCombo.WithCtrl(Key.Char('i')),
             Execute = ShowInfo,
         });
+        // The measures (docs/controller/dialogs.md, section 11): palette only, until the keys
+        // are chosen.
+        commands.Add(new Lightspeed.Core.Command { Name = "Analyze", Category = "Analysis", Execute = Analyze });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Tap",
+            Category = "Analysis",
+            Execute = Tap,
+            Enabled = () => TapOf(Cursor) is not null,
+        });
+        commands.Add(new Lightspeed.Core.Command { Name = "Compare with a recording", Category = "Analysis", Execute = Compare });
+        commands.Add(new Lightspeed.Core.Command { Name = "Differ two recordings", Category = "Analysis", Execute = Differ });
+        commands.Add(new Lightspeed.Core.Command { Name = "Partials", Category = "Analysis", Execute = Partials });
+        commands.Add(new Lightspeed.Core.Command { Name = "Movement", Category = "Analysis", Execute = Movement });
+        commands.Add(new Lightspeed.Core.Command { Name = "Show report", Category = "Analysis", Execute = ShowLastReport });
+        commands.Add(new Lightspeed.Core.Command { Name = "Open report", Category = "Analysis", Execute = OpenReport });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Rename instance",
@@ -2514,12 +2531,34 @@ internal sealed partial class PatchView(
             app.Announce("Files cannot be browsed here.");
             return;
         }
+        AskNoteAndSeconds(null, (key, held) =>
+        {
+            var name = $"{_tree?.Name ?? "patch"} {KeyNames.Name(key)}.wav";
+            files.PushSaveFile(Folder(settings.RenderFolder), name, path =>
+            {
+                if (path is null)
+                    return;
+                if (!path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                    path += ".wav";
+                settings.RenderFolder = Path.GetDirectoryName(path);
+                _rendering = Send(new Render(key, held, 0.8f, path)) ? _requests : null;
+            });
+        });
+    }
+
+    /// <summary>The note and how long it is held, as a rendering or a
+    /// measure asks them: the note starts as the one last rendered, which it
+    /// then becomes; <paramref name="more"/> adds what else a dialog asks,
+    /// after the seconds.</summary>
+    private void AskNoteAndSeconds(Action<Dialog>? more, Action<byte, double> then)
+    {
         var dialog = app.OpenDialog();
         var note = new EditBox(dialog, "Note", KeyNames.Name(RenderNote));
         var seconds = new EditBox(dialog, "Seconds", "1")
         {
-            KeyHelp = "How long the key is held. The file goes on after it until the patch is silent, 30 seconds at most.",
+            KeyHelp = "How long the key is held. The sound goes on after it until the patch is silent, 30 seconds at most.",
         };
+        more?.Invoke(dialog);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
@@ -2536,16 +2575,7 @@ internal sealed partial class PatchView(
             }
             settings.RenderNote = key;
             dialog.Close();
-            var name = $"{_tree?.Name ?? "patch"} {KeyNames.Name(key)}.wav";
-            files.PushSaveFile(Folder(settings.RenderFolder), name, path =>
-            {
-                if (path is null)
-                    return;
-                if (!path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
-                    path += ".wav";
-                settings.RenderFolder = Path.GetDirectoryName(path);
-                _rendering = Send(new Render(key, held, 0.8f, path)) ? _requests : null;
-            });
+            then(key, held);
         };
         app.SetPrimary(ok);
         note.Focus();

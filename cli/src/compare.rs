@@ -9,6 +9,7 @@ use clap::Args;
 use serde::Serialize;
 
 use crate::analysis::{self, Report, Sound};
+use crate::said::Said;
 
 #[derive(Args, Clone)]
 pub struct CompareArgs {
@@ -262,65 +263,80 @@ fn seconds(value: f64) -> String {
     }
 }
 
-/// The comparison as lines, each beginning with what it is about; differences are the patch's
-/// less the target's.
-pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
+/// The comparison as a tree, each line beginning with what it is about; differences are the
+/// patch's less the target's.
+pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
     let (p, t) = (&c.patch, &c.target);
-    let mut lines = Vec::new();
-    lines.push(format!(
-        "distance: convergence {:.3}, magnitudes {:.1} dB apart on average (0 and 0 are the same)",
-        c.distance.convergence, c.distance.mean_db
+    let mut said = Vec::new();
+    said.push(Said::branch(
+        "distance",
+        vec![
+            Said::leaf(format!(
+                "convergence {:.3}, magnitudes {:.1} dB apart on average (0 and 0 are the same)",
+                c.distance.convergence, c.distance.mean_db
+            )),
+            Said::list(
+                "by transform size, convergence and dB",
+                c.distance
+                    .sizes
+                    .iter()
+                    .map(|(size, conv, db)| format!("{size} {conv:.3} {db:.1} dB")),
+            ),
+            Said::leaf(format!(
+                "moment by moment, each alike however quiet: the spectra's shapes {:.1} dB apart, the levels {:.1} dB apart",
+                c.distance.shape_db, c.distance.level_db
+            )),
+        ],
     ));
-    let sizes: Vec<String> = c
-        .distance
-        .sizes
-        .iter()
-        .map(|(size, conv, db)| format!("{size} {conv:.3} {db:.1} dB"))
-        .collect();
-    lines.push(format!("distance by transform size, convergence and dB: {}", sizes.join(", ")));
-    lines.push(format!(
-        "moment by moment, each alike however quiet: the spectra's shapes {:.1} dB apart, the levels {:.1} dB apart",
-        c.distance.shape_db, c.distance.level_db
-    ));
-    lines.extend(crate::regions::lines(&c.regions, "the patch", 8));
-    lines.push(format!(
+    said.push(crate::regions::said(&c.regions, "the patch", 8));
+    said.push(Said::leaf(format!(
         "lined up: patch moved {} {}; it was {} LU against the target before levelling by integrated loudness",
         seconds((c.shifted.unsigned_abs() as f64) / f64::from(rate)),
         if c.shifted >= 0 { "later" } else { "earlier" },
         signed(c.louder_db)
-    ));
+    )));
     match (&p.envelope, &t.envelope) {
         (Some(pe), Some(te)) => {
-            lines.push(format!(
-                "envelope: peaks {} after the onset, target {}; sounds {}, target {}",
-                seconds(pe.peak_after),
-                seconds(te.peak_after),
-                seconds(pe.length),
-                seconds(te.length)
-            ));
-            let points: Vec<String> = pe
-                .checkpoints
-                .iter()
-                .zip(&te.checkpoints)
-                .map(|((time, a), (_, b))| format!("{} {} ({:.1} against {:.1})", seconds(*time), signed(a - b), a, b))
-                .collect();
-            lines.push(format!(
-                "envelope, dB from each one's peak, the patch less the target: {}",
-                points.join(", ")
-            ));
             let fall = |f: Option<f64>| f.map_or("none".into(), |f| seconds(60.0 / f));
-            lines.push(format!(
-                "envelope: the last falls 60 dB in {}, target {}",
-                fall(pe.final_fall),
-                fall(te.final_fall)
+            said.push(Said::branch(
+                "envelope",
+                vec![
+                    Said::leaf(format!(
+                        "peaks {} after the onset, target {}; sounds {}, target {}",
+                        seconds(pe.peak_after),
+                        seconds(te.peak_after),
+                        seconds(pe.length),
+                        seconds(te.length)
+                    )),
+                    Said::list(
+                        "dB from each one's peak, the patch less the target",
+                        pe.checkpoints
+                            .iter()
+                            .zip(&te.checkpoints)
+                            .map(|((time, a), (_, b))| {
+                                format!(
+                                    "{} {} ({:.1} against {:.1})",
+                                    seconds(*time),
+                                    signed(a - b),
+                                    a,
+                                    b
+                                )
+                            }),
+                    ),
+                    Said::leaf(format!(
+                        "the last falls 60 dB in {}, target {}",
+                        fall(pe.final_fall),
+                        fall(te.final_fall)
+                    )),
+                ],
             ));
         }
-        (None, Some(_)) => lines.push("envelope: the patch is silent".into()),
-        (Some(_), None) => lines.push("envelope: the target is silent".into()),
-        (None, None) => lines.push("envelope: both are silent".into()),
+        (None, Some(_)) => said.push(Said::leaf("envelope: the patch is silent")),
+        (Some(_), None) => said.push(Said::leaf("envelope: the target is silent")),
+        (None, None) => said.push(Said::leaf("envelope: both are silent")),
     }
-    match (&p.pitch, &t.pitch) {
-        (Some(pp), Some(tp)) if pp.hertz > 0.0 && tp.hertz > 0.0 => lines.push(format!(
+    said.push(Said::leaf(match (&p.pitch, &t.pitch) {
+        (Some(pp), Some(tp)) if pp.hertz > 0.0 && tp.hertz > 0.0 => format!(
             "pitch: {:.2} Hz, target {:.2} Hz, {} cents; strays {:.1} cents, target {:.1}; periodicity {:.2}, target {:.2}",
             pp.hertz,
             tp.hertz,
@@ -329,27 +345,26 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
             tp.spread_cents,
             pp.periodicity,
             tp.periodicity
-        )),
-        (pp, tp) => lines.push(format!(
+        ),
+        (pp, tp) => format!(
             "pitch: {}, target {}",
             pp.as_ref().map_or("none".into(), |p| p.note.clone()),
             tp.as_ref().map_or("none".into(), |p| p.note.clone())
-        )),
-    }
+        ),
+    }));
     if !p.harmonics.is_empty() && !t.harmonics.is_empty() {
-        let each: Vec<String> = p
-            .harmonics
-            .iter()
-            .zip(&t.harmonics)
-            .enumerate()
-            .map(|(n, (a, b))| format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b))
-            .collect();
-        lines.push(format!(
-            "harmonics, dB from each one's first, the patch less the target: {}",
-            each.join(", ")
+        said.push(Said::list(
+            "harmonics, dB from each one's first, the patch less the target",
+            p.harmonics
+                .iter()
+                .zip(&t.harmonics)
+                .enumerate()
+                .map(|(n, (a, b))| {
+                    format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b)
+                }),
         ));
     }
-    lines.push(format!(
+    said.push(Said::leaf(format!(
         "spectrum: centroid {:.0} Hz, target {:.0} Hz; 85 percent below {:.0} Hz, target {:.0} Hz; flatness {:.3}, target {:.3}",
         p.spectrum.centroid,
         t.spectrum.centroid,
@@ -357,47 +372,50 @@ pub fn lines(c: &Comparison, rate: u32) -> Vec<String> {
         t.spectrum.rolloff,
         p.spectrum.flatness,
         t.spectrum.flatness
-    ));
+    )));
     // Bands, as dB of the whole each: comparable when the two are levelled.
     let loudest_p = p.spectrum.bands.iter().map(|b| b.1).fold(f64::MIN, f64::max);
     let loudest_t = t.spectrum.bands.iter().map(|b| b.1).fold(f64::MIN, f64::max);
-    let bands: Vec<String> = p
-        .spectrum
-        .bands
-        .iter()
-        .zip(&t.spectrum.bands)
-        .filter(|(a, b)| a.1 > -80.0 || b.1 > -80.0)
-        .map(|((centre, a), (_, b))| {
-            let name = if *centre >= 1000.0 {
-                format!("{:.2} kHz", centre / 1000.0)
-            } else {
-                format!("{centre:.0} Hz")
-            };
-            format!("{name} {}", signed((a - loudest_p) - (b - loudest_t)))
-        })
-        .collect();
-    lines.push(format!(
-        "bands, third octaves within 80 dB of the loudest, the patch less the target in dB: {}",
-        bands.join(", ")
+    said.push(Said::list(
+        "bands, third octaves within 80 dB of the loudest, the patch less the target in dB",
+        p.spectrum
+            .bands
+            .iter()
+            .zip(&t.spectrum.bands)
+            .filter(|(a, b)| a.1 > -80.0 || b.1 > -80.0)
+            .map(|((centre, a), (_, b))| {
+                let name = if *centre >= 1000.0 {
+                    format!("{:.2} kHz", centre / 1000.0)
+                } else {
+                    format!("{centre:.0} Hz")
+                };
+                format!("{name} {}", signed((a - loudest_p) - (b - loudest_t)))
+            }),
     ));
     if !p.brightness.is_empty() && !t.brightness.is_empty() {
-        let each: Vec<String> = p
-            .brightness
-            .iter()
-            .zip(&t.brightness)
-            .map(|((time, a), (_, b))| format!("{} {:.0} against {:.0} Hz", seconds(*time), a, b))
-            .collect();
-        lines.push(format!("brightness, centroid by time from the onset: {}", each.join(", ")));
+        said.push(Said::list(
+            "brightness, centroid by time from the onset",
+            p.brightness
+                .iter()
+                .zip(&t.brightness)
+                .map(|((time, a), (_, b))| {
+                    format!("{} {:.0} against {:.0} Hz", seconds(*time), a, b)
+                }),
+        ));
     }
-    let side = |s: Option<f64>| s.map_or("mono".into(), |s| format!("sides {s:.1} dB below the middle"));
-    lines.push(format!(
+    let side = |s: Option<f64>| {
+        s.map_or("mono".into(), |s| {
+            format!("sides {s:.1} dB below the middle")
+        })
+    };
+    said.push(Said::leaf(format!(
         "stereo: correlation {:.3}, target {:.3}; {}, target {}",
         p.stereo.correlation,
         t.stereo.correlation,
         side(p.stereo.side_below_mid_db),
         side(t.stereo.side_below_mid_db)
-    ));
-    lines
+    )));
+    said
 }
 
 /// Writes the three pictures: the patch's, the target's, and where they differ.
@@ -443,6 +461,7 @@ mod tests {
             out: None,
             options: analysis::Options {
                 json: false,
+                tree: false,
                 harmonics: 8,
                 png: None,
             },

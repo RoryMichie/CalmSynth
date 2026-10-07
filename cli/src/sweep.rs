@@ -283,6 +283,7 @@ pub fn sweep(
 ) -> Result<Swept, String> {
     let options = analysis::Options {
         json: false,
+        tree: false,
         harmonics: measures
             .iter()
             .map(|m| if let Measure::Harmonic(n) = m { *n } else { 0 })

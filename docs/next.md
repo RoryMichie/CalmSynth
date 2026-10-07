@@ -4,12 +4,13 @@ What the next session is to do. Read it first; rewrite it when a session ends.
 
 ## 1. Where things stand
 
-Two things were built and not yet heard:
+Built and not yet heard:
 
-* **Mid side split and join** (docs/modules/mixing/mid-side.md): two kinds under mixing. The names are Claude's and are Rory's to change. public-manual.md, section 5.6, does not mention them yet; a sentence is suggested in the session's report.
-* **A module found not a number is built anew** (docs/engine/state.md, section 7): the engine finds it, the player hears "filter1 not a number, made anew" (the words are Claude's suggestion, in Readings.cs, and are Rory's to change), and the plugin's link builds it anew with the rings at its ports. Not yet heard in REAPER: the way to hear it is a feedback loop past the voice sum with a gain in it turned far up, then the gain turned down; before, the instance stayed silent.
+* **The measures in the controller** (docs/controller/dialogs.md, section 11): the palette's category "Analysis" has Analyze, Tap, Compare with a recording, Differ two recordings, Partials, Movement, Show report, and Open report. Each runs the command line in the background and shows the report as a tree, which Save report writes as JSON and Open report reads back. The command names, the report titles, the words said ("Analysing.", "Measured; the report is ready.", "Not measured: ..."), and the shape of the tree are Claude's and are Rory's to change; no keys are bound yet. To hear it: an instance in REAPER, Analyze at a note; Tap standing on a modulated cutoff; Compare against a render. The command line needs to be built in release (`cargo build --release -p calmsynth-cli`) or set with Set command line.
+* **Mid side split and join** (docs/modules/mixing/mid-side.md): two kinds under mixing. The names are Claude's and are Rory's to change. public-manual.md, section 5.6, does not mention them yet.
+* **A module found not a number is built anew** (docs/engine/state.md, section 7): the player hears "filter1 not a number, made anew" (the words are Claude's suggestion, in Readings.cs). Not yet heard in REAPER: the way to hear it is a feedback loop past the voice sum with a gain in it turned far up, then the gain turned down.
 
-The workspace suite has passed on the workstation since the handover and the planner changed; nothing is due.
+The command line's reports are now trees (docs/cli/analysis.md, section 1.2): a branch's lines indented under it, lists after a colon. `analyze`, `partials`, and `movement` take no file to measure what the patch plays. `cargo test -p calmsynth-cli` and the controller's suite pass; the engine did not change, so the workspace suite is not due.
 
 **The granulized sub is to be rebuilt before it is committed again.** patches/granulized sub.calmsynth embeds sub.wav, a Virtual Riot sample that is paid for and cannot be given away; the working copy's re-save of it (format 5, density 640, periods 2) is not to be committed. The sub is to be replaced by a render of the superclean square, embedded in its place, and the patch then added to CalmSynth-Factory under bass. The version in this repository's history since the first commit of the patch also embeds the sample; the repository is private, and the history must be rewritten before it is ever made public.
 

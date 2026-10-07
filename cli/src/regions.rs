@@ -7,6 +7,8 @@
 use calmsynth_dsp::fft::{Complex, ComplexFft, Direction};
 use serde::Serialize;
 
+use crate::said::Said;
+
 /// The level a sine at full scale is taken to play at, in dB SPL: levelled sound then sits at
 /// a moderately loud listening level.
 const FULL_SCALE_SPL: f64 = 100.0;
@@ -319,56 +321,73 @@ fn named(value: f64) -> &'static str {
     }
 }
 
-/// The regions said, `first` being what the first sound is called, "the patch"; at most `most`
-/// of them.
-pub fn lines(found: &Regions, first: &str, most: usize) -> Vec<String> {
-    let mut lines = vec![format!(
-        "heard differences: {:.1} dB apart on average where either is heard; {first} louder by 3 dB or more over {:.0} percent of that, quieter over {:.0} percent",
+/// What is heard to differ, as a branch: the whole, then the regions, the largest first, each
+/// with its parts of the spectrum under it.
+pub fn said(found: &Regions, first: &str, most: usize) -> Said {
+    let mut children = vec![Said::leaf(format!(
+        "{:.1} dB apart on average where either is heard; {first} louder by 3 dB or more over {:.0} percent of that, quieter over {:.0} percent",
         found.mean_db,
         100.0 * found.louder,
         100.0 * found.quieter
-    )];
+    ))];
     if found.regions.is_empty() {
-        lines.push("no region where they differ by 3 dB or more".into());
-        return lines;
+        children.push(Said::leaf("no region where they differ by 3 dB or more"));
+        return Said::branch("heard differences", children);
     }
-    lines.push(format!(
-        "where they differ, the largest first, of {} (bands one ERB wide; full scale taken as 100 dB SPL; what is masked or below hearing counted at what hides it):",
-        found.regions.len()
-    ));
+    let mut listed = Vec::new();
     for (number, r) in found.regions.iter().take(most).enumerate() {
-        lines.push(format!(
-            "{}: {:.2} to {:.2} s, {} to {} ({}): {first} {} by {:.1} dB on average, at most {:.1} dB at {:.2} s and {}",
-            number + 1,
-            r.from,
-            r.to,
-            hertz(r.low),
-            hertz(r.high),
-            spanned(r.low, r.high),
-            if r.mean_db > 0.0 { "louder" } else { "quieter" },
-            r.mean_db.abs(),
-            r.most_db.abs(),
-            r.most_at,
-            hertz(r.most_hertz),
-        ));
-        for part in &r.parts {
-            lines.push(format!(
-                "{}, {}, {} to {}: {:.2} to {:.2} s, {first} {} by {:.1} dB on average",
+        let parts = r
+            .parts
+            .iter()
+            .map(|part| {
+                Said::leaf(format!(
+                    "{}, {} to {}: {:.2} to {:.2} s, {first} {} by {:.1} dB on average",
+                    part.name,
+                    hertz(part.low),
+                    hertz(part.high),
+                    part.from,
+                    part.to,
+                    if part.mean_db > 0.0 {
+                        "louder"
+                    } else {
+                        "quieter"
+                    },
+                    part.mean_db.abs(),
+                ))
+            })
+            .collect();
+        listed.push(Said::branch(
+            format!(
+                "{}: {:.2} to {:.2} s, {} to {} ({}): {first} {} by {:.1} dB on average, at most {:.1} dB at {:.2} s and {}",
                 number + 1,
-                part.name,
-                hertz(part.low),
-                hertz(part.high),
-                part.from,
-                part.to,
-                if part.mean_db > 0.0 { "louder" } else { "quieter" },
-                part.mean_db.abs(),
-            ));
-        }
+                r.from,
+                r.to,
+                hertz(r.low),
+                hertz(r.high),
+                spanned(r.low, r.high),
+                if r.mean_db > 0.0 { "louder" } else { "quieter" },
+                r.mean_db.abs(),
+                r.most_db.abs(),
+                r.most_at,
+                hertz(r.most_hertz),
+            ),
+            parts,
+        ));
     }
     if found.regions.len() > most {
-        lines.push(format!("and {} smaller", found.regions.len() - most));
+        listed.push(Said::leaf(format!(
+            "and {} smaller",
+            found.regions.len() - most
+        )));
     }
-    lines
+    children.push(Said::branch(
+        format!(
+            "where they differ, the largest first, of {} (bands one ERB wide; full scale taken as 100 dB SPL; what is masked or below hearing counted at what hides it)",
+            found.regions.len()
+        ),
+        listed,
+    ));
+    Said::branch("heard differences", children)
 }
 
 #[cfg(test)]
@@ -411,15 +430,32 @@ mod tests {
         let found = regions(&added, &base, RATE);
         let first = &found.regions[0];
         assert!(first.mean_db > 0.0, "{first:?}");
-        assert!((first.from - 0.5).abs() < 0.06 && (first.to - 1.0).abs() < 0.06, "{first:?}");
+        assert!(
+            (first.from - 0.5).abs() < 0.06 && (first.to - 1.0).abs() < 0.06,
+            "{first:?}"
+        );
         assert!(first.low < 4000.0 && first.high > 4000.0, "{first:?}");
         assert!((first.most_hertz / 4000.0).log2().abs() < 0.15, "{first:?}");
         // The ear's filters spread a loud tone upward, so the region reaches above it, and is
         // said part by part; and the clicks where the tone begins and ends are heard too.
-        let said = lines(&found, "the patch", 8);
-        assert!(said[2].contains("upper mids to air") && said[2].contains("louder"), "{said:?}");
-        assert!(said.iter().any(|l| l.starts_with("1, presence, 3.9 kHz")), "{said:?}");
-        assert!(found.regions.iter().any(|r| (r.most_at - 0.5).abs() < 0.03 && r.high < 1000.0), "{said:?}");
+        let said = crate::said::lines(&[said(&found, "the patch", 8)]);
+        // The tree: the whole, the list of regions, the first region, then its parts under it.
+        assert!(
+            said[3].contains("upper mids to air") && said[3].contains("louder"),
+            "{said:?}"
+        );
+        assert!(
+            said.iter()
+                .any(|l| l.starts_with("      presence, 3.9 kHz")),
+            "{said:?}"
+        );
+        assert!(
+            found
+                .regions
+                .iter()
+                .any(|r| (r.most_at - 0.5).abs() < 0.03 && r.high < 1000.0),
+            "{said:?}"
+        );
         // The other way about, quieter.
         assert!(regions(&base, &added, RATE).regions[0].mean_db < 0.0);
     }

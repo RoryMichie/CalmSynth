@@ -102,11 +102,11 @@ Commands:
 
 Each in docs/cli/analysis.md:
 
-* `analyze <file.wav> [--json] [--harmonics 16] [--png <file>]`: level, loudness, envelope, pitch, harmonics, bands, brightness, stereo.
+* `analyze [<file.wav>] [--json | --tree] [--harmonics 16] [--png <file>]`: level, loudness, envelope, pitch, harmonics, bands, brightness, stereo; given no file, of what the patch plays, with `--notes` or `--midi` and `--tap` as `render` takes them, the taps said first. `--tree` on any measure prints what is said as a tree of JSON, for the controller.
 * `compare --against <target.wav> [--no-align] [--no-level] [-o <out.wav>]` with what to play: the patch rendered at the target's rate, lined up, levelled, and measured side by side, with the distance and the regions where they differ.
 * `differ <file.wav> --against <target.wav>`: the same for two files.
-* `partials <file.wav> [--count 24] [--hertz <spacing>] [--json]`.
-* `movement <file.wav> [--json]`.
+* `partials [<file.wav>] [--count 24] [--hertz <spacing>] [--json | --tree]`, of a file or of what the patch plays.
+* `movement [<file.wav>] [--json | --tree]`, likewise.
 * `sweep <module> <input or setting> <from>..<to> [--steps 9] [--spacing even|ratio] [--measure ...] [--against <target>] [--json]`, or `sweep macro <n> ...`.
 * `fit --param "<module> <part> <from>..<to>" --target <note>=<file.wav> [...]`, or `fit --setup <file.json>` as the controller runs it.
 

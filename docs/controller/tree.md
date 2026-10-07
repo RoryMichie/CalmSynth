@@ -163,7 +163,8 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Mute F5, Solo F6, Unmute all Shift+F5, Unsolo all Shift+F6 (section 8.6).
 * Instance information Ctrl+I (section 9).
 * Describe Alt+Space.
-* Palette only: Set author, Choose sample folder, Set command line (where calmsynth.exe is, for the fitter), Clear from patches.
+* Palette only: Set author, Choose sample folder, Set command line (where calmsynth.exe is, for the fitter and the measures), Clear from patches.
+* In the category "Analysis", palette only: Analyze, Tap (on an input or an output), Compare with a recording, Differ two recordings, Partials, Movement, Show report, Open report (docs/controller/dialogs.md, section 11).
 
 ### 8.6. Muting and soloing
 

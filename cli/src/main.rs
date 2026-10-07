@@ -16,6 +16,7 @@ mod partials;
 mod regions;
 mod picture;
 mod play;
+mod said;
 mod session;
 mod show;
 mod sweep;
@@ -276,25 +277,34 @@ enum Action {
         #[command(flatten)]
         args: compare::CompareArgs,
     },
-    /// Measures a WAV file.
+    /// Measures a WAV file, or, given no file, what the patch plays, with --notes or --midi as
+    /// render takes them, and says what any taps heard first.
     Analyze {
-        file: PathBuf,
+        file: Option<PathBuf>,
+        #[command(flatten)]
+        playing: Playing,
         #[command(flatten)]
         options: analysis::Options,
     },
-    /// Follows the partials of a WAV file through time: each one's frequency, the harmonic it
-    /// is, its peak, how fast it falls, and its drift; how far the partials are stretched from
-    /// harmonics, as a stiff string's inharmonicity; and the noise beside them.
+    /// Follows the partials of a WAV file, or of what the patch plays, through time: each one's
+    /// frequency, the harmonic it is, its peak, how fast it falls, and its drift; how far the
+    /// partials are stretched from harmonics, as a stiff string's inharmonicity; and the noise
+    /// beside them.
     Partials {
-        file: PathBuf,
+        file: Option<PathBuf>,
+        #[command(flatten)]
+        playing: Playing,
         #[command(flatten)]
         options: partials::Options,
     },
-    /// The movement within a WAV file, its modulation spectrum: how the level of each part of
-    /// the spectrum, the brightness, and the pitch move, how far and at what rate; and from how
-    /// fast its harmonics beat, how far apart a unison's copies are.
+    /// The movement within a WAV file, or within what the patch plays, its modulation spectrum:
+    /// how the level of each part of the spectrum, the brightness, and the pitch move, how far
+    /// and at what rate; and from how fast its harmonics beat, how far apart a unison's copies
+    /// are.
     Movement {
-        file: PathBuf,
+        file: Option<PathBuf>,
+        #[command(flatten)]
+        playing: Playing,
         #[command(flatten)]
         options: movement::Options,
     },
@@ -632,6 +642,30 @@ impl Playing {
     /// Plays the patch offline, with the macros a live instance has, and any given over them,
     /// and says what the taps heard.
     fn render(&self, session: &mut dyn Session, rate: u32) -> Result<play::Rendered, String> {
+        let (rendered, taps) = self.render_tapped(session, rate)?;
+        for line in said::lines(&taps) {
+            println!("{line}");
+        }
+        Ok(rendered)
+    }
+
+    /// Refuses what is to be played where a file is measured instead.
+    fn nothing_to_play(&self, command: &str) -> Result<(), String> {
+        if self.notes.is_some() || self.midi.is_some() || !self.taps.is_empty() {
+            return Err(format!(
+                "{command} measures the file given, or plays the patch with --notes or --midi; not both"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Plays the patch offline, as `render`, giving what the taps heard as a tree to be said
+    /// with what follows.
+    fn render_tapped(
+        &self,
+        session: &mut dyn Session,
+        rate: u32,
+    ) -> Result<(play::Rendered, Vec<said::Said>), String> {
         let (document, patch) = session.copy()?;
         let taps = self
             .taps
@@ -647,13 +681,32 @@ impl Playing {
         macros.retain(|(number, _)| !self.macros.iter().any(|(given, _)| given == number));
         macros.extend_from_slice(&self.macros);
         let rendered = play::render(&document, rate, &self.played()?, &macros, self.tail(), &tapped)?;
-        for line in tap::lines(&taps, &rendered.traces, rendered.rate) {
-            println!("{line}");
-        }
+        let heard = tap::said(&taps, &rendered.traces, rendered.rate);
         if let Some(folder) = &self.tap_wav {
             tap::write(folder, &taps, &rendered.traces, rendered.rate)?;
         }
-        Ok(rendered)
+        Ok((rendered, heard))
+    }
+
+    /// Plays the patch for a measure of the sound: the sound, and what is said before the
+    /// measure, the taps and then how long it played.
+    fn sound(
+        &self,
+        session: &mut dyn Session,
+    ) -> Result<(analysis::Sound, Vec<said::Said>), String> {
+        let rate = self.rate(session);
+        let (rendered, mut before) = self.render_tapped(session, rate)?;
+        before.push(said::Said::leaf(format!(
+            "played: {:.2} seconds at {} Hz",
+            rendered.left.len() as f64 / f64::from(rendered.rate),
+            rendered.rate
+        )));
+        let sound = analysis::Sound {
+            rate: rendered.rate,
+            left: rendered.left,
+            right: rendered.right,
+        };
+        Ok((sound, before))
     }
 
     fn rate(&self, session: &dyn Session) -> u32 {
@@ -733,9 +786,30 @@ fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Action::Recent => recent(),
-        Action::Analyze { file, options } => analysis::analyze_file(&file, &options),
-        Action::Partials { file, options } => partials::partials_file(&file, &options),
-        Action::Movement { file, options } => movement::movement_file(&file, &options),
+        Action::Analyze {
+            file: Some(file),
+            playing,
+            options,
+        } => {
+            playing.nothing_to_play("analyze")?;
+            analysis::analyze_file(&file, &options)
+        }
+        Action::Partials {
+            file: Some(file),
+            playing,
+            options,
+        } => {
+            playing.nothing_to_play("partials")?;
+            partials::partials_file(&file, &options)
+        }
+        Action::Movement {
+            file: Some(file),
+            playing,
+            options,
+        } => {
+            playing.nothing_to_play("movement")?;
+            movement::movement_file(&file, &options)
+        }
         Action::Differ { file, args } => {
             let first = analysis::Sound::read(&file)?;
             let target = analysis::Sound::read(&args.against)?;
@@ -748,7 +822,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     target.rate
                 ));
             }
-            compared(&first, &target, &args)
+            compared(&first, &target, &args, Vec::new())
         }
         Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
@@ -854,13 +928,37 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
         Action::Fit(args) => fit_command(session, args),
         Action::Compare { playing, args } => {
             let target = analysis::Sound::read(&args.against)?;
-            let rendered = playing.render(session, target.rate)?;
+            let (rendered, taps) = playing.render_tapped(session, target.rate)?;
             let patch = analysis::Sound {
                 rate: rendered.rate,
                 left: rendered.left,
                 right: rendered.right,
             };
-            compared(&patch, &target, &args)
+            compared(&patch, &target, &args, taps)
+        }
+        Action::Analyze {
+            file: None,
+            playing,
+            options,
+        } => {
+            let (sound, before) = playing.sound(session)?;
+            analysis::tell(&sound, &options, before)
+        }
+        Action::Partials {
+            file: None,
+            playing,
+            options,
+        } => {
+            let (sound, before) = playing.sound(session)?;
+            partials::tell(&sound, &options, before)
+        }
+        Action::Movement {
+            file: None,
+            playing,
+            options,
+        } => {
+            let (sound, before) = playing.sound(session)?;
+            movement::tell(&sound, &options, before)
         }
         Action::Play { playing } => {
             let notes: Vec<protocol::PlayedNote> = playing
@@ -1086,18 +1184,11 @@ fn compared(
     sound: &analysis::Sound,
     target: &analysis::Sound,
     args: &compare::CompareArgs,
+    mut before: Vec<said::Said>,
 ) -> Result<(), String> {
     let (comparison, lined) = compare::compare(sound, target, args);
-    if args.options.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&comparison).map_err(|e| e.to_string())?
-        );
-    } else {
-        for line in compare::lines(&comparison, target.rate) {
-            println!("{line}");
-        }
-    }
+    before.extend(compare::said(&comparison, target.rate));
+    said::emit(args.options.json, args.options.tree, &comparison, &before)?;
     if let Some(out) = &args.out {
         calmsynth_render::wav::write(out, lined.rate, &lined.left, &lined.right)
             .map_err(|error| format!("could not write {}: {error}", out.display()))?;

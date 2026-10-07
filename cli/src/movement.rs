@@ -9,12 +9,16 @@ use clap::Args;
 use serde::Serialize;
 
 use crate::analysis::{self, Sound};
+use crate::said::Said;
 
 #[derive(Args, Clone)]
 pub struct Options {
     /// Prints the measurements as JSON.
     #[arg(long)]
     pub json: bool,
+    /// Prints what is said as a tree of JSON, for the controller.
+    #[arg(long, conflicts_with = "json")]
+    pub tree: bool,
 }
 
 /// How one series moves: how far, and at what rate where it repeats.
@@ -447,7 +451,7 @@ fn hertz(value: f64) -> String {
 }
 
 /// A movement said: how far, in `unit`, and its rate where it has one.
-fn said(m: &Moves, unit: &str, digits: usize) -> String {
+fn said_moves(m: &Moves, unit: &str, digits: usize) -> String {
     let rate = match m.rate {
         Some(rate) => format!(
             ", repeating at {rate:.2} Hz (every {:.3} s), {:.0} percent of its movement at that rate and its multiples",
@@ -464,52 +468,61 @@ fn said(m: &Moves, unit: &str, digits: usize) -> String {
     }
 }
 
-pub fn lines(m: &Movement) -> Vec<String> {
-    let mut lines = vec![format!(
+/// The movement as a tree: the stretch measured, then the level, each band, the brightness, the
+/// pitch, and the beating.
+pub fn said(m: &Movement) -> Vec<Said> {
+    let mut said = vec![Said::leaf(format!(
         "movement from {:.2} to {:.2} s, where the sound is within 50 dB of its loudest; each range from the 5th to the 95th percentile once a steady trend, such as a decay, is taken out",
         m.from, m.to
-    )];
-    lines.push(format!("level: {}", said(&m.level, "dB", 1)));
-    for band in &m.bands {
-        lines.push(format!(
-            "{}, {} to {}: {}",
-            band.name,
-            hertz(band.low),
-            hertz(band.high),
-            said(&band.moves, "dB", 1)
-        ));
-    }
-    lines.push(format!(
+    ))];
+    said.push(Said::leaf(format!(
+        "level: {}",
+        said_moves(&m.level, "dB", 1)
+    )));
+    said.push(Said::branch(
+        "bands",
+        m.bands
+            .iter()
+            .map(|band| {
+                Said::leaf(format!(
+                    "{}, {} to {}: {}",
+                    band.name,
+                    hertz(band.low),
+                    hertz(band.high),
+                    said_moves(&band.moves, "dB", 1)
+                ))
+            })
+            .collect(),
+    ));
+    said.push(Said::leaf(format!(
         "brightness, the centroid: {}, from {} to {}",
-        said(&m.brightness, "octaves", 2),
+        said_moves(&m.brightness, "octaves", 2),
         hertz(m.brightness_hertz.0),
         hertz(m.brightness_hertz.1)
-    ));
-    match &m.pitch {
-        Some(p) => lines.push(format!("pitch: {}", said(p, "cents", 0))),
-        None => lines.push("pitch: none steady enough to follow".into()),
-    }
-    match &m.beating {
-        Some(b) => lines.push(format!(
+    )));
+    said.push(Said::leaf(match &m.pitch {
+        Some(p) => format!("pitch: {}", said_moves(p, "cents", 0)),
+        None => "pitch: none steady enough to follow".into(),
+    }));
+    said.push(Said::leaf(match &m.beating {
+        Some(b) => format!(
             "beating: harmonic n beats at {:.3} Hz times n, {} of {} beating harmonics agreeing: copies about {:.1} cents apart",
             b.per_harmonic, b.agreeing, b.beating, b.cents
-        )),
-        None => lines.push("beating: no unison's beating found".into()),
-    }
-    lines
+        ),
+        None => "beating: no unison's beating found".into(),
+    }));
+    said
+}
+
+/// Measures a sound's movement and says it, after whatever was said before.
+pub fn tell(sound: &Sound, options: &Options, mut before: Vec<Said>) -> Result<(), String> {
+    let found = movement(sound);
+    before.extend(said(&found));
+    crate::said::emit(options.json, options.tree, &found, &before)
 }
 
 pub fn movement_file(path: &Path, options: &Options) -> Result<(), String> {
-    let sound = Sound::read(path)?;
-    let found = movement(&sound);
-    if options.json {
-        println!("{}", serde_json::to_string_pretty(&found).map_err(|e| e.to_string())?);
-    } else {
-        for line in lines(&found) {
-            println!("{line}");
-        }
-    }
-    Ok(())
+    tell(&Sound::read(path)?, options, Vec::new())
 }
 
 #[cfg(test)]

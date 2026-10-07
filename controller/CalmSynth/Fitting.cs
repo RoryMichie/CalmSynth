@@ -49,8 +49,9 @@ internal sealed record FitTarget(string Note, string File)
     public string Said => $"{Note}, {Path.GetFileName(File)}";
 }
 
-/// <summary>A fit running: the lines it has said, and how to stop it.</summary>
-internal interface IFitJob : IDisposable
+/// <summary>The command line running: the lines it has said, and how to
+/// stop it.</summary>
+internal interface IJob : IDisposable
 {
     /// <summary>A line it has said, taken on the ticker.</summary>
     bool TryRead(out string line);
@@ -58,6 +59,9 @@ internal interface IFitJob : IDisposable
     void Stop();
     /// <summary>Whether it has ended, its lines all said.</summary>
     bool Ended { get; }
+    /// <summary>What it said went wrong, where it ended in failure; null
+    /// while it runs or where it ended well.</summary>
+    string? Failure { get; }
 }
 
 /// <summary>What starts a fit: the command line, or the tests' own.</summary>
@@ -65,99 +69,127 @@ internal interface IFitRunner
 {
     /// <summary>Starts a fit of the instance from the setup file, or says
     /// why it cannot.</summary>
-    IFitJob Start(string instance, string setup);
+    IJob Start(string instance, string setup);
+}
+
+/// <summary>What runs the command line with any arguments, for a report:
+/// the command line itself, or the tests' own.</summary>
+internal interface ICommandLine
+{
+    /// <summary>Starts it with the arguments, or says why it cannot.</summary>
+    IJob Run(IReadOnlyList<string> arguments);
 }
 
 /// <summary>The command line's fit, `calmsynth --instance i fit --setup
-/// f`, at a low priority so that the host's audio comes first: a line of
-/// JSON at a time on its output, read on a thread of its own.</summary>
+/// f`: a line of JSON at a time on its output, and a refusal before the
+/// first line, or a crash, said as the fit's own error line.</summary>
 internal sealed class ProcessFitRunner(string executable) : IFitRunner
 {
-    public IFitJob Start(string instance, string setup) => new ProcessFitJob(executable, instance, setup);
+    public IJob Start(string instance, string setup) =>
+        new ProcessJob(executable, ["--instance", instance, "fit", "--setup", setup], errorLine: true);
+}
 
-    private sealed class ProcessFitJob : IFitJob
+/// <summary>The command line run with any arguments.</summary>
+internal sealed class ProcessCommandLine(string executable) : ICommandLine
+{
+    public IJob Run(IReadOnlyList<string> arguments) => new ProcessJob(executable, arguments, errorLine: false);
+}
+
+/// <summary>The command line as a process, at a low priority so that the
+/// host's audio comes first, its output read a line at a time on a thread
+/// of its own.</summary>
+internal sealed class ProcessJob : IJob
+{
+    private readonly Process _process;
+    private readonly ConcurrentQueue<string> _lines = new();
+    private volatile bool _ended;
+    private volatile string? _failure;
+
+    public ProcessJob(string executable, IReadOnlyList<string> arguments, bool errorLine)
     {
-        private readonly Process _process;
-        private readonly ConcurrentQueue<string> _lines = new();
-        private volatile bool _ended;
-
-        public ProcessFitJob(string executable, string instance, string setup)
+        var start = new ProcessStartInfo(executable)
         {
-            var start = new ProcessStartInfo(executable)
-            {
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-            };
-            foreach (var argument in new[] { "--instance", instance, "fit", "--setup", setup })
-                start.ArgumentList.Add(argument);
-            _process = Process.Start(start) ?? throw new IOException("the command line did not start");
-            try
-            {
-                _process.PriorityClass = ProcessPriorityClass.BelowNormal;
-            }
-            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                // Ended already, or not ours to lower: it runs as it is.
-            }
-            var errors = new StringBuilder();
-            _process.ErrorDataReceived += (_, e) =>
-            {
-                if (e.Data is { Length: > 0 } text)
-                    lock (errors)
-                        errors.AppendLine(text);
-            };
-            _process.BeginErrorReadLine();
-            new Thread(() =>
-            {
-                string? line;
-                while ((line = _process.StandardOutput.ReadLine()) is not null)
-                    _lines.Enqueue(line);
-                _process.WaitForExit();
-                // A refusal before the first line, or a crash, is said as the fit's own error.
-                if (_process.ExitCode != 0)
-                    lock (errors)
-                        if (errors.Length > 0)
-                        {
-                            var text = JsonSerializer.Serialize(errors.ToString().Trim(), FitJsonContext.Default.String);
-                            _lines.Enqueue($"{{\"kind\":\"error\",\"message\":{text}}}");
-                        }
-                _ended = true;
-            }) { IsBackground = true, Name = "fit" }.Start();
-        }
-
-        public bool TryRead(out string line) => _lines.TryDequeue(out line!);
-
-        public bool Ended => _ended && _lines.IsEmpty;
-
-        public void Stop()
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var argument in arguments)
+            start.ArgumentList.Add(argument);
+        _process = Process.Start(start) ?? throw new IOException("the command line did not start");
+        try
         {
-            try
-            {
-                _process.StandardInput.WriteLine("stop");
-                _process.StandardInput.Flush();
-            }
-            catch (IOException)
-            {
-                // Ended already.
-            }
+            _process.PriorityClass = ProcessPriorityClass.BelowNormal;
         }
-
-        public void Dispose()
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            try
-            {
-                if (!_process.HasExited)
-                    _process.Kill();
-            }
-            catch (InvalidOperationException)
-            {
-            }
-            _process.Dispose();
+            // Ended already, or not ours to lower: it runs as it is.
         }
+        var errors = new StringBuilder();
+        _process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is { Length: > 0 } text)
+                lock (errors)
+                    errors.AppendLine(text);
+        };
+        _process.BeginErrorReadLine();
+        new Thread(() =>
+        {
+            string? line;
+            while ((line = _process.StandardOutput.ReadLine()) is not null)
+                _lines.Enqueue(line);
+            _process.WaitForExit();
+            if (_process.ExitCode != 0)
+            {
+                string said;
+                lock (errors)
+                    said = errors.ToString().Trim();
+                if (said.Length == 0)
+                    said = $"the command line ended with code {_process.ExitCode}";
+                if (errorLine)
+                {
+                    var text = JsonSerializer.Serialize(said, FitJsonContext.Default.String);
+                    _lines.Enqueue($"{{\"kind\":\"error\",\"message\":{text}}}");
+                }
+                _failure = said;
+            }
+            _ended = true;
+        }) { IsBackground = true, Name = "command line" }.Start();
+    }
+
+    public bool TryRead(out string line) => _lines.TryDequeue(out line!);
+
+    public bool Ended => _ended && _lines.IsEmpty;
+
+    public string? Failure => _ended ? _failure : null;
+
+    public void Stop()
+    {
+        try
+        {
+            _process.StandardInput.WriteLine("stop");
+            _process.StandardInput.Flush();
+        }
+        catch (IOException)
+        {
+            // Ended already.
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (!_process.HasExited)
+                _process.Kill();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        _process.Dispose();
     }
 }
 

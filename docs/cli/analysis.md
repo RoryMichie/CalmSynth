@@ -14,9 +14,13 @@ A WAV is read (hound) as whole numbers of 8 to 32 bits or 32-bit floats; one cha
 
 `--png <file>` on `analyze`, `compare`, and `render` writes a spectrogram (picture.rs, png crate): time left to right, frequency on a log scale from 20 Hz at the bottom to half the rate at the top, 480 pixels high and at most 1600 wide, loudness as colour over 100 dB, faint grey lines at 100 Hz, 1 kHz, 10 kHz, and every second. `compare` adds the difference: red where the patch is louder, blue where the target is.
 
+### 1.2. How a report is said
+
+Every report is a tree (cli/src/said.rs, `Said`): a line with the lines under it, a branch such as the envelope holding its three lines, a list such as the checkpoints holding an item a line. Printed, a branch's lines are indented two spaces under it and a list is one line, its items after a colon joined by commas. `--tree` on `analyze`, `compare`, `differ`, `partials`, and `movement` prints the same tree as JSON, an array of nodes each its `text` and its `children`, which the controller shows as a tree view and saves as a report (docs/controller/dialogs.md, section 11); `--json` prints the measurements themselves instead, and the two exclude each other.
+
 ## 2. Taps
 
-cli/src/tap.rs; in the engine, `Engine::process_tapped`. `render --tap "<module> <port>"`, and `compare`, listen to a module's input as the module hears it (its rest, every connection, its map taken, so a pitch is said in hertz and an input in dB as the gain its dB are), or to its output, through the rendering, without touching the patch. The port is named after the module; where an input and an output share the name, the output is taken unless "in" or "out" follows: "filter1 cutoff", "lfo1 out", "voice sum audio in". A name that begins no module says so and lists the modules there are.
+cli/src/tap.rs; in the engine, `Engine::process_tapped`. `render --tap "<module> <port>"`, `compare`, and `analyze` given no file (`partials` and `movement` too) listen to a module's input as the module hears it (its rest, every connection, its map taken, so a pitch is said in hertz and an input in dB as the gain its dB are), or to its output, through the rendering, without touching the patch. The port is named after the module; where an input and an output share the name, the output is taken unless "in" or "out" follows: "filter1 cutoff", "lfo1 out", "voice sum audio in". A name that begins no module says so and lists the modules there are.
 
 In the engine, `process_tapped` hands a listener each tapped port's buffers after every span: a per-voice module's for each voice sounding, with its key and which press its note was (`TapHeard`, `TapVoice`, `Tapped`). A module of two halves is tapped by its own port numbering (`document_outputs`). The plugin does not use it; `process_with` is `process_tapped` with nothing tapped. calmsynth-render's `notes::render` takes the taps and gives `Rendered::traces`, lined up with the sound, the latency taken off.
 
@@ -32,7 +36,7 @@ A tap catches the commonest mistake, a modulation that does not do what was mean
 
 ## 3. `analyze`
 
-cli/src/analysis.rs. Of one WAV:
+cli/src/analysis.rs. Of one WAV, or, given no file, of what the patch plays, with `--notes` or `--midi` and the rest of what `render` takes, what the taps heard said first, then how long it played; a file and notes together are refused. `partials` and `movement` play the patch the same way. Of the sound:
 
 * **Level**: peak and RMS; then loudness (section 5).
 * **Envelope**: power in 10 ms frames every 5 ms, from the mid. The onset is the first sample within 60 dB of the loudest, on either side. Then the time to the loudest moment and its level; levels at checkpoints from 10 ms to 20 s (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 7.5, 10, 15, 20 s) in dB from the peak; the length until it has fallen for good 60 dB below its peak; and the last fall as a rate in dB a second, from where it last passes 20 dB down to where it last passes 50, said as the time to fall 60 dB.
@@ -275,12 +279,15 @@ The command line's own (`cargo test -p calmsynth-cli`):
 * fitting a table, two: Thomas's algorithm to 1e-12; a table of four frames solved alone from C3 and C5 against a saw-then-square target, each note's convergence under a tenth of its start, the second harmonic 0.35 of the first within 0.03 at 0.3 of the way.
 * the fade and choices, two: a saw whose second half is a sine 40 dB down reads over 7 dB apart in shape and over three times its mean dB while the convergence is under 0.02, and a sound against itself is 0 in both; a choice reads every option or those named, and refuses one not there.
 * the setup, three: a coordinate given a tenth of the spread starts a tenth as wide; Pearson's correlation 1, -1, and 0; a setup read with its defaults.
+* said, two: a branch indents its lines and a list runs on after a colon; the JSON has text and children only.
 
 ## 12. Open
 
-* **In the controller.** The analysis tools are wanted in the controller, the region list first; their outputs are already worded for a person. After a fit, a summary and the region list.
+* **In the controller.** The measures run from the controller (docs/controller/dialogs.md, section 11); sweeps and the fitter's summary do not yet. After a fit, a summary and the region list.
 * **The fitter, next.** Fitting a sound with vinyl crackle wants a crackle, which no module makes. Whether brief fits of choices want a narrower spread from a patch already fitted. A small pull toward where a fit began, if fits wander where a parameter does nothing. A chorus fitted by its swing in cents (2 pi f A) and its rate rather than its depth, or the swing bounded, as nothing measured says "out of tune" (section 10.2). A fit's setup kept with the patch.
 * **Smaller measures.** Psychoacoustic sharpness, which follows "bright" better than the centroid. The attack: 10 to 90 percent rise time, and how the first 20 ms differ from the body. Stereo by band, width and correlation in each: whether the bass is mono and the top wide. Aliasing: on a sweep of pitch, a partial moving against the pitch is an alias. Maps over the keyboard and velocity, loudness and brightness, for evenness. A measure of pitch over a note's whole ring, as a short dying note reads up to 8 cents out.
+* **Spectrograms.** One kind is drawn: a 4096-point window on a log-frequency axis. A linear-frequency picture would show harmonic series, FM sidebands, and aliasing products evenly spaced; a multi-resolution picture, each row from the transform size whose bin width best fits its band, would keep the bass sharp in frequency and the treble sharp in time, where the fixed window smears anything under 85 ms; and a picture in ERB bands would agree with the region report.
+* **Partials' noise before the onset.** A stretch where the partials are silent reads as hundreds of dB of noise above them ("0 to 30 ms, 328.4 dB from the partials" on the bowed string); a stretch before the partials begin wants leaving out, or the ratio capping.
 * **Movement** that follows a wobble changing its rate, by analysing in windows.
 * **A listening log**: a player's verdicts on renders ("too nasal", "attack too soft") kept beside their measures, so that in time it is known which measures foretell what is heard.
 * The piano's first partial drifting 27 cents at C2 comes from its unison's detune; whether that is wanted is the piano's question (docs/modules/kits/instrument-kit.md).

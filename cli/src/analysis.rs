@@ -9,6 +9,7 @@ use clap::Args;
 use serde::Serialize;
 
 use crate::play::Rendered;
+use crate::said::Said;
 use crate::show;
 
 /// How a sound is measured, and how it is told.
@@ -17,6 +18,10 @@ pub struct Options {
     /// Prints the measurements as JSON.
     #[arg(long)]
     pub json: bool,
+    /// Prints what is said as a tree of JSON, each node its text and the nodes under it: what
+    /// the controller shows as a tree and saves as a report.
+    #[arg(long, conflicts_with = "json")]
+    pub tree: bool,
     /// How many harmonics to measure.
     #[arg(long, default_value_t = 16)]
     pub harmonics: usize,
@@ -681,11 +686,12 @@ fn hertz(value: f64) -> String {
     }
 }
 
-/// The report as lines, each beginning with what it is about.
-pub fn lines(report: &Report) -> Vec<String> {
-    let mut lines = Vec::new();
+/// The report as a tree: a line for each measure, the envelope a branch of three, and the
+/// measures by time or by harmonic as lists.
+pub fn said(report: &Report) -> Vec<Said> {
+    let mut said = Vec::new();
     let l = &report.level;
-    lines.push(format!(
+    said.push(Said::leaf(format!(
         "level: peak {:.1} dB left, {:.1} dB right; RMS {:.1} dB{}",
         l.peak_left_db,
         l.peak_right_db,
@@ -695,121 +701,119 @@ pub fn lines(report: &Report) -> Vec<String> {
         } else {
             String::new()
         }
-    ));
-    lines.push(crate::loudness::line(&report.loudness));
+    )));
+    said.push(Said::leaf(crate::loudness::line(&report.loudness)));
     match &report.envelope {
-        None => lines.push("envelope: silence".into()),
+        None => said.push(Said::leaf("envelope: silence")),
         Some(e) => {
-            lines.push(format!(
-                "envelope: begins at {}, peaks {} later at {:.1} dB RMS, sounds for {} until 60 dB down",
+            let mut envelope = vec![Said::leaf(format!(
+                "begins at {}, peaks {} later at {:.1} dB RMS, sounds for {} until 60 dB down",
                 seconds(e.onset),
                 seconds(e.peak_after),
                 e.peak_db,
                 seconds(e.length)
-            ));
-            let points: Vec<String> = e
-                .checkpoints
-                .iter()
-                .map(|(t, level)| format!("{} {:.1}", seconds(*t), level))
-                .collect();
-            lines.push(format!(
-                "envelope, dB from the peak, by time from the onset: {}",
-                points.join(", ")
+            ))];
+            envelope.push(Said::list(
+                "dB from the peak, by time from the onset",
+                e.checkpoints
+                    .iter()
+                    .map(|(t, level)| format!("{} {:.1}", seconds(*t), level)),
             ));
             if let Some(fall) = e.final_fall {
                 if fall > 0.5 {
-                    lines.push(format!(
-                        "envelope: its last falls {fall:.1} dB a second, 60 dB in {}",
+                    envelope.push(Said::leaf(format!(
+                        "its last falls {fall:.1} dB a second, 60 dB in {}",
                         seconds(60.0 / fall)
-                    ));
+                    )));
                 } else {
-                    lines.push("envelope: its last is steady, then stops".into());
+                    envelope.push(Said::leaf("its last is steady, then stops"));
                 }
             }
+            said.push(Said::branch("envelope", envelope));
         }
     }
-    match &report.pitch {
-        Some(p) if p.hertz > 0.0 => lines.push(format!(
+    said.push(Said::leaf(match &report.pitch {
+        Some(p) if p.hertz > 0.0 => format!(
             "pitch: {:.2} Hz, {}; strays {:.1} cents; periodicity {:.2}",
             p.hertz, p.note, p.spread_cents, p.periodicity
-        )),
-        Some(p) => lines.push(format!(
-            "pitch: none steady; periodicity {:.2}",
-            p.periodicity
-        )),
-        None => lines.push("pitch: none".into()),
-    }
+        ),
+        Some(p) => format!("pitch: none steady; periodicity {:.2}", p.periodicity),
+        None => "pitch: none".into(),
+    }));
     if !report.harmonics.is_empty() {
-        let each: Vec<String> = report
-            .harmonics
-            .iter()
-            .enumerate()
-            .map(|(n, level)| format!("{} {:.1}", n + 2, level))
-            .collect();
-        lines.push(format!("harmonics, dB from the first: {}", each.join(", ")));
+        said.push(Said::list(
+            "harmonics, dB from the first",
+            report
+                .harmonics
+                .iter()
+                .enumerate()
+                .map(|(n, level)| format!("{} {:.1}", n + 2, level)),
+        ));
     }
     let s = &report.spectrum;
-    lines.push(format!(
+    said.push(Said::leaf(format!(
         "spectrum: centroid {}, 85 percent below {}, flatness {:.3}",
         hertz(s.centroid),
         hertz(s.rolloff),
         s.flatness
-    ));
-    let bands: Vec<String> = s
-        .bands
-        .iter()
-        .map(|(c, level)| {
+    )));
+    said.push(Said::list(
+        "bands, third octaves, dB from the loudest",
+        s.bands.iter().map(|(c, level)| {
             if *level <= FLOOR {
                 format!("{} below {FLOOR}", hertz(*c))
             } else {
                 format!("{} {:.1}", hertz(*c), level)
             }
-        })
-        .collect();
-    lines.push(format!(
-        "bands, third octaves, dB from the loudest: {}",
-        bands.join(", ")
+        }),
     ));
     if !report.brightness.is_empty() {
-        let each: Vec<String> = report
-            .brightness
-            .iter()
-            .map(|(t, c)| format!("{} {}", seconds(*t), hertz(*c)))
-            .collect();
-        lines.push(format!("brightness, centroid by time from the onset: {}", each.join(", ")));
+        said.push(Said::list(
+            "brightness, centroid by time from the onset",
+            report
+                .brightness
+                .iter()
+                .map(|(t, c)| format!("{} {}", seconds(*t), hertz(*c))),
+        ));
     }
     let st = &report.stereo;
-    lines.push(match st.side_below_mid_db {
+    said.push(Said::leaf(match st.side_below_mid_db {
         None => "stereo: mono".into(),
         Some(side) => format!(
             "stereo: correlation {:.3}; sides {side:.1} dB below the middle",
             st.correlation
         ),
-    });
-    lines
+    }));
+    said
+}
+
+/// The report as printed lines.
+pub fn lines(report: &Report) -> Vec<String> {
+    crate::said::lines(&said(report))
+}
+
+/// Measures a sound and says it, after whatever was said before it (a rendering's taps): as
+/// JSON, as a tree, or as lines, and pictured where asked.
+pub fn tell(sound: &Sound, options: &Options, mut before: Vec<Said>) -> Result<(), String> {
+    let report = analyze(sound, options);
+    before.extend(said(&report));
+    crate::said::emit(options.json, options.tree, &report, &before)?;
+    if let Some(png) = &options.png {
+        crate::picture::spectrogram(sound, png)?;
+        println!("spectrogram: {}", png.display());
+    }
+    Ok(())
 }
 
 pub fn analyze_file(path: &Path, options: &Options) -> Result<(), String> {
     let sound = Sound::read(path)?;
-    let report = analyze(&sound, options);
-    if options.json {
-        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
-    } else {
-        println!(
-            "file: {}, {:.2} seconds at {} Hz",
-            path.display(),
-            report.seconds,
-            report.rate
-        );
-        for line in lines(&report) {
-            println!("{line}");
-        }
-    }
-    if let Some(png) = &options.png {
-        crate::picture::spectrogram(&sound, png)?;
-        println!("spectrogram: {}", png.display());
-    }
-    Ok(())
+    let heading = Said::leaf(format!(
+        "file: {}, {:.2} seconds at {} Hz",
+        path.display(),
+        sound.seconds(),
+        sound.rate
+    ));
+    tell(&sound, options, vec![heading])
 }
 
 /// What a rendering came to, briefly: its level, its latency, and what its probes said.
@@ -823,6 +827,7 @@ pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
         &sound,
         &Options {
             json: false,
+            tree: false,
             harmonics: 0,
             png: None,
         },
@@ -862,6 +867,7 @@ mod tests {
     fn options() -> Options {
         Options {
             json: false,
+            tree: false,
             harmonics: 8,
             png: None,
         }

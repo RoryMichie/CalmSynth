@@ -10,15 +10,16 @@ public sealed partial class PatchTreeTests
 {
     /// <summary>A fit the test plays: the setup it was given, and the lines
     /// it says, put by the test.</summary>
-    private sealed class FakeFit : IFitRunner, IFitJob
+    private sealed class FakeFit : IFitRunner, IJob
     {
         public string? Instance { get; private set; }
         public string? Setup { get; private set; }
         public Queue<string> Lines { get; } = new();
         public bool Stopped { get; private set; }
         public bool Ended { get; set; }
+        public string? Failure => null;
 
-        public IFitJob Start(string instance, string setup)
+        public IJob Start(string instance, string setup)
         {
             Instance = instance;
             Setup = File.ReadAllText(setup);

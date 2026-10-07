@@ -43,6 +43,9 @@ public static class CalmSynthProgram
     /// <summary>For the tests: what starts a fit, in place of the command line.</summary>
     internal static IFitRunner? TestFitRunner { get; set; }
 
+    /// <summary>For the tests: what runs the command line for a report, in place of the command line.</summary>
+    internal static ICommandLine? TestCommandLine { get; set; }
+
     /// <summary>An instance of CalmSynth connected to this controller: its
     /// connection, what it is called, and its patch.</summary>
     private sealed class Connected(int connection, string instance, string name, PatchView view)
@@ -146,6 +149,7 @@ public static class CalmSynthProgram
                         view.InstanceName = arrived.Hello.Instance;
                         view.OpenAudio = OpenAudio;
                         view.FitRunner = TestFitRunner;
+                        view.CommandLine = TestCommandLine;
                         _instances.Add(new Connected(connection, arrived.Hello.Instance, name, view));
                         view.MakeTree(_app, name);
                         _status.Hidden = true;
@@ -343,6 +347,9 @@ public sealed class CalmSynthSettings
 
     /// <summary>Where a fit's target was last chosen from.</summary>
     public string? FitFolder { get; set; }
+
+    /// <summary>Where a report was last saved or opened.</summary>
+    public string? ReportFolder { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

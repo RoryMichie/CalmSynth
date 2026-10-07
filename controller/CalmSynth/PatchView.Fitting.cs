@@ -40,7 +40,7 @@ internal sealed partial class PatchView
 
     private sealed class Fit
     {
-        public required IFitJob Job { get; init; }
+        public required IJob Job { get; init; }
         public required Dialog Dialog { get; init; }
         public required ListBox Lines { get; init; }
         /// <summary>The list's lines, changed in place, so that a change
@@ -441,7 +441,7 @@ internal sealed partial class PatchView
         }
         var setup = Path.Combine(folder, "setup.json");
         File.WriteAllText(setup, Fitting.Setup(picks, _fitTargets, _fitMinutes, _fitWorst, _fitLevel, Fitting.Threads, folder));
-        IFitJob job;
+        IJob job;
         try
         {
             job = runner.Start(instance, setup);

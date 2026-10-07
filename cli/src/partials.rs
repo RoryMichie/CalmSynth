@@ -10,6 +10,7 @@ use clap::Args;
 use serde::Serialize;
 
 use crate::analysis::{self, Sound};
+use crate::said::Said;
 
 #[derive(Args, Clone)]
 pub struct Options {
@@ -23,6 +24,9 @@ pub struct Options {
     /// Prints the measurements as JSON.
     #[arg(long)]
     pub json: bool,
+    /// Prints what is said as a tree of JSON, for the controller.
+    #[arg(long, conflicts_with = "json")]
+    pub tree: bool,
 }
 
 /// One partial, followed from frame to frame.
@@ -630,26 +634,27 @@ fn signed(value: f64, digits: usize) -> String {
     }
 }
 
-pub fn lines(found: &Partials) -> Vec<String> {
+/// The partials as a tree: the frames, the series, each partial, and the noise beside them.
+pub fn said(found: &Partials) -> Vec<Said> {
     let rate = f64::from(found.rate);
-    let mut lines = vec![format!(
+    let mut said = vec![Said::leaf(format!(
         "frames of {} samples ({:.0} ms) every {} ({:.0} ms), parting partials {:.0} Hz apart",
         found.window,
         found.window as f64 / rate * 1000.0,
         found.hop,
         found.hop as f64 / rate * 1000.0,
         6.0 * rate / found.window as f64,
-    )];
+    ))];
     match &found.fit {
         Some(fit) => {
             let sharp = |n: f64| 1200.0 * stretch(n, fit.inharmonicity).log2();
             if fit.inharmonicity.abs() < 1e-6 {
-                lines.push(format!(
+                said.push(Said::leaf(format!(
                     "fundamental {:.2} Hz; harmonic, {} harmonics within {:.1} cents of whole multiples",
                     fit.fundamental, fit.harmonics, fit.spread_cents
-                ));
+                )));
             } else {
-                lines.push(format!(
+                said.push(Said::leaf(format!(
                     "fundamental {:.2} Hz; stretched as a stiff string, inharmonicity B {:.3e}: the 10th harmonic {} cents sharp, the 20th {}; {} harmonics within {:.1} cents of the fit",
                     fit.fundamental,
                     fit.inharmonicity,
@@ -657,70 +662,80 @@ pub fn lines(found: &Partials) -> Vec<String> {
                     signed(sharp(20.0), 1),
                     fit.harmonics,
                     fit.spread_cents
-                ));
+                )));
             }
         }
-        None => lines.push("no harmonic series found; each partial is given as a ratio to the lowest loud one".into()),
+        None => said.push(Said::leaf(
+            "no harmonic series found; each partial is given as a ratio to the lowest loud one",
+        )),
     }
-    lines.push(format!(
-        "{} of {} partials, the loudest, from the lowest up:",
-        found.partials.len(),
-        found.found
+    let each = found
+        .partials
+        .iter()
+        .enumerate()
+        .map(|(number, p)| {
+            let which = match (p.harmonic, p.cents_from_harmonic, p.ratio) {
+                (Some(n), Some(cents), _) => format!(", harmonic {n} ({} cents)", signed(cents, 1)),
+                (_, _, Some(ratio)) => format!(", ratio {ratio:.3}"),
+                _ => String::new(),
+            };
+            let falls = match (p.early_fall, p.late_fall) {
+                (Some(early), Some(late)) => {
+                    format!("falls 60 dB in {} early, {} after", seconds(early), seconds(late))
+                }
+                (Some(early), None) => format!("falls 60 dB in {}", seconds(early)),
+                _ => "too short to tell its fall".into(),
+            };
+            Said::leaf(format!(
+                "partial {}, {:.1} Hz{which}: {:.3} s to {:.3} s, peak {:.1} dB at {:.3} s; {falls}; drift {} cents",
+                number + 1,
+                p.hertz,
+                p.start,
+                p.end,
+                p.peak_db,
+                p.peak_at,
+                signed(p.drift_cents, 1),
+            ))
+        })
+        .collect();
+    said.push(Said::branch(
+        format!(
+            "{} of {} partials, the loudest, from the lowest up",
+            found.partials.len(),
+            found.found
+        ),
+        each,
     ));
-    for (number, p) in found.partials.iter().enumerate() {
-        let which = match (p.harmonic, p.cents_from_harmonic, p.ratio) {
-            (Some(n), Some(cents), _) => format!(", harmonic {n} ({} cents)", signed(cents, 1)),
-            (_, _, Some(ratio)) => format!(", ratio {ratio:.3}"),
-            _ => String::new(),
-        };
-        let falls = match (p.early_fall, p.late_fall) {
-            (Some(early), Some(late)) => {
-                format!("falls 60 dB in {} early, {} after", seconds(early), seconds(late))
-            }
-            (Some(early), None) => format!("falls 60 dB in {}", seconds(early)),
-            _ => "too short to tell its fall".into(),
-        };
-        lines.push(format!(
-            "partial {}, {:.1} Hz{which}: {:.3} s to {:.3} s, peak {:.1} dB at {:.3} s; {falls}; drift {} cents",
-            number + 1,
-            p.hertz,
-            p.start,
-            p.end,
-            p.peak_db,
-            p.peak_at,
-            signed(p.drift_cents, 1),
+    if !found.noise.is_empty() {
+        said.push(Said::branch(
+            "noise, from the onset",
+            found
+                .noise
+                .iter()
+                .map(|n| {
+                    Said::leaf(format!(
+                        "{} to {} ms, {:.1} dB from the partials, centred at {:.0} Hz",
+                        (n.from * 1000.0).round(),
+                        (n.to * 1000.0).round(),
+                        n.below_tone_db,
+                        n.centroid
+                    ))
+                })
+                .collect(),
         ));
     }
-    if !found.noise.is_empty() {
-        let told: Vec<String> = found
-            .noise
-            .iter()
-            .map(|n| {
-                format!(
-                    "{} to {} ms, {:.1} dB from the partials, centred at {:.0} Hz",
-                    (n.from * 1000.0).round(),
-                    (n.to * 1000.0).round(),
-                    n.below_tone_db,
-                    n.centroid
-                )
-            })
-            .collect();
-        lines.push(format!("noise, from the onset: {}", told.join("; ")));
-    }
-    lines
+    said
+}
+
+/// Follows a sound's partials and says them, after whatever was said before.
+pub fn tell(sound: &Sound, options: &Options, mut before: Vec<Said>) -> Result<(), String> {
+    let found = partials(sound, options);
+    before.extend(said(&found));
+    crate::said::emit(options.json, options.tree, &found, &before)
 }
 
 pub fn partials_file(path: &Path, options: &Options) -> Result<(), String> {
-    let sound = Sound::read(path)?;
-    let found = partials(&sound, options);
-    if options.json {
-        println!("{}", serde_json::to_string_pretty(&found).map_err(|e| e.to_string())?);
-    } else {
-        for line in lines(&found) {
-            println!("{line}");
-        }
-    }
-    Ok(())
+    tell(&Sound::read(path)?, options, Vec::new())
 }
 
 #[cfg(test)]
@@ -734,6 +749,7 @@ mod tests {
             count: 64,
             hertz: None,
             json: false,
+            tree: false,
         }
     }
 

@@ -7,6 +7,7 @@ use calmsynth_protocol::Patch;
 
 use crate::analysis;
 use crate::play::Trace;
+use crate::said::Said;
 use crate::show;
 
 /// A port to listen to, and how it is said.
@@ -271,18 +272,20 @@ fn body(trace: &Trace, rate: u32) -> String {
     }
 }
 
-/// The lines that say what the taps heard: for each tap, a line for its global trace, or one for
-/// each note, notes alike said once with the others named.
-pub fn lines(taps: &[Tap], traces: &[Trace], rate: u32) -> Vec<String> {
-    let mut lines = Vec::new();
+/// What the taps heard, as a tree: a branch for each tap, under it a line for its global trace,
+/// or one for each note, notes alike said once with the others named.
+pub fn said(taps: &[Tap], traces: &[Trace], rate: u32) -> Vec<Said> {
+    let mut said = Vec::new();
     for (index, tap) in taps.iter().enumerate() {
         let of: Vec<&Trace> = traces.iter().filter(|t| t.tap == index).collect();
         if of.is_empty() {
-            lines.push(format!("tap {}, {}: heard nothing", tap.name, tap.what));
+            said.push(Said::leaf(format!(
+                "tap {}, {}: heard nothing",
+                tap.name, tap.what
+            )));
             continue;
         }
-        lines.push(format!("tap {}, {}:", tap.name, tap.what));
-        let mut said: Vec<(String, Vec<String>)> = Vec::new();
+        let mut heard: Vec<(String, Vec<String>)> = Vec::new();
         for trace in of {
             let start = trace.start as f64 / f64::from(rate);
             let end = start + trace.left.len() as f64 / f64::from(rate);
@@ -291,27 +294,39 @@ pub fn lines(taps: &[Tap], traces: &[Trace], rate: u32) -> Vec<String> {
                 None => format!("from {start:.3} s to {end:.3} s"),
             };
             let body = body(trace, rate);
-            match said.iter_mut().find(|(b, _)| *b == body) {
+            match heard.iter_mut().find(|(b, _)| *b == body) {
                 Some((_, whose_too)) => whose_too.push(whose),
-                None => said.push((body, vec![whose])),
+                None => heard.push((body, vec![whose])),
             }
         }
-        for (body, whose) in said {
-            let mut line = format!("  {}: {body}", whose[0]);
-            if whose.len() > 1 {
-                const NAMED: usize = 8;
-                let others: Vec<&str> = whose[1..].iter().take(NAMED).map(String::as_str).collect();
-                line.push_str(&format!(
-                    ". Alike for {} more: {}{}",
-                    whose.len() - 1,
-                    others.join("; "),
-                    if whose.len() - 1 > NAMED { "; and more" } else { "" }
-                ));
-            }
-            lines.push(line);
-        }
+        let notes = heard
+            .into_iter()
+            .map(|(body, whose)| {
+                let mut line = format!("{}: {body}", whose[0]);
+                if whose.len() > 1 {
+                    const NAMED: usize = 8;
+                    let others: Vec<&str> =
+                        whose[1..].iter().take(NAMED).map(String::as_str).collect();
+                    line.push_str(&format!(
+                        ". Alike for {} more: {}{}",
+                        whose.len() - 1,
+                        others.join("; "),
+                        if whose.len() - 1 > NAMED {
+                            "; and more"
+                        } else {
+                            ""
+                        }
+                    ));
+                }
+                Said::leaf(line)
+            })
+            .collect();
+        said.push(Said::branch(
+            format!("tap {}, {}", tap.name, tap.what),
+            notes,
+        ));
     }
-    lines
+    said
 }
 
 /// Writes each trace as a WAV file in `folder`, its numbers as they are, named for its tap and
