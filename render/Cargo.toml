@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+calmsynth-dsp.workspace = true
 calmsynth-engine.workspace = true
 
 [[bench]]

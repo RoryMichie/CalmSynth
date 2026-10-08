@@ -48,28 +48,8 @@ enum Play {
     Blip { seconds: f64 },
 }
 
-/// Numbers too small to be normal taken as nothing while it lives, as the plugin's audio thread
-/// has them.
-struct FlushDenormals(u32);
-
-impl FlushDenormals {
-    #[allow(deprecated)]
-    fn new() -> Self {
-        // SAFETY: reads and sets the SSE control register only; bits 15 and 6 are flush to zero
-        // and denormals are zero.
-        let before = unsafe { std::arch::x86_64::_mm_getcsr() };
-        unsafe { std::arch::x86_64::_mm_setcsr(before | 0x8040) };
-        Self(before)
-    }
-}
-
-impl Drop for FlushDenormals {
-    #[allow(deprecated)]
-    fn drop(&mut self) {
-        // SAFETY: puts back what `new` read.
-        unsafe { std::arch::x86_64::_mm_setcsr(self.0) };
-    }
-}
+/// Numbers too small to be normal taken as nothing while it lives, as the plugin has them.
+type FlushDenormals = calmsynth_dsp::denormals::Flushed;
 
 /// The voice every patch here ends with: its sound into the summed voices, turned down by
 /// `gain` and shaped by an envelope. Returns the summed voices.

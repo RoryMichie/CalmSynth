@@ -1111,44 +1111,9 @@ pub(crate) fn log(line: &str) {
     }
 }
 
-/// While it lives, numbers too small to be normal are taken as nothing, so that a sound dying
-/// away cannot slow the processor down; what was set before is put back when it goes. Set on
-/// the audio thread for a block and on a thread of the host's pool for a task.
-struct FlushDenormals {
-    #[cfg(target_arch = "x86_64")]
-    before: u32,
-}
-
-impl FlushDenormals {
-    fn new() -> Self {
-        #[cfg(target_arch = "x86_64")]
-        {
-            // Flush to zero is bit 15 of the control register, denormals are zero bit 6.
-            #[allow(deprecated)]
-            // SAFETY: reading and setting the SSE control register touches nothing else.
-            let before = unsafe { std::arch::x86_64::_mm_getcsr() };
-            #[allow(deprecated)]
-            // SAFETY: as above; only the two flush bits are added.
-            unsafe {
-                std::arch::x86_64::_mm_setcsr(before | 0x8040)
-            };
-            Self { before }
-        }
-        #[cfg(not(target_arch = "x86_64"))]
-        Self {}
-    }
-}
-
-impl Drop for FlushDenormals {
-    fn drop(&mut self) {
-        #[cfg(target_arch = "x86_64")]
-        #[allow(deprecated)]
-        // SAFETY: puts back what was read in `new`.
-        unsafe {
-            std::arch::x86_64::_mm_setcsr(self.before)
-        };
-    }
-}
+/// Numbers too small to be normal taken as nothing while it lives: on the audio thread for a
+/// block and on a thread of the host's pool for a task.
+type FlushDenormals = calmsynth_dsp::denormals::Flushed;
 
 #[cfg(test)]
 mod tests {

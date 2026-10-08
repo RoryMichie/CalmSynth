@@ -61,6 +61,9 @@ pub fn render(
     taps: &[Tapped],
 ) -> Result<Rendered, String> {
     const BLOCK: usize = 512;
+    // As the plugin's audio thread has them: a board or a filter dying away is otherwise a
+    // hundred times slower (docs/engine/performance.md, section 7).
+    let _flushed = calmsynth_dsp::denormals::Flushed::new();
     let mut events: Vec<Event> = Vec::new();
     // Each macro is given as its module gives it out, -1 to 1 where its range says, and set
     // where the host would have it; one from -1 to 1 that is not given is at its middle, where

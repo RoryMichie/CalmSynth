@@ -874,10 +874,10 @@ impl InstrumentKit {
         }
         let samples = (EVENED_OVER * RATE) as usize;
         let from = if strikes { 0 } else { (EVENED_FROM * RATE) as usize };
-        let mut evening = [0.0f32; EVENED_KEYS];
-        let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
-        for (point, gain) in evening.iter_mut().enumerate() {
+        // One key's measure, in a fresh engine of its own.
+        let measure_key = |point: usize| -> f32 {
             let key = (BASS_KEY + point as f32 * EVENED_EVERY) as u8;
+            let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
             let mut engine = Engine::new();
             engine.install(Planner::new(EngineConfig { sample_rate: RATE }).plan(&patch));
             let (mut peak, mut squares, mut counted) = (0.0f32, 0.0f64, 0usize);
@@ -900,13 +900,31 @@ impl InstrumentKit {
                 at += BLOCK;
             }
             let rms = (squares / counted.max(1) as f64).sqrt() as f32;
-            *gain = if peak.is_finite() && peak > 1e-5 && rms > 0.0 {
+            if peak.is_finite() && peak > 1e-5 && rms > 0.0 {
                 let blend = 0.5 * (20.0 * peak.log10() + 20.0 * rms.log10());
                 (EVENED_TO - blend).clamp(-EVENED_WITHIN, EVENED_WITHIN)
             } else {
                 0.0
-            };
-        }
+            }
+        };
+        // The keys are measured on every core at once, each in an engine of its own with
+        // denormals flushed as the plugin flushes them, so the bits are the same as one after
+        // another on any thread; a board of hundreds of modes, most of the cost, then takes a
+        // tenth of a second rather than seconds. A kit is built off the audio thread.
+        let mut evening = [0.0f32; EVENED_KEYS];
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(EVENED_KEYS);
+        let per_thread = EVENED_KEYS.div_ceil(threads);
+        std::thread::scope(|scope| {
+            for (chunk_at, chunk) in evening.chunks_mut(per_thread).enumerate() {
+                let measure_key = &measure_key;
+                scope.spawn(move || {
+                    let _flushed = calmsynth_dsp::denormals::Flushed::new();
+                    for (k, gain) in chunk.iter_mut().enumerate() {
+                        *gain = measure_key(chunk_at * per_thread + k);
+                    }
+                });
+            }
+        });
         evening
     }
 
