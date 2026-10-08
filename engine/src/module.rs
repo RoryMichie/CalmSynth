@@ -1106,6 +1106,16 @@ impl VoiceOutputs<'_> {
             .map(|buffer| &mut buffer[from..to])
     }
 
+    /// Where any channels of any ports are written, at once: each place a port and a channel.
+    pub fn channels<const N: usize>(&mut self, places: [(usize, usize); N]) -> [&mut [f32]; N] {
+        let places = places.map(|(port, channel)| self.layout.buffer(port, channel, self.voice));
+        let (from, to) = (self.from, self.to);
+        self.buffers
+            .get_disjoint_mut(places)
+            .expect("so many channels are so many buffers")
+            .map(|buffer| &mut buffer[from..to])
+    }
+
     /// Both channels of two stereo ports at once, each port's left and right.
     pub fn stereo_pair(&mut self, first: usize, second: usize) -> [[&mut [f32]; 2]; 2] {
         let places = [

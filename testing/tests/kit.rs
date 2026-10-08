@@ -800,3 +800,105 @@ fn a_kit_saved_with_its_old_sympathetic_level_sounds_as_it_did() {
     let (id, _) = loaded.modules().find(|(_, spec)| spec.name() == "instrument kit").unwrap();
     assert_eq!(loaded.rest(id.port(InstrumentKit::SYMPATHETIC_LEVEL)), Some(-5.5));
 }
+
+/// The kit with its voice output through a gain into the voice sum, and the gain made per voice,
+/// as an EQ that follows the key is: each note on its own before the voices are summed.
+fn voice_patch(body: &str, sympathetic: bool) -> Document {
+    use calmsynth_engine::modules::{Gain, SummedVoices};
+    let (mut patch, kit) = kit_patch_and_id(body);
+    let spec = patch
+        .spec(kit)
+        .unwrap()
+        .with_setting("sympathetic", &SettingChange::Switch(sympathetic))
+        .unwrap();
+    patch.replace(kit, spec).unwrap();
+    let output = patch.output();
+    for connection in patch.connections().map(|(id, _)| id).collect::<Vec<_>>() {
+        patch.disconnect(connection).unwrap();
+    }
+    let gain = patch.add(Gain { amplitude: 0.5 });
+    patch.set_voicing(gain, calmsynth_engine::Voicing::PerVoice).unwrap();
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    patch.connect(kit.port(InstrumentKit::VOICE), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(Gain::AUDIO), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    patch
+}
+
+/// The voice output, each voice's own, summed over the voices is the strings output, which the
+/// whole half sums: a chord through it is the kit's strings, not one copy of them per voice.
+#[test]
+fn the_voice_output_summed_is_the_strings_output() {
+    use calmsynth_engine::modules::SummedVoices;
+    let (mut strings, kit) = kit_patch_and_id("none");
+    let output = strings.output();
+    for connection in strings.connections().map(|(id, _)| id).collect::<Vec<_>>() {
+        strings.disconnect(connection).unwrap();
+    }
+    strings.connect(kit.port(InstrumentKit::STRINGS), output.port(0)).unwrap();
+    let mut voices = strings.clone();
+    for connection in voices.connections().map(|(id, _)| id).collect::<Vec<_>>() {
+        voices.disconnect(connection).unwrap();
+    }
+    let sum = voices.add(SummedVoices { amplitude: 1.0 });
+    voices.connect(kit.port(InstrumentKit::VOICE), sum.port(SummedVoices::AUDIO)).unwrap();
+    voices.connect(sum.port(0), output.port(0)).unwrap();
+    let a = render(&strings, CONFIG, &[64; 80], &played());
+    let b = render(&voices, CONFIG, &[64; 80], &played());
+    let worst = a.both().iter().zip(b.both().iter()).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
+    assert!(worst < 1e-6, "the voices summed differ from the strings by {worst}");
+    assert!(a.left.iter().any(|s| s.abs() > 0.01), "the kit sounds");
+}
+
+/// The audio output is the strings, at the strings level, and the body: the board and the
+/// sympathetic strings.
+#[test]
+fn the_audio_output_is_the_strings_and_the_body() {
+    let (mut patch, kit) = kit_patch_and_id("plate");
+    patch.set_rest(kit.port(InstrumentKit::STRINGS_LEVEL), 0.0).unwrap();
+    let output = patch.output();
+    let heard = |port: usize| {
+        let mut patch = patch.clone();
+        for connection in patch.connections().map(|(id, _)| id).collect::<Vec<_>>() {
+            patch.disconnect(connection).unwrap();
+        }
+        patch.connect(kit.port(port), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[64; 80], &played()).both()
+    };
+    let (audio, strings, body) = (heard(InstrumentKit::AUDIO), heard(InstrumentKit::STRINGS), heard(InstrumentKit::BODY));
+    let worst = (0..audio.len()).fold(0.0f32, |m, at| m.max((audio[at] - strings[at] - body[at]).abs()));
+    assert!(worst < 1e-6, "audio differs from strings and body by {worst}");
+    assert!(body.iter().any(|s| s.abs() > 1e-4), "the body sounds");
+}
+
+/// The matched grand's wiring, done by the voice output: a per-voice module after the kit hears
+/// its own note, so a chord through a gain on each voice is the strings through one gain, where
+/// through the audio output every voice heard every note and a chord of n was the piano n times
+/// over; and the engine is as the reference has it. (A chord is not compared with its notes
+/// played alone: each voice draws its noise from a stream of its own number.)
+#[test]
+fn a_per_voice_module_after_the_voice_output_hears_its_own_note() {
+    use calmsynth_engine::modules::Gain;
+    let per_voice = voice_patch("none", false);
+    let (mut once, kit) = kit_patch_and_id("none");
+    let spec = once.spec(kit).unwrap().with_setting("sympathetic", &SettingChange::Switch(false)).unwrap();
+    once.replace(kit, spec).unwrap();
+    let output = once.output();
+    for connection in once.connections().map(|(id, _)| id).collect::<Vec<_>>() {
+        once.disconnect(connection).unwrap();
+    }
+    let gain = once.add(Gain { amplitude: 0.5 });
+    once.connect(kit.port(InstrumentKit::STRINGS), gain.port(Gain::AUDIO)).unwrap();
+    once.connect(gain.port(Gain::AUDIO), output.port(0)).unwrap();
+    let mut chord: Vec<Event> = [48u8, 55, 64, 72].iter().flat_map(|&key| [pressed(0, key), released(4000, key)]).collect();
+    chord.sort_by_key(|event| event.at);
+    let a = render(&per_voice, CONFIG, &[64; 80], &chord).both();
+    let b = render(&once, CONFIG, &[64; 80], &chord).both();
+    let worst = a.iter().zip(&b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
+    assert!(worst < 1e-6, "a gain on each voice differs from one on the strings by {worst}");
+    assert!(b.iter().any(|s| s.abs() > 0.01), "the kit sounds");
+    let engine = render(&per_voice, CONFIG, &[64; 80], &played());
+    let reference = render_one_sample_at_a_time(&per_voice, CONFIG, 5120, &played());
+    assert_same_bits(&engine.left, &reference[0]);
+    assert_same_bits(&engine.right, &reference[1]);
+}

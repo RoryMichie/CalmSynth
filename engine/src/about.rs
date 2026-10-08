@@ -1264,6 +1264,8 @@ static ABOUT: &[About] = &[
         outputs: &[
             ("audio", "The instrument: the strings and the soundboard together, every note summed."),
             ("strings", "The strings alone, every note summed, without the soundboard: for a board of your own, or none."),
+            ("voice", "Each note's strings on their own, for every voice: for a filter or an EQ that follows the key, applied to each note before the voice sum adds them. Summed over the voices it is the strings output. Into the voice sum, it is added for each voice."),
+            ("body", "The soundboard and the sympathetic strings alone, every note summed, without the strings: beside the voice output, what makes the rest of the instrument."),
         ],
         settings: &[
             ("preset", "What the kit starts as, every setting and every number with it: a piano, felt hammers on strings under a soundboard; a marimba, yarn mallets on bars; a clarinet, a reed on a bore closed at the mouth; a flute, a jet across a bore open there, as a concert flute; a pan flute, the same jet nearer its edge, hollow as a square wave; or a bowed string. Choosing one starts afresh; then change what you like."),

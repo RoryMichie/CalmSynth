@@ -525,9 +525,16 @@ impl InstrumentKit {
     const LINK_CHANNELS: usize = 3;
     /// The sympathetic strings are those of the keyboard, A0 to C8.
     const KEYS: usize = 88;
-    // The outputs, both of the whole half; the voice body's one output is the link.
+    // The outputs: audio, strings, and body of the whole half, voice of the voice half. Each
+    // body has its own in the module's order, and the voice body the link after them.
     pub const AUDIO: usize = 0;
     pub const STRINGS: usize = 1;
+    pub const VOICE: usize = 2;
+    pub const BODY: usize = 3;
+    /// Where the voice body has the voice output and the link, and the whole body the body.
+    const VOICE_IN_VOICE_BODY: usize = 0;
+    const LINK_OUT: usize = 1;
+    const BODY_IN_WHOLE_BODY: usize = 2;
 
     /// The kit as `instrument` starts it.
     pub fn of(instrument: Instrument) -> Self {
@@ -1395,6 +1402,10 @@ impl ModuleSpec for InstrumentKit {
         vec![
             Output::audio("audio").whole(),
             Output::audio("strings").whole(),
+            // The note alone, for each voice, for what is to be done to each note on its own
+            // before the voices are summed: one voice's share of the strings output.
+            Output::audio("voice"),
+            Output::audio("body").whole(),
         ]
     }
 
@@ -2442,8 +2453,9 @@ impl Voice for KitVoice {
         };
         let far_is_right = along(key) < 0.5;
         let mut late = late_by(heard.spacing);
-        let [link_left, link_right, link_mono] =
-            outputs.channel_three(0);
+        let (voice, link) = (InstrumentKit::VOICE_IN_VOICE_BODY, InstrumentKit::LINK_OUT);
+        let [voice_left, voice_right, link_left, link_right, link_mono] =
+            outputs.channels([(voice, 0), (voice, 1), (link, 0), (link, 1), (link, 2)]);
         for at in 0..span {
             if standing {
                 heard.hertz = pitch[at];
@@ -2548,6 +2560,8 @@ impl Voice for KitVoice {
             link_left[at] = left * sides.0;
             link_right[at] = right * sides.1;
             link_mono[at] = out;
+            voice_left[at] = link_left[at];
+            voice_right[at] = link_right[at];
         }
         let quiet_after = |quiet: &mut u32| {
             *quiet = match link_mono.iter().rposition(|out| out.abs() >= HELD_ABOVE) {
@@ -3012,10 +3026,12 @@ impl Module for KitWhole {
         ];
         let whole = link.channel(InstrumentKit::LINK, 2);
         let mut voice = outputs.voice(0);
-        let [audio, strings] = voice.stereo_pair(InstrumentKit::AUDIO, InstrumentKit::STRINGS);
-        for (strings, placed) in strings.into_iter().zip(placed) {
-            strings.copy_from_slice(placed);
-        }
+        let (audio, strings, body) =
+            (InstrumentKit::AUDIO, InstrumentKit::STRINGS, InstrumentKit::BODY_IN_WHOLE_BODY);
+        let [left, right, strings_left, strings_right, body_left, body_right] =
+            voice.channels([(audio, 0), (audio, 1), (strings, 0), (strings, 1), (body, 0), (body, 1)]);
+        strings_left.copy_from_slice(placed[0]);
+        strings_right.copy_from_slice(placed[1]);
         // What the board and the sympathetic strings add: the plate and the bank alike on both
         // sides, the board on each side as it hears it.
         let mut added = [[0.0f32; CHUNK]; 2];
@@ -3097,10 +3113,11 @@ impl Module for KitWhole {
                 added_right[at] += rung[at];
             }
         }
-        let [left, right] = audio;
         for at in 0..span {
             left[at] = dry[at] * placed[0][at] + added_left[at];
             right[at] = dry[at] * placed[1][at] + added_right[at];
         }
+        body_left.copy_from_slice(&added_left[..span]);
+        body_right.copy_from_slice(&added_right[..span]);
     }
 }
