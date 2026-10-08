@@ -100,9 +100,13 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
         }
         at += held + gap;
     }
-    if pedal {
+    // The pedal up where the phrase ends, the gap after the last step not counted, which it
+    // already is unless held to the end: so a phrase ending in a rest is played to its end, as
+    // the render plays to its last event.
+    let end = (at - gap).max(0.0);
+    if pedal || timed.iter().all(|t| t.seconds < end) {
         timed.push(Timed {
-            seconds: at,
+            seconds: if pedal { at } else { end },
             played: Played::Pedal { down: false },
         });
     }
@@ -223,6 +227,17 @@ mod tests {
         assert!(notes("*", 1.0, 0.0, 0.5).is_err());
         // The mark before the length is the same step.
         assert_eq!(notes("C3*:0.5 G3", 1.0, 0.0, 0.5), notes("C3:0.5* G3", 1.0, 0.0, 0.5));
+    }
+
+    #[test]
+    fn a_phrase_ending_in_a_rest_lasts_to_the_end_of_the_rest() {
+        let ends = |text: &str, gap: f64| {
+            notes(text, 1.0, gap, 0.5).unwrap().iter().map(|t| t.seconds).fold(0.0, f64::max)
+        };
+        assert_eq!(ends("C3:0.25 _:3", 0.0), 3.25);
+        assert_eq!(ends("C3:0.25 _:3", 0.5), 3.75);
+        // A phrase ending in a note ends with it, as before.
+        assert_eq!(ends("C3:0.25", 0.5), 0.25);
     }
 
     #[test]

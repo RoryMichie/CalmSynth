@@ -156,8 +156,9 @@ pub fn render(
                 }
             }
             if done >= end && quiet >= quiet_enough {
-                // Keep a little of the silence, so an ending is heard as one.
-                let keep = done - quiet + sample(0.1).min(quiet);
+                // Keep a little of the silence, so an ending is heard as one, and all of it
+                // up to the last event: a phrase that ends in a rest is played to its end.
+                let keep = (done - quiet + sample(0.1).min(quiet)).max(end).min(left.len());
                 left.truncate(keep);
                 right.truncate(keep);
                 break;
