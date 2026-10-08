@@ -205,6 +205,10 @@ pub struct Fitted {
     pub stopped: Option<cmaes::Stopped>,
     /// The table solved, where one was fitted.
     pub table: Option<Table>,
+    /// Where the fit's best, better by its own measure, was heard further from the targets than
+    /// the start, and the start was kept: the heard distance at the start and at that best, in
+    /// dB, each the mean over the targets.
+    pub kept_by_ear: Option<(f64, f64)>,
 }
 
 /// A table to fit, and what was worked out of the targets for it.
@@ -377,6 +381,21 @@ pub fn fit(
             (found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect::<Vec<_>>(), found.evaluations + 1, Some(found.stopped))
         }
     };
+    // The fit's own measure is of spectra, and can fall where the sound is heard further off: a
+    // best heard further from the targets than the start does not replace it.
+    let mut kept_by_ear = None;
+    let places = if places != start {
+        let heard = |places: &[f64]| heard_over(document, macros, parameters, targets, table, settings, places);
+        match (heard(&start), heard(&places)) {
+            (Some(began), Some(ended)) if ended > began => {
+                kept_by_ear = Some((began, ended));
+                start.clone()
+            }
+            _ => places,
+        }
+    } else {
+        places
+    };
     let (after, solved) = measure(std::slice::from_ref(&places)).pop().ok_or("nothing was measured")?;
     if after.iter().any(|a| !a.convergence.is_finite()) {
         return Err(format!(
@@ -392,7 +411,54 @@ pub fn fit(
         evaluations,
         stopped,
         table: solved,
+        kept_by_ear,
     })
+}
+
+/// The patch at these places, its table solved where one is fitted: how far it is heard from the
+/// targets, in dB, the mean over them.
+fn heard_over(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    targets: &[Target],
+    table: TableAim,
+    settings: &Settings,
+    places: &[f64],
+) -> Option<f64> {
+    let (d, m) = with_solved_table(document, macros, parameters, targets, table, settings, places)?;
+    let each: Vec<f64> = in_parallel(targets.len(), |t| {
+        let target = &targets[t];
+        played(&d, &m, target, settings)
+            .map_or(f64::NAN, |sound| crate::regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db)
+    });
+    let mean = each.iter().sum::<f64>() / each.len().max(1) as f64;
+    mean.is_finite().then_some(mean)
+}
+
+/// The patch at these places, with the table solved for it where one is fitted.
+fn with_solved_table(
+    document: &Document,
+    macros: &[(usize, f32)],
+    parameters: &[Parameter],
+    targets: &[Target],
+    table: TableAim,
+    settings: &Settings,
+    places: &[f64],
+) -> Option<(Document, Vec<(usize, f32)>)> {
+    let (mut d, m) = patched(document, macros, parameters, places).ok()?;
+    if let Some((fit, prepared)) = table {
+        let heard: Option<Vec<tablefit::Heard>> = targets
+            .iter()
+            .enumerate()
+            .map(|(t, target)| tablefit::listen(fit, prepared, &d, &m, target, t, settings).ok())
+            .collect();
+        let heard = heard?;
+        let each: Vec<&tablefit::Heard> = heard.iter().collect();
+        let solved = tablefit::solve(fit, prepared, &each);
+        d = tablefit::with_table(&d, fit.module, Arc::new(solved.to_wavetable()), "fitted").ok()?;
+    }
+    Some((d, m))
 }
 
 /// The patch at these places, its table solved where one is fitted, played at the first
@@ -406,18 +472,7 @@ pub fn heard_at(
     settings: &Settings,
     places: &[f64],
 ) -> Option<(Sound, f64)> {
-    let (mut d, m) = patched(document, macros, parameters, places).ok()?;
-    if let Some((fit, prepared)) = table {
-        let heard: Option<Vec<tablefit::Heard>> = targets
-            .iter()
-            .enumerate()
-            .map(|(t, target)| tablefit::listen(fit, prepared, &d, &m, target, t, settings).ok())
-            .collect();
-        let heard = heard?;
-        let each: Vec<&tablefit::Heard> = heard.iter().collect();
-        let solved = tablefit::solve(fit, prepared, &each);
-        d = tablefit::with_table(&d, fit.module, Arc::new(solved.to_wavetable()), "fitted").ok()?;
-    }
+    let (d, m) = with_solved_table(document, macros, parameters, targets, table, settings, places)?;
     let target = targets.first()?;
     let sound = played(&d, &m, target, settings).ok()?;
     let heard = crate::regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db;

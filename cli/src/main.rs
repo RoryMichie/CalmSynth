@@ -1417,6 +1417,11 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         },
         fitted.value
     );
+    if let Some((began, ended)) = fitted.kept_by_ear {
+        println!(
+            "Its best by its own measure was heard further from the targets, {ended:.1} dB against {began:.1} where it began, so the patch stays where it began."
+        );
+    }
     let mut commands: Vec<String> = chosen
         .iter()
         .map(|&(c, pick)| {
