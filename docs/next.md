@@ -14,7 +14,22 @@ Built and not yet heard:
 
 The workspace suite is due on the workstation with the denormal flush and the parallel evening in; kit, rendering, and plugin tests pass here.
 
-**The factory library is to be built in an unattended run on the workstation**, by CalmSynth-Factory's plan.md: the check tool and tutorial runner first, then one agent a category, tutorials with runnable steps and families of patches, everything measured and listed in review.md for Rory's listening pass. The kickoff is "read plan.md in CalmSynth-Factory and run section 7". The spectral gate the keys need is a setting of the spectral compressor (docs/modules/effects/spectral-compressor.md, section 3.2).
+**The factory library is built, 506 patches in 125 tutorials (517 in the library with the earlier ones), and not yet heard**: CalmSynth-Factory's plan.md, section 7, run on the workstation. Its tools/ hold the check (loudness, true peak, macro sweeps, embedded audio's provenance) and the tutorial runner (each tutorial's calmsynth blocks replayed and diffed against its patches). Every tutorial replays and every patch passes. review.md there has a line a patch, what to listen for and what was measured; the demos are in its demos/ (gitignored, on the workstation), each patch with its macros at half and full, and each tutorial after every step. The listening pass is Rory's and decides what stays.
+
+**What the agents met in the command line and engine**, each to be checked and fixed or documented:
+
+* `combines`, `depth`, and `disconnect` take a connection's number only, which a tutorial cannot use, as numbers shift with every edit; so no tutorial makes a modulation multiply. They should take a modulation by its name ("mod3", or a renamed one).
+* A new modulation takes the lowest free "modN", so after a rename the next is that name again; a tutorial's renames depend on the order modulations were made in. A name never reused would be safer.
+* `setting WT1 "spectral warp mode" vocode` moves the spectral warp's rest to 0.5 inside a `batch` and leaves it at 0 as a command of its own.
+* `analyze` panicked on a runaway render (a reverb fed back through a pitch shifter at -18 dB): "range end index 1632118 out of range for slice of length 1632001".
+* `insert "sample and hold" before "voice sum" audio` makes it global, where its doc says it plays per voice in a sound path; a resonator inserted free with key tracking off stays per voice, where resonator.md says it follows its inputs.
+* The instrument kit's bass and treble level rests make no difference (-12 dB both gave the same peak), the evening cancelling them; instrument-kit.md calls them the player's tilt on top of the evening. A legato jump of a fourth on the clarinet kit in mono clicked 8 dB over the note.
+* The soft clipper at 4 times oversampling read -2.38 to 2.36 on bright noise at drive 0, the oversampling's filters ringing; at none it stays within 1.
+* A constant's output is declared -1 to 1 whatever its value, and a function of a constant formula ("1") declares 1 to 1, so a modulation from it gives nothing. Changing a function's formula changes the lowest and highest of modulations from it, where modulation.md says they are kept as made.
+* `insert ... beside` copies plain connections but not modulations; `--tap "kick gate out"` reads "kick" as the module, and only `--tap "kick gate out out"` works; `render` stops when the voices end, before the phrase has; `fit` can keep a result further off in heard distance than it began, its own objective having fallen.
+* The bow on the string jumps pitch on some keys (E4, A5, C2) at every speed and force; bowed bars in the kit are 15 dB down at C2 and C3 and silent at C7; a jet on a closed tube does not speak steadily. The physical agent dropped those instruments for it.
+
+The check tool hears only loudness, peak, and brightness over a phrase, so a macro that moves a rate, a pitch, width, or a tail reads as "no heard change"; review.md says which. Measures of pitch movement, stereo, and length in the check would close that.
 
 **The granulized sub is removed, to be rebuilt.** It embedded sub.wav, a Virtual Riot sample that is paid for and cannot be given away. The sub is to be replaced by a render of the superclean square, embedded in its place, and the patch then added to CalmSynth-Factory under bass.
 
