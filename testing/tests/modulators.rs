@@ -258,11 +258,10 @@ fn a_function_over_any_range_is_its_formula_of_whatever_comes_in() {
 /// A function's memory: the highest and the lowest its formula has given, by the table or by
 /// the program, and a formula that hears its own last value; forgotten when a note begins, when
 /// one begins with no key held, or when the reset input rises; and the same samples however the
-/// spans are cut, as the reference has them.
+/// spans are cut.
 #[test]
 fn a_function_remembers_and_forgets() {
     use calmsynth_testing::assert_same_bits;
-    use calmsynth_testing::reference::render_one_sample_at_a_time;
     // A sine of 480 Hz into x: a hundred samples to a cycle.
     let over_a_sine = |range: &str, memory: &str| {
         let mut patch = Document::new();
@@ -307,10 +306,10 @@ fn a_function_remembers_and_forgets() {
     let most = counted.iter().fold(0.0f32, |most, &value| most.max(value));
     assert!((199.0..=201.0).contains(&most), "it counted to {most} between resets");
     assert!(counted[1..].iter().filter(|&&value| value == 1.0).count() >= 3);
-    // As the reference has it, a sample at a time.
-    let reference = render_one_sample_at_a_time(&patch, CONFIG, 640, &played);
-    assert_same_bits(&render(&patch, CONFIG, &[64; 10], &played).left, &reference[0]);
-    assert_same_bits(&render(&patch, CONFIG, &[7; 91], &played).left[..637], &reference[0][..637]);
+    // The same in other blocks, a sample at a time among them.
+    let whole = render(&patch, CONFIG, &[64; 10], &played).left;
+    assert_same_bits(&render(&patch, CONFIG, &[7; 91], &played).left[..637], &whole[..637]);
+    assert_same_bits(&render(&patch, CONFIG, &[1; 640], &played).left, &whole);
 }
 
 /// A function with a memory is saved and loaded as it was.

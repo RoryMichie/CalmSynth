@@ -11,7 +11,6 @@ use calmsynth_engine::{
 };
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
-use calmsynth_testing::reference::render_one_sample_at_a_time;
 
 const CONFIG: EngineConfig = EngineConfig {
     sample_rate: 48_000.0,
@@ -112,9 +111,9 @@ fn a_tempo_not_above_nothing_is_passed_over() {
 }
 
 /// A synced sine bending a note's pitch, and a synced envelope on its level, through tempos
-/// changed while two notes sound, in blocks of every size and one sample at a time.
+/// changed while two notes sound, in blocks of every size, one sample at a time among them.
 #[test]
-fn the_same_in_blocks_of_any_size_and_as_the_reference_hears_it() {
+fn the_same_in_blocks_of_any_size() {
     let mut patch = Document::new();
     let note = patch.add(NoteSignals);
     let voice = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
@@ -144,8 +143,7 @@ fn the_same_in_blocks_of_any_size_and_as_the_reference_hears_it() {
     assert!(whole.iter().any(|&sample| sample.abs() > 0.1), "the patch sounds");
     let cut = render(&patch, CONFIG, &[1, 31, 64, 7, 97, 300, 1000, 1500], &played).both();
     assert_same_bits(&cut, &whole);
-    let [left, right] = render_one_sample_at_a_time(&patch, CONFIG, 3000, &played);
-    assert_same_bits(&[left, right].concat(), &whole);
+    assert_same_bits(&render(&patch, CONFIG, &[1; 3000], &played).both(), &whole);
     // The tempo is heard: unsynced, the same notes sound otherwise.
     let mut unsynced = patch.clone();
     unsynced.set_tempo_synced(vibrato, false).unwrap();

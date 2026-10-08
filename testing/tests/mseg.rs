@@ -13,7 +13,6 @@ use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_protocol as protocol;
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
-use calmsynth_testing::reference::render_one_sample_at_a_time;
 
 const CONFIG: EngineConfig = EngineConfig {
     sample_rate: 48_000.0,
@@ -181,8 +180,6 @@ fn a_point_moved_by_a_modulator_is_the_same_bits_however_it_is_played() {
     let events = [pressed(0, 45), pressed(1_000, 81)];
     let whole = render(&patch, CONFIG, &[4_096], &events).both();
     assert_same_bits(&whole, &render(&patch, CONFIG, &[8; 512], &events).both());
-    let reference = render_one_sample_at_a_time(&patch, CONFIG, 4_096, &events).concat();
-    assert_same_bits(&whole, &reference);
     assert!(whole.iter().all(|sample| sample.is_finite()));
 }
 

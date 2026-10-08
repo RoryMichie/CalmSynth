@@ -230,10 +230,8 @@ pub fn render_one_sample_at_a_time(
     let mut modules: Vec<Box<dyn Module>> = placed
         .iter()
         .map(|here| {
-            // A spec that builds by the patch's rests is given them, as the planner gives them
-            // (the instrument kit's evening).
-            let rested = specs[here.module].at_rests(&document.rests_of(ids[here.module]));
-            let spec = rested.as_deref().unwrap_or(specs[here.module]);
+            // Built from what the planner builds from.
+            let spec = calmsynth_engine::spec_to_build(document, ids[here.module], specs[here.module]);
             match here.half {
                 Half::Voice => spec.build(&config, Numbering::all(here.voices)),
                 Half::Whole => spec.build_whole(&config),

@@ -1434,6 +1434,37 @@ struct RingsBefore {
 /// A planner belongs to one [`Engine`](crate::Engine). Each handover says where its state is to
 /// be found in the handover before it, so every handover a planner builds must be installed, and
 /// in the order they were built.
+/// The spec a module of the patch is built from: its own, or, where it builds by the patch's
+/// rests, the one made for them (the instrument kit's evening, `ModuleSpec::at_rests`). The
+/// planner and the reference scheduler both build by it, so that what they build cannot differ.
+pub enum SpecToBuild<'a> {
+    Own(&'a (dyn crate::ModuleSpec + 'a)),
+    AtRests(std::sync::Arc<dyn crate::ModuleSpec>),
+}
+
+impl<'a> std::ops::Deref for SpecToBuild<'a> {
+    type Target = dyn crate::ModuleSpec + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Own(spec) => *spec,
+            Self::AtRests(spec) => spec.as_ref(),
+        }
+    }
+}
+
+/// [`SpecToBuild`] for module `id` of `document`, whose spec is `spec`.
+pub fn spec_to_build<'a>(
+    document: &Document,
+    id: ModuleId,
+    spec: &'a (dyn crate::ModuleSpec + 'a),
+) -> SpecToBuild<'a> {
+    match spec.at_rests(&document.rests_of(id)) {
+        Some(rested) => SpecToBuild::AtRests(rested),
+        None => SpecToBuild::Own(spec),
+    }
+}
+
 pub struct Planner {
     config: EngineConfig,
     /// How many tasks the voices may be split among.
@@ -1656,13 +1687,8 @@ impl Planner {
         for (slot, &body) in order.iter().enumerate() {
             let placed = &bodies[body];
             let module = placed.module;
-            // A spec that builds by the patch's rests is given them (the instrument kit's
-            // evening).
-            let rested = specs[module].at_rests(&document.rests_of(ids[module]));
-            let spec: &dyn crate::ModuleSpec = match &rested {
-                Some(rested) => rested.as_ref(),
-                None => specs[module],
-            };
+            let built = spec_to_build(document, ids[module], specs[module]);
+            let spec: &dyn crate::ModuleSpec = &*built;
             let voiced = placed.per_voice;
             let voices = if voiced { in_a_shard } else { 1 };
             // A module whose number of voices has changed, or whose spec has been replaced, is a

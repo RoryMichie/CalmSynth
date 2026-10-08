@@ -76,23 +76,26 @@ fn correlation(left: &[f32], right: &[f32]) -> f32 {
     (lr / (ll * rr).sqrt().max(1e-30)) as f32
 }
 
+/// The same in blocks of 64 and in uneven blocks, some of a sample.
+fn same_in_any_blocks(patch: &Document) {
+    let whole = render(patch, CONFIG, &[64; 80], &played()).both();
+    let cut = render(patch, CONFIG, &UNEVEN, &played()).both();
+    assert_same_bits(&whole, &cut);
+}
+
+/// Uneven blocks adding up to 5120 samples.
+const UNEVEN: [usize; 12] = [1, 31, 33, 7, 1, 500, 64, 3, 997, 1, 1483, 1999];
+
 #[test]
-fn the_kit_through_its_board_is_as_the_reference_has_it() {
-    let patch = board_patch(256, 1.0, 0.0);
-    let engine = render(&patch, CONFIG, &[64; 80], &played());
-    let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
-    assert_same_bits(&engine.left, &reference[0]);
-    assert_same_bits(&engine.right, &reference[1]);
+fn the_kit_through_its_board_is_the_same_in_any_blocks() {
+    same_in_any_blocks(&board_patch(256, 1.0, 0.0));
 }
 
 #[test]
-fn a_spaced_kit_is_as_the_reference_has_it() {
+fn a_spaced_kit_is_the_same_in_any_blocks() {
     let (mut patch, kit) = kit_patch_and_id("plate");
     patch.set_rest(kit.port(InstrumentKit::SPACING), 0.0015).unwrap();
-    let engine = render(&patch, CONFIG, &[64; 80], &played());
-    let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
-    assert_same_bits(&engine.left, &reference[0]);
-    assert_same_bits(&engine.right, &reference[1]);
+    same_in_any_blocks(&patch);
 }
 
 /// The spacing puts a bass note's right side later than its left by the spacing's share of the
@@ -463,7 +466,7 @@ fn survey_into_the_sum() {
 /// without a board, and a tine, a membrane, and a plate too; and a marimba's note rings and
 /// lets its voice go.
 #[test]
-fn a_kit_of_modes_is_as_the_reference_has_it() {
+fn a_kit_of_modes_is_the_same_in_any_blocks_and_sounds() {
     use calmsynth_engine::modules::Instrument;
     for (part, body) in [(1usize, "none"), (1, "plate"), (2, "none"), (3, "none"), (4, "none"), (5, "none"), (6, "none")] {
         let mut patch = Document::new();
@@ -478,8 +481,7 @@ fn a_kit_of_modes_is_as_the_reference_has_it() {
         let output = patch.output();
         patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
         let engine = render(&patch, CONFIG, &[64; 80], &played());
-        let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
-        assert_same_bits(&engine.left, &reference[0]);
+        same_in_any_blocks(&patch);
         let peak = engine.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         // Sound, and a number: a membrane under the marimba's mallet and level peaks at 5.
         assert!(peak > 0.001 && peak < 50.0, "part {part} with {body}: peak {peak}");
@@ -487,10 +489,10 @@ fn a_kit_of_modes_is_as_the_reference_has_it() {
 }
 
 /// The exciters that act while the key is held, and the pluck: each on its instrument's part is
-/// as the reference has it; and the clarinet, the flute, and the bowed string speak at the note,
+/// the same in any blocks; and the clarinet, the flute, and the bowed string speak at the note,
 /// within a quarter tone, loud enough to hear, as the parts patches they come from do.
 #[test]
-fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
+fn the_blown_bowed_and_plucked_kits_are_the_same_in_any_blocks_and_speak() {
     use calmsynth_engine::modules::{Exciter, Instrument};
     fn level(piece: &[f32], hertz: f64) -> f64 {
         let (mut re, mut im, mut weight) = (0.0, 0.0, 0.0);
@@ -530,9 +532,7 @@ fn the_blown_bowed_and_plucked_kits_are_as_the_reference_has_them_and_speak() {
         let module = patch.add_named(Arc::new(kit), "kit".into());
         let output = patch.output();
         patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
-        let engine = render(&patch, CONFIG, &[64; 80], &played());
-        let reference = render_one_sample_at_a_time(&patch, CONFIG, 5120, &played());
-        assert_same_bits(&engine.left, &reference[0]);
+        same_in_any_blocks(&patch);
         if !speaks {
             continue;
         }

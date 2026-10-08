@@ -70,6 +70,7 @@ A Cargo workspace.
 * **Run only the tests of what changed:** `cargo test -p calmsynth-plugin`, or one file, `cargo test -p calmsynth-testing --test saving`. Where a change touches every kind or the engine's loop, add the files that cover every kind, such as testing/tests/kinds.rs and allocation.rs.
 * **Never run `cargo test --workspace`.** The property tests make it take minutes, far longer on the laptop; Rory runs it on the workstation. Say in the report and in next.md when it is due.
 * The controller's `dotnet test` takes under a second: run it whenever the controller changes.
+* **The reference scheduler is extended only when the topological layout or the consequences of the module graph change.** A new module is tested on its own and by the same bits in any blocks, not against the reference (docs/testing.md, section 1).
 * A test that grows past about 10 s is raised with Rory. The cure is usually fewer random cases by default, with a way to ask for more; a new property test starts with a modest number of cases.
 * `.\build-clap.ps1` builds build\CalmSynth.clap for REAPER. REAPER must be closed first, as it holds the file open, often even after CalmSynth is off every track.
 * `cargo build --release -p calmsynth-cli` builds target/release/calmsynth.exe.

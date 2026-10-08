@@ -34,4 +34,4 @@ pub use module::{
     Module, ModuleSpec, Note, Numbering, Output, Outputs, Pace, REST_GLIDE_SECONDS, Report, Rest, SYNC_TEMPO, Signal, Voice, VoiceInputs, VoiceOutputs,
     Voices, Voicing,
 };
-pub use plan::{Handover, Parallel, Plan, Planner, Serial, Shard, Tapped};
+pub use plan::{Handover, Parallel, Plan, Planner, Serial, Shard, SpecToBuild, Tapped, spec_to_build};

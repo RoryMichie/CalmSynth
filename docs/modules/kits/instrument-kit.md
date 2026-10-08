@@ -16,7 +16,7 @@ An instrument is both per voice and global: each note has its own exciter, part,
 * **The whole half** runs once after the voices, as a global module. It holds the soundboard and the sympathetic strings, and the audio, strings, and body outputs. Its inputs are marked `.whole()`.
 * **The link** between them is hidden and summed across voices: three channels, the note placed left and right by the width, and the note unplaced (mono), which the board and the sympathetic bank hear.
 
-The tree shows one module. Nothing is on a cycle: the exciter and the part are joined inside the voice half's own loop. The voicing is per voice and fixed. A global input of the whole half hears per-voice modulators only as their sum. A whole output (audio, strings, body) connected into the voice sum is added once, not once per voice (docs/modules/core/voice-sum.md); the voice output is added for each voice, as any per-voice sound is. A whole output into a module that is per voice, such as an EQ whose frequency follows the key, is heard whole by every voice, so a chord of n notes reaches the voice sum n times over: what is to be done to each note on its own belongs on the voice output (Rory, 8 October 2026, after the matched grand did this).
+The tree shows one module. Nothing is on a cycle: the exciter and the part are joined inside the voice half's own loop. The voicing is per voice and fixed. A global input of the whole half hears per-voice modulators only as their sum. A whole output (audio, strings, body) connected into the voice sum is added once, not once per voice (docs/modules/core/voice-sum.md); the voice output is added for each voice, as any per-voice sound is. A whole output into a module that is per voice, such as an EQ whose frequency follows the key, is heard whole by every voice, so a chord of n notes reaches the voice sum n times over: what is to be done to each note on its own belongs on the voice output.
 
 The whole half learns which keys are held and whether the pedal is down from the patch's notes (`Voices::patch_notes`), and where each voice-half input rests through `Module::rest_moved`, so the sympathetic strings follow the pairs as they are moved.
 
@@ -344,7 +344,7 @@ Ignored surveys in the same file print the kit beside the parts patch (`survey_t
 
 The random patches carry kits with every exciter and part, so the scheduler, shard, saving, and allocation tests hold every pairing (docs/testing.md).
 
-* `the_voice_output_summed_is_the_strings_output`, `the_audio_output_is_the_strings_and_the_body`, and `a_per_voice_module_after_the_voice_output_hears_its_own_note` (testing/tests/kit.rs, 8 October 2026): the voice output summed by the voice sum is the strings output within 1e-6; audio is strings plus body within 1e-6 at a strings level of 0 dB; a chord through a gain made per voice on the voice output is the strings through one gain within 1e-6, and the engine is the reference's to the bit.
+* `the_voice_output_summed_is_the_strings_output`, `the_audio_output_is_the_strings_and_the_body`, and `a_per_voice_module_after_the_voice_output_hears_its_own_note` (testing/tests/kit.rs): the voice output summed by the voice sum is the strings output within 1e-6; audio is strings plus body within 1e-6 at a strings level of 0 dB; a chord through a gain made per voice on the voice output is the strings through one gain within 1e-6, and the engine is the reference's to the bit.
 
 ## 9. Dead ends
 
