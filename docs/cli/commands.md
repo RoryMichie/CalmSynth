@@ -90,7 +90,7 @@ What is played, for `render`, `compare`, `play`, `sweep`:
 * `--rate <hz>`: by default a live instance's rate, or 48000; `compare` plays at its target's.
 * `--macro <n>=<value>`, again for more: a macro from the start, numbered from 1, as its module gives it out, so from -1 to 1 where its range says; one from -1 to 1 not given is at 0, the middle, where the patch is as designed. A live instance's macros are taken as they are, under any given. `sweep macro <n>` and `fit` take a macro's values the same way.
 * `--tempo <bpm>`: the host's tempo, which modules with tempo sync on follow (docs/engine/tempo.md); 120 where not given, at which they play as unsynced.
-* `--tap "<module> <port>"`, again for more, and `--tap-wav <folder>`: listen to a module's input or output through the rendering (docs/cli/analysis.md, section 2).
+* `--tap "<module> <port>"`, again for more, the module's name quoted within where it has spaces and could be misread (`--tap "'kick gate' out"`), and `--tap-wav <folder>`: listen to a module's input or output through the rendering (docs/cli/analysis.md, section 2).
 
 Commands:
 

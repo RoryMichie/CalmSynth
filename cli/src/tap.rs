@@ -23,6 +23,15 @@ pub struct Tap {
 /// "out" where the module has an input and an output of the name; the output is taken where it
 /// is not said. "filter1 cutoff", "voice sum audio in", "#3 out".
 pub fn parse(patch: &Patch, text: &str) -> Result<Tap, String> {
+    // The module may be quoted, as everywhere else on the command line: "'kick gate' out".
+    let text = text.trim();
+    if let Some(quote) = text.chars().next().filter(|c| *c == '\'' || *c == '"') {
+        if let Some((module, rest)) = text[1..].split_once(quote) {
+            let found = show::find_module(patch, module)?;
+            let unquoted = format!("{} {}", found.name, rest.trim());
+            return parse(patch, &unquoted);
+        }
+    }
     let whole: Vec<&str> = text.split_whitespace().collect();
     let side = match whole.last().map(|w| w.to_ascii_lowercase()) {
         Some(w) if w == "in" || w == "input" => Some(true),
