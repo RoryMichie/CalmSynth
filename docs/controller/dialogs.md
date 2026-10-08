@@ -30,7 +30,7 @@ On an input, or on a module with exactly one input for sound (such as the master
 
 ### 2.3. Insert beside, Ctrl+E
 
-On a module or anything in it: the new module is connected to wherever that module's outputs go, each output by its number (or the new module's last), with the same sides and combining; no modulation of its own is made. Refused on a connection, "Can only insert beside a module.", and beside a core module, "Can't insert beside the master."
+On a module or anything in it: the new module is connected to wherever that module's outputs go, each output by its number (or the new module's last), with the same sides and combining; no modulation of its own is made, and none of the module's modulations is copied, so beside is always predictable: a copy with its modulations is `duplicate`'s, then replaced. Refused on a connection, "Can only insert beside a module.", and beside a core module, "Can't insert beside the master."
 
 ### 2.4. Insert free, Ctrl+F
 

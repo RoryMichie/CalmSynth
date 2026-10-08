@@ -22,8 +22,6 @@ The workspace suite is due on the workstation with the denormal flush and the pa
 * The soft clipper at 4 times oversampling read -2.38 to 2.36 on bright noise at drive 0, the oversampling's filters ringing; at none it stays within 1.
 * A constant's output is declared -1 to 1 whatever its value, and a function of a constant formula ("1") declares 1 to 1, so a modulation from it gives nothing. Changing a function's formula changes the lowest and highest of modulations from it, where modulation.md says they are kept as made.
 * The bow on the string jumps pitch on some keys (E4, A5, C2) at every speed and force; bowed bars in the kit are 15 dB down at C2 and C3 and silent at C7; a jet on a closed tube does not speak steadily. The physical agent dropped those instruments for it.
-* `insert ... beside` connects where the module's outputs go and copies none of its modulations, as dialogs.md, section 2.3, has it; an agent expected an oscillator beside another to take its vibrato. Whether beside should copy the modulations into inputs of the same name is Rory's; `duplicate` copies everything.
-
 **Deleting no longer joins across the voices** (gestures.rs, `joinable`): a per-voice source cut from the voice sum, or from a global module, is left feeding nothing. The clap in build/ wants rebuilding for it and for the warp mode's neutral amount, and the workspace suite is due on the workstation, as both are in the engine.
 
 The check tool hears only loudness, peak, and brightness over a phrase, so a macro that moves a rate, a pitch, width, or a tail reads as "no heard change"; review.md says which. Measures of pitch movement, stereo, and length in the check would close that.
