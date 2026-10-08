@@ -14,7 +14,7 @@ Built and not yet heard:
 
 The workspace suite is due on the workstation with the denormal flush and the parallel evening in; kit, rendering, and plugin tests pass here.
 
-**The granulized sub is to be rebuilt before it is committed again.** patches/granulized sub.calmsynth embeds sub.wav, a Virtual Riot sample that is paid for and cannot be given away; the working copy's re-save of it is not to be committed. The sub is to be replaced by a render of the superclean square, embedded in its place, and the patch then added to CalmSynth-Factory under bass. The repository's history also embeds the sample and must be rewritten before it is ever made public.
+**The granulized sub is removed, to be rebuilt.** It embedded sub.wav, a Virtual Riot sample that is paid for and cannot be given away. The sub is to be replaced by a render of the superclean square, embedded in its place, and the patch then added to CalmSynth-Factory under bass.
 
 ## 2. How to start
 
