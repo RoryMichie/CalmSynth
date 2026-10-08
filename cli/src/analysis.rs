@@ -652,8 +652,11 @@ pub fn analyze(sound: &Sound, options: &Options) -> Report {
     let envelope = envelope(sound, &clean);
     let (pitch, harmonics, brightness) = match &envelope {
         Some(envelope) => {
-            let start = ((envelope.onset + envelope.loud_after) * f64::from(rate)) as usize;
-            let end = ((envelope.onset + envelope.length) * f64::from(rate)) as usize;
+            // The envelope's times are by its windows, and one still sounding when the render
+            // ends can reach a few milliseconds past it.
+            let sample = |seconds: f64| ((seconds * f64::from(rate)) as usize).min(clean.len());
+            let start = sample(envelope.onset + envelope.loud_after);
+            let end = sample(envelope.onset + envelope.length);
             // Measured from where it is first within 3 dB of its peak, over at most two seconds.
             let to = end.min(start + 2 * rate as usize).max(start);
             let pitch = pitch(&clean, rate, start, to);
@@ -910,6 +913,31 @@ mod tests {
             rate,
             left: samples.clone(),
             right: samples,
+        }
+    }
+
+    #[test]
+    fn a_sound_still_ringing_when_the_render_ends_is_measured_to_its_end() {
+        // Held to the last sample from an onset between the envelope's frames: the envelope's
+        // end, by its frames, can fall a little after the last sample.
+        let rate = 48_000;
+        for silence in 0..64 {
+            let n = rate as usize + silence * 37;
+            let start = 4_800 + silence * 61;
+            let samples: Vec<f32> = (0..n)
+                .map(|i| {
+                    if i < start {
+                        return 0.0;
+                    }
+                    (0.5 * (std::f64::consts::TAU * 220.0 * i as f64 / f64::from(rate)).sin()) as f32
+                })
+                .collect();
+            let sound = Sound {
+                rate,
+                left: samples.clone(),
+                right: samples,
+            };
+            analyze(&sound, &options());
         }
     }
 
