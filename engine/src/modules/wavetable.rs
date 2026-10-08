@@ -759,6 +759,29 @@ impl ModuleSpec for WavetableOscillator {
         Ok(Arc::new(changed))
     }
 
+    /// A newly chosen warp or spectral warp forgets its amount's rest, so the mode's neutral
+    /// amount is heard, as when the module is new; a rest the patch kept would hold it where the
+    /// last mode had it, which a patch saved and loaded between the two always does.
+    fn forgets_rests(&self, name: &str, change: &crate::settings::SettingChange) -> Vec<usize> {
+        match name {
+            "warp mode"
+                if change
+                    .choice(options::PHASE_WARPS)
+                    .is_ok_and(|chosen| PHASE_WARPS_IN_ORDER[chosen] != self.warp) =>
+            {
+                vec![Self::WARP]
+            }
+            "spectral warp mode"
+                if change
+                    .choice(options::SPECTRAL_WARPS)
+                    .is_ok_and(|chosen| SPECTRAL_WARPS_IN_ORDER[chosen] != self.spectral) =>
+            {
+                vec![Self::SPECTRAL]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),

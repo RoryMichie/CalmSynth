@@ -1220,3 +1220,29 @@ fn reverse_sync_is_smoothed_where_it_turns() {
         "raw {raw:e}, smoothed {smooth:e}"
     );
 }
+
+#[test]
+fn a_newly_chosen_spectral_warp_starts_at_its_neutral_amount_whatever_rest_the_patch_kept() {
+    // A patch saved and loaded keeps every rest, the warp's 0 among them.
+    let mut patch = Document::new();
+    let table = patch.add(WavetableOscillator::hertz(test_table(), 220.0));
+    let warp = table.port(WavetableOscillator::SPECTRAL);
+    patch.set_rest(warp, 0.0).unwrap();
+    let choose = |patch: &mut Document, chosen: u32| {
+        calmsynth_editing::edit(
+            patch,
+            calmsynth_protocol::Command::SetSetting {
+                module: table.number(),
+                setting: "spectral warp mode".into(),
+                value: calmsynth_protocol::SettingChange::Choice { chosen },
+            },
+        )
+        .unwrap();
+    };
+    choose(&mut patch, 1);
+    assert_eq!(patch.rest(warp), Some(SpectralWarp::Vocode.neutral()));
+    // The same mode chosen again keeps the amount the player gave it.
+    patch.set_rest(warp, 0.8).unwrap();
+    choose(&mut patch, 1);
+    assert_eq!(patch.rest(warp), Some(0.8));
+}
