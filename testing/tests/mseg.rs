@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use calmsynth_engine::gestures;
-use calmsynth_engine::modules::{Mseg, MsegCurve, MsegMode, MsegPoint, Oscillator, Retrigger, Shape};
+use calmsynth_engine::modules::{Mseg, MsegCurve, MsegMode, MsegPoint, Oscillator, Retrigger, Shape, Smoothing};
 use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load, save, to_text};
@@ -69,6 +69,22 @@ fn free_of_the_keyboard_it_plays_its_seconds_as_they_are_written() {
         let drawn = if t < 0.5 { 4.0 * t - 1.0 } else { 3.0 - 4.0 * t };
         assert!((sample - drawn).abs() < 1e-4, "sample {n}: {sample} is not {drawn}");
     }
+}
+
+#[test]
+fn with_no_smoothing_it_is_its_drawing_at_every_sample() {
+    // Two square points, a quarter second each: a square wave at 2 Hz. Smoothed, the sample
+    // nearest each jump is pulled between the levels, as a sound wants; plain, every sample is
+    // on one level or the other, as a modulator wants.
+    let points = || vec![square(1.0, 0.25), square(-1.0, 0.25)];
+    let (plain, _) = alone(Mseg { smoothing: Smoothing::None, ..free(points()) });
+    let heard = played(&plain, 48_000);
+    for (n, &sample) in heard.iter().enumerate() {
+        assert!(sample == 1.0 || sample == -1.0, "sample {n}: {sample}");
+    }
+    let (smoothed, _) = alone(free(points()));
+    let heard = played(&smoothed, 48_000);
+    assert!(heard.iter().any(|&sample| sample.abs() < 1.0), "no sample between the levels");
 }
 
 #[test]

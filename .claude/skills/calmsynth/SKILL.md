@@ -77,7 +77,7 @@ Read the repository's docs/principles.md before designing anything; each module'
 ## 6. Things to watch
 
 - In file mode, connection numbers are given afresh each time the file is loaded. Run `show` again before naming a connection by its number, if you have made an edit since.
-- A VA oscillator or MSEG inserted free is an LFO: global, key tracking 0, at 2 Hz. One meant as a note's sound wants `voicing <module> per-voice` and `setting <module> "key tracking" 1`; `show` gives each module's voicing on its first line.
+- A VA oscillator or MSEG inserted free is an LFO: global, key tracking 0, at 2 Hz, and its `edge smoothing` none, so a saw is a plain ramp at every sample. One meant as a note's sound wants `voicing <module> per-voice`, `setting <module> "key tracking" 1`, and `setting <module> "edge smoothing" smooth`; `show` gives each module's voicing on its first line. One inserted as a sound and used as an LFO wants its edge smoothing set to none: smoothed, a saw's sample nearest its jump sits anywhere between -1 and 1, which a fade or a map that expects the ends hears as a click once a cycle.
 - An argument beginning with a minus, as a formula `"-8 * x"` or a range `"-1 to 1"`, is taken for an option: put `--` before it (`setting fn1 range -- "-1 to 1"`), or write `"0 - 8 * x"`.
 - A command that is refused says why; read the reason rather than retrying.
 - Tell the player in words what you built and why. They read your commands in Claude Code, and the tree only shows the result.

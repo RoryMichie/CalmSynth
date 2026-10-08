@@ -258,7 +258,9 @@ pub(crate) mod options {
         "sweep",
     ];
     pub const SYNC_MODES: &[&str] = &["off", "hard", "reverse", "window"];
-    pub const SYNC_SMOOTHINGS: &[&str] = &["smooth", "none"];
+    /// Whether a jump is smoothed over the sample either side: an oscillator's or an MSEG's
+    /// edges, or a wavetable oscillator's sync.
+    pub const SMOOTHINGS: &[&str] = &["smooth", "none"];
     pub const RANDOM_SEEDS: &[&str] = &["by note", "by time"];
     /// How a unison's copies are placed between the channels: Vital's or Serum's.
     pub const SPREAD_MODES: &[&str] = &["sides", "spaced"];

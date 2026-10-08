@@ -11,6 +11,7 @@ Code: engine/src/modules.rs (`Oscillator`, `OscillatorVoice`), over dsp/src/osci
 Settings:
 
 * shape: sine, triangle, saw, or square. Sine to begin with.
+* edge smoothing: smooth or none. Smooth, the saw's and square's jumps and the triangle's corners are smoothed over the sample either side so that a sound does not alias (section 3); none, the shape is its plain self at every sample, which a modulator wants (section 3.1). Smooth to begin with; none for one inserted free.
 * key tracking: a number, 1 to begin with. At 1 the pitch is counted from the note played; at 0 the pitch input is not used and the frequency input is; between, the note moves the pitch by that share of its distance from 440 Hz (`pitch::tracked`: 440 * (f / 440)^tracking).
 * retrigger: free running, every note, or first note (only when no other key was held). Every note to begin with. Retriggering sets both channels' phase back to 0.
 
@@ -50,7 +51,18 @@ blamp(t, corner, dt):              // polyBLAMP, the integral of polyBLEP
   else 0
 ```
 
-The saw and square jump and are corrected by polyBLEP over the sample either side; the triangle's corners by polyBLAMP. The correction is one sample wide whatever the frequency, so at an LFO's rate it touches two samples a cycle and the shape is its plain self in all but name: one oscillator serves for sound and modulation. A step over half a cycle is above Nyquist, where no correction helps, and is taken as half a cycle. The phase may run backwards (a negative frequency); the correction is the same either way.
+With edge smoothing, the saw and square jump and are corrected by polyBLEP over the sample either side; the triangle's corners by polyBLAMP. With none, dt is taken as 0, and the correction is 0 everywhere: the shape is its plain self at every sample, and the sample on the jump is at the end the plain shape has there. A step over half a cycle is above Nyquist, where no correction helps, and is taken as half a cycle. The phase may run backwards (a negative frequency); the correction is the same either way.
+
+### 3.1. Why a modulator is not smoothed
+
+The correction is one sample wide whatever the frequency, so at an LFO's rate it touches two samples a cycle, one either side of the jump, and as a wave that is nothing. But each of the two is pulled toward the middle by how near it falls to the jump:
+
+```text
+the sample just after the jump:  saw = (1 - x)^2 - 1    // x = t / dt, from 0 to 1
+the sample just before the jump: saw = 1 - (1 + x)^2    // x = (t - 1) / dt, from -1 to 0
+```
+
+A sample that falls on the jump reads 0, the middle of the ramp, in place of -1 or 1. Anything that reads the value rather than hearing the wave sees that once a cycle: a fade shaped to be 0 at both ends and 1 in the middle puts out one sample at full level, a click; abs, a square, a Function formula, or a Map keyed to the ends does the like; a sample and hold or a comparator clocked on that sample takes a value the ramp never has. As a pitch it is one sample at the middle pitch, which is not heard. So a modulator is not smoothed, and one inserted free is not; an oscillator inserted as a sound and then used as a modulator wants the setting turned to none.
 
 The sine is computed from the top 32 bits of the phase: taken as signed it is already the half cycle either side of 0, folded again to the quarter either side as a whole number, then made a float and put through its Taylor series to the 11th power in single precision (error below about 6e-8). It is plain arithmetic in a fixed order with no branch, so the same on every machine and vectorizable.
 
@@ -64,8 +76,9 @@ The sine is computed from the top 32 bits of the phase: taken as signed it is al
 
 ## 5. Tests
 
-* dsp/src/oscillator.rs: the sine of a phase within 2e-7 of libm's; a run the same to the bit as single samples; a quarter of the sample rate visiting the four corners; a quarter-cycle offset giving a cosine; each shape its plain self away from its jumps at 1 Hz; the saw halfway at its jump; backwards being forwards reversed; a phase pushed along at the frequency corrected as twice the frequency; and the aliasing test above.
+* dsp/src/oscillator.rs: the sine of a phase within 2e-7 of libm's; a run the same to the bit as single samples; a quarter of the sample rate visiting the four corners; a quarter-cycle offset giving a cosine; each shape its plain self away from its jumps at 1 Hz; the saw halfway at its jump; with no smoothing every shape its plain self at every sample, at 1 Hz and at a step that lands on the jump, where the saw is at -1; backwards being forwards reversed; a phase pushed along at the frequency corrected as twice the frequency; and the aliasing test above.
 * testing/tests/signals.rs: each channel follows its own pitch; twelve semitones added is an octave, a pitch multiplied by 2 an octave, by -1 backwards.
+* testing/tests/gestures.rs: one inserted free has its edge smoothing none, and one inserted as a sound smooth.
 
 ## 6. Open
 

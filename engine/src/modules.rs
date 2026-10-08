@@ -28,9 +28,16 @@ pub struct Oscillator {
     pub frequency: f32,
     /// When the wave goes back to its start; free running, it carries on from where it was.
     pub retrigger: Retrigger,
+    /// Whether the saw's and square's jumps and the triangle's corners are smoothed over the
+    /// sample either side, as a sound wants, or left plain, as a modulator wants: smoothed, a
+    /// saw's sample nearest its jump sits anywhere between its ends.
+    pub smoothing: Smoothing,
 }
 
-pub use calmsynth_dsp::oscillator::Shape;
+pub use calmsynth_dsp::oscillator::{Shape, Smoothing};
+
+/// The smoothings, in the order the edge smoothing setting lists them.
+const SMOOTHINGS_IN_ORDER: [Smoothing; 2] = [Smoothing::Smooth, Smoothing::None];
 
 /// The shapes, in the order the shape setting lists them.
 const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, Shape::Square];
@@ -116,7 +123,7 @@ impl Oscillator {
     /// The frequency, used instead of the pitch with a key tracking of 0.
     pub const FREQUENCY: usize = 2;
 
-    /// A sine at a fixed frequency, which notes do not disturb: a modulator.
+    /// A sine at a fixed frequency, which notes do not disturb: a modulator, its edges plain.
     pub fn hertz(frequency: f64) -> Self {
         Self {
             shape: Shape::Sine,
@@ -124,10 +131,12 @@ impl Oscillator {
             tracking: 0.0,
             frequency: frequency as f32,
             retrigger: Retrigger::Never,
+            smoothing: Smoothing::None,
         }
     }
 
-    /// A sine at a multiple of the note's frequency, which starts its wave with the note.
+    /// A sine at a multiple of the note's frequency, which starts its wave with the note: a
+    /// sound, its edges smoothed.
     pub fn ratio(ratio: f64) -> Self {
         Self {
             shape: Shape::Sine,
@@ -135,6 +144,7 @@ impl Oscillator {
             tracking: 1.0,
             frequency: 440.0,
             retrigger: Retrigger::EveryNote,
+            smoothing: Smoothing::Smooth,
         }
     }
 
@@ -147,6 +157,7 @@ impl Oscillator {
 struct OscillatorVoice {
     channels: [oscillator::Oscillator; 2],
     shape: Shape,
+    smoothing: Smoothing,
     /// One over the sample rate.
     period: f64,
     retrigger: Retrigger,
@@ -167,11 +178,14 @@ impl ModuleSpec for Oscillator {
         true
     }
 
+    /// Free of anything, it is an LFO: at 2 Hz for all voices, which notes do not disturb, and
+    /// its edges plain, so that a saw is a ramp at every sample.
     fn freed(&self) -> Option<Arc<dyn ModuleSpec>> {
         Some(Arc::new(Self {
             tracking: 0.0,
             frequency: 2.0,
             retrigger: Retrigger::Never,
+            smoothing: Smoothing::None,
             ..*self
         }))
     }
@@ -187,6 +201,17 @@ impl ModuleSpec for Oscillator {
                         .position(|&shape| shape == self.shape)
                         .unwrap_or(0),
                     options: options::SHAPES,
+                },
+            },
+            Setting {
+                category: "",
+                name: "edge smoothing",
+                value: SettingValue::Choice {
+                    chosen: SMOOTHINGS_IN_ORDER
+                        .iter()
+                        .position(|&smoothing| smoothing == self.smoothing)
+                        .unwrap_or(0),
+                    options: options::SMOOTHINGS,
                 },
             },
             Setting {
@@ -216,6 +241,9 @@ impl ModuleSpec for Oscillator {
         let mut changed = *self;
         match name {
             "shape" => changed.shape = SHAPES_IN_ORDER[change.choice(options::SHAPES)?],
+            "edge smoothing" => {
+                changed.smoothing = SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?]
+            }
             "key tracking" => changed.tracking = change.number()?,
             "retrigger" => {
                 changed.retrigger =
@@ -259,6 +287,7 @@ impl ModuleSpec for Oscillator {
         Each::build(voices, || OscillatorVoice {
             channels: [oscillator::Oscillator::new(); 2],
             shape: self.shape,
+            smoothing: self.smoothing,
             period: 1.0 / config.sample_rate,
             retrigger: self.retrigger,
             by: if self.tracking == 0.0 {
@@ -283,7 +312,7 @@ impl Voice for OscillatorVoice {
         let made = [left, right];
         for (channel, made) in made.into_iter().enumerate().take(channels) {
             let (hertz, offsets) = (pitch[channel], phase[channel]);
-            self.channels[channel].fill(self.shape, made, hertz, self.period, offsets);
+            self.channels[channel].fill(self.shape, self.smoothing, made, hertz, self.period, offsets);
         }
         if alike {
             let [left, right] = outputs.stereo(0);

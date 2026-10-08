@@ -31,6 +31,7 @@ There is no pitch input and no phase input. A detune is a speed of 1.01, an octa
 * **key tracking**, a switch. On, the speed is multiplied by the note's frequency in hertz (the voice's gliding frequency where it glides), and the module is per voice. Off, the seconds play as written, and the module is global.
 * **retrigger**: free running, every note, or first note (a note played after silence), as the VA oscillator's. A restart goes back to the first point, at its beginning.
 * **range**: "-1 to 1" or "0 to 1". It changes only what the output declares, not the levels.
+* **edge smoothing**: smooth or none, as the VA oscillator's. Smooth, where segments meet a jump and a corner are smoothed over the sample either side (section 3.4), so that a drawn wave played in tune does not alias; none, the output is the drawing at every sample, which a modulator wants: smoothed, the sample on a jump sits between the two levels, which a fade or a map that expects the levels hears once a cycle (va.md, section 3.1). Smooth to begin with; none for one inserted free.
 * For each point: **point N curve**, one of linear, square, slow start/end, fast start, fast end, curved, steps, formula. **point N steps**, 2 to 64, offered only for steps (default 4). **point N formula**, offered only for formula. Both are kept and may be set whatever the curve, so that a saved patch loads in any order.
 
 ### 2.4. As made
@@ -87,7 +88,7 @@ The formula is worked out once, when it is set, into a table of 1025 values (dsp
 
 ### 3.4. Where segments meet
 
-At a point the wave may jump, and its slope may change. Both are corrected over the one sample either side, as the VA oscillator's edges are: a jump by polyBLEP and a corner by its integral, polyBLAMP. Each segment's curve reports its ends (Curve::ends): the share it starts and ends at and its slope there. For two segments meeting:
+At a point the wave may jump, and its slope may change. With edge smoothing, both are corrected over the one sample either side, as the VA oscillator's edges are: a jump by polyBLEP and a corner by its integral, polyBLAMP; with none, nothing is added, and the loop below is skipped. Each segment's curve reports its ends (Curve::ends): the share it starts and ends at and its slope there. For two segments meeting:
 
 ```
 jump   = right.first - left.last                     (levels)
@@ -132,7 +133,7 @@ render/benches/mseg.rs: one MSEG for each of 32 voices on keys from 36 up, into 
 ## 5. Tests
 
 * dsp/src/mseg.rs: every curve starts and ends where its ends say, with the slopes they say; the quick e^x - 1 within 2e-9 of libm's from -14 to 14; a curved segment at its halfway halfway through; the shapes as named; a staircase's treads; a formula's table read by straight lines; a jump met halfway from both sides.
-* testing/tests/mseg.rs: free of the keyboard it plays its seconds as written, and the speed multiplies them; with key tracking a second-long loop is the VA oscillator's triangle, square, and saw within 0.0002, and a half-second loop the octave above; a oneshot stays at its last point; a note restarts it as its retrigger says; a start, length, halfway, and speed each moved by a modulator give the same bits in blocks of any size and as the reference scheduler; splits sound as before, and a point removed again gives the first sound back to the bit; connections move and go with their points; an MSEG keeps two points; requests name points from 1; the points setting adds at the end and drops only what nothing uses; formulas play, are refused in words, and save and load to the same bits; every part of a point saves; a halfway is used only while curved; the range is the output's lowest.
+* testing/tests/mseg.rs: free of the keyboard it plays its seconds as written, and the speed multiplies them; with no edge smoothing a square drawing is on one level or the other at every sample, and smoothed has a sample between; with key tracking a second-long loop is the VA oscillator's triangle, square, and saw within 0.0002, and a half-second loop the octave above; a oneshot stays at its last point; a note restarts it as its retrigger says; a start, length, halfway, and speed each moved by a modulator give the same bits in blocks of any size and as the reference scheduler; splits sound as before, and a point removed again gives the first sound back to the bit; connections move and go with their points; an MSEG keeps two points; requests name points from 1; the points setting adds at the end and drops only what nothing uses; formulas play, are refused in words, and save and load to the same bits; every part of a point saves; a halfway is used only while curved; the range is the output's lowest.
 * As a kind it is held to everything every kind is (testing/tests/kinds.rs).
 
 ## 6. Open

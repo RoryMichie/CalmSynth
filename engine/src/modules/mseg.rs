@@ -11,7 +11,10 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing, lasting,
 };
-use crate::modules::Retrigger;
+use crate::modules::{Retrigger, Smoothing};
+
+/// The smoothings, in the order the edge smoothing setting lists them.
+const SMOOTHINGS_IN_ORDER: [Smoothing; 2] = [Smoothing::Smooth, Smoothing::None];
 use crate::settings::{FormulaAbout, Reshape, Setting, SettingChange, SettingValue, options};
 
 /// A wave drawn as points, as many as the player chooses. Each point has a start, the level its
@@ -41,6 +44,9 @@ pub struct Mseg {
     /// Where the speed rests, in times.
     pub speed: f32,
     pub range: MsegRange,
+    /// Whether the jumps and corners where segments meet are smoothed over the sample either
+    /// side, as a sound wants, or left plain, as a modulator wants.
+    pub smoothing: Smoothing,
 }
 
 /// One point of an MSEG.
@@ -152,6 +158,7 @@ impl Mseg {
             retrigger: Retrigger::EveryNote,
             speed: 1.0,
             range: MsegRange::Bipolar,
+            smoothing: Smoothing::Smooth,
         }
     }
 
@@ -190,11 +197,12 @@ impl ModuleSpec for Mseg {
     }
 
     /// Free of anything, it plays its seconds as they are written, for all voices, and notes do
-    /// not disturb it: an LFO.
+    /// not disturb it: an LFO, its edges plain, so that it is its drawing at every sample.
     fn freed(&self) -> Option<Arc<dyn ModuleSpec>> {
         Some(Arc::new(Self {
             tracking: false,
             retrigger: Retrigger::Never,
+            smoothing: Smoothing::None,
             ..self.clone()
         }))
     }
@@ -244,6 +252,17 @@ impl ModuleSpec for Mseg {
                         MsegRange::Unipolar => 1,
                     },
                     options::MSEG_RANGES,
+                ),
+            },
+            Setting {
+                category: "",
+                name: "edge smoothing",
+                value: choice(
+                    SMOOTHINGS_IN_ORDER
+                        .iter()
+                        .position(|&smoothing| smoothing == self.smoothing)
+                        .unwrap_or(0),
+                    options::SMOOTHINGS,
                 ),
             },
         ];
@@ -316,6 +335,9 @@ impl ModuleSpec for Mseg {
             "range" => {
                 changed.range =
                     [MsegRange::Bipolar, MsegRange::Unipolar][change.choice(options::MSEG_RANGES)?]
+            }
+            "edge smoothing" => {
+                changed.smoothing = SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?]
             }
             _ => {
                 let (k, part) = Self::point_setting(name).ok_or(EditError::NoSuchSetting)?;
@@ -496,6 +518,7 @@ impl ModuleSpec for Mseg {
             drawing: Drawing {
                 points: Arc::clone(&self.points),
                 looping: self.mode == MsegMode::Loop,
+                smoothed: self.smoothing == Smoothing::Smooth,
                 bend: Cell::new((0.5f32.to_bits(), Bend::STRAIGHT)),
             },
             tracking: self.tracking,
@@ -542,6 +565,8 @@ struct Drawing {
     /// inputs.
     points: Arc<[MsegPoint]>,
     looping: bool,
+    /// Whether the meetings of segments are smoothed; plain, nothing is added near them.
+    smoothed: bool,
     /// The halfway last heard, to the bit, and the bend it makes: a halfway at rest is turned
     /// into its bend once, and not every sample (benchmarked;
     /// docs/modules/oscillators/mseg.md, section 3.1).
@@ -671,7 +696,7 @@ impl Drawing {
     /// rest at is near, and only at first.
     fn stayed(&self, inputs: &VoiceInputs<'_>, at: usize, rate: f64, here: usize, within: f64) -> f64 {
         let a = self.level(inputs, here, at);
-        if within < rate {
+        if self.smoothed && within < rate {
             if let Some(before) = self.before(inputs, here, at) {
                 let (left, right) = (self.meets(inputs, before, at), Meets::staying(a));
                 return a + met(&left, &right, rate, within / rate, true);
@@ -694,6 +719,9 @@ impl Drawing {
         mine: Meets,
     ) -> f64 {
         let mut added = 0.0;
+        if !self.smoothed {
+            return added;
+        }
         if within < rate {
             if let Some(before) = self.before(inputs, here, at) {
                 let theirs = self.meets(inputs, before, at);

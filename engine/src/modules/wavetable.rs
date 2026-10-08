@@ -688,7 +688,7 @@ impl ModuleSpec for WavetableOscillator {
                         .iter()
                         .position(|&smoothing| smoothing == self.sync_smoothing)
                         .unwrap_or(0),
-                    options::SYNC_SMOOTHINGS,
+                    options::SMOOTHINGS,
                 ),
             });
         }
@@ -752,7 +752,7 @@ impl ModuleSpec for WavetableOscillator {
             "sync" => changed.sync = SYNC_MODES_IN_ORDER[change.choice(options::SYNC_MODES)?],
             "sync smoothing" => {
                 changed.sync_smoothing =
-                    SYNC_SMOOTHINGS_IN_ORDER[change.choice(options::SYNC_SMOOTHINGS)?];
+                    SYNC_SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?];
             }
             _ => return Err(EditError::NoSuchSetting),
         }

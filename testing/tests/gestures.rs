@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Oscillator, Pan, Retrigger, SummedVoices,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Mseg, Oscillator, Pan, Retrigger, SummedVoices,
     WavetableOscillator,
 };
 use calmsynth_testing::test_table;
@@ -309,6 +309,29 @@ fn insert_free_connects_nothing_and_says_so_in_the_name() {
     let lfo = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
     assert_eq!(patch.name(lfo), Some("free VA1"));
     assert_eq!(patch.connections().count(), before);
+}
+
+#[test]
+fn inserted_free_an_oscillator_or_an_mseg_has_plain_edges_and_as_a_sound_smoothed_ones() {
+    // The kind as the catalogue makes it is a sound; freed, it is a modulator, whose saw is a
+    // ramp at every sample.
+    let smoothing = |patch: &Document, module: ModuleId| {
+        let spec = patch.module(module).unwrap();
+        let setting = spec.settings().into_iter().find(|s| s.name == "edge smoothing").unwrap();
+        match setting.value {
+            calmsynth_engine::settings::SettingValue::Choice { chosen, options } => options[chosen],
+            _ => panic!("edge smoothing is a choice"),
+        }
+    };
+    let (mut patch, osc, ..) = chain();
+    let sound = patch.add(Oscillator::ratio(1.0));
+    assert_eq!(smoothing(&patch, sound), "smooth");
+    let lfo = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::ratio(1.0))).unwrap();
+    assert_eq!(smoothing(&patch, lfo), "none");
+    let mseg = gestures::insert(&mut patch, Insert::Free, Arc::new(Mseg::triangle())).unwrap();
+    assert_eq!(smoothing(&patch, mseg), "none");
+    let drawn = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Mseg::triangle())).unwrap();
+    assert_eq!(smoothing(&patch, drawn), "smooth");
 }
 
 #[test]

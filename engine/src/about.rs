@@ -1053,7 +1053,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "VA oscillator",
-        text: "A virtual analogue oscillator with four shapes: sine, triangle, saw, and square. It uses polyBLEP to smooth the corners of the saw and square, so that high notes do not alias. It sounds bright and exact, like a clean analogue synthesizer that never drifts out of tune. You can use it for basses, leads, and pads, or turn its key tracking off and use it as an LFO.",
+        text: "A virtual analogue oscillator with four shapes: sine, triangle, saw, and square. With edge smoothing on, it uses polyBLEP to smooth the jumps of the saw and square and the corners of the triangle, so that high notes do not alias. It sounds bright and exact, like a clean analogue synthesizer that never drifts out of tune. You can use it for basses, leads, and pads, or turn its key tracking off and use it as an LFO; an LFO wants its edge smoothing off, so that a saw is a plain ramp at every sample, as one inserted free has it.",
         inputs: &[("pitch", PITCH), ("phase", PHASE), ("frequency", FREQUENCY)],
         outputs: &[("audio", "The oscillator's sound, from -1 to 1, in stereo.")],
         settings: &[

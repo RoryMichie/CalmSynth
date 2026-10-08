@@ -11,6 +11,20 @@ pub enum Shape {
     Square,
 }
 
+/// Whether a wave's jumps and corners are smoothed over the sample either side, so that a sound
+/// does not alias, or left plain, so that a modulator is exactly its shape at every sample.
+///
+/// Smoothed, a saw's two samples nearest its jump are pulled toward the middle, as far as 0
+/// where a sample falls on the jump, whatever the frequency: as a sound that is nothing, but
+/// anything that reads the value, a fade that is to be 0 at both ends, a sample and hold, a
+/// comparator, sees a value the ramp never has, once a cycle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Smoothing {
+    #[default]
+    Smooth,
+    None,
+}
+
 /// A whole cycle, in the units a phase is kept in.
 pub const CYCLE: f64 = 18_446_744_073_709_551_616.0;
 
@@ -65,11 +79,12 @@ fn apart(from: Phase, to: Phase) -> f64 {
 
 /// An oscillator with phase modulation, which runs forwards or backwards.
 ///
-/// The saw and the square jump, and the triangle turns a corner. Each is corrected near where
-/// it does, over one sample either side, by polyBLEP for a jump and its integral, polyBLAMP, for
-/// a corner. The correction is as wide as one sample whatever the frequency, so at the rate of
-/// an LFO it touches two samples of a step and is the plain shape in all but name; the same
-/// oscillator serves as a modulator and as a sound.
+/// The saw and the square jump, and the triangle turns a corner. With [`Smoothing::Smooth`]
+/// each is corrected near where it does, over one sample either side, by polyBLEP for a jump
+/// and its integral, polyBLAMP, for a corner. The correction is as wide as one sample whatever
+/// the frequency, so at the rate of an LFO it touches two samples a cycle, which is nothing as
+/// a wave but a wrong value once a cycle to anything that reads the modulator's level; a
+/// modulator takes [`Smoothing::None`] and is its plain shape at every sample.
 ///
 /// How far the phase moved between two samples is found from where it was read, the phase
 /// offset included, so that phase modulation is corrected too. A step of more than half a cycle
@@ -98,8 +113,8 @@ impl Oscillator {
     /// The next sample. `increment` is frequency over sample rate, in cycles per sample, and
     /// may be negative; `offset` is added to the phase for this sample only, in cycles, as
     /// [`offset_of`] takes it.
-    pub fn next(&mut self, shape: Shape, increment: f64, offset: f32) -> f32 {
-        self.advance(shape, step_of(increment), offset_of(offset))
+    pub fn next(&mut self, shape: Shape, smoothing: Smoothing, increment: f64, offset: f32) -> f32 {
+        self.advance(shape, smoothing, step_of(increment), offset_of(offset))
     }
 
     /// Fills `made` with the next samples, the same to the bit as so many calls of
@@ -113,6 +128,7 @@ impl Oscillator {
     pub fn fill(
         &mut self,
         shape: Shape,
+        smoothing: Smoothing,
         made: &mut [f32],
         hertz: &[f32],
         period: f64,
@@ -123,7 +139,7 @@ impl Oscillator {
         if let ([made], [hertz], [offset]) = (&mut *made, hertz, offsets) {
             // One sample, as a module on a cycle is asked for: the passes would cost more than
             // they save.
-            *made = self.advance(shape, increment(*hertz), offset_of(*offset));
+            *made = self.advance(shape, smoothing, increment(*hertz), offset_of(*offset));
             return;
         }
         let runs = made
@@ -161,14 +177,17 @@ impl Oscillator {
                 }
                 continue;
             }
+            // A step of 0 corrects nothing: plain, the shape is read at its step of 0.
             let mut dt = [0.0f64; RUN];
-            for (n, dt) in dt.iter_mut().enumerate().take(length) {
-                let step = match (n, before) {
-                    (0, None) => steps[0] as i64 as f64 / CYCLE,
-                    (0, Some(before)) => apart(before, at[0]),
-                    _ => apart(at[n - 1], at[n]),
-                };
-                *dt = step.abs().min(0.5);
+            if smoothing == Smoothing::Smooth {
+                for (n, dt) in dt.iter_mut().enumerate().take(length) {
+                    let step = match (n, before) {
+                        (0, None) => steps[0] as i64 as f64 / CYCLE,
+                        (0, Some(before)) => apart(before, at[0]),
+                        _ => apart(at[n - 1], at[n]),
+                    };
+                    *dt = step.abs().min(0.5);
+                }
             }
             let read = at.iter().copied().zip(&dt[..length]);
             match shape {
@@ -192,14 +211,17 @@ impl Oscillator {
         }
     }
 
-    fn advance(&mut self, shape: Shape, increment: Phase, offset: Phase) -> f32 {
+    fn advance(&mut self, shape: Shape, smoothing: Smoothing, increment: Phase, offset: Phase) -> f32 {
         let at = self.phase.wrapping_add(offset);
         let step = match self.last {
             Some(last) => apart(last, at),
             None => increment as i64 as f64 / CYCLE,
         };
         self.last = Some(at);
-        let dt = step.abs().min(0.5);
+        let dt = match smoothing {
+            Smoothing::Smooth => step.abs().min(0.5),
+            Smoothing::None => 0.0,
+        };
         let t = share(at);
         let sample = match shape {
             Shape::Sine => f64::from(sin_of_phase(at)),
@@ -307,7 +329,7 @@ mod tests {
     fn run(shape: Shape, increment: f64, samples: usize) -> Vec<f32> {
         let mut oscillator = Oscillator::new();
         (0..samples)
-            .map(|_| oscillator.next(shape, increment, 0.0))
+            .map(|_| oscillator.next(shape, Smoothing::Smooth, increment, 0.0))
             .collect()
     }
 
@@ -328,9 +350,9 @@ mod tests {
             let mut one = Oscillator::new();
             let mut run = Oscillator::new();
             let mut made = [0.0; 4];
-            run.fill(shape, &mut made, &hertz, 1.0 / 48_000.0, &offsets);
+            run.fill(shape, Smoothing::Smooth, &mut made, &hertz, 1.0 / 48_000.0, &offsets);
             for (sample, (&hertz, &offset)) in made.iter().zip(hertz.iter().zip(&offsets)) {
-                let alone = one.next(shape, f64::from(hertz) / 48_000.0, offset);
+                let alone = one.next(shape, Smoothing::Smooth, f64::from(hertz) / 48_000.0, offset);
                 assert_eq!(sample.to_bits(), alone.to_bits(), "{shape:?}");
             }
         }
@@ -348,7 +370,7 @@ mod tests {
     #[test]
     fn an_offset_of_a_quarter_cycle_is_a_cosine() {
         let mut oscillator = Oscillator::new();
-        assert!((oscillator.next(Shape::Sine, 0.0, 0.25) - 1.0).abs() < 1e-6);
+        assert!((oscillator.next(Shape::Sine, Smoothing::Smooth, 0.0, 0.25) - 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -386,10 +408,47 @@ mod tests {
         let mut oscillator = Oscillator::new();
         let increment = 0.01;
         for _ in 0..100 {
-            oscillator.next(Shape::Saw, increment, 0.0);
+            oscillator.next(Shape::Saw, Smoothing::Smooth, increment, 0.0);
         }
-        // The phase is at 0 again, where the plain saw jumps from 1 to -1.
-        assert!(oscillator.next(Shape::Saw, increment, 0.0).abs() < 1e-6);
+        // The phase is at 0 again, where the plain saw jumps from 1 to -1: smoothed, the sample
+        // on the jump is halfway, which a modulator must not be, so a modulator is not smoothed.
+        assert!(oscillator.next(Shape::Saw, Smoothing::Smooth, increment, 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn with_no_smoothing_every_shape_is_its_plain_self_at_every_sample() {
+        // An LFO's rate, 1 Hz at 48 kHz, and the step that lands a sample on the jump.
+        let plain = |shape, t: f64| match shape {
+            Shape::Saw => 2.0 * t - 1.0,
+            Shape::Square => {
+                if t < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            Shape::Triangle => 1.0 - 4.0 * (t - 0.25 - (t - 0.25).round()).abs(),
+            Shape::Sine => libm::sin(TAU * t),
+        };
+        for increment in [1.0 / 48_000.0, 0.01] {
+            for shape in [Shape::Sine, Shape::Triangle, Shape::Saw, Shape::Square] {
+                let mut oscillator = Oscillator::new();
+                for n in 0..(2.0 / increment) as usize {
+                    // Read at the phase the oscillator is at, since 48 000 rounded steps are
+                    // not exactly a cycle.
+                    let t = share(oscillator.phase);
+                    let sample = oscillator.next(shape, Smoothing::None, increment, 0.0);
+                    let error = (f64::from(sample) - plain(shape, t)).abs();
+                    assert!(error < 1e-5, "{shape:?} at sample {n}: {sample}");
+                }
+            }
+        }
+        // The saw is at its end, -1, on the sample where its smoothed self is halfway.
+        let mut oscillator = Oscillator::new();
+        for _ in 0..100 {
+            oscillator.next(Shape::Saw, Smoothing::None, 0.01, 0.0);
+        }
+        assert!((oscillator.next(Shape::Saw, Smoothing::None, 0.01, 0.0) + 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -399,12 +458,12 @@ mod tests {
         let mut backwards = Oscillator::new();
         for shape in [Shape::Triangle, Shape::Saw, Shape::Square] {
             let ahead: Vec<f32> = (0..200)
-                .map(|_| forwards.next(shape, increment, 0.0))
+                .map(|_| forwards.next(shape, Smoothing::Smooth, increment, 0.0))
                 .collect();
             // Run back over the same phases in the other order: from 199 steps along, going
             // back a step at a time.
             let mut behind: Vec<f32> = (0..200)
-                .map(|_| backwards.next(shape, -increment, (199.0 * increment) as f32))
+                .map(|_| backwards.next(shape, Smoothing::Smooth, -increment, (199.0 * increment) as f32))
                 .collect();
             behind.reverse();
             for (a, b) in ahead.iter().zip(&behind).skip(1) {
@@ -423,8 +482,8 @@ mod tests {
             let mut doubled = Oscillator::new();
             for n in 0..200 {
                 let offset = (n as f64 * increment) as f32;
-                let a = pushed.next(shape, increment, offset);
-                let b = doubled.next(shape, 2.0 * increment, 0.0);
+                let a = pushed.next(shape, Smoothing::Smooth, increment, offset);
+                let b = doubled.next(shape, Smoothing::Smooth, 2.0 * increment, 0.0);
                 assert!((a - b).abs() < 1e-4, "{shape:?} at {n}: {a} and {b}");
             }
         }
