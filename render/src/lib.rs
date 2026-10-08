@@ -60,6 +60,32 @@ pub fn render_split(
     tasks: usize,
     parallel: &dyn Parallel,
 ) -> Rendered {
+    rendered(document, config, blocks, played, tasks, parallel, true)
+}
+
+/// As [`render`], with no module built anew when its state is found not a number: the plan as
+/// it was made, run whatever comes of it. For tests of the scheduling alone, which compare the
+/// engine with itself in other blocks or with the reference scheduler: building anew happens
+/// where a block ends, so a patch that runs away sounds otherwise in other blocks, and the
+/// reference builds nothing anew.
+pub fn render_as_planned(
+    document: &Document,
+    config: EngineConfig,
+    blocks: &[usize],
+    played: &[Event],
+) -> Rendered {
+    rendered(document, config, blocks, played, 1, &Serial, false)
+}
+
+fn rendered(
+    document: &Document,
+    config: EngineConfig,
+    blocks: &[usize],
+    played: &[Event],
+    tasks: usize,
+    parallel: &dyn Parallel,
+    renews: bool,
+) -> Rendered {
     let mut engine = Engine::new();
     let mut planner = Planner::with_tasks(config, tasks);
     engine.install(planner.plan(document));
@@ -82,7 +108,11 @@ pub fn render_split(
         let (taken, lost) = engine.take_readings();
         readings.extend(taken);
         dropped += lost;
-        renew_unsound(&mut engine, &mut planner, document);
+        if renews {
+            renew_unsound(&mut engine, &mut planner, document);
+        } else {
+            let _ = engine.take_unsound().count();
+        }
         done += block;
     }
     Rendered {

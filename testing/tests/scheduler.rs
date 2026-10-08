@@ -3,7 +3,7 @@
 
 use calmsynth_engine::modules::{Oscillator, Pan};
 use calmsynth_engine::{Document, EngineConfig};
-use calmsynth_render::render;
+use calmsynth_render::{render, render_as_planned};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits, patches};
 use proptest::prelude::*;
@@ -99,8 +99,10 @@ proptest! {
         played in patches::playing(400),
         sizes in prop::collection::vec(1usize..100, 1..6),
     ) {
-        let whole = render(&patch, CONFIG, &[400], &played).both();
-        let cut = render(&patch, CONFIG, &blocks(400, &sizes), &played).both();
+        // As planned: a module that runs away is built anew where a block ends, so it sounds
+        // otherwise in other blocks, by design (unsound.rs).
+        let whole = render_as_planned(&patch, CONFIG, &[400], &played).both();
+        let cut = render_as_planned(&patch, CONFIG, &blocks(400, &sizes), &played).both();
         assert_same_bits(&whole, &cut);
     }
 
@@ -109,7 +111,8 @@ proptest! {
         patch in patches::patch(),
         played in patches::playing(400),
     ) {
-        let engine = render(&patch, CONFIG, &blocks(400, &[64]), &played).both();
+        // As planned, as the reference builds nothing anew.
+        let engine = render_as_planned(&patch, CONFIG, &blocks(400, &[64]), &played).both();
         assert_same_bits(&engine, &reference(&patch, 400, &played));
     }
 }

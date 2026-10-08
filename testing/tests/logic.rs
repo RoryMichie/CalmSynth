@@ -4,7 +4,7 @@
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
     Alternator, AlternatorOrder, Envelope, EnvelopeCurves, EnvelopeMode, FlipFlop, Gain, HoldSource, Oscillator, Retrigger,
-    SampleAndHold, Shape,
+    SampleAndHold, Shape, Smoothing,
 };
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, End, EngineConfig, Event, Played, Voicing};
@@ -72,10 +72,15 @@ fn changes(samples: &[f32]) -> Vec<usize> {
         .collect()
 }
 
-/// An envelope gated by a square LFO of 100 Hz, straight to the output.
+/// An envelope gated by a square LFO of 100 Hz, straight to the output. The square's edges are
+/// smoothed, which an LFO's are not to begin with, so that its first sample is the middle of its
+/// jump, as the timings below count.
 fn gated_envelope() -> Document {
     let mut patch = Document::new();
-    let rhythm = patch.add(Oscillator::hertz(100.0).shaped(Shape::Square));
+    let rhythm = patch.add(Oscillator {
+        smoothing: Smoothing::Smooth,
+        ..Oscillator::hertz(100.0).shaped(Shape::Square)
+    });
     let envelope = patch.add(square_envelope());
     let output = patch.output();
     gestures::connect(
@@ -229,7 +234,11 @@ fn a_flip_flop_halves_a_square() {
 #[test]
 fn a_flip_flop_is_one_sample_late() {
     let mut patch = Document::new();
-    let square = patch.add(Oscillator::hertz(1.0).shaped(Shape::Square));
+    // Smoothed, as an LFO's square is not to begin with, so that its rise falls between samples.
+    let square = patch.add(Oscillator {
+        smoothing: Smoothing::Smooth,
+        ..Oscillator::hertz(1.0).shaped(Shape::Square)
+    });
     let flip = patch.add(FlipFlop {
         retrigger: Retrigger::Never,
     });

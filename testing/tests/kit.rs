@@ -902,3 +902,19 @@ fn a_per_voice_module_after_the_voice_output_hears_its_own_note() {
     assert_same_bits(&engine.left, &reference[0]);
     assert_same_bits(&engine.right, &reference[1]);
 }
+
+/// A kit whose rests are not the preset's is evened at them, by the planner and by the
+/// reference alike, so it is as the reference has it: the bass stiffness at 0, where a pair is a
+/// straight line, and a hair above the preset's. Found by any_patch_matches_the_reference.
+#[test]
+fn a_kit_off_its_presets_rests_is_as_the_reference_has_it() {
+    let played = [pressed(0, 57)];
+    for stiffness in [0.0, 0.0001] {
+        let (mut patch, kit) = kit_patch_and_id("none");
+        patch.set_rest(kit.port(InstrumentKit::BASS_STIFFNESS), stiffness).unwrap();
+        let engine = render(&patch, CONFIG, &[64; 7], &played);
+        let reference = render_one_sample_at_a_time(&patch, CONFIG, 448, &played);
+        assert_same_bits(&engine.left, &reference[0]);
+        assert_same_bits(&engine.right, &reference[1]);
+    }
+}
