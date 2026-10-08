@@ -73,6 +73,10 @@ A window's work (two transforms, three with a sidechain, every bin, and the addi
 * The mix goes below 0.
 * Not ported: its automatic makeup gain, which it has switched off itself, and its analyser.
 
+### 3.2. As a spectral gate
+
+A spectral gate, a bin below its threshold cut to nothing, is a setting of this module and needs no module of its own: upward ratio 1 (nothing raised), downward ratio 500, both knees 0, attack and release 0, slope 0 so the threshold is flat over frequency, and the threshold and window set by ear. The window changes the sound more than anything else: at 2048 and above the gate is clean, and under 512 it is gritty. This is the lo-fi sparkle of modern keys when the threshold is just under the sound's quiet partials, and a lossy encoder's smear when it is higher.
+
 ## 4. Measured
 
 Cost after the voice sum of 16 held saws, less the saws alone: window 2048 at overlap 16, 3.9 percent of a block, its 99th percentile block 10.3; with a sidechain 4.8; 32768 at 4, 1.3; 32768 at 32, 9.4, 99th percentile 24.0; 64 at 4, 1.0. Before the transforms' stages were cut into shares of 512 butterflies, the 99th percentile at 32768 and 32 was 37.7.

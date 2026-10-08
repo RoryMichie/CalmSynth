@@ -14,6 +14,8 @@ Built and not yet heard:
 
 The workspace suite is due on the workstation with the denormal flush and the parallel evening in; kit, rendering, and plugin tests pass here.
 
+**The factory library is to be built in an unattended run on the workstation**, by CalmSynth-Factory's plan.md: the check tool and tutorial runner first, then one agent a category, tutorials with runnable steps and families of patches, everything measured and listed in review.md for Rory's listening pass. The kickoff is "read plan.md in CalmSynth-Factory and run section 7". The spectral gate the keys need is a setting of the spectral compressor (docs/modules/effects/spectral-compressor.md, section 3.2).
+
 **The granulized sub is removed, to be rebuilt.** It embedded sub.wav, a Virtual Riot sample that is paid for and cannot be given away. The sub is to be replaced by a render of the superclean square, embedded in its place, and the patch then added to CalmSynth-Factory under bass.
 
 ## 2. How to start
