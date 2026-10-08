@@ -381,6 +381,28 @@ pub fn find_connection(patch: &Patch, id: u32) -> Result<&Connection, String> {
         .ok_or_else(|| format!("there is no connection {id}"))
 }
 
+/// A connection, by its number or by the name of the modulation it goes through, which stays
+/// put as other connections come and go: named, it is the modulation's connection into what it
+/// moves.
+pub fn connection_named(patch: &Patch, name: &str) -> Result<u32, String> {
+    if let Ok(id) = name.trim().parse::<u32>() {
+        return find_connection(patch, id).map(|c| c.id);
+    }
+    let module = find_module(patch, name)?;
+    if !module.modulation {
+        return Err(format!(
+            "\"{}\" is not a modulation; a connection is named by its number or by its modulation",
+            module.name
+        ));
+    }
+    patch
+        .connections
+        .iter()
+        .find(|c| c.from.module == module.id)
+        .map(|c| c.id)
+        .ok_or_else(|| format!("\"{}\" moves nothing", module.name))
+}
+
 /// A line without its connection's numbers, which a patch file gives afresh when it is loaded.
 fn unnumbered(line: &str) -> &str {
     if line.starts_with("connection ") {

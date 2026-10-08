@@ -37,9 +37,9 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `insert <kind> between <connection>` | `before <module> <input>` | `beside <module>` | `free`: as the controller's inserts (docs/controller/dialogs.md, section 2). A shortcut key ("ladder low pass 24 dB") inserts its kind with its choice made.
 * `insert-from <file> "<names>" [between|before|beside|free ...]`, or `--replace <module>`: modules of another patch by their names there, comma-separated, joined where the place says (docs/controller/dialogs.md, section 4); prints what is said of it.
 * `replace <module> <kind>`, `duplicate <module>`, `rename <module> <name>`, `remove <module>`.
-* `connect <from> <output> <to> <input> [--side left|right]`: sound to sound is a plain connection; anything else goes through a new modulation at the depth the input declares.
-* `modulate <from> <output> <to> <input> <minimum> <maximum> [--side left|right]`: a new modulation with its depth given.
-* `depth <connection> <minimum> <maximum>`: the depth of the modulation a connection goes through.
+* `connect <from> <output> <to> <input> [--side left|right] [--name <name>]`: sound to sound is a plain connection; anything else goes through a new modulation at the depth the input declares. `--name` names that modulation in place of the next free "modN", which is the lowest number not in use and so depends on what was made and renamed before; a name already taken, or a connection made straight, is refused.
+* `modulate <from> <output> <to> <input> <minimum> <maximum> [--side left|right] [--name <name>]`: a new modulation with its depth given, named by `--name` as `connect` names one.
+* `depth <connection> <minimum> <maximum>`: the depth of the modulation a connection goes through. Here and in `disconnect`, `combines`, and `delay`, a connection is named by its number or by its modulation's name ("mod2", or what it was renamed to); a number shifts as other connections come and go, and a name does not, so a script names.
 * `disconnect <connection>`: one through a modulation takes the modulation with it.
 * `combines <connection> adds|multiplies`; `delay <connection> on|off`, whether a connection carries a sample of latency.
 * `set <module> <input> <value>`: an input's rest, in its units.

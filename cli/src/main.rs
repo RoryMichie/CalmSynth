@@ -125,6 +125,10 @@ enum Action {
         /// modulator of its own.
         #[arg(long)]
         side: Option<SideArg>,
+        /// The name for the modulation it makes, where it makes one, in place of the next free
+        /// "modN": a name that does not depend on what was made before.
+        #[arg(long)]
+        name: Option<String>,
     },
     /// Modulates an input from an output, from a minimum to a maximum in the input's units.
     #[command(allow_negative_numbers = true)]
@@ -138,16 +142,22 @@ enum Action {
         /// One side alone of an input that is stereo.
         #[arg(long)]
         side: Option<SideArg>,
+        /// The name for the modulation it makes, in place of the next free "modN": a name that
+        /// does not depend on what was made before.
+        #[arg(long)]
+        name: Option<String>,
     },
-    /// Sets the minimum and maximum of the modulation a connection goes through.
+    /// Sets the minimum and maximum of the modulation a connection goes through. A connection is
+    /// named by its number or by its modulation's name, "mod2" or one it was renamed to.
     #[command(allow_negative_numbers = true)]
     Depth {
-        connection: u32,
+        connection: String,
         minimum: f32,
         maximum: f32,
     },
-    /// Takes a connection away; one through a modulation takes the modulation with it.
-    Disconnect { connection: u32 },
+    /// Takes a connection away, by its number or its modulation's name; one through a modulation
+    /// takes the modulation with it.
+    Disconnect { connection: String },
     /// Takes a module away, joining what fed its sound to where its sound went.
     Remove { module: String },
     /// Splits a point of an MSEG in two, by its number: a new point halfway along its segment,
@@ -237,10 +247,10 @@ enum Action {
     },
     /// Loads a sample into a sampler from a WAV file, its root key and loop from the file.
     Sample { module: String, file: PathBuf },
-    /// Whether a connection adds or multiplies.
-    Combines { connection: u32, how: CombinesArg },
-    /// Whether a connection carries a sample of latency.
-    Delay { connection: u32, delayed: OnOff },
+    /// Whether a connection adds or multiplies, by its number or its modulation's name.
+    Combines { connection: String, how: CombinesArg },
+    /// Whether a connection carries a sample of latency, by its number or its modulation's name.
+    Delay { connection: String, delayed: OnOff },
     /// Whether a module plays per voice, for all voices, or as its inputs do.
     Voicing { module: String, voicing: VoicingArg },
     /// Makes the patch poly with so many voices.
@@ -1763,6 +1773,16 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
     // What a file brings, said once it is in: the table of the module it went to, or the file.
     let mut table_of = None;
     let mut loaded = None;
+    // The name for the modulation a connection makes, given before it is made.
+    let mut naming = None;
+    if let Action::Connect { name: Some(name), .. } | Action::Modulate { name: Some(name), .. } =
+        &action
+    {
+        if show::find_module(&patch, name).is_ok() {
+            return Err(format!("there is already a module called \"{name}\""));
+        }
+        naming = Some(name.clone());
+    }
     let command = match action {
         Action::Connect {
             from,
@@ -1770,6 +1790,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             to,
             input,
             side: to_side,
+            ..
         } => Command::Connect {
             from: output_end(&patch, &from, &output)?,
             to: input_end(&patch, &to, &input)?,
@@ -1783,6 +1804,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             minimum,
             maximum,
             side: to_side,
+            ..
         } => Command::Modulate {
             from: output_end(&patch, &from, &output)?,
             to: input_end(&patch, &to, &input)?,
@@ -1795,7 +1817,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             minimum,
             maximum,
         } => {
-            show::find_connection(&patch, connection)?;
+            let connection = show::connection_named(&patch, &connection)?;
             let through = show::through(&patch, connection)
                 .ok_or(format!("connection {connection} is not through a modulation"))?;
             let id = through.modulation.id;
@@ -1809,7 +1831,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             return Ok(false);
         }
         Action::Disconnect { connection } => {
-            show::find_connection(&patch, connection)?;
+            let connection = show::connection_named(&patch, &connection)?;
             Command::RemoveConnection { connection }
         }
         Action::Remove { module: name } => Command::RemoveModule {
@@ -1925,7 +1947,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             }
         }
         Action::Combines { connection, how } => {
-            show::find_connection(&patch, connection)?;
+            let connection = show::connection_named(&patch, &connection)?;
             // Through a modulation, what combines is the connection into the input.
             let connection = show::through(&patch, connection).map_or(connection, |t| t.out.id);
             Command::SetCombines {
@@ -1940,7 +1962,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             connection,
             delayed,
         } => {
-            show::find_connection(&patch, connection)?;
+            let connection = show::connection_named(&patch, &connection)?;
             Command::SetDelayed {
                 connection,
                 delayed: matches!(delayed, OnOff::On),
@@ -1999,7 +2021,18 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         },
         _ => unreachable!("only edits come here"),
     };
+    let before: Vec<u32> = patch.modules.iter().map(|m| m.id).collect();
     let (made, said) = session.apply_saying(command)?;
+    if let Some(name) = naming {
+        let after = session.patch();
+        let modulation = after
+            .modules
+            .iter()
+            .find(|m| m.modulation && !before.contains(&m.id))
+            .map(|m| m.id)
+            .ok_or("the connection is made straight, by no modulation, so there is nothing to name")?;
+        session.apply(Command::Rename { module: modulation, name })?;
+    }
     if let Some(made) = made {
         let patch = session.patch();
         if let Some(module) = show::module_by_id(&patch, made) {
