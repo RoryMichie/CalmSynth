@@ -134,6 +134,59 @@ fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
     assert_eq!(wiring(&patch), [(gain, 0, output, 0), (osc, 0, output, 0)]);
 }
 
+/// VA1 into the voice sum into the output, VA1 as `voicing` says.
+fn voiced(voicing: Voicing) -> (Document, ModuleId, ModuleId) {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    patch.set_voicing(osc, voicing).unwrap();
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(osc.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    (patch, osc, sum)
+}
+
+#[test]
+fn a_per_voice_source_cut_from_the_voice_sum_is_not_joined_past_it() {
+    let (mut patch, _, sum) = voiced(Voicing::PerVoice);
+    let cut = patch.connections().next().unwrap().0;
+    gestures::remove_connection(&mut patch, cut).unwrap();
+    assert_eq!(wiring(&patch), [(sum, 0, patch.output(), 0)]);
+
+    // A source for all voices is one signal on either side of the sum, and goes on to the output.
+    let (mut patch, osc, sum) = voiced(Voicing::Global);
+    let cut = patch.connections().next().unwrap().0;
+    gestures::remove_connection(&mut patch, cut).unwrap();
+    let output = patch.output();
+    assert_eq!(wiring(&patch), [(sum, 0, output, 0), (osc, 0, output, 0)]);
+}
+
+#[test]
+fn deleting_a_module_joins_nothing_across_the_voices() {
+    // A per-voice VA1 into a global gain into the output: the gain heard the voices summed,
+    // and VA1 is not joined to the output in its place.
+    let (mut patch, osc, gain) = chain();
+    patch.set_voicing(osc, Voicing::PerVoice).unwrap();
+    patch.set_voicing(gain, Voicing::Global).unwrap();
+    gestures::remove_module(&mut patch, gain).unwrap();
+    assert_eq!(wiring(&patch), []);
+
+    // Into a per-voice gain into the voice sum, it is joined to the sum.
+    let (mut patch, osc, sum) = voiced(Voicing::PerVoice);
+    let gain = gestures::insert(
+        &mut patch,
+        Insert::Before(sum.port(SummedVoices::AUDIO)),
+        Arc::new(Gain { amplitude: 0.5 }),
+    )
+    .unwrap();
+    gestures::remove_module(&mut patch, gain).unwrap();
+    let output = patch.output();
+    assert_eq!(
+        wiring(&patch),
+        [(sum, 0, output, 0), (osc, 0, sum, SummedVoices::AUDIO)]
+    );
+}
+
 #[test]
 fn deleting_a_connection_through_a_modulation_deletes_the_modulation() {
     let mut patch = Document::new();

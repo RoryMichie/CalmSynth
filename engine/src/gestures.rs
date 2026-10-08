@@ -5,10 +5,11 @@
 //! voice sum, and the note are part of every patch and are neither deleted nor added; and new
 //! modules are inserted between, before, or beside what the player is on, or free of anything.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::document::{ConnectionId, Document, EditError, End, ModuleId, Side};
-use crate::module::ModuleSpec;
+use crate::module::{Half, ModuleSpec};
 
 /// Where a new module goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +90,35 @@ fn sound_through(
     Ok((arriving, leaving))
 }
 
+/// Whether an output brings a signal for every voice: its module is per voice, is not where the
+/// voices are summed, and the output is of its voice half, as [`Document::per_voice`] settles it.
+fn brings_voices(document: &Document, per_voice: &BTreeSet<ModuleId>, output: End) -> bool {
+    per_voice.contains(&output.module)
+        && document.module(output.module).is_some_and(|spec| {
+            !spec.sums_voices()
+                && spec.outputs().get(output.port).is_none_or(|port| port.half == Half::Voice)
+        })
+}
+
+/// Of where a module's sound went, `leaving`, those `from` may be joined to in its place. A
+/// source for every voice is joined only to a module per voice: joined to the output or a global
+/// module, past the voice sum, its voices would be summed there without the sum's amplitude and
+/// what moves it, which is a different sound and not the same one rerouted. `per_voice` is as the
+/// patch was before the edit.
+fn joinable(
+    document: &Document,
+    per_voice: &BTreeSet<ModuleId>,
+    from: End,
+    leaving: &[crate::Connection],
+) -> Vec<crate::Connection> {
+    let voices = brings_voices(document, per_voice, from);
+    leaving
+        .iter()
+        .filter(|went| !voices || per_voice.contains(&went.to.module))
+        .copied()
+        .collect()
+}
+
 /// Joins `from` to where `leaving` went, each as it went there, to the same side, adding or
 /// multiplying; a pair already joined is left as it is.
 fn join(document: &mut Document, from: End, leaving: &[crate::Connection]) {
@@ -125,8 +155,9 @@ fn is_idle_modulation(document: &Document, module: ModuleId) -> bool {
 }
 
 /// Deletes a module, and puts its sound's path back together: whatever fed its sound is joined
-/// to wherever its sound went, so that osc to filter to out becomes osc to out. The modulations
-/// it moved things through, or was moved through, go with it, as connections do. A modulation
+/// to wherever its sound went, so that osc to filter to out becomes osc to out, but a source for
+/// every voice only to a module per voice ([`joinable`]). The modulations it moved things
+/// through, or was moved through, go with it, as connections do. A modulation
 /// is deleted with nothing put back, and the modulations of its minimum and maximum with it;
 /// one of the kinds every patch has is not deleted at all.
 pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), EditError> {
@@ -138,6 +169,11 @@ pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), Ed
         return remove_modulation(document, module);
     }
     let (arriving, leaving) = sound_through(document, module)?;
+    let per_voice = document.per_voice();
+    let joins: Vec<_> = arriving
+        .iter()
+        .map(|came| (came.from, joinable(document, &per_voice, came.from, &leaving)))
+        .collect();
     let mut neighbours = Vec::new();
     for (_, connection) in document.connections() {
         for end in [connection.from.module, connection.to.module] {
@@ -150,8 +186,8 @@ pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), Ed
         }
     }
     document.remove(module)?;
-    for came in arriving {
-        join(document, came.from, &leaving);
+    for (from, onward) in joins {
+        join(document, from, &onward);
     }
     for neighbour in neighbours {
         if is_idle_modulation(document, neighbour) {
@@ -164,9 +200,10 @@ pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), Ed
 /// Deletes a connection. One to or from a modulation deletes the modulation, with the
 /// modulations of its minimum and maximum, and nothing is put back; but one made straight into
 /// a modulation's minimum or maximum, by no modulation of its own, is only taken away. One of
-/// sound that leaves its source feeding nothing joins the source to wherever the
-/// module it fed sent its sound, so that an oscillator unthreaded from a filter is not left
-/// alone.
+/// sound that leaves its source feeding nothing joins the source to wherever the module it fed
+/// sent its sound, so that an oscillator unthreaded from a filter is not left alone; but a source
+/// for every voice only to a module per voice ([`joinable`]), so a per-voice oscillator cut from
+/// the voice sum is left feeding nothing rather than joined to the output.
 pub fn remove_connection(document: &mut Document, id: ConnectionId) -> Result<(), EditError> {
     let connection = document.connection(id).ok_or(EditError::NoSuchConnection)?;
     let straight_into_an_end = connection.to.port != crate::modules::Modulation::SIGNAL
@@ -181,6 +218,7 @@ pub fn remove_connection(document: &mut Document, id: ConnectionId) -> Result<()
         }
     }
     let (_, leaving) = sound_through(document, connection.to.module)?;
+    let leaving = joinable(document, &document.per_voice(), connection.from, &leaving);
     let sound = spec(document, connection.from.module)?.outputs()[connection.from.port].audio
         && spec(document, connection.to.module)?.inputs()[connection.to.port].audio;
     document.disconnect(id)?;
