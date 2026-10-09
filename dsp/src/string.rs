@@ -89,6 +89,9 @@ pub struct KarplusStrong {
     /// The pitch and inharmonicity the allpasses were fitted for, and the allpasses' a.
     fitted: [f32; 3],
     a: f32,
+    /// The fit last offered by another string, to the bit, taken or not: a string offered one
+    /// it cannot keep takes it once and fits its own, and is not offered it again.
+    offered: [u32; 3],
     /// How many allpasses are in use, and their states.
     used: usize,
     stages: [f32; MOST_STAGES],
@@ -151,6 +154,7 @@ impl KarplusStrong {
             heard: [f32::NAN; 4],
             fitted: [f32::NAN; 3],
             a: 0.0,
+            offered: [u32::MAX; 3],
             used: 0,
             stages: [0.0; MOST_STAGES],
             c: 0.0,
@@ -172,6 +176,7 @@ impl KarplusStrong {
         self.heard = other.heard;
         self.fitted = other.fitted;
         self.a = other.a;
+        self.offered = other.offered;
         self.used = other.used;
         self.stages = other.stages;
         self.c = other.c;
@@ -291,11 +296,17 @@ impl KarplusStrong {
     /// fit is found once, for the first string, and the rest take it, being within the ten cents
     /// over which a string keeps a fit anyway, at a cost of at most half a cent of worst error
     /// at the piano's detune of 2.5 cents (a test); one further off than that fits its own at its
-    /// next sample. Nothing is done while the fits agree, which after the first sample they do.
+    /// next sample. Nothing is done while the fits agree, which after the first sample they do,
+    /// nor when `from` offers the fit it offered last: a string that took it and fitted its own
+    /// keeps its own. Without that, such a string took the fit back every sample and fitted
+    /// again, a search a sample, thirty times the cost of the whole string (section 3.4 of
+    /// docs/modules/filters/string.md).
     pub fn adopt_fit(&mut self, from: &Self) {
-        if self.fitted.map(f32::to_bits) == from.fitted.map(f32::to_bits) {
+        let offered = from.fitted.map(f32::to_bits);
+        if offered == self.offered || offered == self.fitted.map(f32::to_bits) {
             return;
         }
+        self.offered = offered;
         self.fitted = from.fitted;
         for state in &mut self.stages[self.used.min(from.used)..from.used] {
             *state = 0.0;
@@ -1200,6 +1211,51 @@ mod fit_tests {
             println!(
                 "key {key}: {used} stages, a {a:.6} (ternary {a_t:.6}), worst {own:.2} cents (ternary {by_ternary:.2}); outer string shared {shared:.2} against own {own_off:.2}"
             );
+        }
+    }
+
+    /// A unison wider than a fit holds: the strings within ten cents of the first take its fit,
+    /// those further off fit their own once, and no string fits again while the pitch holds,
+    /// where the furthest used to take the first's fit back and fit again every sample.
+    #[test]
+    fn a_wide_unison_fits_each_string_once() {
+        let rate = 48_000.0;
+        let hertz = 220.0f32;
+        let cents = [-15.0f32, -12.5, 0.0, 15.0];
+        let mut strings: Vec<KarplusStrong> = cents.iter().map(|_| KarplusStrong::new(20.0, rate)).collect();
+        let mut fits = vec![Vec::new(); cents.len()];
+        for t in 0..2000 {
+            let x = if t < 50 { 0.5 } else { 0.0 };
+            let mut read = [0.0f32; 4];
+            let (first, others) = strings.split_first_mut().unwrap();
+            read[0] = first.read_tuned(hertz * 2f32.powf(cents[0] / 1200.0), 4.0, 1.0, 0.001, None);
+            // Each fit a string holds, as it changes, both after the offer and after tuning, so
+            // that a fit taken and refitted within the sample is counted.
+            let mut note = |k: usize, string: &KarplusStrong| {
+                let now = string.fitted.map(f32::to_bits);
+                if fits[k].last() != Some(&now) {
+                    fits[k].push(now);
+                }
+            };
+            note(0, first);
+            for (k, string) in others.iter_mut().enumerate() {
+                string.adopt_fit(first);
+                if t > 0 {
+                    note(k + 1, string);
+                }
+                read[k + 1] = string.read_tuned(hertz * 2f32.powf(cents[k + 1] / 1200.0), 4.0, 1.0, 0.001, None);
+                note(k + 1, string);
+            }
+            KarplusStrong::rest_many(&mut strings, x, &mut read);
+        }
+        for (k, fit) in fits.iter().enumerate() {
+            assert_eq!(fit.len(), 1, "string {k}, {} cents: fitted {} times", cents[k], fit.len());
+        }
+        assert_eq!(fits[1], fits[0], "the string 2.5 cents from the first takes its fit");
+        for k in [2, 3] {
+            let own = hertz * 2f32.powf(cents[k] / 1200.0);
+            let fitted = f32::from_bits(fits[k][0][0]);
+            assert!((fitted / own - 1.0).abs() < 1e-4, "string {k} fitted at {fitted} Hz for {own}");
         }
     }
 
