@@ -637,9 +637,10 @@ impl Builder {
                 // Bipolar, Serum centres the slot on the knob, keeping its width (measured: an LFO
                 // into a fine tune moves it 36 cents either way).
                 let (lo, hi) = if m.bipolar { (-depth / 2.0, depth / 2.0) } else { (0.0, depth) };
-                // A faded LFO comes through a gain, whose output is a sound from -1 to 1: its 0 to
-                // 1 is the top half of that, so the slot's bottom is put as far below again.
-                let lo = if from.ends_with(" faded") { 2.0 * lo - hi } else { lo };
+                // A faded or smoothed LFO comes through a gain or a filter, whose output is a sound
+                // from -1 to 1: its 0 to 1 is the top half of that, so the slot's bottom is put as
+                // far below again.
+                let lo = if from.ends_with(" faded") || from.ends_with(" smoothed") { 2.0 * lo - hi } else { lo };
                 let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {} {}", m.slot + 1, target.module, target.input) };
                 self.modulate(&from, &out, &knob, "in", lo, hi, &name);
                 if m.aux != 0 {
@@ -714,7 +715,7 @@ impl Builder {
                 if let Some(rate) = lfo::make(self, &name, n, &patch.lfos[n], patch) {
                     put(targets, index(&format!("LFO{} Rate", n + 1)), rate);
                 }
-                Some((lfo::faded(self, &name, n, &patch.lfos[n], patch), "audio".into()))
+                Some((lfo::faded(self, &name, n, &patch.lfos[n], patch, targets), "audio".into()))
             }
             13 => Some(("note".into(), "velocity".into())),
             14 => Some(("note".into(), "key".into())),

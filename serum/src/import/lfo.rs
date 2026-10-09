@@ -1,7 +1,7 @@
 //! A Serum LFO as an MSEG: its points, each segment's curve as the MSEG's curved segment, its
 //! rate as lengths in seconds, its mode (reference/serum-preset.md, sections 2.4 and 2.5).
 
-use super::{Builder, Curve, Target, n, p};
+use super::{Builder, Curve, Target, p};
 use crate::patch::{Lfo, Patch};
 
 /// Serum's tempo lengths for a synced LFO, in bars, where the rate knob is at or past each
@@ -100,10 +100,6 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
         let curve = if synced { Curve::Stair(points) } else { Curve::Points(points) };
         Target { module: name.into(), input: "speed".into(), curve, offset: 0.0 }
     });
-    let smooth = if n_lfo < 4 { 223 + n_lfo } else { 260 + n_lfo };
-    if patch.params[smooth] > 1e-4 {
-        b.say(format!("{name}: its smoothing ({}) is not made yet.", n(f64::from(patch.params[smooth]))));
-    }
     target
 }
 
@@ -111,7 +107,7 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
 /// while it loops, the LFO through a gain that a one-shot fade opens. Serum fades the LFO's own
 /// level from 0, whatever the slot (measured: under a bipolar slot the pitch begins at the
 /// slot's bottom and rises to its middle), in a straight line over the rise.
-pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch) -> String {
+fn faded_only(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch) -> String {
     let (delay, rise) = (time(f64::from(patch.params[281 + n_lfo])), time(f64::from(patch.params[273 + n_lfo])));
     let wait = if lfo.flags.envelope { 0.0 } else { delay };
     if wait <= 0.0 && rise <= 0.0 {
@@ -137,5 +133,32 @@ pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch:
     if delay > 0.0 && !lfo.flags.envelope {
         b.say(format!("{name}: its delay holds it silent and then it fades in, but it runs from the note, where Serum's begins after the delay."));
     }
+    out
+}
+
+/// The module an LFO's slots take it from: the LFO, faded in as its delay and rise say, and
+/// smoothed. Serum's smoothing is a time whatever the LFO's rate, measured on a square into a
+/// fine tune: half a jump in 5.4 ms at 0.1, 14.5 at half, 54 at three quarters, and over half a
+/// second at full, nine tenths in about twice that, as a critically damped two-pole low pass:
+/// a low pass at Q 0.5 and 0.44 / t Hz, t the half's time, fitted so that its half comes when
+/// Serum's does (within 0.12 dB heard on the square).
+pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch, targets: &mut super::Targets) -> String {
+    let from = faded_only(b, name, n_lfo, lfo, patch);
+    let index = if n_lfo < 4 { 223 + n_lfo } else { 260 + n_lfo };
+    let k = f64::from(patch.params[index]);
+    let moved = patch.mods.iter().any(|m| m.destination as usize == index);
+    if k < 0.005 && !moved {
+        return from;
+    }
+    const HALF: &[(f64, f64)] = &[(0.0, 0.0003), (0.02, 0.0015), (0.1, 0.0052), (0.25, 0.0068), (0.5, 0.0147), (0.75, 0.0544), (1.0, 0.6)];
+    let cutoffs: Vec<(f64, f64)> = (0..=32).map(|i| {
+        let k = i as f64 / 32.0;
+        (k, (0.44 / Curve::Points(HALF).at(k)).min(20_000.0))
+    }).collect();
+    let out = format!("{name} smoothed");
+    b.add("low pass", &out, None);
+    b.set(&out, "Q", 0.5);
+    b.connect(&from, "audio", &out, "audio");
+    super::put(targets, index, Target { module: out.clone(), input: "cutoff".into(), curve: Curve::Points(Box::leak(cutoffs.into_boxed_slice())), offset: 0.0 });
     out
 }
