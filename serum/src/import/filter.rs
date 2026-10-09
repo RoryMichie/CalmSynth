@@ -202,6 +202,10 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
         }
         Made::Formant => {
             b.add("formant", name, None);
+            // Serum's Formant-I sweeps vowels with its cutoff, a, e, i, o, u in turn (the first
+            // two formants at 588 and 1046 Hz at 0, 261 and 1602 at half, 327 and 621 at full),
+            // but no vowel of CalmSynth's comes within 5 dB heard of it, and Formant-III keeps
+            // two peaks near 160 and 700 Hz at any cutoff: the vowel rests at a.
         }
         Made::Eq(band) => {
             b.add("bell", name, None);
