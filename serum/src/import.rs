@@ -759,6 +759,22 @@ impl Builder {
                 }
                 Some((name.into(), "step".into()))
             }
+            17 | 18 => {
+                // Serum's chaos as CalmSynth's Lorenz, its x, which swings between two sides about
+                // once a second at a speed of 1: its speed Serum's rate in hertz, 1000 k^5. Chaos
+                // is chance, so no two match; this is its kind of movement at its rate.
+                let n = s - 16;
+                let name = format!("Chaos {n}");
+                if !self.names.contains(&name) {
+                    self.add("lorenz", &name, Some(false));
+                    let rate = p(patch, &format!("Chaos{n} Rate"));
+                    self.set(&name, "speed", (1000.0 * rate.powi(5)).max(0.001));
+                    if p(patch, &format!("Chaos{n} BPM")) > 0.5 {
+                        self.say(format!("{name}: its rate synced to the tempo is taken as free."));
+                    }
+                }
+                Some((name, "x".into()))
+            }
             33 => {
                 if !self.names.contains(&"Fixed".to_string()) {
                     self.add("constant", "Fixed", None);
