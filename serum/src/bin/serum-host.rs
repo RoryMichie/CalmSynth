@@ -1,6 +1,7 @@
 //! Hosts Serum to measure it. Commands:
 //!
-//! * `params <out.tsv>`: every parameter's name, and what it shows at 0 to 1 in steps of 0.01.
+//! * `params <out.tsv> [steps] [parameter...]`: every parameter's name, or those listed, and what it
+//!   shows at 0 to 1 in so many steps, 100 to begin with.
 //! * `map <out.tsv>`: where in the state block each parameter is written, and as what.
 //! * `render <preset.fxp> <out.wav> [key velocity held tail times]`: plays a note through it, held and
 //!   tail in seconds, as many times over as asked.
@@ -36,12 +37,23 @@ fn main() {
     let plugin = Plugin::load(&dll, rate, 32).unwrap_or_else(|e| panic!("loading {dll}: {e}"));
     match args.first().map(String::as_str) {
         Some("params") => {
+            // Optionally the steps, then which parameters.
+            let steps: usize = args.get(2).map(|s| s.parse().unwrap()).unwrap_or(100);
+            let only: Vec<usize> = args.iter().skip(3).map(|s| s.parse().unwrap()).collect();
+            // A state to read the displays in, as SERUM_STATE names it (an LFO set free shows hertz).
+            if let Ok(state) = std::env::var("SERUM_STATE") {
+                let data = unpack(&plugin.chunk()).unwrap().data;
+                plugin.set_chunk(&pack(&Chunk { state: std::fs::read(state).unwrap(), data }));
+            }
             let mut out = String::new();
             for i in 0..plugin.param_count() {
+                if !only.is_empty() && !only.contains(&i) {
+                    continue;
+                }
                 let rest = plugin.get(i);
                 let _ = write!(out, "{i}\t{}\t{rest}", plugin.param_name(i));
-                for s in 0..=100 {
-                    plugin.set(i, s as f32 / 100.0);
+                for s in 0..=steps {
+                    plugin.set(i, s as f32 / steps as f32);
                     let _ = write!(out, "\t{}", plugin.param_display(i));
                 }
                 plugin.set(i, rest);

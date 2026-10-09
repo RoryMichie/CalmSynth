@@ -107,6 +107,7 @@ dependencies = [
  "calmsynth-patchfile",
  "calmsynth-protocol",
  "calmsynth-render",
+ "calmsynth-serum",
  "calmsynth-wavetables",
  "clap",
  "hound",

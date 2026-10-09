@@ -1,0 +1,69 @@
+//! A Serum LFO as an MSEG: its points, each segment's curve as the MSEG's curved segment, its
+//! rate as lengths in seconds, its mode (reference/serum-preset.md, sections 2.4 and 2.5).
+
+use super::{Builder, n, p};
+use crate::patch::{Lfo, Patch};
+
+/// Serum's tempo lengths for a synced LFO, in bars, where the rate knob is at or past each
+/// (read from the host's display at steps of 0.001).
+const SYNCED: [(f64, f64); 15] = [
+    (0.0, 32.0), (0.060, 16.0), (0.131, 8.0), (0.203, 4.0), (0.274, 2.0), (0.346, 1.0), (0.417, 0.5), (0.489, 0.25), (0.560, 0.125),
+    (0.631, 0.0625), (0.703, 1.0 / 32.0), (0.774, 1.0 / 64.0), (0.846, 1.0 / 128.0), (0.917, 1.0 / 256.0), (0.989, 1.0 / 512.0),
+];
+
+/// An LFO's cycle in seconds at 120 BPM, a bar 2 s; and whether it follows the tempo.
+pub(super) fn cycle(lfo: &Lfo, rate: f64) -> (f64, bool) {
+    if lfo.flags.free {
+        // 100 k^4 Hz.
+        return (1.0 / (100.0 * rate.powi(4)).max(0.001), false);
+    }
+    let bars = SYNCED.iter().rev().find(|(at, _)| rate >= *at - 1e-9).map_or(1.0, |s| s.1);
+    let mut seconds = bars * 2.0;
+    if lfo.flags.dotted {
+        seconds *= 0.75;
+    }
+    if lfo.flags.triplet {
+        seconds *= 2.0 / 3.0;
+    }
+    (seconds, true)
+}
+
+/// The MSEG's halfway for a Serum curve c: (1 - c)^2.5 / (c^2.5 + (1 - c)^2.5).
+pub(super) fn halfway(c: f64) -> f64 {
+    let c = c.clamp(0.001, 0.999);
+    let (a, b) = ((1.0 - c).powf(2.5), c.powf(2.5));
+    a / (a + b)
+}
+
+pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch) {
+    let rate_name = format!("LFO{} Rate", n_lfo + 1);
+    let (seconds, synced) = cycle(lfo, p(patch, &rate_name));
+    b.add("mseg", name, Some(lfo.flags.retrigger || lfo.flags.envelope));
+    b.setting(name, "range", "0 to 1");
+    b.setting(name, "mode", if lfo.flags.envelope { "oneshot" } else { "loop" });
+    b.setting(name, "retrigger", if lfo.flags.retrigger || lfo.flags.envelope { "every note" } else { "free running" });
+    b.setting(name, "tempo sync", if synced { "on" } else { "off" });
+    b.setting(name, "edge smoothing", "none");
+    let points = &lfo.points;
+    b.setting(name, "points", &points.len().to_string());
+    for (i, pt) in points.iter().enumerate() {
+        let label = i + 1;
+        let next = points.get(i + 1).map_or(1.0, |q| q.x);
+        // A jump, two points at one x, is a segment as short as the MSEG allows.
+        let length = ((next - pt.x).max(0.0) * seconds).max(1e-5);
+        b.set(name, &format!("point {label} start"), pt.value);
+        b.set(name, &format!("point {label} length"), length);
+        if (pt.curve - 0.5).abs() < 0.005 {
+            b.setting(name, &format!("point {label} curve"), "linear");
+        } else {
+            b.setting(name, &format!("point {label} curve"), "curved");
+            b.set(name, &format!("point {label} halfway"), halfway(pt.curve));
+        }
+    }
+    let (smooth, rise, delay) = if n_lfo < 4 { (223 + n_lfo, 273 + n_lfo, 281 + n_lfo) } else { (260 + n_lfo, 273 + n_lfo, 281 + n_lfo) };
+    for (i, what) in [(smooth, "smoothing"), (rise, "rise"), (delay, "delay")] {
+        if patch.params[i] > 1e-4 {
+            b.say(format!("{name}: its {what} ({}) is not made yet.", n(f64::from(patch.params[i]))));
+        }
+    }
+}

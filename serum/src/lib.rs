@@ -1,5 +1,7 @@
 //! Serum 1 presets: the .fxp wrapper and the state block inside it.
 
+pub mod displays;
+pub mod import;
 pub mod params;
 pub mod patch;
 pub mod vst;

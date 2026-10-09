@@ -11,7 +11,11 @@ pub struct Patch {
     pub author: String,
     pub description: String,
     pub macro_names: [String; 4],
-    /// The ten effects' order, from 15,328 (section 2.7): the init patch's is 1 to 9, then 0.
+    /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
+    /// semitones from the note (section 2.10). 0 where the preset does not hold it.
+    pub unison_range: [f32; 2],
+    /// Each effect's place in the rack, by the effects' numbers: distortion, flanger, phaser,
+    /// chorus, delay, compressor, reverb, EQ, filter, hyper (section 2.7).
     pub effect_order: [u32; 10],
     /// Every host parameter, normalised 0 to 1, rescaled to the current lists.
     pub params: Vec<f32>,
@@ -109,6 +113,19 @@ pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
     let tuning = rest.starts_with(b";").then(|| String::from_utf8_lossy(rest).into_owned());
     Ok(Embedded { tables, noise, tuning })
 }
+
+/// Serum's filter types, by index (reference/serum-preset.md, section 3).
+pub const FILTER_TYPES: [&str; 96] = [
+    "MG Low 6", "MG Low 12", "MG Low 18", "MG Low 24", "Low 6", "Low 12", "Low 18", "Low 24", "High 6", "High 12", "High 18", "High 24",
+    "Band 12", "Band 24", "Peak 12", "Peak 24", "Notch 12", "Notch 24", "LH 6", "LH 12", "LB 12", "LP 12", "LN 12", "HB 12", "HP 12", "HN 12",
+    "BP 12", "BN 12", "PP 12", "PN 12", "NN 12", "L/B/H 12", "L/B/H 24", "L/P/H 12", "L/P/H 24", "L/N/H 12", "L/N/H 24", "B/P/N 12", "B/P/N 24",
+    "Cmb +", "Cmb -", "Cmb L6+", "Cmb L6-", "Cmb H6+", "Cmb H6-", "Cmb HL6+", "Cmb HL6-", "Flg +", "Flg -", "Flg L6+", "Flg L6-", "Flg H6+",
+    "Flg H6-", "Flg HL6+", "Flg HL6-", "Phs 12+", "Phs 12-", "Phs 24+", "Phs 24-", "Phs 36+", "Phs 36-", "Phs 48+", "Phs 48-", "Phs 48L6+",
+    "Phs 48L6-", "Phs 48H6+", "Phs 48H6-", "Phs 48HL6+", "Phs 48HL6-", "FPhs 12HL6+", "FPhs 12HL6-", "Low EQ 6", "Low EQ 12", "Band EQ 12",
+    "High EQ 6", "High EQ 12", "Ring Mod", "Ring Modx2", "SampHold", "SampHold-", "Combs", "Allpasses", "Reverb", "French LP", "German LP",
+    "Add Bass", "Formant-I", "Formant-II", "Formant-III", "Bandreject", "Dist.Comb 1 LP", "Dist.Comb 1 BP", "Dist.Comb 2 LP", "Dist.Comb 2 BP",
+    "Scream LP", "Scream BP",
+];
 
 /// A point of an LFO's shape.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -365,7 +382,8 @@ impl Patch {
             author: text_at(state, 18_848, 48),
             description: text_at(state, 18_896, 136),
             macro_names: std::array::from_fn(|m| text_at(state, 19_040 + 32 * m, 32)),
-            effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(k as u32)),
+            effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(((k + 1) % 10) as u32)),
+            unison_range: [f32_at(state, 19_584).unwrap_or(0.0), f32_at(state, 19_588).unwrap_or(0.0)],
             params: values,
             mods,
             lfos,

@@ -1,0 +1,46 @@
+# Importing Serum presets
+
+`calmsynth import <preset.fxp> -o <file>` makes a CalmSynth patch from a Serum 1 preset. The serum crate reads the preset as Serum does (reference/serum-preset.md) and writes a batch of the command line's own edits, which is carried out on the starting patch; the batch and a report are kept beside the patch. Each part of Serum is made as CalmSynth's nearest module, in Serum's names, and where there is no match yet the report says what stands in for it or what is left out.
+
+Code: serum/src/import.rs (the voice, the mod matrix, the knobs), import/filter.rs, import/lfo.rs, import/effects.rs; cli/src/main.rs, `import_serum`.
+
+## 1. What is made
+
+* Osc A and Osc B: wavetable oscillators, per voice, with the preset's table (carried in it, among Serum's own under Documents\Xfer\Serum Presets\Tables, or at the path it names), Serum's unison (spread mode spaced, as Serum spreads its copies), and a gain and a pan each ("Osc A volume", "Osc A pan").
+* Noise: a sampler looping the noise's sample, carried in the preset or under Serum Presets\Noises; an AIFF is made a WAV first.
+* Sub: a VA oscillator of the sub's shape, a gain and a pan.
+* Filter: what each oscillator sends through it ("Filter input"), the filter as made for its type (import/filter.rs), and where the mix is less than full a crossfade of what went in and what came out ("Filter mix"). What is not sent goes to the voice sum as it is.
+* Env 1, and Env 2 and Env 3 where a slot uses them: envelopes. Env 1 multiplies the voice sum's amplitude.
+* LFO n, where a slot uses it: an MSEG of its points, ranging 0 to 1, each segment straight or the MSEG's curved one at the halfway Serum's curve gives, its lengths the LFO's cycle at 120 BPM with tempo sync on, or in hertz where the LFO is free; oneshot where Serum's is an envelope, and started at each note where Serum's is triggered.
+* The macros a slot uses, by Serum's names for them; the mod wheel, aftertouch, poly aftertouch, and pitch bend as macros 5 to 8, which CalmSynth's note does not give; velocity and the key from the note; NoteOn Alt. as an alternator; Fixed as a constant.
+* The effects Serum has on, after the voice sum in the rack's order, then "Master volume".
+
+## 2. Units
+
+Every rest is set in natural units from Serum's knob by Serum's own curve: the formulas below where they are exact, and elsewhere what Serum shows for the knob (serum/src/displays.rs, read from the host's display at steps of 0.01, between which it is taken in a straight line).
+
+```text
+oscillator, noise volume   dB = 40 log10 k
+master volume              dB = 60 log10 k
+envelope times             seconds = 32 k^5
+filter cutoff              Hz = 8.1758 * 2^(11.4 k), at most 22,050
+effects filter cutoff      Hz = 8.1758 * 2^(10.666 k)
+octave, semitone           steps: round(8 k) - 4 octaves, round(24 k) - 12 semitones
+fine, coarse               -1 to 1, -64 to 64 semitones
+unison detune              semitones to the outermost copy = k^2 * 48 * the oscillator's range word
+free LFO rate              Hz = 100 k^4
+```
+
+## 3. Modulation as Serum makes it
+
+Serum adds a slot to the knob it modulates, in the knob's 0 to 1, and only then turns the knob into units by its curve (reference/serum-preset.md, section 2.1). So a modulated parameter is made as a map, "<parameter> knob": its input rests at the knob's value, every slot from a source adds to its input in the knob's terms (amount times output, from 0 or, bipolar, from minus that), and its entries are the curve, 33 points in a straight line between, or one a step where the knob is stepped; its output adds onto the target input, which rests at 0 and at what other parameters give it. A cutoff swept by an envelope therefore moves evenly in octaves, as Serum's does. An aux source multiplies the slot's minimum and maximum, by 1 less itself where the aux is inverted. A slot whose destination is not made, or whose source is not, is left out and said.
+
+## 4. Measuring an import
+
+serum-host plays a preset through Serum itself: `serum-host render <preset.fxp> <out.wav> <key> <velocity> <held> <tail>`, at 44.1 kHz and 120 BPM. `calmsynth --patch <file> compare --against <out.wav> --notes "C3:2 _:2" --velocity 0.787` plays the import at the same note (velocity 100 of 127) and says where the two differ. Give the preset's macros with `--macro`, as the report says them: a patch file does not keep a macro's value.
+
+## 5. Open
+
+* Not yet measured against Serum: the filters' resonance as Q (an exponential from 0.7071 to 22.6 stands in), drive, the envelopes' curves (straight stand in), the sub's and noise's levels, the warps' amounts, and every effect's parameters past its mix.
+* Not yet made: the noise's pitch, the envelopes' hold, an LFO's smoothing, rise, and delay, a modulated LFO rate, Serum's FM, AM, and RM warps, the other warps but sync, bend, pulse width, and quantize, the Hyper's dimension, the filters' variation and stereo, chaos and the note-on randoms, the polyphony, glide, and the remap curves.
+* A patch file does not keep a macro's value, so an import opens with its macros at 0 where Serum's preset had them turned: a starting value for a macro is Rory's to decide.

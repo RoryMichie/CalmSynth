@@ -708,6 +708,11 @@ pub fn load_finding(
         }
         let inputs = document.module(id).expect("added above").inputs();
         for (name, value) in &upgraded(module) {
+            // The frequency the upgrade gives an old oscillator is for those that have one; a
+            // sampler with its key tracking off has a pitch and no frequency.
+            if name == "frequency" && !module.rests.contains_key("frequency") && !inputs.iter().any(|input| input.name == "frequency") {
+                continue;
+            }
             let port = inputs
                 .iter()
                 .position(|input| input.name == name)

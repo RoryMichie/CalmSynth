@@ -388,6 +388,19 @@ pub fn connection_named(patch: &Patch, name: &str) -> Result<u32, String> {
     if let Ok(id) = name.trim().parse::<u32>() {
         return find_connection(patch, id).map(|c| c.id);
     }
+    // "<module> to <module>": the plain connection from the one straight to the other, which
+    // a script can name without its number.
+    if find_module(patch, name).is_err() {
+        if let Some((from, to)) = name.split_once(" to ") {
+            let (from, to) = (find_module(patch, from.trim())?, find_module(patch, to.trim())?);
+            return patch
+                .connections
+                .iter()
+                .find(|c| c.from.module == from.id && c.to.module == to.id)
+                .map(|c| c.id)
+                .ok_or_else(|| format!("nothing goes from \"{}\" straight to \"{}\"", from.name, to.name));
+        }
+    }
     let module = find_module(patch, name)?;
     if !module.modulation {
         return Err(format!(

@@ -80,6 +80,19 @@ enum Action {
     },
     /// Lists the instances connected to the controller.
     Instances,
+    /// Makes a patch file from a Serum 1 preset (.fxp): its oscillators, noise, sub, filter,
+    /// envelopes, LFOs, mod matrix, and effects as CalmSynth's nearest, in Serum's names. The
+    /// batch that builds it is kept beside the patch, with a report of what was stood in for or
+    /// left out; the macros' values in the preset are said, as a patch file does not keep them.
+    Import {
+        preset: PathBuf,
+        /// The patch file to make.
+        #[arg(short, long)]
+        out: PathBuf,
+        /// Writes over a file already there.
+        #[arg(long)]
+        force: bool,
+    },
     /// Brings patch files saved by an earlier CalmSynth to the format this one writes. Each is
     /// a file, or a folder, whose .calmsynth files are all brought over. A file as it was is
     /// kept beside it with ".before" after its name, and one in this format already is left
@@ -155,7 +168,8 @@ enum Action {
         minimum: f32,
         maximum: f32,
     },
-    /// Takes a connection away, by its number or its modulation's name; one through a modulation
+    /// Takes a connection away, by its number, its modulation's name, or "<module> to <module>"
+    /// for the plain connection from the one straight to the other; one through a modulation
     /// takes the modulation with it.
     Disconnect { connection: String },
     /// Takes a module away, joining what fed its sound to where its sound went.
@@ -171,6 +185,10 @@ enum Action {
         kind: String,
         #[command(subcommand)]
         place: PlaceArg,
+        /// The name for the new module, given as it is made, so that a script never depends on
+        /// which "WT3" comes next.
+        #[arg(long, global = true)]
+        name: Option<String>,
     },
     /// Adds modules of a patch in a file, by their names there, with the connections among
     /// them and to the note, the voice sum, and the output, joined where the place says; every
@@ -794,6 +812,7 @@ fn run(cli: Cli) -> Result<(), String> {
             }
             Ok(())
         }
+        Action::Import { preset, out, force } => import_serum(&preset, &out, force),
         Action::Kinds { category, describe } => {
             kinds(category.as_deref(), describe);
             Ok(())
@@ -1069,6 +1088,42 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
     }
 }
 
+/// Makes a patch from a Serum preset: the batch the serum crate writes, carried out on the
+/// starting patch, kept beside it with the report.
+fn import_serum(preset: &Path, out: &Path, force: bool) -> Result<(), String> {
+    if out.exists() && !force {
+        return Err(format!("{} is there already; --force writes over it", out.display()));
+    }
+    let file = std::fs::read(preset).map_err(|error| format!("could not read {}: {error}", preset.display()))?;
+    let read = calmsynth_serum::read_fxp(&file)?;
+    let carried = calmsynth_serum::patch::embedded(&read.chunk.state, &read.chunk.data)?;
+    let patch = calmsynth_serum::patch::Patch::read(&read.chunk.state)?;
+    let stem = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let scratch = std::env::temp_dir().join("calmsynth-import").join(&stem);
+    let places = calmsynth_serum::import::Places::usual(scratch);
+    let made = calmsynth_serum::import::import(&patch, &carried, &places);
+    let mut beside = out.as_os_str().to_owned();
+    beside.push(".batch.txt");
+    let batch = PathBuf::from(beside);
+    std::fs::write(&batch, made.batch.join("\n") + "\n").map_err(|error| format!("could not write {}: {error}", batch.display()))?;
+    let mut session = FileSession::new(out);
+    on_session(&mut session, Action::Batch { file: batch.clone() }).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
+    let mut report = made.report.clone();
+    for (number, value, name) in &made.macros {
+        if *value > 1e-4 {
+            report.push(format!("Macro {number}, \"{name}\", is at {:.0} percent in the preset: render with --macro {number}={value}.", value * 100.0));
+        }
+    }
+    let mut said = out.as_os_str().to_owned();
+    said.push(".report.txt");
+    std::fs::write(PathBuf::from(said), report.join("\n") + "\n").map_err(|error| format!("could not write the report: {error}"))?;
+    println!("Made {} from {}, by the batch in {}.", out.display(), preset.display(), batch.display());
+    for line in &report {
+        println!("{line}");
+    }
+    Ok(())
+}
+
 /// Brings each patch file, and each .calmsynth file of each folder, to the format this
 /// CalmSynth writes, saying of each what was done; a file that cannot be read is left as it is
 /// and the rest are gone on with.
@@ -1158,7 +1213,7 @@ fn batch_lines(text: &str) -> Result<Vec<(usize, String, Action)>, String> {
             .map_err(|error| format!("line {number}: {}", error.render()))?;
         if matches!(
             parsed.action,
-            Action::Batch { .. } | Action::New { .. } | Action::Instances | Action::Migrate { .. }
+            Action::Batch { .. } | Action::New { .. } | Action::Instances | Action::Migrate { .. } | Action::Import { .. }
         ) {
             return Err(format!("line {number}: not inside a batch"));
         }
@@ -1786,6 +1841,14 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
     let mut loaded = None;
     // The name for the modulation a connection makes, given before it is made.
     let mut naming = None;
+    // The name for a module an insert makes.
+    let mut calling = None;
+    if let Action::Insert { name: Some(name), .. } = &action {
+        if show::find_module(&patch, name).is_ok() {
+            return Err(format!("there is already a module called \"{name}\""));
+        }
+        calling = Some(name.clone());
+    }
     if let Action::Connect { name: Some(name), .. } | Action::Modulate { name: Some(name), .. } =
         &action
     {
@@ -1873,7 +1936,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 _ => return Err("give a place, or --replace and a module, but not both".into()),
             }
         }
-        Action::Insert { kind, place } => Command::Insert {
+        Action::Insert { kind, place, .. } => Command::Insert {
             module_kind: kind_key(&kind)?,
             place: place_of(&patch, place)?,
         },
@@ -2043,6 +2106,9 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             .map(|m| m.id)
             .ok_or("the connection is made straight, by no modulation, so there is nothing to name")?;
         session.apply(Command::Rename { module: modulation, name })?;
+    }
+    if let (Some(made), Some(name)) = (made, calling) {
+        session.apply(Command::Rename { module: made, name })?;
     }
     if let Some(made) = made {
         let patch = session.patch();

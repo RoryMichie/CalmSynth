@@ -1,0 +1,694 @@
+//! A Serum preset made into a CalmSynth patch: the batch of commands that builds it on the
+//! starting patch, as the command line takes them, and a report of what was made of each part
+//! and what was not. docs/cli/import.md says how each part of Serum is made.
+
+use crate::params::PARAMS;
+use crate::patch::{AuxMode, Embedded, Patch, SOURCES};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// Where Serum keeps its tables and noises, and a folder for the files an import writes.
+pub struct Places {
+    pub tables: PathBuf,
+    pub noises: PathBuf,
+    pub scratch: PathBuf,
+}
+
+impl Places {
+    /// Serum's folders under the user's Documents, and a scratch folder.
+    pub fn usual(scratch: PathBuf) -> Places {
+        let documents = std::env::var("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Documents");
+        let root = documents.join("Xfer").join("Serum Presets");
+        Places { tables: root.join("Tables"), noises: root.join("Noises"), scratch }
+    }
+}
+
+pub struct Import {
+    /// The batch, a command to a line.
+    pub batch: Vec<String>,
+    /// What was made of each part, and what was left out or stood in for.
+    pub report: Vec<String>,
+    /// The macros' values in the preset, by number, which a patch file does not keep.
+    pub macros: Vec<(usize, f32, String)>,
+}
+
+/// Quotes a name or a value for a batch line.
+fn q(s: &str) -> String {
+    format!("\"{}\"", s.replace('"', "'"))
+}
+
+/// A number as a batch line takes it, with `--` ahead of a negative one where it must be.
+fn n(v: f64) -> String {
+    let v = if v.abs() < 1e-12 { 0.0 } else { v };
+    format!("{v}")
+}
+
+fn p(patch: &Patch, name: &str) -> f64 {
+    f64::from(patch.param(name))
+}
+
+fn index(name: &str) -> usize {
+    PARAMS.iter().position(|x| x.0 == name).unwrap_or_else(|| panic!("no Serum parameter {name}"))
+}
+
+/// What a Serum knob is in natural units, as Serum shows it (reference/serum-preset.md and the
+/// host's display, sampled by serum-host params).
+#[derive(Clone, Copy)]
+enum Curve {
+    /// dB = 40 log10 k: the oscillators', the noise's, and Env 1's sustain.
+    Volume,
+    /// dB = 60 log10 k: the master volume.
+    Master,
+    /// Seconds, 32 k^5: the envelopes' times.
+    EnvTime,
+    /// Hertz, 8.1758 * 2^(11.4 k), held to 22,050: the filter's cutoff.
+    Cutoff,
+    /// Hertz, 8.1758 * 2^(10.666 k): the effects filter's.
+    FxCutoff,
+    /// A straight line from a to b.
+    Line(f64, f64),
+    /// Steps of `step` from `from`, by round(k * count): an octave or a semitone knob.
+    Steps(f64, f64, f64),
+    /// Semitones from the note to the outermost copies: k^2 * 48 * range.
+    Detune(f64),
+    /// What Serum shows for host parameter i, times a scale (0.01 for a percentage).
+    Shown(usize, f64),
+    /// A resonance knob as a Q, 0.7071 at none to 22.6 at full, by octaves; not yet measured.
+    Resonance,
+}
+
+impl Curve {
+    fn at(self, k: f64) -> f64 {
+        let k = k.clamp(0.0, 1.0);
+        match self {
+            Curve::Volume => if k <= 1e-6 { -150.0 } else { 40.0 * k.log10() },
+            Curve::Master => if k <= 1e-6 { -150.0 } else { 60.0 * k.log10() },
+            Curve::EnvTime => 32.0 * k.powi(5),
+            Curve::Cutoff => (8.1758 * 2f64.powf(11.4 * k)).min(22_050.0),
+            Curve::FxCutoff => 8.1758 * 2f64.powf(10.666 * k),
+            Curve::Line(a, b) => a + (b - a) * k,
+            Curve::Steps(from, step, count) => from + step * (k * count).round(),
+            Curve::Detune(range) => k * k * 48.0 * range,
+            Curve::Shown(i, scale) => shown(i, k) * scale,
+            Curve::Resonance => 0.7071 * 2f64.powf(5.0 * k),
+        }
+    }
+
+    /// Whether the map between knob and units is a staircase.
+    fn stepped(self) -> bool {
+        matches!(self, Curve::Steps(..))
+    }
+}
+
+/// What Serum shows for parameter i at knob k, between its displays at steps of 0.01.
+fn shown(i: usize, k: f64) -> f64 {
+    let v = &crate::displays::VALUES[i];
+    let x = k.clamp(0.0, 1.0) * 100.0;
+    let a = x.floor() as usize;
+    let b = (a + 1).min(100);
+    let t = x - a as f64;
+    let (va, vb) = (v[a], v[b]);
+    let finite = |y: f64| if y.is_finite() { y } else { -150.0 };
+    if va.is_nan() || vb.is_nan() { return 0.0; }
+    finite(va) + (finite(vb) - finite(va)) * t
+}
+
+/// An input a Serum parameter sets: the module, the input, and the curve. Where several
+/// parameters set one input (the pitch's octave, semitone, fine, and coarse), each adds its part.
+#[derive(Clone)]
+struct Target {
+    module: String,
+    input: String,
+    curve: Curve,
+    /// Added to what the curve gives, in the input's units.
+    offset: f64,
+}
+
+mod effects;
+mod filter;
+mod lfo;
+
+pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
+    let mut b = Builder { lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: Vec::new() };
+    b.build(patch, embedded, places);
+    let macros = (0..4)
+        .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
+        .collect();
+    Import { batch: b.lines, report: b.report, macros }
+}
+
+fn macro_name(patch: &Patch, m: usize) -> String {
+    let given = patch.macro_names[m].trim();
+    if given.is_empty() || given == format!("Macro {}", m + 1) { format!("Macro {}", m + 1) } else { given.to_string() }
+}
+
+struct Builder {
+    lines: Vec<String>,
+    report: Vec<String>,
+    /// Each input's rest as the parameters that set it add up: (module, input) to units.
+    rests: BTreeMap<(String, String), f64>,
+    names: Vec<String>,
+}
+
+impl Builder {
+    fn line(&mut self, s: impl Into<String>) {
+        self.lines.push(s.into());
+    }
+
+    fn say(&mut self, s: impl Into<String>) {
+        self.report.push(s.into());
+    }
+
+    /// Inserts a module free under a name, per voice or for all voices as asked.
+    fn add(&mut self, kind: &str, name: &str, per_voice: Option<bool>) {
+        let before = self.lines.len();
+        self.line(format!("insert {} free --name {}", q(kind), q(name)));
+        let _ = before;
+        if let Some(v) = per_voice {
+            self.line(format!("voicing {} {}", q(name), if v { "per-voice" } else { "global" }));
+        }
+        self.names.push(name.to_string());
+    }
+
+    fn set(&mut self, module: &str, input: &str, v: f64) {
+        self.line(format!("set {} {} -- {}", q(module), q(input), n(v)));
+    }
+
+    fn setting(&mut self, module: &str, setting: &str, v: &str) {
+        self.line(format!("setting {} {} -- {}", q(module), q(setting), q(v)));
+    }
+
+    fn connect(&mut self, from: &str, out: &str, to: &str, input: &str) {
+        self.line(format!("connect {} {} {} {}", q(from), q(out), q(to), q(input)));
+    }
+
+    fn modulate(&mut self, from: &str, out: &str, to: &str, input: &str, lo: f64, hi: f64, name: &str) {
+        self.line(format!("modulate {} {} {} {} --name {} -- {} {}", q(from), q(out), q(to), q(input), q(name), n(lo), n(hi)));
+    }
+
+    /// Adds a parameter's part to an input's rest.
+    fn rest(&mut self, t: &Target, k: f64) {
+        *self.rests.entry((t.module.clone(), t.input.clone())).or_default() += t.curve.at(k) + t.offset;
+    }
+
+    /// Sets every input's rest as the parameters added up.
+    fn rests(&mut self) {
+        let rests = std::mem::take(&mut self.rests);
+        for ((module, input), v) in rests {
+            self.set(&module, &input, v);
+        }
+    }
+
+    /// An oscillator's table: carried in the preset, among Serum's own, or where its path says.
+    fn table(&mut self, name: &str, osc: usize, patch: &Patch, embedded: &Embedded, places: &Places) {
+        let path = &patch.tables[osc];
+        if let Some(frames) = &embedded.tables[osc] {
+            let file = places.scratch.join(format!("osc {}.wav", ["A", "B"][osc]));
+            if std::fs::write(&file, wav(&[frames.clone()], true, 44_100)).is_ok() {
+                self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
+                return;
+            }
+        }
+        match find(path, &places.tables) {
+            Some(file) => self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy()))),
+            None => {
+                self.line(format!("table harmonics {} \"1 / h\"", q(name)));
+                self.say(format!("{name}: its table {path} is not found here, so it plays a saw."));
+            }
+        }
+    }
+
+    /// The noise oscillator: a sampler playing Serum's noise, looping, at its own rate.
+    fn noise(&mut self, patch: &Patch, embedded: &Embedded, places: &Places) {
+        let path = &patch.tables[2];
+        let file = if let Some(noise) = &embedded.noise {
+            let file = places.scratch.join("noise.wav");
+            std::fs::write(&file, wav(&noise.channels, false, 44_100)).ok().map(|_| file)
+        } else {
+            find(path, &places.noises).and_then(|f| {
+                // An AIFF, as some of Serum's noises are, is made a WAV.
+                let lower = f.to_string_lossy().to_lowercase();
+                if lower.ends_with(".aif") || lower.ends_with(".aiff") {
+                    let (channels, rate) = aiff(&std::fs::read(&f).ok()?)?;
+                    let file = places.scratch.join("noise.wav");
+                    std::fs::write(&file, wav(&channels, false, rate)).ok()?;
+                    Some(file)
+                } else {
+                    Some(f)
+                }
+            })
+        };
+        match file {
+            Some(file) => {
+                self.line(format!("sample \"Noise\" {}", q(&file.to_string_lossy())));
+                self.setting("Noise", "embedded", "on");
+            }
+            None => self.say(format!("Noise: its sample {path} is not found here, so it is silent.")),
+        }
+        self.setting("Noise", "mode", "loop");
+        self.setting("Noise", "key tracking", "0");
+        self.say("Noise: played at its own pitch, as Serum's noise with its key tracking off; the Noise Pitch knob is not yet made.");
+    }
+
+    /// An oscillator's warp, as near as CalmSynth's warps come.
+    fn warp(&mut self, name: &str, letter: &str, patch: &Patch, targets: &mut BTreeMap<usize, Target>) {
+        let mode = (p(patch, &format!("WarpOsc{letter}")) * 22.0).round() as usize;
+        let serum = ["off", "Sync", "Sync 1/2 Win.", "Sync Window", "Bend +", "Bend -", "Bend +/-", "PWM", "Asym +", "Asym -", "Asym +/-", "Flip", "Mirror", "Remap 1", "Remap 2", "Remap 3", "Remap 4", "Quantize", "FM", "AM", "RM", "FM (Noise)", "FM (Sub)"];
+        let ours = match mode {
+            0 => None,
+            1..=3 => Some("sync"),
+            4..=6 | 8..=10 => Some("bend"),
+            7 => Some("pulse width"),
+            17 => Some("quantize"),
+            _ => None,
+        };
+        let amount = index(&format!("{letter} Warp"));
+        if let Some(ours) = ours {
+            self.setting(name, "warp mode", ours);
+            targets.insert(amount, Target { module: name.into(), input: "warp".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
+            if !matches!(mode, 1 | 17) {
+                self.say(format!("{name}: Serum's {} warp is played as CalmSynth's {ours}, which bends otherwise.", serum[mode]));
+            }
+        } else if mode != 0 {
+            self.say(format!("{name}: Serum's {} warp is not made yet; the oscillator plays unwarped.", serum[mode]));
+        }
+    }
+
+    fn build(&mut self, patch: &Patch, embedded: &Embedded, places: &Places) {
+        let on = |name: &str| patch.param(name) > 0.5;
+        self.line(format!("name {}", q(&patch.name)));
+        if !patch.author.is_empty() {
+            self.line(format!("author {}", q(&format!("{} (from Serum)", patch.author))));
+        }
+        self.line("remove VA1");
+        let _ = std::fs::create_dir_all(&places.scratch);
+        // Each Serum parameter used, to its target; what is modulated is gathered first, so that
+        // a modulated parameter is made through its knob (section 3 of docs/cli/import.md).
+        let modulated: Vec<usize> = patch.mods.iter().map(|m| m.destination as usize).collect();
+        let mut targets: BTreeMap<usize, Target> = BTreeMap::new();
+        let mut routed: Vec<String> = Vec::new();
+        let mut direct: Vec<String> = Vec::new();
+
+        // The oscillators.
+        for (osc, letter) in [(0usize, "A"), (1, "B")] {
+            if !on(&format!("Osc {letter} On")) {
+                continue;
+            }
+            let name = format!("Osc {letter}");
+            self.add("wavetable", &name, Some(true));
+            let track = p(patch, &format!("Osc{letter}PitchTrack")) > 0.5;
+            self.setting(&name, "key tracking", if track { "1" } else { "0" });
+            self.setting(&name, "retrigger", "every note");
+            self.setting(&name, "spread mode", "spaced");
+            self.setting(&name, "interpolation", "crossfade");
+            self.table(&name, osc, patch, embedded, places);
+            let unison = (p(patch, &format!("{letter} Unison")) * 15.0).round() as usize + 1;
+            self.setting(&name, "unison", &unison.to_string());
+            self.setting(&name, "random phase", &n(p(patch, &format!("{letter} RandPhase"))));
+            let range = f64::from(range_word(patch, osc));
+            let t = |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
+            targets.insert(index(&format!("{letter} Octave")), t("pitch", Curve::Steps(-48.0, 12.0, 8.0)));
+            targets.insert(index(&format!("{letter} Semi")), t("pitch", Curve::Steps(-12.0, 1.0, 24.0)));
+            targets.insert(index(&format!("{letter} Fine")), t("pitch", Curve::Line(-1.0, 1.0)));
+            targets.insert(index(&format!("{letter} CoarsePit")), t("pitch", Curve::Line(-64.0, 64.0)));
+            targets.insert(index(&format!("{letter} WTPos")), t("frame", Curve::Line(0.0, 1.0)));
+            targets.insert(index(&format!("{letter} UniDet")), t("detune", Curve::Detune(range)));
+            targets.insert(index(&format!("{letter} UniBlend")), t("blend", Curve::Line(0.0, 1.0)));
+            targets.insert(index(&format!("{letter} Uni LR")), t("spread", Curve::Line(0.0, 1.0)));
+            targets.insert(index(&format!("{letter} Phase")), t("phase", Curve::Line(0.0, 1.0)));
+            self.warp(&name, letter, patch, &mut targets);
+            let volume = format!("{name} volume");
+            self.add("gain", &volume, None);
+            self.connect(&name, "audio", &volume, "audio");
+            targets.insert(index(&format!("{letter} Vol")), Target { module: volume.clone(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
+            let pan = format!("{name} pan");
+            self.add("pan", &pan, None);
+            self.connect(&volume, "audio", &pan, "audio");
+            targets.insert(index(&format!("{letter} Pan")), Target { module: pan.clone(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
+            if on(&format!("Osc{letter}>Fil")) { routed.push(pan) } else { direct.push(pan) }
+        }
+
+        // The noise.
+        if on("Osc N On") {
+            self.add("sampler", "Noise", Some(true));
+            self.noise(patch, embedded, places);
+            self.add("gain", "Noise volume", None);
+            self.connect("Noise", "audio", "Noise volume", "audio");
+            targets.insert(index("Noise Level"), Target { module: "Noise volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
+            self.add("pan", "Noise pan", None);
+            self.connect("Noise volume", "audio", "Noise pan", "audio");
+            targets.insert(index("Noise Pan"), Target { module: "Noise pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
+            if on("OscN>Fil") { routed.push("Noise pan".into()) } else { direct.push("Noise pan".into()) }
+        }
+
+        // The sub.
+        if on("Osc S On") {
+            self.add("sine", "Sub", Some(true));
+            self.setting("Sub", "edge smoothing", "smooth");
+            let shape = (p(patch, "SubOscShape") * 5.0).round() as usize;
+            let (ours, exact) = match shape {
+                0 => ("sine", true),
+                1 => ("square", false),
+                2 => ("triangle", true),
+                3 => ("saw", true),
+                4 => ("square", true),
+                _ => ("square", false),
+            };
+            self.setting("Sub", "shape", ours);
+            if !exact {
+                self.say(format!("Sub: Serum's {} shape is played as a {ours}.", ["sine", "rounded rectangle", "triangle", "saw", "square", "pulse"][shape.min(5)]));
+            }
+            targets.insert(index("SubOscOctave"), Target { module: "Sub".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
+            self.add("gain", "Sub volume", None);
+            self.connect("Sub", "audio", "Sub volume", "audio");
+            targets.insert(index("Sub Osc Level"), Target { module: "Sub volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
+            self.add("pan", "Sub pan", None);
+            self.connect("Sub volume", "audio", "Sub pan", "audio");
+            targets.insert(index("Sub Osc Pan"), Target { module: "Sub pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
+            if on("OscS>Fil") { routed.push("Sub pan".into()) } else { direct.push("Sub pan".into()) }
+        }
+
+        // The filter, with its mix of what goes through it and what goes round.
+        if on("Filter On") && !routed.is_empty() {
+            let kind = (p(patch, "Fil Type") * 95.0).round() as usize;
+            self.add("gain", "Filter input", None);
+            for r in &routed {
+                self.connect(r, "audio", "Filter input", "audio");
+            }
+            let made = filter::make(self, "Filter", kind, patch, &mut targets, false);
+            if let Some(out) = made {
+                self.connect("Filter input", "audio", "Filter", "audio");
+                let mix = p(patch, "Fil Mix");
+                if mix < 0.999 || modulated.contains(&index("Fil Mix")) {
+                    self.add("crossfade", "Filter mix", None);
+                    self.connect("Filter input", "audio", "Filter mix", "a");
+                    self.connect(&out, "audio", "Filter mix", "b");
+                    targets.insert(index("Fil Mix"), Target { module: "Filter mix".into(), input: "mix".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
+                    direct.push("Filter mix".into());
+                } else {
+                    direct.push(out);
+                }
+            } else {
+                direct.push("Filter input".into());
+            }
+        } else {
+            direct.extend(routed.drain(..));
+        }
+        for d in &direct {
+            self.connect(d, "audio", "voice sum", "audio");
+        }
+
+        // The envelopes: Env 1 is the amplifier's; Env 2 and 3 are made where a slot uses them.
+        let used = |source: u16| patch.mods.iter().any(|m| m.source == source || m.aux == source);
+        for e in 1..=3usize {
+            if e > 1 && !used(1 + e as u16) {
+                continue;
+            }
+            let name = format!("Env {e}");
+            self.add("envelope", &name, Some(true));
+            let (atk, hold, dec, sus, rel) = match e {
+                1 => ("Env1 Atk", "Env1 Hold", "Env1 Dec", "Env1 Sus", "Env1 Rel"),
+                2 => ("Env2 Atk", "Env2 Hld", "Env2 Dec", "Env2 Sus", "Env2 Rel"),
+                _ => ("Env3 Atk", "Env3 Hld", "Env3 Dec", "Env3 Sus", "Env3 Rel"),
+            };
+            let t = |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
+            targets.insert(index(atk), t("attack", Curve::EnvTime));
+            targets.insert(index(dec), t("decay", Curve::EnvTime));
+            targets.insert(index(rel), t("release", Curve::EnvTime));
+            targets.insert(index(sus), t("sustain", Curve::Line(0.0, 1.0)));
+            let held = Curve::EnvTime.at(p(patch, hold));
+            if held > 0.0005 {
+                self.say(format!("{name}: Serum holds the peak {:.0} ms before the decay; this envelope has no hold, and decays at once.", held * 1000.0));
+            }
+            for (stage, curve, input) in [("A", "attack", "attack halfway"), ("D", "decay", "decay halfway"), ("R", "release", "release halfway")] {
+                let c = p(patch, &format!("{stage} curve{e}"));
+                let _ = curve;
+                self.set(&name, input, envelope_halfway(stage, c));
+            }
+        }
+        // Env 1 opens the voice.
+        self.modulate("Env 1", "level", "voice sum", "amplitude", 0.0, 1.0, "Env 1 to amplitude");
+
+        effects::chain(self, patch, &mut targets);
+
+        // The modulators the slots use, and the slots.
+        let mut sources: BTreeMap<u16, (String, String)> = BTreeMap::new();
+        for m in &patch.mods {
+            for s in [m.source, m.aux] {
+                if s != 0 && !sources.contains_key(&s) {
+                    if let Some(made) = self.source(s, patch) {
+                        sources.insert(s, made);
+                    }
+                }
+            }
+        }
+        let mut knobs: BTreeMap<usize, String> = BTreeMap::new();
+        for m in &patch.mods {
+            let d = m.destination as usize;
+            let Some(target) = targets.get(&d).cloned() else {
+                self.say(format!("Slot {}: {} to {} is left out: {} is not made.", m.slot + 1, source_name(m.source), PARAMS[d].0, PARAMS[d].0));
+                continue;
+            };
+            let Some((from, out)) = sources.get(&m.source).cloned() else {
+                self.say(format!("Slot {}: {} to {} is left out: {} is not made.", m.slot + 1, source_name(m.source), PARAMS[d].0, source_name(m.source)));
+                continue;
+            };
+            if m.aux_mode == AuxMode::Bypass {
+                continue;
+            }
+            let knob = match knobs.get(&d) {
+                Some(k) => k.clone(),
+                None => {
+                    let k = self.knob(d, &target, patch.params[d].into());
+                    knobs.insert(d, k.clone());
+                    k
+                }
+            };
+            let depth = f64::from(m.amount * m.output);
+            let (lo, hi) = if m.bipolar { (-depth, depth) } else { (0.0, depth) };
+            let name = format!("slot {}", m.slot + 1);
+            self.modulate(&from, &out, &knob, "in", lo, hi, &name);
+            if m.aux != 0 {
+                if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
+                    let (alo, ahi) = if m.aux_mode == AuxMode::Inverted { (1.0, 0.0) } else { (0.0, 1.0) };
+                    for end in ["minimum", "maximum"] {
+                        let aux = format!("{name} aux {end}");
+                        self.modulate(&afrom, &aout, &name, end, alo, ahi, &aux);
+                        self.line(format!("combines {} multiplies", q(&aux)));
+                    }
+                }
+            }
+        }
+        // What is not modulated is set at its rest.
+        for (&i, t) in &targets {
+            if !knobs.contains_key(&i) {
+                self.rest(t, patch.params[i].into());
+            }
+        }
+        self.rests();
+    }
+
+    /// A modulated parameter made as Serum makes it: a map from the knob, 0 to 1, to the
+    /// parameter's units, by Serum's own curve, its input at the knob's rest, the slots adding
+    /// to its input in the knob's terms, and its output the target's (section 3).
+    fn knob(&mut self, i: usize, t: &Target, rest: f64) -> String {
+        let name = format!("{} knob", PARAMS[i].0);
+        self.add("map", &name, None);
+        let entries: Vec<(f64, f64)> = if t.curve.stepped() {
+            let Curve::Steps(_, _, count) = t.curve else { unreachable!() };
+            (0..=count as usize).map(|s| (s as f64 / count, t.curve.at(s as f64 / count) + t.offset)).collect()
+        } else {
+            (0..=32).map(|s| (s as f64 / 32.0, t.curve.at(s as f64 / 32.0) + t.offset)).collect()
+        };
+        self.setting(&name, "entries", &entries.len().to_string());
+        self.setting(&name, "lookup", if t.curve.stepped() { "nearest" } else { "linear" });
+        for (e, (x, y)) in entries.iter().enumerate() {
+            self.set(&name, &format!("entry {} in", e + 1), *x);
+            self.set(&name, &format!("entry {} out", e + 1), *y);
+        }
+        self.set(&name, "in", rest);
+        // The target rests at 0 plus what other parameters give it, as the map gives the rest.
+        self.rests.entry((t.module.clone(), t.input.clone())).or_default();
+        let lo = entries.iter().map(|e| e.1).fold(f64::INFINITY, f64::min);
+        let hi = entries.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max);
+        self.modulate(&name, "out", &t.module, &t.input, lo, hi, &format!("{} out", name));
+        name
+    }
+
+    /// The module and output a Serum source is made as, made where it is not yet.
+    fn source(&mut self, s: u16, patch: &Patch) -> Option<(String, String)> {
+        match s {
+            2..=4 => Some((format!("Env {}", s - 1), "level".into())),
+            5..=12 => {
+                let n = (s - 5) as usize;
+                let name = format!("LFO {}", n + 1);
+                lfo::make(self, &name, n, &patch.lfos[n], patch);
+                Some((name, "audio".into()))
+            }
+            13 => Some(("note".into(), "velocity".into())),
+            14 => Some(("note".into(), "key".into())),
+            24..=27 => {
+                let m = (s - 24) as usize;
+                let name = macro_name(patch, m);
+                if !self.names.contains(&name) {
+                    self.add("macro", &name, None);
+                    self.setting(&name, "macro", &(m + 1).to_string());
+                }
+                Some((name, "value".into()))
+            }
+            1 | 15 | 16 | 28 => {
+                // The wheel, aftertouch, and the bend come from the host's MIDI in Serum; here
+                // each is a macro of its own, past the four.
+                let (number, name) = match s { 1 => (5, "Mod Wheel"), 15 => (6, "Aftertouch"), 16 => (7, "Poly Aftertouch"), _ => (8, "Pitch Bend") };
+                if !self.names.contains(&name.to_string()) {
+                    self.add("macro", name, None);
+                    self.setting(name, "macro", &number.to_string());
+                    if s == 28 { self.setting(name, "range", "-1 to 1"); }
+                    self.say(format!("{name} is macro {number} here: CalmSynth's note does not give it."));
+                }
+                Some((name.into(), "value".into()))
+            }
+            22 | 23 => {
+                let name = if s == 22 { "NoteOn Alt" } else { "NoteOn Alt 2" };
+                if !self.names.contains(&name.to_string()) {
+                    self.add("alternator", name, Some(true));
+                }
+                Some((name.into(), "out".into()))
+            }
+            33 => {
+                if !self.names.contains(&"Fixed".to_string()) {
+                    self.add("constant", "Fixed", None);
+                }
+                Some(("Fixed".into(), "out".into()))
+            }
+            _ => {
+                self.say(format!("{} is not made yet: the slots from it are left out.", source_name(s)));
+                None
+            }
+        }
+    }
+}
+
+/// A table or noise's file: under Serum's folder by its path, or the path itself.
+fn find(path: &str, root: &Path) -> Option<PathBuf> {
+    if path.is_empty() {
+        return None;
+    }
+    let rel = path.trim_start_matches(['/', '\\']).replace('/', "\\");
+    let under = root.join(&rel);
+    if under.is_file() {
+        return Some(under);
+    }
+    let whole = PathBuf::from(path);
+    whole.is_file().then_some(whole)
+}
+
+/// A WAV of 32-bit floats, one or two channels, at 44.1 kHz; with Serum's clm chunk where it is a
+/// table of 2,048-sample frames.
+fn wav(channels: &[Vec<f32>], table: bool, rate: u32) -> Vec<u8> {
+    let c = channels.len().max(1) as u16;
+    let frames = channels.first().map_or(0, |ch| ch.len());
+    let mut data = Vec::with_capacity(frames * 4 * c as usize);
+    for i in 0..frames {
+        for ch in channels {
+            data.extend_from_slice(&ch[i].to_le_bytes());
+        }
+    }
+    let mut out = Vec::new();
+    let clm = b"<!>2048 10000000 wavetable (serum import)";
+    let clm_len = if table { 8 + clm.len() + clm.len() % 2 } else { 0 };
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&((4 + 24 + clm_len + 8 + data.len()) as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&3u16.to_le_bytes());
+    out.extend_from_slice(&c.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 4 * u32::from(c)).to_le_bytes());
+    out.extend_from_slice(&(4 * c).to_le_bytes());
+    out.extend_from_slice(&32u16.to_le_bytes());
+    if table {
+        out.extend_from_slice(b"clm ");
+        out.extend_from_slice(&(clm.len() as u32).to_le_bytes());
+        out.extend_from_slice(clm);
+        if clm.len() % 2 == 1 { out.push(0); }
+    }
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&data);
+    out
+}
+
+/// An AIFF or AIFF-C file's channels as floats, and its rate: PCM of 8 to 32 bits, big-endian,
+/// or little-endian ('sowt'), or 32-bit floats ('fl32').
+fn aiff(file: &[u8]) -> Option<(Vec<Vec<f32>>, u32)> {
+    if file.len() < 12 || &file[0..4] != b"FORM" || !(&file[8..12] == b"AIFF" || &file[8..12] == b"AIFC") {
+        return None;
+    }
+    let (mut channels, mut frames, mut bits, mut rate, mut kind) = (0usize, 0usize, 0usize, 44_100u32, *b"NONE");
+    let mut sound: Option<&[u8]> = None;
+    let mut at = 12;
+    while at + 8 <= file.len() {
+        let id = &file[at..at + 4];
+        let size = u32::from_be_bytes(file[at + 4..at + 8].try_into().ok()?) as usize;
+        let body = file.get(at + 8..(at + 8 + size).min(file.len()))?;
+        if id == b"COMM" && body.len() >= 18 {
+            channels = u16::from_be_bytes([body[0], body[1]]) as usize;
+            frames = u32::from_be_bytes(body[2..6].try_into().ok()?) as usize;
+            bits = u16::from_be_bytes([body[6], body[7]]) as usize;
+            // An 80-bit float: sign and exponent, then a 64-bit mantissa.
+            let exponent = i32::from(u16::from_be_bytes([body[8], body[9]]) & 0x7fff) - 16_383;
+            let mantissa = u64::from_be_bytes(body[10..18].try_into().ok()?);
+            rate = (mantissa as f64 * 2f64.powi(exponent - 63)).round() as u32;
+            if body.len() >= 22 {
+                kind.copy_from_slice(&body[18..22]);
+            }
+        } else if id == b"SSND" && body.len() >= 8 {
+            let offset = u32::from_be_bytes(body[0..4].try_into().ok()?) as usize;
+            sound = body.get(8 + offset..);
+        }
+        at += 8 + size + size % 2;
+    }
+    let sound = sound?;
+    if channels == 0 {
+        return None;
+    }
+    let width = if &kind == b"fl32" { 4 } else { bits.div_ceil(8) };
+    let frames = frames.min(sound.len() / (width * channels));
+    let mut out = vec![Vec::with_capacity(frames); channels];
+    for f in 0..frames {
+        for (c, ch) in out.iter_mut().enumerate() {
+            let s = &sound[(f * channels + c) * width..][..width];
+            let v = if &kind == b"fl32" {
+                f32::from_be_bytes(s.try_into().ok()?)
+            } else {
+                let mut x: i64 = 0;
+                if &kind == b"sowt" {
+                    for (i, &byte) in s.iter().enumerate() { x |= i64::from(byte) << (8 * i); }
+                } else {
+                    for &byte in s { x = (x << 8) | i64::from(byte); }
+                }
+                let shift = 64 - 8 * width as u32;
+                ((x << shift) >> shift) as f32 / (1i64 << (8 * width - 1)) as f32
+            };
+            ch.push(v);
+        }
+    }
+    Some((out, rate))
+}
+
+fn source_name(s: u16) -> &'static str {
+    SOURCES.get(s as usize).copied().unwrap_or("an unknown source")
+}
+
+/// The word that sets an oscillator's unison range: the outermost copies at 48 times it in
+/// semitones, at full detune (reference/serum-preset.md, section 2.10).
+fn range_word(patch: &Patch, osc: usize) -> f32 {
+    let w = patch.unison_range[osc];
+    if w > 0.0 { w } else { 1.0 / 24.0 }
+}
+
+/// An envelope stage's curve as CalmSynth's halfway, not yet measured against Serum: straight.
+fn envelope_halfway(_stage: &str, _c: f64) -> f64 {
+    0.5
+}

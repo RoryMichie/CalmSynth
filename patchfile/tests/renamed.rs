@@ -72,3 +72,14 @@ fn a_strings_brightness_is_passed_over() {
     then.connections.push(into_brightness);
     assert_eq!(save(&load(&then).unwrap(), None), now);
 }
+
+#[test]
+fn a_sampler_with_its_key_tracking_off_loads() {
+    // The frequency an old untracked oscillator is given is not given a sampler, which has none.
+    let mut document = Document::new();
+    let mut sampler = calmsynth_engine::modules::Sampler::empty();
+    sampler.tracking = 0.0;
+    document.add(sampler);
+    let now = save(&document, None);
+    assert_eq!(save(&load(&now).unwrap(), None), now);
+}

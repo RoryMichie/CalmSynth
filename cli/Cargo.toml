@@ -17,6 +17,7 @@ calmsynth-engine.workspace = true
 calmsynth-patchfile.workspace = true
 calmsynth-protocol.workspace = true
 calmsynth-render.workspace = true
+calmsynth-serum = { path = "../serum" }
 calmsynth-wavetables.workspace = true
 clap = { version = "4", features = ["derive", "env"] }
 hound = "3"
