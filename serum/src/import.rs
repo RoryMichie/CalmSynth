@@ -175,7 +175,7 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: Vec::new() };
+    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new() };
     b.build(patch, embedded, places);
     let macros = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
@@ -184,7 +184,8 @@ pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
 }
 
 fn macro_name(patch: &Patch, m: usize) -> String {
-    let given = patch.macro_names[m].trim();
+    // A name the command line would take for an option, "-7" or "- ", loses its dashes.
+    let given = patch.macro_names[m].trim().trim_start_matches(|c: char| c == '-' || c.is_whitespace());
     if given.is_empty() || given == format!("Macro {}", m + 1) { format!("Macro {}", m + 1) } else { given.to_string() }
 }
 
@@ -199,6 +200,8 @@ struct Builder {
     /// Each input's rest as the parameters that set it add up: (module, input) to units.
     rests: BTreeMap<(String, String), f64>,
     names: Vec<String>,
+    /// Each of Serum's macros made, by its number from 0, and its module's name.
+    macros: BTreeMap<usize, String>,
 }
 
 impl Builder {
@@ -581,7 +584,7 @@ impl Builder {
                 };
                 let depth = f64::from(m.amount * m.output);
                 let (lo, hi) = if m.bipolar { (-depth, depth) } else { (0.0, depth) };
-                let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {}", m.slot + 1, target.input) };
+                let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {} {}", m.slot + 1, target.module, target.input) };
                 self.modulate(&from, &out, &knob, "in", lo, hi, &name);
                 if m.aux != 0 {
                     if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
@@ -610,7 +613,7 @@ impl Builder {
     /// parameter's units, by Serum's own curve, its input at the knob's rest, the slots adding
     /// to its input in the knob's terms, and its output the target's (section 3).
     fn knob(&mut self, i: usize, ti: usize, t: &Target, rest: f64) -> String {
-        let name = if ti == 0 { format!("{} knob", PARAMS[i].0) } else { format!("{} knob to {}", PARAMS[i].0, t.input) };
+        let name = if ti == 0 { format!("{} knob", PARAMS[i].0) } else { format!("{} knob to {} {}", PARAMS[i].0, t.module, t.input) };
         self.add("map", &name, None);
         let entries: Vec<(f64, f64)> = if t.curve.stepped() {
             let Curve::Steps(_, _, count) = t.curve else { unreachable!() };
@@ -655,14 +658,19 @@ impl Builder {
             24..=27 => {
                 let m = (s - 24) as usize;
                 // A macro called as a module is ("REVERB" beside the reverb) is called "<name> macro".
+                if let Some(name) = self.macros.get(&m) {
+                    return Some((name.clone(), "value".into()));
+                }
                 let mut name = macro_name(patch, m);
                 if self.taken(&name) {
                     name = format!("{name} macro");
                 }
-                if !self.taken(&name) {
-                    self.add("macro", &name, None);
-                    self.setting(&name, "macro", &(m + 1).to_string());
+                while self.taken(&name) {
+                    name.push('+');
                 }
+                self.add("macro", &name, None);
+                self.setting(&name, "macro", &(m + 1).to_string());
+                self.macros.insert(m, name.clone());
                 Some((name, "value".into()))
             }
             1 | 15 | 16 | 28 => {
@@ -682,7 +690,7 @@ impl Builder {
                 if !self.names.contains(&name.to_string()) {
                     self.add("alternator", name, Some(true));
                 }
-                Some((name.into(), "out".into()))
+                Some((name.into(), "step".into()))
             }
             33 => {
                 if !self.names.contains(&"Fixed".to_string()) {

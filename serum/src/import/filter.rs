@@ -13,6 +13,9 @@ enum Made {
     Phaser,
     Formant,
     Eq(&'static str),
+    /// Serum's peak, which is a bell: its gain and Q from the resonance, and whether the level
+    /// before it falls with the resonance as the state-variable filters' does.
+    Bell(&'static [(f64, f64)], bool),
     Crush,
     None,
 }
@@ -35,15 +38,15 @@ fn kind(t: usize) -> (Made, bool) {
         11 => (Svf("high pass", 2), true),
         12 => (Svf("band pass", 1), true),
         13 => (Svf("band pass", 2), true),
-        14 => (Svf("peak", 1), true),
-        15 => (Svf("peak", 2), true),
+        14 => (Bell(PEAK_DB, true), true),
+        15 => (Bell(PEAK24_DB, true), true),
         16 => (Svf("notch", 1), true),
         17 => (Svf("notch", 2), true),
         // The two-filter blends, made as their first.
         18 | 19 | 20 | 21 | 22 => (Svf("low pass", 1), false),
         23 | 24 | 25 => (Svf("high pass", 1), false),
         26 | 27 => (Svf("band pass", 1), false),
-        28 | 29 => (Svf("peak", 1), false),
+        28 | 29 => (Bell(PEAK_DB, false), false),
         30 => (Svf("notch", 1), false),
         31..=38 => (Svf("low pass", 1), false),
         39 => (Comb { negative: false, flange: false }, true),
@@ -77,6 +80,14 @@ const SVF_DB: &[(f64, f64)] = &[(0.0, -0.2), (0.1, -3.0), (0.2, -5.4), (0.3, -7.
 /// The band pass's, which gains as it rings where CalmSynth's keeps its centre at 0 dB.
 const BAND_Q: &[(f64, f64)] = &[(0.0, 0.38), (0.1, 1.08), (0.2, 1.45), (0.3, 1.87), (0.5, 3.3), (0.7, 5.67), (0.8, 9.1), (1.0, 12.0)];
 const BAND_DB: &[(f64, f64)] = &[(0.0, -7.5), (0.1, -2.05), (0.2, -1.75), (0.3, -1.34), (0.5, 1.0), (0.7, 3.5), (0.8, 6.8), (1.0, 8.3)];
+
+/// Serum's peak, measured with every harmonic at one level at C1 and the cutoff at 425 Hz: a
+/// bell, y = x + k (A^2 - 1) v1 with k = 1 / (Q A), whose gain and Q at each resonance fit
+/// Serum's within 0.05 dB at every harmonic to 90 percent, and 0.4 dB at full. Peak 24 is the
+/// same once it resonates, and cuts twice as deep at none.
+const PEAK_DB: &[(f64, f64)] = &[(0.0, -6.0), (0.1, 1.0), (0.2, 3.4), (0.3, 5.6), (0.4, 7.6), (0.5, 10.0), (0.6, 12.4), (0.7, 15.2), (0.8, 18.8), (0.9, 25.2), (1.0, 39.2)];
+const PEAK24_DB: &[(f64, f64)] = &[(0.0, -12.0), (0.1, 1.0), (0.2, 3.4), (0.3, 5.6), (0.4, 7.6), (0.5, 10.0), (0.6, 12.4), (0.7, 15.2), (0.8, 18.8), (0.9, 25.2), (1.0, 39.2)];
+const PEAK_Q: &[(f64, f64)] = &[(0.0, 0.74), (0.1, 0.74), (0.2, 1.13), (0.3, 1.36), (0.4, 1.49), (0.5, 1.75), (0.6, 2.05), (0.7, 2.37), (0.8, 2.91), (0.9, 4.25), (1.0, 9.63)];
 
 /// Makes Serum's filter of type `t` as `name`, after a gain "<name> level" that its resonance
 /// may turn down, with its knobs' targets: the module the sound goes into and the one it comes
@@ -152,6 +163,15 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("bell", name, None);
             b.setting(name, "band", band);
             put(targets, index(cut), tgt(name, "frequency", curve));
+        }
+        Made::Bell(gains, falls) => {
+            b.add("bell", name, None);
+            put(targets, index(cut), tgt(name, "frequency", curve));
+            put(targets, index(reso), tgt(name, "gain", Curve::Points(gains)));
+            put(targets, index(reso), tgt(name, "Q", Curve::Points(PEAK_Q)));
+            if falls {
+                put(targets, index(reso), tgt(&level, "dB", Curve::Points(SVF_DB)));
+            }
         }
         Made::Crush => {
             b.add("bit crusher", name, None);

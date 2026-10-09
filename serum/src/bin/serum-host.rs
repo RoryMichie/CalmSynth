@@ -17,12 +17,27 @@
 //!   as a chunk, under the preset's path within the folder checked, with .bin for .fxp.
 //! * `read <preset.fxp>`: what the serum crate reads in a preset, without Serum.
 //! * `state <out.bin>`: the unpacked state block of Serum's init patch.
+//!
+//! No command writes over a preset: an output named .fxp, or a file already there that is one,
+//! is refused, as the first argument of several commands is the output, and a preset given
+//! there by mistake would be lost.
 
 use calmsynth_serum::{Chunk, fxp_chunk, pack, params, patch::Patch, unpack, vst::Plugin};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 const SERUM: &str = r"C:\admin\plugins\serum64\Serum_x64.dll";
+
+/// The path to write an output to, refused where it is or would be a preset.
+fn output(path: &str) -> &str {
+    let named = std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("fxp"));
+    let held = std::fs::read(path).is_ok_and(|b| b.starts_with(b"CcnK"));
+    if named || held {
+        eprintln!("{path} is a preset; serum-host writes over no preset.");
+        std::process::exit(2);
+    }
+    path
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -59,15 +74,15 @@ fn main() {
                 plugin.set(i, rest);
                 out.push('\n');
             }
-            std::fs::write(&args[1], out).unwrap();
+            std::fs::write(output(&args[1]), out).unwrap();
         }
         Some("chunk") => {
-            std::fs::write(&args[1], plugin.chunk()).unwrap();
+            std::fs::write(output(&args[1]), plugin.chunk()).unwrap();
         }
         Some("resave") => {
             let file = std::fs::read(&args[1]).unwrap();
             plugin.set_chunk(fxp_chunk(&file).unwrap());
-            std::fs::write(&args[2], unpack(&plugin.chunk()).unwrap().state).unwrap();
+            std::fs::write(output(&args[2]), unpack(&plugin.chunk()).unwrap().state).unwrap();
         }
         Some("check") => {
             let shard = &args[args.iter().position(|a| a == "--shard").unwrap() + 1];
@@ -76,7 +91,7 @@ fn main() {
             check(&plugin, &args[1], i.parse().unwrap(), n.parse().unwrap(), save.as_deref());
         }
         Some("state") => {
-            std::fs::write(&args[1], unpack(&plugin.chunk()).unwrap().state).unwrap();
+            std::fs::write(output(&args[1]), unpack(&plugin.chunk()).unwrap().state).unwrap();
         }
         Some("map") => {
             let base = plugin.chunk();
@@ -109,7 +124,7 @@ fn main() {
                 }
             }
             plugin.set_chunk(&base);
-            std::fs::write(&args[1], out).unwrap();
+            std::fs::write(output(&args[1]), out).unwrap();
         }
         Some(cmd @ ("render" | "render-state")) => {
             let file = std::fs::read(&args[1]).unwrap();
@@ -135,7 +150,7 @@ fn main() {
                 .collect();
             let [l, r] = plugin.render(&notes, lead + times * (held + tail), 32);
             let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
-            let mut w = hound::WavWriter::create(&args[2], spec).unwrap();
+            let mut w = hound::WavWriter::create(output(&args[2]), spec).unwrap();
             for t in lead..l.len() {
                 w.write_sample(l[t]).unwrap();
                 w.write_sample(r[t]).unwrap();
@@ -189,7 +204,7 @@ fn check_in_parallel(args: &[String]) {
         }));
     }
     drop(send);
-    let mut log = value("--log").map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
+    let mut log = value("--log").map(|f| std::io::BufWriter::new(std::fs::File::create(output(&f)).unwrap()));
     let mut wrong: BTreeMap<String, (usize, String)> = BTreeMap::new();
     let mut last = vec![String::new(); jobs];
     let mut read = 0;
