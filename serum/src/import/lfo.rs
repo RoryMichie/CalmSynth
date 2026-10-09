@@ -31,10 +31,10 @@ pub(super) fn cycle(lfo: &Lfo, rate: f64) -> (f64, bool) {
     }
     let bars = SYNCED.iter().rev().find(|(at, _)| rate >= *at - 1e-6).map_or(1.0, |s| s.1);
     let mut seconds = bars * 2.0;
+    // With both set, the dotted holds (measured: 0.373 s where a quarter bar is 0.5).
     if lfo.flags.dotted {
         seconds *= 0.75;
-    }
-    if lfo.flags.triplet {
+    } else if lfo.flags.triplet {
         seconds *= 2.0 / 3.0;
     }
     (seconds, true)

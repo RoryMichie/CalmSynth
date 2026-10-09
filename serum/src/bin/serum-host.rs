@@ -148,8 +148,12 @@ fn main() {
             // only the second time is kept, as a player hears a sound after the first; a tail
             // longer than the held and the tail given still sounds into it. SERUM_WAKE=0 keeps
             // the first time. A second of silence first, so that whatever runs at load settles.
-            let lead = rate as usize;
             let wake = std::env::var("SERUM_WAKE").map_or(true, |v| v != "0");
+            // The note kept begins on a bar, at 120 BPM, as an offline render's does, so that an
+            // LFO synced and running free is at the same place in its cycle in both.
+            let bar = 2 * rate as usize;
+            let before = rate as usize + usize::from(wake) * (held + tail);
+            let lead = rate as usize + (bar - before % bar) % bar;
             // Played this many times over, one note after another, each a held and a tail long.
             let times = num(7, 1.0) as usize;
             let played = times + usize::from(wake);
