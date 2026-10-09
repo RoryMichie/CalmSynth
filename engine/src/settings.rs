@@ -267,7 +267,7 @@ pub(crate) mod options {
     pub const BLEND_LAWS: &[&str] = &["Vital's", "Serum's"];
     /// How a unison's copies are placed in pitch towards the outermost: by Vital's curve, or as
     /// one of Serum's unison modes, its linear being Vital's curve at 0.
-    pub const DETUNE_LAWS: &[&str] = &["Vital's", "Serum's super", "Serum's exp", "Serum's inv", "Serum's random"];
+    pub const DETUNE_LAWS: &[&str] = &["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"];
     pub const SPECTRAL_WARPS: &[&str] = &[
         "none",
         "vocode",

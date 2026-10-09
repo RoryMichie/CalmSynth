@@ -6,7 +6,7 @@ A patch as a file, `.calmsynth`: the crate calmsynth-patchfile, patchfile/src/li
 
 JSON, pretty-printed, in the words the controller speaks. `SavedPatch`:
 
-* `calmsynth`: the format's number, `FORMAT`, now 5 (section 4).
+* `calmsynth`: the format's number, `FORMAT`, now 6 (section 4).
 * `name`: what the player called the instance, or null.
 * `author` and `author_tag`: who made the patch in full, "Rory A. Michie (CalmComputers)", and the short tag their patch files end with, "CC"; each left out where the patch has none, so they needed no new format, and an older CalmSynth passes over them. `save` credits no one; the plugin and the command line, which keep the author beside the instance's name, add it (`SavedPatch::with_author`). A patch file loaded brings its author.
 * `voices`, 1 to 64; `mono`, "glide" or "retrigger", left out for poly; `glide`, `{by: "time" | "rate", time, rate}`; `held`, the most notes held, left out for all; `release_hold`, seconds, left out at 0; `poly_glide`, `{mode: "retarget" | "nearest", window}`, left out when off.
@@ -35,7 +35,7 @@ Compression: at zlib's fastest, on the plugin's old starting table (64 frames of
 
 `load(saved)` (or `load_with` for tests' own kinds, `load_finding` with a way to find samples):
 
-1. A patch from a newer format is refused, "this patch is from a newer CalmSynth, format 6; this one reads format 5". One from an older format is migrated first (section 4), so the loader reads one format.
+1. A patch from a newer format is refused, "this patch is from a newer CalmSynth, format 7; this one reads format 6". One from an older format is migrated first (section 4), so the loader reads one format.
 2. Tables are decoded; samples are decoded where embedded, or found at their absolute path as WAV files (`sample_at_path`). A sample not found leaves its module silent, knowing where it was, for the controller to supply (docs/controller/tree.md, section 9).
 3. The polyphony is set.
 4. Each module in turn. Two modules of one name, or two outputs, are refused. The output is the document's own, renamed to the saved name. For any other module, settings are set in the order its kind lists them, not the file's alphabetical order, as that order makes sense of them (an instrument kit's "preset" first, which starts it afresh, then what the file changed). A setting the module does not offer yet, or a choice naming an option not yet offered, is put off to a second pass after the others: an FM kit's "operator 1 feedback from" naming operator 3 comes before "operators" alphabetically. Only in the second pass is one not offered an error. Then voicing, mute, solo, and every rest.
@@ -62,6 +62,7 @@ A patch's format number goes up whenever what a saved name or number means chang
 * **2 to 3.** A name the synthesizer made loses the space before its number and takes its kind's short name now: "VA 1" and "osc 1" become "VA1", "wavetable 2" "WT2", "K35 1" "korg1", "free wavetable 2" "free WT2". `STEMS` freezes the short names each kind has had, so the step does not change when a short name next does; a kind not listed was and is named by its whole name. Where the new name is another module's (the player's, or one renamed before it), the module takes the first number free, after every module that could take its own has. A name a player gave, including one with a space and a number that is not its kind's short name, is left. Connections follow.
 * **3 to 4.** An instrument kit's "sympathetic level" is in dB beside its strings, 0 where the bank under the pedal is as loud as they are; it was the dB of the bank's modes, of which -44.5 was that loud. So 44.5 dB is added; a kit that does not say its level had the preset's of the time, -50, and is given -50 + 44.5.
 * **4 to 5.** The output is called "master" (typing m finds it, where too many kinds begin "out"). An output named "output" becomes "master", with its connections, unless another module is called "master", when it is left. Its kind is still "output".
+* **5 to 6.** The wavetable oscillator's detune laws are named for what they do: "Vital's" is "by the detune curve", "Serum's super" "super", "Serum's exp" "towards the middle", "Serum's inv" "towards the edges", and "Serum's random" "scattered". Whose each is lives in the setting's description.
 
 What the host keeps by name beside a patch, the plugin's slots (docs/plugin/clap.md, section 4.7), is brought over by `input_now` (a format 1 gain's "gain" is "amplitude") and `module_now` (the format 3 renames and the master). A host's lane on a drive is not rescaled: a slot's place in its range is the host's, and the drive's range changed from a multiplier to dB. A host's lane on a renamed instrument kit input is not carried over.
 
@@ -71,7 +72,7 @@ What the host keeps by name beside a patch, the plugin's slots (docs/plugin/clap
 
 ## 5. Tests
 
-* patchfile/tests/migrate.rs: a gain's gain is its amplitude and no other module's; a drive is the dB its multiplier was, a multiplying connection kept; an envelope's halfways are shares and its stages exponential unless they say; a format 1 patch loads and saves in this format, nothing done twice; format 2 names lose their space and the player's are left; a taken name gives way to the first number free; a format 1 file through every step, its slot found by `input_now` and then `module_now`; the output called master unless another module is.
+* patchfile/tests/migrate.rs: a detune law named for Vital or Serum takes the name of what it does; a gain's gain is its amplitude and no other module's; a drive is the dB its multiplier was, a multiplying connection kept; an envelope's halfways are shares and its stages exponential unless they say; a format 1 patch loads and saves in this format, nothing done twice; format 2 names lose their space and the player's are left; a taken name gives way to the first number free; a format 1 file through every step, its slot found by `input_now` and then `module_now`; the output called master unless another module is.
 * patchfile/tests/renamed.rs: "runs free" and "begins again" read as retrigger; a follower as a level follower; an oscillator saved before it had a frequency plays its old pitch; a string's brightness passed over.
 * patchfile/tests/compression.rs: a table saved before compression still loads, a damaged one is refused; the ignored `sizes` survey.
 * testing/tests/saving.rs: a property test saves and loads every random patch the other tests make, giving the same file again and the same sound to the bit; with the combining or the delay left out of loading, it fails. A multiband compressor saved with shared times and ratios gives them to every band.

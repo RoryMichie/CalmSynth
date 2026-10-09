@@ -301,3 +301,29 @@ fn the_output_is_called_master_unless_another_module_is() {
     assert_eq!(module_now(&then, "output"), "output");
     load(&then).unwrap();
 }
+
+#[test]
+fn a_detune_law_named_for_vital_or_serum_takes_the_name_of_what_it_does() {
+    // Format 5's patch: a wavetable oscillator at each law, as the import wrote them.
+    let laws = ["Vital's", "Serum's super", "Serum's exp", "Serum's inv", "Serum's random"];
+    let modules: Vec<String> = laws
+        .iter()
+        .enumerate()
+        .map(|(i, law)| {
+            format!(r#"{{ "kind": "wavetable oscillator", "name": "WT{}", "voicing": "per_voice", "settings": {{ "detune law": "{law}" }}, "rests": {{}} }}"#, i + 1)
+        })
+        .collect();
+    let then = from_text(&format!(
+        r#"{{ "calmsynth": 5, "voices": 8, "modules": [
+    {{ "kind": "output", "name": "master", "voicing": "global", "settings": {{}}, "rests": {{}} }},
+    {}
+  ], "connections": [], "tables": [] }}"#,
+        modules.join(",\n    ")
+    ))
+    .unwrap();
+    let now = migrated(&then);
+    let named: Vec<&str> = now.modules[1..].iter().map(|m| m.settings["detune law"].as_str().unwrap()).collect();
+    assert_eq!(named, ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"]);
+    let loaded = load(&then).unwrap();
+    assert_eq!(save(&loaded, None).modules[1..].iter().map(|m| m.settings["detune law"].as_str().unwrap()).collect::<Vec<_>>(), named);
+}

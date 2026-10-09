@@ -405,7 +405,8 @@ impl Builder {
             self.setting(&name, "spread mode", "sides");
             self.setting(&name, "detune curve", "0");
             self.setting(&name, "blend law", "Serum's");
-            let law = ["Vital's", "Serum's super", "Serum's exp", "Serum's inv", "Serum's random"][patch.unison_mode[osc].min(4)];
+            // The wavetable oscillator's detune laws, in Serum's order of its modes.
+            let law = ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"][patch.unison_mode[osc].min(4)];
             self.setting(&name, "detune law", law);
             self.setting(&name, "interpolation", "crossfade");
             self.table(&name, osc, patch, embedded, places);

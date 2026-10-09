@@ -29,6 +29,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 5 {
         to_format_5(&mut patch);
     }
+    if patch.calmsynth < 6 {
+        to_format_6(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -59,6 +62,28 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
         name = "master".into();
     }
     name
+}
+
+/// From format 5 to format 6, the change of 10 October 2026 (Rory): the wavetable
+/// oscillator's detune laws are named for what they do, where they were named for Vital and
+/// Serum, whose names are in the setting's description.
+fn to_format_6(patch: &mut SavedPatch) {
+    const RENAMED: [(&str, &str); 5] = [
+        ("Vital's", "by the detune curve"),
+        ("Serum's super", "super"),
+        ("Serum's exp", "towards the middle"),
+        ("Serum's inv", "towards the edges"),
+        ("Serum's random", "scattered"),
+    ];
+    for module in &mut patch.modules {
+        if module.kind != "wavetable oscillator" {
+            continue;
+        }
+        let Some(Value::String(law)) = module.settings.get_mut("detune law") else { continue };
+        if let Some((_, now)) = RENAMED.iter().find(|(was, _)| was == law) {
+            *law = (*now).into();
+        }
+    }
 }
 
 /// Whether no module but the output is called "master", so that format 5 may call it that.
