@@ -135,14 +135,16 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             b.set(name, "mix", 1.0);
             b.setting(name, "shape", shape);
             b.connect(last, "audio", name, "audio");
-            // Fitted against Serum on a saw at C3 at drives 0.25, 0.5, and 1, within 0.1 to 1.3
-            // dB heard: its SoftClip barely drives below half way, its Tube far harder; a gain
-            // after brings each to Serum's level. The other modes take the nearer of the two.
+            // Fitted against Serum on a saw at C3 played loud and 35 dB quieter, so that both how
+            // much it presses the loud against the quiet and its level match: its Tube presses
+            // 0.7 dB at a quarter, 1.9 at half, 4.8 at three quarters, and 23 at full, its
+            // SoftClip barely at all below full, and either is 6 dB under the dry at no drive.
+            // A gain after brings each to Serum's level. The other modes take the nearer.
             let tube_like = matches!(mode, 0 | 3 | 4 | 9 | 10 | 12 | 14 | 15);
             let (drive, after): (&'static [(f64, f64)], &'static [(f64, f64)]) = if tube_like {
-                (&[(0.0, 0.0), (0.25, 8.9), (0.5, 14.2), (1.0, 44.0)], &[(0.0, 0.0), (0.25, -12.8), (0.5, -15.3), (1.0, -14.3)])
+                (&[(0.0, 0.0), (0.25, 12.0), (0.5, 18.0), (0.76, 24.0), (1.0, 44.0)], &[(0.0, -5.9), (0.25, -15.7), (0.5, -18.2), (0.76, -17.9), (1.0, -14.4)])
             } else {
-                (&[(0.0, 0.0), (0.5, 0.0), (1.0, 19.8)], &[(0.0, -5.6), (0.25, -5.6), (0.5, -3.3), (1.0, -13.0)])
+                (&[(0.0, 0.0), (0.5, 0.0), (0.76, 10.0), (1.0, 18.0)], &[(0.0, -5.9), (0.25, -5.5), (0.5, -3.2), (0.76, -8.8), (1.0, -12.0)])
             };
             put(targets, index("Dist_Drv"), t(name, "drive", Curve::Points(drive)));
             let level = format!("{name} level");

@@ -183,9 +183,14 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
     let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new() };
     b.build(patch, embedded, places);
-    let macros = (0..4)
+    let mut macros: Vec<(usize, f32, String)> = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
         .collect();
+    // The mod wheel is a host parameter Serum keeps with the preset, made as macro 5 where a slot
+    // uses it; the pitch bend, macro 8 from -1 to 1, rests at its middle.
+    if b.names.iter().any(|n| n == "Mod Wheel") {
+        macros.push((5, patch.param("Mod Wheel"), "Mod Wheel".into()));
+    }
     Import { batch: b.lines, report: b.report, macros }
 }
 

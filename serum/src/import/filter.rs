@@ -183,6 +183,17 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.setting(name, "key tracking", "off");
             b.set(name, "mix", 1.0);
             put(targets, index(cut), tgt(name, "frequency", curve));
+            // The resonance as the comb's decay, fitted against Serum's Cmb + and Flg + on a saw at
+            // C3 with the comb at 425 Hz (within 0.1 to 1.2 dB heard to 0.6, 2.7 and 0.6 at 0.9),
+            // the decay scaled to the comb's frequency at rest, as a ring's time goes with its
+            // period. The rings come 6 to 9 dB louder than Serum's, which the level takes off.
+            let scale = 425.0 / curve.at(p(patch, cut)).max(20.0);
+            let decays: &[(f64, f64)] = if flange { &[(0.0, 0.001), (0.17, 0.0092), (0.3, 0.0126), (0.6, 0.0326), (0.9, 0.1587), (1.0, 0.3)] } else { &[(0.0, 0.001), (0.17, 0.0092), (0.3, 0.0173), (0.6, 0.0447), (0.9, 0.1587), (1.0, 0.3)] };
+            let scaled: Vec<(f64, f64)> = decays.iter().map(|&(r, d)| (r, d * scale)).collect();
+            put(targets, index(reso), tgt(name, "decay", Curve::Points(Box::leak(scaled.into_boxed_slice()))));
+            if !flange {
+                put(targets, index(reso), tgt(&level, "dB", Curve::Points(&[(0.0, -6.0), (0.17, -7.4), (0.3, -8.2), (0.6, -9.3), (0.9, -7.0), (1.0, -7.0)])));
+            }
         }
         Made::Phaser => {
             b.add("static phaser", name, None);
