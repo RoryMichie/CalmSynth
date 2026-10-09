@@ -62,6 +62,7 @@ A Cargo workspace.
 * render - the offline renderer, benchmarks, stress patches, examples.
 * wavetables - making and changing wavetables: formulas, frames, sorting, measuring, and sound cut into frames.
 * cli - the `calmsynth` command line, for building and measuring sounds with Claude; the calmsynth skill in .claude/skills teaches it.
+* serum - reading Serum 1 presets, and serum-host, which hosts Serum's VST2 to measure it; reference/serum-preset.md says what is read.
 * testing - for tests only: the reference scheduler, random patches, a counting allocator. Tests are in testing/tests.
 * controller - the C# controller, outside the workspace.
 

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["cli", "dsp", "editing", "engine", "patchfile", "plugin", "protocol", "render", "testing", "wavetables"]
+members = ["cli", "dsp", "editing", "engine", "patchfile", "plugin", "protocol", "render", "serum", "testing", "wavetables"]
 
 [workspace.package]
 version = "0.1.0"
