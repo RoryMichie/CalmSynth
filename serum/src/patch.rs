@@ -11,6 +11,8 @@ pub struct Patch {
     pub author: String,
     pub description: String,
     pub macro_names: [String; 4],
+    /// The ten effects' order, from 15,328 (section 2.7): the init patch's is 1 to 9, then 0.
+    pub effect_order: [u32; 10],
     /// Every host parameter, normalised 0 to 1, rescaled to the current lists.
     pub params: Vec<f32>,
     /// The mod slots in use, in order.
@@ -53,6 +55,60 @@ pub const SOURCES: [&str; 34] = [
     "Macro 2", "Macro 3", "Macro 4", "Pitch Bend", "MPE X (Pan)", "MPE Y (Timbre)",
     "MPE Z (Press.)", "Rel. Velo", "Fixed",
 ];
+
+/// What a preset carries of its own beside the state: its tables and noise, and its tuning.
+pub struct Embedded {
+    /// Osc A's and Osc B's tables where the preset carries them: frames of 2,048 samples, one
+    /// after another. A table named by path and not carried is under Serum Presets\Tables.
+    pub tables: [Option<Vec<f32>>; 2],
+    pub noise: Option<Noise>,
+    /// An AnaMark .tun file, as text.
+    pub tuning: Option<String>,
+}
+
+/// A noise sample the preset carries.
+pub struct Noise {
+    /// Each channel's samples, one after another in the preset.
+    pub channels: Vec<Vec<f32>>,
+    /// A place in the sample, in frames, at 21,812; not yet known what (its start?).
+    pub mark: u32,
+}
+
+/// Reads the second stream of a chunk by the sizes the state gives for each part: Osc A's table
+/// at 18,792 and Osc B's at 18,796, in bytes; the noise's frames, channels, and bytes at 21,820,
+/// 21,824, and 21,828; then the tuning, the rest.
+pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
+    let size = |at: usize| u32_at(state, at).unwrap_or(0) as usize;
+    let floats = |b: &[u8]| b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<f32>>();
+    let mut at = 0;
+    let mut take = |n: usize| -> Result<&[u8], String> {
+        let part = data.get(at..at + n).ok_or("the tables run past the chunk's end")?;
+        at += n;
+        Ok(part)
+    };
+    let mut tables = [None, None];
+    for (t, place) in tables.iter_mut().zip([18_792, 18_796]) {
+        let n = size(place);
+        if n > 0 {
+            *t = Some(floats(take(n)?));
+        }
+    }
+    let mut noise = None;
+    if state.len() >= 21_832 && size(21_828) > 0 {
+        let (frames, channels, bytes) = (size(21_820), size(21_824).max(1), size(21_828));
+        let all = floats(take(bytes)?);
+        let frames = frames.min(all.len() / channels);
+        noise = Some(Noise {
+            channels: (0..channels).map(|c| all[c * frames..(c + 1) * frames].to_vec()).collect(),
+            mark: size(21_812) as u32,
+        });
+    }
+    // What is left is the tuning, as text; 83 of Rory's presets have a few thousand bytes after
+    // the noise that are not, not yet known.
+    let rest = &data[at..];
+    let tuning = rest.starts_with(b";").then(|| String::from_utf8_lossy(rest).into_owned());
+    Ok(Embedded { tables, noise, tuning })
+}
 
 /// A point of an LFO's shape.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -289,6 +345,7 @@ impl Patch {
             author: text_at(state, 18_848, 48),
             description: text_at(state, 18_896, 136),
             macro_names: std::array::from_fn(|m| text_at(state, 19_040 + 32 * m, 32)),
+            effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(k as u32)),
             params: values,
             mods,
             lfos,

@@ -104,9 +104,9 @@ fn main() {
             if cmd == "render" {
                 plugin.set_chunk(fxp_chunk(&file).unwrap());
             } else {
-                // The init patch's tuning, with the state given.
-                let tuning = unpack(&plugin.chunk()).unwrap().tuning;
-                plugin.set_chunk(&pack(&Chunk { state: file, tuning }));
+                // The init patch's tables, with the state given.
+                let data = unpack(&plugin.chunk()).unwrap().data;
+                plugin.set_chunk(&pack(&Chunk { state: file, data }));
             }
             let num = |i: usize, d: f64| args.get(i).map(|s| s.parse().unwrap()).unwrap_or(d);
             let key = num(3, 60.0) as u8;

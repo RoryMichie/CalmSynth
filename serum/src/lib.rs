@@ -37,11 +37,12 @@ pub fn fxp_name(file: &[u8]) -> String {
 
 /// A Serum chunk, what the plugin is handed: the state block as one zlib stream, a second
 /// stream, and the first stream's packed length, 32 bits little-endian. Serum ignores a chunk
-/// not so made, and plays its init patch. The second stream is the tuning, an AnaMark .tun
-/// file, in a saved preset, and 16,384 bytes not yet read in the state Serum gives a host.
+/// not so made, and plays its init patch. The second stream is what the state's sizes say: Osc
+/// A's table and Osc B's where they are the preset's own, a noise sample of its own, and the
+/// tuning, an AnaMark .tun file, if any (patch::Embedded).
 pub struct Chunk {
     pub state: Vec<u8>,
-    pub tuning: Vec<u8>,
+    pub data: Vec<u8>,
 }
 
 /// Unpacks one zlib stream at the start of `packed`, and says how many bytes it took.
@@ -57,8 +58,8 @@ fn inflate(packed: &[u8]) -> Result<(Vec<u8>, usize), String> {
 pub fn unpack(chunk: &[u8]) -> Result<Chunk, String> {
     let (state, used) = inflate(chunk)?;
     let rest = &chunk[used..];
-    let tuning = if rest.len() > 4 { inflate(&rest[..rest.len() - 4])?.0 } else { Vec::new() };
-    Ok(Chunk { state, tuning })
+    let data = if rest.len() > 4 { inflate(&rest[..rest.len() - 4])?.0 } else { Vec::new() };
+    Ok(Chunk { state, data })
 }
 
 fn deflate(data: &[u8]) -> Vec<u8> {
@@ -72,8 +73,8 @@ fn deflate(data: &[u8]) -> Vec<u8> {
 pub fn pack(chunk: &Chunk) -> Vec<u8> {
     let mut out = deflate(&chunk.state);
     let length = out.len() as u32;
-    if !chunk.tuning.is_empty() {
-        out.extend_from_slice(&deflate(&chunk.tuning));
+    if !chunk.data.is_empty() {
+        out.extend_from_slice(&deflate(&chunk.data));
     }
     out.extend_from_slice(&length.to_le_bytes());
     out
@@ -109,13 +110,13 @@ mod tests {
 
     #[test]
     fn an_fxp_wrapped_reads_back() {
-        let chunk = Chunk { state: vec![7u8; STATE_SIZE], tuning: b"[Scale Begin]".to_vec() };
+        let chunk = Chunk { state: vec![7u8; STATE_SIZE], data: b"[Scale Begin]".to_vec() };
         let file = fxp_wrap("808 - Boom", &pack(&chunk));
         assert_eq!(u32::from_be_bytes(file[4..8].try_into().unwrap()) as usize, file.len());
         let p = read_fxp(&file).unwrap();
         assert_eq!(p.name, "808 - Boom");
         assert_eq!(p.chunk.state, chunk.state);
-        assert_eq!(p.chunk.tuning, chunk.tuning);
+        assert_eq!(p.chunk.data, chunk.data);
         let packed = pack(&chunk);
         let first = u32::from_le_bytes(packed[packed.len() - 4..].try_into().unwrap()) as usize;
         assert_eq!(inflate(&packed[..first]).unwrap().0, chunk.state);
