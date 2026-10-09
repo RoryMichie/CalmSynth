@@ -119,7 +119,7 @@ impl Curve {
             Curve::LadderLevel => -20.0 * (1.0 + 4.0 * k.min(0.995)).log10(),
             Curve::DimMix => if k <= 1e-6 { -150.0 } else { 20.0 * (0.65 * k).log10() },
             Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
-            Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-9).map_or(pts[0].1, |pt| pt.1),
+            Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-6).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {
                 let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
                 if i == 0 { return pts[0].1; }
@@ -635,6 +635,9 @@ impl Builder {
                 // Bipolar, Serum centres the slot on the knob, keeping its width (measured: an LFO
                 // into a fine tune moves it 36 cents either way).
                 let (lo, hi) = if m.bipolar { (-depth / 2.0, depth / 2.0) } else { (0.0, depth) };
+                // A faded LFO comes through a gain, whose output is a sound from -1 to 1: its 0 to
+                // 1 is the top half of that, so the slot's bottom is put as far below again.
+                let lo = if from.ends_with(" faded") { 2.0 * lo - hi } else { lo };
                 let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {} {}", m.slot + 1, target.module, target.input) };
                 self.modulate(&from, &out, &knob, "in", lo, hi, &name);
                 if m.aux != 0 {
@@ -709,7 +712,7 @@ impl Builder {
                 if let Some(rate) = lfo::make(self, &name, n, &patch.lfos[n], patch) {
                     put(targets, index(&format!("LFO{} Rate", n + 1)), rate);
                 }
-                Some((name, "audio".into()))
+                Some((lfo::faded(self, &name, n, &patch.lfos[n], patch), "audio".into()))
             }
             13 => Some(("note".into(), "velocity".into())),
             14 => Some(("note".into(), "key".into())),

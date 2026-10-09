@@ -11,13 +11,25 @@ const SYNCED: [(f64, f64); 15] = [
     (0.631, 0.0625), (0.703, 1.0 / 32.0), (0.774, 1.0 / 64.0), (0.846, 1.0 / 128.0), (0.917, 1.0 / 256.0), (0.989, 1.0 / 512.0),
 ];
 
+/// Serum's LFO delay and rise, in bars, where the knob is at or past each (the host's display at
+/// steps of 0.01): measured, the delay holds and the rise fades in over just these lengths.
+const TIMES: [(f64, f64); 15] = [
+    (0.0, 0.0), (0.06, 1.0 / 256.0), (0.14, 1.0 / 128.0), (0.21, 1.0 / 64.0), (0.28, 1.0 / 32.0), (0.35, 1.0 / 16.0), (0.42, 0.125), (0.49, 0.25),
+    (0.56, 0.5), (0.64, 1.0), (0.71, 2.0), (0.78, 4.0), (0.85, 8.0), (0.92, 16.0), (0.99, 32.0),
+];
+
+/// A delay's or rise's knob as seconds at 120 BPM, a bar 2 s.
+fn time(k: f64) -> f64 {
+    TIMES.iter().rev().find(|(at, _)| k >= *at - 1e-6).map_or(0.0, |t| t.1) * 2.0
+}
+
 /// An LFO's cycle in seconds at 120 BPM, a bar 2 s; and whether it follows the tempo.
 pub(super) fn cycle(lfo: &Lfo, rate: f64) -> (f64, bool) {
     if lfo.flags.free {
         // 100 k^4 Hz.
         return (1.0 / (100.0 * rate.powi(4)).max(0.001), false);
     }
-    let bars = SYNCED.iter().rev().find(|(at, _)| rate >= *at - 1e-9).map_or(1.0, |s| s.1);
+    let bars = SYNCED.iter().rev().find(|(at, _)| rate >= *at - 1e-6).map_or(1.0, |s| s.1);
     let mut seconds = bars * 2.0;
     if lfo.flags.dotted {
         seconds *= 0.75;
@@ -46,10 +58,18 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
     b.setting(name, "retrigger", if lfo.flags.retrigger || lfo.flags.envelope { "every note" } else { "free running" });
     b.setting(name, "tempo sync", if synced { "on" } else { "off" });
     b.setting(name, "edge smoothing", "none");
+    // A one-shot LFO's delay is its shape begun that much later: its first level held so long.
+    let delay = time(f64::from(patch.params[281 + n_lfo]));
+    let held = lfo.flags.envelope && delay > 0.0;
     let points = &lfo.points;
-    b.setting(name, "points", &points.len().to_string());
+    b.setting(name, "points", &(points.len() + usize::from(held)).to_string());
+    if held {
+        b.set(name, "point 1 start", points[0].value);
+        b.set(name, "point 1 length", delay);
+        b.setting(name, "point 1 curve", "linear");
+    }
     for (i, pt) in points.iter().enumerate() {
-        let label = i + 1;
+        let label = i + 1 + usize::from(held);
         let next = points.get(i + 1).map_or(1.0, |q| q.x);
         // A jump, two points at one x, is a segment as short as the MSEG allows.
         let length = ((next - pt.x).max(0.0) * seconds).max(1e-5);
@@ -80,11 +100,42 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
         let curve = if synced { Curve::Stair(points) } else { Curve::Points(points) };
         Target { module: name.into(), input: "speed".into(), curve, offset: 0.0 }
     });
-    let (smooth, rise, delay) = if n_lfo < 4 { (223 + n_lfo, 273 + n_lfo, 281 + n_lfo) } else { (260 + n_lfo, 273 + n_lfo, 281 + n_lfo) };
-    for (i, what) in [(smooth, "smoothing"), (rise, "rise"), (delay, "delay")] {
-        if patch.params[i] > 1e-4 {
-            b.say(format!("{name}: its {what} ({}) is not made yet.", n(f64::from(patch.params[i]))));
-        }
+    let smooth = if n_lfo < 4 { 223 + n_lfo } else { 260 + n_lfo };
+    if patch.params[smooth] > 1e-4 {
+        b.say(format!("{name}: its smoothing ({}) is not made yet.", n(f64::from(patch.params[smooth]))));
     }
     target
+}
+
+/// The module an LFO's slots take it from: the LFO itself, or where it has a rise, or a delay
+/// while it loops, the LFO through a gain that a one-shot fade opens. Serum fades the LFO's own
+/// level from 0, whatever the slot (measured: under a bipolar slot the pitch begins at the
+/// slot's bottom and rises to its middle), in a straight line over the rise.
+pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch) -> String {
+    let (delay, rise) = (time(f64::from(patch.params[281 + n_lfo])), time(f64::from(patch.params[273 + n_lfo])));
+    let wait = if lfo.flags.envelope { 0.0 } else { delay };
+    if wait <= 0.0 && rise <= 0.0 {
+        return name.into();
+    }
+    let fade = format!("{name} fade");
+    b.add("mseg", &fade, Some(true));
+    b.setting(&fade, "range", "0 to 1");
+    b.setting(&fade, "mode", "oneshot");
+    b.setting(&fade, "retrigger", "every note");
+    b.setting(&fade, "tempo sync", if lfo.flags.free { "off" } else { "on" });
+    b.setting(&fade, "edge smoothing", "none");
+    b.setting(&fade, "points", "3");
+    for (i, (start, length)) in [(0.0, wait.max(1e-5)), (0.0, rise.max(1e-5)), (1.0, 1e-5)].into_iter().enumerate() {
+        b.set(&fade, &format!("point {} start", i + 1), start);
+        b.set(&fade, &format!("point {} length", i + 1), length);
+        b.setting(&fade, &format!("point {} curve", i + 1), "linear");
+    }
+    let out = format!("{name} faded");
+    b.add("gain", &out, None);
+    b.connect(name, "audio", &out, "audio");
+    b.modulate(&fade, "audio", &out, "amplitude", 0.0, 1.0, &format!("{fade} in"));
+    if delay > 0.0 && !lfo.flags.envelope {
+        b.say(format!("{name}: its delay holds it silent and then it fades in, but it runs from the note, where Serum's begins after the delay."));
+    }
+    out
 }

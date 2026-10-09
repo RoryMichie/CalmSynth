@@ -196,7 +196,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             let offset = |side: &str| 0.5 + p(patch, &format!("Dly_Off {side}"));
             let (l, r) = if p(patch, "Dly_BPM_Sync") > 0.5 {
                 b.setting(name, "tempo sync", "on");
-                let time = |k: f64| DELAY.iter().rev().find(|(at, _)| k >= *at - 1e-9).map_or(0.25, |s| s.1) * 2.0;
+                let time = |k: f64| DELAY.iter().rev().find(|(at, _)| k >= *at - 1e-6).map_or(0.25, |s| s.1) * 2.0;
                 (time(p(patch, "Dly_TimL")), time(p(patch, "Dly_TimR")))
             } else {
                 // Free, 500 k^4 ms, measured (Serum shows a millisecond more).
