@@ -126,20 +126,36 @@ fn current_span(i: usize) -> f32 {
     if i == 99 { 15.0 } else { 95.0 }
 }
 
-/// Renumbers an older preset's source to the current numbering (section 2.3).
-fn renumber(source: u32, block: usize) -> u16 {
+/// Renumbers an older preset's source to the current numbering, by the version that saved it
+/// (section 2.3).
+fn renumber(source: u32, version: f32) -> u16 {
     let s = source as u16;
-    if block > OLDEST {
-        if block >= 28_232 {
-            return s;
-        }
-        // 21,524 to 21,808 bytes: no LFO 5 to 8.
+    if version >= 0.155 {
+        return s;
+    }
+    if version >= 0.148 {
+        // No MPE sources yet: they read as Fixed.
+        return if (29..=32).contains(&s) { 33 } else { s };
+    }
+    if version >= 0.1395 {
+        // No LFO 5 to 8.
         return match s {
             0..=8 => s,
             9..=24 => s + 4,
             _ => 33,
         };
     }
+    if version >= 0.136 {
+        // No LFO 5 to 8, NoteOn Alt., or Alt.2.
+        return match s {
+            0..=8 => s,
+            9..=17 => s + 4,
+            18..=21 => s + 6,
+            22 => 28,
+            _ => 33,
+        };
+    }
+    // No LFO 5 to 8, Poly Aftertch, NoteOn Alt., or Alt.2.
     match s {
         0..=8 => s,
         9..=11 => s + 4,
@@ -148,6 +164,59 @@ fn renumber(source: u32, block: usize) -> u16 {
         21 => 28,
         _ => 33,
     }
+}
+
+/// The full state's LFO blocks: 11,560 bytes each from 34,016.
+const FULL_LFOS: usize = 34_016;
+const FULL_LFO: usize = 11_560;
+
+/// LFO n, from the full state's block where the state is whole, as a host is given it, and
+/// otherwise from a saved preset's compact groups: LFOs 1 to 4 at 640, LFOs 5 to 8 at 21,848,
+/// which only a block of 28,232 bytes holds (section 2.4). An LFO a preset does not hold is
+/// Serum's own triangle.
+fn read_lfo(state: &[u8], n: usize) -> Lfo {
+    // Serum's straight curve in its own triangle is 0.5 less a single precision step, as a double.
+    let straight = f64::from(f32::from_bits(0.5f32.to_bits() - 1));
+    let triangle = || Lfo {
+        points: [(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)].iter().map(|&(x, value)| Point { x, value, curve: straight }).collect(),
+        retrigger: false,
+    };
+    let (curves, xs, ys, count, retrigger) = if state.len() >= FULL_LFOS + 8 * FULL_LFO {
+        let b = FULL_LFOS + FULL_LFO * n;
+        let count = u32_at(state, b + 11_528).unwrap() as usize;
+        (b, b + 3_840, b + 7_680, count, state[b + 11_524] != 0)
+    } else {
+        let group = if n < 4 { 640 } else { 21_848 };
+        if state.len() < group + 6_384 {
+            return triangle();
+        }
+        let k = n % 4;
+        let trailer = group + 6_240;
+        let o = group + 520 * k;
+        (o, o + 2_080, o + 4_160, state[trailer + k] as usize, state[trailer + 36 + k] != 0)
+    };
+    let most = if curves >= FULL_LFOS { 479 } else { 64 };
+    if !(1..=most).contains(&count) {
+        return triangle();
+    }
+    let points = (0..=count)
+        .map(|p| Point { curve: f64_at(state, curves + 8 * p), x: f64_at(state, xs + 8 * p), value: 1.0 - f64_at(state, ys + 8 * p) })
+        .collect();
+    Lfo { points, retrigger }
+}
+
+/// LFO n's rate, smoothing, delay, and rise, as kept with its shape, where the preset holds one.
+fn lfo_settings(state: &[u8], n: usize) -> Option<[f32; 4]> {
+    if state.len() >= FULL_LFOS + 8 * FULL_LFO {
+        let b = FULL_LFOS + FULL_LFO * n + 11_540;
+        return Some(std::array::from_fn(|k| f32_at(state, b + 4 * k).unwrap()));
+    }
+    let group = if n < 4 { 640 } else { 21_848 };
+    if state.len() < group + 6_384 {
+        return None;
+    }
+    let t = group + 6_240 + 4 * (n % 4);
+    Some([f32_at(state, t + 4)?, f32_at(state, t + 96)?, f32_at(state, t + 112)?, f32_at(state, t + 128)?])
 }
 
 impl Patch {
@@ -176,19 +245,23 @@ impl Patch {
             }
             let word = |k: usize| u32_at(state, at + 4 * k).unwrap();
             let tag = word(8);
-            // 0x80, 0x80 or 0xff, the slot's number, 0xff.
-            if tag >> 24 != 0xff || tag & 0xff != 0x80 || (tag >> 16) & 0xff != slot as u32 {
+            // Two bytes that vary, the slot's number, 0xff.
+            if tag >> 24 != 0xff || (tag >> 16) & 0xff != slot as u32 {
                 continue;
             }
-            let source = renumber(word(5) & 0xffff, state.len());
+            let source = renumber(word(5) & 0xffff, version);
             let destination = (word(6) >> 16) as u16;
-            if source == 0 || source > 33 || destination as usize >= params::COUNT {
+            // A destination the preset's version did not have is none: it had parameters to 226
+            // before 0.134, to 227 before 0.149, and every one since.
+            let last = if version < 0.134 { 226 } else if version < 0.149 { 227 } else { params::COUNT - 1 };
+            let had = destination as usize <= last;
+            if source == 0 || source > 33 || !had {
                 continue;
             }
             mods.push(ModSlot {
                 slot,
                 source,
-                aux: renumber(word(5) >> 16, state.len()),
+                aux: renumber(word(5) >> 16, version),
                 destination,
                 amount: f32::from_bits(word(1)),
                 output: f32::from_bits(word(2)),
@@ -200,23 +273,15 @@ impl Patch {
                 },
             });
         }
-        let mut lfos = Vec::new();
+        let lfos = (0..8).map(|n| read_lfo(state, n)).collect();
+        // An LFO's rate, smoothing, delay, and rise are kept with its shape too, and Serum takes
+        // them from there, or from its init patch where the preset holds no shape for the LFO.
         for n in 0..8 {
-            let group = if n < 4 { 640 } else { 7_024 };
-            let k = n % 4;
-            let trailer = group + 6_240;
-            let mut count = state[trailer + k] as usize;
-            if !(2..=64).contains(&count) {
-                count = 2;
+            let (rate, smooth) = if n < 4 { (61 + n, 223 + n) } else { (256 + n, 260 + n) };
+            let held = lfo_settings(state, n);
+            for (k, i) in [rate, smooth, 281 + n, 273 + n].into_iter().enumerate() {
+                values[i] = held.map_or(params::PARAMS[i].1, |h| h[k]);
             }
-            let points = (0..=count)
-                .map(|p| Point {
-                    curve: f64_at(state, group + 520 * k + 8 * p),
-                    x: f64_at(state, group + 2_080 + 520 * k + 8 * p),
-                    value: 1.0 - f64_at(state, group + 4_160 + 520 * k + 8 * p),
-                })
-                .collect();
-            lfos.push(Lfo { points, retrigger: state[trailer + 36 + k] != 0 });
         }
         Ok(Patch {
             version,
@@ -258,14 +323,17 @@ mod tests {
 
     #[test]
     fn older_sources_are_renumbered() {
-        // The oldest blocks' macros 17 to 20 are 24 to 27 now; the middle blocks' 20 to 23 are.
-        assert_eq!(renumber(17, 20_704), 24);
-        assert_eq!(renumber(9, 20_704), 13);
-        assert_eq!(renumber(12, 20_704), 17);
-        assert_eq!(renumber(21, 20_704), 28);
-        assert_eq!(renumber(20, 21_528), 24);
-        assert_eq!(renumber(12, 21_528), 16);
-        assert_eq!(renumber(19, 28_232), 19);
+        // The macros, 24 to 27 now, were 17 to 20 to 0.135, 18 to 21 to 0.139, 20 to 23 to 0.147.
+        assert_eq!(renumber(17, 0.09), 24);
+        assert_eq!(renumber(9, 0.09), 13);
+        assert_eq!(renumber(12, 0.134), 17);
+        assert_eq!(renumber(21, 0.09), 28);
+        assert_eq!(renumber(18, 0.138), 24);
+        assert_eq!(renumber(12, 0.138), 16);
+        assert_eq!(renumber(22, 0.138), 28);
+        assert_eq!(renumber(20, 0.145), 24);
+        assert_eq!(renumber(12, 0.145), 16);
+        assert_eq!(renumber(19, 0.1631), 19);
     }
 
     #[test]

@@ -14,6 +14,7 @@
 //!   plugin is not to be called from several threads; the log has every disagreement. With
 //!   `--save <folder>`, Serum's reading of each preset is kept there too, its full state packed
 //!   as a chunk, under the preset's path within the folder checked, with .bin for .fxp.
+//! * `read <preset.fxp>`: what the serum crate reads in a preset, without Serum.
 //! * `state <out.bin>`: the unpacked state block of Serum's init patch.
 
 use calmsynth_serum::{Chunk, fxp_chunk, pack, params, patch::Patch, unpack, vst::Plugin};
@@ -26,6 +27,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("check") && !args.iter().any(|a| a == "--shard") {
         return check_in_parallel(&args);
+    }
+    if args.first().map(String::as_str) == Some("read") {
+        return read(&args[1]);
     }
     let dll = std::env::var("SERUM_DLL").unwrap_or_else(|_| SERUM.to_string());
     let rate = 44100.0;
@@ -177,10 +181,15 @@ fn check_in_parallel(args: &[String]) {
     let mut failed = Vec::new();
     for (i, line) in receive {
         let Some(line) = line else { continue };
-        if let Some(log) = log.as_mut() {
-            writeln!(log, "{line}").unwrap();
-        }
         let parts: Vec<&str> = line.split('\t').collect();
+        if let Some(log) = log.as_mut() {
+            // The copies' lines are interleaved, so each disagreement is logged with its preset.
+            match parts[0] {
+                "wrong" => writeln!(log, "{line}\t{}", last[i]).unwrap(),
+                "preset" => {}
+                _ => writeln!(log, "{line}").unwrap(),
+            }
+        }
         match parts[0] {
             "preset" => {
                 read += 1;
@@ -216,6 +225,9 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
     let f64_at = |b: &[u8], at: usize| f64::from_le_bytes(b[at..at + 8].try_into().unwrap());
     let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
     let note = |what: String, _file: &std::path::Path, detail: String| println!("wrong\t{what}\t{detail}");
+    // Serum keeps what a preset does not hold from the one before it, the LFOs 5 to 8 of an older
+    // preset among them, so each preset is loaded over the init patch, as into a fresh Serum.
+    let init = plugin.chunk();
     for file in files.iter().skip(shard).step_by(shards) {
         let bytes = std::fs::read(file).unwrap();
         let Ok(chunk) = fxp_chunk(&bytes) else { continue };
@@ -226,6 +238,7 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
             note("unreadable".into(), file, String::new());
             continue;
         };
+        plugin.set_chunk(&init);
         plugin.set_chunk(chunk);
         let given = plugin.chunk();
         if let Some(save) = save {
@@ -290,5 +303,22 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
                 note("LFO retrigger".into(), file, format!("LFO {}", n + 1));
             }
         }
+    }
+}
+
+/// Says what the serum crate reads in a preset.
+fn read(path: &str) {
+    let file = std::fs::read(path).unwrap();
+    let chunk = unpack(fxp_chunk(&file).unwrap()).unwrap();
+    let p = Patch::read(&chunk.state).unwrap();
+    println!("{} by {}, version {}, {} bytes", p.name, p.author, p.version, chunk.state.len());
+    println!("tables: {:?}", p.tables);
+    for m in &p.mods {
+        let source = calmsynth_serum::patch::SOURCES.get(m.source as usize).copied().unwrap_or("?");
+        println!("slot {}: {source} to {} by {} out {}, aux {}, bipolar {}, {:?}", m.slot + 1, params::PARAMS[m.destination as usize].0, m.amount, m.output, m.aux, m.bipolar, m.aux_mode);
+    }
+    for (n, l) in p.lfos.iter().enumerate() {
+        let pts: Vec<String> = l.points.iter().map(|q| format!("({:.3} {:.3} {:.2})", q.x, q.value, q.curve)).collect();
+        println!("LFO {}: retrigger {}, {}", n + 1, l.retrigger, pts.join(" "));
     }
 }
