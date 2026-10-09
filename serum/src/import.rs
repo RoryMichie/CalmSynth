@@ -526,10 +526,42 @@ impl Builder {
                 continue;
             }
             let fm = format!("{osc} FM");
-            self.modulate(&from, "audio", &osc, "phase", 0.0, 0.0, &fm);
-            // Measured on a sine carrier from its first sideband against itself: 60 k^4 radians
-            // from the other oscillator, 129 from the sub; the noise's taken as the oscillator's.
-            let depth = if from == "Sub" { 129.0 } else { 60.0 };
+            // Measured on a sine carrier from its first sideband against itself. From the other
+            // oscillator (and the noise, taken as it) Serum's FM is phase modulation, 60 k^4
+            // radians whatever the source's pitch. From the sub it is frequency modulation, the
+            // index doubling an octave down: a deviation of 129 k^4 times the carrier's
+            // frequency, made as phase modulation by the sub's integral, a sine a quarter cycle
+            // behind for a sine (and roughly for the triangle and saw) and a triangle for a square.
+            let depth = if from == "Sub" {
+                let letter = if osc == "Osc A" { "A" } else { "B" };
+                let steps = |name: &str, n: f64, from: f64| (p(patch, name) * n).round() + from;
+                let carrier = 12.0 * steps(&format!("{letter} Octave"), 8.0, -4.0) + steps(&format!("{letter} Semi"), 24.0, -12.0)
+                    + 128.0 * (p(patch, &format!("{letter} CoarsePit")) - 0.5);
+                let sub = 12.0 * steps("SubOscOctave", 8.0, -4.0);
+                let ratio = 2f64.powf((carrier - sub) / 12.0);
+                let shape = (p(patch, "SubOscShape") * 5.0).round() as usize;
+                let (ours, share) = match shape {
+                    0 | 1 => ("sine", std::f64::consts::TAU / std::f64::consts::TAU),
+                    2 | 3 => ("sine", std::f64::consts::TAU / 8.0),
+                    _ => ("triangle", std::f64::consts::TAU / 4.0),
+                };
+                if !self.taken("Sub FM") {
+                    self.add("sine", "Sub FM", Some(true));
+                    self.setting("Sub FM", "key tracking", "1");
+                    self.setting("Sub FM", "retrigger", "every note");
+                    self.setting("Sub FM", "shape", ours);
+                    if ours == "sine" {
+                        self.set("Sub FM", "phase", 0.75);
+                    }
+                    put(&mut targets, index("SubOscOctave"), Target { module: "Sub FM".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
+                    put(&mut targets, index("Mast.Tun"), Target { module: "Sub FM".into(), input: "pitch".into(), curve: Curve::Line(-64.0, 64.0), offset: 0.0 });
+                }
+                self.modulate("Sub FM", "audio", &osc, "phase", 0.0, 0.0, &fm);
+                129.0 * ratio * share
+            } else {
+                self.modulate(&from, "audio", &osc, "phase", 0.0, 0.0, &fm);
+                60.0
+            };
             put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(depth), offset: 0.0 });
             put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 });
         }
