@@ -408,6 +408,35 @@ fn detuned_copies_sound_where_they_should() {
 }
 
 #[test]
+fn serums_detune_laws_place_the_copies_as_serum_does() {
+    // Five copies 2 semitones out by Serum's exp: the inner pair at a quarter of the way, 0.5
+    // semitones, the sharp one on the left, and the outer at 2, the flat one on the left. Two by
+    // Serum's random: the left 0.7305 of the way up and the right 0.262 down, as measured.
+    let at = |semitones: f64| 440.0 * 2f64.powf(semitones / 12.0);
+    for (law, copies, left_at, right_at) in [
+        (2, 5, vec![0.5, -2.0], vec![-0.5, 2.0]),
+        (4, 2, vec![0.7305 * 2.0], vec![-0.262 * 2.0]),
+    ] {
+        let (left, right) = played(
+            WavetableOscillator {
+                detune: 2.0,
+                detune_law: law,
+                ..WavetableOscillator::ratio(one_sine(), 1.0).copies(copies)
+            },
+            48_000,
+        );
+        for (samples, here, there) in [(&left, &left_at, &right_at), (&right, &right_at, &left_at)] {
+            for &s in here {
+                assert!(level_at(samples, at(s)) > 0.2, "law {law}: nothing at {s} semitones where a copy is");
+            }
+            for &s in there {
+                assert!(level_at(samples, at(s)) < 0.02, "law {law}: a copy at {s} semitones on the wrong side");
+            }
+        }
+    }
+}
+
+#[test]
 fn no_spread_makes_the_two_channels_the_same() {
     let (left, right) = played(
         WavetableOscillator {

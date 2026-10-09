@@ -73,7 +73,7 @@ enum Curve {
     Square,
     /// Steps of `step` from `from`, by round(k * count): an octave or a semitone knob.
     Steps(f64, f64, f64),
-    /// Semitones from the note to the outermost copies: k^2 * 48 * range.
+    /// Semitones from the note to the outermost copies: k^2.5 * 48 * range.
     Detune(f64),
     /// What Serum shows for host parameter i, times a scale (0.01 for a percentage).
     Shown(usize, f64),
@@ -105,7 +105,9 @@ impl Curve {
             Curve::Square => k * k,
             Curve::SubLevel => if k <= 1e-6 { -150.0 } else { 20.0 * k.log10() - 3.64 },
             Curve::Steps(from, step, count) => from + step * (k * count).round(),
-            Curve::Detune(range) => k * k * 48.0 * range,
+            // The outermost copy, measured from a sine's copies apart in its spectrum: 200 k^2.5
+            // cents at the default range of 1/24, at every key.
+            Curve::Detune(range) => k.powf(2.5) * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Resonance => 0.7071 * 2f64.powf(5.0 * k),
             Curve::LadderQ => {
@@ -391,11 +393,14 @@ impl Builder {
             let track = p(patch, &format!("Osc{letter}PitchTrack")) > 0.5;
             self.setting(&name, "key tracking", if track { "1" } else { "0" });
             self.setting(&name, "retrigger", "every note");
-            // Serum's copies are Vital's: pairs panned hard to alternate sides, evenly apart in
-            // semitones (measured: four copies at full detune sit at -2, -0.67, 0.67, and 2).
+            // Serum's copies are Vital's: pairs panned hard to alternate sides, in its linear
+            // mode evenly apart in semitones (measured: four copies at full detune sit at -2,
+            // -0.67, 0.67, and 2), and in its other modes by the engine's laws of them.
             self.setting(&name, "spread mode", "sides");
             self.setting(&name, "detune curve", "0");
             self.setting(&name, "blend law", "Serum's");
+            let law = ["Vital's", "Serum's super", "Serum's exp", "Serum's inv", "Serum's random"][patch.unison_mode[osc].min(4)];
+            self.setting(&name, "detune law", law);
             self.setting(&name, "interpolation", "crossfade");
             self.table(&name, osc, patch, embedded, places);
             let unison = (p(patch, &format!("{letter} Unison")) * 15.0).round() as usize + 1;
@@ -588,7 +593,9 @@ impl Builder {
                     }
                 };
                 let depth = f64::from(m.amount * m.output);
-                let (lo, hi) = if m.bipolar { (-depth, depth) } else { (0.0, depth) };
+                // Bipolar, Serum centres the slot on the knob, keeping its width (measured: an LFO
+                // into a fine tune moves it 36 cents either way).
+                let (lo, hi) = if m.bipolar { (-depth / 2.0, depth / 2.0) } else { (0.0, depth) };
                 let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {} {}", m.slot + 1, target.module, target.input) };
                 self.modulate(&from, &out, &knob, "in", lo, hi, &name);
                 if m.aux != 0 {

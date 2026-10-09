@@ -27,7 +27,7 @@ filter cutoff              Hz = 8.1758 * 2^(11.4 k), at most 22,050
 effects filter cutoff      Hz = 8.1758 * 2^(10.666 k)
 octave, semitone           steps: round(8 k) - 4 octaves, round(24 k) - 12 semitones
 fine, coarse               -1 to 1, -64 to 64 semitones
-unison detune              semitones to the outermost copy = k^2 * 48 * the oscillator's range word
+unison detune              semitones to the outermost copy = k^2.5 * 48 * the oscillator's range word
 free LFO rate              Hz = 100 k^4
 ```
 
@@ -35,7 +35,8 @@ Measured against Serum through the harness (section 4) and fitted where a formul
 
 * Env 1 to 3: every sustain is k^2 (Env 2 at 0.5 holds 0.250, at 0.25 0.0625); the times as above; each stage's curve is the exponential of the LFOs' segments, h(c) = (1 - c)^2.5 / (c^2.5 + (1 - c)^2.5): an attack's level halfway is 1 - h(c), a decay's or release's level left halfway h(c). Within 0.25 dB heard of Serum.
 * The sub's level is linear in its knob, dB = 20 log10 k - 3.64; the noise's is the oscillators' and 0.85 dB louder. The noise's pitch, not following the key: 96 semitones over the knob's upper half, 384 over its lower.
-* The unison: Serum's copies are Vital's sides, evenly apart in semitones (detune curve 0), with Serum's blend law (docs/modules/oscillators/wavetable.md, section 3.4): two to seven copies within 0.1 LU of Serum at every blend.
+* The unison: Serum's copies are Vital's sides, placed by Serum's mode (linear, super, exp, inv, random; reference/serum-preset.md, section 2.11) as the wavetable oscillator's detune law, with Serum's blend law (docs/modules/oscillators/wavetable.md, section 3.4): two to seven copies within 0.1 LU of Serum at every blend, and every mode within 0.02 to 0.24 dB heard at 4, 7, and 16 copies. The detune, 200 k^2.5 cents to the outermost copy at the default range, read from a sine's copies in the spectrum, the same at every key.
+* A unison with random phase cannot be matched note for note, as each copy starts where chance puts it: compare with the random phase at 0 in both, as the harness does, to see what the import gets wrong.
 * Serum's MG Low 6, 12, 18, and 24 are the linear Moog ladder, read from their responses with every harmonic at one level played at C1: four one-poles, the feedback k = 4 r of the resonance r, the output from the first, second, third, or fourth stage, the passband falling as 1 / (1 + k) (6.4, 10.3, 13.1 dB at r = 0.3, 0.6, 0.9, and 1 + 4r predicts 6.8, 10.6, 13.2), and above the cutoff the same at every resonance. CalmSynth's ladder is that loop, its Q (1 + k) / (4 - k) and its passband put back by 1 + k, so the import sets Q = (1 + 4r) / (4 - 4r) and takes 20 log10(1 + 4r) dB off before it: within 0.3 to 0.84 dB heard and 0.5 LU of Serum at every resonance measured, nothing fitted.
 * The state-variable filters' resonance as a Q and a level into the filter, fitted at 11 points: within 0.2 to 0.5 dB heard to 70 percent; the band pass by its own points, gaining as it rings. The warp mode is its index over 23: Serum's list has an empty 24th entry.
 * Serum's Peak 12 and 24 are a bell, y = x + k (A^2 - 1) v1 with k = 1 / (Q A), the EQ band's (docs/modules/filters/eq.md): its gain and Q at each resonance fitted with every harmonic at one level, within 0.05 dB at every harmonic to 90 percent (a broad cut of 6 dB at no resonance, +12.4 dB at Q 2.05 at 60 percent, +39 dB at full), the level before it falling as the state-variable filters' does. Peak 24 is the same once it resonates and cuts 12 dB at none. Within 0.15 to 0.3 dB heard of Serum on a saw.
@@ -51,7 +52,7 @@ Measured against Serum through the harness (section 4) and fitted where a formul
 
 ## 3. Modulation as Serum makes it
 
-Serum adds a slot to the knob it modulates, in the knob's 0 to 1, and only then turns the knob into units by its curve (reference/serum-preset.md, section 2.1). So a modulated parameter is made as a map, "<parameter> knob": its input rests at the knob's value, every slot from a source adds to its input in the knob's terms (amount times output, from 0 or, bipolar, from minus that), and its entries are the curve, 33 points in a straight line between, or one a step where the knob is stepped; its output adds onto the target input, which rests at 0 and at what other parameters give it. A cutoff swept by an envelope therefore moves evenly in octaves, as Serum's does. An aux source multiplies the slot's minimum and maximum, by 1 less itself where the aux is inverted. A slot whose destination is not made, or whose source is not, is left out and said.
+Serum adds a slot to the knob it modulates, in the knob's 0 to 1, and only then turns the knob into units by its curve (reference/serum-preset.md, section 2.1). So a modulated parameter is made as a map, "<parameter> knob": its input rests at the knob's value, every slot from a source adds to its input in the knob's terms (amount times output, from 0, or bipolar centred on the knob, from minus half that to half that, measured), and its entries are the curve, 33 points in a straight line between, or one a step where the knob is stepped; its output adds onto the target input, which rests at 0 and at what other parameters give it. A cutoff swept by an envelope therefore moves evenly in octaves, as Serum's does. An aux source multiplies the slot's minimum and maximum, by 1 less itself where the aux is inverted. A slot whose destination is not made, or whose source is not, is left out and said.
 
 ## 4. Measuring an import
 
@@ -60,7 +61,7 @@ serum-host plays a preset through Serum itself: `serum-host render <preset.fxp> 
 ## 5. Open
 
 * Serum's two-filter blends (LP, PP, PN, and the like) are made as their first filter. Their second comes in with Fil Var: none at 0 or 1, strongest at a half, where PN's notch is at 0.77 times the cutoff, and at a quarter and three quarters a weaker one far below and far above; PP at a half is two bells in a row, about 6 dB more. Its law is not yet read.
-* Not yet measured against Serum: the MG ladders' drive, the state-variable filters past 70 percent resonance, the asymmetric and mirrored warps, and most effects' parameters past their mix; the distortion's gain after it is fitted at full mix and applies at every mix; sixteen copies of unison, 1.8 LU loud and wider than Serum's.
+* Not yet measured against Serum: the MG ladders' drive, the state-variable filters past 70 percent resonance, the asymmetric and mirrored warps, and most effects' parameters past their mix; the distortion's gain after it is fitted at full mix and applies at every mix;
 * Sync past three quarters, FM of a saw by a saw at small amounts (4.5 dB heard), the reverb's character, and the Hyper are the widest of what is measured.
 * Not yet made: an LFO's smoothing, rise, and delay, Serum's AM and RM warps, remap, flip and mirror, the filters' variation and stereo, the formant, comb, and scream filters, chaos and the note-on randoms, and the remap curves.
 * A patch file does not keep a macro's value, so an import opens with its macros at 0 where Serum's preset had them turned: a starting value for a macro is Rory's to decide.

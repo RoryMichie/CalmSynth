@@ -29,6 +29,7 @@ Settings, in the category "unison":
 * random seed: by note (each voice's own series, going on note after note) or by time (the voice's seed mixed with the sample the note begins at, so a pre-roll changes the draws). By note.
 * spread mode: sides (Vital's, which is Serum's too: Serum's copies go in pairs panned hard to alternate sides, measured) or spaced; section 3.4. Sides.
 * blend law: Vital's or Serum's, how the blend sets the copies' levels; section 3.4. Vital's.
+* detune law: how the copies are placed in pitch, Vital's (by the detune curve) or Serum's super, exp, inv, or random; section 3.4. Vital's.
 
 Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, rests at 0.2); blend (0, the middle pair alone, to 1, the rest alone; 0.8); spread (0, both channels the same, to 1; 1).
 
@@ -145,6 +146,8 @@ base  -7.1 - 0.25 (copies - 3)          odd copies
       +0.7 - 0.25 (copies - 4), the rest a further -8.1    even copies
 two copies: each at -1.8; one: as it is
 ```
+
+Serum's detune laws, measured from the copies of a sine apart in Serum's spectrum at full detune, place pair p's lanes at t = (2p + bump) / (copies - 1) of the way out, bent, the left flat and the right sharp for an even pair and the other way for an odd, as Vital's: Serum's linear is t, Vital's curve at 0; super tan(t) / tan(1); exp t^2; inv sin(pi t / 2), each within half a cent. Serum's random places every lane at a share of its own, the same at every note and render but different for each number of copies, a table of the 15 counts measured (engine/src/modules/wavetable.rs, `SERUM_RANDOM`); the middle pair of an even number is the pair Serum's blend treats as the middle. With a detune law other than Vital's the detune curve is not used. Every law imported comes within 0.02 to 0.24 dB heard of Serum at 4, 7, and 16 copies.
 
 So Serum keeps no power: its unison grows louder with the blend and falls a quarter of a dB a copy. Made so, an imported unison of two to seven copies is within 0.1 LU of Serum's at every blend measured (docs/cli/import.md).
 

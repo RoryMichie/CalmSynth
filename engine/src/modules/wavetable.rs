@@ -231,6 +231,9 @@ pub struct WavetableOscillator {
     /// How the blend sets the copies' levels: Vital's, the power kept whatever the blend, or,
     /// where true, Serum's, as measured from Serum's renders (section 3.4).
     pub serum_blend: bool,
+    /// How the copies are placed in pitch: 0 by the detune curve, Vital's; 1 to 4 as Serum's
+    /// super, exp, inv, and random modes, measured from Serum's renders (section 3.4).
+    pub detune_law: usize,
     /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
@@ -360,6 +363,7 @@ impl WavetableOscillator {
             spread: 1.0,
             spread_mode: SpreadMode::Sides,
             serum_blend: false,
+            detune_law: 0,
             random_phase: 0.0,
             seed_by_time: false,
             warp: PhaseWarp::None,
@@ -524,6 +528,8 @@ struct Wavetables {
     places: [f32; MOST_COPIES / 2],
     /// The blend sets the levels as Serum's does.
     serum_blend: bool,
+    /// Each lane's share of the way out, signed, where a law places the lanes one by one.
+    lanes_out: Option<[f64; MOST_COPIES]>,
     random_phase: f32,
     seed_by_time: bool,
     warping: PhaseWarp,
@@ -654,6 +660,11 @@ impl ModuleSpec for WavetableOscillator {
                 value: choice(usize::from(self.serum_blend), options::BLEND_LAWS),
             },
             Setting {
+                category: "unison",
+                name: "detune law",
+                value: choice(self.detune_law, options::DETUNE_LAWS),
+            },
+            Setting {
                 category: "warp",
                 name: "warp mode",
                 value: choice(
@@ -766,6 +777,7 @@ impl ModuleSpec for WavetableOscillator {
                 changed.spread_mode = SPREAD_MODES_IN_ORDER[change.choice(options::SPREAD_MODES)?];
             }
             "blend law" => changed.serum_blend = change.choice(options::BLEND_LAWS)? == 1,
+            "detune law" => changed.detune_law = change.choice(options::DETUNE_LAWS)?,
             "warp mode" => {
                 changed =
                     changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
@@ -954,6 +966,7 @@ impl ModuleSpec for WavetableOscillator {
             outward,
             spaced: self.spread_mode.spaces(copies),
             serum_blend: self.serum_blend,
+            lanes_out: serum_lanes(self.detune_law, copies),
             places: places(copies),
             random_phase: self.random_phase,
             seed_by_time: self.seed_by_time,
@@ -1132,7 +1145,18 @@ impl Wavetables {
                 |pair| self.outward[pair] * f64::from(detune) / 12.0,
             ));
             let mut sharper = [1.0f64; MOST_COPIES / 2];
-            for pair in 0..pairs {
+            if let Some(out) = &self.lanes_out {
+                // Lane by lane, each its own way out.
+                let ratios = pitch::exp2_many(&std::array::from_fn::<f64, MOST_COPIES, _>(
+                    |lane| out[lane] * f64::from(detune) / 12.0,
+                ));
+                for pair in 0..pairs {
+                    playing.ratios[2 * pair] = ratios[2 * pair];
+                    playing.ratios[2 * pair + 1] = ratios[2 * pair + 1];
+                    sharper[pair] = ratios[2 * pair].max(ratios[2 * pair + 1]);
+                }
+            }
+            for pair in (0..pairs).filter(|_| self.lanes_out.is_none()) {
                 let up = 1.0 * ups[pair];
                 // Pair by pair, the left is flat and the right sharp, and then the other way.
                 let (left, right) = if pair % 2 == 0 {
@@ -1675,4 +1699,54 @@ impl Wavetables {
             }
         }
     }
+}
+
+/// Serum's random unison: each lane's place out, from -1 to 1 of the detune, for 2 to 16 copies,
+/// measured from the copies of a sine apart in Serum's spectrum. The same at every note and
+/// every render. Lanes go left then right, pair by pair; the first pair is the middle.
+const SERUM_RANDOM: [&[f64]; 15] = [
+    &[0.7305, -0.2620],
+    &[0.0000, 0.0000, 0.5430, -0.2620],
+    &[-0.7305, 0.5430, 0.6485, -0.2620],
+    &[0.0000, 0.0000, -0.7305, -0.2620, 0.1210, 0.6485],
+    &[0.6485, -0.5430, -0.7305, -0.2620, 0.0120, 0.1210],
+    &[0.0000, 0.0000, -0.7305, -0.5430, 0.1210, -0.2620, 0.3515, 0.0120],
+    &[-0.6485, 0.1210, -0.7305, -0.5430, 0.0120, -0.2620, 0.4880, 0.3515],
+    &[0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.2620, 0.0350, 0.0120, 0.3515, 0.4880],
+    &[0.0120, -0.1210, -0.7305, -0.5430, -0.6485, -0.2620, 0.2190, 0.0350, 0.4880, 0.3515],
+    &[0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.2620, 0.0350, -0.1210, 0.1445, 0.2190, 0.3515, 0.4880],
+    &[-0.0115, 0.3515, -0.7305, -0.5430, -0.6485, -0.2620, 0.1210, -0.1210, 0.2190, 0.0350, 0.4880, 0.1445],
+    &[0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.2620, -0.0115, -0.1210, 0.0350, 0.1210, 0.1445, 0.2190, 0.3635, 0.4880],
+    &[0.4880, -0.3515, -0.7305, -0.5430, -0.6485, -0.2620, -0.0115, -0.1210, 0.1210, 0.0350, 0.2190, 0.1445, 0.8280, 0.3635],
+    &[0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.3515, -0.0115, -0.2620, 0.0350, -0.1210, 0.1445, 0.1210, 0.3635, 0.2190, 0.7930, 0.8280],
+    &[-0.4885, 0.0350, -0.7305, -0.5430, -0.6485, -0.3515, -0.0115, -0.2620, 0.1210, -0.1210, 0.2190, 0.1445, 0.8280, 0.3635, 0.9845, 0.7930],
+];
+
+/// Each lane's share of the way out for Serum's laws, or none for Vital's curve: super places a
+/// pair t of the way out at tan(t) / tan(1), exp at t^2, inv at sin(pi t / 2), each measured on a
+/// sine within half a cent; random by its table.
+fn serum_lanes(law: usize, copies: usize) -> Option<[f64; MOST_COPIES]> {
+    if law == 0 || copies < 2 {
+        return None;
+    }
+    let mut out = [0.0; MOST_COPIES];
+    if law == 4 {
+        let row = SERUM_RANDOM[copies - 2];
+        out[..row.len()].copy_from_slice(row);
+        return Some(out);
+    }
+    let bump = if copies % 2 == 0 { 1.0 } else { 0.0 };
+    for pair in 0..copies.div_ceil(2) {
+        let t = (2.0 * pair as f64 + bump) / (copies - 1) as f64;
+        let bent = match law {
+            1 => t.tan() / 1f64.tan(),
+            2 => t * t,
+            _ => (std::f64::consts::FRAC_PI_2 * t).sin(),
+        };
+        // Pair by pair, the left flat and the right sharp, and then the other way.
+        let (left, right) = if pair % 2 == 0 { (-bent, bent) } else { (bent, -bent) };
+        out[2 * pair] = left;
+        out[2 * pair + 1] = right;
+    }
+    Some(out)
 }

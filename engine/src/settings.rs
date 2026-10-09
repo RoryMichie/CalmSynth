@@ -265,6 +265,9 @@ pub(crate) mod options {
     /// How a unison's copies are placed between the channels: Vital's or Serum's.
     pub const SPREAD_MODES: &[&str] = &["sides", "spaced"];
     pub const BLEND_LAWS: &[&str] = &["Vital's", "Serum's"];
+    /// How a unison's copies are placed in pitch towards the outermost: by Vital's curve, or as
+    /// one of Serum's unison modes, its linear being Vital's curve at 0.
+    pub const DETUNE_LAWS: &[&str] = &["Vital's", "Serum's super", "Serum's exp", "Serum's inv", "Serum's random"];
     pub const SPECTRAL_WARPS: &[&str] = &[
         "none",
         "vocode",

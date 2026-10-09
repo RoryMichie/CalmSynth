@@ -20,6 +20,8 @@ pub struct Patch {
     /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
     /// semitones from the note (section 2.10). 0 where the preset does not hold it.
     pub unison_range: [f32; 2],
+    /// Each oscillator's unison mode: linear, super, exp, inv, random (section 2.11).
+    pub unison_mode: [usize; 2],
     /// Each effect's place in the rack, by the effects' numbers: distortion, flanger, phaser,
     /// chorus, delay, compressor, reverb, EQ, filter, hyper (section 2.7).
     pub effect_order: [u32; 10],
@@ -403,6 +405,7 @@ impl Patch {
             macro_names: std::array::from_fn(|m| text_at(state, 19_040 + 32 * m, 32)),
             effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(((k + 1) % 10) as u32)),
             unison_range: [f32_at(state, flags + 40).unwrap_or(0.0), f32_at(state, flags + 44).unwrap_or(0.0)],
+            unison_mode: [flags - 8, flags - 4].map(|at| (f32_at(state, at).unwrap_or(0.0).clamp(0.0, 1.0) * 4.0).round() as usize),
             mono: f32_at(state, flags).is_some_and(|v| v >= 0.5),
             noise_one_shot: f32_at(state, flags + 20).is_some_and(|v| v >= 0.5),
             noise_keytrack: f32_at(state, flags + 24).is_some_and(|v| v >= 0.5),
