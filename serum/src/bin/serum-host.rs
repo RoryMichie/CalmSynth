@@ -142,6 +142,10 @@ fn main() {
             let held = (num(5, 2.0) * rate) as usize;
             let tail = (num(6, 2.0) * rate) as usize;
             // A second of silence first, so that whatever runs at load settles, then cut away.
+            // Serum's reverb at a size past about 0.5 stays silent through the first sounds it
+            // is given after a silence of some seconds, as after a preset loads: at 0.6 the
+            // first, at 0.8 two, at full four a second apart. A render of one note hears none of
+            // such a reverb; give `times` to hear it on the later notes.
             let lead = rate as usize;
             // Played this many times over, one note after another, each a held and a tail long.
             let times = num(7, 1.0) as usize;

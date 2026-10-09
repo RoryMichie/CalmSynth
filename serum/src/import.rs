@@ -161,9 +161,10 @@ struct Target {
 }
 
 impl Target {
-    /// A target whose connections multiply, as an MSEG's speed: it rests at 1 under a map.
+    /// A target whose connections multiply, as an MSEG's speed or a gain's amplitude: it rests
+    /// at 1 under a map.
     fn multiplies(&self) -> bool {
-        self.input == "speed"
+        self.input == "speed" || self.input == "amplitude"
     }
 }
 

@@ -14,6 +14,55 @@ const DELAY: [(f64, f64); 12] = [
     (0.501, 1.0 / 8.0), (0.591, 0.25), (0.682, 0.5), (0.773, 1.0), (0.864, 2.0), (0.955, 4.0),
 ];
 
+/// Serum's reverb's decay in seconds at 500 Hz as CalmSynth's reverb's decay, and its top decay,
+/// fitted to Serum's decay at 500 Hz, 4 kHz, and 8 kHz in its impulse response, at sizes 0, 0.1,
+/// 0.2, 0.3, 0.35, and 0.45 (rows) and decays 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, and 1 (columns),
+/// its high cut at 0.35: within about 12 percent in every band to a decay of 0.4. Past 0.5 Serum
+/// damps its top harder than CalmSynth's top decay reaches, and the decay is Serum's at 500 Hz.
+const REVERB_SIZES: [f64; 6] = [0.0, 0.1, 0.2, 0.3, 0.35, 0.45];
+const REVERB_DECAYS: [f64; 8] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0];
+const REVERB_DECAY: [[f64; 8]; 6] = [
+    [0.50, 0.58, 1.12, 2.06, 3.00, 5.39, 10.97, 10.97],
+    [0.55, 0.71, 1.12, 2.06, 3.46, 5.89, 13.69, 13.69],
+    [0.67, 0.82, 1.30, 2.06, 3.67, 6.46, 16.33, 16.33],
+    [1.03, 1.06, 1.22, 1.89, 3.46, 6.67, 16.72, 16.72],
+    [1.22, 1.26, 1.41, 2.00, 3.46, 6.77, 16.47, 16.47],
+    [1.22, 1.26, 1.83, 2.31, 3.67, 7.02, 17.27, 17.27],
+];
+const REVERB_TOP: [[f64; 8]; 6] = [
+    [0.16, 0.20, 0.22, 0.27, 0.30, 0.37, 0.49, 0.49],
+    [0.23, 0.25, 0.33, 0.37, 0.42, 0.48, 0.69, 0.69],
+    [0.63, 0.53, 0.44, 0.54, 0.59, 0.58, 0.92, 0.92],
+    [1.03, 1.06, 1.22, 1.11, 0.93, 0.93, 1.13, 1.13],
+    [1.22, 1.26, 1.41, 1.42, 1.14, 1.05, 1.23, 1.23],
+    [1.22, 1.26, 1.83, 2.26, 1.76, 1.50, 1.43, 1.43],
+];
+/// The high cut's share of the decay at 500 Hz and at 4 kHz against its default of 0.35:
+/// Serum's high cut at full is its darkest and shortest tail, at 0 its brightest.
+const HIGH_CUT_LOW: &[(f64, f64)] = &[(0.0, 1.095), (0.2, 1.078), (0.35, 1.0), (0.5, 1.007), (0.75, 0.855), (1.0, 0.65)];
+const HIGH_CUT_SHELF: &[(f64, f64)] = &[(0.0, 3.0), (0.2, 2.0), (0.35, 0.0), (0.5, -3.0), (0.75, -10.0), (1.0, -20.0)];
+const HIGH_CUT_TOP: &[(f64, f64)] = &[(0.0, 1.23), (0.2, 1.11), (0.35, 1.0), (0.5, 0.84), (0.75, 0.645), (1.0, 0.58)];
+/// The tail's gain in dB, sin^2(pi w / 2) less 1.3 dB, as CalmSynth's tail is that much louder;
+/// and what comes straight through, the dry and the reverb's own tap together, measured.
+const REVERB_WET: &[(f64, f64)] = &[(0.0, -150.0), (0.02, -61.4), (0.05, -45.5), (0.1, -33.5), (0.15, -26.6), (0.2, -21.7), (0.25, -18.0), (0.3, -15.0), (0.4, -10.5), (0.5, -7.3), (0.6, -5.0), (0.7, -3.3), (0.8, -2.2), (0.9, -1.5), (1.0, -1.3)];
+const REVERB_DIRECT: &[(f64, f64)] = &[(0.0, 1.0), (0.1, 0.994), (0.25, 0.95), (0.4, 0.814), (0.5, 0.654), (0.6, 0.446), (0.7, 0.218), (0.75, 0.108), (0.8, 0.009), (0.9, -0.139), (1.0, -0.192)];
+
+/// Serum's reverb's (decay, top decay) at a size and decay, between the grid's points.
+fn reverb_time(size: f64, decay: f64) -> (f64, f64) {
+    let place = |xs: &[f64], x: f64| {
+        let x = x.clamp(xs[0], xs[xs.len() - 1]);
+        let i = xs.iter().rposition(|&v| v <= x).unwrap_or(0).min(xs.len() - 2);
+        (i, (x - xs[i]) / (xs[i + 1] - xs[i]))
+    };
+    let ((i, u), (j, v)) = (place(&REVERB_SIZES, size), place(&REVERB_DECAYS, decay));
+    let at = |g: &[[f64; 8]; 6]| {
+        // In logs, as decays go.
+        let l = |a: usize, c: usize| g[a][c].ln();
+        ((1.0 - u) * (1.0 - v) * l(i, j) + u * (1.0 - v) * l(i + 1, j) + (1.0 - u) * v * l(i, j + 1) + u * v * l(i + 1, j + 1)).exp()
+    };
+    (at(&REVERB_DECAY), at(&REVERB_TOP))
+}
+
 /// What brings an import to Serum's loudness, in dB: the init patch was 13.7 LU quieter.
 const LEVEL: f64 = 13.7;
 
@@ -180,18 +229,66 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(wet(b, name, last, name, "Comp_Wet", patch, targets))
         }
         6 => {
+            // Nothing is heard of a reverb whose wet rests at 0 and that no slot moves.
+            let moved = |param: &str| patch.mods.iter().any(|m| m.destination as usize == index(param));
+            if p(patch, "Verb Wet") < 1e-4 && !moved("Verb Wet") {
+                return None;
+            }
             b.add("reverb", name, None);
             b.connect(last, "audio", name, "audio");
-            // Fitted against Serum's on a pluck at 25, 50, and 100 percent wet, decay 0.35: its
-            // decay about 2^(5 k) s, not what its knob shows (3.4 s where it shows 4.6); its wet
-            // far drier than CalmSynth's mix, and even at 100 percent half dry. Still 5 to 6 dB
-            // heard apart once fitted: the two reverbs are not alike.
-            put(targets, index("Decay"), t(name, "decay", Curve::Points(&[(0.0, 1.0), (0.2, 2.0), (0.4, 4.0), (0.6, 8.0), (0.8, 16.0), (1.0, 32.0)])));
-            put(targets, index("Verb Wet"), t(name, "mix", Curve::Points(&[(0.0, 0.0), (0.25, 0.062), (0.5, 0.21), (1.0, 0.48)])));
-            b.set(name, "top decay", 0.55);
-            b.set(name, "pre-delay", 0.05);
-            b.say(format!("{name}: CalmSynth's own reverb, fitted to Serum's decay and mix; its size, cuts, and spin are not made."));
-            Some(name.into())
+            b.set(name, "mix", 1.0);
+            b.set(name, "pre-delay", 0.0);
+            // Serum's decay in octave bands, read from its impulse response over a grid of its
+            // size and decay (reverb_time below), set as the decay and top decay that give the
+            // nearest; a slot on either knob moves along it at the other's rest. Its high cut
+            // damps the tail too, measured beside its default of 0.35.
+            let (size, decay, high) = (p(patch, "VerbSize"), p(patch, "Decay"), p(patch, "VerbHiCt"));
+            let damp = (Curve::Points(HIGH_CUT_LOW).at(high), Curve::Points(HIGH_CUT_TOP).at(high));
+            let along = |f: &dyn Fn(f64) -> (f64, f64), which: usize, scale: f64, minus: f64| -> Curve {
+                let points: Vec<(f64, f64)> = (0..=32).map(|i| {
+                    let k = i as f64 / 32.0;
+                    let at = f(k);
+                    (k, scale * if which == 0 { at.0 } else { at.1 } - minus)
+                }).collect();
+                Curve::Points(Box::leak(points.into_boxed_slice()))
+            };
+            let rest = reverb_time(size, decay);
+            for (which, input, scale) in [(0, "decay", damp.0), (1, "top decay", damp.1)] {
+                put(targets, index("Decay"), t(name, input, along(&|k| reverb_time(size, k), which, scale, 0.0)));
+                if moved("VerbSize") {
+                    let at_rest = if which == 0 { rest.0 } else { rest.1 } * scale;
+                    put(targets, index("VerbSize"), t(name, input, along(&|k| reverb_time(k, decay), which, scale, at_rest)));
+                }
+            }
+            put(targets, index("Spin Depth"), t(name, "motion", Curve::Line(0.0, 1.0)));
+            // Serum's small rooms answer sooner: its tail begins by 5 ms at a size of 0.1 and at
+            // 20 at 0.35, as CalmSynth's does at its size of 1.
+            b.setting(name, "size", &super::n((0.25 + 2.14 * size).clamp(0.25, 2.0)));
+            // The wet is no crossfade: the tail comes in as sin^2(pi w / 2), and the dry stays
+            // whole to a quarter and is gone at full, measured from the click's own sample, with
+            // Serum's reverb's own direct tap, the sound turned over at 0.19 of the wet, in it.
+            let (tail, dry, out) = (format!("{name} wet"), format!("{name} dry"), format!("{name} out"));
+            // The high cut is a tone on the tail as well as a damping in it: a shelf from about
+            // 1.5 kHz, measured against its default of 0.35.
+            let tone = format!("{name} tone");
+            b.add("high shelf", &tone, None);
+            b.set(&tone, "frequency", 1500.0);
+            b.connect(name, "audio", &tone, "audio");
+            put(targets, index("VerbHiCt"), t(&tone, "gain", Curve::Points(HIGH_CUT_SHELF)));
+            b.add("gain", &tail, None);
+            b.connect(&tone, "audio", &tail, "audio");
+            put(targets, index("Verb Wet"), t(&tail, "dB", Curve::Points(REVERB_WET)));
+            b.add("gain", &dry, None);
+            b.connect(last, "audio", &dry, "audio");
+            put(targets, index("Verb Wet"), t(&dry, "amplitude", Curve::Points(REVERB_DIRECT)));
+            b.add("gain", &out, None);
+            b.connect(&tail, "audio", &out, "audio");
+            b.connect(&dry, "audio", &out, "audio");
+            if p(patch, "VerbSize") > 0.45 {
+                b.say(format!("{name}: its size past 0.45 is measured no further; it is taken as 0.45."));
+            }
+            b.say(format!("{name}: CalmSynth's own reverb, its decay in each band fitted to Serum's; its low cut and spin rate are not made."));
+            Some(out)
         }
         7 => {
             let mut out = last.to_string();
