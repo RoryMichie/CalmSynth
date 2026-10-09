@@ -132,10 +132,28 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 3 | 4 | 9 | 10 | 12 => ("lopsided", false),
                 _ => ("soft", false),
             };
+            // Its filter, off, before the clipper, or after it: a state-variable filter from low
+            // pass through band pass to high pass as its knob goes, at the effects filter's
+            // frequencies, its bandwidth in octaves as a Q.
+            let place = (p(patch, "Dist_PrePost") * 2.0).round() as usize;
+            let tone = format!("{name} filter");
+            if place > 0 {
+                let kind = p(patch, "Dist_L/B/H");
+                b.add(if kind < 0.25 { "low pass" } else if kind < 0.75 { "band pass" } else { "high pass" }, &tone, None);
+                put(targets, index("Dist_Freq"), t(&tone, "cutoff", Curve::FxCutoff));
+                let octaves = Curve::Shown(index("Dist_BW"), 1.0).at(p(patch, "Dist_BW")).max(0.05);
+                let q = 2f64.powf(octaves / 2.0) / (2f64.powf(octaves) - 1.0);
+                b.set(&tone, "Q", q.clamp(0.3, 20.0));
+            }
             b.add("soft clipper", name, None);
             b.set(name, "mix", 1.0);
             b.setting(name, "shape", shape);
-            b.connect(last, "audio", name, "audio");
+            if place == 1 {
+                b.connect(last, "audio", &tone, "audio");
+                b.connect(&tone, "audio", name, "audio");
+            } else {
+                b.connect(last, "audio", name, "audio");
+            }
             // Fitted against Serum on a saw at C3 played loud and 35 dB quieter, so that both how
             // much it presses the loud against the quiet and its level match: its Tube presses
             // 0.7 dB at a quarter, 1.9 at half, 4.8 at three quarters, and 23 at full, its
@@ -150,13 +168,15 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             put(targets, index("Dist_Drv"), t(name, "drive", Curve::Points(drive)));
             let level = format!("{name} level");
             b.add("gain", &level, None);
-            b.connect(name, "audio", &level, "audio");
+            if place == 2 {
+                b.connect(name, "audio", &tone, "audio");
+                b.connect(&tone, "audio", &level, "audio");
+            } else {
+                b.connect(name, "audio", &level, "audio");
+            }
             put(targets, index("Dist_Drv"), t(&level, "dB", Curve::Points(after)));
             if !exact {
                 b.say(format!("{name}: Serum's {} is CalmSynth's {shape} shape.", modes[mode.min(15)]));
-            }
-            if p(patch, "Dist_PrePost") > 0.2 {
-                b.say(format!("{name}: its filter before or after is not made."));
             }
             Some(wet(b, name, last, &level, "Dist_Wet", patch, targets))
         }
