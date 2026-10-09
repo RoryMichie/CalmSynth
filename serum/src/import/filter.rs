@@ -49,7 +49,8 @@ fn kind(t: usize) -> (Made, bool) {
         18 | 19 | 20 | 21 | 22 => (Svf("low pass", 1), false),
         23 | 24 | 25 => (Svf("high pass", 1), false),
         26 | 27 => (Svf("band pass", 1), false),
-        28 | 29 => (Bell(PEAK_DB, false), false),
+        28 => (Bell(PEAK_DB, false), true),
+        29 => (Bell(PEAK_DB, false), false),
         30 => (Svf("notch", 1), false),
         31..=38 => (Svf("low pass", 1), false),
         39 => (Comb { negative: false, flange: false }, true),
@@ -226,6 +227,19 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(reso), tgt(name, "Q", Curve::Points(PEAK_Q)));
             if falls {
                 put(targets, index(reso), tgt(&level, "dB", Curve::Points(SVF_DB)));
+            }
+            // PP's second peak is a bell of the same law in a row with the first, at Var on the
+            // effects filter's cutoff scale, 8.18 * 2^(10.666 Var) Hz, wherever the cutoff is:
+            // measured with every harmonic at one level, 327, 1438, and 3074 Hz at Var 0.5, 0.7,
+            // and 0.8 with the cutoff at 87 Hz and at 936 alike, and each peak as high as the other.
+            if t == 28 {
+                let second = format!("{name} second");
+                b.add("bell", &second, None);
+                b.connect(name, "audio", &second, "audio");
+                put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(&second, "frequency", Curve::FxCutoff));
+                put(targets, index(reso), tgt(&second, "gain", Curve::Points(gains)));
+                put(targets, index(reso), tgt(&second, "Q", Curve::Points(PEAK_Q)));
+                out = second;
             }
             out = svf_drive(b, name, &out, patch, targets, drive);
         }
