@@ -2,9 +2,11 @@
 //!
 //! * `params <out.tsv>`: every parameter's name, and what it shows at 0 to 1 in steps of 0.01.
 //! * `map <out.tsv>`: where in the state block each parameter is written, and as what.
-//! * `render <preset.fxp> <out.wav> [key velocity seconds held tail]`: plays a note through it.
+//! * `render <preset.fxp> <out.wav> [key velocity held tail times]`: plays a note through it, held and
+//!   tail in seconds, as many times over as asked.
 //! * `render-state <state.bin> <out.wav> [...]`: the same from an unpacked state block.
 //! * `chunk <out.bin>`: the init patch's chunk as Serum gives it.
+//! * `resave <preset.fxp> <out.bin>`: the state Serum gives after loading a preset.
 //! * `state <out.bin>`: the unpacked state block of Serum's init patch.
 
 use calmsynth_serum::{Chunk, fxp_chunk, pack, unpack, vst::Plugin};
@@ -34,6 +36,11 @@ fn main() {
         }
         Some("chunk") => {
             std::fs::write(&args[1], plugin.chunk()).unwrap();
+        }
+        Some("resave") => {
+            let file = std::fs::read(&args[1]).unwrap();
+            plugin.set_chunk(fxp_chunk(&file).unwrap());
+            std::fs::write(&args[2], unpack(&plugin.chunk()).unwrap().state).unwrap();
         }
         Some("state") => {
             std::fs::write(&args[1], unpack(&plugin.chunk()).unwrap().state).unwrap();
@@ -87,7 +94,10 @@ fn main() {
             let tail = (num(6, 2.0) * rate) as usize;
             // A second of silence first, so that whatever runs at load settles, then cut away.
             let lead = rate as usize;
-            let [l, r] = plugin.render(&[(lead, key, vel, held)], lead + held + tail, 32);
+            // Played this many times over, one note after another, each a held and a tail long.
+            let times = num(7, 1.0) as usize;
+            let notes: Vec<_> = (0..times).map(|n| (lead + n * (held + tail), key, vel, held)).collect();
+            let [l, r] = plugin.render(&notes, lead + times * (held + tail), 32);
             let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
             let mut w = hound::WavWriter::create(&args[2], spec).unwrap();
             for t in lead..l.len() {
