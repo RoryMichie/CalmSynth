@@ -8,7 +8,7 @@ What the next session is to do. Read it first; rewrite it when a session ends.
 
 serum-host plays each note twice and keeps the second, as Serum's effects sleep after a silence and lose the sound that wakes them; its reverb past a size of about 0.5 stays silent through several sounds after a silence, so size 1 is still unheard in a render. It writes over no .fxp. The harness that measures the import is in the session's scratchpad, not the repository: its method is in docs/cli/import.md, section 4.
 
-Next for the import: the controller's open dialog for a .fxp (Rory's ask); then the widest above, in that order. Open for Rory: the import's module names are Claude's and Rory's to change. A patch file keeps its macros' values, and an import the preset's (docs/files/patchfile.md, section 1).
+Next for the import: a self-oscillating resonance as a setting of the core filter, saturation in its loop, which Serum's filters reach at full resonance (its PP 12 rings at 1024 Hz on PLUCK - Percussive, between its peaks); then the branch pp-second-bell, PP 12's second peak, which waits on it, merged and measured over the stash's 34 PP 12 presets again (it helps below a resonance of 0.7 and hurts above). Then the controller's open dialog for a .fxp (Rory's ask); then the widest above, in that order. Open for Rory: the import's module names are Claude's and Rory's to change. A patch file keeps its macros' values, and an import the preset's (docs/files/patchfile.md, section 1).
 
 Built and not yet heard:
 
