@@ -43,6 +43,7 @@ fn a_module_takes_the_memory_it_declares() {
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     };

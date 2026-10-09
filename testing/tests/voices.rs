@@ -33,6 +33,7 @@ fn envelope(retrigger: Retrigger) -> Envelope {
         release: 0.01,
         retrigger,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     }
@@ -579,6 +580,7 @@ fn an_envelope_told_to_begins_again_when_its_note_glides() {
         patch.set_polyphony(Polyphony::MonoGlide).unwrap();
         let shape = Envelope {
             attack: 0.001,
+            hold: 0.0,
             retrigger_on_glide: on_glide,
             ..envelope(Retrigger::EveryNote)
         };

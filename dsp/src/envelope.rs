@@ -95,6 +95,8 @@ pub struct Shape {
     release_samples: u32,
     /// How many samples the decay lasts, where the mode or its curve ends it.
     decay_samples: u32,
+    /// How many samples the level is held at full between the attack and the decay.
+    hold_samples: u32,
     mode: Mode,
 }
 
@@ -119,8 +121,14 @@ impl Shape {
             release_curve: None,
             release_samples: samples(release),
             decay_samples: samples(decay),
+            hold_samples: 0,
             mode: Mode::Gated,
         }
+    }
+
+    /// The same shape holding full for so many seconds between the attack and the decay.
+    pub fn with_hold(self, seconds: f64, sample_rate: f64) -> Self {
+        Self { hold_samples: libm::round((seconds * sample_rate).max(0.0)) as u32, ..self }
     }
 
     /// The same shape in another mode.
@@ -144,6 +152,8 @@ impl Shape {
 enum Stage {
     Rest,
     Attack,
+    /// Held at full for the hold's samples.
+    Hold,
     /// Falling towards the sustain level, which it nears for as long as it is left to.
     Decay,
     Release,
@@ -287,6 +297,13 @@ impl Envelope {
                 self.level = run.level(1.0, p);
                 if p >= 1.0 {
                     self.level = 1.0;
+                    self.begin(if shape.hold_samples > 0 { Stage::Hold } else { Stage::Decay });
+                }
+            }
+            Stage::Hold => {
+                self.level = 1.0;
+                self.decayed = self.decayed.saturating_add(1);
+                if self.decayed >= shape.hold_samples {
                     self.begin(Stage::Decay);
                 }
             }

@@ -63,6 +63,7 @@ fn voice(patch: &mut Document, voices: usize, gain: f32, release: f64) -> Module
         release,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
@@ -248,6 +249,7 @@ fn denormal_tail() -> Document {
         release: 0.01,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
@@ -365,6 +367,7 @@ fn runaway_feedback() -> Document {
         release: 0.05,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });

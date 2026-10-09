@@ -117,6 +117,7 @@ fn envelope_under(polyphony: Polyphony, played: &[Event]) -> Vec<f32> {
         release: 0.01,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });

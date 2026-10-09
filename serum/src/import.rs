@@ -79,6 +79,8 @@ enum Curve {
     Shown(usize, f64),
     /// A resonance knob as a Q, 0.7071 at none to 22.6 at full, by octaves; not yet measured.
     Resonance,
+    /// The Dimension's gain into the side, 20 log10(0.65 k) dB: as wide as Serum's at full.
+    DimMix,
     /// FM's depth in cycles of phase, 50 k^4 radians, by a sign: measured on sines against Serum.
     Fm(f64),
     /// Through measured points (knob, value), in a straight line between, held past the ends.
@@ -101,6 +103,7 @@ impl Curve {
             Curve::Detune(range) => k * k * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Resonance => 0.7071 * 2f64.powf(5.0 * k),
+            Curve::DimMix => if k <= 1e-6 { -150.0 } else { 20.0 * (0.65 * k).log10() },
             Curve::Fm(sign) => sign * 50.0 * k.powi(4) / std::f64::consts::TAU,
             Curve::Points(pts) => {
                 let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
@@ -140,6 +143,13 @@ struct Target {
     curve: Curve,
     /// Added to what the curve gives, in the input's units.
     offset: f64,
+}
+
+impl Target {
+    /// A target whose connections multiply, as an MSEG's speed: it rests at 1 under a map.
+    fn multiplies(&self) -> bool {
+        self.input == "speed"
+    }
 }
 
 mod effects;
@@ -285,7 +295,7 @@ impl Builder {
             }
             None => self.say(format!("Noise: its sample {path} is not found here, so it is silent.")),
         }
-        self.setting("Noise", "mode", "loop");
+        self.setting("Noise", "mode", if patch.noise_one_shot { "one-shot" } else { "loop" });
         self.setting("Noise", "key tracking", "0");
     }
 
@@ -433,6 +443,13 @@ impl Builder {
             if on("OscS>Fil") { routed.push("Sub pan".into()) } else { direct.push("Sub pan".into()) }
         }
 
+        // The master tune, 128 (k - 0.5) semitones as the coarse pitch, onto every oscillator.
+        for osc in ["Osc A", "Osc B", "Sub"] {
+            if self.taken(osc) {
+                put(&mut targets, index("Mast.Tun"), Target { module: osc.into(), input: "pitch".into(), curve: Curve::Line(-64.0, 64.0), offset: 0.0 });
+            }
+        }
+
         // The filter, with its mix of what goes through it and what goes round.
         if on("Filter On") && !routed.is_empty() {
             let kind = (p(patch, "Fil Type") * 95.0).round() as usize;
@@ -493,10 +510,7 @@ impl Builder {
             put(&mut targets, index(dec), t("decay", Curve::EnvTime));
             put(&mut targets, index(rel), t("release", Curve::EnvTime));
             put(&mut targets, index(sus), t("sustain", Curve::Square));
-            let held = Curve::EnvTime.at(p(patch, hold));
-            if held > 0.0005 {
-                self.say(format!("{name}: Serum holds the peak {:.0} ms before the decay; this envelope has no hold, and decays at once.", held * 1000.0));
-            }
+            put(&mut targets, index(hold), t("hold", Curve::EnvTime));
             for (stage, curve, input) in [("A", "attack", "attack halfway"), ("D", "decay", "decay halfway"), ("R", "release", "release halfway")] {
                 let c = p(patch, &format!("{stage} curve{e}"));
                 let _ = curve;
@@ -513,7 +527,7 @@ impl Builder {
         for m in &patch.mods {
             for s in [m.source, m.aux] {
                 if s != 0 && !sources.contains_key(&s) {
-                    if let Some(made) = self.source(s, patch) {
+                    if let Some(made) = self.source(s, patch, &mut targets) {
                         sources.insert(s, made);
                     }
                 }
@@ -588,8 +602,13 @@ impl Builder {
             self.set(&name, &format!("entry {} out", e + 1), *y);
         }
         self.set(&name, "in", rest);
-        // The target rests at 0 plus what other parameters give it, as the map gives the rest.
-        self.rests.entry((t.module.clone(), t.input.clone())).or_default();
+        // The target rests at 0 plus what other parameters give it, as the map gives the rest; or
+        // at 1 where its connections multiply.
+        if t.multiplies() {
+            self.set(&t.module, &t.input, 1.0);
+        } else {
+            self.rests.entry((t.module.clone(), t.input.clone())).or_default();
+        }
         let lo = entries.iter().map(|e| e.1).fold(f64::INFINITY, f64::min);
         let hi = entries.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max);
         self.modulate(&name, "out", &t.module, &t.input, lo, hi, &format!("{} out", name));
@@ -597,13 +616,15 @@ impl Builder {
     }
 
     /// The module and output a Serum source is made as, made where it is not yet.
-    fn source(&mut self, s: u16, patch: &Patch) -> Option<(String, String)> {
+    fn source(&mut self, s: u16, patch: &Patch, targets: &mut Targets) -> Option<(String, String)> {
         match s {
             2..=4 => Some((format!("Env {}", s - 1), "level".into())),
             5..=12 => {
                 let n = (s - 5) as usize;
                 let name = format!("LFO {}", n + 1);
-                lfo::make(self, &name, n, &patch.lfos[n], patch);
+                if let Some(rate) = lfo::make(self, &name, n, &patch.lfos[n], patch) {
+                    put(targets, index(&format!("LFO{} Rate", n + 1)), rate);
+                }
                 Some((name, "audio".into()))
             }
             13 => Some(("note".into(), "velocity".into())),

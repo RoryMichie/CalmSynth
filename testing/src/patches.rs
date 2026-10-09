@@ -569,6 +569,7 @@ fn envelope() -> impl Strategy<Value = Envelope> {
                         EnvelopeMode::OneShot,
                         EnvelopeMode::Looping,
                     ][mode],
+                    hold: 0.0,
                     retrigger_on_glide: on_glide,
                     curves: EnvelopeCurves {
                         decay: shape(timed_decay),

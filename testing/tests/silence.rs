@@ -44,6 +44,7 @@ fn patch() -> Patch {
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::default(),
     });

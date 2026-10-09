@@ -28,6 +28,7 @@ fn envelope() -> Envelope {
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     }
@@ -227,4 +228,17 @@ fn the_release_halfway_input_bends_a_timed_release() {
     let expected = 0.5 * 0.9;
     assert!((level[4799] - expected).abs() < 1e-3, "{}", level[4799]);
     assert!(level[7199..].iter().all(|&l| l == 0.0));
+}
+
+#[test]
+fn a_hold_keeps_full_between_the_attack_and_the_decay() {
+    // 10 ms of hold at 48 kHz: 480 samples at full, then the decay towards the sustain.
+    let mut patch = Document::new();
+    let envelope = patch.add(Envelope { hold: 0.01, ..envelope() });
+    let output = patch.output();
+    patch.connect(envelope.port(Envelope::LEVEL), output.port(0)).unwrap();
+    let level = heard(&patch, &[pressed(0, 60, 1.0)], 2000);
+    assert!(level[1..=480].iter().all(|&l| l == 1.0), "{:?}", &level[470..490]);
+    assert!(level[600] < 0.99, "{}", level[600]);
+    assert!((level[1999] - 0.5).abs() < 0.01, "{}", level[1999]);
 }

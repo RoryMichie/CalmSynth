@@ -11,6 +11,9 @@ pub struct Patch {
     pub author: String,
     pub description: String,
     pub macro_names: [String; 4],
+    /// The noise plays its sample once from the note, not round and round: the word at 19,564
+    /// (measured: an embedded tone falls silent after its length).
+    pub noise_one_shot: bool,
     /// One voice at a time, the word at 19,544 (measured: a chord plays its last key alone).
     pub mono: bool,
     /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
@@ -387,6 +390,7 @@ impl Patch {
             effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(((k + 1) % 10) as u32)),
             unison_range: [f32_at(state, 19_584).unwrap_or(0.0), f32_at(state, 19_588).unwrap_or(0.0)],
             mono: f32_at(state, 19_544).is_some_and(|v| v > 0.5),
+            noise_one_shot: f32_at(state, 19_564).is_some_and(|v| v > 0.5),
             params: values,
             mods,
             lfos,

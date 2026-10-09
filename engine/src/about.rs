@@ -95,6 +95,7 @@ static ABOUT: &[About] = &[
             ("attack halfway", "The curve of the attack, as its level halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it rises quickly and then eases in; nearer 0 it starts slowly and rises late. Taken when the attack begins."),
             ("decay halfway", "The curve of a timed decay, as how much of the way it has left to fall halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it holds high and falls late; nearer 0 it falls early and then eases. Taken when the decay begins. An exponential decay has no curve to set, so this is there only while the decay is timed."),
             ("release halfway", "The curve of a timed release, as its level halfway through, from 0 to 1 of where it began. 0.5 is a straight line; nearer 1 it holds and falls away at the end, as a sample left to play out wants; nearer 0 it falls early and trails off. Taken when the release begins. An exponential release has no curve to set, so this is there only while the release is timed."),
+            ("hold", "Seconds the level stays at full after the attack before the decay begins: 0, at rest, goes straight to the decay. Serum's envelopes have it, and a punch of a few milliseconds is how it is often used."),
         ],
         outputs: &[
             ("level", "The envelope's level, from 0 to 1."),

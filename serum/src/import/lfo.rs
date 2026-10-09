@@ -1,7 +1,7 @@
 //! A Serum LFO as an MSEG: its points, each segment's curve as the MSEG's curved segment, its
 //! rate as lengths in seconds, its mode (reference/serum-preset.md, sections 2.4 and 2.5).
 
-use super::{Builder, n, p};
+use super::{Builder, Curve, Target, n, p};
 use crate::patch::{Lfo, Patch};
 
 /// Serum's tempo lengths for a synced LFO, in bars, where the rate knob is at or past each
@@ -35,7 +35,9 @@ pub(super) fn halfway(c: f64) -> f64 {
     a / (a + b)
 }
 
-pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch) {
+/// Makes the LFO, and gives the target its rate knob sets where a slot moves it: the MSEG's
+/// speed, by the ratio of the cycle at rest to the cycle at the knob's value.
+pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch) -> Option<Target> {
     let rate_name = format!("LFO{} Rate", n_lfo + 1);
     let (seconds, synced) = cycle(lfo, p(patch, &rate_name));
     b.add("mseg", name, Some(lfo.flags.retrigger || lfo.flags.envelope));
@@ -60,10 +62,21 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
             b.set(name, &format!("point {label} halfway"), halfway(pt.curve));
         }
     }
+    let rate_index = super::index(&rate_name);
+    let moved = patch.mods.iter().any(|m| m.destination as usize == rate_index);
+    let target = moved.then(|| {
+        // The ratio at 65 points of the knob, the synced lengths a staircase between them.
+        let points: Vec<(f64, f64)> = (0..=64).map(|i| {
+            let k = i as f64 / 64.0;
+            (k, seconds / cycle(lfo, k).0)
+        }).collect();
+        Target { module: name.into(), input: "speed".into(), curve: Curve::Points(Box::leak(points.into_boxed_slice())), offset: 0.0 }
+    });
     let (smooth, rise, delay) = if n_lfo < 4 { (223 + n_lfo, 273 + n_lfo, 281 + n_lfo) } else { (260 + n_lfo, 273 + n_lfo, 281 + n_lfo) };
     for (i, what) in [(smooth, "smoothing"), (rise, "rise"), (delay, "delay")] {
         if patch.params[i] > 1e-4 {
             b.say(format!("{name}: its {what} ({}) is not made yet.", n(f64::from(patch.params[i]))));
         }
     }
+    target
 }

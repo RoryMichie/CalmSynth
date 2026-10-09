@@ -40,6 +40,7 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
         release: 0.3,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });

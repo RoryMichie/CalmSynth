@@ -13,6 +13,7 @@ Inputs:
 * gate: a gate (docs/engine/graph.md), resting at 1, what is connected multiplying. The gate the envelope follows is this input open and the key held, together. With nothing connected it follows the key. With a rhythm connected, such as a square LFO, it follows the rhythm while the key is held and closes with the key, so no gate can keep a released voice sounding.
 * attack, decay, release: seconds, adding, held to 0 to 60 when heard. A new modulation runs 0 to 0.1; a nudge is 0.01.
 * sustain: the level held, 0 to 1, adding. A new modulation runs 0 to 0.25; a nudge is 0.05.
+* hold: seconds the level stays at full after the attack before the decay begins, adding, rests at 0 (straight to the decay), held to 0 to 60 when heard. The last input, so that the others keep their numbers. Serum's envelopes have it (docs/cli/import.md).
 * attack halfway, decay halfway, release halfway: each stage's curve, as a share from 0 to 1 (section 3.3), 0.5 a straight line, adding. A new modulation runs 0 to 0.25; a nudge is 0.05. The decay and release halfways are in use only while their stage is timed, so the controller and the command line show them only then; the attack's always is.
 
 Outputs, both mono and sound:

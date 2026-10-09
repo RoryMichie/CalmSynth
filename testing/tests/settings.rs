@@ -17,6 +17,7 @@ fn every_kind_with_settings() -> Vec<Arc<dyn ModuleSpec>> {
             release: 0.3,
             retrigger: Retrigger::FirstNote,
             mode: EnvelopeMode::Gated,
+            hold: 0.0,
             retrigger_on_glide: false,
             curves: Default::default(),
         }),

@@ -46,6 +46,7 @@ fn bench() -> Bench {
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
@@ -427,6 +428,7 @@ fn moved(frequency: f64, port: usize, constant: f32, combines: Combines) -> Docu
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });
@@ -519,6 +521,7 @@ fn each_channel_of_an_oscillator_follows_its_own_pitch() {
         release: 0.1,
         retrigger: Retrigger::EveryNote,
         mode: EnvelopeMode::Gated,
+        hold: 0.0,
         retrigger_on_glide: false,
         curves: EnvelopeCurves::EXPONENTIAL,
     });

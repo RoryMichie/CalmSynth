@@ -37,6 +37,12 @@ Measured against Serum through the harness (section 4) and fitted where a formul
 * The sub's level is linear in its knob, dB = 20 log10 k - 3.64; the noise's is the oscillators' and 0.85 dB louder. The noise's pitch, not following the key: 96 semitones over the knob's upper half, 384 over its lower.
 * The unison: Serum's copies are Vital's sides, evenly apart in semitones (detune curve 0), with Serum's blend law (docs/modules/oscillators/wavetable.md, section 3.4): two to seven copies within 0.1 LU of Serum at every blend.
 * The state-variable filters' resonance as a Q and a level into the filter, fitted at 11 points: within 0.2 to 0.5 dB heard to 70 percent; the band pass by its own points, gaining as it rings. The warp mode is its index over 23: Serum's list has an empty 24th entry.
+* FM from the other oscillator, the noise, or the sub: the source's own sound into the oscillator's phase, 50 k^4 radians, measured on sines (phase modulation: an octave below, the index is the same). Where Serum's source is off, there is no FM.
+* The master tune, 128 (k - 0.5) semitones as the coarse pitch, onto both oscillators and the sub. A modulated LFO rate is the MSEG's speed, by the ratio of the cycle at rest to the cycle at the knob.
+* The noise's one-shot, the word at 19,564; mono, the word at 19,544, and glide, 8 k^5 seconds.
+* The Hyper, CalmSynth's chorus fitted at two mixes within 2 to 3 dB heard, a gain after it bringing the level up as Serum's does (Serum adds its copies to the sound); its Dimension, the mid delayed and turned over into the side, 20.9 ms at size 0 to 7.3 at full, at 0.65 times the mix: within 0.3 dB heard.
+* The reverb, CalmSynth's own fitted to Serum's decay (about 2^(5 k) s) and mix, 5 to 7 dB heard apart even fitted, as the lush and classic reverbs are: Serum's is not like any of them. The multiband compressor, fitted at full mix on a pluck, within 0.2 to 0.9 dB heard.
+* The envelopes' hold, 32 k^5 seconds, a stage CalmSynth's envelope now has (docs/modules/modulators/envelope.md).
 * The level: 13.7 dB on the master volume brings the init patch to Serum's loudness, the voice sum resting at a quarter.
 
 ## 3. Modulation as Serum makes it
@@ -49,6 +55,7 @@ serum-host plays a preset through Serum itself: `serum-host render <preset.fxp> 
 
 ## 5. Open
 
+* Serum's peak-type blends (PP, PN, and the like) boost where CalmSynth's peak does not; PLUCK - Percussive is 15 LU quiet for it.
 * Not yet measured against Serum: the MG ladders' resonance and drive (fits of four parameters come within 0.2 to 0.4 dB, not yet made curves), the filters past 70 percent resonance, the warps' amounts, and every effect's parameters past its mix; sixteen copies of unison, 1.8 LU loud and wider than Serum's.
-* Not yet made: the envelopes' hold, an LFO's smoothing, rise, and delay, a modulated LFO rate, Serum's FM, AM, and RM warps, the other warps but sync, bend, pulse width, and quantize, the Hyper's dimension, the filters' variation and stereo, chaos and the note-on randoms, the polyphony, glide, and the remap curves.
+* Not yet made: an LFO's smoothing, rise, and delay, a modulated LFO rate, Serum's FM, AM, and RM warps, the other warps but sync, bend, pulse width, and quantize, the Hyper's dimension, the filters' variation and stereo, chaos and the note-on randoms, the polyphony, glide, and the remap curves.
 * A patch file does not keep a macro's value, so an import opens with its macros at 0 where Serum's preset had them turned: a starting value for a macro is Rory's to decide.

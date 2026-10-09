@@ -765,6 +765,8 @@ pub struct Envelope {
     pub sustain: f32,
     /// Seconds to fall 60 dB once the key is released, or, timed, to nothing.
     pub release: f64,
+    /// Seconds the level is held at full between the attack and the decay.
+    pub hold: f64,
     pub retrigger: Retrigger,
     pub mode: EnvelopeMode,
     /// Whether it begins again when its note glides to another key, legato, as it would for a
@@ -839,6 +841,8 @@ impl Envelope {
     pub const ATTACK_HALFWAY: usize = 5;
     pub const DECAY_HALFWAY: usize = 6;
     pub const RELEASE_HALFWAY: usize = 7;
+    /// The hold, in seconds: last, so that the ports before it keep their numbers.
+    pub const HOLD: usize = 8;
     /// The longest a stage may be, in seconds.
     pub const LONGEST: f64 = 60.0;
     /// The level output.
@@ -850,8 +854,9 @@ impl Envelope {
 struct EnvelopeVoice {
     envelope: envelope::Envelope,
     shape: envelope::Shape,
-    /// The attack, decay, sustain, release, and halfway levels the shape was made from, as heard.
-    made_from: [f32; 7],
+    /// The attack, decay, sustain, release, halfway levels, and hold the shape was made from, as
+    /// heard.
+    made_from: [f32; 8],
     mode: EnvelopeMode,
     decay_shape: StageShape,
     release_shape: StageShape,
@@ -934,6 +939,7 @@ impl ModuleSpec for Envelope {
             "attack" => changed.attack = time(change)?,
             "decay" => changed.decay = time(change)?,
             "release" => changed.release = time(change)?,
+            "hold" => changed.hold = time(change)?,
             "sustain" => {
                 let level = change.number()?;
                 if !(0.0..=1.0).contains(&level) {
@@ -986,6 +992,7 @@ impl ModuleSpec for Envelope {
             halfway("attack halfway", self.curves.attack_halfway, StageShape::Timed),
             halfway("decay halfway", self.curves.decay_halfway, self.curves.decay),
             halfway("release halfway", self.curves.release_halfway, self.curves.release),
+            time("hold", self.hold),
         ]
     }
 
@@ -1019,6 +1026,7 @@ impl ModuleSpec for Envelope {
             self.curves.attack_halfway,
             self.curves.decay_halfway,
             self.curves.release_halfway,
+            self.hold as f32,
         ];
         let [decay_shape, release_shape] = [self.curves.decay, self.curves.release];
         let shape = shape_of(made_from, [decay_shape, release_shape], config.sample_rate)
@@ -1056,7 +1064,7 @@ fn stage_shape(name: &'static str, shape: StageShape) -> Setting {
 /// heard: times held from nothing to [`Envelope::LONGEST`], the sustain from 0 to 1, anything
 /// not a number as nothing, and a halfway not a number as straight.
 fn shape_of(
-    [attack, decay, sustain, release, attack_halfway, decay_halfway, release_halfway]: [f32; 7],
+    [attack, decay, sustain, release, attack_halfway, decay_halfway, release_halfway, hold]: [f32; 8],
     [decay_shape, release_shape]: [StageShape; 2],
     sample_rate: f64,
 ) -> envelope::Shape {
@@ -1080,6 +1088,7 @@ fn shape_of(
             release: timed(release_shape, release_halfway),
         },
     )
+    .with_hold(time(hold), sample_rate)
 }
 
 impl Voice for EnvelopeVoice {
@@ -1094,6 +1103,7 @@ impl Voice for EnvelopeVoice {
             Envelope::ATTACK_HALFWAY,
             Envelope::DECAY_HALFWAY,
             Envelope::RELEASE_HALFWAY,
+            Envelope::HOLD,
         ]
         .map(|port| inputs.mono(port));
         let [level, end] = outputs.mono_pair(Envelope::LEVEL, Envelope::END);
