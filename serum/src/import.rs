@@ -77,8 +77,6 @@ enum Curve {
     Detune(f64),
     /// What Serum shows for host parameter i, times a scale (0.01 for a percentage).
     Shown(usize, f64),
-    /// A resonance knob as a Q, 0.7071 at none to 22.6 at full, by octaves; not yet measured.
-    Resonance,
     /// A Moog ladder's resonance r as CalmSynth's ladder Q, its feedback 4 r: (1 + 4r) / (4 - 4r),
     /// r held below 0.995 where the loop would ring on by itself.
     LadderQ,
@@ -111,7 +109,6 @@ impl Curve {
             // cents at the default range of 1/24, at every key.
             Curve::Detune(range) => k.powf(2.5) * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
-            Curve::Resonance => 0.7071 * 2f64.powf(5.0 * k),
             Curve::LadderQ => {
                 let r = k.min(0.995);
                 (1.0 + 4.0 * r) / (4.0 - 4.0 * r)

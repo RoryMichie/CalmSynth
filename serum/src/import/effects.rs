@@ -329,19 +329,29 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(out)
         }
         7 => {
+            // Serum's EQ bands are the state-variable forms: a shelf, a bell, and at the third
+            // type a 12 dB pass filter, a high pass on the low band and a low pass on the high,
+            // its gain unused. The bell's and the pass filters' Q, read from the level at the
+            // pass filters' cutoff and fitted to the bell's shape (within 0.01 to 0.08 dB at every
+            // harmonic), follow one curve; the shelves' Q a gentler one, fitted to the shelf's
+            // shape within 0.04 to 0.06 dB.
+            const EQ_Q: &[(f64, f64)] = &[(0.0, 0.1), (0.2, 0.131), (0.3, 0.254), (0.4, 0.588), (0.5, 1.291), (0.6, 2.57), (0.7, 4.678), (0.8, 7.92), (0.9, 12.645), (1.0, 19.24)];
+            const SHELF_Q: &[(f64, f64)] = &[(0.0, 0.408), (0.2, 0.42), (0.4, 0.517), (0.5, 0.617), (0.6, 0.781), (0.7, 0.99), (0.8, 1.291), (0.9, 1.685), (1.0, 2.135)];
             let mut out = last.to_string();
             for (side, freq, qn, vol, typ) in [("low", "EQ FrqL", "EQ Q L", "EQ VolL", "EQ TypL"), ("high", "EQ FrqH", "EQ Q H", "EQ VolH", "EQ TypH")] {
                 let band = format!("EQ {side}");
                 let kind = (p(patch, typ) * 2.0).round() as usize;
-                b.add("bell", &band, None);
-                b.setting(&band, "band", match (kind, side) { (0, "low") => "low shelf", (0, _) => "high shelf", _ => "bell" });
                 if kind == 2 {
-                    b.say(format!("{band}: Serum's filter type there is a bell here."));
+                    b.add(if side == "low" { "high pass" } else { "low pass" }, &band, None);
+                    put(targets, index(freq), t(&band, "cutoff", Curve::Shown(index(freq), 1.0)));
+                } else {
+                    b.add("bell", &band, None);
+                    b.setting(&band, "band", match (kind, side) { (0, "low") => "low shelf", (0, _) => "high shelf", _ => "bell" });
+                    put(targets, index(freq), t(&band, "frequency", Curve::Shown(index(freq), 1.0)));
+                    put(targets, index(vol), t(&band, "gain", Curve::Shown(index(vol), 1.0)));
                 }
                 b.connect(&out, "audio", &band, "audio");
-                put(targets, index(freq), t(&band, "frequency", Curve::Shown(index(freq), 1.0)));
-                put(targets, index(vol), t(&band, "gain", Curve::Shown(index(vol), 1.0)));
-                put(targets, index(qn), t(&band, "Q", Curve::Resonance));
+                put(targets, index(qn), t(&band, "Q", Curve::Points(if kind == 0 { SHELF_Q } else { EQ_Q })));
                 out = band;
             }
             Some(out)
