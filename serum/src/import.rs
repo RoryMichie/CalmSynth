@@ -463,13 +463,16 @@ impl Builder {
             self.setting("Sub", "retrigger", "every note");
             self.setting("Sub", "edge smoothing", "smooth");
             let shape = (p(patch, "SubOscShape") * 5.0).round() as usize;
+            // The rounded rectangle is nearly a sine (its second and fifth harmonics 33 dB under),
+            // nearest CalmSynth's triangle (11 dB heard, the square 25); the pulse nearest the saw
+            // (6.6 dB, the square 10).
             let (ours, exact) = match shape {
                 0 => ("sine", true),
-                1 => ("square", false),
+                1 => ("triangle", false),
                 2 => ("triangle", true),
                 3 => ("saw", true),
                 4 => ("square", true),
-                _ => ("square", false),
+                _ => ("saw", false),
             };
             self.setting("Sub", "shape", ours);
             if !exact {
