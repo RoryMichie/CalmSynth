@@ -120,9 +120,16 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             let mode = (p(patch, "Dist_Mode") * 15.0).round() as usize;
             let modes = ["Tube", "SoftClip", "HardClip", "Diode 1", "Diode 2", "Lin.Fold", "Sin Fold", "Zero-Square", "Downsample", "Asym", "Rectify", "X-Shaper", "X-Shaper (Asym)", "Sine Shaper", "Stomp Box", "Tape Sat."];
             if mode == 8 {
-                b.add("bit crusher", name, None);
+                // Serum's Downsample is a sample and hold of the sound, its rate falling with the
+                // drive: fitted on a saw at C3, 25 kHz at none, 7.9 at a quarter, 3.1 at half, 1.5
+                // at three quarters, 607 Hz at 0.9, and 515 at full, within 0.1 to 1.9 dB heard;
+                // in octaves between.
+                b.add("sample and hold", name, None);
+                b.setting(name, "source", "input");
+                b.setting(name, "key tracking", "0");
                 b.connect(last, "audio", name, "audio");
-                b.say(format!("{name}: Serum's Downsample is a bit crusher here; its rate is not made."));
+                const RATE: &[(f64, f64)] = &[(0.0, 25000.0), (0.05, 19855.0), (0.1, 15769.0), (0.15, 12524.0), (0.2, 9947.0), (0.25, 7900.0), (0.3, 6565.0), (0.35, 5455.0), (0.4, 4533.0), (0.45, 3767.0), (0.5, 3130.0), (0.55, 2704.0), (0.6, 2337.0), (0.65, 2019.0), (0.7, 1744.0), (0.75, 1507.0), (0.8, 1072.0), (0.85, 763.0), (0.9, 607.0), (0.95, 575.0), (1.0, 515.0)];
+                put(targets, index("Dist_Drv"), t(name, "frequency", Curve::Points(RATE)));
                 return Some(wet(b, name, last, name, "Dist_Wet", patch, targets));
             }
             let (shape, exact) = match mode {
