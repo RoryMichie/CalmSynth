@@ -1,16 +1,14 @@
 //! Serum 1 presets: the .fxp wrapper and the state block inside it.
 
-use std::io::Read;
-
 pub mod vst;
 
 /// The size of Serum 1's state block, unpacked, in every preset.
 pub const STATE_SIZE: usize = 28232;
 
-/// A Serum preset: its program name and its state, the zlib stream unpacked.
+/// A Serum preset: its program name and its chunk unpacked.
 pub struct Preset {
     pub name: String,
-    pub state: Vec<u8>,
+    pub chunk: Chunk,
 }
 
 /// The chunk of an .fxp holding an opaque program ("FPCh"): what the plugin is handed.
@@ -35,11 +33,48 @@ pub fn fxp_name(file: &[u8]) -> String {
     String::from_utf8_lossy(&raw[..end]).into_owned()
 }
 
-/// Unpacks a Serum chunk, the zlib stream it is.
-pub fn unpack(chunk: &[u8]) -> Result<Vec<u8>, String> {
+/// A Serum chunk, what the plugin is handed: the state block as one zlib stream, a second
+/// stream, and the first stream's packed length, 32 bits little-endian. Serum ignores a chunk
+/// not so made, and plays its init patch. The second stream is the tuning, an AnaMark .tun
+/// file, in a saved preset, and 16,384 bytes not yet read in the state Serum gives a host.
+pub struct Chunk {
+    pub state: Vec<u8>,
+    pub tuning: Vec<u8>,
+}
+
+/// Unpacks one zlib stream at the start of `packed`, and says how many bytes it took.
+fn inflate(packed: &[u8]) -> Result<(Vec<u8>, usize), String> {
+    use std::io::Read;
+    let mut z = flate2::bufread::ZlibDecoder::new(packed);
     let mut out = Vec::new();
-    flate2::read::ZlibDecoder::new(chunk).read_to_end(&mut out).map_err(|e| e.to_string())?;
-    Ok(out)
+    z.read_to_end(&mut out).map_err(|e| e.to_string())?;
+    Ok((out, packed.len() - z.get_ref().len()))
+}
+
+/// Unpacks a Serum chunk.
+pub fn unpack(chunk: &[u8]) -> Result<Chunk, String> {
+    let (state, used) = inflate(chunk)?;
+    let rest = &chunk[used..];
+    let tuning = if rest.len() > 4 { inflate(&rest[..rest.len() - 4])?.0 } else { Vec::new() };
+    Ok(Chunk { state, tuning })
+}
+
+fn deflate(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    z.write_all(data).unwrap();
+    z.finish().unwrap()
+}
+
+/// Packs a chunk as Serum makes one.
+pub fn pack(chunk: &Chunk) -> Vec<u8> {
+    let mut out = deflate(&chunk.state);
+    let length = out.len() as u32;
+    if !chunk.tuning.is_empty() {
+        out.extend_from_slice(&deflate(&chunk.tuning));
+    }
+    out.extend_from_slice(&length.to_le_bytes());
+    out
 }
 
 /// Wraps a chunk in an .fxp, as Serum saves one.
@@ -63,23 +98,24 @@ pub fn fxp_wrap(name: &str, chunk: &[u8]) -> Vec<u8> {
 }
 
 pub fn read_fxp(file: &[u8]) -> Result<Preset, String> {
-    let state = unpack(fxp_chunk(file)?)?;
-    Ok(Preset { name: fxp_name(file), state })
+    Ok(Preset { name: fxp_name(file), chunk: unpack(fxp_chunk(file)?)? })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     #[test]
     fn an_fxp_wrapped_reads_back() {
-        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-        z.write_all(&[7u8; STATE_SIZE]).unwrap();
-        let file = fxp_wrap("808 - Boom", &z.finish().unwrap());
+        let chunk = Chunk { state: vec![7u8; STATE_SIZE], tuning: b"[Scale Begin]".to_vec() };
+        let file = fxp_wrap("808 - Boom", &pack(&chunk));
         assert_eq!(u32::from_be_bytes(file[4..8].try_into().unwrap()) as usize, file.len());
         let p = read_fxp(&file).unwrap();
         assert_eq!(p.name, "808 - Boom");
-        assert_eq!(p.state, vec![7u8; STATE_SIZE]);
+        assert_eq!(p.chunk.state, chunk.state);
+        assert_eq!(p.chunk.tuning, chunk.tuning);
+        let packed = pack(&chunk);
+        let first = u32::from_le_bytes(packed[packed.len() - 4..].try_into().unwrap()) as usize;
+        assert_eq!(inflate(&packed[..first]).unwrap().0, chunk.state);
     }
 }

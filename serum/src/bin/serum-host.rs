@@ -3,9 +3,11 @@
 //! * `params <out.tsv>`: every parameter's name, and what it shows at 0 to 1 in steps of 0.01.
 //! * `map <out.tsv>`: where in the state block each parameter is written, and as what.
 //! * `render <preset.fxp> <out.wav> [key velocity seconds held tail]`: plays a note through it.
+//! * `render-state <state.bin> <out.wav> [...]`: the same from an unpacked state block.
+//! * `chunk <out.bin>`: the init patch's chunk as Serum gives it.
 //! * `state <out.bin>`: the unpacked state block of Serum's init patch.
 
-use calmsynth_serum::{unpack, fxp_chunk, vst::Plugin};
+use calmsynth_serum::{Chunk, fxp_chunk, pack, unpack, vst::Plugin};
 use std::fmt::Write as _;
 
 const SERUM: &str = r"C:\admin\plugins\serum64\Serum_x64.dll";
@@ -30,19 +32,22 @@ fn main() {
             }
             std::fs::write(&args[1], out).unwrap();
         }
+        Some("chunk") => {
+            std::fs::write(&args[1], plugin.chunk()).unwrap();
+        }
         Some("state") => {
-            std::fs::write(&args[1], unpack(&plugin.chunk()).unwrap()).unwrap();
+            std::fs::write(&args[1], unpack(&plugin.chunk()).unwrap().state).unwrap();
         }
         Some("map") => {
             let base = plugin.chunk();
-            let init = unpack(&base).unwrap();
+            let init = unpack(&base).unwrap().state;
             let mut out = String::new();
             for i in 0..plugin.param_count() {
                 let rest = plugin.get(i);
                 for v in [0.25f32, 0.75] {
                     plugin.set_chunk(&base);
                     plugin.set(i, v);
-                    let s = unpack(&plugin.chunk()).unwrap();
+                    let s = unpack(&plugin.chunk()).unwrap().state;
                     let _ = write!(out, "{i}\t{}\t{rest}\t{v}", plugin.param_name(i));
                     if s.len() != init.len() {
                         let _ = write!(out, "\tsize {}", s.len());
@@ -66,9 +71,15 @@ fn main() {
             plugin.set_chunk(&base);
             std::fs::write(&args[1], out).unwrap();
         }
-        Some("render") => {
+        Some(cmd @ ("render" | "render-state")) => {
             let file = std::fs::read(&args[1]).unwrap();
-            plugin.set_chunk(fxp_chunk(&file).unwrap());
+            if cmd == "render" {
+                plugin.set_chunk(fxp_chunk(&file).unwrap());
+            } else {
+                // The init patch's tuning, with the state given.
+                let tuning = unpack(&plugin.chunk()).unwrap().tuning;
+                plugin.set_chunk(&pack(&Chunk { state: file, tuning }));
+            }
             let num = |i: usize, d: f64| args.get(i).map(|s| s.parse().unwrap()).unwrap_or(d);
             let key = num(3, 60.0) as u8;
             let vel = num(4, 100.0) as u8;
