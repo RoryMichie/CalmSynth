@@ -124,8 +124,23 @@ pub struct Point {
 pub struct Lfo {
     /// The shape, the last point at x = 1.
     pub points: Vec<Point>,
+    /// The mode's flags, as bytes 1 to 5 of the full state's record (section 2.4.1).
+    pub flags: LfoFlags,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LfoFlags {
+    /// The rate is in hertz, not a length of the tempo's.
+    pub free: bool,
+    /// Dotted: the cycle three quarters as long (a bar becomes a dotted half; a quarter measured
+    /// unchanged, not yet known why).
+    pub dotted: bool,
+    /// A third shorter, as a triplet.
+    pub triplet: bool,
     /// Starts again at each note, where false runs on the host's clock.
     pub retrigger: bool,
+    /// Plays once and holds its end: an envelope.
+    pub envelope: bool,
 }
 
 /// The size of the oldest state block, and of each later one.
@@ -235,12 +250,15 @@ fn read_lfo(state: &[u8], n: usize) -> Lfo {
     let straight = f64::from(f32::from_bits(0.5f32.to_bits() - 1));
     let triangle = || Lfo {
         points: [(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)].iter().map(|&(x, value)| Point { x, value, curve: straight }).collect(),
-        retrigger: false,
+        flags: LfoFlags::default(),
     };
-    let (curves, xs, ys, count, retrigger) = if state.len() >= FULL_LFOS + 8 * FULL_LFO {
+    let flag = |at: usize| state[at] != 0;
+    let (curves, xs, ys, count, flags) = if state.len() >= FULL_LFOS + 8 * FULL_LFO {
         let b = FULL_LFOS + FULL_LFO * n;
         let count = u32_at(state, b + 11_528).unwrap() as usize;
-        (b, b + 3_840, b + 7_680, count, state[b + 11_524] != 0)
+        let r = b + 11_520;
+        let flags = LfoFlags { free: flag(r + 1), dotted: flag(r + 2), triplet: flag(r + 3), retrigger: flag(r + 4), envelope: flag(r + 5) };
+        (b, b + 3_840, b + 7_680, count, flags)
     } else {
         let group = if n < 4 { 640 } else { 21_848 };
         if state.len() < group + 6_384 {
@@ -249,7 +267,9 @@ fn read_lfo(state: &[u8], n: usize) -> Lfo {
         let k = n % 4;
         let trailer = group + 6_240;
         let o = group + 520 * k;
-        (o, o + 2_080, o + 4_160, state[trailer + k] as usize, state[trailer + 36 + k] != 0)
+        let f = |at: usize| flag(trailer + at + k);
+        let flags = LfoFlags { free: f(24), dotted: f(28), triplet: f(32), retrigger: f(36), envelope: f(40) };
+        (o, o + 2_080, o + 4_160, state[trailer + k] as usize, flags)
     };
     let most = if curves >= FULL_LFOS { 479 } else { 64 };
     if !(1..=most).contains(&count) {
@@ -258,7 +278,7 @@ fn read_lfo(state: &[u8], n: usize) -> Lfo {
     let points = (0..=count)
         .map(|p| Point { curve: f64_at(state, curves + 8 * p), x: f64_at(state, xs + 8 * p), value: 1.0 - f64_at(state, ys + 8 * p) })
         .collect();
-    Lfo { points, retrigger }
+    Lfo { points, flags }
 }
 
 /// LFO n's rate, smoothing, delay, and rise, as kept with its shape, where the preset holds one.
@@ -454,6 +474,6 @@ mod tests {
         b[640 + 6_240 + 36 + 1] = 1;
         let lfo = &Patch::read(&b).unwrap().lfos[1];
         assert_eq!(lfo.points.iter().map(|p| (p.x, p.value)).collect::<Vec<_>>(), vec![(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)]);
-        assert!(lfo.retrigger);
+        assert!(lfo.flags.retrigger);
     }
 }

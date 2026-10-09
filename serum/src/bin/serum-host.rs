@@ -299,8 +299,11 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
             if off {
                 note(format!("LFO point, LFO {} at version {:.4}", if n < 4 { "1-4" } else { "5-8" }, ours.version), file, format!("LFO {}", n + 1));
             }
-            if lfo.retrigger != (theirs[fb + 11_524] != 0) {
-                note("LFO retrigger".into(), file, format!("LFO {}", n + 1));
+            let f = lfo.flags;
+            for (name, ours, byte) in [("free", f.free, 1), ("dotted", f.dotted, 2), ("triplet", f.triplet, 3), ("retrigger", f.retrigger, 4), ("envelope", f.envelope, 5)] {
+                if ours != (theirs[fb + 11_520 + byte] != 0) {
+                    note(format!("LFO {name}"), file, format!("LFO {}", n + 1));
+                }
             }
         }
     }
@@ -319,6 +322,6 @@ fn read(path: &str) {
     }
     for (n, l) in p.lfos.iter().enumerate() {
         let pts: Vec<String> = l.points.iter().map(|q| format!("({:.3} {:.3} {:.2})", q.x, q.value, q.curve)).collect();
-        println!("LFO {}: retrigger {}, {}", n + 1, l.retrigger, pts.join(" "));
+        println!("LFO {}: {:?}, {}", n + 1, l.flags, pts.join(" "));
     }
 }
