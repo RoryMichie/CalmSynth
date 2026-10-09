@@ -1076,8 +1076,7 @@ mod tests {
         assert_eq!(entry.text(0.0), "wavetable");
         assert_eq!(entry.text(1.0), "Zebra.wav");
         assert_eq!(entry.from_text("basic"), Some(entry.along(2.0)));
-        // Six responses, from 0 to 1 in fifths: 0.4 is the third.
-        let change = params.host_change(slot, 2.0 / 5.0).unwrap();
+        let change = params.host_change(slot, 2.0 / 3.0).unwrap();
         assert_eq!(
             change,
             HostChange::Command(protocol::Command::LoadWavetable {
