@@ -18,6 +18,7 @@ JSON, pretty-printed, in the words the controller speaks. `SavedPatch`:
   * `rests` by input name, in the input's own units: every parameter's, and an input for sound's only where it does not rest at silence;
   * `muted` and `soloed`, written only where true;
   * `tempo_sync`, whether it follows the host's tempo (docs/engine/tempo.md), written only where true, so a patch from before it reads as it did; a module whose kind has no time refuses it.
+* `macros`, left out where there are none: each macro a module reads, as `{number, value}`, its number from 1 and its value from 0 to 1 as the host has it (so a macro from -1 to 1 gives out 2 value - 1). `save` writes none, as the document does not hold them: the plugin's save to a file adds where the host has them, the command line keeps a file's own, and the importer writes the preset's (`SavedPatch::with_macros`). A file opened in the plugin moves the host's macros to its values, and the host is told; a file without them, saved before they were kept, leaves the host's where they are. The host's own state keeps its macros apart (docs/plugin/clap.md, section 11), and its patch has none. Being left out where there are none, they needed no new format.
 * `connections`: each by the names of the modules and ports at its ends, `from: [module, output]`, `to: [module, input]`; `side`, "left" or "right", left out for both; `delayed`; `combines`, "adds" or "multiplies".
 * `tables`: each wavetable once, however many modules play it (shared by pointer), exactly as kept: `Wavetable::to_saved` (the spectrum of every frame), compressed with zlib at its fastest level (flate2), in base64. A table saved before compression begins with the bytes "cswt", which zlib never does, and still loads.
 * `samples`, left out where there are none: each `SavedSample` has `name`, `absolute` (the file's path), `relative` (its path within the controller's sample folder), `hash` (of its audio, 16 hex digits), and `audio` where any module that plays it embeds it: `{rate, channels, data}`, each channel's 32-bit floats in turn, little-endian, zlib, base64. A sample is saved once for all the modules that play it, known by its hash where it has one.
@@ -75,7 +76,8 @@ What the host keeps by name beside a patch, the plugin's slots (docs/plugin/clap
 * patchfile/tests/compression.rs: a table saved before compression still loads, a damaged one is refused; the ignored `sizes` survey.
 * testing/tests/saving.rs: a property test saves and loads every random patch the other tests make, giving the same file again and the same sound to the bit; with the combining or the delay left out of loading, it fails. A multiband compressor saved with shared times and ratios gives them to every band.
 * testing/tests/fm.rs: a kit whose feedback names a later operator saved and loaded to the same file and bits. testing/tests/kit.rs: the instrument kit saved with its old names loads as it was (`a_kit_saved_with_the_names_it_had_loads_as_it_was`).
-* plugin/src/editing.rs: the author saved with the patch and taken from a patch loaded.
+* plugin/src/editing.rs: the author saved with the patch and taken from a patch loaded; a patch saved keeps the macros it reads where the host had them, a patch opened puts them back and tells the host, and one without them leaves the host's alone (`a_patch_file_keeps_where_the_host_had_its_macros_and_puts_them_back`).
+* cli/src/session.rs: a patch file keeps its macros through edits and a batch abandoned, and only those it reads.
 
 ## 6. Open
 

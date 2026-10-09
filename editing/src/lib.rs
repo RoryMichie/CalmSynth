@@ -286,12 +286,14 @@ pub fn read_patch(path: &str) -> Result<Document, String> {
 }
 
 /// What an edit did: the module an insert made, and what is to be said of it; and of a patch
-/// loaded, who made it, as its file says, which the caller keeps beside the patch.
+/// loaded, who made it and where its macros were, as its file says, which the caller keeps
+/// beside the patch, the macros numbered from 1 and from 0 to 1 as the host has them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Edited {
     pub made: Option<ModuleId>,
     pub said: Vec<String>,
     pub author: Option<calmsynth_patchfile::Author>,
+    pub macros: Vec<(usize, f32)>,
 }
 
 /// As [`edit_with`], with what is to be said of the edit: of an insert from a patch, what was
@@ -309,6 +311,7 @@ pub fn edit_saying(
                 made: grafted.made.first().copied(),
                 said: grafted.said,
                 author: None,
+                macros: Vec::new(),
             })
         }
         Command::LoadPatch { path } => {
@@ -316,6 +319,7 @@ pub fn edit_saying(
             *document = calmsynth_patchfile::load(&saved)?;
             Ok(Edited {
                 author: Some(saved.author()),
+                macros: saved.macros(),
                 ..Edited::default()
             })
         }
@@ -323,6 +327,7 @@ pub fn edit_saying(
             made: edit_with(document, command, surroundings)?,
             said: Vec::new(),
             author: None,
+            macros: Vec::new(),
         }),
     }
 }

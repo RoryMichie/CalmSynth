@@ -13,7 +13,7 @@ Always global, and its voicing cannot be changed.
 * Setting: macro, which macro it reads, 1 to 1024, default 1. Two macro modules on the same number move together.
 * Setting: range, "0 to 1" (the default) or "-1 to 1", which the function and the MSEG call the same.
 
-Its value is set in the host, or in the controller, on the module's "value" line (docs/controller/tree.md, section 4), or by `--macro` on the command line, in the module's own range (docs/cli/commands.md).
+Its value is set in the host, or in the controller, on the module's "value" line (docs/controller/tree.md, section 4), or by `--macro` on the command line, in the module's own range (docs/cli/commands.md). A patch file keeps where the host had it when saved, and opening the file puts it there again; offline, the command line plays a file's macros as it keeps them (docs/files/patchfile.md, section 1).
 
 ## 3. How it works
 

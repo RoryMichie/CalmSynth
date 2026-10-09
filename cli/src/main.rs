@@ -1106,14 +1106,11 @@ fn import_serum(preset: &Path, out: &Path, force: bool) -> Result<(), String> {
     beside.push(".batch.txt");
     let batch = PathBuf::from(beside);
     std::fs::write(&batch, made.batch.join("\n") + "\n").map_err(|error| format!("could not write {}: {error}", batch.display()))?;
+    // The file keeps the macros where the preset has them, as a host loading it puts them.
     let mut session = FileSession::new(out);
+    session.set_macros(&made.macros.iter().map(|&(number, value, _)| (number, value)).collect::<Vec<_>>());
     on_session(&mut session, Action::Batch { file: batch.clone() }).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
-    let mut report = made.report.clone();
-    for (number, value, name) in &made.macros {
-        if *value > 1e-4 {
-            report.push(format!("Macro {number}, \"{name}\", is at {:.0} percent in the preset: render with --macro {number}={value}.", value * 100.0));
-        }
-    }
+    let report = made.report.clone();
     let mut said = out.as_os_str().to_owned();
     said.push(".report.txt");
     std::fs::write(PathBuf::from(said), report.join("\n") + "\n").map_err(|error| format!("could not write the report: {error}"))?;
@@ -1183,9 +1180,9 @@ fn migrate_file(file: &std::path::Path) -> Result<Option<(u32, PathBuf)>, String
     }
     // Loaded, which brings it over, and saved as a patch is saved now, crediting whom it did.
     let patch = calmsynth_patchfile::load(&saved)?;
-    let now = calmsynth_patchfile::to_text(
-        &calmsynth_patchfile::save(&patch, saved.name.as_deref()).with_author(&saved.author()),
-    );
+    let mut now = calmsynth_patchfile::save(&patch, saved.name.as_deref()).with_author(&saved.author());
+    now.macros = saved.macros.clone();
+    let now = calmsynth_patchfile::to_text(&now);
     let mut kept = file.as_os_str().to_owned();
     kept.push(".before");
     let kept = PathBuf::from(kept);

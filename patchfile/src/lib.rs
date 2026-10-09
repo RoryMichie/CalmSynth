@@ -87,6 +87,10 @@ pub struct SavedPatch {
     pub tables: Vec<SavedTable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<SavedSample>,
+    /// Where the host had each macro the patch reads when it was saved, absent in a patch saved
+    /// before macros were kept, and in one saved where there is no host.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub macros: Vec<SavedMacro>,
 }
 
 impl SavedPatch {
@@ -98,12 +102,36 @@ impl SavedPatch {
         }
     }
 
+    /// Each macro's value, numbered from 1, from 0 to 1 as the host has it.
+    pub fn macros(&self) -> Vec<(usize, f32)> {
+        self.macros.iter().map(|m| (m.number, m.value)).collect()
+    }
+
+    /// Keeps where the host has each macro the patch reads, as `value` gives it by its number
+    /// from 1.
+    pub fn with_macros(mut self, document: &Document, value: impl Fn(usize) -> f32) -> Self {
+        self.macros = document
+            .macros_read()
+            .into_iter()
+            .map(|(index, _)| SavedMacro { number: index + 1, value: value(index + 1) })
+            .collect();
+        self
+    }
+
     /// Credits the patch to `author`.
     pub fn with_author(mut self, author: &Author) -> Self {
         self.author = author.name.clone();
         self.author_tag = author.tag.clone();
         self
     }
+}
+
+/// A macro as the host had it: its number from 1, and its value from 0 to 1, which a macro
+/// whose range is -1 to 1 gives out as 2 value - 1.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedMacro {
+    pub number: usize,
+    pub value: f32,
 }
 
 /// A sample, kept by where it was found (Rory, 30 September 2026): its file's absolute path, its
@@ -466,6 +494,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 }),
             })
             .collect(),
+        macros: Vec::new(),
     }
 }
 

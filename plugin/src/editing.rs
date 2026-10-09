@@ -244,7 +244,9 @@ impl Editing {
         }
         // Saving changes nothing.
         if let protocol::Command::SavePatch { path } = &request.command {
-            let saved = self.saved();
+            // A file keeps where the host has the macros, which the host's state keeps apart.
+            let params = &self.params;
+            let saved = self.saved().with_macros(&self.document, |number| params.macro_value(number - 1));
             let error = std::fs::write(path, calmsynth_patchfile::to_text(&saved))
                 .err()
                 .map(|error| format!("could not write the file: {error}"));
@@ -484,6 +486,7 @@ impl Editing {
                     made,
                     said: told,
                     author,
+                    macros,
                 }) => {
                     said = told;
                     if let Some(author) = author {
@@ -497,6 +500,12 @@ impl Editing {
                     self.params.reconcile(&self.document);
                     if loads_patch {
                         self.tables_before.clear();
+                        // The host's macros go where the file had them, and the host is told.
+                        for (number, value) in macros {
+                            if (1..=calmsynth_engine::MACROS).contains(&number) && value.is_finite() {
+                                self.params.move_macro(number - 1, value);
+                            }
+                        }
                     }
                     // The tables of modules that have gone are let go.
                     let document = &self.document;
@@ -1042,6 +1051,39 @@ mod tests {
         assert!(refused.error.unwrap().starts_with("this is not a CalmSynth patch"));
         assert_eq!(calmsynth_patchfile::save(&editing.document, None), before);
         assert!(plans.pop().is_err(), "a refusal builds no plan");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_patch_file_keeps_where_the_host_had_its_macros_and_puts_them_back() {
+        let (mut editing, mut plans) = editing();
+        // Macro 3, numbered from 0 here.
+        editing.document.add(calmsynth_engine::modules::Macro::new(2));
+        editing.params.move_macro(2, 0.6);
+        editing.params.move_macro(5, 0.9);
+        let _ = editing.params.take_macro_to_tell(2);
+        let path = std::env::temp_dir().join(format!("calmsynth-macros-{}.calmsynth", std::process::id()));
+        let path_text = path.to_string_lossy().into_owned();
+        let saved = ask(&mut editing, protocol::Command::SavePatch { path: path_text.clone() });
+        assert_eq!(saved.error, None);
+        let written = calmsynth_patchfile::from_text(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(written.macros(), [(3, 0.6)], "only the macros the patch reads");
+
+        editing.params.move_macro(2, 0.0);
+        let _ = editing.params.take_macro_to_tell(2);
+        let loaded = ask(&mut editing, protocol::Command::LoadPatch { path: path_text.clone() });
+        assert_eq!(loaded.error, None);
+        assert_eq!(editing.params.macro_value(2), 0.6);
+        assert!(editing.params.take_macro_to_tell(2), "the host is told");
+        while plans.pop().is_ok() {}
+
+        // A file saved before macros were kept leaves the host's where they are.
+        let mut old = written;
+        old.macros.clear();
+        std::fs::write(&path, calmsynth_patchfile::to_text(&old)).unwrap();
+        editing.params.move_macro(2, 0.2);
+        let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text });
+        assert_eq!(editing.params.macro_value(2), 0.2);
         let _ = std::fs::remove_file(&path);
     }
 

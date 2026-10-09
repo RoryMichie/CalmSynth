@@ -80,9 +80,11 @@ pub struct FileSession {
     document: Document,
     name: Option<String>,
     author: calmsynth_patchfile::Author,
+    /// Where the file has each macro, numbered from 1, from 0 to 1 as a host would have it.
+    macros: Vec<(usize, f32)>,
     changed: bool,
     /// The patch as it was when a batch began.
-    kept: Option<(Document, Option<String>, calmsynth_patchfile::Author, bool)>,
+    kept: Option<(Document, Option<String>, calmsynth_patchfile::Author, Vec<(usize, f32)>, bool)>,
 }
 
 impl FileSession {
@@ -94,6 +96,7 @@ impl FileSession {
             path: path.to_path_buf(),
             document: calmsynth_patchfile::load(&saved)?,
             author: saved.author(),
+            macros: saved.macros(),
             name: saved.name,
             changed: false,
             kept: None,
@@ -107,6 +110,7 @@ impl FileSession {
             document: calmsynth_editing::starting_patch(),
             name: None,
             author: Default::default(),
+            macros: Vec::new(),
             changed: true,
             kept: None,
         }
@@ -115,8 +119,28 @@ impl FileSession {
     fn text(&self) -> String {
         calmsynth_patchfile::to_text(
             &calmsynth_patchfile::save(&self.document, self.name.as_deref())
-                .with_author(&self.author),
+                .with_author(&self.author)
+                .with_macros(&self.document, |number| self.macro_value(number)),
         )
+    }
+
+    /// Where the file has macro `number`, from 1: as it says, or where a host starts it, at 0,
+    /// or at the middle for one from -1 to 1.
+    fn macro_value(&self, number: usize) -> f32 {
+        self.macros.iter().find(|m| m.0 == number).map(|m| m.1).unwrap_or_else(|| {
+            let bipolar = self.document.macros_read().iter().any(|&(index, bipolar)| index + 1 == number && bipolar);
+            if bipolar { 0.5 } else { 0.0 }
+        })
+    }
+
+    /// Sets where the file has each macro given, numbered from 1, from 0 to 1.
+    pub fn set_macros(&mut self, macros: &[(usize, f32)]) {
+        for &(number, value) in macros {
+            self.macros.retain(|m| m.0 != number);
+            self.macros.push((number, value.clamp(0.0, 1.0)));
+        }
+        self.macros.sort_by_key(|m| m.0);
+        self.changed = true;
     }
 }
 
@@ -178,6 +202,7 @@ impl Session for FileSession {
                 let done = calmsynth_editing::edit_saying(&mut edited, command, &Default::default())?;
                 self.document = edited;
                 self.author = done.author.unwrap_or_default();
+                self.set_macros(&done.macros);
             }
             command => {
                 let mut edited = self.document.clone();
@@ -208,6 +233,18 @@ impl Session for FileSession {
         Ok(self.document.clone())
     }
 
+    /// Every macro the patch reads, as its module gives it out where the file has it.
+    fn macros(&self) -> Vec<(usize, f32)> {
+        self.document
+            .macros_read()
+            .into_iter()
+            .map(|(index, bipolar)| {
+                let value = self.macro_value(index + 1);
+                (index + 1, if bipolar { 2.0 * value - 1.0 } else { value })
+            })
+            .collect()
+    }
+
     fn finish(&mut self) -> Result<(), String> {
         if self.changed {
             let text = self.text();
@@ -226,16 +263,18 @@ impl Session for FileSession {
             self.document.clone(),
             self.name.clone(),
             self.author.clone(),
+            self.macros.clone(),
             self.changed,
         ));
         Ok(())
     }
 
     fn abandon(&mut self) -> Result<(), String> {
-        if let Some((document, name, author, changed)) = self.kept.take() {
+        if let Some((document, name, author, macros, changed)) = self.kept.take() {
             self.document = document;
             self.name = name;
             self.author = author;
+            self.macros = macros;
             self.changed = changed;
         }
         Ok(())
@@ -641,5 +680,24 @@ mod tests {
             Ok(Command::SetRest { module: id(&instance), port: 2, value: 0.5 })
         );
         assert_eq!(to_instance(&copy, &instance, Command::StopNotes), Ok(Command::StopNotes));
+    }
+
+    #[test]
+    fn a_patch_file_keeps_its_macros_through_edits_and_a_batch_abandoned() {
+        let path = std::env::temp_dir().join(format!("calmsynth-cli-macros-{}.calmsynth", std::process::id()));
+        let mut session = FileSession::new(&path);
+        session.document.add(calmsynth_engine::modules::Macro::new(0));
+        session.set_macros(&[(1, 0.7), (9, 0.3)]);
+        session.finish().unwrap();
+        let saved = calmsynth_patchfile::from_text(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.macros(), [(1, 0.7)], "only the macros the patch reads");
+
+        let mut session = FileSession::open(&path).unwrap();
+        assert_eq!(session.macros(), [(1, 0.7)]);
+        session.begin().unwrap();
+        session.set_macros(&[(1, 0.1)]);
+        session.abandon().unwrap();
+        assert_eq!(session.macros(), [(1, 0.7)], "a batch abandoned puts them back");
+        let _ = std::fs::remove_file(&path);
     }
 }

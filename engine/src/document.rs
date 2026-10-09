@@ -835,7 +835,16 @@ impl Document {
     /// says, and 0 to 1 where none does.
     pub fn bipolar_macros(&self) -> Vec<bool> {
         let mut bipolar = vec![false; crate::MACROS];
-        let mut read = vec![false; crate::MACROS];
+        for (index, from_minus_1) in self.macros_read() {
+            bipolar[index] = from_minus_1;
+        }
+        bipolar
+    }
+
+    /// Each macro a module reads, from 0, in order, and whether it gives out -1 to 1, as the
+    /// first macro module that reads it says.
+    pub fn macros_read(&self) -> Vec<(usize, bool)> {
+        let mut read: Vec<(usize, bool)> = Vec::new();
         for placed in self.modules.values() {
             if placed.spec.name() != "macro" {
                 continue;
@@ -851,12 +860,12 @@ impl Document {
                 SettingValue::Choice { chosen, .. } if setting.name == "range" => Some(chosen),
                 _ => None,
             });
-            if let Some(index) = index.filter(|&index| index < crate::MACROS && !read[index]) {
-                read[index] = true;
-                bipolar[index] = range == Some(1);
+            if let Some(index) = index.filter(|&index| index < crate::MACROS && read.iter().all(|r| r.0 != index)) {
+                read.push((index, range == Some(1)));
             }
         }
-        bipolar
+        read.sort_by_key(|r| r.0);
+        read
     }
 
     /// Where each of a module's inputs rests, in the order of its spec's inputs: what the patch
