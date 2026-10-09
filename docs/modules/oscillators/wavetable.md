@@ -27,7 +27,8 @@ Settings, in the category "unison":
 * detune curve: Vital's power p, 1.5. 0 spaces the copies' pitches evenly; more bunches them towards the middle.
 * random phase: 0 to 1, 0. How much of a cycle each copy's phase is drawn from at a note's start; only where the note retriggers the wave.
 * random seed: by note (each voice's own series, going on note after note) or by time (the voice's seed mixed with the sample the note begins at, so a pre-roll changes the draws). By note.
-* spread mode: sides (Vital's) or spaced (Serum's); section 3.4. Sides.
+* spread mode: sides (Vital's, which is Serum's too: Serum's copies go in pairs panned hard to alternate sides, measured) or spaced; section 3.4. Sides.
+* blend law: Vital's or Serum's, how the blend sets the copies' levels; section 3.4. Vital's.
 
 Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, rests at 0.2); blend (0, the middle pair alone, to 1, the rest alone; 0.8); spread (0, both channels the same, to 1; 1).
 
@@ -133,6 +134,19 @@ gains, more than two copies, blend b held to 0..1:
   pair 0's lanes at g c, the rest at g d
 two copies or fewer: every lane at 1
 ```
+
+Serum's blend law, measured from Serum's renders of a saw's first harmonic with each copy apart in pitch, each lane's level against a lone copy's in its channel: the middle (the middle copy where the copies are odd, the inner pair where even) at base + m(b), the rest at base + r(b), in dB, with m and r in a straight line between
+
+```text
+b      0      0.25   0.5    0.75   1
+m(b)   0     -0.3   -1.3   -3.3   -7.0
+r(b)  -19.0  -10.3  -1.9   +2.6   +3.5
+base  -7.1 - 0.25 (copies - 3)          odd copies
+      +0.7 - 0.25 (copies - 4), the rest a further -8.1    even copies
+two copies: each at -1.8; one: as it is
+```
+
+So Serum keeps no power: its unison grows louder with the blend and falls a quarter of a dB a copy. Made so, an imported unison of two to seven copies is within 0.1 LU of Serum's at every blend measured (docs/cli/import.md).
 
 Spread, mode sides: each lane is hard on its side, and the two summed channels are then narrowed together:
 

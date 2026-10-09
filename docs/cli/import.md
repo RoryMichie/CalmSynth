@@ -31,6 +31,14 @@ unison detune              semitones to the outermost copy = k^2 * 48 * the osci
 free LFO rate              Hz = 100 k^4
 ```
 
+Measured against Serum through the harness (section 4) and fitted where a formula was not found:
+
+* Env 1 to 3: every sustain is k^2 (Env 2 at 0.5 holds 0.250, at 0.25 0.0625); the times as above; each stage's curve is the exponential of the LFOs' segments, h(c) = (1 - c)^2.5 / (c^2.5 + (1 - c)^2.5): an attack's level halfway is 1 - h(c), a decay's or release's level left halfway h(c). Within 0.25 dB heard of Serum.
+* The sub's level is linear in its knob, dB = 20 log10 k - 3.64; the noise's is the oscillators' and 0.85 dB louder. The noise's pitch, not following the key: 96 semitones over the knob's upper half, 384 over its lower.
+* The unison: Serum's copies are Vital's sides, evenly apart in semitones (detune curve 0), with Serum's blend law (docs/modules/oscillators/wavetable.md, section 3.4): two to seven copies within 0.1 LU of Serum at every blend.
+* The state-variable filters' resonance as a Q and a level into the filter, fitted at 11 points: within 0.2 to 0.5 dB heard to 70 percent; the band pass by its own points, gaining as it rings. The warp mode is its index over 23: Serum's list has an empty 24th entry.
+* The level: 13.7 dB on the master volume brings the init patch to Serum's loudness, the voice sum resting at a quarter.
+
 ## 3. Modulation as Serum makes it
 
 Serum adds a slot to the knob it modulates, in the knob's 0 to 1, and only then turns the knob into units by its curve (reference/serum-preset.md, section 2.1). So a modulated parameter is made as a map, "<parameter> knob": its input rests at the knob's value, every slot from a source adds to its input in the knob's terms (amount times output, from 0 or, bipolar, from minus that), and its entries are the curve, 33 points in a straight line between, or one a step where the knob is stepped; its output adds onto the target input, which rests at 0 and at what other parameters give it. A cutoff swept by an envelope therefore moves evenly in octaves, as Serum's does. An aux source multiplies the slot's minimum and maximum, by 1 less itself where the aux is inverted. A slot whose destination is not made, or whose source is not, is left out and said.
@@ -41,6 +49,6 @@ serum-host plays a preset through Serum itself: `serum-host render <preset.fxp> 
 
 ## 5. Open
 
-* Not yet measured against Serum: the filters' resonance as Q (an exponential from 0.7071 to 22.6 stands in), drive, the envelopes' curves (straight stand in), the sub's and noise's levels, the warps' amounts, and every effect's parameters past its mix.
-* Not yet made: the noise's pitch, the envelopes' hold, an LFO's smoothing, rise, and delay, a modulated LFO rate, Serum's FM, AM, and RM warps, the other warps but sync, bend, pulse width, and quantize, the Hyper's dimension, the filters' variation and stereo, chaos and the note-on randoms, the polyphony, glide, and the remap curves.
+* Not yet measured against Serum: the MG ladders' resonance and drive (fits of four parameters come within 0.2 to 0.4 dB, not yet made curves), the filters past 70 percent resonance, the warps' amounts, and every effect's parameters past its mix; sixteen copies of unison, 1.8 LU loud and wider than Serum's.
+* Not yet made: the envelopes' hold, an LFO's smoothing, rise, and delay, a modulated LFO rate, Serum's FM, AM, and RM warps, the other warps but sync, bend, pulse width, and quantize, the Hyper's dimension, the filters' variation and stereo, chaos and the note-on randoms, the polyphony, glide, and the remap curves.
 * A patch file does not keep a macro's value, so an import opens with its macros at 0 where Serum's preset had them turned: a starting value for a macro is Rory's to decide.

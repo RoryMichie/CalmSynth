@@ -228,6 +228,9 @@ pub struct WavetableOscillator {
     pub spread: f32,
     /// How the copies are placed between the channels: each on its own side, or spaced.
     pub spread_mode: SpreadMode,
+    /// How the blend sets the copies' levels: Vital's, the power kept whatever the blend, or,
+    /// where true, Serum's, as measured from Serum's renders (section 3.4).
+    pub serum_blend: bool,
     /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
@@ -356,6 +359,7 @@ impl WavetableOscillator {
             blend: 0.8,
             spread: 1.0,
             spread_mode: SpreadMode::Sides,
+            serum_blend: false,
             random_phase: 0.0,
             seed_by_time: false,
             warp: PhaseWarp::None,
@@ -482,6 +486,33 @@ struct Due {
     bends: [f32; 2],
 }
 
+/// The middle pair's and the rest's levels as Serum sets them, each lane against a lone copy:
+/// measured from Serum's renders of a saw's first harmonic, each copy apart in pitch (docs/
+/// modules/oscillators/wavetable.md, section 3.4). The middle is the middle copy where there is
+/// an odd number, and the inner pair where even; the level falls a quarter of a dB a copy.
+fn serum_gains(copies: usize, blend: f32) -> (f32, f32) {
+    const MIDDLE: [f32; 5] = [0.0, -0.3, -1.3, -3.3, -7.0];
+    const REST: [f32; 5] = [-19.0, -10.3, -1.9, 2.6, 3.5];
+    let at = |table: &[f32; 5]| {
+        let x = blend.clamp(0.0, 1.0) * 4.0;
+        let i = (x.floor() as usize).min(3);
+        table[i] + (table[i + 1] - table[i]) * (x - i as f32)
+    };
+    let db = |d: f32| 10f32.powf(d / 20.0);
+    match copies {
+        0 | 1 => (1.0, 0.0),
+        2 => (db(-1.8), 0.0),
+        n if n % 2 == 1 => {
+            let base = -7.1 - 0.25 * (n - 3) as f32;
+            (db(base + at(&MIDDLE)), db(base + at(&REST)))
+        }
+        n => {
+            let base = 0.7 - 0.25 * (n - 4) as f32;
+            (db(base + at(&MIDDLE)), db(base + at(&REST) - 8.1))
+        }
+    }
+}
+
 struct Wavetables {
     table: Arc<Wavetable>,
     copies: usize,
@@ -491,6 +522,8 @@ struct Wavetables {
     /// Whether the copies are spaced, and each pair's place, as a share of the spread.
     spaced: bool,
     places: [f32; MOST_COPIES / 2],
+    /// The blend sets the levels as Serum's does.
+    serum_blend: bool,
     random_phase: f32,
     seed_by_time: bool,
     warping: PhaseWarp,
@@ -616,6 +649,11 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
             Setting {
+                category: "unison",
+                name: "blend law",
+                value: choice(usize::from(self.serum_blend), options::BLEND_LAWS),
+            },
+            Setting {
                 category: "warp",
                 name: "warp mode",
                 value: choice(
@@ -727,6 +765,7 @@ impl ModuleSpec for WavetableOscillator {
             "spread mode" => {
                 changed.spread_mode = SPREAD_MODES_IN_ORDER[change.choice(options::SPREAD_MODES)?];
             }
+            "blend law" => changed.serum_blend = change.choice(options::BLEND_LAWS)? == 1,
             "warp mode" => {
                 changed =
                     changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
@@ -914,6 +953,7 @@ impl ModuleSpec for WavetableOscillator {
             pairs,
             outward,
             spaced: self.spread_mode.spaces(copies),
+            serum_blend: self.serum_blend,
             places: places(copies),
             random_phase: self.random_phase,
             seed_by_time: self.seed_by_time,
@@ -1132,7 +1172,9 @@ impl Wavetables {
         let blend_changed = blend.to_bits() != playing.blend_was;
         if blend_changed {
             playing.blend_was = blend.to_bits();
-            playing.gains = if self.copies <= 2 {
+            playing.gains = if self.serum_blend {
+                serum_gains(self.copies, blend)
+            } else if self.copies <= 2 {
                 (1.0, 0.0)
             } else {
                 let b = blend.clamp(0.0, 1.0);

@@ -264,6 +264,7 @@ pub(crate) mod options {
     pub const RANDOM_SEEDS: &[&str] = &["by note", "by time"];
     /// How a unison's copies are placed between the channels: Vital's or Serum's.
     pub const SPREAD_MODES: &[&str] = &["sides", "spaced"];
+    pub const BLEND_LAWS: &[&str] = &["Vital's", "Serum's"];
     pub const SPECTRAL_WARPS: &[&str] = &[
         "none",
         "vocode",

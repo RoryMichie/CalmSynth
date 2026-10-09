@@ -337,6 +337,30 @@ fn copies_not_detuned_add_up_by_the_blend() {
     }
 }
 
+#[test]
+fn serums_blend_law_sets_the_copies_as_serum_does() {
+    // Three copies not detuned, all in one channel's sum: the middle and the two others as
+    // measured from Serum, 7.1 dB under a lone copy at blend 0, and 19 dB under that the rest.
+    let (alone, _) = played(WavetableOscillator::ratio(one_sine(), 1.0), 2000);
+    let db = |d: f32| 10f32.powf(d / 20.0);
+    for (blend, middle, rest) in [(0.0, -7.1, -26.1), (1.0, -14.1, -3.6)] {
+        let (together, _) = played(
+            WavetableOscillator {
+                detune: 0.0,
+                blend,
+                serum_blend: true,
+                ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3)
+            },
+            2000,
+        );
+        // The left channel holds the middle copy and one other.
+        let scale = db(middle) + db(rest);
+        for (n, (a, b)) in together.iter().zip(&alone).enumerate() {
+            assert!((a - b * scale).abs() < 1e-4, "blend {blend}, at {n}: {a} and {b}");
+        }
+    }
+}
+
 /// The level of the component at `frequency` in so many samples at 48 kHz.
 fn level_at(samples: &[f32], frequency: f64) -> f64 {
     let (mut re, mut im) = (0.0, 0.0);

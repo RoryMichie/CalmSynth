@@ -67,6 +67,10 @@ enum Curve {
     FxCutoff,
     /// A straight line from a to b.
     Line(f64, f64),
+    /// The sub's level, linear in the knob: dB = 20 log10 k - 3.64, measured against Serum.
+    SubLevel,
+    /// k^2: an envelope's sustain level, which Serum shows for Env 1 as 40 log10 k dB.
+    Square,
     /// Steps of `step` from `from`, by round(k * count): an octave or a semitone knob.
     Steps(f64, f64, f64),
     /// Semitones from the note to the outermost copies: k^2 * 48 * range.
@@ -75,6 +79,8 @@ enum Curve {
     Shown(usize, f64),
     /// A resonance knob as a Q, 0.7071 at none to 22.6 at full, by octaves; not yet measured.
     Resonance,
+    /// Through measured points (knob, value), in a straight line between, held past the ends.
+    Points(&'static [(f64, f64)]),
 }
 
 impl Curve {
@@ -87,10 +93,19 @@ impl Curve {
             Curve::Cutoff => (8.1758 * 2f64.powf(11.4 * k)).min(22_050.0),
             Curve::FxCutoff => 8.1758 * 2f64.powf(10.666 * k),
             Curve::Line(a, b) => a + (b - a) * k,
+            Curve::Square => k * k,
+            Curve::SubLevel => if k <= 1e-6 { -150.0 } else { 20.0 * k.log10() - 3.64 },
             Curve::Steps(from, step, count) => from + step * (k * count).round(),
             Curve::Detune(range) => k * k * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Resonance => 0.7071 * 2f64.powf(5.0 * k),
+            Curve::Points(pts) => {
+                let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
+                if i == 0 { return pts[0].1; }
+                let (a, b) = (pts[i - 1], pts[i]);
+                if b.0 <= k { return b.1; }
+                a.1 + (b.1 - a.1) * (k - a.0) / (b.0 - a.0)
+            }
         }
     }
 
@@ -127,6 +142,14 @@ struct Target {
 mod effects;
 mod filter;
 mod lfo;
+
+/// Each Serum parameter used, to the inputs it sets: most set one; a filter's resonance sets its
+/// Q and the level into it.
+type Targets = BTreeMap<usize, Vec<Target>>;
+
+fn put(targets: &mut Targets, i: usize, t: Target) {
+    targets.entry(i).or_default().push(t);
+}
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
     let mut b = Builder { lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: Vec::new() };
@@ -247,12 +270,12 @@ impl Builder {
         }
         self.setting("Noise", "mode", "loop");
         self.setting("Noise", "key tracking", "0");
-        self.say("Noise: played at its own pitch, as Serum's noise with its key tracking off; the Noise Pitch knob is not yet made.");
     }
 
     /// An oscillator's warp, as near as CalmSynth's warps come.
-    fn warp(&mut self, name: &str, letter: &str, patch: &Patch, targets: &mut BTreeMap<usize, Target>) {
-        let mode = (p(patch, &format!("WarpOsc{letter}")) * 22.0).round() as usize;
+    fn warp(&mut self, name: &str, letter: &str, patch: &Patch, targets: &mut Targets) {
+        // Over 23: Serum's list has a 24th, empty entry (the host's display, at steps of 0.001).
+        let mode = (p(patch, &format!("WarpOsc{letter}")) * 23.0).round() as usize;
         let serum = ["off", "Sync", "Sync 1/2 Win.", "Sync Window", "Bend +", "Bend -", "Bend +/-", "PWM", "Asym +", "Asym -", "Asym +/-", "Flip", "Mirror", "Remap 1", "Remap 2", "Remap 3", "Remap 4", "Quantize", "FM", "AM", "RM", "FM (Noise)", "FM (Sub)"];
         let ours = match mode {
             0 => None,
@@ -265,7 +288,7 @@ impl Builder {
         let amount = index(&format!("{letter} Warp"));
         if let Some(ours) = ours {
             self.setting(name, "warp mode", ours);
-            targets.insert(amount, Target { module: name.into(), input: "warp".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
+            put(targets, amount, Target { module: name.into(), input: "warp".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
             if !matches!(mode, 1 | 17) {
                 self.say(format!("{name}: Serum's {} warp is played as CalmSynth's {ours}, which bends otherwise.", serum[mode]));
             }
@@ -276,16 +299,16 @@ impl Builder {
 
     fn build(&mut self, patch: &Patch, embedded: &Embedded, places: &Places) {
         let on = |name: &str| patch.param(name) > 0.5;
-        self.line(format!("name {}", q(&patch.name)));
+        self.line(format!("name -- {}", q(&patch.name)));
         if !patch.author.is_empty() {
-            self.line(format!("author {}", q(&format!("{} (from Serum)", patch.author))));
+            self.line(format!("author -- {}", q(&format!("{} (from Serum)", patch.author))));
         }
         self.line("remove VA1");
         let _ = std::fs::create_dir_all(&places.scratch);
         // Each Serum parameter used, to its target; what is modulated is gathered first, so that
         // a modulated parameter is made through its knob (section 3 of docs/cli/import.md).
         let modulated: Vec<usize> = patch.mods.iter().map(|m| m.destination as usize).collect();
-        let mut targets: BTreeMap<usize, Target> = BTreeMap::new();
+        let mut targets: Targets = BTreeMap::new();
         let mut routed: Vec<String> = Vec::new();
         let mut direct: Vec<String> = Vec::new();
 
@@ -299,7 +322,11 @@ impl Builder {
             let track = p(patch, &format!("Osc{letter}PitchTrack")) > 0.5;
             self.setting(&name, "key tracking", if track { "1" } else { "0" });
             self.setting(&name, "retrigger", "every note");
-            self.setting(&name, "spread mode", "spaced");
+            // Serum's copies are Vital's: pairs panned hard to alternate sides, evenly apart in
+            // semitones (measured: four copies at full detune sit at -2, -0.67, 0.67, and 2).
+            self.setting(&name, "spread mode", "sides");
+            self.setting(&name, "detune curve", "0");
+            self.setting(&name, "blend law", "Serum's");
             self.setting(&name, "interpolation", "crossfade");
             self.table(&name, osc, patch, embedded, places);
             let unison = (p(patch, &format!("{letter} Unison")) * 15.0).round() as usize + 1;
@@ -307,24 +334,24 @@ impl Builder {
             self.setting(&name, "random phase", &n(p(patch, &format!("{letter} RandPhase"))));
             let range = f64::from(range_word(patch, osc));
             let t = |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
-            targets.insert(index(&format!("{letter} Octave")), t("pitch", Curve::Steps(-48.0, 12.0, 8.0)));
-            targets.insert(index(&format!("{letter} Semi")), t("pitch", Curve::Steps(-12.0, 1.0, 24.0)));
-            targets.insert(index(&format!("{letter} Fine")), t("pitch", Curve::Line(-1.0, 1.0)));
-            targets.insert(index(&format!("{letter} CoarsePit")), t("pitch", Curve::Line(-64.0, 64.0)));
-            targets.insert(index(&format!("{letter} WTPos")), t("frame", Curve::Line(0.0, 1.0)));
-            targets.insert(index(&format!("{letter} UniDet")), t("detune", Curve::Detune(range)));
-            targets.insert(index(&format!("{letter} UniBlend")), t("blend", Curve::Line(0.0, 1.0)));
-            targets.insert(index(&format!("{letter} Uni LR")), t("spread", Curve::Line(0.0, 1.0)));
-            targets.insert(index(&format!("{letter} Phase")), t("phase", Curve::Line(0.0, 1.0)));
+            put(&mut targets, index(&format!("{letter} Octave")), t("pitch", Curve::Steps(-48.0, 12.0, 8.0)));
+            put(&mut targets, index(&format!("{letter} Semi")), t("pitch", Curve::Steps(-12.0, 1.0, 24.0)));
+            put(&mut targets, index(&format!("{letter} Fine")), t("pitch", Curve::Line(-1.0, 1.0)));
+            put(&mut targets, index(&format!("{letter} CoarsePit")), t("pitch", Curve::Line(-64.0, 64.0)));
+            put(&mut targets, index(&format!("{letter} WTPos")), t("frame", Curve::Line(0.0, 1.0)));
+            put(&mut targets, index(&format!("{letter} UniDet")), t("detune", Curve::Detune(range)));
+            put(&mut targets, index(&format!("{letter} UniBlend")), t("blend", Curve::Line(0.0, 1.0)));
+            put(&mut targets, index(&format!("{letter} Uni LR")), t("spread", Curve::Line(0.0, 1.0)));
+            put(&mut targets, index(&format!("{letter} Phase")), t("phase", Curve::Line(0.0, 1.0)));
             self.warp(&name, letter, patch, &mut targets);
             let volume = format!("{name} volume");
             self.add("gain", &volume, None);
             self.connect(&name, "audio", &volume, "audio");
-            targets.insert(index(&format!("{letter} Vol")), Target { module: volume.clone(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
+            put(&mut targets, index(&format!("{letter} Vol")), Target { module: volume.clone(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
             let pan = format!("{name} pan");
             self.add("pan", &pan, None);
             self.connect(&volume, "audio", &pan, "audio");
-            targets.insert(index(&format!("{letter} Pan")), Target { module: pan.clone(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
+            put(&mut targets, index(&format!("{letter} Pan")), Target { module: pan.clone(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
             if on(&format!("Osc{letter}>Fil")) { routed.push(pan) } else { direct.push(pan) }
         }
 
@@ -334,16 +361,22 @@ impl Builder {
             self.noise(patch, embedded, places);
             self.add("gain", "Noise volume", None);
             self.connect("Noise", "audio", "Noise volume", "audio");
-            targets.insert(index("Noise Level"), Target { module: "Noise volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
+            // 0.85 dB louder than its curve says, measured at two levels against Serum.
+            put(&mut targets, index("Noise Level"), Target { module: "Noise volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.85 });
+            // The pitch knob, the noise not following the key, as Serum's is unless its key tracking
+            // is on: 96 semitones over the knob's upper half and 384 over its lower, measured.
+            put(&mut targets, index("Noise Pitch"), Target { module: "Noise".into(), input: "pitch".into(), curve: Curve::Points(&[(0.0, -192.0), (0.5, 0.0), (1.0, 48.0)]), offset: 0.0 });
             self.add("pan", "Noise pan", None);
             self.connect("Noise volume", "audio", "Noise pan", "audio");
-            targets.insert(index("Noise Pan"), Target { module: "Noise pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
+            put(&mut targets, index("Noise Pan"), Target { module: "Noise pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
             if on("OscN>Fil") { routed.push("Noise pan".into()) } else { direct.push("Noise pan".into()) }
         }
 
         // The sub.
         if on("Osc S On") {
             self.add("sine", "Sub", Some(true));
+            self.setting("Sub", "key tracking", "1");
+            self.setting("Sub", "retrigger", "every note");
             self.setting("Sub", "edge smoothing", "smooth");
             let shape = (p(patch, "SubOscShape") * 5.0).round() as usize;
             let (ours, exact) = match shape {
@@ -358,13 +391,13 @@ impl Builder {
             if !exact {
                 self.say(format!("Sub: Serum's {} shape is played as a {ours}.", ["sine", "rounded rectangle", "triangle", "saw", "square", "pulse"][shape.min(5)]));
             }
-            targets.insert(index("SubOscOctave"), Target { module: "Sub".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
+            put(&mut targets, index("SubOscOctave"), Target { module: "Sub".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
             self.add("gain", "Sub volume", None);
             self.connect("Sub", "audio", "Sub volume", "audio");
-            targets.insert(index("Sub Osc Level"), Target { module: "Sub volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
+            put(&mut targets, index("Sub Osc Level"), Target { module: "Sub volume".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 0.0 });
             self.add("pan", "Sub pan", None);
             self.connect("Sub volume", "audio", "Sub pan", "audio");
-            targets.insert(index("Sub Osc Pan"), Target { module: "Sub pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
+            put(&mut targets, index("Sub Osc Pan"), Target { module: "Sub pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
             if on("OscS>Fil") { routed.push("Sub pan".into()) } else { direct.push("Sub pan".into()) }
         }
 
@@ -376,14 +409,14 @@ impl Builder {
                 self.connect(r, "audio", "Filter input", "audio");
             }
             let made = filter::make(self, "Filter", kind, patch, &mut targets, false);
-            if let Some(out) = made {
-                self.connect("Filter input", "audio", "Filter", "audio");
+            if let Some((input, out)) = made {
+                self.connect("Filter input", "audio", &input, "audio");
                 let mix = p(patch, "Fil Mix");
                 if mix < 0.999 || modulated.contains(&index("Fil Mix")) {
                     self.add("crossfade", "Filter mix", None);
                     self.connect("Filter input", "audio", "Filter mix", "a");
                     self.connect(&out, "audio", "Filter mix", "b");
-                    targets.insert(index("Fil Mix"), Target { module: "Filter mix".into(), input: "mix".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
+                    put(&mut targets, index("Fil Mix"), Target { module: "Filter mix".into(), input: "mix".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
                     direct.push("Filter mix".into());
                 } else {
                     direct.push(out);
@@ -412,10 +445,10 @@ impl Builder {
                 _ => ("Env3 Atk", "Env3 Hld", "Env3 Dec", "Env3 Sus", "Env3 Rel"),
             };
             let t = |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
-            targets.insert(index(atk), t("attack", Curve::EnvTime));
-            targets.insert(index(dec), t("decay", Curve::EnvTime));
-            targets.insert(index(rel), t("release", Curve::EnvTime));
-            targets.insert(index(sus), t("sustain", Curve::Line(0.0, 1.0)));
+            put(&mut targets, index(atk), t("attack", Curve::EnvTime));
+            put(&mut targets, index(dec), t("decay", Curve::EnvTime));
+            put(&mut targets, index(rel), t("release", Curve::EnvTime));
+            put(&mut targets, index(sus), t("sustain", Curve::Square));
             let held = Curve::EnvTime.at(p(patch, hold));
             if held > 0.0005 {
                 self.say(format!("{name}: Serum holds the peak {:.0} ms before the decay; this envelope has no hold, and decays at once.", held * 1000.0));
@@ -442,10 +475,10 @@ impl Builder {
                 }
             }
         }
-        let mut knobs: BTreeMap<usize, String> = BTreeMap::new();
+        let mut knobs: BTreeMap<(usize, usize), String> = BTreeMap::new();
         for m in &patch.mods {
             let d = m.destination as usize;
-            let Some(target) = targets.get(&d).cloned() else {
+            let Some(all) = targets.get(&d).cloned() else {
                 self.say(format!("Slot {}: {} to {} is left out: {} is not made.", m.slot + 1, source_name(m.source), PARAMS[d].0, PARAMS[d].0));
                 continue;
             };
@@ -456,33 +489,37 @@ impl Builder {
             if m.aux_mode == AuxMode::Bypass {
                 continue;
             }
-            let knob = match knobs.get(&d) {
-                Some(k) => k.clone(),
-                None => {
-                    let k = self.knob(d, &target, patch.params[d].into());
-                    knobs.insert(d, k.clone());
-                    k
-                }
-            };
-            let depth = f64::from(m.amount * m.output);
-            let (lo, hi) = if m.bipolar { (-depth, depth) } else { (0.0, depth) };
-            let name = format!("slot {}", m.slot + 1);
-            self.modulate(&from, &out, &knob, "in", lo, hi, &name);
-            if m.aux != 0 {
-                if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
-                    let (alo, ahi) = if m.aux_mode == AuxMode::Inverted { (1.0, 0.0) } else { (0.0, 1.0) };
-                    for end in ["minimum", "maximum"] {
-                        let aux = format!("{name} aux {end}");
-                        self.modulate(&afrom, &aout, &name, end, alo, ahi, &aux);
-                        self.line(format!("combines {} multiplies", q(&aux)));
+            for (ti, target) in all.iter().enumerate() {
+                let knob = match knobs.get(&(d, ti)) {
+                    Some(k) => k.clone(),
+                    None => {
+                        let k = self.knob(d, ti, target, patch.params[d].into());
+                        knobs.insert((d, ti), k.clone());
+                        k
+                    }
+                };
+                let depth = f64::from(m.amount * m.output);
+                let (lo, hi) = if m.bipolar { (-depth, depth) } else { (0.0, depth) };
+                let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {}", m.slot + 1, target.input) };
+                self.modulate(&from, &out, &knob, "in", lo, hi, &name);
+                if m.aux != 0 {
+                    if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
+                        let (alo, ahi) = if m.aux_mode == AuxMode::Inverted { (1.0, 0.0) } else { (0.0, 1.0) };
+                        for end in ["minimum", "maximum"] {
+                            let aux = format!("{name} aux {end}");
+                            self.modulate(&afrom, &aout, &name, end, alo, ahi, &aux);
+                            self.line(format!("combines {} multiplies", q(&aux)));
+                        }
                     }
                 }
             }
         }
         // What is not modulated is set at its rest.
-        for (&i, t) in &targets {
-            if !knobs.contains_key(&i) {
-                self.rest(t, patch.params[i].into());
+        for (&i, all) in &targets {
+            for (ti, t) in all.iter().enumerate() {
+                if !knobs.contains_key(&(i, ti)) {
+                    self.rest(t, patch.params[i].into());
+                }
             }
         }
         self.rests();
@@ -491,8 +528,8 @@ impl Builder {
     /// A modulated parameter made as Serum makes it: a map from the knob, 0 to 1, to the
     /// parameter's units, by Serum's own curve, its input at the knob's rest, the slots adding
     /// to its input in the knob's terms, and its output the target's (section 3).
-    fn knob(&mut self, i: usize, t: &Target, rest: f64) -> String {
-        let name = format!("{} knob", PARAMS[i].0);
+    fn knob(&mut self, i: usize, ti: usize, t: &Target, rest: f64) -> String {
+        let name = if ti == 0 { format!("{} knob", PARAMS[i].0) } else { format!("{} knob to {}", PARAMS[i].0, t.input) };
         self.add("map", &name, None);
         let entries: Vec<(f64, f64)> = if t.curve.stepped() {
             let Curve::Steps(_, _, count) = t.curve else { unreachable!() };
@@ -688,7 +725,10 @@ fn range_word(patch: &Patch, osc: usize) -> f32 {
     if w > 0.0 { w } else { 1.0 / 24.0 }
 }
 
-/// An envelope stage's curve as CalmSynth's halfway, not yet measured against Serum: straight.
-fn envelope_halfway(_stage: &str, _c: f64) -> f64 {
-    0.5
+/// An envelope stage's curve as CalmSynth's halfway, measured through serum-host (Env 2 into a
+/// pitch): the same exponential as an LFO segment's, h(c) = (1 - c)^2.5 / (c^2.5 + (1 - c)^2.5),
+/// the attack's level halfway being 1 - h(c), and a decay's or release's level left halfway h(c).
+fn envelope_halfway(stage: &str, c: f64) -> f64 {
+    let h = lfo::halfway(c);
+    if stage == "A" { 1.0 - h } else { h }
 }

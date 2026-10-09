@@ -1,8 +1,7 @@
 //! Serum's filter types as CalmSynth's filters, the nearest where there is no match yet.
 
-use super::{Builder, Curve, Target, index, p};
+use super::{Builder, Curve, Target, Targets, index, p, put};
 use crate::patch::Patch;
-use std::collections::BTreeMap;
 
 /// What a Serum filter type is made as.
 enum Made {
@@ -71,9 +70,26 @@ fn kind(t: usize) -> (Made, bool) {
     }
 }
 
-/// Makes Serum's filter of type `t` as `name`, its audio in and out by that name, and its knobs'
-/// targets; false where nothing is made.
-pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets: &mut BTreeMap<usize, Target>, fx: bool) -> Option<String> {
+/// Serum's resonance on its state-variable low and high passes as CalmSynth's Q, and the level
+/// into the filter in dB, each fitted against Serum on a saw at C3 with the cutoff at 425 Hz:
+/// within 0.2 to 0.5 dB heard to 70 percent; past it Serum's filter saturates as it nears
+/// ringing, and the fits are looser (docs/cli/import.md, section 5).
+const SVF_Q: &[(f64, f64)] = &[(0.0, 0.62), (0.1, 1.1), (0.2, 1.58), (0.3, 2.0), (0.4, 2.55), (0.5, 3.3), (0.6, 4.4), (0.7, 7.0), (0.8, 14.0), (0.9, 22.0), (1.0, 30.0)];
+const SVF_DB: &[(f64, f64)] = &[(0.0, -0.2), (0.1, -3.0), (0.2, -5.4), (0.3, -7.1), (0.4, -8.6), (0.5, -9.8), (0.6, -10.9), (0.7, -12.3), (0.8, -13.5), (0.9, -13.4), (1.0, -13.8)];
+/// The band pass's, which gains as it rings where CalmSynth's keeps its centre at 0 dB.
+const BAND_Q: &[(f64, f64)] = &[(0.0, 0.38), (0.1, 1.08), (0.2, 1.45), (0.3, 1.87), (0.5, 3.3), (0.7, 5.67), (0.8, 9.1), (1.0, 12.0)];
+const BAND_DB: &[(f64, f64)] = &[(0.0, -7.5), (0.1, -2.05), (0.2, -1.75), (0.3, -1.34), (0.5, 1.0), (0.7, 3.5), (0.8, 6.8), (1.0, 8.3)];
+
+/// Makes Serum's filter of type `t` as `name`, after a gain "<name> level" that its resonance
+/// may turn down, with its knobs' targets: the module the sound goes into and the one it comes
+/// out of, or nothing where nothing is made.
+pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets: &mut Targets, fx: bool) -> Option<(String, String)> {
+    let level = format!("{name} level");
+    if matches!(kind(t).0, Made::None) {
+        b.say(format!("{name}: Serum's {} is not made yet; the sound goes round it.", crate::patch::FILTER_TYPES.get(t).copied().unwrap_or("?")));
+        return None;
+    }
+    b.add("gain", &level, None);
     let mut out = name.to_string();
     let types = crate::patch::FILTER_TYPES;
     let (made, exact) = kind(t);
@@ -84,14 +100,16 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     match made {
         Made::Svf(response, stages) => {
             b.add(response, name, None);
-            targets.insert(index(cut), tgt(name, "cutoff", curve));
-            targets.insert(index(reso), tgt(name, "Q", Curve::Resonance));
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            let (qs, dbs) = if response == "band pass" { (BAND_Q, BAND_DB) } else { (SVF_Q, SVF_DB) };
+            put(targets, index(reso), tgt(name, "Q", Curve::Points(qs)));
+            put(targets, index(reso), tgt(&level, "dB", Curve::Points(dbs)));
             if stages == 2 {
                 let second = format!("{name} 2");
                 b.add(response, &second, None);
                 b.connect(name, "audio", &second, "audio");
                 b.set(&second, "cutoff", curve.at(p(patch, cut)));
-                b.set(&second, "Q", Curve::Resonance.at(p(patch, reso)));
+                b.set(&second, "Q", Curve::Points(qs).at(p(patch, reso)));
                 b.say(format!("{name}: two filters in a row stand for Serum's {serum}; the second's cutoff and Q are not modulated."));
                 out = second;
             }
@@ -99,15 +117,15 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
         Made::Ladder(response) => {
             b.add("ladder low pass 24 dB", name, None);
             b.setting(name, "response", response);
-            targets.insert(index(cut), tgt(name, "cutoff", curve));
-            targets.insert(index(reso), tgt(name, "Q", Curve::Resonance));
-            targets.insert(index(drive), tgt(name, "drive", Curve::Line(0.0, 24.0)));
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "Q", Curve::Resonance));
+            put(targets, index(drive), tgt(name, "drive", Curve::Line(0.0, 24.0)));
         }
         Made::Diode(response) => {
             b.add("diode ladder 24 dB", name, None);
             b.setting(name, "response", response);
-            targets.insert(index(cut), tgt(name, "cutoff", curve));
-            targets.insert(index(reso), tgt(name, "resonance", Curve::Line(0.0, 1.0)));
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "resonance", Curve::Line(0.0, 1.0)));
         }
         Made::Comb { negative, flange } => {
             b.add("comb", name, None);
@@ -115,11 +133,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.setting(name, "negative", if negative { "on" } else { "off" });
             b.setting(name, "key tracking", "off");
             b.set(name, "mix", 1.0);
-            targets.insert(index(cut), tgt(name, "frequency", curve));
+            put(targets, index(cut), tgt(name, "frequency", curve));
         }
         Made::Phaser => {
             b.add("static phaser", name, None);
-            targets.insert(index(cut), tgt(name, "frequency", curve));
+            put(targets, index(cut), tgt(name, "frequency", curve));
         }
         Made::Formant => {
             b.add("formant", name, None);
@@ -127,18 +145,16 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
         Made::Eq(band) => {
             b.add("bell", name, None);
             b.setting(name, "band", band);
-            targets.insert(index(cut), tgt(name, "frequency", curve));
+            put(targets, index(cut), tgt(name, "frequency", curve));
         }
         Made::Crush => {
             b.add("bit crusher", name, None);
         }
-        Made::None => {
-            b.say(format!("{name}: Serum's {serum} is not made yet; the sound goes round it."));
-            return None;
-        }
+        Made::None => unreachable!(),
     }
     if !exact {
         b.say(format!("{name}: Serum's {serum} stands as the nearest CalmSynth has, not the same."));
     }
-    Some(out)
+    b.connect(&level, "audio", name, "audio");
+    Some((level, out))
 }
