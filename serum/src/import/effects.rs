@@ -75,15 +75,28 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             b.add("soft clipper", name, None);
             b.setting(name, "shape", shape);
             b.connect(last, "audio", name, "audio");
-            put(targets, index("Dist_Drv"), t(name, "drive", Curve::Line(0.0, 36.0)));
+            // Fitted against Serum on a saw at C3 at drives 0.25, 0.5, and 1, within 0.1 to 1.3
+            // dB heard: its SoftClip barely drives below half way, its Tube far harder; a gain
+            // after brings each to Serum's level. The other modes take the nearer of the two.
+            let tube_like = matches!(mode, 0 | 3 | 4 | 9 | 10 | 12 | 14 | 15);
+            let (drive, after): (&'static [(f64, f64)], &'static [(f64, f64)]) = if tube_like {
+                (&[(0.0, 0.0), (0.25, 8.9), (0.5, 14.2), (1.0, 44.0)], &[(0.0, 0.0), (0.25, -12.8), (0.5, -15.3), (1.0, -14.3)])
+            } else {
+                (&[(0.0, 0.0), (0.5, 0.0), (1.0, 19.8)], &[(0.0, -5.6), (0.25, -5.6), (0.5, -3.3), (1.0, -13.0)])
+            };
+            put(targets, index("Dist_Drv"), t(name, "drive", Curve::Points(drive)));
             put(targets, index("Dist_Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
+            let level = format!("{name} level");
+            b.add("gain", &level, None);
+            b.connect(name, "audio", &level, "audio");
+            put(targets, index("Dist_Drv"), t(&level, "dB", Curve::Points(after)));
             if !exact {
                 b.say(format!("{name}: Serum's {} is CalmSynth's {shape} shape.", modes[mode.min(15)]));
             }
             if p(patch, "Dist_PrePost") > 0.2 {
                 b.say(format!("{name}: its filter before or after is not made."));
             }
-            Some(name.into())
+            Some(level)
         }
         1 => {
             b.add("flanger", name, None);
