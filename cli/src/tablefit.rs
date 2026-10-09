@@ -152,6 +152,60 @@ fn starts(length: usize, onset: usize, period: f64, rate: u32) -> Vec<f64> {
     starts
 }
 
+/// The period the whole note holds to on average, near `near`, which YIN found from one period
+/// in the middle. A sound whose periods wander, as a buzz whose pitch jitters by a percent or two
+/// from one to the next, repeats too loosely for a lag to say its mean, and the 400th harmonic
+/// of a period 2 percent off is eight harmonics off; so the pitch is the one within 3 percent
+/// whose harmonics, up to the 200th, gather the most of the note's spectrum from the onset on:
+///
+/// ```text
+/// score(f) = sum over h from 1 to H of sqrt(|X(h f)|)
+/// ```
+///
+/// the square root so that the many quiet high harmonics, which say the pitch most finely,
+/// are not outweighed by the few loud low ones; in steps of a cent, between them by a parabola.
+fn mean_period(samples: &[f32], onset: usize, near: f64, rate: f64) -> f64 {
+    let start = onset + near.ceil() as usize;
+    if start + 8 * near as usize > samples.len() {
+        return near;
+    }
+    let held = &samples[start..];
+    let size = (held.len() * 8).next_power_of_two();
+    let mut padded = vec![0.0f32; size];
+    for (n, (out, &x)) in padded.iter_mut().zip(held).enumerate() {
+        let hann = 0.5 - 0.5 * (std::f64::consts::TAU * n as f64 / held.len() as f64).cos();
+        *out = x * hann as f32;
+    }
+    let magnitudes: Vec<f64> = calmsynth_dsp::fft::forward_real(&padded)
+        .iter()
+        .map(|c| f64::from(c.re.hypot(c.im)).sqrt())
+        .collect();
+    let bin = size as f64 / rate;
+    let at = |hertz: f64| {
+        let place = hertz * bin;
+        let below = place.floor() as usize;
+        let share = place - below as f64;
+        magnitudes[below] * (1.0 - share) + magnitudes[(below + 1).min(magnitudes.len() - 1)] * share
+    };
+    let centre = rate / near;
+    let harmonics = ((0.45 * rate / (centre * 1.03)) as usize).clamp(1, 200);
+    let cent = 2f64.powf(1.0 / 1200.0);
+    let steps = 52;
+    let scores: Vec<f64> = (-steps..=steps)
+        .map(|k| {
+            let f = centre * cent.powi(k);
+            (1..=harmonics).map(|h| at(h as f64 * f)).sum()
+        })
+        .collect();
+    let Some(best) = (1..scores.len() - 1).max_by(|&a, &b| scores[a].total_cmp(&scores[b])) else {
+        return near;
+    };
+    let (before, here, after) = (scores[best - 1], scores[best], scores[best + 1]);
+    let bend = before - 2.0 * here + after;
+    let nudge = if bend.abs() > 1e-12 { 0.5 * (before - after) / bend } else { 0.0 };
+    rate / (centre * cent.powf(best as f64 - steps as f64 + nudge.clamp(-0.5, 0.5)))
+}
+
 pub fn prepare(fit: &TableFit, targets: &[Target], most: usize) -> Result<Prepared, String> {
     let mut notes = Vec::new();
     for target in targets {
@@ -163,6 +217,7 @@ pub fn prepare(fit: &TableFit, targets: &[Target], most: usize) -> Result<Prepar
         let period = find_period(&mid, rate, expected / 2f64.sqrt(), expected * 2f64.sqrt())
             .unwrap_or(rate / expected);
         let length = fit.until.map_or(mid.len(), |s| ((s * rate) as usize).min(mid.len()));
+        let period = mean_period(&mid[..length], analysis::onset(&target.sound), period, rate);
         let starts = starts(length, analysis::onset(&target.sound), period, target.sound.rate);
         if starts.is_empty() {
             return Err(format!("{} is shorter than a period of its note", target.note));

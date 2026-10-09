@@ -1472,24 +1472,30 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             .collect();
         println!("{}'s table, each frame's mean harmonic by power: {}", t.name, each.join(", "));
     }
+    let (mut heard_last, mut heard_first) = (0.0, 0.0);
     for (t, target) in targets.iter().enumerate() {
         let heard = |d: &calmsynth_engine::Document, m: &[(usize, f32)]| -> Result<f64, String> {
             let sound = fit::played(d, m, target, &settings)?;
             Ok(regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db)
         };
         let (b, a) = (fitted.before[t], fitted.after[t]);
+        let (after, before) = (heard(&last, &last_macros)?, heard(&first, &first_macros)?);
+        heard_last += after;
+        heard_first += before;
         println!(
             "{}: heard {:.2} dB apart, from {:.2}; convergence {:.3}, from {:.3}; magnitudes {:.1} dB apart, from {:.1}",
-            target.note,
-            heard(&last, &last_macros)?,
-            heard(&first, &first_macros)?,
-            a.convergence,
-            b.convergence,
-            a.mean_db,
-            b.mean_db
+            target.note, after, before, a.convergence, b.convergence, a.mean_db, b.mean_db
         );
     }
-    if args.keep {
+    // The fit's start has its table solved afresh, so even where the fit keeps to its start, what
+    // it ends with can be heard further off than the patch as it stood, with its own table.
+    if args.keep && heard_last > heard_first {
+        println!(
+            "That is heard further from the targets than the patch as it stood, {:.2} dB against {:.2}, so nothing is kept.",
+            heard_last / targets.len() as f64,
+            heard_first / targets.len() as f64
+        );
+    } else if args.keep {
         let mut edits: Vec<_> = parameters
             .iter()
             .zip(&fitted.places)
