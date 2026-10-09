@@ -404,7 +404,7 @@ impl Builder {
             // -0.67, 0.67, and 2), and in its other modes by the engine's laws of them.
             self.setting(&name, "spread mode", "sides");
             self.setting(&name, "detune curve", "0");
-            self.setting(&name, "blend law", "Serum's");
+            self.setting(&name, "blend law", "rising");
             // The wavetable oscillator's detune laws, in Serum's order of its modes.
             let law = ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"][patch.unison_mode[osc].min(4)];
             self.setting(&name, "detune law", law);

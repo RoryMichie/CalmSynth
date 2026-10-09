@@ -264,7 +264,7 @@ pub(crate) mod options {
     pub const RANDOM_SEEDS: &[&str] = &["by note", "by time"];
     /// How a unison's copies are placed between the channels: Vital's or Serum's.
     pub const SPREAD_MODES: &[&str] = &["sides", "spaced"];
-    pub const BLEND_LAWS: &[&str] = &["Vital's", "Serum's"];
+    pub const BLEND_LAWS: &[&str] = &["even", "rising"];
     /// How a unison's copies are placed in pitch towards the outermost: by Vital's curve, or as
     /// one of Serum's unison modes, its linear being Vital's curve at 0.
     pub const DETUNE_LAWS: &[&str] = &["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"];

@@ -42,7 +42,7 @@ pub use migrate::{input_now, migrated, module_now};
 /// their numbers, "VA1", and a wavetable oscillator became "WT" and a Korg 35 "korg"; and 4
 /// since 4 October 2026, when an instrument kit's sympathetic level came to be in dB beside its
 /// strings; and 5 since 5 October 2026, when the output came to be called "master"; and 6 since 10 October
-/// 2026, when the wavetable oscillator's detune laws were named for what they do.
+/// 2026, when the wavetable oscillator's detune and blend laws were named for what they do.
 pub const FORMAT: u32 = 6;
 
 /// Who made a patch: their name in full, and the tag their patch files end with. Either may be

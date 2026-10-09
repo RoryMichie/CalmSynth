@@ -65,8 +65,8 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
 }
 
 /// From format 5 to format 6, the change of 10 October 2026 (Rory): the wavetable
-/// oscillator's detune laws are named for what they do, where they were named for Vital and
-/// Serum, whose names are in the setting's description.
+/// oscillator's detune and blend laws are named for what they do, where they were named for
+/// Vital and Serum, whose names are in the settings' descriptions.
 fn to_format_6(patch: &mut SavedPatch) {
     const RENAMED: [(&str, &str); 5] = [
         ("Vital's", "by the detune curve"),
@@ -79,9 +79,15 @@ fn to_format_6(patch: &mut SavedPatch) {
         if module.kind != "wavetable oscillator" {
             continue;
         }
-        let Some(Value::String(law)) = module.settings.get_mut("detune law") else { continue };
-        if let Some((_, now)) = RENAMED.iter().find(|(was, _)| was == law) {
-            *law = (*now).into();
+        if let Some(Value::String(law)) = module.settings.get_mut("detune law") {
+            if let Some((_, now)) = RENAMED.iter().find(|(was, _)| was == law) {
+                *law = (*now).into();
+            }
+        }
+        if let Some(Value::String(law)) = module.settings.get_mut("blend law") {
+            if let Some((_, now)) = [("Vital's", "even"), ("Serum's", "rising")].iter().find(|(was, _)| was == law) {
+                *law = (*now).into();
+            }
         }
     }
 }
