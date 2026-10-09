@@ -165,7 +165,10 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             b.connect(last, "audio", name, "audio");
             put(targets, index("Flg_Rate"), t(name, "rate", Curve::Shown(index("Flg_Rate"), 1.0)));
             put(targets, index("Flg_Feed"), t(name, "feedback", Curve::Line(-0.95, 0.95)));
-            put(targets, index("Flg_Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
+            // Fitted on a saw at C3 over 3 s: CalmSynth's flanger at its mix of 0.15 times Serum's
+            // wet comes nearest (3.5 dB heard at full wet, 1.6 to 1.9 below), where the mix of
+            // Serum's knob was 4.4 and 7.1.
+            put(targets, index("Flg_Wet"), t(name, "mix", Curve::Line(0.0, 0.15)));
             b.say(format!("{name}: CalmSynth's flanger, its depth and stereo phase as they come."));
             Some(name.into())
         }
@@ -174,7 +177,9 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             b.connect(last, "audio", name, "audio");
             put(targets, index("Phs_Rate"), t(name, "rate", Curve::Shown(index("Phs_Rate"), 1.0)));
             put(targets, index("Phs_Feed"), t(name, "feedback", Curve::Line(0.0, 0.95)));
-            put(targets, index("Phs_Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
+            // Fitted likewise, the phaser at 0.1 times Serum's wet (4.4 dB heard at full, 1.4 to 1.9
+            // below); CalmSynth's phaser is not like Serum's, nearest at a little of it.
+            put(targets, index("Phs_Wet"), t(name, "mix", Curve::Line(0.0, 0.1)));
             b.say(format!("{name}: CalmSynth's phaser, its centre and depth as they come."));
             Some(name.into())
         }
