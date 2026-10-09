@@ -61,6 +61,7 @@ Measured against Serum through the harness (section 4) and fitted where a formul
 * The distortion, CalmSynth's soft clipper, its drive and a gain after it fitted on a saw at C3 played loud and 35 dB quieter, so that both how much it presses the loud against the quiet and its level match: Serum's Tube presses 0.7 dB at a quarter, 1.9 at half, 4.8 at three quarters, and 23 at full; its SoftClip barely at all below full; either is 6 dB under the dry at no drive. The other modes take the nearer of the two.
 * The filter's drive: on the MG ladders, CalmSynth's ladder drive for the saturation, none to half way, 10 dB at three quarters and 14 at full, and a gain after for the level Serum's drive adds, 7.85 dB at a quarter to 22 at full, fitted on a saw at C2 within 0.07 to 0.53 dB heard at every drive; on the state-variable filters and the peaks, a gain after alone, 18 dB at full, Serum's saturation near the top not made (2.6 dB heard at full).
 * A modulated synced LFO rate holds each step of its staircase, as Serum does, through a map of step lookup: a rate between two steps took a speed between them, a fifth of an octave off.
+* Serum's Amp. is a gain of twice its knob on the voice (+6 dB at full, -6 at a quarter, nothing at 0), made as the voice sum's dB, so that a velocity slot on it, as 281 presets have, moves each voice: within 0.02 dB heard at two velocities.
 * The level: 13.7 dB on the master volume brings the init patch to Serum's loudness, the voice sum resting at a quarter.
 
 ## 3. Modulation as Serum makes it

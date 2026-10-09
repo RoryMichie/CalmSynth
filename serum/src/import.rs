@@ -594,8 +594,11 @@ impl Builder {
                 self.set(&name, input, envelope_halfway(stage, c));
             }
         }
-        // Env 1 opens the voice.
+        // Env 1 opens the voice; Serum's Amp. is a gain of twice its knob on it (measured: +6 dB at
+        // full, -6 at a quarter, nothing at 0), the voice sum's dB, so that a velocity slot on it
+        // moves each voice. 20 log10(2 k) is the sub's curve raised by 6.02 + 3.64 dB.
         self.modulate("Env 1", "level", "voice sum", "amplitude", 0.0, 1.0, "Env 1 to amplitude");
+        put(&mut targets, index("Amp."), Target { module: "voice sum".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 });
 
         effects::chain(self, patch, &mut targets);
 
