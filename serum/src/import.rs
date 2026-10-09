@@ -309,7 +309,8 @@ impl Builder {
             None => self.say(format!("Noise: its sample {path} is not found here, so it is silent.")),
         }
         self.setting("Noise", "mode", if patch.noise_one_shot { "one-shot" } else { "loop" });
-        self.setting("Noise", "key tracking", "0");
+        self.setting("Noise", "key tracking", if patch.noise_keytrack { "1" } else { "0" });
+        self.setting("Noise", "root key", "C4");
     }
 
     /// An oscillator's warp, as near as CalmSynth's warps come.
@@ -433,7 +434,11 @@ impl Builder {
             put(&mut targets, index("Noise Level"), Target { module: "Noise volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.85 });
             // The pitch knob, the noise not following the key, as Serum's is unless its key tracking
             // is on: 96 semitones over the knob's upper half and 384 over its lower, measured.
-            put(&mut targets, index("Noise Pitch"), Target { module: "Noise".into(), input: "pitch".into(), curve: Curve::Points(&[(0.0, -192.0), (0.5, 0.0), (1.0, 48.0)]), offset: 0.0 });
+            // Tracked, C5 at the knob's middle plays the sample as recorded and the knob is 128
+            // semitones; not, 96 semitones over its upper half and 384 over its lower
+            // (reference/serum-preset.md, section 2.11). The sample's root is C4.
+            let pitch = if patch.noise_keytrack { Curve::Line(-76.0, 52.0) } else { Curve::Points(&[(0.0, -192.0), (0.5, 0.0), (1.0, 48.0)]) };
+            put(&mut targets, index("Noise Pitch"), Target { module: "Noise".into(), input: "pitch".into(), curve: pitch, offset: 0.0 });
             self.add("pan", "Noise pan", None);
             self.connect("Noise volume", "audio", "Noise pan", "audio");
             put(&mut targets, index("Noise Pan"), Target { module: "Noise pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });

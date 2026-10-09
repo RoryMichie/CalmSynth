@@ -11,10 +11,11 @@ pub struct Patch {
     pub author: String,
     pub description: String,
     pub macro_names: [String; 4],
-    /// The noise plays its sample once from the note, not round and round: the word at 19,564
-    /// (measured: an embedded tone falls silent after its length).
+    /// The noise plays its sample once from the note, not round and round (section 2.11).
     pub noise_one_shot: bool,
-    /// One voice at a time, the word at 19,544 (measured: a chord plays its last key alone).
+    /// The noise follows the key, an octave up from C5 playing twice as fast (section 2.11).
+    pub noise_keytrack: bool,
+    /// One voice at a time (section 2.11).
     pub mono: bool,
     /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
     /// semitones from the note (section 2.10). 0 where the preset does not hold it.
@@ -381,6 +382,19 @@ impl Patch {
                 values[i] = held.map_or(params::PARAMS[i].1, |h| h[k]);
             }
         }
+        // The block of the voice's flags moved as Serum grew (section 2.11): mono, then the
+        // noise's one-shot 20 bytes on and its key tracking 24, and the unison ranges 40 and 44.
+        let flags = if state.len() <= 20_704 {
+            14_344
+        } else if version < 0.1485 {
+            19_320
+        } else if version < 0.1595 {
+            19_372
+        } else if version < 0.1625 {
+            19_540
+        } else {
+            19_544
+        };
         Ok(Patch {
             version,
             name: text_at(state, 18_802, 46),
@@ -388,9 +402,10 @@ impl Patch {
             description: text_at(state, 18_896, 136),
             macro_names: std::array::from_fn(|m| text_at(state, 19_040 + 32 * m, 32)),
             effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(((k + 1) % 10) as u32)),
-            unison_range: [f32_at(state, 19_584).unwrap_or(0.0), f32_at(state, 19_588).unwrap_or(0.0)],
-            mono: f32_at(state, 19_544).is_some_and(|v| v > 0.5),
-            noise_one_shot: f32_at(state, 19_564).is_some_and(|v| v > 0.5),
+            unison_range: [f32_at(state, flags + 40).unwrap_or(0.0), f32_at(state, flags + 44).unwrap_or(0.0)],
+            mono: f32_at(state, flags).is_some_and(|v| v >= 0.5),
+            noise_one_shot: f32_at(state, flags + 20).is_some_and(|v| v >= 0.5),
+            noise_keytrack: f32_at(state, flags + 24).is_some_and(|v| v >= 0.5),
             params: values,
             mods,
             lfos,
