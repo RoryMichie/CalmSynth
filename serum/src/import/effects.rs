@@ -87,16 +87,27 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
     put(targets, index("MasterVol"), Target { offset: LEVEL, ..t("Master volume", "dB", Curve::Master) });
 }
 
-/// A dry/wet crossfade after an effect that has no mix of its own.
+/// Serum's mix of an effect, measured on its delay and reverb from a click: the wet comes in as
+/// s = sin^2(pi w / 2) and the dry goes as 1 - s^2, no crossfade (at half, the dry 0.75 and the
+/// wet 0.5). At exactly 1, Serum's delay passes the dry whole again, which is not made.
+const SERUM_WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0062), (0.1, 0.0245), (0.15, 0.0545), (0.2, 0.0955), (0.25, 0.1464), (0.3, 0.2061), (0.35, 0.2730), (0.4, 0.3455), (0.45, 0.4218), (0.5, 0.5000), (0.55, 0.5782), (0.6, 0.6545), (0.65, 0.7270), (0.7, 0.7939), (0.75, 0.8536), (0.8, 0.9045), (0.85, 0.9455), (0.9, 0.9755), (0.95, 0.9938), (0.99, 0.9998), (1.0, 1.0000)];
+const SERUM_DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 1.0000), (0.1, 0.9994), (0.15, 0.9970), (0.2, 0.9909), (0.25, 0.9786), (0.3, 0.9575), (0.35, 0.9255), (0.4, 0.8806), (0.45, 0.8221), (0.5, 0.7500), (0.55, 0.6657), (0.6, 0.5716), (0.65, 0.4715), (0.7, 0.3697), (0.75, 0.2714), (0.8, 0.1819), (0.85, 0.1060), (0.9, 0.0483), (0.95, 0.0123), (0.99, 0.0005), (1.0, 0.0000)];
+
+/// The dry and the effect's sound mixed after it as Serum mixes them, by the mix knob.
 fn wet(b: &mut Builder, name: &str, dry: &str, out: &str, mix: &str, patch: &Patch, targets: &mut Targets) -> String {
     if p(patch, mix) > 0.999 && !patch.mods.iter().any(|m| m.destination as usize == index(mix)) {
         return out.to_string();
     }
-    let x = format!("{name} mix");
-    b.add("crossfade", &x, None);
-    b.connect(dry, "audio", &x, "a");
-    b.connect(out, "audio", &x, "b");
-    put(targets, index(mix), t(&x, "mix", Curve::Line(0.0, 1.0)));
+    let (d, w, x) = (format!("{name} dry"), format!("{name} wet"), format!("{name} mix"));
+    b.add("gain", &d, None);
+    b.connect(dry, "audio", &d, "audio");
+    put(targets, index(mix), t(&d, "amplitude", Curve::Points(SERUM_DRY)));
+    b.add("gain", &w, None);
+    b.connect(out, "audio", &w, "audio");
+    put(targets, index(mix), t(&w, "amplitude", Curve::Points(SERUM_WET)));
+    b.add("gain", &x, None);
+    b.connect(&d, "audio", &x, "audio");
+    b.connect(&w, "audio", &x, "audio");
     x
 }
 
@@ -110,9 +121,8 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             if mode == 8 {
                 b.add("bit crusher", name, None);
                 b.connect(last, "audio", name, "audio");
-                put(targets, index("Dist_Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
                 b.say(format!("{name}: Serum's Downsample is a bit crusher here; its rate is not made."));
-                return Some(name.into());
+                return Some(wet(b, name, last, name, "Dist_Wet", patch, targets));
             }
             let (shape, exact) = match mode {
                 1 => ("soft", true),
@@ -122,6 +132,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 _ => ("soft", false),
             };
             b.add("soft clipper", name, None);
+            b.set(name, "mix", 1.0);
             b.setting(name, "shape", shape);
             b.connect(last, "audio", name, "audio");
             // Fitted against Serum on a saw at C3 at drives 0.25, 0.5, and 1, within 0.1 to 1.3
@@ -134,7 +145,6 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 (&[(0.0, 0.0), (0.5, 0.0), (1.0, 19.8)], &[(0.0, -5.6), (0.25, -5.6), (0.5, -3.3), (1.0, -13.0)])
             };
             put(targets, index("Dist_Drv"), t(name, "drive", Curve::Points(drive)));
-            put(targets, index("Dist_Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
             let level = format!("{name} level");
             b.add("gain", &level, None);
             b.connect(name, "audio", &level, "audio");
@@ -145,7 +155,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             if p(patch, "Dist_PrePost") > 0.2 {
                 b.say(format!("{name}: its filter before or after is not made."));
             }
-            Some(level)
+            Some(wet(b, name, last, &level, "Dist_Wet", patch, targets))
         }
         1 => {
             b.add("flanger", name, None);
@@ -180,17 +190,25 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
         4 => {
             b.add("echo", name, None);
             b.connect(last, "audio", name, "audio");
-            let time = |k: f64| DELAY.iter().rev().find(|(at, _)| k >= *at - 1e-9).map_or(0.25, |s| s.1) * 2.0;
-            if p(patch, "Dly_BPM_Sync") > 0.5 {
+            b.set(name, "mix", 1.0);
+            // Each side's time times its offset, 0.5 + k (0.75 at a quarter, 1.5 at full),
+            // measured from a click's echoes; one time for both here.
+            let offset = |side: &str| 0.5 + p(patch, &format!("Dly_Off {side}"));
+            let (l, r) = if p(patch, "Dly_BPM_Sync") > 0.5 {
                 b.setting(name, "tempo sync", "on");
-                let (l, r) = (time(p(patch, "Dly_TimL")), time(p(patch, "Dly_TimR")));
-                b.line(format!("set {} time -- {}", q(name), super::n((l + r) / 2.0)));
-                if (l - r).abs() > 1e-9 {
-                    b.say(format!("{name}: its two sides' times differ in Serum; both take their mean here."));
-                }
+                let time = |k: f64| DELAY.iter().rev().find(|(at, _)| k >= *at - 1e-9).map_or(0.25, |s| s.1) * 2.0;
+                (time(p(patch, "Dly_TimL")), time(p(patch, "Dly_TimR")))
             } else {
-                b.say(format!("{name}: its free time is not made; it takes CalmSynth's own."));
+                // Free, 500 k^4 ms, measured (Serum shows a millisecond more).
+                let time = |k: f64| 0.5 * k.powi(4);
+                (time(p(patch, "Dly_TimL")), time(p(patch, "Dly_TimR")))
+            };
+            let (l, r) = (l * offset("L"), r * offset("R"));
+            b.line(format!("set {} time -- {}", q(name), super::n(((l + r) / 2.0).max(0.001))));
+            if (l - r).abs() > 1e-9 {
+                b.say(format!("{name}: its two sides' times differ in Serum; both take their mean here."));
             }
+            // The feedback is a plain gain on each repeat: 0.4 makes each 8 dB under the last.
             let fb = p(patch, "Dly_Feed");
             b.set(name, "feedback", if fb > 1e-4 { 20.0 * fb.log10() } else { -120.0 });
             if (p(patch, "Dly_Mode") * 2.0).round() as usize == 1 {
@@ -199,8 +217,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             let (f, bw) = (Curve::Shown(index("Dly_Freq"), 1.0).at(p(patch, "Dly_Freq")), Curve::Shown(index("Dly_BW"), 1.0).at(p(patch, "Dly_BW")));
             b.set(name, "low cut", (f / 2f64.powf(bw / 2.0)).max(20.0));
             b.set(name, "high cut", (f * 2f64.powf(bw / 2.0)).min(20_000.0));
-            put(targets, index("Dly_Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
-            Some(name.into())
+            Some(wet(b, name, last, name, "Dly_Wet", patch, targets))
         }
         5 => {
             if p(patch, "CmpMBnd") > 0.5 {

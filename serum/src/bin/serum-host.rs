@@ -141,17 +141,22 @@ fn main() {
             let vel = num(4, 100.0) as u8;
             let held = (num(5, 2.0) * rate) as usize;
             let tail = (num(6, 2.0) * rate) as usize;
-            // A second of silence first, so that whatever runs at load settles, then cut away.
-            // Serum's reverb at a size past about 0.5 stays silent through the first sounds it
-            // is given after a silence of some seconds, as after a preset loads: at 0.6 the
-            // first, at 0.8 two, at full four a second apart. A render of one note hears none of
-            // such a reverb; give `times` to hear it on the later notes.
+            // Serum's effects sleep after a silence, as after a preset loads, and the first sound
+            // that wakes them is lost: a delay at full wet passes none of the first note, and a
+            // reverb past a size of about 0.5 none of the first few (at 0.6 the first, at 0.8 two,
+            // at full four a second apart). So the notes are played once and then again, and
+            // only the second time is kept, as a player hears a sound after the first; a tail
+            // longer than the held and the tail given still sounds into it. SERUM_WAKE=0 keeps
+            // the first time. A second of silence first, so that whatever runs at load settles.
             let lead = rate as usize;
+            let wake = std::env::var("SERUM_WAKE").map_or(true, |v| v != "0");
             // Played this many times over, one note after another, each a held and a tail long.
             let times = num(7, 1.0) as usize;
-            let notes: Vec<_> = (0..times)
+            let played = times + usize::from(wake);
+            let notes: Vec<_> = (0..played)
                 .flat_map(|n| keys.iter().map(move |&key| (lead + n * (held + tail), key, vel, held)))
                 .collect();
+            let lead = lead + usize::from(wake) * (held + tail);
             let [l, r] = plugin.render(&notes, lead + times * (held + tail), 32);
             let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
             let mut w = hound::WavWriter::create(output(&args[2]), spec).unwrap();
