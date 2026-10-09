@@ -16,7 +16,9 @@ enum Made {
     /// Serum's peak, which is a bell: its gain and Q from the resonance, and whether the level
     /// before it falls with the resonance as the state-variable filters' does.
     Bell(&'static [(f64, f64)], bool),
-    Crush,
+    /// A sample and hold of the sound at twice the cutoff, which is where it folds: SampHold
+    /// within 0.75 to 3.2 dB heard on a saw, best at 1.7 to 2.6 times the cutoff.
+    Hold,
     None,
 }
 
@@ -59,7 +61,8 @@ fn kind(t: usize) -> (Made, bool) {
         71 | 72 => (Eq("low shelf"), false),
         73 => (Eq("bell"), false),
         74 | 75 => (Eq("high shelf"), false),
-        78 | 79 => (Crush, false),
+        78 => (Hold, true),
+        79 => (Hold, false),
         83 | 84 => (Ladder("low pass 24 dB"), false),
         85 => (Eq("low shelf"), false),
         86..=88 => (Formant, false),
@@ -203,8 +206,13 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             }
             out = svf_drive(b, name, &out, patch, targets, drive);
         }
-        Made::Crush => {
-            b.add("bit crusher", name, None);
+        Made::Hold => {
+            b.add("sample and hold", name, None);
+            b.setting(name, "source", "input");
+            b.setting(name, "key tracking", "0");
+            // Twice the cutoff: its curve put on the frequency twice, so that a slot moves both.
+            put(targets, index(cut), tgt(name, "frequency", curve));
+            put(targets, index(cut), tgt(name, "frequency", curve));
         }
         Made::None => unreachable!(),
     }
