@@ -86,10 +86,12 @@ enum Curve {
     LadderLevel,
     /// The Dimension's gain into the side, 20 log10(0.65 k) dB: as wide as Serum's at full.
     DimMix,
-    /// FM's depth in cycles of phase, 50 k^4 radians, by a sign: measured on sines against Serum.
+    /// FM's depth in cycles of phase, scale k^4 radians, the scale signed: measured on sines.
     Fm(f64),
     /// Through measured points (knob, value), in a straight line between, held past the ends.
     Points(&'static [(f64, f64)]),
+    /// Held at each point's value from its knob value up to the next's, as a synced rate is.
+    Stair(&'static [(f64, f64)]),
 }
 
 impl Curve {
@@ -116,7 +118,8 @@ impl Curve {
             }
             Curve::LadderLevel => -20.0 * (1.0 + 4.0 * k.min(0.995)).log10(),
             Curve::DimMix => if k <= 1e-6 { -150.0 } else { 20.0 * (0.65 * k).log10() },
-            Curve::Fm(sign) => sign * 50.0 * k.powi(4) / std::f64::consts::TAU,
+            Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
+            Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-9).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {
                 let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
                 if i == 0 { return pts[0].1; }
@@ -524,8 +527,11 @@ impl Builder {
             }
             let fm = format!("{osc} FM");
             self.modulate(&from, "audio", &osc, "phase", 0.0, 0.0, &fm);
-            put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(1.0), offset: 0.0 });
-            put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-1.0), offset: 0.0 });
+            // Measured on a sine carrier from its first sideband against itself: 60 k^4 radians
+            // from the other oscillator, 129 from the sub; the noise's taken as the oscillator's.
+            let depth = if from == "Sub" { 129.0 } else { 60.0 };
+            put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(depth), offset: 0.0 });
+            put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 });
         }
 
         // The envelopes: Env 1 is the amplifier's; Env 2 and 3 are made where a slot uses them.
@@ -627,14 +633,21 @@ impl Builder {
     fn knob(&mut self, i: usize, ti: usize, t: &Target, rest: f64) -> String {
         let name = if ti == 0 { format!("{} knob", PARAMS[i].0) } else { format!("{} knob to {} {}", PARAMS[i].0, t.module, t.input) };
         self.add("map", &name, None);
-        let entries: Vec<(f64, f64)> = if t.curve.stepped() {
+        let entries: Vec<(f64, f64)> = if let Curve::Stair(pts) = t.curve {
+            pts.iter().map(|&(x, y)| (x, y + t.offset)).collect()
+        } else if t.curve.stepped() {
             let Curve::Steps(_, _, count) = t.curve else { unreachable!() };
             (0..=count as usize).map(|s| (s as f64 / count, t.curve.at(s as f64 / count) + t.offset)).collect()
         } else {
             (0..=32).map(|s| (s as f64 / 32.0, t.curve.at(s as f64 / 32.0) + t.offset)).collect()
         };
         self.setting(&name, "entries", &entries.len().to_string());
-        self.setting(&name, "lookup", if t.curve.stepped() { "nearest" } else { "linear" });
+        let lookup = match t.curve {
+            Curve::Stair(_) => "step",
+            Curve::Steps(..) => "nearest",
+            _ => "linear",
+        };
+        self.setting(&name, "lookup", lookup);
         for (e, (x, y)) in entries.iter().enumerate() {
             self.set(&name, &format!("entry {} in", e + 1), *x);
             self.set(&name, &format!("entry {} out", e + 1), *y);

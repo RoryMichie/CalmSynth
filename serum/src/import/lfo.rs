@@ -65,12 +65,20 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
     let rate_index = super::index(&rate_name);
     let moved = patch.mods.iter().any(|m| m.destination as usize == rate_index);
     let target = moved.then(|| {
-        // The ratio at 65 points of the knob, the synced lengths a staircase between them.
-        let points: Vec<(f64, f64)> = (0..=64).map(|i| {
-            let k = i as f64 / 64.0;
-            (k, seconds / cycle(lfo, k).0)
-        }).collect();
-        Target { module: name.into(), input: "speed".into(), curve: Curve::Points(Box::leak(points.into_boxed_slice())), offset: 0.0 }
+        // The ratio of the cycle at rest to the cycle at the knob: a synced rate's lengths a
+        // staircase, held from each step to the next as Serum holds them; a free rate at 65
+        // points of the knob, in straight lines between.
+        let points: Vec<(f64, f64)> = if synced {
+            SYNCED.iter().map(|&(at, _)| (at, seconds / cycle(lfo, at).0)).collect()
+        } else {
+            (0..=64).map(|i| {
+                let k = i as f64 / 64.0;
+                (k, seconds / cycle(lfo, k).0)
+            }).collect()
+        };
+        let points = Box::leak(points.into_boxed_slice());
+        let curve = if synced { Curve::Stair(points) } else { Curve::Points(points) };
+        Target { module: name.into(), input: "speed".into(), curve, offset: 0.0 }
     });
     let (smooth, rise, delay) = if n_lfo < 4 { (223 + n_lfo, 273 + n_lfo, 281 + n_lfo) } else { (260 + n_lfo, 273 + n_lfo, 281 + n_lfo) };
     for (i, what) in [(smooth, "smoothing"), (rise, "rise"), (delay, "delay")] {

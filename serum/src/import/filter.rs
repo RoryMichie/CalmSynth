@@ -89,6 +89,26 @@ const PEAK_DB: &[(f64, f64)] = &[(0.0, -6.0), (0.1, 1.0), (0.2, 3.4), (0.3, 5.6)
 const PEAK24_DB: &[(f64, f64)] = &[(0.0, -12.0), (0.1, 1.0), (0.2, 3.4), (0.3, 5.6), (0.4, 7.6), (0.5, 10.0), (0.6, 12.4), (0.7, 15.2), (0.8, 18.8), (0.9, 25.2), (1.0, 39.2)];
 const PEAK_Q: &[(f64, f64)] = &[(0.0, 0.74), (0.1, 0.74), (0.2, 1.13), (0.3, 1.36), (0.4, 1.49), (0.5, 1.75), (0.6, 2.05), (0.7, 2.37), (0.8, 2.91), (0.9, 4.25), (1.0, 9.63)];
 
+/// Serum's MG filters' drive as CalmSynth's ladder's, and the gain after it.
+const LADDER_DRIVE: &[(f64, f64)] = &[(0.0, 0.0), (0.5, 0.0), (0.75, 10.0), (1.0, 14.0)];
+const LADDER_GAIN: &[(f64, f64)] = &[(0.0, 0.0), (0.25, 7.85), (0.5, 13.77), (0.75, 19.07), (1.0, 22.0)];
+
+/// The state-variable filters' drive, as a gain after them: Serum's raises the level 18 dB over
+/// the knob, measured on a saw at C2 through Low 12, and saturates only near its top, which is
+/// not made (2.6 dB heard at full).
+const SVF_GAIN: &[(f64, f64)] = &[(0.0, 0.0), (0.1, 3.4), (0.25, 7.7), (0.5, 13.4), (0.75, 16.9), (1.0, 18.1)];
+
+fn svf_drive(b: &mut Builder, name: &str, out: &str, patch: &Patch, targets: &mut Targets, drive: &str) -> String {
+    let after = format!("{name} drive");
+    b.add("gain", &after, None);
+    b.connect(out, "audio", &after, "audio");
+    put(targets, index(drive), Target { module: after.clone(), input: "dB".into(), curve: Curve::Points(SVF_GAIN), offset: 0.0 });
+    if p(patch, drive) > 0.6 {
+        b.say(format!("{name}: Serum's drive saturates past about 60 percent; here it is a gain only."));
+    }
+    after
+}
+
 /// Makes Serum's filter of type `t` as `name`, after a gain "<name> level" that its resonance
 /// may turn down, with its knobs' targets: the module the sound goes into and the one it comes
 /// out of, or nothing where nothing is made.
@@ -130,6 +150,7 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 b.say(format!("{name}: two filters in a row stand for Serum's {serum}; the second's cutoff and Q are not modulated."));
                 out = second;
             }
+            out = svf_drive(b, name, &out, patch, targets, drive);
         }
         Made::Ladder(response) => {
             // Serum's MG filters are the linear Moog ladder, measured with every harmonic at C1:
@@ -142,7 +163,15 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(cut), tgt(name, "cutoff", curve));
             put(targets, index(reso), tgt(name, "Q", Curve::LadderQ));
             put(targets, index(reso), tgt(&level, "dB", Curve::LadderLevel));
-            put(targets, index(drive), tgt(name, "drive", Curve::Line(0.0, 24.0)));
+            // Serum's drive is mostly a gain, its level rising about 29 dB over the knob, and
+            // saturates past half way: CalmSynth's drive, which keeps a quiet sound's level,
+            // for the saturation, and a gain after it for the level, fitted on a saw at C2.
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(LADDER_DRIVE)));
+            let after = format!("{name} drive");
+            b.add("gain", &after, None);
+            b.connect(name, "audio", &after, "audio");
+            put(targets, index(drive), tgt(&after, "dB", Curve::Points(LADDER_GAIN)));
+            out = after;
         }
         Made::Comb { negative, flange } => {
             b.add("comb", name, None);
@@ -172,6 +201,7 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             if falls {
                 put(targets, index(reso), tgt(&level, "dB", Curve::Points(SVF_DB)));
             }
+            out = svf_drive(b, name, &out, patch, targets, drive);
         }
         Made::Crush => {
             b.add("bit crusher", name, None);
