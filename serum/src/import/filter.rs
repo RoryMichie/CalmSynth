@@ -16,6 +16,9 @@ enum Made {
     /// Serum's peak, which is a bell: its gain and Q from the resonance, and whether the level
     /// before it falls with the resonance as the state-variable filters' does.
     Bell(&'static [(f64, f64)], bool),
+    /// Serum's peak as the dry sound plus a band pass at the pole's Q times a multiplier, both
+    /// from the resonance, and whether the level before it falls as on the bell.
+    Peak(&'static [(f64, f64)], &'static [(f64, f64)], bool),
     /// A sample and hold of the sound at 2.5 times the cutoff: SampHold within 0.75 to 3.2 dB
     /// heard on a saw, best at 1.7 to 2.6 times the cutoff, and on KEYS - Cinnamon Toast
     /// Bitcrush faster still.
@@ -41,15 +44,16 @@ fn kind(t: usize) -> (Made, bool) {
         11 => (Svf("high pass", 2), true),
         12 => (Svf("band pass", 1), true),
         13 => (Svf("band pass", 2), true),
-        14 => (Bell(PEAK_DB, true), true),
-        15 => (Bell(PEAK24_DB, true), true),
+        14 => (Peak(PEAK_POLE_Q, PEAK_GAIN, true), true),
+        15 => (Peak(PEAK24_POLE_Q, PEAK24_GAIN, true), true),
         16 => (Svf("notch", 1), true),
         17 => (Svf("notch", 2), true),
         // The two-filter blends, made as their first.
         18 | 19 | 20 | 21 | 22 => (Svf("low pass", 1), false),
         23 | 24 | 25 => (Svf("high pass", 1), false),
         26 | 27 => (Svf("band pass", 1), false),
-        28 | 29 => (Bell(PEAK_DB, false), false),
+        28 => (Peak(PEAK_POLE_Q, PEAK_GAIN, false), false),
+        29 => (Bell(PEAK_DB, false), false),
         30 => (Svf("notch", 1), false),
         31..=38 => (Svf("low pass", 1), false),
         39 => (Comb { negative: false, flange: false }, true),
@@ -105,8 +109,33 @@ const BAND_DB: &[(f64, f64)] = &[
 /// Serum's within 0.05 dB at every harmonic to 90 percent, and 0.4 dB at full. Peak 24 is the
 /// same once it resonates, and cuts twice as deep at none.
 const PEAK_DB: &[(f64, f64)] = &[(0.0, -6.0), (0.1, 1.0), (0.2, 3.4), (0.3, 5.6), (0.4, 7.6), (0.5, 10.0), (0.6, 12.4), (0.7, 15.2), (0.8, 18.8), (0.9, 25.2), (1.0, 39.2)];
-const PEAK24_DB: &[(f64, f64)] = &[(0.0, -12.0), (0.1, 1.0), (0.2, 3.4), (0.3, 5.6), (0.4, 7.6), (0.5, 10.0), (0.6, 12.4), (0.7, 15.2), (0.8, 18.8), (0.9, 25.2), (1.0, 39.2)];
 const PEAK_Q: &[(f64, f64)] = &[(0.0, 0.74), (0.1, 0.74), (0.2, 1.13), (0.3, 1.36), (0.4, 1.49), (0.5, 1.75), (0.6, 2.05), (0.7, 2.37), (0.8, 2.91), (0.9, 4.25), (1.0, 9.63)];
+/// Serum's peak as the dry sound plus a band pass: y = x + g BP, the band pass the core filter's
+/// at the pole's Q, kept at 0 dB at its centre, and g a plain multiplier. To 0.9 it is the bell
+/// fitted above exactly (a bell is x + (A^2 - 1) BP at Q A); from 0.95 the pole's Q is the low
+/// pass's, 2 / (1 - r), as Peak 12 and PP 12 ring as long (60 dB in 0.21 s at 0.98 and 1 kHz,
+/// and at full on and on), and g follows it, 0.97 Q, as (A^2 - 1) / (Q A) rises from 0.76 at
+/// 0.6 to 0.95 at 0.9. A bell cannot ring so: its ringing falls as its Q rises.
+const PEAK_POLE_Q: &[(f64, f64)] = &[
+    (0.0, 0.5239), (0.1, 0.7838), (0.2, 1.374), (0.3, 1.877), (0.4, 2.308), (0.5, 3.112),
+    (0.6, 4.186), (0.7, 5.685), (0.8, 8.588), (0.9, 18.13), (0.95, 40.0), (0.98, 100.0), (0.99, 200.0),
+    (0.995, 400.0), (0.999, 2000.0), (1.0, 1.000e6),
+];
+const PEAK_GAIN: &[(f64, f64)] = &[
+    (0.0, -0.4988), (0.1, 0.122), (0.2, 0.4791), (0.3, 0.9055), (0.4, 1.399), (0.5, 2.162),
+    (0.6, 3.169), (0.7, 4.754), (0.8, 7.71), (0.9, 17.2), (0.95, 38.8), (0.98, 97.0), (0.99, 194.0),
+    (0.995, 388.0), (0.999, 1940.0), (1.0, 9.700e5),
+];
+const PEAK24_GAIN: &[(f64, f64)] = &[
+    (0.0, -0.7488), (0.1, 0.122), (0.2, 0.4791), (0.3, 0.9055), (0.4, 1.399), (0.5, 2.162),
+    (0.6, 3.169), (0.7, 4.754), (0.8, 7.71), (0.9, 17.2), (0.95, 38.8), (0.98, 97.0), (0.99, 194.0),
+    (0.995, 388.0), (0.999, 1940.0), (1.0, 9.700e5),
+];
+const PEAK24_POLE_Q: &[(f64, f64)] = &[
+    (0.0, 0.3709), (0.1, 0.7838), (0.2, 1.374), (0.3, 1.877), (0.4, 2.308), (0.5, 3.112),
+    (0.6, 4.186), (0.7, 5.685), (0.8, 8.588), (0.9, 18.13), (0.95, 40.0), (0.98, 100.0), (0.99, 200.0),
+    (0.995, 400.0), (0.999, 2000.0), (1.0, 1.000e6),
+];
 
 /// Serum's MG filters' drive as CalmSynth's ladder's, and the gain after it.
 const LADDER_DRIVE: &[(f64, f64)] = &[(0.0, 0.0), (0.5, 0.0), (0.75, 10.0), (1.0, 14.0)];
@@ -237,6 +266,22 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("bell", name, None);
             b.setting(name, "band", band);
             put(targets, index(cut), tgt(name, "frequency", curve));
+        }
+        Made::Peak(poles, gains, falls) => {
+            // The level, then the band pass and its multiplier beside the dry sound, both into
+            // the drive's gain.
+            b.add("band pass", name, None);
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "Q", Curve::Points(poles)));
+            let amount = format!("{name} amount");
+            b.add("gain", &amount, None);
+            b.connect(name, "audio", &amount, "audio");
+            put(targets, index(reso), tgt(&amount, "amplitude", Curve::Points(gains)));
+            if falls {
+                put(targets, index(reso), tgt(&level, "dB", Curve::Points(SVF_DB)));
+            }
+            out = svf_drive(b, name, &amount, patch, targets, drive);
+            b.connect(&level, "audio", &out, "audio");
         }
         Made::Bell(gains, falls) => {
             b.add("bell", name, None);
