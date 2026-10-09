@@ -504,6 +504,25 @@ impl Builder {
                 self.connect(r, "audio", "Filter input", "audio");
             }
             let made = filter::make(self, "Filter", kind, patch, &mut targets, false);
+            // Key tracking multiplies whatever the cutoff knob sets, and what modulates it, by
+            // 2^((key - 32) / 12): the knob's cutoff at key 32, doubling each octave up (measured
+            // on PP 12 with its resonance high: 128 Hz at C1 and 1024 at C4 where untracked it
+            // stays at 203). PP 12's second peak, set by Var, stays where it is.
+            if patch.filter_keytrack && made.is_some() {
+                let tracked: Vec<(String, String)> = targets.get(&index("Fil Cutoff")).map_or(Vec::new(), |ts| ts.iter().map(|t| (t.module.clone(), t.input.clone())).collect());
+                if !tracked.is_empty() {
+                    // The note's key, -69 to 58, as 0 to 1 into the function: the MIDI key is 127 x.
+                    self.add("function", "Filter key", Some(true));
+                    self.setting("Filter key", "formula", "2 ^ ((127 * x - 32) / 12)");
+                    self.modulate("note", "key", "Filter key", "x", 0.0, 1.0, "Filter key in");
+                    let (lo, hi) = (2f64.powf(-32.0 / 12.0), 2f64.powf(95.0 / 12.0));
+                    for (i, (module, input)) in tracked.iter().enumerate() {
+                        let name = format!("Filter key {}", i + 1);
+                        self.modulate("Filter key", "out", module, input, lo, hi, &name);
+                        self.line(format!("combines {} multiplies", q(&name)));
+                    }
+                }
+            }
             if let Some((input, out)) = made {
                 self.connect("Filter input", "audio", &input, "audio");
                 let mix = p(patch, "Fil Mix");

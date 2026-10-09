@@ -15,6 +15,9 @@ pub struct Patch {
     pub noise_one_shot: bool,
     /// The noise follows the key, an octave up from C5 playing twice as fast (section 2.11).
     pub noise_keytrack: bool,
+    /// The filter's cutoff follows the key, the knob's cutoff at key 32 and doubling each octave
+    /// up (section 2.11).
+    pub filter_keytrack: bool,
     /// One voice at a time (section 2.11).
     pub mono: bool,
     /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
@@ -385,7 +388,8 @@ impl Patch {
             }
         }
         // The block of the voice's flags moved as Serum grew (section 2.11): mono, then the
-        // noise's one-shot 20 bytes on and its key tracking 24, and the unison ranges 40 and 44.
+        // noise's one-shot 20 bytes on and its key tracking 24, the filter's key tracking 36, and
+        // the unison ranges 40 and 44.
         let flags = if state.len() <= 20_704 {
             14_344
         } else if version < 0.1485 {
@@ -409,6 +413,7 @@ impl Patch {
             mono: f32_at(state, flags).is_some_and(|v| v >= 0.5),
             noise_one_shot: f32_at(state, flags + 20).is_some_and(|v| v >= 0.5),
             noise_keytrack: f32_at(state, flags + 24).is_some_and(|v| v >= 0.5),
+            filter_keytrack: f32_at(state, flags + 36).is_some_and(|v| v >= 0.5),
             params: values,
             mods,
             lfos,
@@ -475,6 +480,16 @@ mod tests {
         put_f32(&mut b, 19_168 + 4 * (289 - 228), 0.9);
         let p = Patch::read(&b).unwrap();
         assert_eq!(p.params[289], params::PARAMS[289].1);
+    }
+
+    #[test]
+    fn the_filter_s_key_tracking_is_read_where_its_version_keeps_it() {
+        for (version, flags) in [(0.1511, 19_372), (0.1631, 19_544)] {
+            let mut b = block(28_232, version);
+            assert!(!Patch::read(&b).unwrap().filter_keytrack);
+            put_f32(&mut b, flags + 36, 1.0);
+            assert!(Patch::read(&b).unwrap().filter_keytrack, "at {version}");
+        }
     }
 
     #[test]
