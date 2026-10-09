@@ -231,7 +231,7 @@ pub(crate) mod options {
     pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak"];
     pub const COMB_FORMS: &[&str] = &["rings", "flange"];
     pub const LADDER_RESPONSES: &[&str] =
-        &["low pass 24 dB", "low pass 12 dB", "band pass", "high pass"];
+        &["low pass 24 dB", "low pass 12 dB", "band pass", "high pass", "low pass 6 dB", "low pass 18 dB"];
     pub const PHASE_WARPS: &[&str] = &[
         "none",
         "sync",

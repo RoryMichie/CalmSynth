@@ -174,11 +174,13 @@ impl Voice for FilterVoice {
     }
 }
 
-const LADDER_RESPONSES: [LadderResponse; 4] = [
+const LADDER_RESPONSES: [LadderResponse; 6] = [
     LadderResponse::LowPass24,
     LadderResponse::LowPass12,
     LadderResponse::BandPass,
     LadderResponse::HighPass,
+    LadderResponse::LowPass6,
+    LadderResponse::LowPass18,
 ];
 
 /// The ladder filter: four poles in a loop, 24 dB an octave, with a tanh where the loop begins, so

@@ -17,6 +17,8 @@
 //! ```text
 //! low pass 24 dB  P^4 / (1 + k P^4)
 //! low pass 12 dB  P^2 / (1 + k P^4)
+//! low pass 6 dB   P / (1 + k P^4)
+//! low pass 18 dB  P^3 / (1 + k P^4)
 //! band pass       2 (P^2 - 2 P^3 + P^4) / (1 + k P^4)
 //! high pass       (1 - P)^4 / (1 + k P^4)
 //! ```
@@ -34,6 +36,10 @@ pub enum LadderResponse {
     LowPass12,
     BandPass,
     HighPass,
+    /// The first stage's output, 6 dB an octave, the loop round all four: P / (1 + k P^4).
+    LowPass6,
+    /// The third's, 18 dB an octave: P^3 / (1 + k P^4). Serum's MG Low 6 and 18 are these.
+    LowPass18,
 }
 
 /// The least Q, no feedback, and the most, a feedback of 3.96, short of where the loop would ring
@@ -112,6 +118,8 @@ impl Ladder {
                 LadderResponse::LowPass12 => y2,
                 LadderResponse::BandPass => 2.0 * (y2 - 2.0 * y3 + y4),
                 LadderResponse::HighPass => u - 4.0 * y1 + 6.0 * y2 - 4.0 * y3 + y4,
+                LadderResponse::LowPass6 => y1,
+                LadderResponse::LowPass18 => y3,
             };
             *out = mixed * (1.0 + k) / drive;
         }
@@ -154,6 +162,8 @@ mod tests {
             LadderResponse::LowPass12 => p2,
             LadderResponse::BandPass => scale(add(add(p2, scale(p3, -2.0)), p4), 2.0),
             LadderResponse::HighPass => mul(mul(one_less, one_less), mul(one_less, one_less)),
+            LadderResponse::LowPass6 => p,
+            LadderResponse::LowPass18 => p3,
         };
         let h = scale(div(m, add(C(1.0, 0.0), scale(p4, k))), 1.0 + k);
         (h.0 * h.0 + h.1 * h.1).sqrt()
@@ -167,6 +177,8 @@ mod tests {
             LadderResponse::LowPass12,
             LadderResponse::BandPass,
             LadderResponse::HighPass,
+            LadderResponse::LowPass6,
+            LadderResponse::LowPass18,
         ];
         for response in responses {
             for (cutoff, q) in [(1000.0f32, 0.25f32), (1000.0, 0.7071), (400.0, 4.0), (6000.0, 2.0)] {

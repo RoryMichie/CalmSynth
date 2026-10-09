@@ -9,8 +9,6 @@ enum Made {
     Svf(&'static str, usize),
     /// The ladder, of a response.
     Ladder(&'static str),
-    /// The diode ladder, of a response.
-    Diode(&'static str),
     Comb { negative: bool, flange: bool },
     Phaser,
     Formant,
@@ -23,9 +21,9 @@ enum Made {
 fn kind(t: usize) -> (Made, bool) {
     use Made::*;
     match t {
-        0 => (Diode("6 dB"), false),
+        0 => (Ladder("low pass 6 dB"), true),
         1 => (Ladder("low pass 12 dB"), true),
-        2 => (Diode("18 dB"), false),
+        2 => (Ladder("low pass 18 dB"), true),
         3 => (Ladder("low pass 24 dB"), true),
         4 => (Svf("low pass", 1), false),
         5 => (Svf("low pass", 1), true),
@@ -123,17 +121,17 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             }
         }
         Made::Ladder(response) => {
+            // Serum's MG filters are the linear Moog ladder, measured with every harmonic at C1:
+            // four one-poles, the loop's feedback k = 4 r, the output from the first to fourth
+            // stage for 6 to 24 dB, and the passband let fall as 1 / (1 + k). CalmSynth's ladder
+            // is the same loop, its Q (1 + k) / (4 - k) and its passband put back by 1 + k, which
+            // the level before it takes away again.
             b.add("ladder low pass 24 dB", name, None);
             b.setting(name, "response", response);
             put(targets, index(cut), tgt(name, "cutoff", curve));
-            put(targets, index(reso), tgt(name, "Q", Curve::Resonance));
+            put(targets, index(reso), tgt(name, "Q", Curve::LadderQ));
+            put(targets, index(reso), tgt(&level, "dB", Curve::LadderLevel));
             put(targets, index(drive), tgt(name, "drive", Curve::Line(0.0, 24.0)));
-        }
-        Made::Diode(response) => {
-            b.add("diode ladder 24 dB", name, None);
-            b.setting(name, "response", response);
-            put(targets, index(cut), tgt(name, "cutoff", curve));
-            put(targets, index(reso), tgt(name, "resonance", Curve::Line(0.0, 1.0)));
         }
         Made::Comb { negative, flange } => {
             b.add("comb", name, None);

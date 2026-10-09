@@ -79,6 +79,11 @@ enum Curve {
     Shown(usize, f64),
     /// A resonance knob as a Q, 0.7071 at none to 22.6 at full, by octaves; not yet measured.
     Resonance,
+    /// A Moog ladder's resonance r as CalmSynth's ladder Q, its feedback 4 r: (1 + 4r) / (4 - 4r),
+    /// r held below 0.995 where the loop would ring on by itself.
+    LadderQ,
+    /// The level before the ladder that undoes its putting back the passband: -20 log10(1 + 4r).
+    LadderLevel,
     /// The Dimension's gain into the side, 20 log10(0.65 k) dB: as wide as Serum's at full.
     DimMix,
     /// FM's depth in cycles of phase, 50 k^4 radians, by a sign: measured on sines against Serum.
@@ -103,6 +108,11 @@ impl Curve {
             Curve::Detune(range) => k * k * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Resonance => 0.7071 * 2f64.powf(5.0 * k),
+            Curve::LadderQ => {
+                let r = k.min(0.995);
+                (1.0 + 4.0 * r) / (4.0 - 4.0 * r)
+            }
+            Curve::LadderLevel => -20.0 * (1.0 + 4.0 * k.min(0.995)).log10(),
             Curve::DimMix => if k <= 1e-6 { -150.0 } else { 20.0 * (0.65 * k).log10() },
             Curve::Fm(sign) => sign * 50.0 * k.powi(4) / std::f64::consts::TAU,
             Curve::Points(pts) => {

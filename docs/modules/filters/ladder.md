@@ -19,7 +19,7 @@ Inputs:
 
 Settings:
 
-* response: low pass 24 dB, low pass 12 dB, band pass, high pass.
+* response: low pass 24 dB, low pass 12 dB, band pass, high pass, low pass 6 dB, low pass 18 dB. The 6 and 18 dB low passes are the first and third stages' outputs, the loop still round all four; Serum's MG Low 6 and 18 are these (docs/cli/import.md).
 * key tracking: a number, 0 to begin with, as the core filter's.
 
 Output: audio. Voicing: follows its inputs.
@@ -36,6 +36,8 @@ u = fast_tanh((drive x - k known) / (1 + k G^4))
 each stage: v = G (in - s), y = v + s, s = y + v      (y1 from u, y2 from y1, ...)
 low pass 24 dB  y4
 low pass 12 dB  y2
+low pass 6 dB   y1
+low pass 18 dB  y3
 band pass       2 (y2 - 2 y3 + y4)
 high pass       u - 4 y1 + 6 y2 - 4 y3 + y4
 out = mixed * (1 + k) / drive
@@ -46,6 +48,8 @@ With P = 1 / (1 + s) and the loop linear, each response is (1 + k) times
 ```text
 low pass 24 dB  P^4 / (1 + k P^4)
 low pass 12 dB  P^2 / (1 + k P^4)
+low pass 6 dB   P / (1 + k P^4)
+low pass 18 dB  P^3 / (1 + k P^4)
 band pass       2 (P^2 - 2 P^3 + P^4) / (1 + k P^4)
 high pass       (1 - P)^4 / (1 + k P^4)
 ```
