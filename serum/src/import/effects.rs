@@ -239,7 +239,8 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             if p(patch, "CmpMBnd") > 0.5 {
                 // Fitted against Serum's on a pluck at full mix: CalmSynth's multiband at depth
                 // 0.655 of the mix, its times 1.25 as long, 4.9 dB less into it and 2.5 dB less
-                // out, within 0.2 dB heard. Its band gains (CompMB L, M, H) are not made.
+                // out, within 0.2 dB heard. Its band gains, 0 to 200 percent, as dB on each of
+                // CalmSynth's bands' own, fitted on the high band within 1.8 to 2.8 dB heard.
                 b.add("multiband", name, None);
                 b.connect(last, "audio", name, "audio");
                 b.set(name, "time", 1.25);
@@ -249,7 +250,11 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 b.add("gain", &after, None);
                 b.connect(name, "audio", &after, "audio");
                 b.set(&after, "dB", -2.5);
-                b.say(format!("{name}: Serum's multiband is CalmSynth's multiband compressor, fitted at full mix on a pluck; its band gains are not made."));
+                for (band, param, rest) in [(1, "CompMB L", 14.7), (2, "CompMB M", 9.0), (3, "CompMB H", 13.8)] {
+                    const BAND: &[(f64, f64)] = &[(0.0, -17.8), (0.25, -9.8), (0.5, 0.0), (0.75, 6.2), (1.0, 10.2)];
+                    put(targets, index(param), Target { offset: rest, ..t(name, &format!("band {band} gain"), Curve::Points(BAND)) });
+                }
+                b.say(format!("{name}: Serum's multiband is CalmSynth's multiband compressor, fitted at full mix on a pluck."));
                 return Some(after);
             }
             b.add("compressor", name, None);
