@@ -121,7 +121,8 @@ fn main() {
                 plugin.set_chunk(&pack(&Chunk { state: file, data }));
             }
             let num = |i: usize, d: f64| args.get(i).map(|s| s.parse().unwrap()).unwrap_or(d);
-            let key = num(3, 60.0) as u8;
+            // A key, or a chord's keys joined by +.
+            let keys: Vec<u8> = args.get(3).map_or(vec![60], |k| k.split('+').map(|k| k.parse().unwrap()).collect());
             let vel = num(4, 100.0) as u8;
             let held = (num(5, 2.0) * rate) as usize;
             let tail = (num(6, 2.0) * rate) as usize;
@@ -129,7 +130,9 @@ fn main() {
             let lead = rate as usize;
             // Played this many times over, one note after another, each a held and a tail long.
             let times = num(7, 1.0) as usize;
-            let notes: Vec<_> = (0..times).map(|n| (lead + n * (held + tail), key, vel, held)).collect();
+            let notes: Vec<_> = (0..times)
+                .flat_map(|n| keys.iter().map(move |&key| (lead + n * (held + tail), key, vel, held)))
+                .collect();
             let [l, r] = plugin.render(&notes, lead + times * (held + tail), 32);
             let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
             let mut w = hound::WavWriter::create(&args[2], spec).unwrap();

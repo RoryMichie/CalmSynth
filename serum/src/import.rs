@@ -79,6 +79,8 @@ enum Curve {
     Shown(usize, f64),
     /// A resonance knob as a Q, 0.7071 at none to 22.6 at full, by octaves; not yet measured.
     Resonance,
+    /// FM's depth in cycles of phase, 50 k^4 radians, by a sign: measured on sines against Serum.
+    Fm(f64),
     /// Through measured points (knob, value), in a straight line between, held past the ends.
     Points(&'static [(f64, f64)]),
 }
@@ -99,6 +101,7 @@ impl Curve {
             Curve::Detune(range) => k * k * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Resonance => 0.7071 * 2f64.powf(5.0 * k),
+            Curve::Fm(sign) => sign * 50.0 * k.powi(4) / std::f64::consts::TAU,
             Curve::Points(pts) => {
                 let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
                 if i == 0 { return pts[0].1; }
@@ -152,7 +155,7 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: Vec::new() };
+    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: Vec::new() };
     b.build(patch, embedded, places);
     let macros = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
@@ -166,6 +169,11 @@ fn macro_name(patch: &Patch, m: usize) -> String {
 }
 
 struct Builder {
+    /// Modules whose sound comes out of an output not called "audio": a crossfade's "out".
+    outs: BTreeMap<String, &'static str>,
+    /// Oscillators phase-modulated by another module, wired once every source is made: the
+    /// oscillator, the source, and the warp knob's parameter.
+    fm: Vec<(String, String, usize)>,
     lines: Vec<String>,
     report: Vec<String>,
     /// Each input's rest as the parameters that set it add up: (module, input) to units.
@@ -182,10 +190,18 @@ impl Builder {
         self.report.push(s.into());
     }
 
+    /// Whether a module of this name, as names are told apart (whatever the case), is made.
+    fn taken(&self, name: &str) -> bool {
+        self.names.iter().any(|n| n.eq_ignore_ascii_case(name))
+    }
+
     /// Inserts a module free under a name, per voice or for all voices as asked.
     fn add(&mut self, kind: &str, name: &str, per_voice: Option<bool>) {
         let before = self.lines.len();
         self.line(format!("insert {} free --name {}", q(kind), q(name)));
+        if kind == "crossfade" {
+            self.outs.insert(name.to_string(), "out");
+        }
         let _ = before;
         if let Some(v) = per_voice {
             self.line(format!("voicing {} {}", q(name), if v { "per-voice" } else { "global" }));
@@ -202,6 +218,7 @@ impl Builder {
     }
 
     fn connect(&mut self, from: &str, out: &str, to: &str, input: &str) {
+        let out = if out == "audio" { self.outs.get(from).copied().unwrap_or(out) } else { out };
         self.line(format!("connect {} {} {} {}", q(from), q(out), q(to), q(input)));
     }
 
@@ -277,6 +294,12 @@ impl Builder {
         // Over 23: Serum's list has a 24th, empty entry (the host's display, at steps of 0.001).
         let mode = (p(patch, &format!("WarpOsc{letter}")) * 23.0).round() as usize;
         let serum = ["off", "Sync", "Sync 1/2 Win.", "Sync Window", "Bend +", "Bend -", "Bend +/-", "PWM", "Asym +", "Asym -", "Asym +/-", "Flip", "Mirror", "Remap 1", "Remap 2", "Remap 3", "Remap 4", "Quantize", "FM", "AM", "RM", "FM (Noise)", "FM (Sub)"];
+        let other = if letter == "A" { "Osc B" } else { "Osc A" };
+        let fm_from = match mode { 18 => Some(other), 21 => Some("Noise"), 22 => Some("Sub"), _ => None };
+        if let Some(from) = fm_from {
+            self.fm.push((name.into(), from.into(), index(&format!("{letter} Warp"))));
+            return;
+        }
         let ours = match mode {
             0 => None,
             1..=3 => Some("sync"),
@@ -304,6 +327,15 @@ impl Builder {
             self.line(format!("author -- {}", q(&format!("{} (from Serum)", patch.author))));
         }
         self.line("remove VA1");
+        let glide = 8.0 * p(patch, "PortTime").powi(5);
+        if patch.mono {
+            self.line(if glide > 0.0005 { "mono glide" } else { "mono retrigger" });
+            if glide > 0.0005 {
+                self.line(format!("glide time {}", n(glide)));
+            }
+        } else if glide > 0.0005 {
+            self.say(format!("Serum glides its {:.0} ms between notes of a chord; CalmSynth glides only mono.", glide * 1000.0));
+        }
         let _ = std::fs::create_dir_all(&places.scratch);
         // Each Serum parameter used, to its target; what is modulated is gathered first, so that
         // a modulated parameter is made through its knob (section 3 of docs/cli/import.md).
@@ -429,6 +461,18 @@ impl Builder {
         }
         for d in &direct {
             self.connect(d, "audio", "voice sum", "audio");
+        }
+        // FM: the source's own sound into the oscillator's phase, at a depth the warp knob sets
+        // (section 2), whether or not the source is heard; nothing where it is not on in Serum.
+        for (osc, from, knob) in std::mem::take(&mut self.fm) {
+            if !self.names.contains(&from) {
+                self.say(format!("{osc}: its FM from {from} does nothing, as {from} is off."));
+                continue;
+            }
+            let fm = format!("{osc} FM");
+            self.modulate(&from, "audio", &osc, "phase", 0.0, 0.0, &fm);
+            put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(1.0), offset: 0.0 });
+            put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-1.0), offset: 0.0 });
         }
 
         // The envelopes: Env 1 is the amplifier's; Env 2 and 3 are made where a slot uses them.
@@ -566,8 +610,12 @@ impl Builder {
             14 => Some(("note".into(), "key".into())),
             24..=27 => {
                 let m = (s - 24) as usize;
-                let name = macro_name(patch, m);
-                if !self.names.contains(&name) {
+                // A macro called as a module is ("REVERB" beside the reverb) is called "<name> macro".
+                let mut name = macro_name(patch, m);
+                if self.taken(&name) {
+                    name = format!("{name} macro");
+                }
+                if !self.taken(&name) {
                     self.add("macro", &name, None);
                     self.setting(&name, "macro", &(m + 1).to_string());
                 }

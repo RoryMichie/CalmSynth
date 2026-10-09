@@ -11,6 +11,8 @@ pub struct Patch {
     pub author: String,
     pub description: String,
     pub macro_names: [String; 4],
+    /// One voice at a time, the word at 19,544 (measured: a chord plays its last key alone).
+    pub mono: bool,
     /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
     /// semitones from the note (section 2.10). 0 where the preset does not hold it.
     pub unison_range: [f32; 2],
@@ -384,6 +386,7 @@ impl Patch {
             macro_names: std::array::from_fn(|m| text_at(state, 19_040 + 32 * m, 32)),
             effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(((k + 1) % 10) as u32)),
             unison_range: [f32_at(state, 19_584).unwrap_or(0.0), f32_at(state, 19_588).unwrap_or(0.0)],
+            mono: f32_at(state, 19_544).is_some_and(|v| v > 0.5),
             params: values,
             mods,
             lfos,

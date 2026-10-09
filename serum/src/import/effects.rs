@@ -142,11 +142,20 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
         }
         5 => {
             if p(patch, "CmpMBnd") > 0.5 {
+                // Fitted against Serum's on a pluck at full mix: CalmSynth's multiband at depth
+                // 0.655 of the mix, its times 1.25 as long, 4.9 dB less into it and 2.5 dB less
+                // out, within 0.2 dB heard. Its band gains (CompMB L, M, H) are not made.
                 b.add("multiband", name, None);
                 b.connect(last, "audio", name, "audio");
-                put(targets, index("Comp_Wet"), t(name, "depth", Curve::Line(0.0, 1.0)));
-                b.say(format!("{name}: Serum's multiband is CalmSynth's multiband compressor as it comes, its depth the mix."));
-                return Some(name.into());
+                b.set(name, "time", 1.25);
+                b.set(name, "input gain", -4.9);
+                put(targets, index("Comp_Wet"), t(name, "depth", Curve::Line(0.0, 0.655)));
+                let after = format!("{name} level");
+                b.add("gain", &after, None);
+                b.connect(name, "audio", &after, "audio");
+                b.set(&after, "dB", -2.5);
+                b.say(format!("{name}: Serum's multiband is CalmSynth's multiband compressor, fitted at full mix on a pluck; its band gains are not made."));
+                return Some(after);
             }
             b.add("compressor", name, None);
             b.connect(last, "audio", name, "audio");
@@ -160,9 +169,15 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
         6 => {
             b.add("reverb", name, None);
             b.connect(last, "audio", name, "audio");
-            put(targets, index("Decay"), t(name, "decay", Curve::Shown(index("Decay"), 1.0)));
-            put(targets, index("Verb Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
-            b.say(format!("{name}: CalmSynth's own reverb at Serum's decay and mix; its size, cuts, and spin as they come."));
+            // Fitted against Serum's on a pluck at 25, 50, and 100 percent wet, decay 0.35: its
+            // decay about 2^(5 k) s, not what its knob shows (3.4 s where it shows 4.6); its wet
+            // far drier than CalmSynth's mix, and even at 100 percent half dry. Still 5 to 6 dB
+            // heard apart once fitted: the two reverbs are not alike.
+            put(targets, index("Decay"), t(name, "decay", Curve::Points(&[(0.0, 1.0), (0.2, 2.0), (0.4, 4.0), (0.6, 8.0), (0.8, 16.0), (1.0, 32.0)])));
+            put(targets, index("Verb Wet"), t(name, "mix", Curve::Points(&[(0.0, 0.0), (0.25, 0.062), (0.5, 0.21), (1.0, 0.48)])));
+            b.set(name, "top decay", 0.55);
+            b.set(name, "pre-delay", 0.05);
+            b.say(format!("{name}: CalmSynth's own reverb, fitted to Serum's decay and mix; its size, cuts, and spin are not made."));
             Some(name.into())
         }
         7 => {

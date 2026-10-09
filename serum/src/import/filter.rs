@@ -101,9 +101,17 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
         Made::Svf(response, stages) => {
             b.add(response, name, None);
             put(targets, index(cut), tgt(name, "cutoff", curve));
-            let (qs, dbs) = if response == "band pass" { (BAND_Q, BAND_DB) } else { (SVF_Q, SVF_DB) };
+            // The level falls with the resonance only where it was measured to: on the low and
+            // high passes, and the band pass by its own points; a peak or notch keeps its level.
+            let (qs, dbs) = match response {
+                "band pass" => (BAND_Q, Some(BAND_DB)),
+                "low pass" | "high pass" => (SVF_Q, Some(SVF_DB)),
+                _ => (SVF_Q, None),
+            };
             put(targets, index(reso), tgt(name, "Q", Curve::Points(qs)));
-            put(targets, index(reso), tgt(&level, "dB", Curve::Points(dbs)));
+            if let Some(dbs) = dbs {
+                put(targets, index(reso), tgt(&level, "dB", Curve::Points(dbs)));
+            }
             if stages == 2 {
                 let second = format!("{name} 2");
                 b.add(response, &second, None);

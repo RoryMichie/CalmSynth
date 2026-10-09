@@ -3,3 +3,4 @@
 /build
 /patches/stress/bloat.calmsynth
 __pycache__/
+/target-alt
