@@ -636,7 +636,7 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
-            ("Q", "How sharply the filter resonates at its cutoff, from 0.1 to 25. At 0.707, the default, a low pass is as flat as it can be without a bump. Higher values add a resonant peak, which grows narrower and louder as Q rises."),
+            ("Q", "How sharply the filter resonates at its cutoff. At 0.707, the default, a low pass is as flat as it can be without a bump. Higher values add a resonant peak, which grows narrower and louder as Q rises. At 25 a struck filter rings for about a quarter of a second at 200 Hz; the ring time grows with Q, and from about 10,000 the filter rings on until the note ends, whistling at its cutoff for as long as anything sets it going, as an analog filter at full resonance does. It is held from 0.1 to a million."),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
@@ -650,7 +650,7 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
-            ("Q", "How strongly the filter resonates at its cutoff, from 0.25 to 100. At 0.707 it has no bump. Higher values bring a resonant peak, though the filter stops just short of ringing on its own."),
+            ("Q", "How strongly the filter resonates at its cutoff, from 0.25 to 400. At 0.707 it has no bump. Higher values bring a resonant peak, and at the top a struck filter rings for over a second, though the filter stops just short of ringing on its own."),
             ("drive", "How hard the sound is pushed into the filter's saturation, in decibels. At 0 quiet sounds pass cleanly. Higher values saturate loud sounds more, while quiet sounds stay as loud as they were. What is connected here adds in decibels."),
         ],
         outputs: &[("audio", FILTERED_OUT)],

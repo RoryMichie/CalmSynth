@@ -78,12 +78,27 @@ fn kind(t: usize) -> (Made, bool) {
 /// Serum's resonance on its state-variable low and high passes as CalmSynth's Q, and the level
 /// into the filter in dB, each fitted against Serum on a saw at C3 with the cutoff at 425 Hz:
 /// within 0.2 to 0.5 dB heard to 70 percent; past it Serum's filter saturates as it nears
-/// ringing, and the fits are looser (docs/cli/import.md, section 5).
-const SVF_Q: &[(f64, f64)] = &[(0.0, 0.62), (0.1, 1.1), (0.2, 1.58), (0.3, 2.0), (0.4, 2.55), (0.5, 3.3), (0.6, 4.4), (0.7, 7.0), (0.8, 14.0), (0.9, 22.0), (1.0, 30.0)];
+/// ringing, and the fits are looser (docs/cli/import.md, section 5). From 0.9 the Q is read from how
+/// long Low 12 rings after a click with the amplitude held: 2 / (1 - r), the same at 512, 1024,
+/// and 2048 Hz (60 dB in 0.21 s at 0.98 and 1024 Hz, 0.43 at 0.99, 4.4 at 0.999), and at full
+/// it does not fall at all, so the filter is made lossless.
+const SVF_Q: &[(f64, f64)] = &[
+    (0.0, 0.62), (0.1, 1.1), (0.2, 1.58), (0.3, 2.0), (0.4, 2.55), (0.5, 3.3), (0.6, 4.4), (0.7, 7.0), (0.8, 14.0), (0.9, 22.0),
+    (0.95, 40.0), (0.98, 100.0), (0.99, 200.0), (0.995, 400.0), (0.999, 2000.0), (1.0, 1.0e6),
+];
 const SVF_DB: &[(f64, f64)] = &[(0.0, -0.2), (0.1, -3.0), (0.2, -5.4), (0.3, -7.1), (0.4, -8.6), (0.5, -9.8), (0.6, -10.9), (0.7, -12.3), (0.8, -13.5), (0.9, -13.4), (1.0, -13.8)];
 /// The band pass's, which gains as it rings where CalmSynth's keeps its centre at 0 dB.
-const BAND_Q: &[(f64, f64)] = &[(0.0, 0.38), (0.1, 1.08), (0.2, 1.45), (0.3, 1.87), (0.5, 3.3), (0.7, 5.67), (0.8, 9.1), (1.0, 12.0)];
-const BAND_DB: &[(f64, f64)] = &[(0.0, -7.5), (0.1, -2.05), (0.2, -1.75), (0.3, -1.34), (0.5, 1.0), (0.7, 3.5), (0.8, 6.8), (1.0, 8.3)];
+/// From 0.9 its Q is the low pass's, 2 / (1 - r), as it rings as long, and the level before it
+/// rises with 20 log10 Q from the fit at 0.8, CalmSynth's band pass keeping its centre at 0 dB
+/// where Serum's rises with its Q.
+const BAND_Q: &[(f64, f64)] = &[
+    (0.0, 0.38), (0.1, 1.08), (0.2, 1.45), (0.3, 1.87), (0.5, 3.3), (0.7, 5.67), (0.8, 9.1),
+    (0.9, 20.0), (0.95, 40.0), (0.98, 100.0), (0.99, 200.0), (0.995, 400.0), (0.999, 2000.0), (1.0, 1.0e6),
+];
+const BAND_DB: &[(f64, f64)] = &[
+    (0.0, -7.5), (0.1, -2.05), (0.2, -1.75), (0.3, -1.34), (0.5, 1.0), (0.7, 3.5), (0.8, 6.8),
+    (0.9, 13.6), (0.95, 19.7), (0.98, 27.6), (0.99, 33.6), (0.995, 39.7), (0.999, 53.6), (1.0, 107.6),
+];
 
 /// Serum's peak, measured with every harmonic at one level at C1 and the cutoff at 425 Hz: a
 /// bell, y = x + k (A^2 - 1) v1 with k = 1 / (Q A), whose gain and Q at each resonance fit
@@ -152,13 +167,17 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             if let Some(dbs) = dbs {
                 put(targets, index(reso), tgt(&level, "dB", Curve::Points(dbs)));
             }
+            // Serum's 24 dB filters resonate in one stage: the second is the same response at Q
+            // 0.5, two equal real poles, at the same cutoff. Measured on Percussive's Osc B at C4
+            // from a resonance of 0.5 to full, Low, High, Band, and Notch 24 so come within 0.1
+            // to 1.4 dB heard of Serum, where two resonant stages were up to 15 apart and rang
+            // twice as long.
             if stages == 2 {
                 let second = format!("{name} 2");
                 b.add(response, &second, None);
                 b.connect(name, "audio", &second, "audio");
-                b.set(&second, "cutoff", curve.at(p(patch, cut)));
-                b.set(&second, "Q", Curve::Points(qs).at(p(patch, reso)));
-                b.say(format!("{name}: two filters in a row stand for Serum's {serum}; the second's cutoff and Q are not modulated."));
+                put(targets, index(cut), tgt(&second, "cutoff", curve));
+                b.set(&second, "Q", 0.5);
                 out = second;
             }
             out = svf_drive(b, name, &out, patch, targets, drive);

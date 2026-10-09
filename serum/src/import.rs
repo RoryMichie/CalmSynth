@@ -109,9 +109,12 @@ impl Curve {
             // cents at the default range of 1/24, at every key.
             Curve::Detune(range) => k.powf(2.5) * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
+            // The feedback 3.986 r, read from how long MG Low 12 and 24 ring after a click with the
+            // amplitude held (60 dB in 0.08 s at 0.95, 0.18 at 0.98, 1.2 at full, at 1 kHz), each
+            // decay e^(-wc (1 - k^(1/4) / sqrt 2) t) giving k: 3.787, 3.906, 3.986.
             Curve::LadderQ => {
-                let r = k.min(0.995);
-                (1.0 + 4.0 * r) / (4.0 - 4.0 * r)
+                let feedback = 3.986 * k.clamp(0.0, 1.0);
+                (1.0 + feedback) / (4.0 - feedback)
             }
             Curve::LadderLevel => -20.0 * (1.0 + 4.0 * k.min(0.995)).log10(),
             Curve::DimMix => if k <= 1e-6 { -150.0 } else { 20.0 * (0.65 * k).log10() },
@@ -704,7 +707,17 @@ impl Builder {
             let Curve::Steps(_, _, count) = t.curve else { unreachable!() };
             (0..=count as usize).map(|s| (s as f64 / count, t.curve.at(s as f64 / count) + t.offset)).collect()
         } else {
-            (0..=32).map(|s| (s as f64 / 32.0, t.curve.at(s as f64 / 32.0) + t.offset)).collect()
+            // Every 32nd of the knob, closer and closer to the top, where a resonance's Q climbs
+            // steeply (1 - 2^-n to 1/4096 of the top), and a curve of points its own points too,
+            // so that a knee between two 32nds (the Q rising to lossless past 0.999) is kept.
+            let mut xs: Vec<f64> = (0..=32).map(|s| s as f64 / 32.0).collect();
+            xs.extend((6..=12).map(|n| 1.0 - 0.5f64.powi(n)));
+            if let Curve::Points(pts) = t.curve {
+                xs.extend(pts.iter().map(|p| p.0).filter(|x| (0.0..=1.0).contains(x)));
+            }
+            xs.sort_by(f64::total_cmp);
+            xs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+            xs.into_iter().map(|x| (x, t.curve.at(x) + t.offset)).collect()
         };
         self.setting(&name, "entries", &entries.len().to_string());
         let lookup = match t.curve {

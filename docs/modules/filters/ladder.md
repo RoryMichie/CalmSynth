@@ -14,7 +14,7 @@ Inputs:
 
 * audio.
 * cutoff: hertz, two channels, rests at 1000, what is connected adds; as the core filter's (docs/modules/filters/filter.md). Held from 0 to 0.499 of the rate.
-* Q: the gain at the cutoff over the passband, rests at 0.7071, what is connected adds. Held from 0.25 (no feedback, no resonance) to 100 (feedback 3.96, short of self-oscillation at 4). A host's automation reaches 0 to 30.
+* Q: the gain at the cutoff over the passband, rests at 0.7071, what is connected adds. Held from 0.25 (no feedback, no resonance) to 400 (feedback 3.9875, short of self-oscillation at 4; a struck ladder at 1 kHz rings 60 dB down in about 1.2 s there, as Serum's MG filters at full resonance do). A host's automation reaches 0 to 30.
 * drive: dB, rests at 0, what is connected adds in dB; the module is given the gain the dB are (an input in dB, docs/engine/modulation.md). A new modulation runs 0 to 6 dB, a nudge is 1 dB, a host's automation reaches -24 to 24. The gain is held at no less than 0.01.
 
 Settings:

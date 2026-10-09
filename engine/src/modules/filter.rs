@@ -27,7 +27,8 @@ const RESPONSES: [Response; 5] = [
 /// The core filter: low pass, band pass, high pass, notch, or peak, two poles, 12 dB an octave.
 /// Its cutoff is in hertz and what is connected to it adds (Rory, 29 September 2026), a new
 /// modulation reaching 1000 Hz above; its Q is 1 over its damping, 0.7071 the flattest low pass
-/// that does not rise before it falls, and higher ringing more, from 0.1 to 25. With key tracking,
+/// that does not rise before it falls, and higher ringing more, from 0.1 to a million, where it is
+/// all but lossless and rings until the note ends. With key tracking,
 /// the cutoff is where it is for the A at 440 Hz, and moves with the note by that share of the
 /// note's distance from it: at 1, an octave up doubles it.
 #[derive(Clone, Copy, Debug, PartialEq)]

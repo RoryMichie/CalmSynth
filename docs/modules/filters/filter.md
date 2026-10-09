@@ -14,7 +14,7 @@ Inputs:
 
 * audio.
 * cutoff: hertz, two channels, rests at 1000. What is connected adds. A new modulation reaches 0 to 1000 Hz above the rest; a nudge is 50 Hz. Held from 0 to 0.499 of the sample rate; at or below 0 the filter holds still.
-* Q: 1 over the damping, one channel, rests at 0.7071 (the flattest low pass that does not rise before it falls). What is connected adds. Held from 0.1 (all but flat) to 25 (rings for seconds). A host's automation reaches 0 to 30.
+* Q: 1 over the damping, one channel, rests at 0.7071 (the flattest low pass that does not rise before it falls). What is connected adds. Held from 0.1 (all but flat) to a million (`LOSSLESS_Q`): a struck filter rings 60 dB down in T60 = 6.91 Q / (pi f), so at 25 and 200 Hz in 0.27 s, and at a million and 20 Hz in about a day, which is ringing until the note ends. Serum's filters at full resonance are lossless so (docs/cli/import.md). A host's automation reaches 0 to 30.
 
 Settings:
 
@@ -43,7 +43,7 @@ Each sample, with coefficients worked out afresh so the cutoff and Q may move at
 
 ```text
 g  = fast_tan(pi * clamp(cutoff * scale / rate, 0, 0.499))
-k  = 1 / clamp(Q, 0.1, 25)
+k  = 1 / clamp(Q, 0.1, 1e6)
 a1 = 1 / (1 + g (g + k));  a2 = g a1;  a3 = g^2 a1
 v3 = x - ic2
 v1 = a1 ic1 + a2 v3          (band pass before damping)
@@ -62,7 +62,7 @@ Each channel has its own two integrators; the right channel's cutoff may differ 
 
 ## 4. Tests
 
-* dsp/src/svf.rs: `fast_tan` against tan; every response held to the analog formula at the warped frequency within 0.05 dB, at three cutoffs and Qs and five frequencies; finite under a cutoff swept at audio rate with Q alternating between its extremes every sample.
+* dsp/src/svf.rs: `fast_tan` against tan; every response held to the analog formula at the warped frequency within 0.05 dB, at three cutoffs and Qs and five frequencies; finite under a cutoff swept at audio rate with Q alternating between 25 and 0 every sample, and lossless; at the most Q a click into a band pass at 1 kHz rings a second later within 0.1 dB of its start, and at Q 200 falls 60 dB in 0.44 s within 1 dB (`at_the_lossless_q_a_struck_filter_rings_on_without_falling`).
 * testing/tests/filter.rs: full key tracking an octave up is, to the bit, the cutoff doubled; a low pass darkens and a high pass brightens white noise.
 
 ## 5. Open

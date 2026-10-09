@@ -27,8 +27,15 @@ pub enum Response {
 }
 
 /// The least and most Q: below 0.1 the filter is all but flat, and above 25 it rings for seconds.
+/// The core filter's run takes Q further, to [`LOSSLESS_Q`]; the coefficients the disperser and
+/// the equalizer use stop here.
 pub const LEAST_Q: f32 = 0.1;
 pub const MOST_Q: f32 = 25.0;
+
+/// The most Q of the core filter's run: so little damping that a tone set ringing at 20 Hz takes
+/// about a day to fall 60 dB (T60 = 6.91 Q / (pi f)), so the filter rings until the note ends,
+/// as Serum's do at full resonance, their Q being 2 / (1 - resonance).
+pub const LOSSLESS_Q: f32 = 1.0e6;
 
 /// tan(x), for x from 0 up to pi / 2, as Surge's sst-basic-blocks has it: Lambert's continued
 /// fraction taken to seven terms. In single precision it is within 1e-5 of tan up to 0.49 of the
@@ -102,7 +109,7 @@ impl Svf {
     }
 
     /// Filters `input` into `output`, a sample at a time, with the cutoff in hertz times `scale`
-    /// and the Q as they are at each sample. `period` is one over the sample rate. A cutoff at or
+    /// and the Q, held from [`LEAST_Q`] to [`LOSSLESS_Q`], as they are at each sample. `period` is one over the sample rate. A cutoff at or
     /// below nothing holds the filter still; one past 0.499 of the rate is taken as that.
     #[inline(always)]
     pub fn run(
@@ -120,7 +127,7 @@ impl Svf {
         for (((&x, &hertz), &q), out) in samples {
             let along = (hertz * scale * period).clamp(0.0, 0.499);
             let g = fast_tan(std::f32::consts::PI * along);
-            let k = 1.0 / q.clamp(LEAST_Q, MOST_Q);
+            let k = 1.0 / q.clamp(LEAST_Q, LOSSLESS_Q);
             let a1 = 1.0 / (1.0 + g * (g + k));
             let (a2, a3) = (g * a1, g * g * a1);
             let v3 = x - ic2;
@@ -274,5 +281,33 @@ mod tests {
         let mut output = vec![0.0; samples];
         Svf::new().run(Response::LowPass, &input, &cutoff, 1.0, &q, 1.0 / 48_000.0, &mut output);
         assert!(output.iter().all(|s| s.is_finite() && s.abs() < 1000.0));
+        // Lossless, swept likewise, it stays finite; how far it rings up is the input's doing.
+        let q = vec![LOSSLESS_Q; samples];
+        Svf::new().run(Response::LowPass, &input, &cutoff, 1.0, &q, 1.0 / 48_000.0, &mut output);
+        let most = output.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(output.iter().all(|s| s.is_finite()), "most {most}");
+    }
+
+    #[test]
+    fn at_the_lossless_q_a_struck_filter_rings_on_without_falling() {
+        // A click into a band pass at 1 kHz, then a second of silence: the ring's level over its
+        // last tenth of a second is within 0.1 dB of its level over its first (Q 1e6 falls 0.03 dB
+        // a second at 1 kHz, and single precision a little more).
+        let rate = 48_000;
+        let mut input = vec![0.0f32; rate];
+        input[0] = 1.0;
+        let cutoff = vec![1000.0f32; rate];
+        let q = vec![LOSSLESS_Q; rate];
+        let mut output = vec![0.0; rate];
+        Svf::new().run(Response::BandPass, &input, &cutoff, 1.0, &q, 1.0 / rate as f32, &mut output);
+        let power = |s: &[f32]| s.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+        let fell = 10.0 * (power(&output[100..4_900]) / power(&output[rate - 4_800..])).log10();
+        assert!(fell.abs() < 0.1, "fell {fell} dB");
+        // At Serum's resonance of 0.99, Q 200, it falls 60 dB in 6.91 Q / (pi f) = 0.44 s.
+        let q = vec![200.0f32; rate];
+        Svf::new().run(Response::BandPass, &input, &cutoff, 1.0, &q, 1.0 / rate as f32, &mut output);
+        let fell = 10.0 * (power(&output[100..4_900]) / power(&output[21_000..25_800])).log10();
+        let expected = 60.0 * (21_000.0 - 100.0) / 48_000.0 / 0.44;
+        assert!((fell - expected).abs() < 1.0, "fell {fell} dB in 0.44 s, not {expected}");
     }
 }

@@ -42,10 +42,11 @@ pub enum LadderResponse {
     LowPass18,
 }
 
-/// The least Q, no feedback, and the most, a feedback of 3.96, short of where the loop would ring
-/// on by itself at 4.
+/// The least Q, no feedback, and the most, a feedback of 3.9875, short of where the loop would ring
+/// on by itself at 4: Serum's MG filters reach 3.986 at full resonance, ringing 60 dB down in 1.2 s
+/// at 1 kHz.
 pub const LEAST_Q: f32 = 0.25;
-pub const MOST_Q: f32 = 100.0;
+pub const MOST_Q: f32 = 400.0;
 
 /// The least drive; below it, the division that undoes it would lift noise.
 pub const LEAST_DRIVE: f32 = 0.01;
