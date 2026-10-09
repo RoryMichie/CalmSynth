@@ -127,6 +127,13 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     let types = crate::patch::FILTER_TYPES;
     let (made, exact) = kind(t);
     let (cut, reso, drive) = if fx { ("FX Fil Freq", "FX Fil Reso", "FX Fil Drive") } else { ("Fil Cutoff", "Fil Reso", "Fil Driv") };
+    // Var, on every type but the two-filter blends (whose Var moves between their two), is a
+    // gain of 1 + 1.2 k into the filter: +4.1 dB at half and +6.85 at full, measured with every
+    // harmonic at one level through MG Low 12, Low 12, and Band 12 alike.
+    if !(18..=38).contains(&t) {
+        const VAR: &[(f64, f64)] = &[(0.0, 0.0), (0.25, 2.28), (0.5, 4.08), (0.75, 5.58), (1.0, 6.85)];
+        put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), Target { module: level.clone(), input: "dB".into(), curve: Curve::Points(VAR), offset: 0.0 });
+    }
     let curve = if fx { Curve::FxCutoff } else { Curve::Cutoff };
     let tgt = |module: &str, input: &str, curve: Curve| Target { module: module.into(), input: input.into(), curve, offset: 0.0 };
     let serum = types.get(t).copied().unwrap_or("?");
