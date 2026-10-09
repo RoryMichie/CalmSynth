@@ -16,8 +16,9 @@ enum Made {
     /// Serum's peak, which is a bell: its gain and Q from the resonance, and whether the level
     /// before it falls with the resonance as the state-variable filters' does.
     Bell(&'static [(f64, f64)], bool),
-    /// A sample and hold of the sound at twice the cutoff, which is where it folds: SampHold
-    /// within 0.75 to 3.2 dB heard on a saw, best at 1.7 to 2.6 times the cutoff.
+    /// A sample and hold of the sound at 2.5 times the cutoff: SampHold within 0.75 to 3.2 dB
+    /// heard on a saw, best at 1.7 to 2.6 times the cutoff, and on KEYS - Cinnamon Toast
+    /// Bitcrush faster still.
     Hold,
     None,
 }
@@ -221,9 +222,9 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("sample and hold", name, None);
             b.setting(name, "source", "input");
             b.setting(name, "key tracking", "0");
-            // Twice the cutoff: its curve put on the frequency twice, so that a slot moves both.
-            put(targets, index(cut), tgt(name, "frequency", curve));
-            put(targets, index(cut), tgt(name, "frequency", curve));
+            // 2.5 times the cutoff, through points of the cutoff's curve.
+            let points: Vec<(f64, f64)> = (0..=64).map(|i| (i as f64 / 64.0, 2.5 * curve.at(i as f64 / 64.0))).collect();
+            put(targets, index(cut), tgt(name, "frequency", Curve::Points(Box::leak(points.into_boxed_slice()))));
         }
         Made::None => unreachable!(),
     }

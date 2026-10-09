@@ -89,7 +89,8 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
 
 /// Serum's mix of an effect, measured on its delay and reverb from a click: the wet comes in as
 /// s = sin^2(pi w / 2) and the dry goes as 1 - s^2, no crossfade (at half, the dry 0.75 and the
-/// wet 0.5). At exactly 1, Serum's delay passes the dry whole again, which is not made.
+/// wet 0.5). At exactly 1 Serum's delay passed the dry whole again beside the wet, which its
+/// chorus and distortion do not, and which is not made.
 const SERUM_WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0062), (0.1, 0.0245), (0.15, 0.0545), (0.2, 0.0955), (0.25, 0.1464), (0.3, 0.2061), (0.35, 0.2730), (0.4, 0.3455), (0.45, 0.4218), (0.5, 0.5000), (0.55, 0.5782), (0.6, 0.6545), (0.65, 0.7270), (0.7, 0.7939), (0.75, 0.8536), (0.8, 0.9045), (0.85, 0.9455), (0.9, 0.9755), (0.95, 0.9938), (0.99, 0.9998), (1.0, 1.0000)];
 const SERUM_DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 1.0000), (0.1, 0.9994), (0.15, 0.9970), (0.2, 0.9909), (0.25, 0.9786), (0.3, 0.9575), (0.35, 0.9255), (0.4, 0.8806), (0.45, 0.8221), (0.5, 0.7500), (0.55, 0.6657), (0.6, 0.5716), (0.65, 0.4715), (0.7, 0.3697), (0.75, 0.2714), (0.8, 0.1819), (0.85, 0.1060), (0.9, 0.0483), (0.95, 0.0123), (0.99, 0.0005), (1.0, 0.0000)];
 
@@ -180,14 +181,27 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
         3 => {
             b.add("chorus", name, None);
             b.connect(last, "audio", name, "audio");
+            b.set(name, "mix", 1.0);
             put(targets, index("Cho_Rate"), t(name, "rate", Curve::Shown(index("Cho_Rate"), 1.0)));
             put(targets, index("Cho_Dly"), t(name, "delay", Curve::Shown(index("Cho_Dly"), 1000.0)));
             put(targets, index("Cho_Dep"), t(name, "depth", Curve::Shown(index("Cho_Dep"), 1000.0)));
-            put(targets, index("Cho_Wet"), t(name, "mix", Curve::Line(0.0, 1.0)));
+            // Serum's chorus sends its copies through a low pass at its filter knob, 1 kHz at
+            // its default (measured from a click: at 20 kHz each copy is 6 dB under the dry, at
+            // 1 kHz 25), and mixes them in as its other effects do.
+            let tone = format!("{name} tone");
+            b.add("low pass", &tone, None);
+            b.set(&tone, "Q", 0.7071);
+            b.connect(name, "audio", &tone, "audio");
+            put(targets, index("Cho_Filt"), t(&tone, "cutoff", Curve::Shown(index("Cho_Filt"), 1.0)));
+            // Each side has one copy at 6.4 dB under the dry, where the chorus's copies are its whole.
+            let copies = format!("{name} copies");
+            b.add("gain", &copies, None);
+            b.set(&copies, "dB", -6.4);
+            b.connect(&tone, "audio", &copies, "audio");
             if p(patch, "Cho_Feed") > 0.01 {
-                b.say(format!("{name}: its feedback and filter are not made."));
+                b.say(format!("{name}: its feedback is not made."));
             }
-            Some(name.into())
+            Some(wet(b, name, last, &copies, "Cho_Wet", patch, targets))
         }
         4 => {
             b.add("echo", name, None);
