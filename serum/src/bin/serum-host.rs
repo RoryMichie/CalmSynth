@@ -7,8 +7,13 @@
 //! * `render-state <state.bin> <out.wav> [...]`: the same from an unpacked state block.
 //! * `chunk <out.bin>`: the init patch's chunk as Serum gives it.
 //! * `resave <preset.fxp> <out.bin>`: the state Serum gives after loading a preset.
-//! * `check <folder> [most]`: reads every preset under the folder as the serum crate does, and as
-//!   Serum does (loaded and its state taken back), and says where the two disagree.
+//! * `check <folder> [--jobs n] [--log file]`: reads every preset under the folder as the serum
+//!   crate does, and as Serum does (loaded and its state taken back), and says where the two
+//!   disagree: how often, and the first preset each time. It runs as n copies of itself, 12 to
+//!   begin with, each with its own Serum and its share of the presets (`--shard i/n`), as a
+//!   plugin is not to be called from several threads; the log has every disagreement. With
+//!   `--save <folder>`, Serum's reading of each preset is kept there too, its full state packed
+//!   as a chunk, under the preset's path within the folder checked, with .bin for .fxp.
 //! * `state <out.bin>`: the unpacked state block of Serum's init patch.
 
 use calmsynth_serum::{Chunk, fxp_chunk, pack, params, patch::Patch, unpack, vst::Plugin};
@@ -19,6 +24,9 @@ const SERUM: &str = r"C:\admin\plugins\serum64\Serum_x64.dll";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("check") && !args.iter().any(|a| a == "--shard") {
+        return check_in_parallel(&args);
+    }
     let dll = std::env::var("SERUM_DLL").unwrap_or_else(|_| SERUM.to_string());
     let rate = 44100.0;
     let plugin = Plugin::load(&dll, rate, 32).unwrap_or_else(|e| panic!("loading {dll}: {e}"));
@@ -45,7 +53,12 @@ fn main() {
             plugin.set_chunk(fxp_chunk(&file).unwrap());
             std::fs::write(&args[2], unpack(&plugin.chunk()).unwrap().state).unwrap();
         }
-        Some("check") => check(&plugin, &args[1], args.get(2).map(|s| s.parse().unwrap()).unwrap_or(usize::MAX)),
+        Some("check") => {
+            let shard = &args[args.iter().position(|a| a == "--shard").unwrap() + 1];
+            let (i, n) = shard.split_once('/').unwrap();
+            let save = args.iter().position(|a| a == "--save").map(|i| std::path::PathBuf::from(&args[i + 1]));
+            check(&plugin, &args[1], i.parse().unwrap(), n.parse().unwrap(), save.as_deref());
+        }
         Some("state") => {
             std::fs::write(&args[1], unpack(&plugin.chunk()).unwrap().state).unwrap();
         }
@@ -127,36 +140,100 @@ fn presets(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+/// Starts the copies, each checking its share, and gathers what they say.
+fn check_in_parallel(args: &[String]) {
+    use std::io::{BufRead, Write};
+    let value = |name: &str| args.iter().position(|a| a == name).map(|i| args[i + 1].clone());
+    let jobs: usize = value("--jobs").map(|j| j.parse().unwrap()).unwrap_or(12);
+    let me = std::env::current_exe().unwrap();
+    let children: Vec<_> = (0..jobs)
+        .map(|i| {
+            std::process::Command::new(&me)
+                .args(["check", &args[1], "--shard", &format!("{i}/{jobs}")])
+                .args(value("--save").map(|s| ["--save".to_string(), s]).into_iter().flatten())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let (send, receive) = std::sync::mpsc::channel::<(usize, Option<String>)>();
+    let mut waits = Vec::new();
+    for (i, mut child) in children.into_iter().enumerate() {
+        let out = child.stdout.take().unwrap();
+        let send = send.clone();
+        waits.push(std::thread::spawn(move || {
+            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                send.send((i, Some(line))).unwrap();
+            }
+            let status = child.wait().unwrap();
+            send.send((i, if status.success() { None } else { Some(format!("failed\t{status}")) })).unwrap();
+        }));
+    }
+    drop(send);
+    let mut log = value("--log").map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
+    let mut wrong: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    let mut last = vec![String::new(); jobs];
+    let mut read = 0;
+    let mut failed = Vec::new();
+    for (i, line) in receive {
+        let Some(line) = line else { continue };
+        if let Some(log) = log.as_mut() {
+            writeln!(log, "{line}").unwrap();
+        }
+        let parts: Vec<&str> = line.split('\t').collect();
+        match parts[0] {
+            "preset" => {
+                read += 1;
+                last[i] = parts[1].to_string();
+            }
+            "wrong" => {
+                let e = wrong.entry(parts[1].to_string()).or_insert((0, format!("{}: {}", last[i], parts[2])));
+                e.0 += 1;
+            }
+            "failed" => failed.push(format!("copy {i} {}, last on {}", parts[1], last[i])),
+            _ => {}
+        }
+    }
+    for w in waits {
+        w.join().unwrap();
+    }
+    println!("{read} presets read both ways, by {jobs} copies.");
+    for f in &failed {
+        println!("{f}");
+    }
+    for (what, (n, first)) in &wrong {
+        println!("{what}: {n}, first in {first}");
+    }
+}
+
 /// Compares the serum crate's reading of each preset with Serum's own: the parameters, the mod
 /// slots, and the LFOs' points, as Serum holds them after loading the preset.
-fn check(plugin: &Plugin, dir: &str, most: usize) {
+fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&std::path::Path>) {
     let mut files = Vec::new();
     presets(std::path::Path::new(dir), &mut files);
+    use std::io::Write as _;
     let f32_at = |b: &[u8], at: usize| f32::from_le_bytes(b[at..at + 4].try_into().unwrap());
     let f64_at = |b: &[u8], at: usize| f64::from_le_bytes(b[at..at + 8].try_into().unwrap());
     let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
-    let mut wrong: BTreeMap<String, usize> = BTreeMap::new();
-    let mut example: BTreeMap<String, String> = BTreeMap::new();
-    let mut read = 0;
-    let mut note = |what: String, file: &std::path::Path, detail: String| {
-        println!("  {what}: {detail}");
-        *wrong.entry(what.clone()).or_default() += 1;
-        example.entry(what).or_insert_with(|| format!("{}: {detail}", file.display()));
-    };
-    for file in files.iter().take(most) {
+    let note = |what: String, _file: &std::path::Path, detail: String| println!("wrong\t{what}\t{detail}");
+    for file in files.iter().skip(shard).step_by(shards) {
         let bytes = std::fs::read(file).unwrap();
         let Ok(chunk) = fxp_chunk(&bytes) else { continue };
         // Named before Serum is handed it, so that a preset Serum falls over on is known.
-        println!("{}", file.display());
-        use std::io::Write as _;
+        println!("preset\t{}", file.display());
         std::io::stdout().flush().unwrap();
         let Ok(ours) = unpack(chunk).map_err(|e| e).and_then(|c| Patch::read(&c.state)) else {
             note("unreadable".into(), file, String::new());
             continue;
         };
         plugin.set_chunk(chunk);
-        let theirs = unpack(&plugin.chunk()).unwrap().state;
-        read += 1;
+        let given = plugin.chunk();
+        if let Some(save) = save {
+            let to = save.join(file.strip_prefix(dir).unwrap()).with_extension("bin");
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(to, &given).unwrap();
+        }
+        let theirs = unpack(&given).unwrap().state;
         for i in 0..299 {
             let at = if i < 228 { 13_408 + 4 * i } else { 19_168 + 4 * (i - 228) };
             let t = f32_at(&theirs, at);
@@ -213,9 +290,5 @@ fn check(plugin: &Plugin, dir: &str, most: usize) {
                 note("LFO retrigger".into(), file, format!("LFO {}", n + 1));
             }
         }
-    }
-    println!("{read} presets read both ways.");
-    for (what, n) in &wrong {
-        println!("{what}: {n}, as {}", example[what]);
     }
 }
