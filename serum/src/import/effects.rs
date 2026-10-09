@@ -249,7 +249,13 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 let after = format!("{name} level");
                 b.add("gain", &after, None);
                 b.connect(name, "audio", &after, "audio");
-                b.set(&after, "dB", -2.5);
+                // Its threshold and gain still act: the gain as dB on what comes out, as shown,
+                // and the threshold mostly as the level out against its rest of 0.5, measured on
+                // a pluck (+23.2 dB at 0, +18.8 at a quarter, -25.1 at three quarters); the 2.5 dB
+                // less out is the threshold's offset, as a gain's rest is what its targets sum to.
+                const THRESHOLD: &[(f64, f64)] = &[(0.0, 23.2), (0.25, 18.75), (0.4, 8.9), (0.5, 0.0), (0.6, -8.4), (0.75, -25.1), (1.0, -35.5)];
+                put(targets, index("Cmp_Thr"), Target { offset: -2.5, ..t(&after, "dB", Curve::Points(THRESHOLD)) });
+                put(targets, index("CmpGain"), t(&after, "dB", Curve::Shown(index("CmpGain"), 1.0)));
                 for (band, param, rest) in [(1, "CompMB L", 14.7), (2, "CompMB M", 9.0), (3, "CompMB H", 13.8)] {
                     const BAND: &[(f64, f64)] = &[(0.0, -17.8), (0.25, -9.8), (0.5, 0.0), (0.75, 6.2), (1.0, 10.2)];
                     put(targets, index(param), Target { offset: rest, ..t(name, &format!("band {band} gain"), Curve::Points(BAND)) });
@@ -362,50 +368,79 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             b.connect(last, "audio", &input, "audio");
             Some(wet(b, name, last, &out, "FX Fil Wet", patch, targets))
         }
-        9 => {
-            b.add("chorus", name, None);
-            b.connect(last, "audio", name, "audio");
-            let copies = (p(patch, "Hyp_Unison") * 7.0).round() as usize + 1;
-            b.setting(name, "copies", &copies.max(1).to_string());
-            // Fitted against Serum's Hyper on a saw at 50 and 100 percent wet, within 2 to 3 dB
-            // heard: a chorus a little wetter than Serum's mix, its copies some 8 ms back and 18
-            // times the detune knob in ms deep, slow; and Serum's Hyper adds its copies to the
-            // sound, so a gain after it brings the level up as the wet goes up.
-            put(targets, index("Hyp_Wet"), t(name, "mix", Curve::Points(&[(0.0, 0.0), (0.5, 0.5), (1.0, 0.85)])));
-            put(targets, index("Hyp_Detune"), t(name, "depth", Curve::Line(0.0, 18.0)));
-            put(targets, index("Hyp_Rate"), t(name, "rate", Curve::Line(0.0, 0.25)));
-            b.set(name, "delay", 8.0);
-            let level = format!("{name} level");
-            b.add("gain", &level, None);
-            b.connect(name, "audio", &level, "audio");
-            put(targets, index("Hyp_Wet"), t(&level, "dB", Curve::Points(&[(0.0, 0.0), (0.5, 4.7), (1.0, 12.2)])));
-            b.say(format!("{name}: Serum's Hyper is CalmSynth's chorus of {copies} copies, fitted at two mixes; not the same."));
-            let moved = |param: &str| patch.mods.iter().any(|m| m.destination as usize == index(param));
-            if p(patch, "HypDim_Mix") <= 0.01 && !moved("HypDim_Mix") {
-                return Some(level);
-            }
-            // The Dimension, measured from Serum's renders of a mono noise: the side given the mid
-            // delayed and turned over, at a gain linear in the mix (side 5.5 dB under the mid at
-            // full), the delay 20.9 ms at size 0 to 7.3 ms at full. One delay stands for what may
-            // be several. Summed to mono it is the sound as it was.
-            let (split, delay, flip, amount, join) = ("Dimension split", "Dimension delay", "Dimension invert", "Dimension amount", "Dimension");
-            b.add("mid side split", split, None);
-            b.connect(&level, "audio", split, "audio");
-            b.add("delay", delay, None);
-            b.line(format!("setting {} longest -- 0.05", q(delay)));
-            b.connect(split, "mid", delay, "audio");
-            b.add("phase inverter", flip, None);
-            b.connect(delay, "audio", flip, "audio");
-            b.add("gain", amount, None);
-            b.connect(flip, "audio", amount, "audio");
-            b.add("mid side join", join, None);
-            b.connect(split, "mid", join, "mid");
-            b.connect(split, "side", join, "side");
-            b.connect(amount, "audio", join, "side");
-            put(targets, index("HypDim_Size"), t(delay, "time", Curve::Line(0.0209, 0.0073)));
-            put(targets, index("HypDim_Mix"), t(amount, "dB", Curve::DimMix));
-            Some(join.into())
-        }
+        9 => hyper(b, name, patch, targets, last),
         _ => None,
     }
+}
+
+/// Serum's Hyper: CalmSynth's chorus and a gain for its level; then its Dimension.
+fn hyper(b: &mut Builder, name: &str, patch: &Patch, targets: &mut Targets, last: &str) -> Option<String> {
+    let moved = |param: &str| patch.mods.iter().any(|m| m.destination as usize == index(param));
+    // With no copies it leaves the sound as it is.
+    let extra = (p(patch, "Hyp_Unison") * 7.0).round() as usize;
+    if extra == 0 && !moved("Hyp_Unison") {
+        b.say(format!("{name}: Serum's Hyper has no copies here, and does nothing."));
+        return None;
+    }
+    // Its level grows with the copies and the wet, measured against the sound without it on a
+    // saw at 1, 2, 4, and 7 copies past the first (from -1.7 LU at one copy to +5.7 at seven at
+    // full wet, much the same at every rate): a gain after CalmSynth's chorus brings it there.
+    // At a rate of 0 its copies detune nothing (measured on a sine) but still colour it, as
+    // copies held apart do: the chorus at rate 0 stays nearer than a gain alone.
+    let between = |table: &[(f64, &[f64])]| -> Vec<f64> {
+        let u = (extra.max(1) as f64).min(7.0);
+        let i = table.iter().rposition(|r| r.0 <= u).unwrap_or(0).min(table.len() - 2);
+        let (a, c) = (table[i], table[i + 1]);
+        let f = ((u - a.0) / (c.0 - a.0)).clamp(0.0, 1.0);
+        (0..a.1.len()).map(|k| a.1[k] + (c.1[k] - a.1[k]) * f).collect()
+    };
+    let level = format!("{name} level");
+    b.add("chorus", name, None);
+    b.connect(last, "audio", name, "audio");
+    let copies = extra + 1;
+    b.setting(name, "copies", &copies.to_string());
+    // Fitted against Serum's Hyper on a saw at 50 and 100 percent wet, within 2 to 3 dB heard: a
+    // chorus a little wetter than Serum's mix, its copies some 8 ms back and 18 times the detune
+    // knob in ms deep, slow.
+    put(targets, index("Hyp_Wet"), t(name, "mix", Curve::Points(&[(0.0, 0.0), (0.5, 0.5), (1.0, 0.85)])));
+    put(targets, index("Hyp_Detune"), t(name, "depth", Curve::Line(0.0, 18.0)));
+    put(targets, index("Hyp_Rate"), t(name, "rate", Curve::Line(0.0, 0.25)));
+    b.set(name, "delay", 8.0);
+    b.add("gain", &level, None);
+    b.connect(name, "audio", &level, "audio");
+    // The gain at wets of a quarter, half, and full.
+    let g = between(&[(1.0, &[2.05, 3.4, 2.6]), (2.0, &[2.55, 5.5, 6.4]), (4.0, &[2.85, 7.6, 12.5]), (7.0, &[3.35, 9.7, 17.5])]);
+    let points = vec![(0.0, 0.0), (0.25, g[0]), (0.5, g[1]), (1.0, g[2])];
+    put(targets, index("Hyp_Wet"), t(&level, "dB", Curve::Points(Box::leak(points.into_boxed_slice()))));
+    b.say(format!("{name}: Serum's Hyper is CalmSynth's chorus of {copies} copies; not the same."));
+    dimension(b, level, patch, targets)
+}
+
+/// The Hyper's Dimension after `level`, where its mix is up or a slot moves it.
+fn dimension(b: &mut Builder, level: String, patch: &Patch, targets: &mut Targets) -> Option<String> {
+    let moved = |param: &str| patch.mods.iter().any(|m| m.destination as usize == index(param));
+    if p(patch, "HypDim_Mix") <= 0.01 && !moved("HypDim_Mix") {
+        return Some(level);
+    }
+    // The Dimension, measured from Serum's renders of a mono noise: the side given the mid
+    // delayed and turned over, at a gain linear in the mix (side 5.5 dB under the mid at
+    // full), the delay 20.9 ms at size 0 to 7.3 ms at full. One delay stands for what may
+    // be several. Summed to mono it is the sound as it was.
+    let (split, delay, flip, amount, join) = ("Dimension split", "Dimension delay", "Dimension invert", "Dimension amount", "Dimension");
+    b.add("mid side split", split, None);
+    b.connect(&level, "audio", split, "audio");
+    b.add("delay", delay, None);
+    b.line(format!("setting {} longest -- 0.05", q(delay)));
+    b.connect(split, "mid", delay, "audio");
+    b.add("phase inverter", flip, None);
+    b.connect(delay, "audio", flip, "audio");
+    b.add("gain", amount, None);
+    b.connect(flip, "audio", amount, "audio");
+    b.add("mid side join", join, None);
+    b.connect(split, "mid", join, "mid");
+    b.connect(split, "side", join, "side");
+    b.connect(amount, "audio", join, "side");
+    put(targets, index("HypDim_Size"), t(delay, "time", Curve::Line(0.0209, 0.0073)));
+    put(targets, index("HypDim_Mix"), t(amount, "dB", Curve::DimMix));
+    Some(join.into())
 }
