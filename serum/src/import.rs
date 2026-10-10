@@ -237,21 +237,32 @@ pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
     Import { batch: b.lines, report: b.report, macros }
 }
 
-/// Whether Serum plays a table of its own frame by frame, the nearest frame whole: the first
-/// digit of the flags in its `clm ` chunk is 0, as in Basic Shapes and Basic Mg (measured: the
-/// wave halfway between two frames is one of them, where a table whose digit is 1 crossfades).
-fn stepped(file: &std::path::Path) -> bool {
-    let Ok(d) = std::fs::read(file) else { return false };
-    let mut at = 12;
+/// The number of frames, where Serum plays a table of its own frame by frame, frame floor(k n)
+/// of n whole: the first digit of the flags in its `clm ` chunk is 0, as in Basic Shapes and
+/// Basic Mg (measured: halfway between two frames Serum's wave is one of them, where a table
+/// whose digit is 1 crossfades; Basic Shapes's 7 frames change at 1/7, 3/7 of the way).
+fn stepped(file: &std::path::Path) -> Option<usize> {
+    let d = std::fs::read(file).ok()?;
+    let (mut at, mut zero, mut length, mut format, mut samples) = (12, false, 2048, None, None);
     while at + 8 <= d.len() {
         let size = u32::from_le_bytes(d[at + 4..at + 8].try_into().unwrap()) as usize;
-        if &d[at..at + 4] == b"clm " {
-            let text = &d[(at + 8).min(d.len())..(at + 8 + size).min(d.len())];
-            return text.split(|&c| c == b' ').nth(1).and_then(|flags| flags.first()) == Some(&b'0');
+        let body = &d[(at + 8).min(d.len())..(at + 8 + size).min(d.len())];
+        match &d[at..at + 4] {
+            b"clm " => {
+                let mut words = body.split(|&c| c == b' ');
+                let first = words.next().unwrap_or(&[]);
+                length = std::str::from_utf8(first.get(3..).unwrap_or(&[])).ok().and_then(|t| t.parse().ok()).unwrap_or(2048);
+                zero = words.next().and_then(|flags| flags.first()) == Some(&b'0');
+            }
+            b"fmt " if body.len() >= 16 => format = Some((u16::from_le_bytes([body[2], body[3]]) as usize, u16::from_le_bytes([body[14], body[15]]) as usize)),
+            b"data" => samples = Some(size),
+            _ => {}
         }
         at += 8 + size + (size & 1);
     }
-    false
+    let (channels, bits) = format?;
+    let frames = samples? / (channels.max(1) * (bits / 8).max(1)) / length.max(1);
+    (zero && frames > 0).then_some(frames)
 }
 
 fn macro_name(patch: &Patch, m: usize) -> String {
@@ -339,25 +350,29 @@ impl Builder {
     }
 
     /// An oscillator's table: carried in the preset, among Serum's own, or where its path says.
-    fn table(&mut self, name: &str, osc: usize, patch: &Patch, embedded: &Embedded, places: &Places) {
+    /// Gives the number of frames where Serum steps through the table (see `stepped`).
+    fn table(&mut self, name: &str, osc: usize, patch: &Patch, embedded: &Embedded, places: &Places) -> Option<usize> {
         let path = &patch.tables[osc];
         if let Some(frames) = &embedded.tables[osc] {
             let file = places.scratch.join(format!("osc {}.wav", ["A", "B"][osc]));
             if std::fs::write(&file, wav(&[frames.clone()], true, 44_100)).is_ok() {
                 self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
-                return;
+                return None;
             }
         }
         match find(path, &places.tables) {
             Some(file) => {
                 self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
-                if stepped(&file) {
+                let frames = stepped(&file);
+                if frames.is_some() {
                     self.setting(name, "interpolation", "instant step");
                 }
+                frames
             }
             None => {
                 self.line(format!("table harmonics {} \"1 / h\"", q(name)));
                 self.say(format!("{name}: its table {path} is not found here, so it plays a saw."));
+                None
             }
         }
     }
@@ -510,7 +525,7 @@ impl Builder {
             let law = ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"][patch.unison_mode[osc].min(4)];
             self.setting(&name, "detune law", law);
             self.setting(&name, "interpolation", "crossfade");
-            self.table(&name, osc, patch, embedded, places);
+            let stepped = self.table(&name, osc, patch, embedded, places);
             let unison = (p(patch, &format!("{letter} Unison")) * 15.0).round() as usize + 1;
             self.setting(&name, "unison", &unison.to_string());
             self.setting(&name, "random phase", &n(p(patch, &format!("{letter} RandPhase"))));
@@ -520,7 +535,17 @@ impl Builder {
             put(&mut targets, index(&format!("{letter} Semi")), t("pitch", Curve::Steps(-12.0, 1.0, 24.0)));
             put(&mut targets, index(&format!("{letter} Fine")), t("pitch", Curve::Line(-1.0, 1.0)));
             put(&mut targets, index(&format!("{letter} CoarsePit")), t("pitch", Curve::Line(-64.0, 64.0)));
-            put(&mut targets, index(&format!("{letter} WTPos")), t("frame", Curve::Line(0.0, 1.0)));
+            // Serum steps to frame floor(k n) of n; the instant step plays the nearest to its
+            // frame input's (n - 1) f, so f is k n / (n - 1) less half a frame, a line, so that
+            // a slot moving it moves it as Serum's.
+            let frame = match stepped {
+                Some(n) if n > 1 => {
+                    let n = n as f64;
+                    Curve::Line(-0.5 / (n - 1.0), (n - 0.5) / (n - 1.0))
+                }
+                _ => Curve::Line(0.0, 1.0),
+            };
+            put(&mut targets, index(&format!("{letter} WTPos")), t("frame", frame));
             put(&mut targets, index(&format!("{letter} UniDet")), t("detune", Curve::Detune(range)));
             put(&mut targets, index(&format!("{letter} UniBlend")), t("blend", Curve::Line(0.0, 1.0)));
             put(&mut targets, index(&format!("{letter} Uni LR")), t("spread", Curve::Line(0.0, 1.0)));
