@@ -174,7 +174,10 @@ pub(crate) mod options {
     pub const PROBE_READS: &[&str] =
         &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
     pub const PROBE_WHENS: &[&str] = &["once", "every interval", "at trigger"];
-    pub const DISTORTIONS: &[&str] = &["soft", "hard", "fold", "lopsided"];
+    pub const DISTORTIONS: &[&str] = &[
+        "soft", "hard", "fold", "lopsided", "tube", "soft knee", "diode", "diode sine", "linear fold", "sine fold", "zero square",
+        "asymmetric",
+    ];
     /// A tube's mouth, in the order of calmsynth_dsp::tube::Mouth.
     pub const MOUTHS: &[&str] = &["closed", "open"];
     /// What a breath blows with, in the order of modules::BreathKind.

@@ -16,10 +16,11 @@ Inputs:
 * drive: dB, rests at 6, what is connected adds in dB; the module is given the gain the dB are (docs/engine/modulation.md), held at 200 dB either way. A new modulation runs 0 to 6 dB, a nudge is 1, a host's automation reaches -24 to 36.
 * bias: rests at 0.2, what is connected adds; a host's automation reaches -1 to 1. Used by the lopsided shape only.
 * mix: 0 to 1, rests at 1, what is connected adds.
+* amount: 0 to 1, rests at 0.5, what is connected adds. Serum's shapes' own drive, inside the curve; used by them only.
 
 Settings:
 
-* shape: soft, hard, fold, lopsided.
+* shape: soft, hard, fold, lopsided, and Serum's, tube, soft knee, diode, diode sine, linear fold, sine fold, zero square, asymmetric.
 * oversampling: none, 2 times, 4 times, 8 times.
 
 Output: audio. Voicing: follows its inputs. Latency: none declared (see section 3.3).
@@ -33,6 +34,19 @@ soft      f(x) = tanh x                       F(x) = log cosh x
 hard      f(x) = clamp(x, -1, 1)              F(x) = x^2 / 2 within 1, |x| - 1/2 beyond
 fold      f(x) = sin(pi x / 2)                F(x) = -cos(pi x / 2) / (pi / 2)
 lopsided  f(x) = tanh(x + b) - tanh b         F(x) = log cosh(x + b) - x tanh b
+```
+
+Serum's distortion modes, read from its code (reference/serum-distortion.md), each with the amount d as its own drive, inside the curve; shaped sample by sample, with no antiderivative, as Serum's are, and oversampled as the others:
+
+```text
+tube         g = k / (1 - k), k = 0.989 d;  x (1 + g) / (1 + g |x|), held at 1
+soft knee    v = (1 + 2.949 d^3) x;  past a half, 0.5 + t / (1 + t), t = |v| - 0.5
+diode        e = 100 (d^3 + 0.21);  (|x| + e) x / (1 + (e + 1.4) |x| + x^2)
+diode sine   v = 21.709 d x;  sin(v + 0.0797) - 0.0796, 0.57 above 2.5, -0.68 below -2.5
+linear fold  v = (1 + 2129.92 d^3) x;  folded at 1 and -1, each fold 0.925 as tall
+sine fold    v = (1 + 2129.92 d^3) x;  v within 1, sin(pi v / 2) beyond
+zero square  v = x + d sgn x;  sgn v 0.9 atan((1.1 |v|)^5)^(1/5)
+asymmetric   v = (1 + 20 d^2) x;  v / sqrt((v + (0.0515 v + 0.03899) v)^2 + 0.6211), held at 1
 ```
 
 log cosh is worked as |x| + log(1 + e^(-2|x|)) - log 2, which does not overflow. The pickup's shape is the same shaper's fifth (docs/modules/distortion/pickup.md).

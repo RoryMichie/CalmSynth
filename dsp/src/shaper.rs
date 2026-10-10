@@ -30,6 +30,27 @@ pub enum Shape {
     /// the note comes out an octave up, as a Rhodes's bell tone does; to one side the note
     /// itself comes through, and with more drive, which is the tine nearer, its harmonics.
     Pickup,
+    /// Serum's distortion modes, read from its code (reference/serum-distortion.md), each with
+    /// its drive inside the shape as an amount d from 0 to 1, given in the bias's place. Not
+    /// antialiased by an antiderivative, as Serum's are not; the module's oversampling is theirs.
+    /// Tube: x (1 + g) / (1 + g |x|) with g = k / (1 - k), k = 0.989 d, held at 1.
+    Tube,
+    /// Serum's soft clip: v = (1 + 2.949 d^3) x, past a half bent to 0.5 + t / (1 + t), t = |v| - 0.5.
+    SoftKnee,
+    /// Serum's Diode 1: e = 100 (d^3 + 0.21), (|x| + e) x / (1 + (e + 1.4) |x| + x^2).
+    Diode,
+    /// Serum's Diode 2: v = 21.709 d x, sin(v + 0.0797) - 0.0796, held at 0.57 above 2.5 and
+    /// -0.68 below -2.5.
+    DiodeSine,
+    /// Serum's linear fold: v = (1 + 2129.92 d^3) x, folded back at 1 and -1, each fold 0.925 as
+    /// tall, until it is within them.
+    LinearFold,
+    /// Serum's sine fold: v = (1 + 2129.92 d^3) x, as it is within 1, sin(pi v / 2) beyond.
+    SineFold,
+    /// Serum's zero-square: x + d sgn x, then sgn 0.9 atan((1.1 |x|)^5)^(1/5).
+    ZeroSquare,
+    /// Serum's asym: v = (1 + 20 d^2) x, v / sqrt((v + (0.0515 v + 0.03899) v)^2 + 0.6211), held at 1.
+    Asymmetric,
 }
 
 /// What makes the pickup's steepest slope 1: the slope of 1 / (1 + u^2) is steepest at u = 1 /
@@ -37,8 +58,73 @@ pub enum Shape {
 const PICKUP: f64 = 1.539_600_717_839_002;
 
 impl Shape {
+    /// Whether the shape is shaped sample by sample, with no antiderivative.
+    fn plain(self) -> bool {
+        matches!(
+            self,
+            Self::Tube | Self::SoftKnee | Self::Diode | Self::DiodeSine | Self::LinearFold | Self::SineFold | Self::ZeroSquare | Self::Asymmetric
+        )
+    }
+
     fn f(self, x: f64, bias: f64) -> f64 {
+        let d = bias.clamp(0.0, 1.0);
         match self {
+            Self::Tube => {
+                let k = 0.989 * d;
+                let g = k / (1.0 - k);
+                (x * (1.0 + g) / (1.0 + g * x.abs())).clamp(-1.0, 1.0)
+            }
+            Self::SoftKnee => {
+                let v = (1.0 + 2.949_12 * d * d * d) * x;
+                if v.abs() > 0.5 {
+                    let t = v.abs() - 0.5;
+                    (0.5 + t / (1.0 + t)).copysign(v)
+                } else {
+                    v
+                }
+            }
+            Self::Diode => {
+                let e = 100.0 * (d * d * d + 0.21);
+                (x.abs() + e) * x / (1.0 + (e + 1.4) * x.abs() + x * x)
+            }
+            Self::DiodeSine => {
+                let v = 21.708_8 * d * x;
+                if v > 2.5 {
+                    0.57
+                } else if v < -2.5 {
+                    -0.68
+                } else {
+                    (v + 0.079_706_5).sin() - 0.079_622_1
+                }
+            }
+            Self::LinearFold => {
+                let mut v = (1.0 + 2129.92 * d * d * d) * x;
+                for _ in 0..400 {
+                    if v > 1.0 {
+                        v = 1.0 - 0.925 * (v - 1.0);
+                    } else if v < -1.0 {
+                        v = 0.925 * (-1.0 - v) - 1.0;
+                    } else {
+                        break;
+                    }
+                }
+                v.clamp(-1.0, 1.0)
+            }
+            Self::SineFold => {
+                let v = (1.0 + 2129.92 * d * d * d) * x;
+                if v.abs() > 1.0 { (std::f64::consts::FRAC_PI_2 * v).sin() } else { v }
+            }
+            Self::ZeroSquare => {
+                let s = if x > 1e-4 { 1.0 } else if x < -1e-4 { -1.0 } else { 0.0 };
+                let v = x + d * s;
+                let shaped = 0.9 * libm::atan((1.1 * v.abs()).powi(5)).powf(0.2);
+                shaped.copysign(v)
+            }
+            Self::Asymmetric => {
+                let v = (1.0 + 20.0 * d * d) * x;
+                let q = v + (0.0515 * v + 0.038_99) * v;
+                (v / (q * q + 0.6211).sqrt()).clamp(-1.0, 1.0)
+            }
             Self::Soft => x.tanh(),
             Self::Hard => x.clamp(-1.0, 1.0),
             Self::Fold => (std::f64::consts::FRAC_PI_2 * x).sin(),
@@ -68,6 +154,8 @@ impl Shape {
             Self::Fold => -(std::f64::consts::FRAC_PI_2 * x).cos() / std::f64::consts::FRAC_PI_2,
             Self::Lopsided => log_cosh(x + bias) - x * bias.tanh(),
             Self::Pickup => PICKUP * (x / (1.0 + bias * bias) - libm::atan(x + bias)),
+            // Shaped plainly: never asked for.
+            _ => 0.0,
         }
     }
 }
@@ -93,6 +181,9 @@ impl Shaper {
         if !x.is_finite() {
             return x as f32;
         }
+        if shape.plain() {
+            return shape.f(x, bias) as f32;
+        }
         let now_f = shape.antiderivative(x, bias);
         // The antiderivative before, again, if the bias has moved.
         let before_f = if bias == self.bias {
@@ -114,6 +205,29 @@ impl Shaper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serum_s_shapes_are_its_formulas() {
+        // Worked by hand from each formula.
+        let at = |shape: Shape, x: f64, d: f64| shape.f(x, d);
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-4;
+        assert!(close(at(Shape::Tube, 0.5, 0.0), 0.5));
+        assert!(close(at(Shape::Tube, 0.5, 0.5), 0.664_15), "{}", at(Shape::Tube, 0.5, 0.5));
+        assert!(close(at(Shape::SoftKnee, 0.75, 0.0), 0.7));
+        assert!(close(at(Shape::Diode, 0.5, 0.0), 10.75 / 12.45));
+        assert!(close(at(Shape::LinearFold, 1.5, 0.0), 0.5375));
+        assert!(close(at(Shape::SineFold, 1.5, 0.0), std::f64::consts::FRAC_1_SQRT_2));
+        assert!(close(at(Shape::SineFold, 0.5, 0.0), 0.5));
+        assert!(close(at(Shape::Asymmetric, 0.5, 0.0), 0.5 / (0.532_37f64 * 0.532_37 + 0.6211).sqrt()));
+        assert!(close(at(Shape::DiodeSine, 1.0, 1.0), 0.57));
+        // Every shape is finite, and no louder than a little past 1, however hard it is driven.
+        for shape in [Shape::Tube, Shape::SoftKnee, Shape::Diode, Shape::DiodeSine, Shape::LinearFold, Shape::SineFold, Shape::ZeroSquare, Shape::Asymmetric] {
+            for i in -400..=400 {
+                let y = at(shape, i as f64 / 20.0, 1.0);
+                assert!(y.is_finite() && y.abs() <= 1.5, "{shape:?} at {}: {y}", i as f64 / 20.0);
+            }
+        }
+    }
 
     /// How much of a sine at `hertz`, driven by `drive`, folds back below it, against the plain
     /// shape: the power at frequencies that are not its harmonics.

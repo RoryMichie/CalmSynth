@@ -553,10 +553,11 @@ static ABOUT: &[About] = &[
             ("drive", "How hard the sound is pushed into the shape, in decibels. At 0 quiet sounds pass almost cleanly, and higher values distort more. What is connected here adds in decibels."),
             ("bias", "How far the lopsided curve is offset. More bias adds more even harmonics, for a warmer, tube-like sound. Only the lopsided shape uses it."),
             ("mix", MIX),
+            ("amount", "How hard Serum's shapes bite, from 0 to 1: their own drive, inside the curve, as Serum's drive knob is. The drive still pushes the sound into them as a gain. Only Serum's shapes use it, tube to asymmetric."),
         ],
         outputs: &[("audio", "The distorted sound.")],
         settings: &[
-            ("shape", "The curve the sound is shaped by. Soft rounds off the peaks smoothly and sounds warm. Hard cuts them off flat and sounds harsh. Fold bends the peaks back down, which adds bright, shifting harmonics as the drive rises. Lopsided treats the top and bottom differently, which adds even harmonics."),
+            ("shape", "The curve the sound is shaped by. Soft rounds off the peaks smoothly and sounds warm. Hard cuts them off flat and sounds harsh. Fold bends the peaks back down, which adds bright, shifting harmonics as the drive rises. Lopsided treats the top and bottom differently, which adds even harmonics. The rest are Serum's, each bending harder as the amount rises. Tube saturates warmly and evenly. Soft knee is straight until a half and then rounds off. Diode is a gentle curve that thickens. Diode sine is a sine bend that clips lopsidedly and goes quiet at no amount. Linear fold and sine fold fold the peaks back many times over as the amount rises. Zero square pushes every sample away from zero, towards a square. Asymmetric is lopsided, for even harmonics."),
             ("oversampling", "How many times over the sample rate the distortion runs, to keep its new harmonics from aliasing. More sounds cleaner and costs more processing. Four times is the default, and none is the cheapest."),
         ],
     },

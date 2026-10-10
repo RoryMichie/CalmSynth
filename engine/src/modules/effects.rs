@@ -1033,6 +1033,8 @@ pub struct Distortion {
     pub bias: f32,
     pub mix: f32,
     pub oversampling: Factor,
+    /// Serum's shapes' drive, inside the shape, from 0 to 1 (dsp/src/shaper.rs).
+    pub amount: f32,
 }
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
@@ -1042,14 +1044,28 @@ impl Distortion {
     pub const DRIVE: usize = 1;
     pub const BIAS: usize = 2;
     pub const MIX: usize = 3;
+    pub const AMOUNT: usize = 4;
 }
 
-const SHAPES: [shaper::Shape; 4] = [
+const SHAPES: [shaper::Shape; 12] = [
     shaper::Shape::Soft,
     shaper::Shape::Hard,
     shaper::Shape::Fold,
     shaper::Shape::Lopsided,
+    shaper::Shape::Tube,
+    shaper::Shape::SoftKnee,
+    shaper::Shape::Diode,
+    shaper::Shape::DiodeSine,
+    shaper::Shape::LinearFold,
+    shaper::Shape::SineFold,
+    shaper::Shape::ZeroSquare,
+    shaper::Shape::Asymmetric,
 ];
+
+/// Whether a shape takes the amount, as Serum's do.
+fn takes_amount(shape: shaper::Shape) -> bool {
+    !matches!(shape, shaper::Shape::Soft | shaper::Shape::Hard | shaper::Shape::Fold | shaper::Shape::Lopsided | shaper::Shape::Pickup)
+}
 
 struct DistortionVoice {
     shape: shaper::Shape,
@@ -1108,6 +1124,7 @@ impl ModuleSpec for Distortion {
                 .range(-1.0, 1.0)
                 .used(self.shape == shaper::Shape::Lopsided),
             Input::parameter("mix", self.mix, Combines::Adds),
+            Input::parameter("amount", self.amount, Combines::Adds).used(takes_amount(self.shape)),
         ]
     }
 
@@ -1140,8 +1157,10 @@ impl ModuleSpec for Distortion {
 impl Voice for DistortionVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Distortion::AUDIO);
-        let [drive, bias, mix] = [Distortion::DRIVE, Distortion::BIAS, Distortion::MIX]
+        let [drive, bias, mix, amount] = [Distortion::DRIVE, Distortion::BIAS, Distortion::MIX, Distortion::AMOUNT]
             .map(|port| inputs.mono(port));
+        // Serum's shapes take their amount where the others take the bias.
+        let bias = if takes_amount(self.shape) { amount } else { bias };
         let heard = outputs.stereo(0);
         for (channel, heard) in heard.into_iter().enumerate() {
             let shaper = &mut self.channels[channel];

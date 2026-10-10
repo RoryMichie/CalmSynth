@@ -560,6 +560,7 @@ fn one_bit_is_three_steps_and_nothing_mixed_is_the_sound() {
         bias: 0.0,
         mix: 0.0,
         oversampling: Oversampling::One,
+        amount: 0.5,
     });
     assert_eq!(dry, saw);
     let (dry, saw) = through(Phaser {
@@ -889,6 +890,7 @@ fn folded_back(shape: DistortionShape, oversampling: Oversampling) -> f64 {
         bias: 0.2,
         mix: 1.0,
         oversampling,
+        amount: 0.5,
     });
     let output = patch.output();
     patch.connect(sine.port(0), distortion.port(0)).unwrap();
