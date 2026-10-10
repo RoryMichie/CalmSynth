@@ -677,6 +677,21 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "feedback comb",
+        text: "A comb filter built as Serum builds its combs. The sound goes through a soft clip into a short delay one period of the frequency long; what comes back is fed in again, so the sound rings at the frequency and its harmonics, and a filter inside the loop can darken or thin each return. Only what rings is the wet; the sound itself is the dry. With positive feedback it rings at the frequency's harmonics, and with negative feedback at the odd harmonics an octave below, hollow like a clarinet. You can use it to make plucked strings and metallic tones from noise, and to give any sound a pitch.",
+        inputs: &[
+            ("audio", "The sound to be combed."),
+            ("frequency", "The pitch the comb rings at, in hertz: the loop is one period of it long."),
+            ("feedback", "How much of what comes back goes round again, from -1 to 1; nearer either end the ring lasts longer. Negative turns each return over. What comes back is held at five sixths either way, so even at 1 it does not grow without end."),
+            ("filter", "Where the loop's filter sits, in octaves from the frequency: a low or high pass that far above or below it; with both, the high pass that far below and the low pass that far above. Not used with no loop filter."),
+            ("drive", "How hard the sound meets the soft clip before the comb, in dB."),
+            ("dry", "How loud the sound itself is, as a plain multiplier, a sample late."),
+            ("wet", "How loud the ringing is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The combed sound.")],
+        settings: &[("loop filter", "The filter inside the loop, which acts again on every return, so the ring changes as it dies: none (only a high pass at about 1 Hz against a creeping offset), low pass for a ring that darkens, high pass for one that thins, or both.")],
+    },
+    About {
         name: "digital ladder",
         text: "A four-pole ladder built as Serum builds its MG filters, the early digital copy of the Moog ladder. The sound goes through a soft clip, then four gentle low passes in a row with the last fed back to the first a moment late, at four steps for every sample; the input to the loop is held at a ceiling, which is all that keeps a high feedback in check. As the feedback rises the passband falls and a peak grows at the cutoff, until at 4 it rings on by itself. You can use it for Serum's classic basses and leads, for a warm low pass that thins as it resonates, and for a whistling self-oscillating sweep.",
         inputs: &[

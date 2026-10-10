@@ -26,6 +26,8 @@ enum Made {
     Ladder(&'static str),
     /// Serum's own ladder, its MG filters, of a response: the digital ladder.
     Digital(&'static str),
+    /// Serum's comb, Cmb + to Cmb HL6-: the feedback comb, of a loop filter, negative or not.
+    Feedback(&'static str, bool),
     Comb { negative: bool, flange: bool },
     Phaser,
     Formant,
@@ -75,9 +77,14 @@ fn kind(t: usize) -> (Made, bool) {
         29 => (Chamberlin("peak", Second::AtVar("notch")), true),
         30 => (Chamberlin("notch", Second::AtVar("notch")), true),
         31..=38 => (Svf("low pass", 1), false),
-        39 => (Comb { negative: false, flange: false }, true),
-        40 => (Comb { negative: true, flange: false }, true),
-        41..=46 => (Comb { negative: t % 2 == 0, flange: false }, false),
+        39 => (Feedback("none", false), true),
+        40 => (Feedback("none", true), true),
+        41 => (Feedback("low pass", false), true),
+        42 => (Feedback("low pass", true), true),
+        43 => (Feedback("high pass", false), true),
+        44 => (Feedback("high pass", true), true),
+        45 => (Feedback("both", false), true),
+        46 => (Feedback("both", true), true),
         47 => (Comb { negative: false, flange: true }, true),
         48 => (Comb { negative: true, flange: true }, true),
         49..=54 => (Comb { negative: t % 2 == 0, flange: true }, false),
@@ -317,6 +324,27 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(cut), tgt(name, "cutoff", curve));
             put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.0002)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+        }
+        Made::Feedback(filter, negative) => {
+            // Serum's combs as its code builds them (reference/serum-filter.md, section 4): the
+            // cutoff the comb's frequency, the resonance its feedback (copied: as it is, turned
+            // over for the - types), Var the loop filter's place (21.33 (v - 0.5) octaves for a low
+            // or high pass alone, 10.67 v either way for both, copied), the drive (1 + d)^4 into
+            // the clip, the wet 0.5 and the dry 0.5 / (1 + r) (copied at six resonances).
+            const DRY: &[(f64, f64)] = &[(0.0, 0.5), (0.1, 0.454_55), (0.2, 0.416_67), (0.3, 0.384_62), (0.4, 0.357_14), (0.5, 0.333_33), (0.6, 0.312_5), (0.7, 0.294_12), (0.8, 0.277_78), (0.9, 0.263_16), (1.0, 0.25)];
+            b.add("feedback comb", name, None);
+            b.setting(name, "loop filter", filter);
+            put(targets, index(cut), tgt(name, "frequency", curve));
+            put(targets, index(reso), tgt(name, "feedback", if negative { Curve::Line(0.0, -1.0) } else { Curve::Line(0.0, 1.0) }));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            put(targets, index(reso), tgt(name, "dry", Curve::Points(DRY)));
+            b.set(name, "wet", 0.5);
+            let var = if fx { "FX Fil Var" } else { "Fil Var" };
+            match filter {
+                "low pass" | "high pass" => put(targets, index(var), tgt(name, "filter", Curve::Line(-10.666_7, 10.666_7))),
+                "both" => put(targets, index(var), tgt(name, "filter", Curve::Line(0.0, 10.666_7))),
+                _ => {}
+            }
         }
         Made::Comb { negative, flange } => {
             b.add("comb", name, None);
