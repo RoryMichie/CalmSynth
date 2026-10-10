@@ -41,7 +41,6 @@ enum Made {
     /// or not.
     Stages(usize, &'static str, bool),
     Comb { negative: bool, flange: bool },
-    Phaser,
     Eq(&'static str),
     /// A sample and hold of the sound at 2.5 times the cutoff: SampHold within 0.75 to 3.2 dB
     /// heard on a saw, best at 1.7 to 2.6 times the cutoff, and on KEYS - Cinnamon Toast
@@ -109,7 +108,8 @@ fn kind(t: usize) -> (Made, bool) {
             };
             (Stages(stages, filter, t % 2 == 0), true)
         }
-        69 | 70 => (Phaser, false),
+        // FPhs: the flanging comb with both one-poles in its loop and two allpasses after them.
+        69 | 70 => (Feedback("both", t % 2 == 0, true), true),
         71 | 72 => (Eq("low shelf"), false),
         73 => (Eq("bell"), false),
         74 | 75 => (Eq("high shelf"), false),
@@ -346,6 +346,9 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("feedback comb", name, None);
             b.setting(name, "form", if flange { "flange" } else { "rings" });
             b.setting(name, "loop filter", filter);
+            if (69..=70).contains(&t) {
+                b.setting(name, "phased", "on");
+            }
             put(targets, index(cut), tgt(name, "frequency", curve));
             put(targets, index(reso), tgt(name, "feedback", if negative { Curve::Line(0.0, -1.0) } else { Curve::Line(0.0, 1.0) }));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
@@ -377,10 +380,6 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             if !flange {
                 put(targets, index(reso), tgt(&level, "dB", Curve::Points(&[(0.0, -6.0), (0.17, -7.4), (0.3, -8.2), (0.6, -9.3), (0.9, -7.0), (1.0, -7.0)])));
             }
-        }
-        Made::Phaser => {
-            b.add("static phaser", name, None);
-            put(targets, index(cut), tgt(name, "frequency", curve));
         }
         Made::Vowel(table) => {
             // Serum's formant filters as its code builds them (reference/serum-filter.md, section

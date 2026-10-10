@@ -805,6 +805,7 @@ static ABOUT: &[About] = &[
         settings: &[
             ("form", "Rings hears only what goes round the loop, so with no feedback the wet is silent: Serum's comb. Flange hears the delayed sound itself, the feedback only on what goes back in, so that with the dry it cuts notches even with no feedback: Serum's flanging comb."),
             ("loop filter", "The filter inside the loop, which acts again on every return, so the ring changes as it dies: none (only a high pass at about 1 Hz against a creeping offset), low pass for a ring that darkens, high pass for one that thins, or both."),
+            ("phased", "Two allpass stages after the loop filter, turning the phase over around the frequency, so each return is smeared and the comb's even teeth bend into a phaser's notches: Serum's FPhs types."),
         ],
     },
     About {

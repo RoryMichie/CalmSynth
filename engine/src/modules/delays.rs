@@ -1121,11 +1121,13 @@ pub struct FeedbackCombFilter {
     pub kind: CombLoop,
     /// Hears the delayed sound itself, the feedback on what goes back in: Serum's Flg types.
     pub flange: bool,
+    /// Two allpasses after the loop's filter: Serum's FPhs types.
+    pub phased: bool,
 }
 
 impl Default for FeedbackCombFilter {
     fn default() -> Self {
-        Self { frequency: 440.0, feedback: 0.5, filter: 0.0, dry: 0.5, wet: 0.5, kind: CombLoop::Plain, flange: false }
+        Self { frequency: 440.0, feedback: 0.5, filter: 0.0, dry: 0.5, wet: 0.5, kind: CombLoop::Plain, flange: false, phased: false }
     }
 }
 
@@ -1163,6 +1165,7 @@ impl ModuleSpec for FeedbackCombFilter {
                     options: options::COMB_LOOP_FILTERS,
                 },
             },
+            Setting { category: "", name: "phased", value: SettingValue::Switch(self.phased) },
         ]
     }
 
@@ -1171,6 +1174,7 @@ impl ModuleSpec for FeedbackCombFilter {
         match name {
             "form" => changed.flange = change.choice(options::COMB_FORMS)? == 1,
             "loop filter" => changed.kind = COMB_LOOPS[change.choice(options::COMB_LOOP_FILTERS)?],
+            "phased" => changed.phased = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -1205,10 +1209,11 @@ impl ModuleSpec for FeedbackCombFilter {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let (kind, flange) = (self.kind, self.flange);
+        let (kind, flange, phased) = (self.kind, self.flange, self.phased);
         Each::build(numbering.count, || FeedbackCombVoice {
             kind,
             flange,
+            phased,
             channels: [FeedbackComb::new(config.sample_rate), FeedbackComb::new(config.sample_rate)],
         })
     }
@@ -1217,6 +1222,7 @@ impl ModuleSpec for FeedbackCombFilter {
 struct FeedbackCombVoice {
     kind: CombLoop,
     flange: bool,
+    phased: bool,
     channels: [FeedbackComb; 2],
 }
 
@@ -1235,7 +1241,7 @@ impl Voice for FeedbackCombVoice {
         let [left, right] = outputs.stereo(0);
         for (c, out) in [left, right].into_iter().enumerate() {
             for at in 0..sound[c].len() {
-                let s = CombSettings { frequency: frequency[at], feedback: feedback[at], filter: filter[at], drive: drive[at], dry: dry[at], wet: wet[at] };
+                let s = CombSettings { frequency: frequency[at], feedback: feedback[at], filter: filter[at], drive: drive[at], dry: dry[at], wet: wet[at], phased: self.phased };
                 out[at] = self.channels[c].next(sound[c][at], &s, self.kind, self.flange);
             }
         }

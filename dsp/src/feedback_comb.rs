@@ -16,6 +16,10 @@
 //! Rings, Serum's Cmb types, hears only what goes round; flange, its Flg types, hears the delayed
 //! sound itself whatever the feedback, so that with the dry it cuts notches even at none.
 //!
+//! Phased, Serum's FPhs types, the loop's filter is followed by two first-order allpasses on
+//! Serum's coefficient tan(w) - 1 at the frequency, as its stage phaser's are (dsp/
+//! stage_phaser.rs), their input held to 5/6 either way, once a step.
+//!
 //! The loop's filter is a high pass at about 1 Hz against a creeping offset, or a one-pole low
 //! pass after it, or a one-pole high pass of its own, or both one-poles in a row; each one-pole
 //! is Serum's 6 dB filter in two half-steps (dsp/src/chamberlin.rs, the 6 dB responses).
@@ -96,6 +100,8 @@ pub struct CombSettings {
     pub drive: f32,
     pub dry: f32,
     pub wet: f32,
+    /// Two allpasses after the loop's filter: Serum's FPhs types.
+    pub phased: bool,
 }
 
 pub struct FeedbackComb {
@@ -109,6 +115,8 @@ pub struct FeedbackComb {
     low: Pole,
     before: f32,
     rate: f32,
+    /// The allpasses' input, first output, and last output before.
+    phase: [f32; 3],
 }
 
 impl FeedbackComb {
@@ -125,6 +133,7 @@ impl FeedbackComb {
             low: Pole::default(),
             before: 0.0,
             rate: sample_rate as f32,
+            phase: [0.0; 3],
         }
     }
 
@@ -173,6 +182,12 @@ impl FeedbackComb {
             CombLoop::HighPass => (self.coefficient(s.frequency * s.filter.exp2()), 0.0),
             CombLoop::Both => (self.coefficient(s.frequency * (-s.filter).exp2()), self.coefficient(s.frequency * s.filter.exp2())),
         };
+        // Serum's allpass coefficient at the frequency, a step at twice the rate.
+        let a = if s.phased {
+            libm::tanf((std::f32::consts::TAU * s.frequency.max(LOWEST) / (4.0 * self.rate)).min(1.5)) - 1.0
+        } else {
+            0.0
+        };
         let mut sum = 0.0;
         for _ in 0..2 {
             self.at &= self.mask;
@@ -194,6 +209,17 @@ impl FeedbackComb {
                     self.low.low_pass(h, f_low)
                 }
             };
+            let v = if s.phased {
+                // Two allpasses, y = a (u - y') + u', the second on the first's.
+                let [u_before, first_before, last] = self.phase;
+                let u = v.clamp(-MOST_BACK, MOST_BACK);
+                let first = a * (u - first_before) + u_before;
+                let second = a * (first - last) + first_before;
+                self.phase = [u, first, second];
+                second
+            } else {
+                v
+            };
             let behind = self.at.wrapping_sub(1) & self.mask;
             self.line[behind] += if flange { g * v } else { v };
             sum += s.wet * v + s.dry * self.before;
@@ -209,7 +235,7 @@ mod tests {
     use super::*;
 
     fn settings(frequency: f32, feedback: f32) -> CombSettings {
-        CombSettings { frequency, feedback, filter: 0.0, drive: 1.0, dry: 0.0, wet: 1.0 }
+        CombSettings { frequency, feedback, filter: 0.0, drive: 1.0, dry: 0.0, wet: 1.0, phased: false }
     }
 
     #[test]
@@ -226,6 +252,19 @@ mod tests {
     }
 
     #[test]
+    fn phased_with_no_feedback_the_wet_is_the_delayed_sound_through_an_allpass_at_its_level() {
+        // A flange at no feedback with the plain loop, phased: the allpasses change the phase
+        // and not the level, so a steady sine comes out of the wet as loud as it went in.
+        let s = CombSettings { frequency: 480.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.0, wet: 1.0, phased: true };
+        for hertz in [200.0f32, 1000.0] {
+            let mut comb = FeedbackComb::new(48_000.0);
+            let out: Vec<f32> = (0..48_000).map(|i| comb.next(0.1 * (std::f32::consts::TAU * hertz * i as f32 / 48_000.0).sin(), &s, CombLoop::Plain, true)).collect();
+            let level = (out[24_000..].iter().map(|v| v * v).sum::<f32>() / 24_000.0).sqrt();
+            assert!((level / (0.1 / std::f32::consts::SQRT_2) - 1.0).abs() < 0.03, "{hertz} Hz: {level}");
+        }
+    }
+
+    #[test]
     fn a_negative_feedback_turns_each_return_over() {
         let mut comb = FeedbackComb::new(48_000.0);
         let s = settings(480.0, -0.5);
@@ -236,9 +275,9 @@ mod tests {
 
     #[test]
     fn it_stays_finite_and_held_with_everything_at_its_most() {
-        for kind in [CombLoop::Plain, CombLoop::LowPass, CombLoop::HighPass, CombLoop::Both] {
+        for (kind, phased) in [CombLoop::Plain, CombLoop::LowPass, CombLoop::HighPass, CombLoop::Both].into_iter().flat_map(|k| [(k, false), (k, true)]) {
             let mut comb = FeedbackComb::new(44_100.0);
-            let s = CombSettings { frequency: 3_000.0, feedback: 1.0, filter: 3.0, drive: 16.0, dry: 1.0, wet: 1.0 };
+            let s = CombSettings { frequency: 3_000.0, feedback: 1.0, filter: 3.0, drive: 16.0, dry: 1.0, wet: 1.0, phased };
             for i in 0..50_000 {
                 let x = if i % 37 < 18 { 1.0 } else { -1.0 };
                 let y = comb.next(x, &s, kind, i % 2 == 0);
@@ -251,7 +290,7 @@ mod tests {
     fn a_flange_hears_the_delayed_sound_at_no_feedback_and_cuts_notches_with_the_dry() {
         // Dry and wet alike at no feedback: the sound and itself a period late, which cancel at
         // half the frequency.
-        let s = CombSettings { frequency: 480.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.5, wet: 0.5 };
+        let s = CombSettings { frequency: 480.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.5, wet: 0.5, phased: false };
         let level = |hertz: f32| {
             let mut comb = FeedbackComb::new(48_000.0);
             let out: Vec<f32> = (0..24_000).map(|i| comb.next(0.1 * (std::f32::consts::TAU * hertz * i as f32 / 48_000.0).sin(), &s, CombLoop::Plain, true)).collect();

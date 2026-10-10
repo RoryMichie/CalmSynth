@@ -17,7 +17,7 @@ Inputs, each one channel, what is connected adding:
 * drive: dB, rests at 0, into the soft clip.
 * dry, wet: plain multipliers, rest at 0.5.
 
-Settings: form, rings (only what goes round the loop is the wet, Serum's Cmb types) or flange (the delayed sound itself is the wet, the feedback on what goes back in, Serum's Flg types); loop filter: none (a high pass at about 1 Hz alone, against a creeping offset), low pass, high pass, or both. Output: audio. Voicing: follows its inputs.
+Settings: form, rings (only what goes round the loop is the wet, Serum's Cmb types) or flange (the delayed sound itself is the wet, the feedback on what goes back in, Serum's Flg types); loop filter: none (a high pass at about 1 Hz alone, against a creeping offset), low pass, high pass, or both; phased, off or on: two first-order allpasses after the loop filter, Serum's FPhs types. Output: audio. Voicing: follows its inputs.
 
 ## 3. How it works
 
@@ -35,11 +35,14 @@ the two steps' outs averaged
 
 Written a place behind, what comes back goes round in d - 1 steps, a period exactly, while the sound's first echo comes d steps late. The loop's one-poles are Serum's 6 dB filters in two half-steps (docs/modules/filters/chamberlin.md, section 3), their coefficient 2 sin(pi f / (4 rate)), held to a quarter of the half-steps' rate; the blocker is one step at 0.000071 at 44.1 kHz.
 
+Phased, the loop filter's output goes through two first-order allpasses, each y = a (u - y') + u', a = tan(2 pi frequency / (4 rate)) - 1 as the stage phaser's, its input held to 5/6, once a step, before it is heard and fed back.
+
 ## 4. Tests
 
 * dsp/src/feedback_comb.rs: a click comes back after a period and then at half its level with a feedback of a half, and nothing before; negative feedback turns each return over; a flange at no feedback with the dry and wet alike cuts a notch at half the frequency under a tenth of the peak; with every input at its most and each loop filter, finite and under 10.
 * testing/tests/kinds.rs: the same bits in blocks of any size, and every part described; testing/tests/allocation.rs: nothing allocated while it plays.
 * Against Serum on one saw voice, Cmb +, -, L6+, H6+, HL6+ and HL6-, and Flg +, -, L6+, H6+, and HL6+: within 0.3 to 0.8 dB heard and 0.3 LU at resonances to 0.9 and a drive of 0.5.
+* dsp/src/feedback_comb.rs: phased, as a flange with no feedback, a steady sine at 200 Hz and 1 kHz comes out of the wet within 3 percent of its level; finite and held with everything at its most, phased or not.
 
 ## 5. Open
 
