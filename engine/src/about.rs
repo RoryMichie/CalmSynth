@@ -677,6 +677,23 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "quad chorus",
+        text: "A chorus of four taps, built as Serum builds its chorus. Each channel feeds two delays whose lengths sweep up and down in straight lines, a quarter of a sweep apart from one another, so the sound swims gently in pitch and spreads across the stereo field. The delayed sound is darkened by a low pass before it is mixed back in. You can use it to widen pads and leads, to thicken a single voice, and, with feedback and short delays, for metallic, flanger-like colour.",
+        inputs: &[
+            ("audio", "The sound to be chorused."),
+            ("rate", "How fast the delays sweep, in hertz. Serum's rate knob is 20 times its fourth power."),
+            ("first delay", "The shortest the first pair of taps gets, in milliseconds. Serum's first delay knob is 20 times its square, plus 0.1."),
+            ("second delay", "The shortest the second pair of taps gets, in milliseconds."),
+            ("depth", "How far the delays sweep, in milliseconds: each tap swings up to half of it above its shortest. More depth is more wobble in pitch. Serum's depth knob is 125 times its square."),
+            ("feedback", "How much of each delay's output is fed back into it, for a richer, more metallic sound. Serum's feedback knob is 0.95 times it."),
+            ("filter", "The cutoff of the low pass the delayed sound goes through, in hertz. Serum's filter knob is 50 times 300 to its power."),
+            ("dry", "How loud the sound itself stays, as a plain multiplier."),
+            ("wet", "How loud the chorused sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The sound with its chorus.")],
+        settings: &[],
+    },
+    About {
         name: "unison effect",
         text: "Copies of the sound laid over it, each held a little sharp and then a little flat in turn, built as Serum builds its Hyper and Dimension. Each copy's pitch is steady while it is sharp or flat and turns over at once, so the copies beat against the sound like detuned unison voices rather than wobbling like a chorus. The copies hear the sound with its lows taken off below 240 Hz, so the bass stays solid. After them the Dimension spreads the sound across the stereo field with four short delays. You can use it to thicken a single note into a supersaw-like wall, to widen pads, or, with few copies and a slow rate, for a gentle shimmer.",
         inputs: &[

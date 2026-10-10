@@ -36,6 +36,7 @@ pub mod oscillator;
 pub mod oversample;
 pub mod pitch;
 pub mod program;
+pub mod quad_chorus;
 pub mod chamberlin;
 pub mod clouds;
 pub mod reverb;
