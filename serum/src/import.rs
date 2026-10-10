@@ -361,6 +361,7 @@ impl Builder {
             8 => Some(("midpoint", Curve::Line(0.5, 0.1), true)),
             9 => Some(("midpoint", Curve::Line(0.5, 0.9), true)),
             10 => Some(("midpoint", Curve::Line(0.1, 0.9), true)),
+            11 => Some(("flip", Curve::Line(0.0, 1.0), true)),
             12 => Some(("mirror", Curve::Line(0.05, 0.95), true)),
             17 => Some(("steps", Curve::Points(STEPS), true)),
             _ => None,

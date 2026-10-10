@@ -35,7 +35,7 @@ Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, 
 
 ### 2.3. Warps
 
-* warp mode (category "warp"): none, sync, formant, quantize, bend, squeeze, pulse width, and Serum's, half curves, midpoint, mirror, front pulse, steps. Inputs warp (the amount, 0 to 1) and warp phase (cycles, where the warp sits). Choosing a mode sets the warp input's rest to the mode's neutral amount, where it leaves the phase as it is.
+* warp mode (category "warp"): none, sync, formant, quantize, bend, squeeze, pulse width, and Serum's, half curves, midpoint, mirror, front pulse, steps, flip. Inputs warp (the amount, 0 to 1) and warp phase (cycles, where the warp sits). Choosing a mode sets the warp input's rest to the mode's neutral amount, where it leaves the phase as it is.
 * spectral warp mode (category "spectral warp"): none, vocode, formant scale, harmonic stretch, inharmonic stretch, smear, random amplitudes, low pass, high pass, phase disperse, skew. Input spectral warp (0 to 1), its rest set to the mode's neutral amount when chosen.
 
 ### 2.4. Quality and interpolation
@@ -201,7 +201,8 @@ midpoint:    p < a: p / 2a;  else 0.5 + 0.5 (p - a) / (1 - a)      (Serum's Asym
 mirror:      v = 2 min(p, 1 - p), then midpoint of v               (forwards, then backwards)
 front pulse: p < 1 - a: p / (1 - a);  else 0, the wave's start held  (Serum's PWM)
 steps:       n = 1022 (1 - a) + 2;  read at floor(n p + 0.5) / n     (Serum's quantize)
-neutral amounts: front pulse, steps (1024 steps) 0; half curves, midpoint 0.5; mirror always folds
+flip:        b = 2a;  turned upside down where p < b (b < 1) or p > b - 1 (b >= 1); read at p
+neutral amounts: front pulse, steps (1024 steps), flip 0; half curves, midpoint 0.5; mirror always folds
 ```
 
 Sync and formant play the wave up to m times faster than the phase goes, so the harmonics kept are divided by m (the warp's speed); the other warps have corners of their own that no band limit removes. Vital's FM and RM warps are not here: a modulation into the phase input is FM, and a multiplying connection RM. Our arithmetic is double precision, so quantize at small amounts steps more finely than Vital's.

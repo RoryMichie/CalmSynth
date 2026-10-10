@@ -49,13 +49,16 @@ pub enum PhaseWarp {
     /// Serum's quantize: the phase in n = 1022 (1 - a) + 2 steps a cycle, from 1024 at 0 to 2 at 1,
     /// each step read at its own start rounded to the nearest.
     Steps,
+    /// Serum's flip: the wave turned upside down over part of the cycle, the phase as it is. With
+    /// b = 2a: below 1, before b; from 1, after b - 1; none at 0 and at 1, the whole at a half.
+    Flip,
 }
 
 impl PhaseWarp {
     /// The amount at which the warp leaves the phase as it is.
     pub fn neutral(self) -> f32 {
         match self {
-            Self::None | Self::Quantize | Self::PulseWidth | Self::FrontPulse | Self::Steps => 0.0,
+            Self::None | Self::Quantize | Self::PulseWidth | Self::FrontPulse | Self::Steps | Self::Flip => 0.0,
             Self::Sync | Self::Formant | Self::Bend | Self::Squeeze | Self::HalfCurves | Self::Midpoint | Self::Mirror => 0.5,
         }
     }
@@ -109,6 +112,7 @@ impl Warp {
             PhaseWarp::HalfCurves | PhaseWarp::Midpoint | PhaseWarp::Mirror => a.clamp(1e-6, 1.0 - 1e-6),
             PhaseWarp::FrontPulse => (1.0 - a).max(1e-9),
             PhaseWarp::Steps => 1022.0 * (1.0 - a) + 2.0,
+            PhaseWarp::Flip => 2.0 * a,
         };
         Self { warp, value }
     }
@@ -205,6 +209,11 @@ impl Warp {
                 let p = unsigned(at.wrapping_sub(offset));
                 (phase((n * p + 0.5).floor() / n).wrapping_add(offset), 1.0)
             }
+            PhaseWarp::Flip => {
+                let (b, p) = (self.value, unsigned(at.wrapping_sub(offset)));
+                let flipped = if b < 1.0 { p < b } else { p > b - 1.0 };
+                (at, if flipped { -1.0 } else { 1.0 })
+            }
         }
     }
 }
@@ -240,6 +249,11 @@ mod tests {
         // Pulse width: the wave in the first half, then held at its start.
         assert!(close(warped(PhaseWarp::FrontPulse, 0.5, 0.25).0, 0.5));
         assert!(close(warped(PhaseWarp::FrontPulse, 0.5, 0.75).0, 0.0));
+        // Flip: the first quarter turned over at an eighth, the last quarter at seven eighths.
+        assert_eq!(warped(PhaseWarp::Flip, 0.125, 0.2).1, -1.0);
+        assert_eq!(warped(PhaseWarp::Flip, 0.125, 0.3).1, 1.0);
+        assert_eq!(warped(PhaseWarp::Flip, 0.875, 0.7).1, 1.0);
+        assert_eq!(warped(PhaseWarp::Flip, 0.875, 0.8).1, -1.0);
         // Quantize: two steps at 1, read at 0 and at a half.
         assert!(close(warped(PhaseWarp::Steps, 1.0, 0.2).0, 0.0));
         assert!(close(warped(PhaseWarp::Steps, 1.0, 0.3).0, 0.5));
