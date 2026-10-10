@@ -20,6 +20,8 @@ pub struct Patch {
     pub filter_keytrack: bool,
     /// One voice at a time (section 2.11).
     pub mono: bool,
+    /// The reverb is in its Plate mode, not its Hall (section 2.11).
+    pub reverb_plate: bool,
     /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
     /// semitones from the note (section 2.10). 0 where the preset does not hold it.
     pub unison_range: [f32; 2],
@@ -407,6 +409,17 @@ impl Patch {
         } else {
             19_544
         };
+        // The reverb's mode, 76 bytes past the flags' block where it began and fixed once the
+        // block moved again (section 2.11); a preset older than the block has the Hall.
+        let plate = if state.len() <= 20_704 {
+            None
+        } else if version < 0.1485 {
+            Some(19_396)
+        } else if version < 0.1595 {
+            Some(19_448)
+        } else {
+            Some(19_616)
+        };
         Ok(Patch {
             version,
             name: text_at(state, 18_802, 46),
@@ -417,6 +430,7 @@ impl Patch {
             unison_range: [f32_at(state, flags + 40).unwrap_or(0.0), f32_at(state, flags + 44).unwrap_or(0.0)],
             unison_mode: [flags - 8, flags - 4].map(|at| (f32_at(state, at).unwrap_or(0.0).clamp(0.0, 1.0) * 4.0).round() as usize),
             mono: f32_at(state, flags).is_some_and(|v| v >= 0.5),
+            reverb_plate: plate.and_then(|at| f32_at(state, at)).is_some_and(|v| v >= 0.5),
             noise_one_shot: f32_at(state, flags + 20).is_some_and(|v| v >= 0.5),
             noise_keytrack: f32_at(state, flags + 24).is_some_and(|v| v >= 0.5),
             filter_keytrack: f32_at(state, flags + 36).is_some_and(|v| v >= 0.5),
@@ -496,6 +510,16 @@ mod tests {
             assert!(!Patch::read(&b).unwrap().filter_keytrack);
             put_f32(&mut b, flags + 36, 1.0);
             assert!(Patch::read(&b).unwrap().filter_keytrack, "at {version}");
+        }
+    }
+
+    #[test]
+    fn the_reverb_s_mode_is_read_where_its_version_keeps_it() {
+        for (version, at) in [(0.1431, 19_396), (0.1511, 19_448), (0.1621, 19_616), (0.1631, 19_616)] {
+            let mut b = block(28_232, version);
+            assert!(!Patch::read(&b).unwrap().reverb_plate);
+            put_f32(&mut b, at, 1.0);
+            assert!(Patch::read(&b).unwrap().reverb_plate, "at {version}");
         }
     }
 

@@ -79,11 +79,19 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
     let mut order: Vec<(u32, usize)> = (0..10).filter(|&e| p(patch, ENABLE[e]) > 0.5).map(|e| (patch.effect_order[e], e)).collect();
     order.sort();
     b.line("disconnect \"voice sum to master\"");
+    let start = b.names.len();
     let mut last = "voice sum".to_string();
     for (_, e) in order {
         if let Some(out) = effect(b, e, patch, targets, &last) {
             last = out;
         }
+    }
+    // Serum's rack is one chain after the voices, whatever moves it: a module of it that a
+    // per-voice slot moves would otherwise follow into a voice of its own and end with it,
+    // cutting the tails of everything before it.
+    for name in b.names[start..].to_vec() {
+        b.line(format!("voicing {} global", super::q(&name)));
+        b.rack.insert(name);
     }
     b.add("gain", "Master volume", None);
     b.connect(&last, "audio", "Master volume", "audio");
@@ -347,6 +355,21 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             if p(patch, "Verb Wet") < 1e-4 && !moved("Verb Wet") {
                 return None;
             }
+            if !patch.reverb_plate {
+                // Serum's Hall as its code builds it (reference/serum-reverb.md, section 2): Decay
+                // is its pre-delay, Spin Rate its damping, and Spin Depth its width.
+                b.add("hall reverb", name, None);
+                b.connect(last, "audio", name, "audio");
+                put(targets, index("VerbSize"), t(name, "size", Curve::HallSize));
+                put(targets, index("Decay"), t(name, "pre-delay", Curve::ScaledSquare(0.25)));
+                put(targets, index("Spin Rate"), t(name, "damping", Curve::ScaledSquare(0.95)));
+                put(targets, index("VerbLoCt"), t(name, "low cut", Curve::HallCut(true)));
+                put(targets, index("VerbHiCt"), t(name, "high cut", Curve::HallCut(false)));
+                put(targets, index("Spin Depth"), t(name, "width", Curve::Line(0.0, 1.0)));
+                put(targets, index("Verb Wet"), t(name, "dry", Curve::MixDry));
+                put(targets, index("Verb Wet"), t(name, "wet", Curve::MixWet));
+                return Some(name.to_string());
+            }
             b.add("reverb", name, None);
             b.connect(last, "audio", name, "audio");
             b.set(name, "mix", 1.0);
@@ -400,7 +423,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             if p(patch, "VerbSize") > 0.45 {
                 b.say(format!("{name}: its size past 0.45 is measured no further; it is taken as 0.45."));
             }
-            b.say(format!("{name}: CalmSynth's own reverb, its decay in each band fitted to Serum's; its low cut and spin rate are not made."));
+            b.say(format!("{name}: CalmSynth's own reverb, its decay in each band fitted to Serum's; its low cut and spin rate are not made; Serum's Plate is not yet made as its code builds it."));
             Some(out)
         }
         7 => {

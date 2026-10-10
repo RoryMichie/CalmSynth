@@ -677,6 +677,23 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "hall reverb",
+        text: "A reverb built as Serum builds its Hall: both sides of the sound summed into a pre-delay and an allpass, a high cut and a low cut, then five combs for each side, each with a low pass in its loop, and six allpasses in a row after them. It is a bright, metallic room of the Freeverb family, quick to build up and even in its tail, and its two sides differ only a little, so the width does much of its spread. You can use it to put a synth in a room, and for the sound of many Serum presets.",
+        inputs: &[
+            ("audio", "The sound to be placed in the room."),
+            ("size", "From 0 to 1: the combs feed back 0.97 times this and use more of their lines as it grows, so the tail lasts longer and its echoes spread further apart."),
+            ("pre-delay", "How long, in seconds, before the reverb begins after the sound, up to a quarter of a second."),
+            ("damping", "From 0 to 1, how much each comb's low pass holds of what it heard last, so the tail darkens as it fades."),
+            ("low cut", "In hertz, where the sound going into the room is thinned below: two gentle poles. At half the rate the room hears nothing."),
+            ("high cut", "In hertz, where the sound going into the room is darkened above: two gentle poles. At half the rate the room hears everything."),
+            ("width", "From 0, the same on both sides, to 1, each side its own combs."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the room is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The sound with its room.")],
+        settings: &[],
+    },
+    About {
         name: "vowel filter",
         text: "A talking filter built as Serum builds its formant filters: three to five band passes at once, set where a voice's formants sit for a vowel, so a buzzy sound speaks or sings. The frequency glides through the vowels as it rises, and the voice moves the formants as a different singer's would. You can use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir.",
         inputs: &[

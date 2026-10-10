@@ -4,7 +4,7 @@
 
 use crate::params::PARAMS;
 use crate::patch::{AuxMode, Embedded, Patch, SOURCES};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Where Serum keeps its tables and noises, and a folder for the files an import writes.
@@ -98,6 +98,17 @@ enum Curve {
     PhaserFrequency,
     /// Octaves, log2(1 + 8 pi' k^3), pi' Serum's 3.1419528: the phaser's depth.
     PhaserDepth,
+    /// s k^2.
+    ScaledSquare(f64),
+    /// The hall's size, 1 - (1 - k)^6, as Serum's reverb sets it.
+    HallSize,
+    /// Hertz of the one-pole whose coefficient Serum's hall works out of its knob's c, 1 - k for
+    /// the high cut and 0.05 + 0.95 k for the low (reference/serum-reverb.md, section 2).
+    HallCut(bool),
+    /// An effect's wet, sin^2(pi k / 2), and its dry, 1 less the wet squared, as Serum's code
+    /// mixes its reverb.
+    MixWet,
+    MixDry,
 }
 
 impl Curve {
@@ -111,6 +122,17 @@ impl Curve {
             Curve::FxCutoff => 8.1758 * 2f64.powf(10.666 * k),
             Curve::PhaserFrequency => (20.0 * 800f64.powf(k)).min(10_000.0),
             Curve::PhaserDepth => (1.0 + 8.0 * 3.141_952_8 * k.powi(3)).log2(),
+            Curve::ScaledSquare(scale) => scale * k * k,
+            Curve::HallSize => 1.0 - (1.0 - k).powi(6),
+            Curve::HallCut(low) => {
+                let c = if low { 0.05 + 0.95 * k } else { 1.0 - k };
+                let x = c * c;
+                let pole = (1.0 + 1.6 * x * x - 3.6 * x).clamp(-1.0, 1.0);
+                // The bilinear one-pole's pole is tan(pi/4 - pi f / rate), at Serum's 44.1 kHz.
+                44_100.0 * (std::f64::consts::FRAC_PI_4 - pole.atan()) / std::f64::consts::PI
+            }
+            Curve::MixWet => (std::f64::consts::FRAC_PI_2 * k).sin().powi(2),
+            Curve::MixDry => 1.0 - (std::f64::consts::FRAC_PI_2 * k).sin().powi(4),
             Curve::Line(a, b) => a + (b - a) * k,
             Curve::Square => k * k,
             Curve::SubLevel => if k <= 1e-6 { -150.0 } else { 20.0 * k.log10() - 3.64 },
@@ -190,7 +212,7 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new() };
+    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new() };
     b.build(patch, embedded, places);
     let mut macros: Vec<(usize, f32, String)> = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
@@ -225,6 +247,8 @@ struct Builder {
     names: Vec<String>,
     /// Each of Serum's macros made, by its number from 0, and its module's name.
     macros: BTreeMap<usize, String>,
+    /// The modules of the effects rack, all global, as Serum's rack is one chain after the voices.
+    rack: BTreeSet<String>,
 }
 
 impl Builder {
@@ -760,7 +784,9 @@ impl Builder {
     /// to its input in the knob's terms, and its output the target's (section 3).
     fn knob(&mut self, i: usize, ti: usize, t: &Target, rest: f64) -> String {
         let name = if ti == 0 { format!("{} knob", PARAMS[i].0) } else { format!("{} knob to {} {}", PARAMS[i].0, t.module, t.input) };
-        self.add("map", &name, None);
+        // A knob of the rack is global with it, so that it keeps its rest when no voice sounds and
+        // a per-voice slot adds to it summed over the voices.
+        self.add("map", &name, self.rack.contains(&t.module).then_some(false));
         let entries: Vec<(f64, f64)> = if let Curve::Stair(pts) = t.curve {
             pts.iter().map(|&(x, y)| (x, y + t.offset)).collect()
         } else if t.curve.stepped() {

@@ -27,6 +27,7 @@ pub mod envelope;
 pub mod eq;
 pub mod fft;
 pub mod grains;
+pub mod hall;
 pub mod hilbert;
 pub mod hyper;
 pub mod files;
