@@ -13,8 +13,9 @@ pub enum Mode {
 
 /// The curves of the stages, each given by its level halfway through, as a share of the stage's
 /// height: 0.5 is a straight line; nearer 1, a stage that stays high and falls late (or, for the
-/// attack, rises early); nearer 0, one that falls early (or rises late). Each is held from 0.001
-/// to 0.999.
+/// attack, rises early); nearer 0, one that falls early (or rises late). Each is held from 1e-40
+/// to 1 - 1e-15, k to about -184 and 69: Serum's sharpest decay falls 60 dB in 4% of its time,
+/// its halfway level 1e-39.
 ///
 /// The attack is always timed. The decay and release are timed where they have a curve, and
 /// otherwise exponential, their times each a fall of 60 dB (Rory, 30 September 2026).
@@ -68,7 +69,7 @@ impl Curve {
         if halfway.is_nan() {
             0.5
         } else {
-            halfway.clamp(0.001, 0.999)
+            halfway.clamp(1e-40, 1.0 - 1e-15)
         }
     }
 

@@ -250,13 +250,29 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 (time(p(patch, "Dly_TimL")), time(p(patch, "Dly_TimR")))
             };
             let (l, r) = (l * offset("L"), r * offset("R"));
-            b.line(format!("set {} time -- {}", q(name), super::n(((l + r) / 2.0).max(0.001))));
-            if (l - r).abs() > 1e-9 {
-                b.say(format!("{name}: its two sides' times differ in Serum; both take their mean here."));
+            let free = p(patch, "Dly_BPM_Sync") <= 0.5;
+            if free {
+                // One time, knobs a slot may move (a Note# slot tunes it as a comb): Serum's
+                // 0.5 k^4 s times the offset; linked, the left's, and otherwise each side's half,
+                // so that the time is their mean.
+                if p(patch, "Dly_Link") > 0.5 {
+                    put(targets, index("Dly_TimL"), t(name, "time", Curve::Quartic(0.25 * (offset("L") + offset("R")))));
+                } else {
+                    put(targets, index("Dly_TimL"), t(name, "time", Curve::Quartic(0.25 * offset("L"))));
+                    put(targets, index("Dly_TimR"), t(name, "time", Curve::Quartic(0.25 * offset("R"))));
+                }
+                if (l - r).abs() > 1e-9 {
+                    b.say(format!("{name}: its two sides' times differ in Serum; both take their mean here."));
+                }
+            } else {
+                b.line(format!("set {} time -- {}", q(name), super::n(((l + r) / 2.0).max(0.001))));
+                if (l - r).abs() > 1e-9 {
+                    b.say(format!("{name}: its two sides' times differ in Serum; both take their mean here."));
+                }
             }
-            // The feedback is a plain gain on each repeat: 0.4 makes each 8 dB under the last.
-            let fb = p(patch, "Dly_Feed");
-            b.set(name, "feedback", if fb > 1e-4 { 20.0 * fb.log10() } else { -120.0 });
+            // The feedback is a plain gain on each repeat: 0.4 makes each 8 dB under the last;
+            // 20 log10 k dB, the sub's curve raised by its 3.64.
+            put(targets, index("Dly_Feed"), Target { offset: 3.64, ..t(name, "feedback", Curve::SubLevel) });
             if (p(patch, "Dly_Mode") * 2.0).round() as usize == 1 {
                 b.set(name, "cross", 1.0);
             }

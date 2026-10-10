@@ -118,6 +118,8 @@ enum Curve {
     SerumRatio,
     /// dB of a + b k^2: the multiband compressor's gain and an effect's level.
     Power(f64, f64),
+    /// a k^4: the delay's free time in seconds.
+    Quartic(f64),
 }
 
 impl Curve {
@@ -152,6 +154,7 @@ impl Curve {
             Curve::MixWet => (std::f64::consts::FRAC_PI_2 * k).sin().powi(2),
             Curve::MixDry => 1.0 - (std::f64::consts::FRAC_PI_2 * k).sin().powi(4),
             Curve::SerumRatio => 1.0 / (1.0 - k + 1e-6).clamp(1e-5, 1.0),
+            Curve::Quartic(a) => a * k.powi(4),
             Curve::Power(a, b) => if a + b * k * k <= 1e-8 { -150.0 } else { 20.0 * (a + b * k * k).log10() },
             Curve::Line(a, b) => a + (b - a) * k,
             Curve::Square => k * k,
@@ -1167,7 +1170,11 @@ fn range_word(patch: &Patch, osc: usize) -> f32 {
 /// An envelope stage's curve as CalmSynth's halfway, measured through serum-host (Env 2 into a
 /// pitch): the same exponential as an LFO segment's, h(c) = (1 - c)^2.5 / (c^2.5 + (1 - c)^2.5),
 /// the attack's level halfway being 1 - h(c), and a decay's or release's level left halfway h(c).
+/// The stage is then e^(k x) with k = 5 ln((1 - c) / c), Serum's own to the knob's end: measured
+/// on a decay of a second, k 6.9 at 0.8, 11 at 0.9, 14.7 at 0.95, and 180 at 1, where 1 - c is
+/// a double's epsilon; c is held only to that.
 fn envelope_halfway(stage: &str, c: f64) -> f64 {
-    let h = lfo::halfway(c);
-    if stage == "A" { 1.0 - h } else { h }
+    let c = c.clamp(f64::EPSILON, 1.0 - f64::EPSILON);
+    let (a, b) = ((1.0 - c).powf(2.5), c.powf(2.5));
+    if stage == "A" { b / (a + b) } else { a / (a + b) }
 }

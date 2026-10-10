@@ -63,7 +63,7 @@ A timed stage's progress p over the fraction x of its time is
 p(x) = (e^(k x) - 1) / (e^k - 1)        straight line where |k| < 1e-6
 ```
 
-The curve is given as the stage's level halfway through, h, a share of the stage's height, held to 0.001 to 0.999 (not a number counts as 0.5):
+The curve is given as the stage's level halfway through, h, a share of the stage's height, held to 1e-40 to 1 - 1e-15 (not a number counts as 0.5), so k reaches about -184 for a stage that falls at once and 69 for one that rises at once; Serum's sharpest decay is k = -180:
 
 ```text
 rising (attack):            p(1/2) = h            ->  k = 2 ln((1 - h) / h)
