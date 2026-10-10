@@ -12,7 +12,7 @@ use crate::settings::{SettingChange, SettingValue};
 use crate::modules::{
     Alternator, AlternatorOrder, ChamberlinFilter, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
+    NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, SpreadPhaserEffect, Flanger, Reverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FrameInterpolation, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
     Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter, MidSideSplit, MidSideJoin, Reverb1, Reverb2, SpringReverb, Nimbus,
 };
@@ -520,6 +520,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: EFFECTS,
             make: || Arc::new(SweepFlangerEffect::default()),
+        },
+        Kind {
+            key: "spread",
+            name: "spread phaser",
+            title: "spread phaser",
+            insertable: true,
+            category: EFFECTS,
+            make: || Arc::new(SpreadPhaserEffect::default()),
         },
         Kind {
             key: "static phaser",

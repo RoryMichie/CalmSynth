@@ -692,6 +692,22 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "spread phaser",
+        text: "A phaser built as Serum builds its own. The sound goes through eight allpass stages in four pairs, each pair at its own multiple of the frequency, and the stages' frequencies sweep up and back down together in straight lines; mixed with the sound itself, they carve notches that glide through the spectrum. With feedback the notches sharpen and ring. You can use it on pads, keys, and guitars for a slow swirl, or quickly for a bubbling warble.",
+        inputs: &[
+            ("audio", "The sound to be phased."),
+            ("rate", "How fast the stages sweep, in hertz. Serum's rate knob is 20 times its fourth power."),
+            ("frequency", "Where the sweep starts, in hertz: the pairs sit at 2.5, 1.5, 0.75, and 0.625 times it. Serum's frequency knob is 20 times 800 to its power, up to 10 kHz."),
+            ("depth", "How far the stages sweep up, in octaves, nearly, where they are well below the top of the spectrum. Serum's depth knob k gives the base-2 logarithm of 1 + 25.1356 k cubed."),
+            ("feedback", "How much of the last stage is fed back into the first, for sharper, ringing notches; negative feedback moves them. Serum's feedback knob gives 0.99 times itself."),
+            ("stereo", "How far ahead of the left the right channel's sweep is, in cycles, from 0 for both alike to a half for opposite."),
+            ("dry", "How loud the sound itself stays, as a plain multiplier."),
+            ("wet", "How loud the phased sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The phased sound.")],
+        settings: &[],
+    },
+    About {
         name: "quad chorus",
         text: "A chorus of four taps, built as Serum builds its chorus. Each channel feeds two delays whose lengths sweep up and down in straight lines, a quarter of a sweep apart from one another, so the sound swims gently in pitch and spreads across the stereo field. The delayed sound is darkened by a low pass before it is mixed back in. You can use it to widen pads and leads, to thicken a single voice, and, with feedback and short delays, for metallic, flanger-like colour.",
         inputs: &[
