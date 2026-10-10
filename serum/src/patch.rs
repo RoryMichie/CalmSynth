@@ -13,6 +13,9 @@ pub struct Patch {
     pub macro_names: [String; 4],
     /// The noise plays its sample once from the note, not round and round (section 2.11).
     pub noise_one_shot: bool,
+    /// The sub goes straight to the master volume, past the filter and the effects: its Direct
+    /// Out (section 2.11).
+    pub sub_direct: bool,
     /// The noise follows the key, an octave up from C5 playing twice as fast (section 2.11).
     pub noise_keytrack: bool,
     /// The filter's cutoff follows the key, the knob's cutoff at key 32 and doubling each octave
@@ -432,6 +435,7 @@ impl Patch {
             mono: f32_at(state, flags).is_some_and(|v| v >= 0.5),
             reverb_plate: plate.and_then(|at| f32_at(state, at)).is_some_and(|v| v >= 0.5),
             noise_one_shot: f32_at(state, flags + 20).is_some_and(|v| v >= 0.5),
+            sub_direct: flags.checked_sub(20).and_then(|at| f32_at(state, at)).is_some_and(|v| v >= 0.5),
             noise_keytrack: f32_at(state, flags + 24).is_some_and(|v| v >= 0.5),
             filter_keytrack: f32_at(state, flags + 36).is_some_and(|v| v >= 0.5),
             params: values,

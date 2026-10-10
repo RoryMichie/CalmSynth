@@ -579,7 +579,13 @@ impl Builder {
             self.add("pan", "Sub pan", None);
             self.connect("Sub volume", "audio", "Sub pan", "audio");
             put(&mut targets, index("Sub Osc Pan"), Target { module: "Sub pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
-            if on("OscS>Fil") { routed.push("Sub pan".into()) } else { direct.push("Sub pan".into()) }
+            if patch.sub_direct {
+                // Its Direct Out: to the master volume past the filter and the rack, wired below.
+            } else if on("OscS>Fil") {
+                routed.push("Sub pan".into())
+            } else {
+                direct.push("Sub pan".into())
+            }
         }
 
         // The master tune, 128 (k - 0.5) semitones as the coarse pitch, onto every oscillator.
@@ -735,8 +741,21 @@ impl Builder {
         self.modulate("Env 1", "level", "voice sum", "amplitude", 0.0, 1.0, "Env 1 to amplitude");
         self.set("voice sum", "amplitude", 1.0);
         put(&mut targets, index("Amp."), Target { module: "voice sum".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 });
+        // A sub sent out directly is a voice of its own past the rack, with the voice sum's
+        // envelope and Amp. on it, summed into the master volume.
+        let sub_direct = patch.sub_direct && self.taken("Sub pan");
+        if sub_direct {
+            self.add("gain", "Sub direct", Some(true));
+            self.connect("Sub pan", "audio", "Sub direct", "audio");
+            self.modulate("Env 1", "level", "Sub direct", "amplitude", 0.0, 1.0, "Env 1 to sub direct");
+            self.set("Sub direct", "amplitude", 1.0);
+            put(&mut targets, index("Amp."), Target { module: "Sub direct".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 });
+        }
 
         effects::chain(self, patch, &mut targets);
+        if sub_direct {
+            self.connect("Sub direct", "audio", "Master volume", "audio");
+        }
 
         // The modulators the slots use, and the slots.
         let mut sources: BTreeMap<u16, (String, String)> = BTreeMap::new();

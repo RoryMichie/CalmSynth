@@ -44,7 +44,9 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
         b.line(format!("voicing {} global", super::q(&name)));
         b.rack.insert(name);
     }
-    b.add("gain", "Master volume", None);
+    // Global, so that a sub sent out directly, which is per voice, is summed into it rather than
+    // making it a voice's and cutting the rack's tails with the voice.
+    b.add("gain", "Master volume", Some(false));
     b.connect(&last, "audio", "Master volume", "audio");
     b.connect("Master volume", "audio", "master", "audio");
     // Serum's level, the import's voice sum resting at a quarter: measured on the init patch.
