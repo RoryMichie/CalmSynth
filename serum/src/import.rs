@@ -178,7 +178,7 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new() };
+    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new() };
     b.build(patch, embedded, places);
     let mut macros: Vec<(usize, f32, String)> = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
@@ -203,6 +203,9 @@ struct Builder {
     /// Oscillators phase-modulated by another module, wired once every source is made: the
     /// oscillator, the source, and the warp knob's parameter.
     fm: Vec<(String, String, usize)>,
+    /// AM and RM to make once every oscillator is: the oscillator, the other, the warp knob,
+    /// and whether it is RM.
+    am: Vec<(String, String, usize, bool)>,
     lines: Vec<String>,
     report: Vec<String>,
     /// Each input's rest as the parameters that set it add up: (module, input) to units.
@@ -330,6 +333,10 @@ impl Builder {
         let fm_from = match mode { 18 => Some(other), 21 => Some("Noise"), 22 => Some("Sub"), _ => None };
         if let Some(from) = fm_from {
             self.fm.push((name.into(), from.into(), index(&format!("{letter} Warp"))));
+            return;
+        }
+        if mode == 19 || mode == 20 {
+            self.am.push((name.into(), other.into(), index(&format!("{letter} Warp")), mode == 20));
             return;
         }
         // Sync as CalmSynth's, its amount through points fitted against Serum's renders of a saw
@@ -595,6 +602,25 @@ impl Builder {
             };
             put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(depth), offset: 0.0 });
             put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 });
+        }
+        // AM and RM, read from Serum's code (reference/serum-warps.md): the oscillator times
+        // 1 + 2 a o for AM and (1 - a) + 2 a o for RM, o the other oscillator's sample and a the
+        // knob as it is; made on the oscillator's volume, its amplitude resting at 1 or 1 - a and
+        // the other added from -2 a to 2 a.
+        for (osc, from, knob, ring) in std::mem::take(&mut self.am) {
+            if !self.names.contains(&from) {
+                self.say(format!("{osc}: its {} from {from} does nothing, as {from} is off.", if ring { "RM" } else { "AM" }));
+                continue;
+            }
+            let volume = format!("{osc} volume");
+            let am = format!("{osc} {}", if ring { "RM" } else { "AM" });
+            self.modulate(&from, "audio", &volume, "amplitude", 0.0, 0.0, &am);
+            self.line(format!("combines {} adds", q(&am)));
+            put(&mut targets, knob, Target { module: am.clone(), input: "maximum".into(), curve: Curve::Line(0.0, 2.0), offset: 0.0 });
+            put(&mut targets, knob, Target { module: am, input: "minimum".into(), curve: Curve::Line(0.0, -2.0), offset: 0.0 });
+            if ring {
+                put(&mut targets, knob, Target { module: volume, input: "amplitude".into(), curve: Curve::Line(1.0, 0.0), offset: 0.0 });
+            }
         }
 
         // The envelopes: Env 1 is the amplifier's; Env 2 and 3 are made where a slot uses them.
