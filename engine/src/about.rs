@@ -669,10 +669,11 @@ static ABOUT: &[About] = &[
             ("Q", "How sharply the filter resonates, one over its damping. At 0.707 a low pass is as flat as it can be; higher values ring longer and louder. From about 1,000 it rings on for seconds. At 0 it has no damping at all and rings until its saturation takes it. Below 0 the filter rings up of itself, whistling at its cutoff even with no sound coming in, held at a steady level by its saturation: Serum's filters at full resonance are about -49,000. Values between -0.5 and 0.5 are taken as 0.5 either way, and 0 as no damping."),
             ("drive", "How hard the sound meets the soft clip before the filter, in dB. At 0 a quiet sound passes untouched and a loud one is rounded off at its peaks; higher values push more of it into the clip."),
             ("level", "The level of the sound after the clip, going into the filter, in dB. Turning it down keeps a high resonance from ringing as loud, without changing how hard the clip is driven."),
+            ("morph", "For the blends only, from 0 to 1: where the response sits between its three. At 0 it is the first, at a half the second, and at 1 the third, fading straight from one to the next, and gliding there over about 30 milliseconds as Serum's Var does."),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which part of the filter you hear. Low pass keeps what is below the cutoff, and high pass what is above it, each falling 12 dB an octave. Band pass keeps a band around the cutoff, getting louder as the Q rises. Notch takes the band out. Peak keeps the whole sound and lifts the band at the cutoff by as much as the Q. Low pass 6 dB and high pass 6 dB are gentler, falling 6 dB an octave, and have no resonance: the Q does nothing to them."),
+            ("response", "Which part of the filter you hear. Low pass keeps what is below the cutoff, and high pass what is above it, each falling 12 dB an octave. Band pass keeps a band around the cutoff, getting louder as the Q rises. Notch takes the band out. Peak keeps the whole sound and lifts the band at the cutoff by as much as the Q. Low pass 6 dB and high pass 6 dB are gentler, falling 6 dB an octave, and have no resonance: the Q does nothing to them. The blends, low band high, low peak high, low notch high, and band peak notch, fade from one response to the next as the morph moves, as Serum's L/B/H, L/P/H, L/N/H, and B/P/N types do: sweep the morph for a filter that changes its kind as it plays."),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -711,6 +712,20 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The sound with its plate.")],
         settings: &[],
+    },
+    About {
+        name: "saturating ladder",
+        text: "A Moog-style ladder of four poles, 24 dB an octave, built as Serum builds its German LP: every stage saturates on its own, bent as a transistor is by how hard it is already swinging, and the loop is solved at once rather than a step late, so it stays in tune and its resonance sings round and warm when pushed. The sound goes through a soft clip first. You can use it for fat analogue basses and leads, squelchy resonant sweeps, and a low pass that grows thicker as it is driven.",
+        inputs: &[
+            ("audio", "The sound to be filtered."),
+            ("cutoff", "Where the filter starts to fall, in hertz."),
+            ("feedback", "How much of the last stage goes back to the first, from 0 to 5: the resonance. About 4 rings on by itself, and the saturation holds it."),
+            ("drive", "How hard the sound meets the soft clip before the filter, in dB."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the filtered sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[("key tracking", FILTER_TRACKING)],
     },
     About {
         name: "vowel filter",

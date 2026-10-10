@@ -30,6 +30,14 @@ pub enum ChamberlinResponse {
     LowPass6,
     /// The input now less that one-pole's low.
     HighPass6,
+    /// Serum's blends, three of the stage's outputs crossfaded by the morph: low, band, high.
+    LowBandHigh,
+    /// Low, peak, high.
+    LowPeakHigh,
+    /// Low, notch, high.
+    LowNotchHigh,
+    /// Band, peak, notch.
+    BandPeakNotch,
 }
 
 impl ChamberlinResponse {
@@ -37,7 +45,29 @@ impl ChamberlinResponse {
     pub fn one_pole(self) -> bool {
         matches!(self, ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6)
     }
+
+    /// Whether it is one of Serum's blends, which the morph moves.
+    pub fn blend(self) -> bool {
+        matches!(
+            self,
+            ChamberlinResponse::LowBandHigh
+                | ChamberlinResponse::LowPeakHigh
+                | ChamberlinResponse::LowNotchHigh
+                | ChamberlinResponse::BandPeakNotch
+        )
+    }
 }
+
+/// A blend's weights at a morph from 0 to 1, as Serum sets them from Var: m = 2 morph, the first
+/// output 1 - m down to nothing at a half, the second rising to full at a half and falling to
+/// nothing at full, the third rising from a half.
+pub fn blend_weights(morph: f32) -> [f32; 3] {
+    let m = 2.0 * morph.clamp(0.0, 1.0);
+    [(1.0 - m).max(0.0), if m < 1.0 { m } else { 2.0 - m }, (m - 1.0).max(0.0)]
+}
+
+/// How far a blend's weights glide toward the morph's a voice sample at Serum's 88.2 kHz.
+const BLEND_GLIDE: f32 = 0.000_356_197_36;
 
 /// The least Q either way, Chamberlin's damping of 2, two equal real poles, nearer nothing than
 /// which the filter at four steps a sample is not sure to be stable near the top of the range. A Q
@@ -74,6 +104,11 @@ pub struct Chamberlin {
     band: f32,
     last: f32,
     previous: f32,
+    /// A blend's weights, gliding toward the morph's, and whether they have been set.
+    weights: [f32; 3],
+    weighed: bool,
+    /// The last step's low, band, high, and notch, which a blend weighs afresh.
+    words: [f32; 4],
 }
 
 impl Chamberlin {
@@ -84,17 +119,31 @@ impl Chamberlin {
     /// One step of `x`, giving the response's output after it.
     #[inline(always)]
     fn step(&mut self, response: ChamberlinResponse, x: f32, f: f32, q: f32) -> f32 {
-        let before = x - q * self.band;
+        let notch = x - q * self.band;
         self.low += f * self.band;
-        let high = before - self.low;
+        let high = notch - self.low;
         let band = self.band + (f * high).clamp(-MOST_STEP, MOST_STEP);
         self.band = band - 0.5 * f * band * band * band;
+        self.words = [self.low, self.band, high, notch];
+        self.pick(response)
+    }
+
+    /// The response's output of the last step's words, a blend's by its weights now.
+    #[inline(always)]
+    fn pick(&self, response: ChamberlinResponse) -> f32 {
+        let [low, band, high, notch] = self.words;
+        let peak = band + notch;
+        let [a, b, c] = self.weights;
         match response {
-            ChamberlinResponse::LowPass => self.low,
-            ChamberlinResponse::BandPass => self.band,
+            ChamberlinResponse::LowPass => low,
+            ChamberlinResponse::BandPass => band,
             ChamberlinResponse::HighPass => high,
-            ChamberlinResponse::Notch => before,
-            ChamberlinResponse::Peak => self.band + before,
+            ChamberlinResponse::Notch => notch,
+            ChamberlinResponse::Peak => peak,
+            ChamberlinResponse::LowBandHigh => a * low + b * band + c * high,
+            ChamberlinResponse::LowPeakHigh => a * low + b * peak + c * high,
+            ChamberlinResponse::LowNotchHigh => a * low + b * notch + c * high,
+            ChamberlinResponse::BandPeakNotch => a * band + b * peak + c * notch,
             ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6 => unreachable!(),
         }
     }
@@ -122,18 +171,39 @@ impl Chamberlin {
         q: &[f32],
         drive: &[f32],
         level: &[f32],
+        morph: &[f32],
         period: f32,
         output: &mut [f32],
     ) {
-        let samples = input.iter().zip(cutoff).zip(q).zip(drive).zip(level).zip(output.iter_mut());
-        for (((((&x, &hertz), &q), &drive), &level), out) in samples {
+        // A blend's weights glide as Serum's do, by its share a voice sample at 88.2 kHz, here a
+        // pair of steps.
+        let glide = 1.0 - (1.0 - BLEND_GLIDE).powf(88_200.0 * period / (STEPS / 2) as f32);
+        let samples = input.iter().zip(cutoff).zip(q).zip(drive).zip(level).zip(morph).zip(output.iter_mut());
+        for ((((((&x, &hertz), &q), &drive), &level), &morph), out) in samples {
+            if response.blend() {
+                let target = blend_weights(morph);
+                if !self.weighed {
+                    self.weights = target;
+                    self.weighed = true;
+                }
+            }
             let along = (hertz * scale * period).clamp(0.0, 0.48);
             let f = twice_sin(std::f32::consts::PI * along / STEPS as f32);
             let q = if q == 0.0 { 0.0 } else { 1.0 / q.abs().max(LEAST_Q).copysign(q) };
             let x = soft_clip(x * drive) * level;
             let mut sum = 0.0;
             for _ in 0..STEPS / 2 {
-                let before = self.last;
+                // The weights move once a pair, as Serum's do once a voice sample, before it;
+                // the output before is the weighted words of the step before, as Serum's is.
+                let before = if response.blend() {
+                    let target = blend_weights(morph);
+                    for (w, t) in self.weights.iter_mut().zip(target) {
+                        *w += glide * (t - *w);
+                    }
+                    self.pick(response)
+                } else {
+                    self.last
+                };
                 let (first, second) = if response.one_pole() {
                     let first = self.pole(response, self.previous, x, f);
                     (first, self.pole(response, x, x, f))
@@ -157,7 +227,7 @@ mod tests {
     fn run(response: ChamberlinResponse, input: &[f32], hertz: f32, q: f32, drive: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![q; n], &vec![drive; n], &vec![1.0; n], 1.0 / 48_000.0, &mut out);
+        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![q; n], &vec![drive; n], &vec![1.0; n], &vec![0.5; n], 1.0 / 48_000.0, &mut out);
         out
     }
 
@@ -167,6 +237,49 @@ mod tests {
 
     fn rms(s: &[f32]) -> f32 {
         (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt()
+    }
+
+    fn morphed(response: ChamberlinResponse, input: &[f32], morph: f32) -> Vec<f32> {
+        let n = input.len();
+        let mut out = vec![0.0; n];
+        Chamberlin::new().run(response, input, &vec![900.0; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &vec![morph; n], 1.0 / 48_000.0, &mut out);
+        out
+    }
+
+    #[test]
+    fn a_blend_at_its_ends_and_middle_is_its_three_responses_to_the_bit() {
+        use ChamberlinResponse::*;
+        let input: Vec<f32> = (0..4800).map(|i| ((i * 7919) % 97) as f32 / 97.0 - 0.5).collect();
+        for (blend, [first, second, third]) in [
+            (LowBandHigh, [LowPass, BandPass, HighPass]),
+            (LowPeakHigh, [LowPass, Peak, HighPass]),
+            (LowNotchHigh, [LowPass, Notch, HighPass]),
+            (BandPeakNotch, [BandPass, Peak, Notch]),
+        ] {
+            for (morph, alone) in [(0.0, first), (0.5, second), (1.0, third)] {
+                let a = morphed(blend, &input, morph);
+                let b = morphed(alone, &input, morph);
+                assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()), "{blend:?} at {morph}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_blend_between_is_the_weighted_sum_and_its_weights_glide() {
+        // A quarter of the way, half low and half band, as Serum's Var at a quarter.
+        assert_eq!(blend_weights(0.25), [0.5, 0.5, 0.0]);
+        assert_eq!(blend_weights(0.8), [0.0, 0.39999998, 0.6]);
+        // Moved at once from 0 to 1, the weights take about 30 ms to get most of the way.
+        let n = 9600;
+        let input: Vec<f32> = (0..n).map(|i| ((i * 7919) % 97) as f32 / 97.0 - 0.5).collect();
+        let mut out = vec![0.0; n];
+        let morph: Vec<f32> = (0..n).map(|i| if i < 100 { 0.0 } else { 1.0 }).collect();
+        let mut f = Chamberlin::new();
+        f.run(ChamberlinResponse::LowBandHigh, &input, &vec![900.0; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &morph, 1.0 / 48_000.0, &mut out);
+        assert!(f.weights[2] > 0.95 && f.weights[0] < 0.01, "{:?}", f.weights);
+        let mut g = Chamberlin::new();
+        g.run(ChamberlinResponse::LowBandHigh, &input[..1000], &vec![900.0; 1000], 1.0, &vec![3.0; 1000], &vec![1.0; 1000], &vec![1.0; 1000], &morph[..1000], 1.0 / 48_000.0, &mut out[..1000]);
+        assert!(g.weights[0] > 0.3, "after 19 ms {:?}", g.weights);
     }
 
     #[test]
@@ -231,7 +344,7 @@ mod tests {
         let q: Vec<f32> = (0..n).map(|i| [-1.0e6, 0.0, 0.5, 1.0e6][i % 4]).collect();
         let mut out = vec![0.0; n];
         for response in [ChamberlinResponse::LowPass, ChamberlinResponse::BandPass, ChamberlinResponse::HighPass, ChamberlinResponse::Notch, ChamberlinResponse::Peak] {
-            Chamberlin::new().run(response, &input, &cutoff, 1.0, &q, &vec![4.0; n], &vec![1.0; n], 1.0 / 48_000.0, &mut out);
+            Chamberlin::new().run(response, &input, &cutoff, 1.0, &q, &vec![4.0; n], &vec![1.0; n], &vec![0.5; n], 1.0 / 48_000.0, &mut out);
             assert!(out.iter().all(|s| s.is_finite() && s.abs() < 1e4), "{response:?}");
         }
     }

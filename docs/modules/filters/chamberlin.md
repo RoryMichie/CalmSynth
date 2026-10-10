@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-Hal Chamberlin's state-variable filter, as Serum runs its own (reference/serum-filter.md): the sound through a cubic soft clip, then the filter at four steps a sample, its band's integrator saturating, so that a resonance ringing loud is held back and at the most resonance it sings at a level of its own. It gives low pass, band pass, high pass, notch, or peak, 12 dB an octave. The Serum import makes Serum's state-variable filters with it.
+Hal Chamberlin's state-variable filter, as Serum runs its own (reference/serum-filter.md): the sound through a cubic soft clip, then the filter at four steps a sample, its band's integrator saturating, so that a resonance ringing loud is held back and at the most resonance it sings at a level of its own. It gives low pass, band pass, high pass, notch, or peak, 12 dB an octave, or one of Serum's blends, three of these crossfaded by a morph. The Serum import makes Serum's state-variable filters with it.
 
 It is the core filter's sibling, not a setting of it: the core filter is linear and solved as it runs, so that any input may move at audio rate cleanly; this one is the older explicit form, run fast enough to stay in tune, and bent on purpose. A new one is a low pass at 1000 Hz, Q 0.7071. Its short name is "chamberlin".
 
@@ -17,8 +17,9 @@ Inputs:
 * Q: one over the damping, one channel, rests at 0.7071, what is connected adds. Held half or more from nothing either way. 0 is no damping at all; a negative Q is a damping below nothing, a filter that rings up of itself until its saturation holds it, as Serum's at full resonance (a damping of -0.00002, a Q of -49,200). A host's automation reaches 0 to 30.
 * drive: dB, the gain into the soft clip, rests at 0.
 * level: dB, the gain after the clip, into the filter, rests at 0.
+* morph: 0 to 1, rests at 0, what is connected adds: for the blends only, where the response sits between its three.
 
-Settings: response (low pass, band pass, high pass, notch, peak, low pass 6 dB, high pass 6 dB); key tracking, as the core filter's.
+Settings: response (low pass, band pass, high pass, notch, peak, low pass 6 dB, high pass 6 dB, low band high, low peak high, low notch high, band peak notch); key tracking, as the core filter's.
 
 Output: audio. Voicing: follows its inputs.
 
@@ -45,6 +46,14 @@ l = l + f (x_before - l);  out = l (low pass 6 dB), x - l (high pass 6 dB)
 l = l + f (x - l);         out likewise
 ```
 
+The blends weigh three of a step's words, as Serum's L/B/H, L/P/H, L/N/H, and B/P/N do (reference/serum-filter.md, section 4): low, band, and high; low, peak, and high; low, notch, and high; band, peak, and notch. The weights are set by the morph, m = 2 morph, and glide toward it by 0.000356 of the way a voice sample at Serum's 88.2 kHz (about 32 ms), here once a pair of steps and scaled by the rate; the output before a pair is the step before's words weighed by the weights as they now stand, as Serum's is:
+
+```text
+weights = (max(1 - m, 0), m below 1 else 2 - m, max(m - 1, 0))
+```
+
+So at a morph of 0, a half, and 1 a blend is its first, second, and third response, to the bit, and between, two of them crossfaded straight. A blend starts at its morph's weights, with no glide in.
+
 The band and the peak are not brought to 0 dB: at the centre the band is the input times the Q, and the peak the input plus (1 - q) times it, a gain of the Q. The soft clip leaves small sounds alone (0.01 in, 0.01 out) and meets 1 at 1.5. The band's step held to 5/6 and its cubic, half f deep, are what keep a loud resonance in check: small sounds see the textbook filter.
 
 Four steps a sample keep Chamberlin's form, whose tuning drifts and whose stability fails as f nears 1, in tune to 0.48 of the rate: there f is at most 0.75. Serum runs its voices at twice the rate and its filter twice a sample there; its own way back to the rate is not read, so each pair here is brought down as Serum brings its pair, and the two averaged.
@@ -52,6 +61,7 @@ Four steps a sample keep Chamberlin's form, whose tuning drifts and whose stabil
 ## 4. Tests
 
 * dsp/src/chamberlin.rs: the soft clip; the one-pole falls 6 dB an octave well above its cutoff, and its high pass and low pass add to the sound; a quiet sine at the cutoff comes out times the Q within 3 percent for the low and band passes at Q 0.707, 2, and 8, and two octaves up the low pass is 24 dB down within 1 dB; at no damping a click rings for seconds, falling only as the saturation takes it; at Q -50 a quiet click and a loud one both settle to one level within 5 percent; finite and bounded with every response under a cutoff swept at audio rate and Q jumping between its extremes.
+* dsp/src/chamberlin.rs: each blend at a morph of 0, a half, and 1 is its three responses to the bit; the weights at a quarter are half and half; moved from 0 to 1, the weights are most of the way there after 200 ms and a third of the way back after 19 ms.
 * testing/tests/kinds.rs: the same bits in blocks of any size, and every part described.
 
 ## 5. Open

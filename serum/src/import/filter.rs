@@ -16,8 +16,6 @@ enum Second {
 }
 
 enum Made {
-    /// The state-variable filter, of a response, so many in a row.
-    Svf(&'static str, usize),
     /// The Chamberlin filter, as Serum's state-variable types are: a response, and a second stage
     /// after it, at Q 0.5 for the 24 dB types or of a response of its own at Var for the
     /// two-letter types from LH 12 to NN 12.
@@ -26,6 +24,8 @@ enum Made {
     Ladder(&'static str),
     /// Serum's own ladder, its MG filters, of a response: the digital ladder.
     Digital(&'static str),
+    /// Serum's German LP: the saturating ladder.
+    Saturating,
     /// Serum's comb, Cmb + to Flg HL6-: the feedback comb, of a loop filter, negative or not,
     /// flanging or not.
     Feedback(&'static str, bool, bool),
@@ -85,7 +85,12 @@ fn kind(t: usize) -> (Made, bool) {
         28 => (Chamberlin("peak", Second::AtVar("peak")), true),
         29 => (Chamberlin("peak", Second::AtVar("notch")), true),
         30 => (Chamberlin("notch", Second::AtVar("notch")), true),
-        31..=38 => (Svf("low pass", 1), false),
+        // The blends: one stage's three words crossfaded by Var (reference/serum-filter.md,
+        // section 4), the 24s with a second stage as the other 24s.
+        31..=38 => {
+            let blend = ["low band high", "low peak high", "low notch high", "band peak notch"][((t - 31) / 2) as usize];
+            (Chamberlin(blend, if t % 2 == 0 { Second::Flat } else { Second::None }), true)
+        }
         39..=54 => {
             let filter = ["none", "low pass", "high pass", "both"][((t - 39) % 8) / 2];
             (Feedback(filter, t % 2 == 0, t >= 47), true)
@@ -111,7 +116,8 @@ fn kind(t: usize) -> (Made, bool) {
         80 => (Reverb("combs"), true),
         81 => (Reverb("allpasses"), true),
         82 => (Reverb("combs and allpasses"), true),
-        83 | 84 => (Ladder("low pass 24 dB"), false),
+        83 => (Ladder("low pass 24 dB"), false),
+        84 => (Saturating, true),
         85 => (Eq("low shelf"), false),
         86 => (Vowel("sung"), true),
         87 => (Vowel("spoken"), true),
@@ -150,51 +156,11 @@ const CHAMBERLIN_DRIVE: &[(f64, f64)] = &[
     (0.8, 20.4218), (0.85, 21.3737), (0.9, 22.3003), (0.95, 23.2028), (1.0, 24.0824),
 ];
 
-/// Serum's resonance on its state-variable low and high passes as CalmSynth's Q, and the level
-/// into the filter in dB, each fitted against Serum on a saw at C3 with the cutoff at 425 Hz:
-/// within 0.2 to 0.5 dB heard to 70 percent; past it Serum's filter saturates as it nears
-/// ringing, and the fits are looser (docs/cli/import.md, section 5). From 0.9 the Q is read from how
-/// long Low 12 rings after a click with the amplitude held: 2 / (1 - r), the same at 512, 1024,
-/// and 2048 Hz (60 dB in 0.21 s at 0.98 and 1024 Hz, 0.43 at 0.99, 4.4 at 0.999), and at full
-/// it does not fall at all, so the filter is made lossless.
-const SVF_Q: &[(f64, f64)] = &[
-    (0.0, 0.62), (0.1, 1.1), (0.2, 1.58), (0.3, 2.0), (0.4, 2.55), (0.5, 3.3), (0.6, 4.4), (0.7, 7.0), (0.8, 14.0), (0.9, 22.0),
-    (0.95, 40.0), (0.98, 100.0), (0.99, 200.0), (0.995, 400.0), (0.999, 2000.0), (1.0, 1.0e6),
-];
-const SVF_DB: &[(f64, f64)] = &[(0.0, -0.2), (0.1, -3.0), (0.2, -5.4), (0.3, -7.1), (0.4, -8.6), (0.5, -9.8), (0.6, -10.9), (0.7, -12.3), (0.8, -13.5), (0.9, -13.4), (1.0, -13.8)];
-/// The band pass's, which gains as it rings where CalmSynth's keeps its centre at 0 dB.
-/// From 0.9 its Q is the low pass's, 2 / (1 - r), as it rings as long, and the level before it
-/// rises with 20 log10 Q from the fit at 0.8, CalmSynth's band pass keeping its centre at 0 dB
-/// where Serum's rises with its Q.
-const BAND_Q: &[(f64, f64)] = &[
-    (0.0, 0.38), (0.1, 1.08), (0.2, 1.45), (0.3, 1.87), (0.5, 3.3), (0.7, 5.67), (0.8, 9.1),
-    (0.9, 20.0), (0.95, 40.0), (0.98, 100.0), (0.99, 200.0), (0.995, 400.0), (0.999, 2000.0), (1.0, 1.0e6),
-];
-const BAND_DB: &[(f64, f64)] = &[
-    (0.0, -7.5), (0.1, -2.05), (0.2, -1.75), (0.3, -1.34), (0.5, 1.0), (0.7, 3.5), (0.8, 6.8),
-    (0.9, 13.6), (0.95, 19.7), (0.98, 27.6), (0.99, 33.6), (0.995, 39.7), (0.999, 53.6), (1.0, 107.6),
-];
 
 
 /// Serum's MG filters' drive as CalmSynth's ladder's, and the gain after it.
 const LADDER_DRIVE: &[(f64, f64)] = &[(0.0, 0.0), (0.5, 0.0), (0.75, 10.0), (1.0, 14.0)];
 const LADDER_GAIN: &[(f64, f64)] = &[(0.0, 0.0), (0.25, 7.85), (0.5, 13.77), (0.75, 19.07), (1.0, 22.0)];
-
-/// The state-variable filters' drive, as a gain after them: Serum's raises the level 18 dB over
-/// the knob, measured on a saw at C2 through Low 12, and saturates only near its top, which is
-/// not made (2.6 dB heard at full).
-const SVF_GAIN: &[(f64, f64)] = &[(0.0, 0.0), (0.1, 3.4), (0.25, 7.7), (0.5, 13.4), (0.75, 16.9), (1.0, 18.1)];
-
-fn svf_drive(b: &mut Builder, name: &str, out: &str, patch: &Patch, targets: &mut Targets, drive: &str) -> String {
-    let after = format!("{name} drive");
-    b.add("gain", &after, None);
-    b.connect(out, "audio", &after, "audio");
-    put(targets, index(drive), Target { module: after.clone(), input: "dB".into(), curve: Curve::Points(SVF_GAIN), offset: 0.0 });
-    if p(patch, drive) > 0.6 {
-        b.say(format!("{name}: Serum's drive saturates past about 60 percent; here it is a gain only."));
-    }
-    after
-}
 
 /// Makes Serum's filter of type `t` as `name`, after a gain "<name> level" that its resonance
 /// may turn down, with its knobs' targets: the module the sound goes into and the one it comes
@@ -218,7 +184,6 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     let falls = match made {
         Made::Chamberlin(response, second) => !response.ends_with("6 dB") || matches!(second, Second::Resonant(_)),
         Made::Ladder(_) | Made::Digital(_) => true,
-        Made::Svf(response, _) => matches!(response, "low pass" | "high pass" | "band pass"),
         _ => false,
     };
     if falls && !(18..=38).contains(&t) {
@@ -257,6 +222,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 put(targets, index(reso), tgt(name, "level", Curve::Points(CHAMBERLIN_LEVEL)));
             }
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            let var = if fx { "FX Fil Var" } else { "Fil Var" };
+            let blend = (31..=38).contains(&t);
+            if blend {
+                put(targets, index(var), tgt(name, "morph", Curve::Line(0.0, 1.0)));
+            }
             // A second stage hears the first through its own soft clip, as Serum's does, with
             // no drive or level of its own: the 24 dB types' a flat one at Q 0.5 at the same
             // cutoff; the 18 dB types' a resonant one at the cutoff after the one-pole; the
@@ -276,6 +246,9 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                     Second::AtVar(_) => put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(&after, "cutoff", Curve::FxCutoff)),
                     _ => put(targets, index(cut), tgt(&after, "cutoff", curve)),
                 }
+                if blend {
+                    put(targets, index(var), tgt(&after, "morph", Curve::Line(0.0, 1.0)));
+                }
                 if resonant_second {
                     put(targets, index(reso), tgt(&after, "Q", Curve::Points(CHAMBERLIN_Q)));
                 } else if !then.ends_with("6 dB") {
@@ -283,35 +256,6 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 }
                 out = after;
             }
-        }
-        Made::Svf(response, stages) => {
-            b.add(response, name, None);
-            put(targets, index(cut), tgt(name, "cutoff", curve));
-            // The level falls with the resonance only where it was measured to: on the low and
-            // high passes, and the band pass by its own points; a peak or notch keeps its level.
-            let (qs, dbs) = match response {
-                "band pass" => (BAND_Q, Some(BAND_DB)),
-                "low pass" | "high pass" => (SVF_Q, Some(SVF_DB)),
-                _ => (SVF_Q, None),
-            };
-            put(targets, index(reso), tgt(name, "Q", Curve::Points(qs)));
-            if let Some(dbs) = dbs {
-                put(targets, index(reso), tgt(&level, "dB", Curve::Points(dbs)));
-            }
-            // Serum's 24 dB filters resonate in one stage: the second is the same response at Q
-            // 0.5, two equal real poles, at the same cutoff. Measured on Percussive's Osc B at C4
-            // from a resonance of 0.5 to full, Low, High, Band, and Notch 24 so come within 0.1
-            // to 1.4 dB heard of Serum, where two resonant stages were up to 15 apart and rang
-            // twice as long.
-            if stages == 2 {
-                let second = format!("{name} 2");
-                b.add(response, &second, None);
-                b.connect(name, "audio", &second, "audio");
-                put(targets, index(cut), tgt(&second, "cutoff", curve));
-                b.set(&second, "Q", 0.5);
-                out = second;
-            }
-            out = svf_drive(b, name, &out, patch, targets, drive);
         }
         Made::Ladder(response) => {
             // Serum's MG filters are the linear Moog ladder, measured with every harmonic at C1:
@@ -342,6 +286,16 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.setting(name, "response", response);
             put(targets, index(cut), tgt(name, "cutoff", curve));
             put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.0002)));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+        }
+        Made::Saturating => {
+            // Serum's German LP as its code builds it (reference/serum-filter.md, section 4):
+            // Voipio's ladder, its feedback 4.4444 r, its drive into the clip (1 + d)^4, its
+            // cutoff on a law of its own, 1.87 percent above the other types' (copied: f =
+            // tan(pi 8.3287 2^(11.3987 k) / 88,200), held to 1), and Var nothing.
+            b.add("saturating ladder", name, None);
+            put(targets, index(cut), tgt(name, "cutoff", Curve::Times(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 8.3287 / 8.1758)));
+            put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.4444)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
         }
         Made::Reverb(form) => {

@@ -50,6 +50,7 @@ pub mod reverb1;
 pub mod reverb2;
 pub mod spring;
 pub mod sample;
+pub mod saturating_ladder;
 pub mod shaper;
 pub mod spectral;
 pub mod spectral_compressor;
