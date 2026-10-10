@@ -841,7 +841,16 @@ impl Builder {
                 let depth = f64::from(m.amount * m.output);
                 // Bipolar, Serum centres the slot on the knob, keeping its width (measured: an LFO
                 // into a fine tune moves it 36 cents either way).
-                let (lo, hi) = if m.bipolar { (-depth / 2.0, depth / 2.0) } else { (0.0, depth) };
+                // The bend is -1 to 1 and Serum's slot its value times the amount, nothing at rest
+                // (measured: a delay's wet that only the bend moves is not heard with the bend at
+                // its middle).
+                let (lo, hi) = if m.bipolar {
+                    (-depth / 2.0, depth / 2.0)
+                } else if from == "Pitch Bend" {
+                    (-depth, depth)
+                } else {
+                    (0.0, depth)
+                };
                 // A faded or smoothed LFO comes through a gain or a filter, whose output is a sound
                 // from -1 to 1: its 0 to 1 is the top half of that, so the slot's bottom is put as
                 // far below again.
