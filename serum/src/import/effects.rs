@@ -265,31 +265,38 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
         }
         5 => {
             if p(patch, "CmpMBnd") > 0.5 {
-                // Fitted against Serum's on a pluck at full mix: CalmSynth's multiband at depth
-                // 0.655 of the mix, its times 1.25 as long, 4.9 dB less into it and 2.5 dB less
-                // out, within 0.2 dB heard. Its band gains, 0 to 200 percent, as dB on each of
-                // CalmSynth's bands' own, fitted on the high band within 1.8 to 2.8 dB heard.
-                b.add("multiband", name, None);
+                // Serum's multiband as its code builds it (dsp/src/three_band.rs): each band's
+                // threshold (48 v - 24 - c) 4 T^2 dB of its own knob v and the threshold T, c 33.8,
+                // 30.2, and 35.5; its times 0.1 + 999.9 A^2 and 0.1 + 999 R^2 ms; its gain
+                // 1 + 31 G^2. Over a ratio of 53 Serum's limiter's attack and gain laws hold.
+                b.add("three band", name, None);
                 b.connect(last, "audio", name, "audio");
-                b.set(name, "time", 1.25);
-                b.set(name, "input gain", -4.9);
-                put(targets, index("Comp_Wet"), t(name, "depth", Curve::Line(0.0, 0.655)));
-                let after = format!("{name} level");
-                b.add("gain", &after, None);
-                b.connect(name, "audio", &after, "audio");
-                // Its threshold and gain still act: the gain as dB on what comes out, as shown,
-                // and the threshold mostly as the level out against its rest of 0.5, measured on
-                // a pluck (+23.2 dB at 0, +18.8 at a quarter, -25.1 at three quarters); the 2.5 dB
-                // less out is the threshold's offset, as a gain's rest is what its targets sum to.
-                const THRESHOLD: &[(f64, f64)] = &[(0.0, 23.2), (0.25, 18.75), (0.4, 8.9), (0.5, 0.0), (0.6, -8.4), (0.75, -25.1), (1.0, -35.5)];
-                put(targets, index("Cmp_Thr"), Target { offset: -2.5, ..t(&after, "dB", Curve::Points(THRESHOLD)) });
-                put(targets, index("CmpGain"), t(&after, "dB", Curve::Shown(index("CmpGain"), 1.0)));
-                for (band, param, rest) in [(1, "CompMB L", 14.7), (2, "CompMB M", 9.0), (3, "CompMB H", 13.8)] {
-                    const BAND: &[(f64, f64)] = &[(0.0, -17.8), (0.25, -9.8), (0.5, 0.0), (0.75, 6.2), (1.0, 10.2)];
-                    put(targets, index(param), Target { offset: rest, ..t(name, &format!("band {band} gain"), Curve::Points(BAND)) });
+                let limiter = p(patch, "Cmp_Rat") >= 0.981_176_495_552_063;
+                for (band, param, c) in [("low", "CompMB L", 33.8), ("mid", "CompMB M", 30.2), ("high", "CompMB H", 35.5)] {
+                    let scale = 4.0 * (48.0 * p(patch, param) - 24.0 - c);
+                    put(targets, index("Cmp_Thr"), t(name, &format!("{band} threshold"), Curve::Quadratic(0.0, scale)));
                 }
-                b.say(format!("{name}: Serum's multiband is CalmSynth's multiband compressor, fitted at full mix on a pluck."));
-                return Some(after);
+                if [("CompMB L"), ("CompMB M"), ("CompMB H")].iter().any(|param| patch.mods.iter().any(|m| m.destination as usize == index(param))) {
+                    b.say(format!("{name}: a band's knob is modulated in Serum; here each band's threshold follows the threshold alone."));
+                }
+                put(targets, index("Cmp_Rat"), t(name, "ratio", Curve::SerumRatio));
+                let attack = if limiter { Curve::Quadratic(0.000_101, 0.009_999) } else { Curve::Quadratic(0.0001, 0.9999) };
+                put(targets, index("Cmp_Att"), t(name, "attack", attack));
+                put(targets, index("Cmp_Rel"), t(name, "release", Curve::Quadratic(0.0001, 0.999)));
+                put(targets, index("CmpGain"), t(name, "gain", Curve::Power(1.0, if limiter { 63.0 } else { 31.0 })));
+                // The mix is a straight line, not the other effects' law.
+                put(targets, index("Comp_Wet"), t(name, "dry", Curve::Line(1.0, 0.0)));
+                put(targets, index("Comp_Wet"), t(name, "wet", Curve::Line(0.0, 1.0)));
+                let level = p(patch, "FX Comp Level");
+                if (level - 0.5).abs() > 1e-4 || patch.mods.iter().any(|m| m.destination as usize == index("FX Comp Level")) {
+                    // Its level after, 4 L^2.
+                    let after = format!("{name} level");
+                    b.add("gain", &after, None);
+                    b.connect(name, "audio", &after, "audio");
+                    put(targets, index("FX Comp Level"), t(&after, "dB", Curve::Power(0.0, 4.0)));
+                    return Some(after);
+                }
+                return Some(name.into());
             }
             b.add("compressor", name, None);
             b.connect(last, "audio", name, "audio");

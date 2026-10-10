@@ -679,6 +679,24 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "three-band compressor",
+        text: "A multiband compressor built as Serum builds its own: the sound split at 128 Hz and 2.5 kHz, each band turned down above its threshold and brought up below a second threshold a fixed distance under it, both sides heard together, and the bands added back with the low and the high 4.6 dB louder than they went in. Its level follows a 5 ms average of each band, rises to it at once, and falls by the release, so it pumps with the release and lets transients through barely touched. Even a band with next to nothing in it is brought up, as much as 36 dB, so the quiet edges of every band come forward. You can use it for the dense, bright, even sound of OTT-style processing, and for the sound of many Serum presets.",
+        inputs: &[
+            ("audio", "The sound to be compressed."),
+            ("low threshold", "In dB, the level above which the band below 128 Hz is turned down; 7 dB under it, it is brought up instead, 4 to 1, by as much as 36 dB."),
+            ("mid threshold", "In dB, the same for the band between 128 Hz and 2.5 kHz, brought up from 11.6 dB under it."),
+            ("high threshold", "In dB, the same for the band above 2.5 kHz, brought up from 5.3 dB under it."),
+            ("ratio", "How hard each band is turned down above its threshold: 4 lets a band rise a quarter as much as it would. It never turns a band down by more than 40 dB."),
+            ("attack", "In seconds, how slowly a band's level rises to what it hears: next to nothing for any but the shortest times, as in Serum. The low band's is 2.13 times as long and the high band's 0.6."),
+            ("release", "In seconds, how quickly a band's level falls when the sound does: it falls by the time constant toward nothing. The high band's is 0.47 times as long."),
+            ("gain", "In dB, how much louder the bands come out, gliding to a change over about 2 ms. The sound is held to 2 either way after it."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the compressed sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The compressed sound.")],
+        settings: &[],
+    },
+    About {
         name: "hall reverb",
         text: "A reverb built as Serum builds its Hall: both sides of the sound summed into a pre-delay and an allpass, a high cut and a low cut, then five combs for each side, each with a low pass in its loop, and six allpasses in a row after them. It is a bright, metallic room of the Freeverb family, quick to build up and even in its tail, and its two sides differ only a little, so the width does much of its spread. You can use it to put a synth in a room, and for the sound of many Serum presets.",
         inputs: &[

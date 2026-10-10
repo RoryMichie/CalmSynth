@@ -55,6 +55,7 @@ pub mod shaper;
 pub mod spectral;
 pub mod spectral_compressor;
 pub mod string;
+pub mod three_band;
 pub mod spread_phaser;
 pub mod stage_phaser;
 pub mod sweep_flanger;

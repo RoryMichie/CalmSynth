@@ -114,6 +114,10 @@ enum Curve {
     /// mixes its reverb.
     MixWet,
     MixDry,
+    /// The compressor's ratio, 1 / (1 - k), held to 100,000, as its code sets it.
+    SerumRatio,
+    /// dB of a + b k^2: the multiband compressor's gain and an effect's level.
+    Power(f64, f64),
 }
 
 impl Curve {
@@ -147,6 +151,8 @@ impl Curve {
             }
             Curve::MixWet => (std::f64::consts::FRAC_PI_2 * k).sin().powi(2),
             Curve::MixDry => 1.0 - (std::f64::consts::FRAC_PI_2 * k).sin().powi(4),
+            Curve::SerumRatio => 1.0 / (1.0 - k + 1e-6).clamp(1e-5, 1.0),
+            Curve::Power(a, b) => if a + b * k * k <= 1e-8 { -150.0 } else { 20.0 * (a + b * k * k).log10() },
             Curve::Line(a, b) => a + (b - a) * k,
             Curve::Square => k * k,
             Curve::SubLevel => if k <= 1e-6 { -150.0 } else { 20.0 * k.log10() - 3.64 },
