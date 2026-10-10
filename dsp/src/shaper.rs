@@ -51,6 +51,17 @@ pub enum Shape {
     ZeroSquare,
     /// Serum's asym: v = (1 + 20 d^2) x, v / sqrt((v + (0.0515 v + 0.03899) v)^2 + 0.6211), held at 1.
     Asymmetric,
+    /// Serum's rectify: -|x| (1 + 20 d^2), held at 1.
+    Rectify,
+    /// Serum's sine shaper: k = d^2 + 0.05, y = -0.9671 k sin((14.45 k + 0.5) x), three times
+    /// y = (2 |y| - 4) y, a half of it.
+    SineShaper,
+    /// Serum's stomp box: g = 1 + 7 d, g x up to 0.8, past it the line from the knee through 1 at
+    /// x = 1, sgn x + 0.2 g (x - sgn x) / (g - 0.8), not held.
+    StompBox,
+    /// Serum's tape: g = 1 + 3 d, g x up to 2/3, past it sgn x cos(0.8 pi g (x - sgn x) / (3 (g -
+    /// 2/3))), not held, so it folds back past 1; at g of 1.0001 or less, x as it is.
+    Tape,
 }
 
 /// What makes the pickup's steepest slope 1: the slope of 1 / (1 + u^2) is steepest at u = 1 /
@@ -62,7 +73,18 @@ impl Shape {
     fn plain(self) -> bool {
         matches!(
             self,
-            Self::Tube | Self::SoftKnee | Self::Diode | Self::DiodeSine | Self::LinearFold | Self::SineFold | Self::ZeroSquare | Self::Asymmetric
+            Self::Tube
+                | Self::SoftKnee
+                | Self::Diode
+                | Self::DiodeSine
+                | Self::LinearFold
+                | Self::SineFold
+                | Self::ZeroSquare
+                | Self::Asymmetric
+                | Self::Rectify
+                | Self::SineShaper
+                | Self::StompBox
+                | Self::Tape
         )
     }
 
@@ -124,6 +146,33 @@ impl Shape {
                 let v = (1.0 + 20.0 * d * d) * x;
                 let q = v + (0.0515 * v + 0.038_99) * v;
                 (v / (q * q + 0.6211).sqrt()).clamp(-1.0, 1.0)
+            }
+            Self::Rectify => (-x.abs() * (1.0 + 20.0 * d * d)).clamp(-1.0, 1.0),
+            Self::SineShaper => {
+                let k = d * d + 0.05;
+                let mut y = -0.9671 * k * ((14.45 * k + 0.5) * x).sin();
+                for _ in 0..3 {
+                    y *= 2.0 * y.abs() - 4.0;
+                }
+                0.5 * y
+            }
+            Self::StompBox => {
+                let g = 1.0 + 7.0 * d;
+                if (g * x).abs() <= 0.8 {
+                    g * x
+                } else {
+                    let s = x.signum();
+                    s + 0.2 / (g - 0.8) * g * (x - s)
+                }
+            }
+            Self::Tape => {
+                let g = 1.0 + 3.0 * d;
+                if g <= 1.0001 || (g * x).abs() <= 2.0 / 3.0 {
+                    if g <= 1.0001 { x } else { g * x }
+                } else {
+                    let s = x.signum();
+                    s * (0.8 * std::f64::consts::PI / 3.0 / (g - 2.0 / 3.0) * g * (x - s)).cos()
+                }
             }
             Self::Soft => x.tanh(),
             Self::Hard => x.clamp(-1.0, 1.0),
@@ -220,6 +269,22 @@ mod tests {
         assert!(close(at(Shape::SineFold, 0.5, 0.0), 0.5));
         assert!(close(at(Shape::Asymmetric, 0.5, 0.0), 0.5 / (0.532_37f64 * 0.532_37 + 0.6211).sqrt()));
         assert!(close(at(Shape::DiodeSine, 1.0, 1.0), 0.57));
+        assert!(close(at(Shape::Rectify, 0.5, 0.0), -0.5));
+        assert!(close(at(Shape::Rectify, -0.5, 0.5), -1.0));
+        assert!(close(at(Shape::StompBox, 0.5, 0.0), 0.5));
+        assert!(close(at(Shape::StompBox, 0.9, 0.0), 0.9));
+        assert!(close(at(Shape::StompBox, 1.0, 1.0), 1.0));
+        assert!(close(at(Shape::Tape, 0.5, 0.0), 0.5));
+        assert!(close(at(Shape::Tape, 0.1, 1.0), 0.4));
+        assert!(close(at(Shape::Tape, -1.0, 1.0), -1.0));
+        assert!(close(at(Shape::SineShaper, 0.0, 0.7), 0.0));
+        // The stomp box and the tape are not held past 1, as Serum's are not: within it they are.
+        for shape in [Shape::Rectify, Shape::SineShaper, Shape::StompBox, Shape::Tape] {
+            for i in -20..=20 {
+                let y = at(shape, i as f64 / 20.0, 1.0);
+                assert!(y.is_finite() && y.abs() <= 1.0 + 1e-9, "{shape:?} at {}: {y}", i as f64 / 20.0);
+            }
+        }
         // Every shape is finite, and no louder than a little past 1, however hard it is driven.
         for shape in [Shape::Tube, Shape::SoftKnee, Shape::Diode, Shape::DiodeSine, Shape::LinearFold, Shape::SineFold, Shape::ZeroSquare, Shape::Asymmetric] {
             for i in -400..=400 {

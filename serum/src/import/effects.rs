@@ -102,6 +102,10 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             // knob their amount; HardClip the hard shape at a gain of 1 + 4 d^3. The modes not
             // yet read take the nearest, fitted.
             let serum = match mode {
+                10 => Some("rectify"),
+                13 => Some("sine shaper"),
+                14 => Some("stomp box"),
+                15 => Some("tape"),
                 0 => Some("tube"),
                 1 => Some("soft knee"),
                 3 => Some("diode"),
@@ -119,18 +123,18 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 (10 | 12, None) => ("lopsided", false),
                 _ => ("soft", false),
             };
-            // Its filter, off, before the clipper, or after it: a state-variable filter from low
-            // pass through band pass to high pass as its knob goes, at the effects filter's
-            // frequencies, its bandwidth in octaves as a Q.
+            // Its filter, off, before the shape, or after it: Serum's own L/B/H 12 (read from its
+            // code), the Chamberlin filter's low band high, its morph the knob, at the effects
+            // filter's frequencies, its resonance min(BW^2, 0.98) + 0.01, no level after its clip.
             let place = (p(patch, "Dist_PrePost") * 2.0).round() as usize;
             let tone = format!("{name} filter");
             if place > 0 {
-                let kind = p(patch, "Dist_L/B/H");
-                b.add(if kind < 0.25 { "low pass" } else if kind < 0.75 { "band pass" } else { "high pass" }, &tone, None);
+                b.add("chamberlin", &tone, None);
+                b.setting(&tone, "response", "low band high");
+                b.setting(&tone, "key tracking", "0");
                 put(targets, index("Dist_Freq"), t(&tone, "cutoff", Curve::FxCutoff));
-                let octaves = Curve::Shown(index("Dist_BW"), 1.0).at(p(patch, "Dist_BW")).max(0.05);
-                let q = 2f64.powf(octaves / 2.0) / (2f64.powf(octaves) - 1.0);
-                b.set(&tone, "Q", q.clamp(0.3, 20.0));
+                put(targets, index("Dist_BW"), t(&tone, "Q", Curve::SquaredHeld(&Curve::Points(super::filter::CHAMBERLIN_Q), 0.98, 0.01)));
+                put(targets, index("Dist_L/B/H"), t(&tone, "morph", Curve::Line(0.0, 1.0)));
             }
             b.add("soft clipper", name, None);
             b.set(name, "mix", 1.0);

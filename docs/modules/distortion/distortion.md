@@ -20,7 +20,7 @@ Inputs:
 
 Settings:
 
-* shape: soft, hard, fold, lopsided, and Serum's, tube, soft knee, diode, diode sine, linear fold, sine fold, zero square, asymmetric.
+* shape: soft, hard, fold, lopsided, and Serum's, tube, soft knee, diode, diode sine, linear fold, sine fold, zero square, asymmetric, rectify, sine shaper, stomp box, tape.
 * oversampling: none, 2 times, 4 times, 8 times.
 
 Output: audio. Voicing: follows its inputs. Latency: none declared (see section 3.3).
@@ -47,6 +47,11 @@ linear fold  v = (1 + 2129.92 d^3) x;  folded at 1 and -1, each fold 0.925 as ta
 sine fold    v = (1 + 2129.92 d^3) x;  v within 1, sin(pi v / 2) beyond
 zero square  v = x + d sgn x;  sgn v 0.9 atan((1.1 |v|)^5)^(1/5)
 asymmetric   v = (1 + 20 d^2) x;  v / sqrt((v + (0.0515 v + 0.03899) v)^2 + 0.6211), held at 1
+rectify      -|x| (1 + 20 d^2), held at 1
+sine shaper  k = d^2 + 0.05;  y = -0.9671 k sin((14.45 k + 0.5) x);  three times y = (2 |y| - 4) y;  0.5 y
+stomp box    g = 1 + 7 d;  g x up to 0.8, past it sgn x + 0.2 g (x - sgn x) / (g - 0.8), not held
+tape         g = 1 + 3 d;  g x up to 2/3, past it sgn x cos(0.8 pi g (x - sgn x) / (3 (g - 2/3))), not held;
+             x as it is at g of 1.0001 or less
 ```
 
 log cosh is worked as |x| + log(1 + e^(-2|x|)) - log 2, which does not overflow. The pickup's shape is the same shaper's fifth (docs/modules/distortion/pickup.md).

@@ -144,7 +144,7 @@ fn kind(t: usize) -> (Made, bool) {
 /// the running plugin, as a Q, its last a damping below nothing (-0.00002), so that at full the
 /// filter rings up of itself and its saturation holds it; the level into the filter after the
 /// clip, 1 / (1 + 4 r); and the drive into the clip, (1 + d)^4.
-const CHAMBERLIN_Q: &[(f64, f64)] = &[
+pub(super) const CHAMBERLIN_Q: &[(f64, f64)] = &[
     (0.0, 0.5), (0.01, 0.731), (0.05, 0.949), (0.1, 1.142), (0.15, 1.324), (0.2, 1.509),
     (0.25, 1.707), (0.3, 1.924), (0.35, 2.166), (0.4, 2.442), (0.45, 2.763), (0.5, 3.143),
     (0.55, 3.602), (0.6, 4.171), (0.65, 4.898), (0.7, 5.862), (0.75, 7.206), (0.8, 9.217),

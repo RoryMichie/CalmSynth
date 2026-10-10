@@ -120,6 +120,8 @@ enum Curve {
     Power(f64, f64),
     /// a k^4: the delay's free time in seconds.
     Quartic(f64),
+    /// Another curve at min(k^2, a) + b: the distortion filter's resonance from its bandwidth.
+    SquaredHeld(&'static Curve, f64, f64),
 }
 
 impl Curve {
@@ -155,6 +157,7 @@ impl Curve {
             Curve::MixDry => 1.0 - (std::f64::consts::FRAC_PI_2 * k).sin().powi(4),
             Curve::SerumRatio => 1.0 / (1.0 - k + 1e-6).clamp(1e-5, 1.0),
             Curve::Quartic(a) => a * k.powi(4),
+            Curve::SquaredHeld(curve, a, b) => curve.at((k * k).min(a) + b),
             Curve::Power(a, b) => if a + b * k * k <= 1e-8 { -150.0 } else { 20.0 * (a + b * k * k).log10() },
             Curve::Line(a, b) => a + (b - a) * k,
             Curve::Square => k * k,

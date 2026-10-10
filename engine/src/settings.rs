@@ -176,7 +176,7 @@ pub(crate) mod options {
     pub const PROBE_WHENS: &[&str] = &["once", "every interval", "at trigger"];
     pub const DISTORTIONS: &[&str] = &[
         "soft", "hard", "fold", "lopsided", "tube", "soft knee", "diode", "diode sine", "linear fold", "sine fold", "zero square",
-        "asymmetric",
+        "asymmetric", "rectify", "sine shaper", "stomp box", "tape",
     ];
     /// A tube's mouth, in the order of calmsynth_dsp::tube::Mouth.
     pub const MOUTHS: &[&str] = &["closed", "open"];

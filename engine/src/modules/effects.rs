@@ -1047,7 +1047,7 @@ impl Distortion {
     pub const AMOUNT: usize = 4;
 }
 
-const SHAPES: [shaper::Shape; 12] = [
+const SHAPES: [shaper::Shape; 16] = [
     shaper::Shape::Soft,
     shaper::Shape::Hard,
     shaper::Shape::Fold,
@@ -1060,6 +1060,10 @@ const SHAPES: [shaper::Shape; 12] = [
     shaper::Shape::SineFold,
     shaper::Shape::ZeroSquare,
     shaper::Shape::Asymmetric,
+    shaper::Shape::Rectify,
+    shaper::Shape::SineShaper,
+    shaper::Shape::StompBox,
+    shaper::Shape::Tape,
 ];
 
 /// Whether a shape takes the amount, as Serum's do.
