@@ -660,6 +660,22 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "Chamberlin filter",
+        text: "Hal Chamberlin's state-variable filter, the classic digital one, built as Serum builds its filters. The sound goes through a soft clip, then the filter, which runs four steps for every sample so that it stays in tune up to the top of the range. Unlike the core filter it saturates inside: as it rings louder, its band is held back, so at the highest Q it sings with a level of its own instead of growing without end. Its band pass and peak get louder as the Q rises, as Chamberlin's do. You can use it for the bright, slightly gritty resonance of Serum's filters, for screaming self-oscillating sweeps, and for a resonant peak that stays musical when pushed.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", CUTOFF),
+            ("Q", "How sharply the filter resonates, one over its damping. At 0.707 a low pass is as flat as it can be; higher values ring longer and louder. From about 1,000 it rings on for seconds. At 0 it has no damping at all and rings until its saturation takes it. Below 0 the filter rings up of itself, whistling at its cutoff even with no sound coming in, held at a steady level by its saturation: Serum's filters at full resonance are about -49,000. Values between -0.5 and 0.5 are taken as 0.5 either way, and 0 as no damping."),
+            ("drive", "How hard the sound meets the soft clip before the filter, in dB. At 0 a quiet sound passes untouched and a loud one is rounded off at its peaks; higher values push more of it into the clip."),
+            ("level", "The level of the sound after the clip, going into the filter, in dB. Turning it down keeps a high resonance from ringing as loud, without changing how hard the clip is driven."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("response", "Which part of the filter you hear. Low pass keeps what is below the cutoff, and high pass what is above it, each falling 12 dB an octave. Band pass keeps a band around the cutoff, getting louder as the Q rises. Notch takes the band out. Peak keeps the whole sound and lifts the band at the cutoff by as much as the Q."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
         name: "Korg 35",
         text: "A model of the Korg 35, the filter of the MS-20, ported from Surge XT. It has a low pass of 12 dB an octave and a high pass. Its resonance and saturation give it an aggressive, screaming character. You can use it for acid lines, snarling leads, and anything that wants to sound raw.",
         inputs: &[
