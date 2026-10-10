@@ -247,29 +247,22 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(name.into())
         }
         3 => {
-            b.add("chorus", name, None);
+            // Serum's chorus, as its code builds it (reference/serum-chorus.md): the quad chorus,
+            // its knobs' laws copied from the running plugin.
+            const DELAY: &[(f64, f64)] = &[(0.0, 0.1000), (0.05, 0.1500), (0.1, 0.3000), (0.15, 0.5500), (0.2, 0.9000), (0.25, 1.3500), (0.3, 1.9000), (0.35, 2.5500), (0.4, 3.3000), (0.45, 4.1500), (0.5, 5.1000), (0.55, 6.1500), (0.6, 7.3000), (0.65, 8.5500), (0.7, 9.9000), (0.75, 11.3500), (0.8, 12.9000), (0.85, 14.5500), (0.9, 16.3000), (0.95, 18.1500), (1.0, 20.1000)];
+            const DEPTH: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.3125), (0.1, 1.2500), (0.15, 2.8125), (0.2, 5.0000), (0.25, 7.8125), (0.3, 11.2500), (0.35, 15.3125), (0.4, 20.0000), (0.45, 25.3125), (0.5, 31.2500), (0.55, 37.8125), (0.6, 45.0000), (0.65, 52.8125), (0.7, 61.2500), (0.75, 70.3125), (0.8, 80.0000), (0.85, 90.3125), (0.9, 101.2500), (0.95, 112.8125), (1.0, 125.0000)];
+            const FILTER: &[(f64, f64)] = &[(0.0, 50.0000), (0.05, 66.5007), (0.1, 88.4468), (0.15, 117.6354), (0.2, 156.4567), (0.25, 208.0896), (0.3, 276.7619), (0.35, 368.0971), (0.4, 489.5742), (0.45, 651.1403), (0.5, 866.0254), (0.55, 1151.8255), (0.6, 1531.9435), (0.65, 2037.5056), (0.7, 2709.9101), (0.75, 3604.2171), (0.8, 4793.6576), (0.85, 6375.6295), (0.9, 8479.6736), (0.95, 11278.0807), (1.0, 15000.0000)];
+            b.add("quad chorus", name, None);
             b.connect(last, "audio", name, "audio");
-            b.set(name, "mix", 1.0);
             put(targets, index("Cho_Rate"), t(name, "rate", Curve::Shown(index("Cho_Rate"), 1.0)));
-            put(targets, index("Cho_Dly"), t(name, "delay", Curve::Shown(index("Cho_Dly"), 1000.0)));
-            put(targets, index("Cho_Dep"), t(name, "depth", Curve::Shown(index("Cho_Dep"), 1000.0)));
-            // Serum's chorus sends its copies through a low pass at its filter knob, 1 kHz at
-            // its default (measured from a click: at 20 kHz each copy is 6 dB under the dry, at
-            // 1 kHz 25), and mixes them in as its other effects do.
-            let tone = format!("{name} tone");
-            b.add("low pass", &tone, None);
-            b.set(&tone, "Q", 0.7071);
-            b.connect(name, "audio", &tone, "audio");
-            put(targets, index("Cho_Filt"), t(&tone, "cutoff", Curve::Shown(index("Cho_Filt"), 1.0)));
-            // Each side has one copy at 6.4 dB under the dry, where the chorus's copies are its whole.
-            let copies = format!("{name} copies");
-            b.add("gain", &copies, None);
-            b.set(&copies, "dB", -6.4);
-            b.connect(&tone, "audio", &copies, "audio");
-            if p(patch, "Cho_Feed") > 0.01 {
-                b.say(format!("{name}: its feedback is not made."));
-            }
-            Some(wet(b, name, last, &copies, "Cho_Wet", patch, targets))
+            put(targets, index("Cho_Dly"), t(name, "first delay", Curve::Points(DELAY)));
+            put(targets, index("Cho_Dly2"), t(name, "second delay", Curve::Points(DELAY)));
+            put(targets, index("Cho_Dep"), t(name, "depth", Curve::Points(DEPTH)));
+            put(targets, index("Cho_Feed"), t(name, "feedback", Curve::Line(0.0, 0.95)));
+            put(targets, index("Cho_Filt"), t(name, "filter", Curve::Points(FILTER)));
+            put(targets, index("Cho_Wet"), t(name, "dry", Curve::Points(SERUM_DRY)));
+            put(targets, index("Cho_Wet"), t(name, "wet", Curve::Points(SERUM_WET)));
+            Some(name.into())
         }
         4 => {
             b.add("echo", name, None);
