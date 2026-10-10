@@ -332,25 +332,30 @@ impl Builder {
             self.fm.push((name.into(), from.into(), index(&format!("{letter} Warp"))));
             return;
         }
-        // Each Serum warp as CalmSynth's nearest, its amount through points fitted against
-        // Serum's renders of a saw at C3, each the amount heard nearest (docs/cli/import.md,
-        // section 2): Bend + as the squeeze and Bend - as the formant warp come within 0.15 to
-        // 1.25 dB heard, PWM as the pulse width within 0.9 to 1.9 dB, and sync within 1 to 6 dB,
-        // its restarts not windowed as Serum's are.
+        // Sync as CalmSynth's, its amount through points fitted against Serum's renders of a saw
+        // at C3, within 1 to 6 dB heard, its restarts not windowed as Serum's are.
         const SYNC: &[(f64, f64)] = &[
             (0.0, 0.5), (0.25, 0.519), (0.375, 0.646), (0.5, 0.691), (0.625, 0.773), (0.75, 0.842), (0.875, 0.987), (1.0, 1.0),
         ];
-        const PULSE: &[(f64, f64)] = &[(0.0, 0.0), (0.02, 0.45), (0.1, 0.467), (0.2, 0.48), (0.31, 0.62), (0.4375, 0.669), (0.5, 0.71), (0.625, 0.795), (0.75, 0.854), (0.875, 0.92), (1.0, 1.0)];
-        const SQUEEZE: &[(f64, f64)] = &[(0.0, 0.5), (0.25, 0.626), (0.5, 0.7475), (0.75, 0.923), (1.0, 1.0)];
-        const FORMANT: &[(f64, f64)] = &[(0.0, 0.5), (0.1, 0.3), (0.25, 0.221), (0.5, 0.144), (0.75, 0.127), (1.0, 0.12)];
+        // Bend, Asym, PWM, Mirror, and Quantize are Serum's own warps, their amounts as its
+        // code gives them from the knob (reference/serum-warps.md); the steps' amount is
+        // 1 - (1 - k)^5, Serum's 1022 (1 - k)^5 + 2 steps.
+        const STEPS: &[(f64, f64)] = &[
+            (0.0, 0.0), (0.05, 0.2262), (0.1, 0.4095), (0.15, 0.5563), (0.2, 0.6723), (0.25, 0.7627), (0.3, 0.8319),
+            (0.4, 0.9222), (0.5, 0.9688), (0.6, 0.9898), (0.7, 0.9976), (0.8, 0.9997), (1.0, 1.0),
+        ];
         let made: Option<(&str, Curve, bool)> = match mode {
             0 => None,
             1..=3 => Some(("sync", Curve::Points(SYNC), mode == 1)),
-            4 => Some(("squeeze", Curve::Points(SQUEEZE), true)),
-            5 => Some(("formant", Curve::Points(FORMANT), true)),
-            6 | 8..=10 => Some(("squeeze", Curve::Points(SQUEEZE), false)),
-            7 => Some(("pulse width", Curve::Points(PULSE), true)),
-            17 => Some(("quantize", Curve::Line(0.0, 1.0), false)),
+            4 => Some(("half curves", Curve::Line(0.5, 0.1), true)),
+            5 => Some(("half curves", Curve::Line(0.5, 0.9), true)),
+            6 => Some(("half curves", Curve::Line(0.1, 0.9), true)),
+            7 => Some(("front pulse", Curve::Line(0.0, 1.0), true)),
+            8 => Some(("midpoint", Curve::Line(0.5, 0.1), true)),
+            9 => Some(("midpoint", Curve::Line(0.5, 0.9), true)),
+            10 => Some(("midpoint", Curve::Line(0.1, 0.9), true)),
+            12 => Some(("mirror", Curve::Line(0.05, 0.95), true)),
+            17 => Some(("steps", Curve::Points(STEPS), true)),
             _ => None,
         };
         let amount = index(&format!("{letter} Warp"));
