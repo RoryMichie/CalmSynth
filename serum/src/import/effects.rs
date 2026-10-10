@@ -132,11 +132,25 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 put(targets, index("Dist_Drv"), t(name, "frequency", Curve::Points(RATE)));
                 return Some(wet(b, name, last, name, "Dist_Wet", patch, targets));
             }
-            let (shape, exact) = match mode {
-                1 => ("soft", true),
-                2 => ("hard", true),
-                5 | 6 | 13 => ("fold", mode == 5),
-                3 | 4 | 9 | 10 | 12 => ("lopsided", false),
+            // Serum's own shapes, read from its code (reference/serum-distortion.md), the drive
+            // knob their amount; HardClip the hard shape at a gain of 1 + 4 d^3. The modes not
+            // yet read take the nearest, fitted.
+            let serum = match mode {
+                0 => Some("tube"),
+                1 => Some("soft knee"),
+                3 => Some("diode"),
+                4 => Some("diode sine"),
+                5 => Some("linear fold"),
+                6 => Some("sine fold"),
+                7 => Some("zero square"),
+                9 => Some("asymmetric"),
+                _ => None,
+            };
+            let (shape, exact) = match (mode, serum) {
+                (_, Some(shape)) => (shape, true),
+                (2, None) => ("hard", true),
+                (13, None) => ("fold", false),
+                (10 | 12, None) => ("lopsided", false),
                 _ => ("soft", false),
             };
             // Its filter, off, before the clipper, or after it: a state-variable filter from low
@@ -166,13 +180,31 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             // 0.7 dB at a quarter, 1.9 at half, 4.8 at three quarters, and 23 at full, its
             // SoftClip barely at all below full, and either is 6 dB under the dry at no drive.
             // A gain after brings each to Serum's level. The other modes take the nearer.
-            let tube_like = matches!(mode, 0 | 3 | 4 | 9 | 10 | 12 | 14 | 15);
-            let (drive, after): (&'static [(f64, f64)], &'static [(f64, f64)]) = if tube_like {
+            let tube_like = matches!(mode, 10 | 12 | 14 | 15);
+            let (drive, after): (&'static [(f64, f64)], &'static [(f64, f64)]) = if serum.is_some() || mode == 2 {
+                (&[], &[])
+            } else if tube_like {
                 (&[(0.0, 0.0), (0.25, 12.0), (0.5, 18.0), (0.76, 24.0), (1.0, 44.0)], &[(0.0, -5.9), (0.25, -15.7), (0.5, -18.2), (0.76, -17.9), (1.0, -14.4)])
             } else {
                 (&[(0.0, 0.0), (0.5, 0.0), (0.76, 10.0), (1.0, 18.0)], &[(0.0, -5.9), (0.25, -5.5), (0.5, -3.2), (0.76, -8.8), (1.0, -12.0)])
             };
-            put(targets, index("Dist_Drv"), t(name, "drive", Curve::Points(drive)));
+            // Serum doubles the sound into its shapes and takes a quarter of what comes out (its
+            // rack, 0x18013cbc0 and 0x18013d049), oversampled four times: half, for a quiet sound.
+            // Fed the sound as it is with half after instead, Tube to Asym were 0.1 to 1.3 dB
+            // further from Serum heard at most drives.
+            let into = 6.0206;
+            if serum.is_some() {
+                b.set(name, "drive", into);
+                put(targets, index("Dist_Drv"), t(name, "amount", Curve::Line(0.0, 1.0)));
+            } else if mode == 2 {
+                const HARD: &[(f64, f64)] = &[
+                    (0.0, 0.0), (0.1, 0.0347), (0.2, 0.2736), (0.3, 0.8908), (0.4, 1.9798), (0.5, 3.5218), (0.6, 5.4089), (0.7, 7.5023),
+                    (0.8, 9.6803), (0.9, 11.8569), (1.0, 13.9794),
+                ];
+                put(targets, index("Dist_Drv"), Target { module: name.into(), input: "drive".into(), curve: Curve::Points(HARD), offset: into });
+            } else {
+                put(targets, index("Dist_Drv"), t(name, "drive", Curve::Points(drive)));
+            }
             let level = format!("{name} level");
             b.add("gain", &level, None);
             if place == 2 {
@@ -181,7 +213,11 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             } else {
                 b.connect(name, "audio", &level, "audio");
             }
-            put(targets, index("Dist_Drv"), t(&level, "dB", Curve::Points(after)));
+            if !after.is_empty() {
+                put(targets, index("Dist_Drv"), t(&level, "dB", Curve::Points(after)));
+            } else {
+                b.set(&level, "dB", -6.0206 - into);
+            }
             if !exact {
                 b.say(format!("{name}: Serum's {} is CalmSynth's {shape} shape.", modes[mode.min(15)]));
             }
