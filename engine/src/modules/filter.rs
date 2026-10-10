@@ -182,7 +182,7 @@ impl Voice for FilterVoice {
     }
 }
 
-const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 11] = [
+const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 12] = [
     ChamberlinResponse::LowPass,
     ChamberlinResponse::BandPass,
     ChamberlinResponse::HighPass,
@@ -194,6 +194,7 @@ const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 11] = [
     ChamberlinResponse::LowPeakHigh,
     ChamberlinResponse::LowNotchHigh,
     ChamberlinResponse::BandPeakNotch,
+    ChamberlinResponse::AddBass,
 ];
 
 /// Chamberlin's state-variable filter, as Serum runs its own (dsp/src/chamberlin.rs): the sound

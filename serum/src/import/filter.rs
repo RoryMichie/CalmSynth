@@ -122,7 +122,7 @@ fn kind(t: usize) -> (Made, bool) {
         82 => (Reverb("combs and allpasses"), true),
         83 => (Ladder("low pass 24 dB"), false),
         84 => (Saturating, true),
-        85 => (Eq("low shelf"), false),
+        85 => (Chamberlin("add bass", Second::None), true),
         86 => (Vowel("sung"), true),
         87 => (Vowel("spoken"), true),
         88 => (Vowel("shifted"), true),
@@ -186,7 +186,7 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     // with no resonance, L is 1 and Var does nothing. Its dB are worked out at the preset's own
     // resonance, which they add to; a resonance modulated away from it moves them slightly.
     let falls = match made {
-        Made::Chamberlin(response, second) => !response.ends_with("6 dB") || matches!(second, Second::Resonant(_)),
+        Made::Chamberlin(response, second) => !response.ends_with("6 dB") && response != "add bass" || matches!(second, Second::Resonant(_)),
         Made::Ladder(_) | Made::Digital(_) => true,
         _ => false,
     };
@@ -218,17 +218,20 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             };
             b.add("chamberlin", name, None);
             b.setting(name, "response", response);
-            put(targets, index(cut), tgt(name, "cutoff", curve));
+            // Add Bass presses the cutoff knob into its top 80 percent (copied: 0.8 c + 0.2).
+            let add_bass = response == "add bass";
+            let cutoff = if add_bass { Curve::Within(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 0.2, 0.8) } else { curve };
+            put(targets, index(cut), tgt(name, "cutoff", cutoff));
             if !one_pole {
                 put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
             }
-            if !one_pole || resonant_second {
+            if (!one_pole || resonant_second) && !add_bass {
                 put(targets, index(reso), tgt(name, "level", Curve::Points(CHAMBERLIN_LEVEL)));
             }
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
             let var = if fx { "FX Fil Var" } else { "Fil Var" };
             let blend = (31..=38).contains(&t);
-            if blend {
+            if blend || add_bass {
                 put(targets, index(var), tgt(name, "morph", Curve::Line(0.0, 1.0)));
             }
             // A second stage hears the first through its own soft clip, as Serum's does, with

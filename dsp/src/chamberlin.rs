@@ -38,6 +38,10 @@ pub enum ChamberlinResponse {
     LowNotchHigh,
     /// Band, peak, notch.
     BandPeakNotch,
+    /// Serum's Add Bass: the stage's first step of a pair driven by the input and its second by
+    /// sin(pi input), its low brought back to the rate and taken from the input times the
+    /// morph, at half.
+    AddBass,
 }
 
 impl ChamberlinResponse {
@@ -144,6 +148,7 @@ impl Chamberlin {
             ChamberlinResponse::LowPeakHigh => a * low + b * peak + c * high,
             ChamberlinResponse::LowNotchHigh => a * low + b * notch + c * high,
             ChamberlinResponse::BandPeakNotch => a * band + b * peak + c * notch,
+            ChamberlinResponse::AddBass => low,
             ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6 => unreachable!(),
         }
     }
@@ -207,12 +212,16 @@ impl Chamberlin {
                 let (first, second) = if response.one_pole() {
                     let first = self.pole(response, self.previous, x, f);
                     (first, self.pole(response, x, x, f))
+                } else if response == ChamberlinResponse::AddBass {
+                    let first = self.step(response, x, f, q);
+                    (first, self.step(response, libm::sinf(std::f32::consts::PI * x), f, q))
                 } else {
                     let first = self.step(response, x, f, q);
                     (first, self.step(response, x, f, q))
                 };
                 self.previous = x;
-                sum += 0.25 * before + 0.5 * first + 0.25 * second;
+                let low = 0.25 * before + 0.5 * first + 0.25 * second;
+                sum += if response == ChamberlinResponse::AddBass { 0.5 * (morph * x - low) } else { low };
                 self.last = second;
             }
             *out = sum / (STEPS / 2) as f32;
@@ -277,9 +286,13 @@ mod tests {
     }
 
     fn morphed(response: ChamberlinResponse, input: &[f32], morph: f32) -> Vec<f32> {
+        morphed_at(response, input, morph, 900.0)
+    }
+
+    fn morphed_at(response: ChamberlinResponse, input: &[f32], morph: f32, hertz: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        Chamberlin::new().run(response, input, &vec![900.0; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &vec![morph; n], 1.0 / 48_000.0, &mut out);
+        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &vec![morph; n], 1.0 / 48_000.0, &mut out);
         out
     }
 
@@ -317,6 +330,19 @@ mod tests {
         let mut g = Chamberlin::new();
         g.run(ChamberlinResponse::LowBandHigh, &input[..1000], &vec![900.0; 1000], 1.0, &vec![3.0; 1000], &vec![1.0; 1000], &vec![1.0; 1000], &morph[..1000], 1.0 / 48_000.0, &mut out[..1000]);
         assert!(g.weights[0] > 0.3, "after 19 ms {:?}", g.weights);
+    }
+
+    #[test]
+    fn add_bass_is_half_the_input_times_the_morph_less_the_low() {
+        // A quiet 4 kHz sine against a cutoff of 20 Hz: the low has next to nothing of it, so
+        // what comes out is half the sound times the morph.
+        let n = 9600;
+        let input = sine(4000.0, 0.01, n);
+        for morph in [0.0f32, 0.5, 1.0] {
+            let out = morphed_at(ChamberlinResponse::AddBass, &input, morph, 20.0);
+            let gain = rms(&out[n / 2..]) / rms(&input[n / 2..]);
+            assert!((gain - 0.5 * morph).abs() < 0.01, "{morph}: {gain}");
+        }
     }
 
     #[test]
