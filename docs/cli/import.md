@@ -2,7 +2,9 @@
 
 `calmsynth import <preset.fxp> -o <file>` makes a CalmSynth patch from a Serum 1 preset. The serum crate reads the preset as Serum does (reference/serum-preset.md) and writes a batch of the command line's own edits, which is carried out on the starting patch; the batch and a report are kept beside the patch. Each part of Serum is made as CalmSynth's nearest module, in Serum's names, and where there is no match yet the report says what stands in for it or what is left out.
 
-Code: serum/src/import.rs (the voice, the mod matrix, the knobs), import/filter.rs, import/lfo.rs, import/effects.rs; cli/src/main.rs, `import_serum`.
+The controller's Import Serum preset does the same in the plugin (docs/controller/dialogs.md, section 7), the patch made in %TEMP%\calmsynth-import and loaded.
+
+Code: serum/src/import.rs (the voice, the mod matrix, the knobs), import/filter.rs, import/lfo.rs, import/effects.rs; cli/src/app.rs, `import_serum_quietly`, which the plugin calls (plugin/src/editing.rs) through the command line's library.
 
 ## 1. What is made
 

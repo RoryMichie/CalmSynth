@@ -788,6 +788,15 @@ fn requests() {
         ),
     );
     check(
+        "request-import-serum",
+        request(
+            12,
+            Command::ImportSerum {
+                path: r"C:\Presets\Wobble.fxp".into(),
+            },
+        ),
+    );
+    check(
         "request-insert-from",
         request(
             13,

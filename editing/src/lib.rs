@@ -605,6 +605,7 @@ pub fn edit_with(
             Ok(None)
         }
         Command::ReadPatch { .. } => Err("a patch is read elsewhere".into()),
+        Command::ImportSerum { .. } => Err("a Serum preset is imported elsewhere".into()),
         command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
             Ok(insert_from(document, command)?.made.first().copied())
         }

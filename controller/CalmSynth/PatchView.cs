@@ -68,6 +68,9 @@ internal sealed partial class PatchView(
     /// <summary>For the tests, which have no file browser: the patch file
     /// that "From a patch" takes, without asking.</summary>
     internal static string? TestPatchPath;
+
+    /// <summary>The Serum preset the browser gives, for tests.</summary>
+    internal static string? TestPresetPath;
     /// <summary>The links as last built.</summary>
     private List<PatchLink> _links = [];
     private Patch? _patch;
@@ -2286,6 +2289,12 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Import Serum preset",
+            Category = "Patch",
+            Execute = ImportSerumPreset,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Render patch",
             Category = "Patch",
             Binding = KeyCombo.CtrlShift(Key.Char('r')),
@@ -2503,6 +2512,32 @@ internal sealed partial class PatchView(
                 return;
             Remember(path);
             AfterClosing(() => _loading = SendAndGo(new LoadPatch(path)) ? _requests : null);
+        });
+    }
+
+    /// <summary>A Serum 1 preset made into the patch by the import, as a
+    /// patch file is opened; the plugin says what it stood in for (Rory,
+    /// 10 October 2026).</summary>
+    private void ImportSerumPreset()
+    {
+        void Import(string path) =>
+            AfterClosing(() => _loading = SendAndGo(new ImportSerum(path)) ? _requests : null);
+        if (TestPresetPath is { } chosen)
+        {
+            Import(chosen);
+            return;
+        }
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushOpenFile(Folder(settings.SerumFolder), path =>
+        {
+            if (path is null)
+                return;
+            settings.SerumFolder = Path.GetDirectoryName(path);
+            Import(path);
         });
     }
 

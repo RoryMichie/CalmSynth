@@ -1602,6 +1602,27 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void ASerumPresetIsImportedFromThePaletteAndItsReportSaid()
+    {
+        const string preset = @"C:\Presets\Wobble.fxp";
+        PatchView.TestPresetPath = preset;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("ctrl+shift+p");
+            ui.Type("import serum");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new ImportSerum(preset), Assert.Single(link.Sent));
+        }
+        finally
+        {
+            PatchView.TestPresetPath = null;
+        }
+    }
+
+    [Fact]
     public void EveryRecentEntryIsKeptUntilTheyAreClearedFromThePalette()
     {
         for (var n = 0; n < 40; n++)

@@ -68,7 +68,7 @@ What the host keeps by name beside a patch, the plugin's slots (docs/plugin/clap
 
 ### 4.1. `calmsynth migrate`
 
-`calmsynth migrate <file or folder>...` brings each file named, and every .calmsynth file directly in each folder named (not in folders inside it), to this format by loading and saving it. The file as it was is kept beside it with ".before" after its name; one whose ".before" is there already is refused and left; one in this format already is left. It writes the patch as loading and saving it gives, not the old file with the step's changes alone, crediting the author the file did (cli/src/main.rs, `a_migrated_patch_keeps_its_author`).
+`calmsynth migrate <file or folder>...` brings each file named, and every .calmsynth file directly in each folder named (not in folders inside it), to this format by loading and saving it. The file as it was is kept beside it with ".before" after its name; one whose ".before" is there already is refused and left; one in this format already is left. It writes the patch as loading and saving it gives, not the old file with the step's changes alone, crediting the author the file did (cli/src/app.rs, `a_migrated_patch_keeps_its_author`).
 
 ## 5. Tests
 

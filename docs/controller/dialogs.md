@@ -105,6 +105,8 @@ A new modulation starts at the depth its input declares (audible but modest, in 
 
 **Open patch, Ctrl+O**: the file dialog in the folder last used for patches; the plugin reads the file (`load_patch`), and the patch replaces the instance's, keeping the instance's name, its velocity add, and nothing of the old patch's module state. The tree starts afresh on the note. A patch from an older format is brought to this one as it loads (docs/files/patchfile.md, section 4). A patch opened soloed or muted says so.
 
+**Import Serum preset**, in the palette's Patch category: the file dialog in the folder last used for Serum presets; the plugin makes a patch of the preset by the import (`import_serum`, docs/cli/import.md) and plays it as Open patch plays a file's, and the import's report, what was stood in for and what was left out, is said. The patch is kept in %TEMP%\calmsynth-import, with the batch that made it and the report, until it is saved where the player wants it. A preset that cannot be read is refused and nothing changes.
+
 ## 8. Formula boxes and snippets
 
 A formula setting (an MSEG segment's curve, a resonator's ratio or level formula, a function's formula) opens a box holding the formula, with a list named "Snippets" after it (Snippets.cs). The wavetable editor's wave and harmonic formula dialogs have the same list (docs/controller/wavetable-editor.md, section 3).

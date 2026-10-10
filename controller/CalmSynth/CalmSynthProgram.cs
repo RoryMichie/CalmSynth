@@ -310,6 +310,9 @@ public sealed class CalmSynthSettings
     /// <summary>Where a patch was last saved or opened.</summary>
     public string? PatchFolder { get; set; }
 
+    /// <summary>Where a Serum preset was last imported from.</summary>
+    public string? SerumFolder { get; set; }
+
     /// <summary>Where a wavetable was last opened.</summary>
     public string? WavetableFolder { get; set; }
 

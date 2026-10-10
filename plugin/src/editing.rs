@@ -167,6 +167,44 @@ impl Editing {
 
     /// Carries out a request, and says what became of it.
     pub fn apply(&mut self, request: protocol::Request) -> protocol::Reply {
+        // A Serum preset is imported into a patch file beside the import's others, which is then
+        // loaded as any is; the reply says the import's report.
+        if let protocol::Command::ImportSerum { path } = &request.command {
+            let preset = std::path::Path::new(path);
+            let stem = preset.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "preset".into());
+            let folder = std::env::temp_dir().join("calmsynth-import");
+            let made = std::fs::create_dir_all(&folder)
+                .map_err(|error| format!("could not make {}: {error}", folder.display()))
+                .and_then(|()| {
+                    let out = folder.join(format!("{stem}.calmsynth"));
+                    // A preset made wrongly must not take the host down with it: whatever the
+                    // import trips on is a refusal.
+                    std::panic::catch_unwind(|| calmsynth_cli::import_serum_quietly(preset, &out))
+                        .unwrap_or_else(|_| Err(format!("{} could not be read as a Serum preset", preset.display())))
+                        .map(|(_, report)| (out, report))
+                });
+            return match made {
+                Ok((out, report)) => {
+                    let mut reply = self.apply(protocol::Request {
+                        id: request.id,
+                        command: protocol::Command::LoadPatch { path: out.to_string_lossy().into_owned() },
+                    });
+                    if reply.error.is_none() {
+                        reply.said = report;
+                    }
+                    reply
+                }
+                Err(error) => protocol::Reply {
+                    id: request.id,
+                    revision: self.revision,
+                    error: Some(error),
+                    made: None,
+                    table: None,
+                    said: Vec::new(),
+                    read: None,
+                },
+            };
+        }
         // Reading a table changes nothing, and neither does writing it to a file.
         if let protocol::Command::ReadTable { module, frame } = &request.command {
             let module = ModuleId::from_number(*module);
@@ -1023,6 +1061,33 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         assert_eq!(editing.patch().patch.velocity_add, -20);
+    }
+
+    #[test]
+    fn a_serum_preset_named_in_calmsynth_test_fxp_is_imported_and_played() {
+        // Serum's presets are not the repository's to keep, so one is named from outside.
+        let Some(preset) = std::env::var_os("CALMSYNTH_TEST_FXP") else { return };
+        let (mut editing, mut plans) = editing();
+        let reply = ask(&mut editing, protocol::Command::ImportSerum { path: preset.to_string_lossy().into_owned() });
+        assert_eq!(reply.error, None);
+        assert!(!reply.said.is_empty(), "the report is said");
+        assert!(plans.pop().is_ok(), "the patch made is planned");
+    }
+
+    #[test]
+    fn a_serum_preset_that_cannot_be_read_is_refused_and_changes_nothing() {
+        let (mut editing, mut plans) = editing();
+        let before = editing.revision;
+        let missing = std::env::temp_dir().join(format!("calmsynth-no-preset-{}.fxp", std::process::id()));
+        let reply = ask(&mut editing, protocol::Command::ImportSerum { path: missing.to_string_lossy().into_owned() });
+        assert!(reply.error.as_deref().is_some_and(|e| e.starts_with("could not read")), "{:?}", reply.error);
+        assert_eq!(reply.revision, before);
+        assert!(plans.pop().is_err(), "nothing was planned");
+        let junk = std::env::temp_dir().join(format!("calmsynth-junk-{}.fxp", std::process::id()));
+        std::fs::write(&junk, b"not a preset").unwrap();
+        let reply = ask(&mut editing, protocol::Command::ImportSerum { path: junk.to_string_lossy().into_owned() });
+        assert!(reply.error.is_some());
+        assert_eq!(reply.revision, before);
     }
 
     #[test]

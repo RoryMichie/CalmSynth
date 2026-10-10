@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 calmsynth-dsp.workspace = true
 calmsynth-editing.workspace = true
 calmsynth-engine.workspace = true
+calmsynth-cli = { path = "../cli" }
 calmsynth-patchfile.workspace = true
 calmsynth-protocol.workspace = true
 calmsynth-render.workspace = true

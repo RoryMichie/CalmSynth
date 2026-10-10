@@ -1,0 +1,30 @@
+//! calmsynth: building CalmSynth patches from the command line, for a player or for Claude Code
+//! working with one. Every gesture of the controller, on a patch file, named in words; playing a
+//! patch offline to a WAV file; and measuring what it plays. As a library, the plugin imports Serum
+//! presets through it.
+
+#![forbid(unsafe_code)]
+
+mod analysis;
+mod cmaes;
+mod compare;
+mod fit;
+mod fitjob;
+mod knob;
+mod loudness;
+mod movement;
+mod partials;
+mod regions;
+mod picture;
+mod play;
+mod said;
+mod session;
+mod show;
+mod sweep;
+mod table;
+mod tablefit;
+mod tap;
+mod app;
+
+pub(crate) use app::{absolute, fit_choice};
+pub use app::{import_serum_quietly, main as run};

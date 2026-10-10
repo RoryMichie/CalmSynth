@@ -32,7 +32,7 @@ pub fn fxp_chunk(file: &[u8]) -> Result<&[u8], String> {
 
 /// The program name held in an .fxp's header.
 pub fn fxp_name(file: &[u8]) -> String {
-    let raw = &file[28..56];
+    let raw = file.get(28..56).unwrap_or_default();
     let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
     String::from_utf8_lossy(&raw[..end]).into_owned()
 }

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 30;
+pub const PROTOCOL: u32 = 31;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -791,6 +791,12 @@ pub enum Command {
     /// Reads a patch from a file, playing nothing and changing nothing, for choosing modules of
     /// it to insert: the reply's `read`.
     ReadPatch {
+        path: String,
+    },
+    /// Replaces the patch with one made from a Serum 1 preset (.fxp) by the import
+    /// (docs/cli/import.md), as `LoadPatch` does a file's; the reply's `said` is the import's
+    /// report, what was stood in for and what was left out.
+    ImportSerum {
         path: String,
     },
     /// Adds modules of a patch in a file, chosen by their names there, with the connections

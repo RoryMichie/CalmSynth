@@ -318,6 +318,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
 [JsonDerivedType(typeof(ReadPatch), "read_patch")]
+[JsonDerivedType(typeof(ImportSerum), "import_serum")]
 [JsonDerivedType(typeof(InsertFrom), "insert_from")]
 [JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
 [JsonDerivedType(typeof(Render), "render")]
@@ -381,6 +382,10 @@ public sealed record LoadPatch(string Path) : Command;
 /// <summary>A patch read from a file, changing nothing, to choose modules
 /// of: the reply's Read.</summary>
 public sealed record ReadPatch(string Path) : Command;
+
+/// <summary>Replaces the patch with one the import makes from a Serum 1
+/// preset; the reply's said is the import's report.</summary>
+public sealed record ImportSerum(string Path) : Command;
 /// <summary>Modules of a patch in a file, by their names there, added with
 /// the connections among them and joined where the place says, each that
 /// feeds nothing chosen joined there.</summary>
@@ -573,7 +578,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 30;
+    public const uint Version = 31;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

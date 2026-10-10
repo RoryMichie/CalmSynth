@@ -6,6 +6,10 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[lib]
+name = "calmsynth_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "calmsynth"
 path = "src/main.rs"

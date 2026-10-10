@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 12,
+  "command": {
+    "kind": "import_serum",
+    "path": "C:\\Presets\\Wobble.fxp"
+  }
+}
