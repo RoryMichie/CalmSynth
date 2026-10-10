@@ -437,11 +437,12 @@ fn detuned_copies_sound_where_they_should() {
 #[test]
 fn serums_detune_laws_place_the_copies_as_serum_does() {
     // Five copies 2 semitones out by Serum's exp: the inner pair at a quarter of the way, 0.5
-    // semitones, the sharp one on the left, and the outer at 2, the flat one on the left. Two by
+    // semitones, and the outer at 2; Serum's sides go from the outermost pair in, its sharp copy
+    // on the left and the inner pair's flat one, as measured on its renders. Two by
     // Serum's random: the left 0.7305 of the way up and the right 0.262 down, as measured.
     let at = |semitones: f64| 440.0 * 2f64.powf(semitones / 12.0);
     for (law, copies, left_at, right_at) in [
-        (2, 5, vec![0.5, -2.0], vec![-0.5, 2.0]),
+        (2, 5, vec![-0.5, 2.0], vec![0.5, -2.0]),
         (4, 2, vec![0.7305 * 2.0], vec![-0.262 * 2.0]),
     ] {
         let (left, right) = played(

@@ -136,6 +136,8 @@ gains, more than two copies, blend b held to 0..1:
 two copies or fewer: every lane at 1
 ```
 
+Under the rising blend law or any of Serum's detune laws, the sides go Serum's way instead, from the outermost pair in: pair P - 1's sharp lane on the left, pair P - 2's flat lane, and so on, alternating. Measured on Serum's renders with a wavetable of one harmonic, its spread full and its pan hard left, in each of its four detune modes at 2 to 8 copies; with two copies the sharp copy is on the left.
+
 Serum's blend law, the option rising, read from Serum's code and copied from the running plugin (reference/serum-unison.md): each copy's gain in each channel, with w the blend squared and s the spread,
 
 ```text

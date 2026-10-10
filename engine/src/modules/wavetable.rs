@@ -538,6 +538,10 @@ struct Wavetables {
     serum_blend: bool,
     /// Each lane's share of the way out, signed, where a law places the lanes one by one.
     lanes_out: Option<[f64; MOST_COPIES]>,
+    /// Whether the copies take their sides as Serum's do, the outermost pair's sharp copy on the
+    /// left and each pair inward the other way; otherwise from the middle out, the innermost
+    /// pair's flat copy on the left (section 3.4).
+    from_outside: bool,
     random_phase: f32,
     seed_by_time: bool,
     warping: PhaseWarp,
@@ -975,6 +979,7 @@ impl ModuleSpec for WavetableOscillator {
             spaced: self.spread_mode.spaces(copies),
             serum_blend: self.serum_blend,
             lanes_out: serum_lanes(self.detune_law, copies),
+            from_outside: self.serum_blend || self.detune_law != 0,
             places: places(copies),
             random_phase: self.random_phase,
             seed_by_time: self.seed_by_time,
@@ -1166,11 +1171,11 @@ impl Wavetables {
             }
             for pair in (0..pairs).filter(|_| self.lanes_out.is_none()) {
                 let up = 1.0 * ups[pair];
-                // Pair by pair, the left is flat and the right sharp, and then the other way.
-                let (left, right) = if pair % 2 == 0 {
-                    (1.0 / up, up)
-                } else {
+                // Pair by pair, one side flat and the other sharp, and then the other way.
+                let (left, right) = if sharp_left(pair, pairs, self.from_outside) {
                     (up, 1.0 / up)
+                } else {
+                    (1.0 / up, up)
                 };
                 playing.ratios[2 * pair] = left;
                 playing.ratios[2 * pair + 1] = right;
@@ -1743,6 +1748,17 @@ const SERUM_RANDOM: [&[f64]; 15] = [
 /// Each lane's share of the way out for Serum's laws, or none for Vital's curve: super places a
 /// pair t of the way out at tan(t) / tan(1), exp at t^2, inv at sin(pi t / 2), each measured on a
 /// sine within half a cent; random by its table.
+/// Whether pair `pair` of `pairs` has its sharp copy on the left: Serum's way, counted from the
+/// outermost pair, which has, or from the middle, where the innermost pair has its flat copy
+/// there (a middle copy of an odd number is pair 0, and the same either way).
+fn sharp_left(pair: usize, pairs: usize, from_outside: bool) -> bool {
+    if from_outside {
+        (pairs - 1 - pair) % 2 == 0
+    } else {
+        pair % 2 == 1
+    }
+}
+
 fn serum_lanes(law: usize, copies: usize) -> Option<[f64; MOST_COPIES]> {
     if law == 0 || copies < 2 {
         return None;
@@ -1761,8 +1777,8 @@ fn serum_lanes(law: usize, copies: usize) -> Option<[f64; MOST_COPIES]> {
             2 => t * t,
             _ => (std::f64::consts::FRAC_PI_2 * t).sin(),
         };
-        // Pair by pair, the left flat and the right sharp, and then the other way.
-        let (left, right) = if pair % 2 == 0 { (-bent, bent) } else { (bent, -bent) };
+        // Serum's sides, from the outermost pair in.
+        let (left, right) = if sharp_left(pair, copies.div_ceil(2), true) { (bent, -bent) } else { (-bent, bent) };
         out[2 * pair] = left;
         out[2 * pair + 1] = right;
     }
