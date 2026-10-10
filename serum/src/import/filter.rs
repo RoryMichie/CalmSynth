@@ -24,6 +24,8 @@ enum Made {
     Chamberlin(&'static str, Second),
     /// The ladder, of a response.
     Ladder(&'static str),
+    /// Serum's own ladder, its MG filters, of a response: the digital ladder.
+    Digital(&'static str),
     Comb { negative: bool, flange: bool },
     Phaser,
     Formant,
@@ -39,10 +41,10 @@ enum Made {
 fn kind(t: usize) -> (Made, bool) {
     use Made::*;
     match t {
-        0 => (Ladder("low pass 6 dB"), true),
-        1 => (Ladder("low pass 12 dB"), true),
-        2 => (Ladder("low pass 18 dB"), true),
-        3 => (Ladder("low pass 24 dB"), true),
+        0 => (Digital("low pass 6 dB"), true),
+        1 => (Digital("low pass 12 dB"), true),
+        2 => (Digital("low pass 18 dB"), true),
+        3 => (Digital("low pass 24 dB"), true),
         4 => (Chamberlin("low pass 6 dB", Second::None), true),
         5 => (Chamberlin("low pass", Second::None), true),
         6 => (Chamberlin("low pass 6 dB", Second::Resonant("low pass")), true),
@@ -189,7 +191,7 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     // resonance, which they add to; a resonance modulated away from it moves them slightly.
     let falls = match made {
         Made::Chamberlin(response, second) => !response.ends_with("6 dB") || matches!(second, Second::Resonant(_)),
-        Made::Ladder(_) => true,
+        Made::Ladder(_) | Made::Digital(_) => true,
         Made::Svf(response, _) => matches!(response, "low pass" | "high pass" | "band pass"),
         _ => false,
     };
@@ -200,7 +202,10 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             let v = i as f64 / 32.0;
             (v, 20.0 * ((least + v * (1.0 - least)) / least).log10())
         }).collect();
-        put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), Target { module: level.clone(), input: "dB".into(), curve: Curve::Points(Box::leak(points.into_boxed_slice())), offset: 0.0 });
+        // After the clip, as Serum's level is, where the filter has its own; before it otherwise.
+        let after = matches!(made, Made::Chamberlin(..) | Made::Digital(_));
+        let (module, input) = if after { (name.to_string(), "level") } else { (level.clone(), "dB") };
+        put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), Target { module, input: input.into(), curve: Curve::Points(Box::leak(points.into_boxed_slice())), offset: 0.0 });
     }
     let curve = if fx { Curve::FxCutoff } else { Curve::Cutoff };
     let tgt = |module: &str, input: &str, curve: Curve| Target { module: module.into(), input: input.into(), curve, offset: 0.0 };
@@ -302,6 +307,16 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.connect(name, "audio", &after, "audio");
             put(targets, index(drive), tgt(&after, "dB", Curve::Points(LADDER_GAIN)));
             out = after;
+        }
+        Made::Digital(response) => {
+            // Serum's MG filters as its code builds them (reference/serum-filter.md, section 4):
+            // the digital ladder, its feedback 4 r (copied: 4.0002 r), its drive into the clip
+            // (1 + d)^4 as the state-variable types', and no level after the clip but Var's.
+            b.add("digital ladder", name, None);
+            b.setting(name, "response", response);
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.0002)));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
         }
         Made::Comb { negative, flange } => {
             b.add("comb", name, None);

@@ -677,6 +677,22 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "digital ladder",
+        text: "A four-pole ladder built as Serum builds its MG filters, the early digital copy of the Moog ladder. The sound goes through a soft clip, then four gentle low passes in a row with the last fed back to the first a moment late, at four steps for every sample; the input to the loop is held at a ceiling, which is all that keeps a high feedback in check. As the feedback rises the passband falls and a peak grows at the cutoff, until at 4 it rings on by itself. You can use it for Serum's classic basses and leads, for a warm low pass that thins as it resonates, and for a whistling self-oscillating sweep.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", CUTOFF),
+            ("feedback", "How much of the last stage goes back into the first, as a plain multiplier: 0 for none, and at 4 the filter rings on by itself, held by the ceiling on its input. The passband falls by one more than the feedback. Serum's resonance knob is a quarter of it."),
+            ("drive", "How hard the sound meets the soft clip before the filter, in dB. At 0 a quiet sound passes untouched and a loud one is rounded off at its peaks."),
+            ("level", "The level of the sound after the clip, going into the filter, in dB."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("response", "Which stage you hear: low pass 6 dB is the first, falling 6 dB an octave, and each next one falls 6 dB an octave more, to low pass 24 dB, the fourth. The feedback always goes round all four."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
         name: "sweep flanger",
         text: "A flanger built as Serum builds its own. The sound goes through a gentle soft clip and a low pass at 8 kHz into a very short delay whose length sweeps up and down in straight lines, and the delayed sound is mixed with the sound itself, so their sum sweeps a comb of notches through the spectrum. With feedback the notches turn into ringing peaks, for a jet-plane whoosh. You can use it on pads, guitars, and drums, slowly for a swirl or fast for a metallic warble.",
         inputs: &[
