@@ -88,6 +88,10 @@ enum Curve {
     Points(&'static [(f64, f64)]),
     /// Held at each point's value from its knob value up to the next's, as a synced rate is.
     Stair(&'static [(f64, f64)]),
+    /// Hertz, 20 * 800^k, held to 10 kHz: the phaser's frequency, as its code has it.
+    PhaserFrequency,
+    /// Octaves, log2(1 + 8 pi' k^3), pi' Serum's 3.1419528: the phaser's depth.
+    PhaserDepth,
 }
 
 impl Curve {
@@ -99,6 +103,8 @@ impl Curve {
             Curve::EnvTime => 32.0 * k.powi(5),
             Curve::Cutoff => (8.1758 * 2f64.powf(11.4 * k)).min(22_050.0),
             Curve::FxCutoff => 8.1758 * 2f64.powf(10.666 * k),
+            Curve::PhaserFrequency => (20.0 * 800f64.powf(k)).min(10_000.0),
+            Curve::PhaserDepth => (1.0 + 8.0 * 3.141_952_8 * k.powi(3)).log2(),
             Curve::Line(a, b) => a + (b - a) * k,
             Curve::Square => k * k,
             Curve::SubLevel => if k <= 1e-6 { -150.0 } else { 20.0 * k.log10() - 3.64 },

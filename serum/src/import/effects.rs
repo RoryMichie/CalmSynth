@@ -4,6 +4,11 @@
 use super::{Builder, Curve, Target, Targets, index, p, put, q};
 use crate::patch::Patch;
 
+/// The flanger's and the phaser's mix: Serum's of half the wet knob (copied: dry 0.75 and wet 0.5
+/// at full, 0.9986 and 0.038 at a quarter), so at full it is the two alike, never the sweep alone.
+const HALF_DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 1.0000), (0.1, 1.0000), (0.15, 0.9998), (0.2, 0.9994), (0.25, 0.9986), (0.3, 0.9970), (0.35, 0.9946), (0.4, 0.9909), (0.45, 0.9856), (0.5, 0.9786), (0.55, 0.9693), (0.6, 0.9575), (0.65, 0.9430), (0.7, 0.9255), (0.75, 0.9047), (0.8, 0.8806), (0.85, 0.8531), (0.9, 0.8221), (0.95, 0.7877), (1.0, 0.7500)];
+const HALF_WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0015), (0.1, 0.0062), (0.15, 0.0138), (0.2, 0.0245), (0.25, 0.0381), (0.3, 0.0545), (0.35, 0.0737), (0.4, 0.0955), (0.45, 0.1198), (0.5, 0.1464), (0.55, 0.1753), (0.6, 0.2061), (0.65, 0.2388), (0.7, 0.2730), (0.75, 0.3087), (0.8, 0.3455), (0.85, 0.3833), (0.9, 0.4218), (0.95, 0.4608), (1.0, 0.5000)];
+
 /// The effects by their numbers in the order words (reference/serum-preset.md, section 2.7).
 const NAMES: [&str; 10] = ["Distortion", "Flanger", "Phaser", "Chorus", "Delay", "Compressor", "Reverb", "EQ", "FX Filter", "Hyper"];
 const ENABLE: [&str; 10] = ["Dist Enable", "Flg Enable", "Phs Enable", "Cho Enable", "Dly Enable", "Comp Enable", "Rev Enable", "EQ Enable", "FX Fil Enable", "Hyp Enable"];
@@ -232,23 +237,21 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             put(targets, index("Flg_Dep"), t(name, "depth", Curve::Line(0.0, 7.0)));
             put(targets, index("Flg_Feed"), t(name, "feedback", Curve::Line(0.0, 1.0)));
             put(targets, index("Flg_Stereo"), t(name, "stereo", Curve::Line(0.0, 1.0)));
-            // Its mix is Serum's of half the wet knob (copied: dry 0.75 and wet 0.5 at full, 0.9986
-            // and 0.038 at a quarter), so at full it is the two alike, never the sweep alone.
-            const DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 1.0000), (0.1, 1.0000), (0.15, 0.9998), (0.2, 0.9994), (0.25, 0.9986), (0.3, 0.9970), (0.35, 0.9946), (0.4, 0.9909), (0.45, 0.9856), (0.5, 0.9786), (0.55, 0.9693), (0.6, 0.9575), (0.65, 0.9430), (0.7, 0.9255), (0.75, 0.9047), (0.8, 0.8806), (0.85, 0.8531), (0.9, 0.8221), (0.95, 0.7877), (1.0, 0.7500)];
-            const WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0015), (0.1, 0.0062), (0.15, 0.0138), (0.2, 0.0245), (0.25, 0.0381), (0.3, 0.0545), (0.35, 0.0737), (0.4, 0.0955), (0.45, 0.1198), (0.5, 0.1464), (0.55, 0.1753), (0.6, 0.2061), (0.65, 0.2388), (0.7, 0.2730), (0.75, 0.3087), (0.8, 0.3455), (0.85, 0.3833), (0.9, 0.4218), (0.95, 0.4608), (1.0, 0.5000)];
-            put(targets, index("Flg_Wet"), t(name, "dry", Curve::Points(DRY)));
-            put(targets, index("Flg_Wet"), t(name, "wet", Curve::Points(WET)));
+            put(targets, index("Flg_Wet"), t(name, "dry", Curve::Points(HALF_DRY)));
+            put(targets, index("Flg_Wet"), t(name, "wet", Curve::Points(HALF_WET)));
             Some(name.into())
         }
         2 => {
-            b.add("phaser", name, None);
+            // Serum's phaser, as its code builds it (reference/serum-chorus.md, section 4).
+            b.add("spread phaser", name, None);
             b.connect(last, "audio", name, "audio");
             put(targets, index("Phs_Rate"), t(name, "rate", Curve::Shown(index("Phs_Rate"), 1.0)));
-            put(targets, index("Phs_Feed"), t(name, "feedback", Curve::Line(0.0, 0.95)));
-            // Fitted likewise, the phaser at 0.1 times Serum's wet (4.4 dB heard at full, 1.4 to 1.9
-            // below); CalmSynth's phaser is not like Serum's, nearest at a little of it.
-            put(targets, index("Phs_Wet"), t(name, "mix", Curve::Line(0.0, 0.1)));
-            b.say(format!("{name}: CalmSynth's phaser, its centre and depth as they come."));
+            put(targets, index("Phs_Frq"), t(name, "frequency", Curve::PhaserFrequency));
+            put(targets, index("Phs_Dpth"), t(name, "depth", Curve::PhaserDepth));
+            put(targets, index("Phs_Feed"), t(name, "feedback", Curve::Line(0.0, 0.99)));
+            put(targets, index("Phs_Stereo"), t(name, "stereo", Curve::Line(0.0, 1.0)));
+            put(targets, index("Phs_Wet"), t(name, "dry", Curve::Points(HALF_DRY)));
+            put(targets, index("Phs_Wet"), t(name, "wet", Curve::Points(HALF_WET)));
             Some(name.into())
         }
         3 => {
