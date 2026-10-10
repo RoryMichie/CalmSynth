@@ -373,8 +373,17 @@ impl Builder {
                 frames
             }
             None => {
-                self.line(format!("table harmonics {} \"1 / h\"", q(name)));
-                self.say(format!("{name}: its table {path} is not found here, so it plays a saw."));
+                // Serum keeps the table it had, which loaded over its init patch is the init's
+                // saw: a ramp rising from 0, i / 1024 and then (i - 2047) / 1024, its level
+                // that of Serum's (measured: the 1 / h saw, normalised, was 3.9 dB louder heard).
+                let ramp: Vec<f32> = (0..2048).map(|i| if i < 1024 { i as f32 / 1024.0 } else { (i as f32 - 2047.0) / 1024.0 }).collect();
+                let file = places.scratch.join(format!("osc {} saw.wav", ["A", "B"][osc]));
+                if std::fs::write(&file, wav(&[ramp], true, 44_100)).is_ok() {
+                    self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
+                } else {
+                    self.line(format!("table harmonics {} \"1 / h\"", q(name)));
+                }
+                self.say(format!("{name}: its table {path} is not found here, so it plays Serum's init saw."));
                 None
             }
         }
@@ -621,6 +630,13 @@ impl Builder {
                     _ => "sine",
                 };
                 self.setting("Sub", "shape", ours);
+            }
+            // Against an oscillator, every shape but the saw starts half a cycle on from ours
+            // (measured: Serum's init saw and its sub at one pitch add where ours cancelled, 8 dB
+            // apart, at either of the saw's phases 0 and 0.5, for the sine, both rectangles, the
+            // triangle, and the square; its sine starts falling).
+            if shape != 3 {
+                self.set("Sub", "phase", 0.5);
             }
             put(&mut targets, index("SubOscOctave"), Target { module: "Sub".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
             self.add("gain", "Sub volume", None);
