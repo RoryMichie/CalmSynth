@@ -677,6 +677,24 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "stage phaser",
+        text: "A phaser that stands still, built as Serum builds its Phs filters: the sound through a soft clip into a chain of 2 to 8 allpass stages at one frequency, with the last fed back to the first, mixed with the sound itself so that they cancel at some frequencies and add at others. Each pair of stages carves one notch; feedback sharpens the notches and the peaks between them, and negative feedback moves them. You can use it for hollow, vocal colours, sweeping its frequency for a phaser you play by hand, and for a growl that tracks the note.",
+        inputs: &[
+            ("audio", "The sound to be phased."),
+            ("frequency", "Where the stages turn the sound over, in hertz; the notches sit around it."),
+            ("feedback", "How much of the last stage goes back into the first, from -1 to 1, held at five sixths either way, for sharper notches and peaks."),
+            ("filter", "Where the input filter sits, in octaves from the frequency: a low or high pass that far above or below it; with both, the high pass that far below and the low pass that far above. Not used with no input filter."),
+            ("drive", "How hard the sound meets the soft clip, in dB."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the stages' output is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The phased sound.")],
+        settings: &[
+            ("stages", "How many allpass stages: 2, 4, 6, or 8, a notch for each pair."),
+            ("input filter", "A filter before the chain: none (only a high pass at about 1 Hz against an offset), low pass, high pass, or both, each 6 dB an octave."),
+        ],
+    },
+    About {
         name: "comb reverb",
         text: "A small reverb built as Serum builds its Reverb filter, from Freeverb: eight combs side by side, each with a low pass in its loop, into four allpasses that smear their echoes. Their lengths are Freeverb's shrunk to the frequency, so a low frequency is a small room and a high one a metal box, ringing at pitches the frequency sets. You can use it for a short, tuned ambience, for metallic and boxy resonances, and swept for a whooshing change of space.",
         inputs: &[

@@ -52,6 +52,7 @@ pub mod spectral;
 pub mod spectral_compressor;
 pub mod string;
 pub mod spread_phaser;
+pub mod stage_phaser;
 pub mod sweep_flanger;
 pub mod svf;
 pub mod tube;

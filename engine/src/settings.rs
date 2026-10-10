@@ -235,6 +235,7 @@ pub(crate) mod options {
     pub const CHAMBERLIN_RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB"];
     pub const DIGITAL_LADDER_RESPONSES: &[&str] = &["low pass 6 dB", "low pass 12 dB", "low pass 18 dB", "low pass 24 dB"];
     pub const COMB_LOOP_FILTERS: &[&str] = &["none", "low pass", "high pass", "both"];
+    pub const PHASER_STAGES: &[&str] = &["2", "4", "6", "8"];
     pub const COMB_REVERB_FORMS: &[&str] = &["combs and allpasses", "combs", "allpasses"];
     pub const COMB_FORMS: &[&str] = &["rings", "flange"];
     pub const LADDER_RESPONSES: &[&str] =

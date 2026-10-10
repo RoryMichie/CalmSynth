@@ -33,6 +33,9 @@ enum Made {
     Reverb(&'static str),
     /// Serum's Bandreject: a Chamberlin low pass and high pass side by side, summed.
     Bandreject,
+    /// Serum's Phs 12 to Phs 48HL6-: the stage phaser, of so many stages, an input filter, negative
+    /// or not.
+    Stages(usize, &'static str, bool),
     Comb { negative: bool, flange: bool },
     Phaser,
     Formant,
@@ -86,7 +89,19 @@ fn kind(t: usize) -> (Made, bool) {
             let filter = ["none", "low pass", "high pass", "both"][((t - 39) % 8) / 2];
             (Feedback(filter, t % 2 == 0, t >= 47), true)
         }
-        55..=70 => (Phaser, false),
+        55..=68 => {
+            let (stages, filter) = match t {
+                55 | 56 => (2, "none"),
+                57 | 58 => (4, "none"),
+                59 | 60 => (6, "none"),
+                61 | 62 => (8, "none"),
+                63 | 64 => (8, "low pass"),
+                65 | 66 => (8, "high pass"),
+                _ => (8, "both"),
+            };
+            (Stages(stages, filter, t % 2 == 0), true)
+        }
+        69 | 70 => (Phaser, false),
         71 | 72 => (Eq("low shelf"), false),
         73 => (Eq("bell"), false),
         74 | 75 => (Eq("high shelf"), false),
@@ -398,6 +413,27 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("bell", name, None);
             b.setting(name, "band", band);
             put(targets, index(cut), tgt(name, "frequency", curve));
+        }
+        Made::Stages(stages, filter, negative) => {
+            // Serum's filter phasers as its code builds them (reference/serum-filter.md, section
+            // 4): the cutoff the stages' frequency, the resonance their feedback, turned over with
+            // the wet for the - types, Var the input filter's place by the combs' laws, the drive
+            // (1 + d)^4, the wet 0.5 and the dry 0.5 / (1 + r) (copied).
+            const DRY: &[(f64, f64)] = &[(0.0, 0.5), (0.1, 0.454_55), (0.2, 0.416_67), (0.3, 0.384_62), (0.4, 0.357_14), (0.5, 0.333_33), (0.6, 0.312_5), (0.7, 0.294_12), (0.8, 0.277_78), (0.9, 0.263_16), (1.0, 0.25)];
+            b.add("stage phaser", name, None);
+            b.setting(name, "stages", &stages.to_string());
+            b.setting(name, "input filter", filter);
+            put(targets, index(cut), tgt(name, "frequency", curve));
+            put(targets, index(reso), tgt(name, "feedback", if negative { Curve::Line(0.0, -1.0) } else { Curve::Line(0.0, 1.0) }));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            put(targets, index(reso), tgt(name, "dry", Curve::Points(DRY)));
+            b.set(name, "wet", if negative { -0.5 } else { 0.5 });
+            let var = if fx { "FX Fil Var" } else { "Fil Var" };
+            match filter {
+                "low pass" | "high pass" => put(targets, index(var), tgt(name, "filter", Curve::Line(-10.666_7, 10.666_7))),
+                "both" => put(targets, index(var), tgt(name, "filter", Curve::Line(0.0, 10.666_7))),
+                _ => {}
+            }
         }
         Made::Bandreject => {
             // Serum's Bandreject as its code builds it (reference/serum-filter.md, section 4): the

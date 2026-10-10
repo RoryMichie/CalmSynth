@@ -42,20 +42,28 @@ pub const LOWEST: f32 = 5.0;
 const MOST_BACK: f32 = 5.0 / 6.0;
 
 /// The blocker's step at 44.1 kHz, Serum's, about 1 Hz.
-const BLOCKER: f32 = 0.000_071;
+pub(crate) const BLOCKER: f32 = 0.000_071;
 
 /// Serum's 6 dB one-pole, the half-step driven by the input before and then by the input now,
 /// the three outputs brought to one.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Pole {
+pub(crate) struct Pole {
     low: f32,
     /// The input before less the low: what drives the first half-step.
     high: f32,
 }
 
 impl Pole {
+    /// The blocker's single step: the low moves by the high it left, and the high is what is left.
     #[inline(always)]
-    fn low_pass(&mut self, x: f32, f: f32) -> f32 {
+    pub(crate) fn block(&mut self, x: f32, f: f32) -> f32 {
+        self.low += f * self.high;
+        self.high = x - self.low;
+        self.high
+    }
+
+    #[inline(always)]
+    pub(crate) fn low_pass(&mut self, x: f32, f: f32) -> f32 {
         let before = self.low;
         let first = self.low + f * self.high;
         let second = first + f * (x - first);
@@ -65,7 +73,7 @@ impl Pole {
     }
 
     #[inline(always)]
-    fn high_pass(&mut self, x: f32, f: f32) -> f32 {
+    pub(crate) fn high_pass(&mut self, x: f32, f: f32) -> f32 {
         let before = self.high;
         let first = self.low + f * self.high;
         let middle = x - first;
