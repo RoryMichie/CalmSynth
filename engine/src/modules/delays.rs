@@ -5,6 +5,7 @@ use std::sync::Arc;
 use calmsynth_dsp::hyper::{self, Hyper, HyperSettings};
 use calmsynth_dsp::line::Line;
 use calmsynth_dsp::quad_chorus::{QuadChorus, QuadSettings};
+use calmsynth_dsp::sweep_flanger::{FlangerSettings, SweepFlanger};
 
 use crate::document::EditError;
 use crate::module::{
@@ -866,6 +867,109 @@ impl Voice for QuadVoice {
                 depth: f64::from(depth[at]),
                 feedback: feedback[at],
                 cutoff: filter[at],
+                dry: dry[at],
+                wet: wet[at],
+            };
+            let [l, r] = self.0.next([sound[0][at], sound[1][at]], &s);
+            left[at] = l;
+            right[at] = r;
+        }
+    }
+}
+
+/// Serum's flanger, as its code builds it (dsp/src/sweep_flanger.rs): each channel through a soft
+/// clip and a low pass at 8 kHz into a delay line swept by a triangle, the right's ahead by the
+/// stereo offset, with feedback, mixed by a dry and a wet gain.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SweepFlangerEffect {
+    pub rate: f32,
+    pub depth: f32,
+    pub feedback: f32,
+    pub stereo: f32,
+    pub dry: f32,
+    pub wet: f32,
+}
+
+impl Default for SweepFlangerEffect {
+    /// Serum's flanger as it starts, half wet.
+    fn default() -> Self {
+        Self { rate: 0.078, depth: 7.0, feedback: 0.5, stereo: 0.5, dry: 0.75, wet: 0.5 }
+    }
+}
+
+impl SweepFlangerEffect {
+    pub const AUDIO: usize = 0;
+    pub const RATE: usize = 1;
+    pub const DEPTH: usize = 2;
+    pub const FEEDBACK: usize = 3;
+    pub const STEREO: usize = 4;
+    pub const DRY: usize = 5;
+    pub const WET: usize = 6;
+}
+
+impl ModuleSpec for SweepFlangerEffect {
+    fn name(&self) -> &'static str {
+        "sweep flanger"
+    }
+
+    fn short_name(&self) -> &'static str {
+        "sweep"
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 20.0),
+            Input::parameter("depth", self.depth, Combines::Adds).unit("milliseconds").range(0.0, 7.0).nudged_by(0.5),
+            Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0),
+            Input::parameter("stereo", self.stereo, Combines::Adds).unit("cycles").range(0.0, 1.0),
+            Input::parameter("dry", self.dry, Combines::Adds),
+            Input::parameter("wet", self.wet, Combines::Adds),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<SweepVoice>::memory(voices) + voices * SweepFlanger::bytes(config.sample_rate)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || SweepVoice(SweepFlanger::new(config.sample_rate)))
+    }
+}
+
+struct SweepVoice(SweepFlanger);
+
+impl Voice for SweepVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let sound = inputs.stereo(SweepFlangerEffect::AUDIO);
+        let [rate, depth, feedback, stereo, dry, wet] = [
+            SweepFlangerEffect::RATE,
+            SweepFlangerEffect::DEPTH,
+            SweepFlangerEffect::FEEDBACK,
+            SweepFlangerEffect::STEREO,
+            SweepFlangerEffect::DRY,
+            SweepFlangerEffect::WET,
+        ]
+        .map(|port| inputs.mono(port));
+        let [left, right] = outputs.stereo(0);
+        for at in 0..sound[0].len() {
+            let s = FlangerSettings {
+                rate: f64::from(rate[at]),
+                depth: f64::from(depth[at]),
+                feedback: feedback[at],
+                stereo: f64::from(stereo[at]),
                 dry: dry[at],
                 wet: wet[at],
             };

@@ -677,6 +677,21 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "sweep flanger",
+        text: "A flanger built as Serum builds its own. The sound goes through a gentle soft clip and a low pass at 8 kHz into a very short delay whose length sweeps up and down in straight lines, and the delayed sound is mixed with the sound itself, so their sum sweeps a comb of notches through the spectrum. With feedback the notches turn into ringing peaks, for a jet-plane whoosh. You can use it on pads, guitars, and drums, slowly for a swirl or fast for a metallic warble.",
+        inputs: &[
+            ("audio", "The sound to be flanged."),
+            ("rate", "How fast the delay sweeps, in hertz. Serum's rate knob is 20 times its fourth power."),
+            ("depth", "How far the delay sweeps, in milliseconds: it swings up to half of this above a tenth of a millisecond. Serum's depth knob is 7 times it."),
+            ("feedback", "How much of the delayed sound is fed back into the delay, for sharper, ringing notches. Serum's feedback knob is it as it is."),
+            ("stereo", "How far ahead of the left the right channel's sweep is, in cycles, from 0 for both alike to a half for opposite."),
+            ("dry", "How loud the sound itself stays, as a plain multiplier."),
+            ("wet", "How loud the delayed sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The flanged sound.")],
+        settings: &[],
+    },
+    About {
         name: "quad chorus",
         text: "A chorus of four taps, built as Serum builds its chorus. Each channel feeds two delays whose lengths sweep up and down in straight lines, a quarter of a sweep apart from one another, so the sound swims gently in pitch and spreads across the stereo field. The delayed sound is darkened by a low pass before it is mixed back in. You can use it to widen pads and leads, to thicken a single voice, and, with feedback and short delays, for metallic, flanger-like colour.",
         inputs: &[
