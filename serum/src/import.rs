@@ -83,11 +83,6 @@ enum Curve {
     Detune(f64),
     /// What Serum shows for host parameter i, times a scale (0.01 for a percentage).
     Shown(usize, f64),
-    /// A Moog ladder's resonance r as CalmSynth's ladder Q, its feedback 4 r: (1 + 4r) / (4 - 4r),
-    /// r held below 0.995 where the loop would ring on by itself.
-    LadderQ,
-    /// The level before the ladder that undoes its putting back the passband: -20 log10(1 + 4r).
-    LadderLevel,
     /// FM's depth in cycles of phase, scale k^4 radians, the scale signed: measured on sines.
     Fm(f64),
     /// Through measured points (knob, value), in a straight line between, held past the ends.
@@ -104,6 +99,8 @@ enum Curve {
     Times(&'static Curve, f64),
     /// Another curve at a + b k.
     Within(&'static Curve, f64, f64),
+    /// a + b (1 - (1 - k)^3).
+    Cubed(f64, f64),
     /// Serum's EQ filter types' amount from Var: m = 2 k - 1, doubled above 0, cubed: -1 to 8.
     SerumEq,
     /// Seconds, the period of the note a + b k: Serum's plate's lengths and decay.
@@ -133,6 +130,7 @@ impl Curve {
             Curve::Quadratic(a, b) => a + b * k * k,
             Curve::Times(curve, factor) => curve.at(k) * factor,
             Curve::Within(curve, a, b) => curve.at(a + b * k),
+            Curve::Cubed(a, b) => a + b * (1.0 - (1.0 - k).powi(3)),
             Curve::SerumEq => {
                 let m = 2.0 * k - 1.0;
                 let m = if m > 0.0 { 2.0 * m } else { m };
@@ -157,14 +155,6 @@ impl Curve {
             // cents at the default range of 1/24, at every key.
             Curve::Detune(range) => k.powf(2.5) * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
-            // The feedback 3.986 r, read from how long MG Low 12 and 24 ring after a click with the
-            // amplitude held (60 dB in 0.08 s at 0.95, 0.18 at 0.98, 1.2 at full, at 1 kHz), each
-            // decay e^(-wc (1 - k^(1/4) / sqrt 2) t) giving k: 3.787, 3.906, 3.986.
-            Curve::LadderQ => {
-                let feedback = 3.986 * k.clamp(0.0, 1.0);
-                (1.0 + feedback) / (4.0 - feedback)
-            }
-            Curve::LadderLevel => -20.0 * (1.0 + 4.0 * k.min(0.995)).log10(),
             Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
             Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-6).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {

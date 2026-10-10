@@ -20,8 +20,6 @@ enum Made {
     /// after it, at Q 0.5 for the 24 dB types or of a response of its own at Var for the
     /// two-letter types from LH 12 to NN 12.
     Chamberlin(&'static str, Second),
-    /// The ladder, of a response.
-    Ladder(&'static str),
     /// Serum's own ladder, its MG filters, of a response: the digital ladder.
     Digital(&'static str),
     /// Serum's German LP: the saturating ladder.
@@ -30,6 +28,8 @@ enum Made {
     Looped,
     /// Serum's Dist.Comb types: the distorted comb, filtered lines or nested, band or low.
     Distorted { filtered: bool, band: bool },
+    /// Serum's Scream types: the scream, band or low.
+    Scream(bool),
     /// Serum's Ring Mod, or with two rings Ring Modx2: the ring modulator.
     Ring(bool),
     /// Serum's comb, Cmb + to Flg HL6-: the feedback comb, of a loop filter, negative or not,
@@ -133,8 +133,8 @@ fn kind(t: usize) -> (Made, bool) {
         88 => (Vowel("shifted"), true),
         89 => (Bandreject, true),
         90..=93 => (Distorted { filtered: t >= 92, band: t % 2 == 1 }, true),
-        94 => (Ladder("low pass 24 dB"), false),
-        95 => (Ladder("band pass"), false),
+        94 => (Scream(false), true),
+        95 => (Scream(true), true),
         _ => (None, false),
     }
 }
@@ -167,9 +167,6 @@ const CHAMBERLIN_DRIVE: &[(f64, f64)] = &[
 
 
 
-/// Serum's MG filters' drive as CalmSynth's ladder's, and the gain after it.
-const LADDER_DRIVE: &[(f64, f64)] = &[(0.0, 0.0), (0.5, 0.0), (0.75, 10.0), (1.0, 14.0)];
-const LADDER_GAIN: &[(f64, f64)] = &[(0.0, 0.0), (0.25, 7.85), (0.5, 13.77), (0.75, 19.07), (1.0, 22.0)];
 
 /// Makes Serum's filter of type `t` as `name`, after a gain "<name> level" that its resonance
 /// may turn down, with its knobs' targets: the module the sound goes into and the one it comes
@@ -192,7 +189,7 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     // resonance, which they add to; a resonance modulated away from it moves them slightly.
     let falls = match made {
         Made::Chamberlin(response, second) => !response.ends_with("6 dB") && !matches!(response, "add bass" | "low shelf" | "bell" | "high shelf") || matches!(second, Second::Resonant(_)),
-        Made::Ladder(_) | Made::Digital(_) => true,
+        Made::Digital(_) => true,
         _ => false,
     };
     if falls && !(18..=38).contains(&t) {
@@ -273,27 +270,6 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 out = after;
             }
         }
-        Made::Ladder(response) => {
-            // Serum's MG filters are the linear Moog ladder, measured with every harmonic at C1:
-            // four one-poles, the loop's feedback k = 4 r, the output from the first to fourth
-            // stage for 6 to 24 dB, and the passband let fall as 1 / (1 + k). CalmSynth's ladder
-            // is the same loop, its Q (1 + k) / (4 - k) and its passband put back by 1 + k, which
-            // the level before it takes away again.
-            b.add("ladder low pass 24 dB", name, None);
-            b.setting(name, "response", response);
-            put(targets, index(cut), tgt(name, "cutoff", curve));
-            put(targets, index(reso), tgt(name, "Q", Curve::LadderQ));
-            put(targets, index(reso), tgt(&level, "dB", Curve::LadderLevel));
-            // Serum's drive is mostly a gain, its level rising about 29 dB over the knob, and
-            // saturates past half way: CalmSynth's drive, which keeps a quiet sound's level,
-            // for the saturation, and a gain after it for the level, fitted on a saw at C2.
-            put(targets, index(drive), tgt(name, "drive", Curve::Points(LADDER_DRIVE)));
-            let after = format!("{name} drive");
-            b.add("gain", &after, None);
-            b.connect(name, "audio", &after, "audio");
-            put(targets, index(drive), tgt(&after, "dB", Curve::Points(LADDER_GAIN)));
-            out = after;
-        }
         Made::Digital(response) => {
             // Serum's MG filters as its code builds them (reference/serum-filter.md, section 4):
             // the digital ladder, its feedback 4 r (copied: 4.0002 r), its drive into the clip
@@ -336,6 +312,21 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             if filtered {
                 put(targets, index(cut), tgt(name, "damping", Curve::Line(0.0, 1.0)));
             }
+        }
+        Made::Scream(band) => {
+            // Serum's Scream types as its code builds them (reference/serum-filter.md, section 4):
+            // the cutoff the stage's, its Q the 12 dB types' at half the resonance; Var the
+            // allpass's frequency, the effects filter's law over 2 pi (its table read as radians
+            // at the doubled rate); the drive the feedback, 0.7 (1 - (1 - d)^3) + 0.3.
+            b.add("scream", name, None);
+            if band {
+                b.setting(name, "response", "band pass");
+            }
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "Q", Curve::Within(&Curve::Points(CHAMBERLIN_Q), 0.0, 0.5)));
+            let var = if fx { "FX Fil Var" } else { "Fil Var" };
+            put(targets, index(var), tgt(name, "frequency", Curve::Times(&Curve::FxCutoff, 1.0 / std::f64::consts::TAU)));
+            put(targets, index(drive), tgt(name, "feedback", Curve::Cubed(0.3, 0.7)));
         }
         Made::Looped => {
             // Serum's French LP as its code builds it (reference/serum-filter.md, section 4):

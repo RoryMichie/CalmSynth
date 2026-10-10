@@ -775,6 +775,21 @@ static ABOUT: &[About] = &[
         settings: &[("lines", "Nested, two allpass lines one inside the other, Serum's Dist.Comb 1; or filtered, two in a row each through a low pass, Serum's Dist.Comb 2."), ("response", "Low pass or band pass: which part of the filter after the comb is heard, Serum's LP and BP.")],
     },
     About {
+        name: "scream",
+        text: "A screaming distortion built as Serum builds its Scream filter types: the sound and its own output go round an allpass filter that smears the phase around a frequency, what comes back is clipped hard, a gate quiets it when no sound comes in, and a resonant filter shapes the result. It shrieks and howls, a harsh, vocal distortion that moves with the frequency. You can use it for screaming leads, aggressive basses, and wild sweeps when the frequency is moved.",
+        inputs: &[
+            ("audio", "The sound to scream."),
+            ("cutoff", "The filter after the scream, in hertz."),
+            ("Q", "The filter's resonance, as the Chamberlin filter's Q."),
+            ("frequency", "Where the allpass turns the phase, in hertz."),
+            ("feedback", "How much of the scream comes back, and how hard it is driven into the clip, from 0 to 2."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the scream is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[("response", "Low pass or band pass: which part of the filter after the scream is heard, Serum's Scream LP and BP.")],
+    },
+    About {
         name: "vowel filter",
         text: "A talking filter built as Serum builds its formant filters: three to five band passes at once, set where a voice's formants sit for a vowel, so a buzzy sound speaks or sings. The frequency glides through the vowels as it rises, and the voice moves the formants as a different singer's would. You can use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir.",
         inputs: &[

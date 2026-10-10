@@ -532,6 +532,76 @@ impl DistortedComb {
     }
 }
 
+/// Serum's Scream types (reference/serum-filter.md, section 4): half the sound plus the loop's
+/// last output times the feedback, held to 1, through a second-order allpass, driven ten times
+/// the feedback into a hard clip, its offset taken away by a 4 Hz tracker, times a gate that is
+/// 0.13 while sound comes in, into the filter's stage, its low or band out. Once a voice sample
+/// at Serum's twice the rate, so twice a sample here, the two averaged.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Scream {
+    stage: Chamberlin,
+    inputs: [f32; 2],
+    outputs: [f32; 2],
+    blocker: f32,
+    level: f32,
+    back: f32,
+}
+
+/// What a scream is given for a sample.
+#[derive(Clone, Copy, Debug)]
+pub struct ScreamSettings {
+    /// The stage's cutoff, hertz.
+    pub cutoff: f32,
+    pub q: f32,
+    /// The allpass's frequency, hertz.
+    pub frequency: f32,
+    pub feedback: f32,
+    pub dry: f32,
+    pub wet: f32,
+}
+
+impl Scream {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The scream's sound of a sample `x`; its stage's band where `band`, its low otherwise.
+    pub fn next(&mut self, x: f32, s: &ScreamSettings, band: bool, period: f32) -> f32 {
+        let along = (s.cutoff * period).clamp(0.0, 0.48);
+        let f = twice_sin(std::f32::consts::PI * along / STEPS as f32);
+        let q = if s.q == 0.0 { 0.0 } else { 1.0 / s.q.abs().max(LEAST_Q).copysign(s.q) };
+        // RBJ's allpass at Q one half, at the doubled rate: alpha = sin w.
+        let w = (std::f32::consts::TAU * s.frequency * period * 0.5).clamp(0.0, 1.5);
+        let (alpha, cosine) = (libm::sinf(w), libm::cosf(w));
+        let (b0, b1) = ((1.0 - alpha) / (1.0 + alpha), -2.0 * cosine / (1.0 + alpha));
+        let k = s.feedback;
+        let blocking = 1.0 - libm::expf(-8.0 * std::f32::consts::PI * period * 0.5);
+        let x = 0.5 * x;
+        let mut heard = 0.0;
+        for _ in 0..2 {
+            let u = ((k * self.back).clamp(-1.0, 1.0) + x).clamp(-1.0, 1.0);
+            let [u1, u2] = self.inputs;
+            let [y1, y2] = self.outputs;
+            let y = b0 * u + b1 * u1 + u2 - b1 * y1 - b0 * y2;
+            self.inputs = [u, u1];
+            self.outputs = [y, y1];
+            let driven = (10.0 * k * y).clamp(-1.0, 1.0);
+            let high = driven - self.blocker;
+            self.blocker += high * blocking;
+            self.level = 0.95 * self.level + (0.05 * x).abs();
+            let gate = if self.level > 0.001 { 0.13 } else { self.level / 0.001 * 0.05 + 0.08 };
+            self.back = gate * high;
+            let response = if band { ChamberlinResponse::BandPass } else { ChamberlinResponse::LowPass };
+            let before = if band { self.stage.band } else { self.stage.low };
+            let first = self.stage.step(response, self.back, f, q);
+            let second = self.stage.step(response, self.back, f, q);
+            let sum = 0.25 * before + 0.5 * first + 0.25 * second;
+            heard += (s.wet * sum).clamp(-1.0, 1.0) + 2.0 * s.dry * x;
+        }
+        0.5 * heard
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -639,6 +709,18 @@ mod tests {
                 assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
                 assert!(rms(&out[n / 2..]) > 1e-3, "{filtered} {band}: {}", rms(&out[n / 2..]));
             }
+        }
+    }
+
+    #[test]
+    fn a_scream_sounds_while_sound_comes_and_stays_finite() {
+        let n = 48_000;
+        for band in [false, true] {
+            let mut scream = Scream::new();
+            let s = ScreamSettings { cutoff: 2000.0, q: 0.7, frequency: 300.0, feedback: 0.8, dry: 0.0, wet: 1.0 };
+            let out: Vec<f32> = sine(220.0, 0.3, n).iter().map(|&x| scream.next(x, &s, band, 1.0 / 48_000.0)).collect();
+            assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+            assert!(rms(&out[n / 2..]) > 1e-3, "{band}: {}", rms(&out[n / 2..]));
         }
     }
 
