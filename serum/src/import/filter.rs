@@ -4,9 +4,19 @@ use super::{Builder, Curve, Target, Targets, index, p, put};
 use crate::patch::Patch;
 
 /// What a Serum filter type is made as.
+#[derive(Clone, Copy)]
+enum Second {
+    None,
+    Flat,
+    PeakAtVar,
+}
+
 enum Made {
     /// The state-variable filter, of a response, so many in a row.
     Svf(&'static str, usize),
+    /// The Chamberlin filter, as Serum's state-variable types are: a response, and a second stage
+    /// after it, at Q 0.5 for the 24 dB types or a second peak at Var for PP 12.
+    Chamberlin(&'static str, Second),
     /// The ladder, of a response.
     Ladder(&'static str),
     Comb { negative: bool, flange: bool },
@@ -16,9 +26,6 @@ enum Made {
     /// Serum's peak, which is a bell: its gain and Q from the resonance, and whether the level
     /// before it falls with the resonance as the state-variable filters' does.
     Bell(&'static [(f64, f64)], bool),
-    /// Serum's peak as the dry sound plus a band pass at the pole's Q times a multiplier, both
-    /// from the resonance, and whether the level before it falls as on the bell.
-    Peak(&'static [(f64, f64)], &'static [(f64, f64)], bool),
     /// A sample and hold of the sound at 2.5 times the cutoff: SampHold within 0.75 to 3.2 dB
     /// heard on a saw, best at 1.7 to 2.6 times the cutoff, and on KEYS - Cinnamon Toast
     /// Bitcrush faster still.
@@ -35,24 +42,24 @@ fn kind(t: usize) -> (Made, bool) {
         2 => (Ladder("low pass 18 dB"), true),
         3 => (Ladder("low pass 24 dB"), true),
         4 => (Svf("low pass", 1), false),
-        5 => (Svf("low pass", 1), true),
+        5 => (Chamberlin("low pass", Second::None), true),
         6 => (Svf("low pass", 2), false),
-        7 => (Svf("low pass", 2), true),
+        7 => (Chamberlin("low pass", Second::Flat), true),
         8 => (Svf("high pass", 1), false),
-        9 => (Svf("high pass", 1), true),
+        9 => (Chamberlin("high pass", Second::None), true),
         10 => (Svf("high pass", 2), false),
-        11 => (Svf("high pass", 2), true),
-        12 => (Svf("band pass", 1), true),
-        13 => (Svf("band pass", 2), true),
-        14 => (Peak(PEAK_POLE_Q, PEAK_GAIN, true), true),
-        15 => (Peak(PEAK24_POLE_Q, PEAK24_GAIN, true), true),
-        16 => (Svf("notch", 1), true),
-        17 => (Svf("notch", 2), true),
+        11 => (Chamberlin("high pass", Second::Flat), true),
+        12 => (Chamberlin("band pass", Second::None), true),
+        13 => (Chamberlin("band pass", Second::Flat), true),
+        14 => (Chamberlin("peak", Second::None), true),
+        15 => (Chamberlin("peak", Second::None), true),
+        16 => (Chamberlin("notch", Second::None), true),
+        17 => (Chamberlin("notch", Second::Flat), true),
         // The two-filter blends, made as their first.
         18 | 19 | 20 | 21 | 22 => (Svf("low pass", 1), false),
         23 | 24 | 25 => (Svf("high pass", 1), false),
         26 | 27 => (Svf("band pass", 1), false),
-        28 => (Peak(PEAK_POLE_Q, PEAK_GAIN, false), false),
+        28 => (Chamberlin("peak", Second::PeakAtVar), true),
         29 => (Bell(PEAK_DB, false), false),
         30 => (Svf("notch", 1), false),
         31..=38 => (Svf("low pass", 1), false),
@@ -78,6 +85,32 @@ fn kind(t: usize) -> (Made, bool) {
         _ => (None, false),
     }
 }
+
+/// Serum's state-variable filters as the Chamberlin filter, read from Serum's code and memory
+/// (reference/serum-filter.md): the damping Serum's tables give at each resonance, copied out of
+/// the running plugin, as a Q, its last a damping below nothing (-0.00002), so that at full the
+/// filter rings up of itself and its saturation holds it; the level into the filter after the
+/// clip, 1 / (1 + 4 r); and the drive into the clip, (1 + d)^4.
+const CHAMBERLIN_Q: &[(f64, f64)] = &[
+    (0.0, 0.5), (0.01, 0.731), (0.05, 0.949), (0.1, 1.142), (0.15, 1.324), (0.2, 1.509),
+    (0.25, 1.707), (0.3, 1.924), (0.35, 2.166), (0.4, 2.442), (0.45, 2.763), (0.5, 3.143),
+    (0.55, 3.602), (0.6, 4.171), (0.65, 4.898), (0.7, 5.862), (0.75, 7.206), (0.8, 9.217),
+    (0.85, 12.561), (0.9, 19.24), (0.95, 39.27), (0.97, 66.04), (0.98, 99.35), (0.99, 199.86),
+    (0.995, 404.1), (0.999, 2136.0), (0.9995, 4466.0), (0.9999, 34800.0), (1.0, -49200.0),
+];
+const CHAMBERLIN_LEVEL: &[(f64, f64)] = &[
+    (0.0, -0.0000), (0.05, -1.5836), (0.1, -2.9226), (0.15, -4.0824), (0.2, -5.1055),
+    (0.25, -6.0206), (0.3, -6.8485), (0.35, -7.6042), (0.4, -8.2995), (0.45, -8.9432),
+    (0.5, -9.5424), (0.55, -10.1030), (0.6, -10.6296), (0.65, -11.1261), (0.7, -11.5957),
+    (0.75, -12.0412), (0.8, -12.4650), (0.85, -12.8691), (0.9, -13.2552), (0.95, -13.6248),
+    (1.0, -13.9794),
+];
+const CHAMBERLIN_DRIVE: &[(f64, f64)] = &[
+    (0.0, 0.0000), (0.05, 1.6951), (0.1, 3.3114), (0.15, 4.8558), (0.2, 6.3345), (0.25, 7.7528),
+    (0.3, 9.1155), (0.35, 10.4267), (0.4, 11.6902), (0.45, 12.9094), (0.5, 14.0873),
+    (0.55, 15.2265), (0.6, 16.3296), (0.65, 17.3987), (0.7, 18.4359), (0.75, 19.4430),
+    (0.8, 20.4218), (0.85, 21.3737), (0.9, 22.3003), (0.95, 23.2028), (1.0, 24.0824),
+];
 
 /// Serum's resonance on its state-variable low and high passes as CalmSynth's Q, and the level
 /// into the filter in dB, each fitted against Serum on a saw at C3 with the cutoff at 425 Hz:
@@ -110,32 +143,6 @@ const BAND_DB: &[(f64, f64)] = &[
 /// same once it resonates, and cuts twice as deep at none.
 const PEAK_DB: &[(f64, f64)] = &[(0.0, -6.0), (0.1, 1.0), (0.2, 3.4), (0.3, 5.6), (0.4, 7.6), (0.5, 10.0), (0.6, 12.4), (0.7, 15.2), (0.8, 18.8), (0.9, 25.2), (1.0, 39.2)];
 const PEAK_Q: &[(f64, f64)] = &[(0.0, 0.74), (0.1, 0.74), (0.2, 1.13), (0.3, 1.36), (0.4, 1.49), (0.5, 1.75), (0.6, 2.05), (0.7, 2.37), (0.8, 2.91), (0.9, 4.25), (1.0, 9.63)];
-/// Serum's peak as the dry sound plus a band pass: y = x + g BP, the band pass the core filter's
-/// at the pole's Q, kept at 0 dB at its centre, and g a plain multiplier. To 0.9 it is the bell
-/// fitted above exactly (a bell is x + (A^2 - 1) BP at Q A); from 0.95 the pole's Q is the low
-/// pass's, 2 / (1 - r), as Peak 12 and PP 12 ring as long (60 dB in 0.21 s at 0.98 and 1 kHz,
-/// and at full on and on), and g follows it, 0.97 Q, as (A^2 - 1) / (Q A) rises from 0.76 at
-/// 0.6 to 0.95 at 0.9. A bell cannot ring so: its ringing falls as its Q rises.
-const PEAK_POLE_Q: &[(f64, f64)] = &[
-    (0.0, 0.5239), (0.1, 0.7838), (0.2, 1.374), (0.3, 1.877), (0.4, 2.308), (0.5, 3.112),
-    (0.6, 4.186), (0.7, 5.685), (0.8, 8.588), (0.9, 18.13), (0.95, 40.0), (0.98, 100.0), (0.99, 200.0),
-    (0.995, 400.0), (0.999, 2000.0), (1.0, 1.000e6),
-];
-const PEAK_GAIN: &[(f64, f64)] = &[
-    (0.0, -0.4988), (0.1, 0.122), (0.2, 0.4791), (0.3, 0.9055), (0.4, 1.399), (0.5, 2.162),
-    (0.6, 3.169), (0.7, 4.754), (0.8, 7.71), (0.9, 17.2), (0.95, 38.8), (0.98, 97.0), (0.99, 194.0),
-    (0.995, 388.0), (0.999, 1940.0), (1.0, 9.700e5),
-];
-const PEAK24_GAIN: &[(f64, f64)] = &[
-    (0.0, -0.7488), (0.1, 0.122), (0.2, 0.4791), (0.3, 0.9055), (0.4, 1.399), (0.5, 2.162),
-    (0.6, 3.169), (0.7, 4.754), (0.8, 7.71), (0.9, 17.2), (0.95, 38.8), (0.98, 97.0), (0.99, 194.0),
-    (0.995, 388.0), (0.999, 1940.0), (1.0, 9.700e5),
-];
-const PEAK24_POLE_Q: &[(f64, f64)] = &[
-    (0.0, 0.3709), (0.1, 0.7838), (0.2, 1.374), (0.3, 1.877), (0.4, 2.308), (0.5, 3.112),
-    (0.6, 4.186), (0.7, 5.685), (0.8, 8.588), (0.9, 18.13), (0.95, 40.0), (0.98, 100.0), (0.99, 200.0),
-    (0.995, 400.0), (0.999, 2000.0), (1.0, 1.000e6),
-];
 
 /// Serum's MG filters' drive as CalmSynth's ladder's, and the gain after it.
 const LADDER_DRIVE: &[(f64, f64)] = &[(0.0, 0.0), (0.5, 0.0), (0.75, 10.0), (1.0, 14.0)];
@@ -182,6 +189,33 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     let tgt = |module: &str, input: &str, curve: Curve| Target { module: module.into(), input: input.into(), curve, offset: 0.0 };
     let serum = types.get(t).copied().unwrap_or("?");
     match made {
+        Made::Chamberlin(response, second) => {
+            b.add("chamberlin", name, None);
+            b.setting(name, "response", response);
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
+            put(targets, index(reso), tgt(name, "level", Curve::Points(CHAMBERLIN_LEVEL)));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            // A second stage hears the first through its own soft clip, as Serum's does, with
+            // no drive or level of its own: the 24 dB types' a flat one at Q 0.5 at the same
+            // cutoff, PP 12's a second peak at Var on the effects filter's cutoff scale, at the
+            // same resonance (measured: 327, 1438, and 3074 Hz at Var 0.5, 0.7, and 0.8,
+            // wherever the cutoff is).
+            if !matches!(second, Second::None) {
+                let after = format!("{name} 2");
+                b.add("chamberlin", &after, None);
+                b.setting(&after, "response", response);
+                b.connect(name, "audio", &after, "audio");
+                if let Second::PeakAtVar = second {
+                    put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(&after, "cutoff", Curve::FxCutoff));
+                    put(targets, index(reso), tgt(&after, "Q", Curve::Points(CHAMBERLIN_Q)));
+                } else {
+                    put(targets, index(cut), tgt(&after, "cutoff", curve));
+                    b.set(&after, "Q", 0.5);
+                }
+                out = after;
+            }
+        }
         Made::Svf(response, stages) => {
             b.add(response, name, None);
             put(targets, index(cut), tgt(name, "cutoff", curve));
@@ -266,22 +300,6 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("bell", name, None);
             b.setting(name, "band", band);
             put(targets, index(cut), tgt(name, "frequency", curve));
-        }
-        Made::Peak(poles, gains, falls) => {
-            // The level, then the band pass and its multiplier beside the dry sound, both into
-            // the drive's gain.
-            b.add("band pass", name, None);
-            put(targets, index(cut), tgt(name, "cutoff", curve));
-            put(targets, index(reso), tgt(name, "Q", Curve::Points(poles)));
-            let amount = format!("{name} amount");
-            b.add("gain", &amount, None);
-            b.connect(name, "audio", &amount, "audio");
-            put(targets, index(reso), tgt(&amount, "amplitude", Curve::Points(gains)));
-            if falls {
-                put(targets, index(reso), tgt(&level, "dB", Curve::Points(SVF_DB)));
-            }
-            out = svf_drive(b, name, &amount, patch, targets, drive);
-            b.connect(&level, "audio", &out, "audio");
         }
         Made::Bell(gains, falls) => {
             b.add("bell", name, None);
