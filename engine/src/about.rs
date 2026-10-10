@@ -728,6 +728,20 @@ static ABOUT: &[About] = &[
         settings: &[("key tracking", FILTER_TRACKING)],
     },
     About {
+        name: "ring modulator",
+        text: "Multiplies the sound by a sine, as Serum's Ring Mod filter types do: the sine is a filter ringing by itself at the frequency, so it is smooth and steady, and the sound comes out at the sums and differences of its own frequencies and the sine's, metallic and bell-like, or as a tremolo when the frequency is very low. With two rings it multiplies by a second sine too, an interval away. You can use it for clangorous bells, robot voices, and harsh sci-fi textures, and with key tracking for tones that stay in tune.",
+        inputs: &[
+            ("audio", "The sound to be multiplied."),
+            ("frequency", "The ring's frequency, in hertz."),
+            ("interval", "With two rings, how far the second is from the first, in octaves, up or down."),
+            ("drive", "How hard the sound meets the soft clip first, in dB."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the multiplied sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The multiplied sound.")],
+        settings: &[("rings", "One sine, or two multiplied in turn: Serum's Ring Mod and Ring Modx2."), ("key tracking", FILTER_TRACKING)],
+    },
+    About {
         name: "vowel filter",
         text: "A talking filter built as Serum builds its formant filters: three to five band passes at once, set where a voice's formants sit for a vowel, so a buzzy sound speaks or sings. The frequency glides through the vowels as it rises, and the voice moves the formants as a different singer's would. You can use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir.",
         inputs: &[

@@ -26,6 +26,8 @@ enum Made {
     Digital(&'static str),
     /// Serum's German LP: the saturating ladder.
     Saturating,
+    /// Serum's Ring Mod, or with two rings Ring Modx2: the ring modulator.
+    Ring(bool),
     /// Serum's comb, Cmb + to Flg HL6-: the feedback comb, of a loop filter, negative or not,
     /// flanging or not.
     Feedback(&'static str, bool, bool),
@@ -111,6 +113,8 @@ fn kind(t: usize) -> (Made, bool) {
         71 | 72 => (Eq("low shelf"), false),
         73 => (Eq("bell"), false),
         74 | 75 => (Eq("high shelf"), false),
+        76 => (Ring(false), true),
+        77 => (Ring(true), true),
         78 => (Hold, true),
         79 => (Hold, false),
         80 => (Reverb("combs"), true),
@@ -297,6 +301,22 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(cut), tgt(name, "cutoff", Curve::Times(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 8.3287 / 8.1758)));
             put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.4444)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+        }
+        Made::Ring(two) => {
+            // Serum's Ring Mod as its code builds it (reference/serum-filter.md, section 4): the
+            // sound through the drive and soft clip times the filter's stage ringing at the
+            // cutoff at a damping of -0.1, or times a second ringing at the cutoff knob plus
+            // 2 Var - 1 on the stage's own table, 10.666 octaves a knob (copied: its coefficient
+            // 10.67 octaves below the first's at Var 0, and 4.27 at 0.3), and the wet twice the
+            // mix.
+            b.add("ring modulator", name, None);
+            if two {
+                b.setting(name, "rings", "two");
+                put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(name, "interval", Curve::Line(-10.666, 10.666)));
+            }
+            put(targets, index(cut), tgt(name, "frequency", curve));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            b.set(name, "wet", 2.0);
         }
         Made::Reverb(form) => {
             // Serum's Reverb, Combs, and Allpasses as its code builds them (reference/serum-

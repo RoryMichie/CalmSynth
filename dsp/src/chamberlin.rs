@@ -220,6 +220,43 @@ impl Chamberlin {
     }
 }
 
+/// Serum's Ring Mod's oscillator: the filter's stage at a damping of -0.1 with nothing coming in,
+/// ringing up of itself until its saturation holds it, a sine at the cutoff, its low taken.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ringing(Chamberlin);
+
+impl Ringing {
+    /// Serum's damping: the ring grows a little each cycle until the band's cubic holds it.
+    pub const DAMPING: f32 = -0.1;
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The ring at `cutoff` hertz times `scale`, a sample at a time into `output`, brought back
+    /// to the rate as the filter's responses are. It starts struck, so that it is ringing at
+    /// once, as Serum's has rung since the voice was first played.
+    pub fn run(&mut self, cutoff: &[f32], scale: f32, period: f32, output: &mut [f32]) {
+        let f = &mut self.0;
+        if f.low == 0.0 && f.band == 0.0 {
+            f.band = 1.0;
+        }
+        for (&hertz, out) in cutoff.iter().zip(output.iter_mut()) {
+            let along = (hertz * scale * period).clamp(0.0, 0.48);
+            let coefficient = twice_sin(std::f32::consts::PI * along / STEPS as f32);
+            let mut sum = 0.0;
+            for _ in 0..STEPS / 2 {
+                let before = f.last;
+                let first = f.step(ChamberlinResponse::LowPass, 0.0, coefficient, Self::DAMPING);
+                let second = f.step(ChamberlinResponse::LowPass, 0.0, coefficient, Self::DAMPING);
+                sum += 0.25 * before + 0.5 * first + 0.25 * second;
+                f.last = second;
+            }
+            *out = sum / (STEPS / 2) as f32;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,6 +317,19 @@ mod tests {
         let mut g = Chamberlin::new();
         g.run(ChamberlinResponse::LowBandHigh, &input[..1000], &vec![900.0; 1000], 1.0, &vec![3.0; 1000], &vec![1.0; 1000], &vec![1.0; 1000], &morph[..1000], 1.0 / 48_000.0, &mut out[..1000]);
         assert!(g.weights[0] > 0.3, "after 19 ms {:?}", g.weights);
+    }
+
+    #[test]
+    fn a_ring_is_a_steady_sine_at_its_cutoff() {
+        // Ringing at 440 Hz: after its first moments a steady level, its zero crossings 440 a
+        // second.
+        let n = 48_000;
+        let mut out = vec![0.0; n];
+        Ringing::new().run(&vec![440.0; n], 1.0, 1.0 / 48_000.0, &mut out);
+        let (early, late) = (rms(&out[12_000..24_000]), rms(&out[36_000..]));
+        assert!(late > 0.1 && (early / late - 1.0).abs() < 0.01, "{early} then {late}");
+        let crossings = out[24_000..].windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        assert!((crossings as i32 - 220).abs() <= 2, "{crossings} rising crossings in half a second");
     }
 
     #[test]
