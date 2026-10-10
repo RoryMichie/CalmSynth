@@ -25,6 +25,7 @@ pub mod eq;
 pub mod fft;
 pub mod grains;
 pub mod hilbert;
+pub mod hyper;
 pub mod files;
 pub mod ladder;
 pub mod line;

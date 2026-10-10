@@ -58,7 +58,7 @@ pub use glitch::BufferGlitch;
 pub use granular::{GrainRests, GranularOscillator, Granulator};
 pub use spectral::{SpectralCompressor, SpectralWay};
 pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
-pub use delays::{Chorus, Comb, Delay, Echo, Flanger, PitchShifter};
+pub use delays::{Chorus, Comb, Delay, Echo, Flanger, PitchShifter, UnisonEffect};
 pub use reverb::Reverb;
 pub use surge_reverbs::{Reverb1, Reverb2, SpringReverb};
 pub use nimbus::Nimbus;

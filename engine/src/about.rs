@@ -676,6 +676,24 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "unison effect",
+        text: "Copies of the sound laid over it, each held a little sharp and then a little flat in turn, built as Serum builds its Hyper and Dimension. Each copy's pitch is steady while it is sharp or flat and turns over at once, so the copies beat against the sound like detuned unison voices rather than wobbling like a chorus. The copies hear the sound with its lows taken off below 240 Hz, so the bass stays solid. After them the Dimension spreads the sound across the stereo field with four short delays. You can use it to thicken a single note into a supersaw-like wall, to widen pads, or, with few copies and a slow rate, for a gentle shimmer.",
+        inputs: &[
+            ("audio", "The sound to be thickened."),
+            ("rate", "How fast the copies turn over between sharp and flat, in hertz: each copy runs at its own multiple of this, from about half to twice it, so they never line up. Serum's rate knob is this as its square, 0.4 being 0.16 Hz."),
+            ("depth", "How far the copies' delays swing, in milliseconds. The pitch each copy is held off by is the depth times its rate, so more depth or more rate is more detune. Serum's detune knob is 0.4 milliseconds plus 40 times the knob."),
+            ("dry", "How loud the sound itself stays, as a plain multiplier."),
+            ("wet", "How loud the copies are, as a plain multiplier. Each copy plays at this level, so more copies are louder."),
+            ("dimension", "The length of the Dimension's first delay, in milliseconds; the other three are each 1.18 times the one before. Longer delays give a wider, roomier spread."),
+            ("dimension mix", "How much of the Dimension's spread is added, from 0 for none to 1."),
+        ],
+        outputs: &[("audio", "The sound with its copies and spread.")],
+        settings: &[
+            ("copies", "How many copies are laid over the sound, from 0 to 7. At 0 only the dry sound and the Dimension are heard."),
+            ("retrigger", "Whether each new note puts every copy back where it starts, so that every note begins alike. Off, the copies run on from note to note."),
+        ],
+    },
+    About {
         name: "Korg 35",
         text: "A model of the Korg 35, the filter of the MS-20, ported from Surge XT. It has a low pass of 12 dB an octave and a high pass. Its resonance and saturation give it an aggressive, screaming character. You can use it for acid lines, snarling leads, and anything that wants to sound raw.",
         inputs: &[

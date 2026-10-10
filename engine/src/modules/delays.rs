@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use calmsynth_dsp::hyper::{self, Hyper, HyperSettings};
 use calmsynth_dsp::line::Line;
 
 use crate::document::EditError;
@@ -614,6 +615,148 @@ impl Voice for ChorusVoice {
             let m = mix[at].clamp(0.0, 1.0);
             left[at] = x[0] * (1.0 - m) + wet[0] * m;
             right[at] = x[1] * (1.0 - m) + wet[1] * m;
+        }
+    }
+}
+
+/// Serum's Hyper and Dimension, as its code builds them (dsp/src/hyper.rs): up to seven copies of
+/// the sound, high-passed at 240 Hz, each held a steady way sharp and then flat as its delay rises
+/// and falls in straight lines, summed at full level each and mixed by a dry and a wet gain; then
+/// four delays of the two channels' sum, turned by a sine and a cosine, added to the left and
+/// taken from the right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UnisonEffect {
+    pub copies: usize,
+    pub retrigger: bool,
+    pub rate: f32,
+    pub depth: f32,
+    pub dry: f32,
+    pub wet: f32,
+    pub dimension: f32,
+    pub dimension_mix: f32,
+}
+
+impl Default for UnisonEffect {
+    /// Serum's Hyper as it starts: four copies, its rate at 0.4 and detune at 0.25, half wet,
+    /// and the Dimension at half size and not mixed in.
+    fn default() -> Self {
+        Self { copies: 4, retrigger: false, rate: 0.16, depth: 10.4, dry: 0.7222, wet: 0.5, dimension: 65.0, dimension_mix: 0.0 }
+    }
+}
+
+impl UnisonEffect {
+    pub const AUDIO: usize = 0;
+    pub const RATE: usize = 1;
+    pub const DEPTH: usize = 2;
+    pub const DRY: usize = 3;
+    pub const WET: usize = 4;
+    pub const DIMENSION: usize = 5;
+    pub const DIMENSION_MIX: usize = 6;
+}
+
+impl ModuleSpec for UnisonEffect {
+    fn name(&self) -> &'static str {
+        "unison effect"
+    }
+
+    fn short_name(&self) -> &'static str {
+        "unison"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![
+            Setting {
+                category: "",
+                name: "copies",
+                value: SettingValue::Whole { value: self.copies as i64, least: 0, most: hyper::MOST_COPIES as i64 },
+            },
+            Setting { category: "", name: "retrigger", value: SettingValue::Switch(self.retrigger) },
+        ]
+    }
+
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "copies" => changed.copies = change.whole(0, hyper::MOST_COPIES as i64)? as usize,
+            "retrigger" => changed.retrigger = change.switch()?,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        vec![
+            Input::audio("audio"),
+            Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 2.0),
+            Input::parameter("depth", self.depth, Combines::Adds).unit("milliseconds").range(0.0, hyper::LONGEST_DEPTH_MS as f32).nudged_by(0.5),
+            Input::parameter("dry", self.dry, Combines::Adds),
+            Input::parameter("wet", self.wet, Combines::Adds),
+            Input::parameter("dimension", self.dimension, Combines::Adds).unit("milliseconds").range(0.0, hyper::LONGEST_DIMENSION_MS as f32).nudged_by(1.0),
+            Input::parameter("dimension mix", self.dimension_mix, Combines::Adds),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<UnisonVoice>::memory(voices) + voices * Hyper::bytes(config.sample_rate)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || UnisonVoice {
+            hyper: Hyper::new(config.sample_rate),
+            copies: self.copies,
+            retrigger: self.retrigger,
+            gate: false,
+        })
+    }
+}
+
+struct UnisonVoice {
+    hyper: Hyper,
+    copies: usize,
+    retrigger: bool,
+    gate: bool,
+}
+
+impl Voice for UnisonVoice {
+    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        // A note beginning puts every copy's phase back, where retrigger is on.
+        if self.retrigger && note.gate && !self.gate {
+            self.hyper.retrigger();
+        }
+        self.gate = note.gate;
+        let sound = inputs.stereo(UnisonEffect::AUDIO);
+        let rate = inputs.mono(UnisonEffect::RATE);
+        let depth = inputs.mono(UnisonEffect::DEPTH);
+        let dry = inputs.mono(UnisonEffect::DRY);
+        let wet = inputs.mono(UnisonEffect::WET);
+        let dimension = inputs.mono(UnisonEffect::DIMENSION);
+        let mix = inputs.mono(UnisonEffect::DIMENSION_MIX);
+        let [left, right] = outputs.stereo(0);
+        for at in 0..sound[0].len() {
+            let s = HyperSettings {
+                copies: self.copies,
+                rate: f64::from(rate[at].max(0.0)),
+                depth: f64::from(depth[at]),
+                dry: dry[at],
+                wet: wet[at],
+                dimension: f64::from(dimension[at]),
+                dimension_mix: mix[at],
+            };
+            let [l, r] = self.hyper.next([sound[0][at], sound[1][at]], &s);
+            left[at] = l;
+            right[at] = r;
         }
     }
 }
