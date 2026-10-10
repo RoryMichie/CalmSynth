@@ -995,11 +995,13 @@ pub struct FeedbackCombFilter {
     pub dry: f32,
     pub wet: f32,
     pub kind: CombLoop,
+    /// Hears the delayed sound itself, the feedback on what goes back in: Serum's Flg types.
+    pub flange: bool,
 }
 
 impl Default for FeedbackCombFilter {
     fn default() -> Self {
-        Self { frequency: 440.0, feedback: 0.5, filter: 0.0, dry: 0.5, wet: 0.5, kind: CombLoop::Plain }
+        Self { frequency: 440.0, feedback: 0.5, filter: 0.0, dry: 0.5, wet: 0.5, kind: CombLoop::Plain, flange: false }
     }
 }
 
@@ -1023,19 +1025,27 @@ impl ModuleSpec for FeedbackCombFilter {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            category: "",
-            name: "loop filter",
-            value: SettingValue::Choice {
-                chosen: COMB_LOOPS.iter().position(|&k| k == self.kind).unwrap_or(0),
-                options: options::COMB_LOOP_FILTERS,
+        vec![
+            Setting {
+                category: "",
+                name: "form",
+                value: SettingValue::Choice { chosen: usize::from(self.flange), options: options::COMB_FORMS },
             },
-        }]
+            Setting {
+                category: "",
+                name: "loop filter",
+                value: SettingValue::Choice {
+                    chosen: COMB_LOOPS.iter().position(|&k| k == self.kind).unwrap_or(0),
+                    options: options::COMB_LOOP_FILTERS,
+                },
+            },
+        ]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
+            "form" => changed.flange = change.choice(options::COMB_FORMS)? == 1,
             "loop filter" => changed.kind = COMB_LOOPS[change.choice(options::COMB_LOOP_FILTERS)?],
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -1071,9 +1081,10 @@ impl ModuleSpec for FeedbackCombFilter {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let kind = self.kind;
+        let (kind, flange) = (self.kind, self.flange);
         Each::build(numbering.count, || FeedbackCombVoice {
             kind,
+            flange,
             channels: [FeedbackComb::new(config.sample_rate), FeedbackComb::new(config.sample_rate)],
         })
     }
@@ -1081,6 +1092,7 @@ impl ModuleSpec for FeedbackCombFilter {
 
 struct FeedbackCombVoice {
     kind: CombLoop,
+    flange: bool,
     channels: [FeedbackComb; 2],
 }
 
@@ -1100,7 +1112,7 @@ impl Voice for FeedbackCombVoice {
         for (c, out) in [left, right].into_iter().enumerate() {
             for at in 0..sound[c].len() {
                 let s = CombSettings { frequency: frequency[at], feedback: feedback[at], filter: filter[at], drive: drive[at], dry: dry[at], wet: wet[at] };
-                out[at] = self.channels[c].next(sound[c][at], &s, self.kind);
+                out[at] = self.channels[c].next(sound[c][at], &s, self.kind, self.flange);
             }
         }
     }

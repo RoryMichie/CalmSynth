@@ -8,9 +8,13 @@
 //! line[n] = x
 //! d glides to 2 rate / frequency + 1 by pi 50 / (4 rate) of the way a step
 //! y = the line read at n - d, between samples by the Catmull-Rom cubic
-//! v = loop(clamp(g y, -5/6, 5/6))
-//! line[n - 1] += v;  out = wet v + dry x_before
+//! rings:   v = loop(clamp(g y, -5/6, 5/6));  line[n - 1] += v
+//! flange:  v = loop(clamp(y, -5/6, 5/6));    line[n - 1] += g v
+//! out = wet v + dry x_before
 //! ```
+//!
+//! Rings, Serum's Cmb types, hears only what goes round; flange, its Flg types, hears the delayed
+//! sound itself whatever the feedback, so that with the dry it cuts notches even at none.
 //!
 //! The loop's filter is a high pass at about 1 Hz against a creeping offset, or a one-pole low
 //! pass after it, or a one-pole high pass of its own, or both one-poles in a row; each one-pole
@@ -144,7 +148,7 @@ impl FeedbackComb {
         ((c3 * t + c2) * t + c1) * t + p1
     }
 
-    pub fn next(&mut self, x: f32, s: &CombSettings, kind: CombLoop) -> f32 {
+    pub fn next(&mut self, x: f32, s: &CombSettings, kind: CombLoop, flange: bool) -> f32 {
         let x = soft_clip(x * s.drive);
         let longest = (self.mask - 4) as f32;
         let target = (2.0 * self.rate / s.frequency.max(LOWEST) + 1.0).clamp(2.0, longest);
@@ -167,7 +171,7 @@ impl FeedbackComb {
             self.line[self.at] = x;
             self.delay += (target - self.delay) * glide;
             let y = self.read(self.at as f32 + (self.line.len() as f32) - self.delay);
-            let back = (g * y).clamp(-MOST_BACK, MOST_BACK);
+            let back = (if flange { y } else { g * y }).clamp(-MOST_BACK, MOST_BACK);
             let v = match kind {
                 CombLoop::Plain | CombLoop::LowPass => {
                     // The blocker in one step: its low moves by the high it left, and the high is
@@ -183,7 +187,7 @@ impl FeedbackComb {
                 }
             };
             let behind = self.at.wrapping_sub(1) & self.mask;
-            self.line[behind] += v;
+            self.line[behind] += if flange { g * v } else { v };
             sum += s.wet * v + s.dry * self.before;
             self.before = x;
             self.at += 1;
@@ -206,7 +210,7 @@ mod tests {
         // time after times the feedback, the blocker taking next to nothing.
         let mut comb = FeedbackComb::new(48_000.0);
         let s = settings(480.0, 0.5);
-        let out: Vec<f32> = (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain)).collect();
+        let out: Vec<f32> = (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain, false)).collect();
         let peak = |from: usize, to: usize| out[from..to].iter().fold(0.0f32, |m, v| m.max(v.abs()));
         let (first, second) = (peak(90, 110), peak(190, 210));
         assert!(first > 0.03 && (second / first - 0.5).abs() < 0.05, "{first} {second}");
@@ -217,7 +221,7 @@ mod tests {
     fn a_negative_feedback_turns_each_return_over() {
         let mut comb = FeedbackComb::new(48_000.0);
         let s = settings(480.0, -0.5);
-        let out: Vec<f32> = (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain)).collect();
+        let out: Vec<f32> = (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain, false)).collect();
         let sum = |from: usize, to: usize| out[from..to].iter().sum::<f32>();
         assert!(sum(90, 110) < 0.0 && sum(190, 210) > 0.0, "{} {}", sum(90, 110), sum(190, 210));
     }
@@ -229,9 +233,23 @@ mod tests {
             let s = CombSettings { frequency: 3_000.0, feedback: 1.0, filter: 3.0, drive: 16.0, dry: 1.0, wet: 1.0 };
             for i in 0..50_000 {
                 let x = if i % 37 < 18 { 1.0 } else { -1.0 };
-                let y = comb.next(x, &s, kind);
+                let y = comb.next(x, &s, kind, i % 2 == 0);
                 assert!(y.is_finite() && y.abs() < 10.0, "{kind:?} at {i}: {y}");
             }
         }
+    }
+
+    #[test]
+    fn a_flange_hears_the_delayed_sound_at_no_feedback_and_cuts_notches_with_the_dry() {
+        // Dry and wet alike at no feedback: the sound and itself a period late, which cancel at
+        // half the frequency.
+        let s = CombSettings { frequency: 480.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.5, wet: 0.5 };
+        let level = |hertz: f32| {
+            let mut comb = FeedbackComb::new(48_000.0);
+            let out: Vec<f32> = (0..24_000).map(|i| comb.next(0.1 * (std::f32::consts::TAU * hertz * i as f32 / 48_000.0).sin(), &s, CombLoop::Plain, true)).collect();
+            (out[12_000..].iter().map(|v| v * v).sum::<f32>() / 12_000.0).sqrt()
+        };
+        let (notch, peak) = (level(240.0), level(480.0));
+        assert!(notch < 0.1 * peak, "{notch} {peak}");
     }
 }

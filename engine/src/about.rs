@@ -689,7 +689,10 @@ static ABOUT: &[About] = &[
             ("wet", "How loud the ringing is, as a plain multiplier."),
         ],
         outputs: &[("audio", "The combed sound.")],
-        settings: &[("loop filter", "The filter inside the loop, which acts again on every return, so the ring changes as it dies: none (only a high pass at about 1 Hz against a creeping offset), low pass for a ring that darkens, high pass for one that thins, or both.")],
+        settings: &[
+            ("form", "Rings hears only what goes round the loop, so with no feedback the wet is silent: Serum's comb. Flange hears the delayed sound itself, the feedback only on what goes back in, so that with the dry it cuts notches even with no feedback: Serum's flanging comb."),
+            ("loop filter", "The filter inside the loop, which acts again on every return, so the ring changes as it dies: none (only a high pass at about 1 Hz against a creeping offset), low pass for a ring that darkens, high pass for one that thins, or both."),
+        ],
     },
     About {
         name: "digital ladder",
