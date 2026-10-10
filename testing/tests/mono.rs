@@ -97,9 +97,11 @@ fn a_key_after_silence_does_not_glide() {
 #[test]
 fn retriggering_jumps_and_letting_go_goes_back_to_the_key_still_held() {
     let played = [pressed(0, 60), pressed(1000, 72), released(2000, 72)];
+    // Each retriggered note is a voice of its own, the one before fading out in 5 ms (240
+    // samples), so the key heard summed over the voices is the new one's once the fade is done.
     let key = key(Polyphony::MonoRetrigger, by_time(0.01), &played, 3000);
-    assert!((key[1000] - 3.0).abs() < 1e-4);
-    assert!((key[2000] - -9.0).abs() < 1e-4);
+    assert!((key[1240] - 3.0).abs() < 1e-4);
+    assert!((key[2240] - -9.0).abs() < 1e-4);
     // And with glide, it glides back.
     let key = self::key(Polyphony::MonoGlide, by_time(0.01), &played, 3000);
     assert!((key[2000] - 3.0).abs() < 1e-4);
@@ -132,7 +134,7 @@ fn legato_does_not_retrigger_and_retriggering_does() {
     assert!(legato[900..3000].iter().all(|&l| (l - 0.5).abs() < 1e-3));
     // Retriggering: it attacks again, up to full.
     let again = envelope_under(Polyphony::MonoRetrigger, &played);
-    assert!(again[1000..1100].contains(&1.0));
+    assert!(again[1000..1100].iter().any(|&l| l >= 1.0));
 }
 
 #[test]
@@ -143,5 +145,19 @@ fn a_mono_patch_plays_one_note_at_a_time() {
     let note = patch.add(NoteSignals);
     let gate = heard(&mut patch, note.port(NoteSignals::GATE), &played, 100);
     assert_eq!(gate[50], 1.0);
-    assert!((key(Polyphony::MonoRetrigger, by_time(0.0), &played, 100)[50] - -2.0).abs() < 1e-4);
+    assert!((key(Polyphony::MonoRetrigger, by_time(0.0), &played, 600)[300] - -2.0).abs() < 1e-4);
+}
+
+#[test]
+fn a_retriggered_note_fades_the_one_before_out_and_does_not_cut_it() {
+    // Middle C, then the C above: the C's voice fades down a straight line over 240 samples
+    // beside the new note's, as a poly patch's taken note does, where cutting it clicked.
+    let played = [pressed(0, 60), pressed(1000, 72)];
+    let key = key(Polyphony::MonoRetrigger, by_time(0.0), &played, 1600);
+    for done in 0..240u32 {
+        let fading = -9.0 * calmsynth_engine::polyphony::fade_gain(done, 240);
+        let at = key[1000 + done as usize];
+        assert!((at - (3.0 + fading)).abs() < 1e-3, "{done}: {at}");
+    }
+    assert!((key[1240] - 3.0).abs() < 1e-4);
 }

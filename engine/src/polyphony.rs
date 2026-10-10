@@ -39,13 +39,10 @@ impl Polyphony {
         !matches!(self, Self::Poly(_))
     }
 
-    /// How many voices the engine runs for it: a poly patch's own and the spares its taken
-    /// notes fade out in, and a mono patch's one.
+    /// How many voices the engine runs for it: its own and the spares its taken notes fade out
+    /// in, a mono patch's as a poly patch's.
     pub fn running_voices(self) -> usize {
-        match self {
-            Self::Poly(voices) => voices + crate::module::SPARE_VOICES,
-            Self::MonoGlide | Self::MonoRetrigger => 1,
-        }
+        self.voices() + crate::module::SPARE_VOICES
     }
 }
 

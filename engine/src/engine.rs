@@ -121,7 +121,7 @@ pub const UNSOUND: &str = "not a number";
 
 /// Which voices are sounding, and what each is playing.
 struct VoiceBoard {
-    /// How many voices there are to give out, the spares of a poly patch among them, and how
+    /// How many voices there are to give out, the spares among them, and how
     /// many of them may sound at once before a note is taken, the patch's own.
     voices: usize,
     limit: usize,
@@ -155,6 +155,9 @@ struct VoiceBoard {
     sample_rate: f64,
     /// The keys held, and the pitch, when the patch is mono.
     mono: Mono,
+    /// The voice a mono patch's note is in: each note begun or retriggered takes a voice of its
+    /// own, the one before fading out as a poly patch's taken note does.
+    mono_voice: usize,
     /// Smart poly glide: how, its window in samples, each voice's pitch, and the chords.
     poly_glide: PolyGlide,
     window: u64,
@@ -190,6 +193,7 @@ impl VoiceBoard {
             },
             sample_rate: 48_000.0,
             mono: Mono::new(),
+            mono_voice: 0,
             poly_glide: PolyGlide::default(),
             window: 0,
             gliders: [Glider::new(); MOST_RUNNING_VOICES],
@@ -234,6 +238,7 @@ impl VoiceBoard {
         self.chords.clear();
         self.global[0].gate = false;
         self.mono.clear();
+        self.mono_voice = 0;
     }
 
     /// The pedal went down or came up: every note is told.
@@ -255,7 +260,7 @@ impl VoiceBoard {
         if self.polyphony.is_mono() {
             self.mono.advance();
             let frequency = self.mono.frequency();
-            self.notes[0].frequency = frequency;
+            self.notes[self.mono_voice].frequency = frequency;
             self.global[0].frequency = frequency;
         } else if self.gliding() {
             for &voice in &self.sounding[..self.count] {
@@ -311,7 +316,7 @@ impl VoiceBoard {
     /// off, and in a mono patch its one voice.
     fn press(&mut self, key: u8, velocity: f32) -> (usize, bool) {
         let first = !self.global[0].gate;
-        if !self.polyphony.is_mono() {
+        {
             let fading = |board: &Self, voice: usize| board.fades[voice].is_some();
             if let Some(most) = self.held {
                 loop {
@@ -358,6 +363,9 @@ impl VoiceBoard {
         self.began[voice] = self.pressed;
         self.pressed += 1;
         self.global[0] = note;
+        if self.polyphony.is_mono() {
+            self.mono_voice = voice;
+        }
         (voice, first)
     }
 
@@ -922,29 +930,28 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
 /// velocity; a move legato changes only where the pitch is going, and tells nothing.
 fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange, now: u64) {
     match change {
-        MonoChange::Begin { key, velocity } => {
-            let (voice, first) = voices.press(key, velocity);
-            running.note_on(voice, first, now);
-        }
-        MonoChange::Move {
+        MonoChange::Begin { key, velocity }
+        | MonoChange::Move {
             key,
             velocity,
-            retrigger,
+            retrigger: true,
         } => {
-            voices.keys[0] = key;
-            voices.notes[0].key = key;
-            voices.notes[0].frequency = voices.mono.frequency();
-            if retrigger {
-                voices.notes[0].velocity = velocity;
-                voices.notes[0].gate = true;
-                running.note_on(0, false, now);
-            } else {
-                running.note_moved(0);
-            }
-            voices.global[0] = voices.notes[0];
+            // A note begun or retriggered takes a voice of its own, the one before fading out.
+            let (voice, first) = voices.press(key, velocity);
+            voices.notes[voice].frequency = voices.mono.frequency();
+            voices.global[0] = voices.notes[voice];
+            running.note_on(voice, first, now);
+        }
+        MonoChange::Move { key, .. } => {
+            let voice = voices.mono_voice;
+            voices.keys[voice] = key;
+            voices.notes[voice].key = key;
+            voices.notes[voice].frequency = voices.mono.frequency();
+            running.note_moved(voice);
+            voices.global[0] = voices.notes[voice];
         }
         MonoChange::End => {
-            voices.notes[0].gate = false;
+            voices.notes[voices.mono_voice].gate = false;
             voices.global[0].gate = false;
         }
         MonoChange::Nothing => {}

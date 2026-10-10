@@ -88,10 +88,7 @@ pub fn render_one_sample_at_a_time(
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
     let settled = document.per_voice();
     let polyphony = document.polyphony();
-    let running = match polyphony {
-        Polyphony::Poly(voices) => voices + calmsynth_engine::SPARE_VOICES,
-        _ => 1,
-    };
+    let running = polyphony.voices() + calmsynth_engine::SPARE_VOICES;
     let fade_length = ((config.sample_rate * 0.005).round() as u32).max(1);
     // Bodies, as the planner has them: a module of one half is one body, and a module of two
     // halves is a voice body and a whole body, the whole fed by the voice along a hidden wire.
@@ -279,6 +276,8 @@ pub fn render_one_sample_at_a_time(
     let mut pace = 1.0f32;
     let legato = (polyphony == Polyphony::MonoGlide).then_some(document.glide());
     let mut mono = Mono::new();
+    // The voice a mono note is in: each begun or retriggered takes its own.
+    let mut mono_voice = 0;
     // Smart poly glide: each voice's pitch, and the chords, played through the one Chords of
     // polyphony.rs as the engine plays them.
     let poly_glide = document.poly_glide();
@@ -312,8 +311,8 @@ pub fn render_one_sample_at_a_time(
             }
             if polyphony.is_mono() {
                 mono.advance();
-                notes[0].frequency = mono.frequency();
-                global[0].frequency = notes[0].frequency;
+                notes[mono_voice].frequency = mono.frequency();
+                global[0].frequency = notes[mono_voice].frequency;
             }
         }
         // What is to be done at this sample, in order: where a chunk begins, what the chord
@@ -401,41 +400,29 @@ pub fn render_one_sample_at_a_time(
             let played = match change {
                 None => event.played,
                 Some(MonoChange::Begin { key, velocity }) => Played::Pressed { key, velocity },
-                Some(MonoChange::End) => Played::Released { key: keys[0] },
+                Some(MonoChange::End) => Played::Released { key: keys[mono_voice] },
                 Some(MonoChange::Nothing) => continue,
                 Some(MonoChange::Move {
                     key,
                     velocity,
-                    retrigger,
-                }) => {
-                    keys[0] = key;
-                    notes[0].key = key;
-                    notes[0].frequency = mono.frequency();
-                    if !retrigger {
-                        for module in &mut modules {
-                            module.note_moved(0);
-                        }
+                    retrigger: true,
+                }) => Played::Pressed { key, velocity },
+                Some(MonoChange::Move { key, .. }) => {
+                    keys[mono_voice] = key;
+                    notes[mono_voice].key = key;
+                    notes[mono_voice].frequency = mono.frequency();
+                    for module in 0..placed.len() {
+                        let voice = if placed[module].per_voice { mono_voice } else { 0 };
+                        modules[module].note_moved(voice);
                     }
-                    if retrigger {
-                        notes[0].velocity = velocity;
-                        notes[0].gate = true;
-                        for module in 0..placed.len() {
-                            modules[module].note_on_at(0, false, time as u64);
-                        }
-                        for wire in wires.iter_mut().filter(|wire| wire.voiced) {
-                            for queue in &mut wire.on_the_way {
-                                *queue = VecDeque::from(vec![0.0; wire.delay]);
-                            }
-                        }
-                    }
-                    global[0] = notes[0];
+                    global[0] = notes[mono_voice];
                     continue;
                 }
             };
             match played {
                 Played::Pressed { key, velocity } => {
                     let first = !sounding.iter().any(|&voice| notes[voice].gate);
-                    if !polyphony.is_mono() {
+                    {
                         if let Some(most) = document.held() {
                             loop {
                                 let held: Vec<usize> = sounding
@@ -489,6 +476,10 @@ pub fn render_one_sample_at_a_time(
                     keys[voice] = key;
                     began[voice] = pressed;
                     pressed += 1;
+                    if polyphony.is_mono() {
+                        mono_voice = voice;
+                        notes[voice].frequency = mono.frequency();
+                    }
                     global[0] = notes[voice];
                     for module in 0..placed.len() {
                         let voice = if placed[module].per_voice { voice } else { 0 };
