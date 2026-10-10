@@ -35,7 +35,7 @@ Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, 
 
 ### 2.3. Warps
 
-* warp mode (category "warp"): none, sync, formant, quantize, bend, squeeze, pulse width. Inputs warp (the amount, 0 to 1) and warp phase (cycles, where the warp sits). Choosing a mode sets the warp input's rest to the mode's neutral amount, where it leaves the phase as it is.
+* warp mode (category "warp"): none, sync, formant, quantize, bend, squeeze, pulse width, and Serum's, half curves, midpoint, mirror, front pulse, steps. Inputs warp (the amount, 0 to 1) and warp phase (cycles, where the warp sits). Choosing a mode sets the warp input's rest to the mode's neutral amount, where it leaves the phase as it is.
 * spectral warp mode (category "spectral warp"): none, vocode, formant scale, harmonic stretch, inharmonic stretch, smear, random amplitudes, low pass, high pass, phase disperse, skew. Input spectral warp (0 to 1), its rest set to the mode's neutral amount when chosen.
 
 ### 2.4. Quality and interpolation
@@ -190,6 +190,18 @@ squeeze:     k = 0.05 + 1.9a; f = s(at - d)
 pulse width: v = s / (1 - a); |v| >= 0.5: silence; else read at v + d
              (the whole wave in the middle 1 - a of the cycle, round its start)
 neutral amounts: none, quantize, pulse width 0; sync, formant, bend, squeeze 0.5
+```
+
+Serum's phase warps, as its code has them (reference/serum-warps.md), p the phase as 0..1 less d, and d added back after:
+
+```text
+half curves: x = 2p, k = 1 - 1/a below a half;  x = 2(p - 0.5), k = 1 - 1/(1 - a), plus 0.5, above;
+             read at 0.5 x / (x + k (x - 1))          (Serum's Bend +, Bend -, Bend +/-)
+midpoint:    p < a: p / 2a;  else 0.5 + 0.5 (p - a) / (1 - a)      (Serum's Asym)
+mirror:      v = 2 min(p, 1 - p), then midpoint of v               (forwards, then backwards)
+front pulse: p < 1 - a: p / (1 - a);  else 0, the wave's start held  (Serum's PWM)
+steps:       n = 1022 (1 - a) + 2;  read at floor(n p + 0.5) / n     (Serum's quantize)
+neutral amounts: front pulse, steps (1024 steps) 0; half curves, midpoint 0.5; mirror always folds
 ```
 
 Sync and formant play the wave up to m times faster than the phase goes, so the harmonics kept are divided by m (the warp's speed); the other warps have corners of their own that no band limit removes. Vital's FM and RM warps are not here: a modulation into the phase input is FM, and a multiplying connection RM. Our arithmetic is double precision, so quantize at small amounts steps more finely than Vital's.

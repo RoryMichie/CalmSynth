@@ -240,6 +240,11 @@ pub(crate) mod options {
         "bend",
         "squeeze",
         "pulse width",
+        "half curves",
+        "midpoint",
+        "mirror",
+        "front pulse",
+        "steps",
     ];
     /// A wavetable oscillator's quality: how finely the harmonics its waves keep follow the pitch.
     pub const QUALITIES: &[&str] = &[

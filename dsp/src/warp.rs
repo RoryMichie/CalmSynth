@@ -33,14 +33,30 @@ pub enum PhaseWarp {
     /// The whole wave played in the middle 1 - a of the cycle, round its start, and silence for
     /// the rest.
     PulseWidth,
+    /// Serum's bend (reference/serum-warps.md): each half of the cycle bent by the curve
+    /// x / (x + k (x - 1)), x the share of the half gone, k = 1 - 1 / a in the first half and
+    /// 1 - 1 / (1 - a) in the second; straight at a half.
+    HalfCurves,
+    /// Serum's asym: the cycle's middle moved to a, the phase two straight lines either side;
+    /// straight at a half.
+    Midpoint,
+    /// Serum's mirror: the phase folded into 0 to 1 and back over the cycle, so that the wave is
+    /// played forwards and then backwards, its middle moved to a.
+    Mirror,
+    /// Serum's pulse width: the whole wave played in the first 1 - a of the cycle, the rest held
+    /// at the wave's start.
+    FrontPulse,
+    /// Serum's quantize: the phase in n = 1022 (1 - a) + 2 steps a cycle, from 1024 at 0 to 2 at 1,
+    /// each step read at its own start rounded to the nearest.
+    Steps,
 }
 
 impl PhaseWarp {
     /// The amount at which the warp leaves the phase as it is.
     pub fn neutral(self) -> f32 {
         match self {
-            Self::None | Self::Quantize | Self::PulseWidth => 0.0,
-            Self::Sync | Self::Formant | Self::Bend | Self::Squeeze => 0.5,
+            Self::None | Self::Quantize | Self::PulseWidth | Self::FrontPulse | Self::Steps => 0.0,
+            Self::Sync | Self::Formant | Self::Bend | Self::Squeeze | Self::HalfCurves | Self::Midpoint | Self::Mirror => 0.5,
         }
     }
 }
@@ -61,6 +77,11 @@ fn unsigned(phase: Phase) -> f64 {
 /// A phase as a share of its cycle, from -0.5 up to 0.5.
 fn signed(phase: Phase) -> f64 {
     phase as i64 as f64 / CYCLE
+}
+
+/// Serum's asym: the phase p, 0 to 1, with the cycle's middle moved to a.
+fn midpoint(p: f64, a: f64) -> f64 {
+    if p < a { 0.5 * p / a } else { 0.5 + 0.5 * (p - a) / (1.0 - a) }
 }
 
 /// A share of a cycle as a phase, wrapped round.
@@ -85,6 +106,9 @@ impl Warp {
             PhaseWarp::Bend => a,
             PhaseWarp::Squeeze => 0.05 + 1.9 * a,
             PhaseWarp::PulseWidth => 1.0 / (1.0 - a).max(1.0 / CYCLE),
+            PhaseWarp::HalfCurves | PhaseWarp::Midpoint | PhaseWarp::Mirror => a.clamp(1e-6, 1.0 - 1e-6),
+            PhaseWarp::FrontPulse => (1.0 - a).max(1e-9),
+            PhaseWarp::Steps => 1022.0 * (1.0 - a) + 2.0,
         };
         Self { warp, value }
     }
@@ -148,6 +172,39 @@ impl Warp {
                     (phase(v).wrapping_add(offset), 1.0)
                 }
             }
+            PhaseWarp::HalfCurves => {
+                let a = self.value;
+                let p = unsigned(at.wrapping_sub(offset));
+                let curve = |x: f64, k: f64| {
+                    let d = x + k * (x - 1.0);
+                    if d.abs() < 1e-12 { 0.0 } else { x / d }
+                };
+                let bent = if p < 0.5 {
+                    0.5 * curve(2.0 * p, 1.0 - 1.0 / a)
+                } else {
+                    0.5 + 0.5 * curve(2.0 * (p - 0.5), 1.0 - 1.0 / (1.0 - a))
+                };
+                (phase(bent).wrapping_add(offset), 1.0)
+            }
+            PhaseWarp::Midpoint => {
+                let p = unsigned(at.wrapping_sub(offset));
+                (phase(midpoint(p, self.value)).wrapping_add(offset), 1.0)
+            }
+            PhaseWarp::Mirror => {
+                let p = unsigned(at.wrapping_sub(offset));
+                let folded = 2.0 * p.min(1.0 - p);
+                (phase(midpoint(folded, self.value)).wrapping_add(offset), 1.0)
+            }
+            PhaseWarp::FrontPulse => {
+                let p = unsigned(at.wrapping_sub(offset));
+                let pulsed = if p < self.value { p / self.value } else { 0.0 };
+                (phase(pulsed).wrapping_add(offset), 1.0)
+            }
+            PhaseWarp::Steps => {
+                let n = self.value;
+                let p = unsigned(at.wrapping_sub(offset));
+                (phase((n * p + 0.5).floor() / n).wrapping_add(offset), 1.0)
+            }
         }
     }
 }
@@ -168,6 +225,27 @@ mod tests {
     }
 
     #[test]
+    fn serum_s_warps_put_the_phase_where_its_code_does() {
+        // Bend: at a = 0.3 a quarter of the way is x = 0.5 through the first half, bent by
+        // k = 1 - 1/0.3: 0.5 * 0.5 / (0.5 + k (0.5 - 1)) = 0.25 / (0.5 + 1.1667) = 0.15.
+        let (at, _) = warped(PhaseWarp::HalfCurves, 0.3, 0.25);
+        assert!((at - 0.15).abs() < 1e-6, "{at}");
+        // Asym: the middle at a.
+        assert!((warped(PhaseWarp::Midpoint, 0.2, 0.1).0 - 0.25).abs() < 1e-6);
+        assert!((warped(PhaseWarp::Midpoint, 0.2, 0.6).0 - 0.75).abs() < 1e-6);
+        // Mirror: forwards to the middle of the cycle and back.
+        assert!(close(warped(PhaseWarp::Mirror, 0.5, 0.25).0, 0.5));
+        assert!(close(warped(PhaseWarp::Mirror, 0.5, 0.75).0, 0.5));
+        assert!(close(warped(PhaseWarp::Mirror, 0.5, 0.4999999).0, 0.9999998));
+        // Pulse width: the wave in the first half, then held at its start.
+        assert!(close(warped(PhaseWarp::FrontPulse, 0.5, 0.25).0, 0.5));
+        assert!(close(warped(PhaseWarp::FrontPulse, 0.5, 0.75).0, 0.0));
+        // Quantize: two steps at 1, read at 0 and at a half.
+        assert!(close(warped(PhaseWarp::Steps, 1.0, 0.2).0, 0.0));
+        assert!(close(warped(PhaseWarp::Steps, 1.0, 0.3).0, 0.5));
+    }
+
+    #[test]
     fn every_warp_is_straight_at_its_neutral_amount() {
         for warp in [
             PhaseWarp::None,
@@ -176,6 +254,9 @@ mod tests {
             PhaseWarp::Bend,
             PhaseWarp::Squeeze,
             PhaseWarp::PulseWidth,
+            PhaseWarp::HalfCurves,
+            PhaseWarp::Midpoint,
+            PhaseWarp::FrontPulse,
         ] {
             for n in 0..200 {
                 let u = n as f64 / 200.0 + 0.001_3;

@@ -99,7 +99,7 @@ const SYNC_SMOOTHINGS_IN_ORDER: [SyncSmoothing; 2] = [SyncSmoothing::Smooth, Syn
 pub const ALIASED: u32 = u32::MAX;
 
 /// The phase warps, in the order the warp setting lists them.
-const PHASE_WARPS_IN_ORDER: [PhaseWarp; 7] = [
+const PHASE_WARPS_IN_ORDER: [PhaseWarp; 12] = [
     PhaseWarp::None,
     PhaseWarp::Sync,
     PhaseWarp::Formant,
@@ -107,6 +107,11 @@ const PHASE_WARPS_IN_ORDER: [PhaseWarp; 7] = [
     PhaseWarp::Bend,
     PhaseWarp::Squeeze,
     PhaseWarp::PulseWidth,
+    PhaseWarp::HalfCurves,
+    PhaseWarp::Midpoint,
+    PhaseWarp::Mirror,
+    PhaseWarp::FrontPulse,
+    PhaseWarp::Steps,
 ];
 
 /// The spectral warps, in the order the spectral warp setting lists them.
