@@ -18,7 +18,7 @@ Inputs:
 * drive: dB, the gain into the soft clip, rests at 0.
 * level: dB, the gain after the clip, into the filter, rests at 0.
 
-Settings: response (low pass, band pass, high pass, notch, peak); key tracking, as the core filter's.
+Settings: response (low pass, band pass, high pass, notch, peak, low pass 6 dB, high pass 6 dB); key tracking, as the core filter's.
 
 Output: audio. Voicing: follows its inputs.
 
@@ -38,16 +38,24 @@ four steps of:
 each pair of steps: 0.25 the out before them + 0.5 the first + 0.25 the second; the two averaged
 ```
 
+The 6 dB responses are Serum's one-pole on the same f, which no Q touches: of each pair of steps, the first driven by the input before and the second by the input now, each giving the low or the input now less it:
+
+```text
+l = l + f (x_before - l);  out = l (low pass 6 dB), x - l (high pass 6 dB)
+l = l + f (x - l);         out likewise
+```
+
 The band and the peak are not brought to 0 dB: at the centre the band is the input times the Q, and the peak the input plus (1 - q) times it, a gain of the Q. The soft clip leaves small sounds alone (0.01 in, 0.01 out) and meets 1 at 1.5. The band's step held to 5/6 and its cubic, half f deep, are what keep a loud resonance in check: small sounds see the textbook filter.
 
 Four steps a sample keep Chamberlin's form, whose tuning drifts and whose stability fails as f nears 1, in tune to 0.48 of the rate: there f is at most 0.75. Serum runs its voices at twice the rate and its filter twice a sample there; its own way back to the rate is not read, so each pair here is brought down as Serum brings its pair, and the two averaged.
 
 ## 4. Tests
 
-* dsp/src/chamberlin.rs: the soft clip; a quiet sine at the cutoff comes out times the Q within 3 percent for the low and band passes at Q 0.707, 2, and 8, and two octaves up the low pass is 24 dB down within 1 dB; at no damping a click rings for seconds, falling only as the saturation takes it; at Q -50 a quiet click and a loud one both settle to one level within 5 percent; finite and bounded with every response under a cutoff swept at audio rate and Q jumping between its extremes.
+* dsp/src/chamberlin.rs: the soft clip; the one-pole falls 6 dB an octave well above its cutoff, and its high pass and low pass add to the sound; a quiet sine at the cutoff comes out times the Q within 3 percent for the low and band passes at Q 0.707, 2, and 8, and two octaves up the low pass is 24 dB down within 1 dB; at no damping a click rings for seconds, falling only as the saturation takes it; at Q -50 a quiet click and a loud one both settle to one level within 5 percent; finite and bounded with every response under a cutoff swept at audio rate and Q jumping between its extremes.
 * testing/tests/kinds.rs: the same bits in blocks of any size, and every part described.
 
 ## 5. Open
 
 * Serum's way from its doubled rate back to the host's is not read; the averaging here is a stand-in.
 * The tables behind Serum's frequency coefficient are read only as measured, the cutoff law the import's.
+* At full resonance, where the filter rings up of itself, PP 12 and a driven Low 12 come within 1.4 to 5.6 dB heard of Serum where lower resonances come within 0.2 to 0.4: how a ring starts from nothing, and Serum's 1e-18 against denormals, are not matched.

@@ -25,6 +25,18 @@ pub enum ChamberlinResponse {
     Notch,
     /// The input plus (1 - q) b: the input with the band pass at its Q added.
     Peak,
+    /// Serum's 6 dB low pass: a one-pole on the same frequency coefficient, its first step of a
+    /// pair driven by the input before and its second by the input now, which no Q touches.
+    LowPass6,
+    /// The input now less that one-pole's low.
+    HighPass6,
+}
+
+impl ChamberlinResponse {
+    /// Whether it is the one-pole, which has no resonance.
+    pub fn one_pole(self) -> bool {
+        matches!(self, ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6)
+    }
 }
 
 /// The least Q either way, Chamberlin's damping of 2, two equal real poles, nearer nothing than
@@ -55,12 +67,13 @@ fn twice_sin(x: f32) -> f32 {
     2.0 * x * (1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0)))
 }
 
-/// One channel's filter: its low and band, and the output its last step gave.
+/// One channel's filter: its low and band, the output its last step gave, and the input before.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Chamberlin {
     low: f32,
     band: f32,
     last: f32,
+    previous: f32,
 }
 
 impl Chamberlin {
@@ -82,7 +95,15 @@ impl Chamberlin {
             ChamberlinResponse::HighPass => high,
             ChamberlinResponse::Notch => before,
             ChamberlinResponse::Peak => self.band + before,
+            ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6 => unreachable!(),
         }
+    }
+
+    /// One step of the one-pole, driven by `driving`, giving its low or `x` less it.
+    #[inline(always)]
+    fn pole(&mut self, response: ChamberlinResponse, driving: f32, x: f32, f: f32) -> f32 {
+        self.low += f * (driving - self.low);
+        if response == ChamberlinResponse::LowPass6 { self.low } else { x - self.low }
     }
 
     /// Filters `input` into `output`, a sample at a time: each sample times `drive`, through the
@@ -113,8 +134,14 @@ impl Chamberlin {
             let mut sum = 0.0;
             for _ in 0..STEPS / 2 {
                 let before = self.last;
-                let first = self.step(response, x, f, q);
-                let second = self.step(response, x, f, q);
+                let (first, second) = if response.one_pole() {
+                    let first = self.pole(response, self.previous, x, f);
+                    (first, self.pole(response, x, x, f))
+                } else {
+                    let first = self.step(response, x, f, q);
+                    (first, self.step(response, x, f, q))
+                };
+                self.previous = x;
                 sum += 0.25 * before + 0.5 * first + 0.25 * second;
                 self.last = second;
             }
@@ -207,5 +234,21 @@ mod tests {
             Chamberlin::new().run(response, &input, &cutoff, 1.0, &q, &vec![4.0; n], &vec![1.0; n], 1.0 / 48_000.0, &mut out);
             assert!(out.iter().all(|s| s.is_finite() && s.abs() < 1e4), "{response:?}");
         }
+    }
+
+    #[test]
+    fn the_one_pole_falls_6_db_an_octave_and_its_high_pass_is_what_its_low_leaves() {
+        // Well above the cutoff a low one-pole halves for each doubling; its high and low sum to
+        // the sound.
+        let n = 48_000;
+        let level = |hertz: f32, response| rms(&run(response, &sine(hertz, 0.1, n), 200.0, 0.707, 1.0)[n / 2..]);
+        let ratio = level(2_000.0, ChamberlinResponse::LowPass6) / level(4_000.0, ChamberlinResponse::LowPass6);
+        assert!((ratio - 2.0).abs() < 0.1, "{ratio}");
+        let x = sine(700.0, 0.1, n);
+        let low = run(ChamberlinResponse::LowPass6, &x, 200.0, 0.707, 1.0);
+        let high = run(ChamberlinResponse::HighPass6, &x, 200.0, 0.707, 1.0);
+        let clipped: Vec<f32> = x.iter().map(|&v| soft_clip(v)).collect();
+        let worst = (0..n).map(|i| (low[i] + high[i] - clipped[i]).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 0.02, "{worst}");
     }
 }

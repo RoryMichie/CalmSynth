@@ -10,6 +10,9 @@ enum Second {
     Flat,
     /// A second stage of this response at Var, as the two-letter types' second.
     AtVar(&'static str),
+    /// A second stage of this response at the cutoff and the resonance, after a one-pole: the 18
+    /// dB types.
+    Resonant(&'static str),
 }
 
 enum Made {
@@ -40,13 +43,13 @@ fn kind(t: usize) -> (Made, bool) {
         1 => (Ladder("low pass 12 dB"), true),
         2 => (Ladder("low pass 18 dB"), true),
         3 => (Ladder("low pass 24 dB"), true),
-        4 => (Svf("low pass", 1), false),
+        4 => (Chamberlin("low pass 6 dB", Second::None), true),
         5 => (Chamberlin("low pass", Second::None), true),
-        6 => (Svf("low pass", 2), false),
+        6 => (Chamberlin("low pass 6 dB", Second::Resonant("low pass")), true),
         7 => (Chamberlin("low pass", Second::Flat), true),
-        8 => (Svf("high pass", 1), false),
+        8 => (Chamberlin("high pass 6 dB", Second::None), true),
         9 => (Chamberlin("high pass", Second::None), true),
-        10 => (Svf("high pass", 2), false),
+        10 => (Chamberlin("high pass 6 dB", Second::Resonant("high pass")), true),
         11 => (Chamberlin("high pass", Second::Flat), true),
         12 => (Chamberlin("band pass", Second::None), true),
         13 => (Chamberlin("band pass", Second::Flat), true),
@@ -56,7 +59,7 @@ fn kind(t: usize) -> (Made, bool) {
         17 => (Chamberlin("notch", Second::Flat), true),
         // Two stages in a row, the first's response into the second's at Var, as Serum's loops
         // read their words (reference/serum-filter.md, section 4).
-        18 => (Svf("low pass", 1), false),
+        18 => (Chamberlin("low pass 6 dB", Second::AtVar("high pass 6 dB")), true),
         19 => (Chamberlin("low pass", Second::AtVar("high pass")), true),
         20 => (Chamberlin("low pass", Second::AtVar("band pass")), true),
         21 => (Chamberlin("low pass", Second::AtVar("peak")), true),
@@ -179,39 +182,72 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     let types = crate::patch::FILTER_TYPES;
     let (made, exact) = kind(t);
     let (cut, reso, drive) = if fx { ("FX Fil Freq", "FX Fil Reso", "FX Fil Drive") } else { ("Fil Cutoff", "Fil Reso", "Fil Driv") };
-    // Var, on every type but the two-filter blends (whose Var moves between their two), is a
-    // gain of 1 + 1.2 k into the filter: +4.1 dB at half and +6.85 at full, measured with every
-    // harmonic at one level through MG Low 12, Low 12, and Band 12 alike.
-    if !(18..=38).contains(&t) {
-        const VAR: &[(f64, f64)] = &[(0.0, 0.0), (0.25, 2.28), (0.5, 4.08), (0.75, 5.58), (1.0, 6.85)];
-        put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), Target { module: level.clone(), input: "dB".into(), curve: Curve::Points(VAR), offset: 0.0 });
+    // Var, on the types whose level after the clip falls with the resonance, crossfades that
+    // level back up: it is L + v (1 - L), L = 1 / (1 + 4 r), copied from the running plugin at
+    // resonances of 0, a quarter, half, and full and Vars by quarters, exactly. On a one-pole,
+    // with no resonance, L is 1 and Var does nothing. Its dB are worked out at the preset's own
+    // resonance, which they add to; a resonance modulated away from it moves them slightly.
+    let falls = match made {
+        Made::Chamberlin(response, second) => !response.ends_with("6 dB") || matches!(second, Second::Resonant(_)),
+        Made::Ladder(_) => true,
+        Made::Svf(response, _) => matches!(response, "low pass" | "high pass" | "band pass"),
+        _ => false,
+    };
+    if falls && !(18..=38).contains(&t) {
+        let r = super::p(patch, if fx { "FX Fil Reso" } else { "Fil Reso" }).clamp(0.0, 1.0);
+        let least = 1.0 / (1.0 + 4.0 * r);
+        let points: Vec<(f64, f64)> = (0..=32).map(|i| {
+            let v = i as f64 / 32.0;
+            (v, 20.0 * ((least + v * (1.0 - least)) / least).log10())
+        }).collect();
+        put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), Target { module: level.clone(), input: "dB".into(), curve: Curve::Points(Box::leak(points.into_boxed_slice())), offset: 0.0 });
     }
     let curve = if fx { Curve::FxCutoff } else { Curve::Cutoff };
     let tgt = |module: &str, input: &str, curve: Curve| Target { module: module.into(), input: input.into(), curve, offset: 0.0 };
     let serum = types.get(t).copied().unwrap_or("?");
     match made {
         Made::Chamberlin(response, second) => {
+            // The one-poles of the 6 and 18 dB types have no resonance, and the level after the
+            // clip falls with it only where a stage resonates, as Serum's tables set it (copied
+            // from the running plugin: 1 at every resonance for Low 6, High 6, and LH 6).
+            let one_pole = response.ends_with("6 dB");
+            let resonant_second = match second {
+                Second::Resonant(_) => true,
+                Second::AtVar(then) => !then.ends_with("6 dB"),
+                _ => false,
+            };
             b.add("chamberlin", name, None);
             b.setting(name, "response", response);
             put(targets, index(cut), tgt(name, "cutoff", curve));
-            put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
-            put(targets, index(reso), tgt(name, "level", Curve::Points(CHAMBERLIN_LEVEL)));
+            if !one_pole {
+                put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
+            }
+            if !one_pole || resonant_second {
+                put(targets, index(reso), tgt(name, "level", Curve::Points(CHAMBERLIN_LEVEL)));
+            }
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
             // A second stage hears the first through its own soft clip, as Serum's does, with
             // no drive or level of its own: the 24 dB types' a flat one at Q 0.5 at the same
-            // cutoff, the two-letter types' their second response at Var on the effects filter's
-            // cutoff scale, at the same resonance (measured on PP 12: 327, 1438, and 3074 Hz at
-            // Var 0.5, 0.7, and 0.8, wherever the cutoff is).
+            // cutoff; the 18 dB types' a resonant one at the cutoff after the one-pole; the
+            // two-letter types' their second response at Var on the effects filter's cutoff
+            // scale, at the same resonance (measured on PP 12: 327, 1438, and 3074 Hz at Var 0.5,
+            // 0.7, and 0.8, wherever the cutoff is, and copied for LH 6: no key tracking).
             if !matches!(second, Second::None) {
                 let after = format!("{name} 2");
                 b.add("chamberlin", &after, None);
-                b.setting(&after, "response", if let Second::AtVar(then) = second { then } else { response });
+                let then = match second {
+                    Second::AtVar(then) | Second::Resonant(then) => then,
+                    _ => response,
+                };
+                b.setting(&after, "response", then);
                 b.connect(name, "audio", &after, "audio");
-                if let Second::AtVar(_) = second {
-                    put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(&after, "cutoff", Curve::FxCutoff));
+                match second {
+                    Second::AtVar(_) => put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(&after, "cutoff", Curve::FxCutoff)),
+                    _ => put(targets, index(cut), tgt(&after, "cutoff", curve)),
+                }
+                if resonant_second {
                     put(targets, index(reso), tgt(&after, "Q", Curve::Points(CHAMBERLIN_Q)));
-                } else {
-                    put(targets, index(cut), tgt(&after, "cutoff", curve));
+                } else if !then.ends_with("6 dB") {
                     b.set(&after, "Q", 0.5);
                 }
                 out = after;

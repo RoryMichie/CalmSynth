@@ -176,12 +176,14 @@ impl Voice for FilterVoice {
     }
 }
 
-const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 5] = [
+const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 7] = [
     ChamberlinResponse::LowPass,
     ChamberlinResponse::BandPass,
     ChamberlinResponse::HighPass,
     ChamberlinResponse::Notch,
     ChamberlinResponse::Peak,
+    ChamberlinResponse::LowPass6,
+    ChamberlinResponse::HighPass6,
 ];
 
 /// Chamberlin's state-variable filter, as Serum runs its own (dsp/src/chamberlin.rs): the sound
@@ -242,7 +244,7 @@ impl ModuleSpec for ChamberlinFilter {
                         .iter()
                         .position(|&r| r == self.response)
                         .unwrap_or(0),
-                    options: options::RESPONSES,
+                    options: options::CHAMBERLIN_RESPONSES,
                 },
             },
             Setting {
@@ -263,7 +265,7 @@ impl ModuleSpec for ChamberlinFilter {
     ) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
-            "response" => changed.response = CHAMBERLIN_RESPONSES[change.choice(options::RESPONSES)?],
+            "response" => changed.response = CHAMBERLIN_RESPONSES[change.choice(options::CHAMBERLIN_RESPONSES)?],
             "key tracking" => changed.tracking = change.number()?,
             _ => return Err(EditError::NoSuchSetting),
         }

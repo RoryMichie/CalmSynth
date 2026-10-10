@@ -672,7 +672,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which part of the filter you hear. Low pass keeps what is below the cutoff, and high pass what is above it, each falling 12 dB an octave. Band pass keeps a band around the cutoff, getting louder as the Q rises. Notch takes the band out. Peak keeps the whole sound and lifts the band at the cutoff by as much as the Q."),
+            ("response", "Which part of the filter you hear. Low pass keeps what is below the cutoff, and high pass what is above it, each falling 12 dB an octave. Band pass keeps a band around the cutoff, getting louder as the Q rises. Notch takes the band out. Peak keeps the whole sound and lifts the band at the cutoff by as much as the Q. Low pass 6 dB and high pass 6 dB are gentler, falling 6 dB an octave, and have no resonance: the Q does nothing to them."),
             ("key tracking", FILTER_TRACKING),
         ],
     },

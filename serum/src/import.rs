@@ -51,6 +51,12 @@ fn index(name: &str) -> usize {
     PARAMS.iter().position(|x| x.0 == name).unwrap_or_else(|| panic!("no Serum parameter {name}"))
 }
 
+/// The voice sum's quarter, in dB, taken at the oscillators instead: the voice sum rests at 1 in
+/// an import, so that the filter hears a voice at Serum's own level, a quarter of what the
+/// oscillators' curves give (measured: the sound into Serum's filter and its effects alike, 0.17
+/// where CalmSynth's filter heard 0.73), and its drive and resonance meet it as Serum's do.
+const VOICE: f64 = 12.0412;
+
 /// What a Serum knob is in natural units, as Serum shows it (reference/serum-preset.md and the
 /// host's display, sampled by serum-host params).
 #[derive(Clone, Copy)]
@@ -465,7 +471,7 @@ impl Builder {
             let volume = format!("{name} volume");
             self.add("gain", &volume, None);
             self.connect(&name, "audio", &volume, "audio");
-            put(&mut targets, index(&format!("{letter} Vol")), Target { module: volume.clone(), input: "dB".into(), curve: Curve::Volume, offset: 0.0 });
+            put(&mut targets, index(&format!("{letter} Vol")), Target { module: volume.clone(), input: "dB".into(), curve: Curve::Volume, offset: -VOICE });
             let pan = format!("{name} pan");
             self.add("pan", &pan, None);
             self.connect(&volume, "audio", &pan, "audio");
@@ -480,7 +486,7 @@ impl Builder {
             self.add("gain", "Noise volume", None);
             self.connect("Noise", "audio", "Noise volume", "audio");
             // 0.85 dB louder than its curve says, measured at two levels against Serum.
-            put(&mut targets, index("Noise Level"), Target { module: "Noise volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.85 });
+            put(&mut targets, index("Noise Level"), Target { module: "Noise volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.85 - VOICE });
             // The pitch knob, the noise not following the key, as Serum's is unless its key tracking
             // is on: 96 semitones over the knob's upper half and 384 over its lower, measured.
             // Tracked, C5 at the knob's middle plays the sample as recorded and the knob is 128
@@ -519,7 +525,7 @@ impl Builder {
             put(&mut targets, index("SubOscOctave"), Target { module: "Sub".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
             self.add("gain", "Sub volume", None);
             self.connect("Sub", "audio", "Sub volume", "audio");
-            put(&mut targets, index("Sub Osc Level"), Target { module: "Sub volume".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 0.0 });
+            put(&mut targets, index("Sub Osc Level"), Target { module: "Sub volume".into(), input: "dB".into(), curve: Curve::SubLevel, offset: -VOICE });
             self.add("pan", "Sub pan", None);
             self.connect("Sub volume", "audio", "Sub pan", "audio");
             put(&mut targets, index("Sub Osc Pan"), Target { module: "Sub pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
@@ -677,6 +683,7 @@ impl Builder {
         // full, -6 at a quarter, nothing at 0), the voice sum's dB, so that a velocity slot on it
         // moves each voice. 20 log10(2 k) is the sub's curve raised by 6.02 + 3.64 dB.
         self.modulate("Env 1", "level", "voice sum", "amplitude", 0.0, 1.0, "Env 1 to amplitude");
+        self.set("voice sum", "amplitude", 1.0);
         put(&mut targets, index("Amp."), Target { module: "voice sum".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 });
 
         effects::chain(self, patch, &mut targets);
