@@ -14,7 +14,7 @@
 
 #![forbid(unsafe_code)]
 
-use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
+use calmsynth_engine::polyphony::{FADE_TIME, Glide, GlideBy, OldNotes, PolyGlide, Polyphony, SmartGlide};
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -28,6 +28,22 @@ use serde_json::{Map, Value};
 
 fn is_nothing(value: &f64) -> bool {
     *value == 0.0
+}
+
+fn usual_spares() -> usize {
+    calmsynth_engine::SPARE_VOICES
+}
+
+fn are_usual_spares(spares: &usize) -> bool {
+    *spares == calmsynth_engine::SPARE_VOICES
+}
+
+fn usual_fade() -> f64 {
+    FADE_TIME
+}
+
+fn is_usual_fade(seconds: &f64) -> bool {
+    *seconds == FADE_TIME
 }
 
 mod migrate;
@@ -79,6 +95,16 @@ pub struct SavedPatch {
     /// Seconds a key's release is held back, absent for none.
     #[serde(default, skip_serializing_if = "is_nothing")]
     pub release_hold: f64,
+    /// What becomes of the notes before when one begins, "ring out" or "fade out", absent where
+    /// the patch follows its polyphony.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_notes: Option<String>,
+    /// The voices beyond the patch's own, absent for the usual 8.
+    #[serde(default = "usual_spares", skip_serializing_if = "are_usual_spares")]
+    pub spares: usize,
+    /// Seconds a note faded out takes, absent for the usual 3 ms.
+    #[serde(default = "usual_fade", skip_serializing_if = "is_usual_fade")]
+    pub fade_time: f64,
     /// Smart poly glide, absent for off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub poly_glide: Option<SavedPolyGlide>,
@@ -454,6 +480,15 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         },
         held: document.held(),
         release_hold: document.release_hold(),
+        old_notes: document.old_notes_chosen().map(|old| {
+            match old {
+                OldNotes::RingOut => "ring out",
+                OldNotes::FadeOut => "fade out",
+            }
+            .into()
+        }),
+        spares: document.spares(),
+        fade_time: document.fade_time(),
         poly_glide: {
             let glide = document.poly_glide();
             let mode = match glide.mode {
@@ -628,6 +663,18 @@ pub fn load_finding(
     document
         .set_release_hold(saved.release_hold)
         .map_err(|error| format!("the release hold: {error}"))?;
+    document.set_old_notes(match saved.old_notes.as_deref() {
+        None => None,
+        Some("ring out") => Some(OldNotes::RingOut),
+        Some("fade out") => Some(OldNotes::FadeOut),
+        Some(other) => return Err(format!("old notes cannot {other}")),
+    });
+    document
+        .set_spares(saved.spares)
+        .map_err(|error| format!("the spares: {error}"))?;
+    document
+        .set_fade_time(saved.fade_time)
+        .map_err(|error| format!("the fade time: {error}"))?;
     if let Some(glide) = &saved.poly_glide {
         let mode = match glide.mode.as_str() {
             "retarget" => SmartGlide::Retarget,

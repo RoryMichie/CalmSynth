@@ -42,6 +42,13 @@ internal enum Part
     MacroValue,
     /// <summary>How long a key's release is held back, in milliseconds.</summary>
     ReleaseHold,
+    /// <summary>What becomes of the notes before when one begins: ring out
+    /// or fade out.</summary>
+    OldNotes,
+    /// <summary>The voices beyond the patch's own, 1 to 32.</summary>
+    Spares,
+    /// <summary>How long a note faded out takes, in milliseconds.</summary>
+    FadeTime,
     /// <summary>Smart poly glide: off, retargeting, or nearest.</summary>
     SmartGlide,
     /// <summary>How long a chord stays open to notes, in milliseconds.</summary>

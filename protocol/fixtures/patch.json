@@ -15,6 +15,9 @@
     },
     "held": 1,
     "release_hold": 0.05,
+    "old_notes": "fade_out",
+    "spares": 8,
+    "fade_time": 0.003,
     "poly_glide": {
       "mode": "retarget",
       "window": 0.05

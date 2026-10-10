@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 17,
+  "command": {
+    "kind": "set_old_notes",
+    "old_notes": "ring_out"
+  }
+}

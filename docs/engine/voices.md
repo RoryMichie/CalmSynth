@@ -40,22 +40,24 @@ The default of follow exists because a gain that was global by default, placed b
 
 A patch is poly with 1 to 64 voices (16 for a new patch), mono with glide, or mono retriggering (`Polyphony`).
 
-### 3.1. Poly
+### 3.1. Taking voices
 
-A patch runs 4 more voices than it has (`SPARE_VOICES`), for taken notes to fade out in; a mono patch has one and runs five. A key pressed:
+A patch runs its spares beyond its own voices, 8 for a new patch and 1 to 32 (`Document::spares`), for notes let go to ring out in and taken notes to fade out in; a mono patch has one voice of its own. The patch's old notes (`Document::old_notes`) say what becomes of the notes before when one begins: ring out, those let go ringing on through their release, or fade out, every note not held fading out in the fade time. A patch that has not said takes what its polyphony suits: a mono patch fades, as most mono synthesizers do, and a poly patch rings. A key pressed, poly or mono:
 
 1. Where the patch holds at most so many notes (`Document::held`, none for all) and that many are held, the note held longest is released, as its key coming up would, so it rings out through its envelopes: for plucks, one held and the rest ringing. Its key is still down to everything else.
-2. Where as many notes sound as the patch has voices, fading ones aside, the one that has sounded longest is taken: it fades out down a straight line to silence over 5 ms (240 samples at 48 kHz) where the voices are summed, and is let go at the first chunk after its fade, whatever its key and modules say.
+2. Where as many notes are held as the patch has voices, fading ones aside, the one held longest is taken: ringing out, it is let go as its key coming up would be, and rings on through its release; fading out, it fades too.
+3. Fading out, every note let go and still ringing fades out. Ringing out, where as many ring as there are spares, the one that began longest ago fades, to make room.
+4. The note takes the lowest voice not sounding; if none, which is only where more notes were taken within a fade than there are spares, the one fading longest, cut off.
 
-       fade_gain(done) = (length - done - 1) / length   for done < length, else 0
+A note fades down half a cosine to silence over the fade time, 3 ms for a new patch and 0.1 to 50 ms (`Document::fade_time`), where the voices are summed, and is let go at the first chunk after its fade, whatever its key and modules say:
 
-3. The note takes the lowest voice not sounding; if none, which is only where more notes were taken within a fade than there are spares, the one fading longest, cut off.
+       fade_gain(done) = 1/2 + cos(pi (done + 1) / length) / 2   for done < length, else 0
 
-A voice not fading is added as it was, to the bit. Cutting a taken note off without a fade clicked.
+A voice not fading is added as it was, to the bit. Cutting a taken note off without a fade clicked; a straight line down 5 ms, as fades once were, has a corner at each end, and the corners are what is heard as a click, where half a cosine has none and is as clean at 3 ms. Under about a millisecond a fade catches a deep bass mid-swing, which is a thump whatever its shape: a patch heavy in sub takes a longer fade. A voice that nothing holds, let go to ring out, ends with its key as it always does, which is the patch's own sound at a key coming up.
 
 ### 3.2. Mono
 
-Mono is one note at a time and a stack of the keys held, up to 128. A key pressed with none held begins a note as a poly patch of one voice presses it, so a note still ringing out in its release is taken and fades out in 5 ms (section 3.1). One pressed while another is held moves the note to it; letting go of the key playing moves it back to the latest still held; letting go of a key held but not playing does nothing. Retriggering, a move is a new note (`note_on`, not first) at the new key's pitch and velocity, in a voice of its own, the one before fading out as a taken note does. With glide, a move keeps the voice and the velocity, changes where the pitch is going, and tells the voice its note moved. Restarting the one voice in place, as mono once did, cut the note before off mid-wave and clicked.
+Mono is one note at a time and a stack of the keys held, up to 128. A key pressed with none held begins a note as a poly patch of one voice presses it (section 3.1), so a note still ringing in its release fades, or rings on beside the new one where the patch rings its old notes. One pressed while another is held moves the note to it; letting go of the key playing moves it back to the latest still held; letting go of a key held but not playing does nothing. Retriggering, a move is a new note (`note_on`, not first) at the new key's pitch and velocity, in a voice of its own, the one before taken as section 3.1 has it. With glide, a move keeps the voice and the velocity, changes where the pitch is going, and tells the voice its note moved. Restarting the one voice in place, as mono once did, cut the note before off mid-wave and clicked.
 
 ### 3.3. Glide
 
@@ -70,7 +72,7 @@ Taking the place from the start each time, rather than adding a step, arrives ex
 
 ### 3.4. Changing polyphony
 
-Going from poly to mono or back, or changing the number of voices, cuts every note off (every per-voice module is rebuilt for its new count). From one mono to the other does not.
+Going from poly to mono or back, or changing the number of voices or spares, cuts every note off (every per-voice module is rebuilt for its new count). From one mono to the other does not.
 
 ## 4. When a voice ends
 
@@ -118,8 +120,8 @@ walked back from the end, leaving out wherever that is as good as pairing, so th
 
 ## 8. Tests
 
-* testing/tests/voices.rs: a chord is the sum of its notes; a gain told to be global before the sum gives one signal, added once; sound for all voices into the sum added once whatever is played; a voice ends with its key if nothing holds it; an envelope holds it through its release; with every voice sounding the oldest note fades out in 5 ms, to its line and then to the bit what it would be had the note never been; a note beyond those held releases the oldest held as its key would; more taken than spares cuts the one fading longest; a global envelope at every note or the first, open while any key is held; an oscillator starting with the note; a module added under a held note joins it; a change in voices cuts every note; the note module's signals; release hold and pedal, each to the bit; mono legato within the hold; an envelope told to retrigger on glide.
-* testing/tests/mono.rs: legato with glide and retriggering; a retriggered note fades the one before out over 5 ms beside it. engine/src/polyphony.rs's own: glides by time and rate arriving exactly, a jump for no time, going back to the latest key held.
+* testing/tests/voices.rs: a chord is the sum of its notes; a gain told to be global before the sum gives one signal, added once; sound for all voices into the sum added once whatever is played; a voice ends with its key if nothing holds it; an envelope holds it through its release; fading out, with every voice sounding the oldest note fades down half a cosine in the fade time, and then to the bit what it would be had the note never been; ringing out, a note taken from full voices is the same to the bit as its key let go then; fading out, a note ringing in its release fades when the next begins; a note beyond those held releases the oldest held as its key would; more taken than spares cuts the one fading longest; a global envelope at every note or the first, open while any key is held; an oscillator starting with the note; a module added under a held note joins it; a change in voices cuts every note; the note module's signals; release hold and pedal, each to the bit; mono legato within the hold; an envelope told to retrigger on glide.
+* testing/tests/mono.rs: legato with glide and retriggering; a retriggered note fades the one before out in the fade time beside it. engine/src/polyphony.rs's own: glides by time and rate arriving exactly, a jump for no time, going back to the latest key held.
 * testing/tests/glide.rs: a chord gliding the chord before's voices, halfway and arriving exactly; retargeting against nearest; a note beyond the old voices joining when they arrive; old voices not taken let go when their hold is over; from silence as none, to the bit; a voice the held limit released not taken. The pairing is held to a brute-force search over 2000 random sets.
 * testing/tests/instrument.rs: a voice taken while a part rings is stilled.
 * The random patches set mono with short glides, held counts, smart glide, release holds, and the pedal, so the scheduler and shard tests hold all of it to the reference. The engine and the reference share `Mono`, `Chords`, and `Glider`, which therefore have tests of their own.

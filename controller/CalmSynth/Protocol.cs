@@ -113,7 +113,18 @@ public sealed record Patch(
     string? Name, int VelocityAdd, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, PolyGlide PolyGlide,
     IReadOnlyList<Module> Modules,
     IReadOnlyList<Connection> Connections,
-    string? Author = null, string? AuthorTag = null);
+    string? Author = null, string? AuthorTag = null,
+    OldNotes OldNotes = OldNotes.RingOut, uint Spares = 8, double FadeTime = 0.003);
+
+/// <summary>What becomes of the notes before when a note begins: those let
+/// go ring out through their release, or every note not held fades out in
+/// the fade time.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<OldNotes>))]
+public enum OldNotes
+{
+    [JsonStringEnumMemberName("ring_out")] RingOut,
+    [JsonStringEnumMemberName("fade_out")] FadeOut,
+}
 
 /// <summary>How a mono patch plays a key pressed while another is held:
 /// legato, gliding, or afresh. A patch with none is poly.</summary>
@@ -339,6 +350,9 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetGlide), "set_glide")]
 [JsonDerivedType(typeof(SetHeld), "set_held")]
 [JsonDerivedType(typeof(SetReleaseHold), "set_release_hold")]
+[JsonDerivedType(typeof(SetOldNotes), "set_old_notes")]
+[JsonDerivedType(typeof(SetSpares), "set_spares")]
+[JsonDerivedType(typeof(SetFadeTime), "set_fade_time")]
 [JsonDerivedType(typeof(SetPolyGlide), "set_poly_glide")]
 [JsonDerivedType(typeof(Play), "play")]
 [JsonDerivedType(typeof(StopNotes), "stop_notes")]
@@ -519,6 +533,11 @@ public sealed record SetHeld(uint? Held) : Command;
 /// <summary>Seconds a key's release is held back before the patch hears
 /// it.</summary>
 public sealed record SetReleaseHold(double Seconds) : Command;
+public sealed record SetOldNotes(OldNotes OldNotes) : Command;
+/// <summary>The voices beyond the patch's own, 1 to 32.</summary>
+public sealed record SetSpares(uint Spares) : Command;
+/// <summary>Seconds a note faded out takes, 0.0001 to 0.05.</summary>
+public sealed record SetFadeTime(double Seconds) : Command;
 public sealed record SetPolyGlide(PolyGlide PolyGlide) : Command;
 /// <summary>Keys played on the instance, each so many seconds after the
 /// audio thread takes the request up; a velocity of null releases.</summary>
@@ -578,7 +597,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 31;
+    public const uint Version = 32;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

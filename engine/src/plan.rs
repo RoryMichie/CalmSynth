@@ -63,7 +63,7 @@ use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map,
     Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
-use crate::polyphony::{Glide, PolyGlide, Polyphony, fade_gain};
+use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, fade_gain};
 
 /// Runs work on each of a handover's shards side by side: in a plugin, the host's thread pool.
 pub trait Parallel {
@@ -279,6 +279,8 @@ pub struct Plan {
     running: usize,
     held: Option<usize>,
     release_hold: f64,
+    old_notes: OldNotes,
+    fade_time: f64,
     poly_glide: PolyGlide,
     shards: usize,
     polyphony: Polyphony,
@@ -308,6 +310,16 @@ impl Plan {
     /// Seconds a key's release is held back.
     pub fn release_hold(&self) -> f64 {
         self.release_hold
+    }
+
+    /// What becomes of the notes before when one begins.
+    pub fn old_notes(&self) -> OldNotes {
+        self.old_notes
+    }
+
+    /// Seconds a note faded out takes.
+    pub fn fade_time(&self) -> f64 {
+        self.fade_time
     }
 
     /// Smart poly glide, and its window.
@@ -1615,7 +1627,7 @@ impl Planner {
             }
         }
         // Voices are numbered, split, and built for as many as the engine runs, spares and all.
-        let patch_voices = document.polyphony().running_voices();
+        let patch_voices = document.running_voices();
         let shards = self.tasks.min(patch_voices).max(1);
         let in_a_shard = patch_voices.div_ceil(shards);
 
@@ -2047,6 +2059,8 @@ impl Planner {
                 running: patch_voices,
                 held: document.held(),
                 release_hold: document.release_hold(),
+                old_notes: document.old_notes(),
+                fade_time: document.fade_time(),
                 poly_glide: document.poly_glide(),
                 shards,
                 polyphony: document.polyphony(),

@@ -17,7 +17,7 @@ use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::about::Part;
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
-use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, Polyphony, SmartGlide};
+use calmsynth_engine::polyphony::{Glide, GlideBy, OldNotes, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
 use calmsynth_patchfile::formula_table;
@@ -162,6 +162,12 @@ pub fn patch_message(
             },
             held: document.held().map(|held| held as u32),
             release_hold: document.release_hold(),
+            old_notes: match document.old_notes() {
+                OldNotes::RingOut => protocol::OldNotes::RingOut,
+                OldNotes::FadeOut => protocol::OldNotes::FadeOut,
+            },
+            spares: document.spares() as u32,
+            fade_time: document.fade_time(),
             poly_glide: {
                 let glide = document.poly_glide();
                 protocol::PolyGlide {
@@ -646,6 +652,15 @@ pub fn edit_with(
         })),
         Command::SetHeld { held } => done(document.set_held(held.map(|held| held as usize))),
         Command::SetReleaseHold { seconds } => done(document.set_release_hold(seconds)),
+        Command::SetOldNotes { old_notes } => {
+            document.set_old_notes(Some(match old_notes {
+                protocol::OldNotes::RingOut => OldNotes::RingOut,
+                protocol::OldNotes::FadeOut => OldNotes::FadeOut,
+            }));
+            done(Ok(()))
+        }
+        Command::SetSpares { spares } => done(document.set_spares(spares as usize)),
+        Command::SetFadeTime { seconds } => done(document.set_fade_time(seconds)),
         Command::SetPolyGlide { poly_glide } => done(document.set_poly_glide(PolyGlide {
             mode: match poly_glide.mode {
                 protocol::SmartGlide::Off => SmartGlide::Off,

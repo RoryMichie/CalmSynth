@@ -932,6 +932,22 @@ internal sealed partial class PatchView(
             Arrived(hold.Key, milliseconds);
             polyphony.Children.Add(hold);
         }
+        // What becomes of the notes before, the spares they ring and fade in, and the fade.
+        {
+            var old = patch.OldNotes == OldNotes.RingOut ? "ring out" : "fade out";
+            polyphony.Children.Add(Node("poly-old-notes", Part.OldNotes, NoModule, $"old notes {old}"));
+            var spares = Node("poly-spares", Part.Spares, NoModule,
+                $"spares {patch.Spares.ToString(CultureInfo.InvariantCulture)}");
+            spares.Said = patch.Spares.ToString(CultureInfo.InvariantCulture);
+            Arrived(spares.Key, patch.Spares);
+            polyphony.Children.Add(spares);
+            var milliseconds = Math.Round(patch.FadeTime * 1000, 3);
+            var fade = Node("poly-fade-time", Part.FadeTime, NoModule,
+                $"fade time {WithUnit(milliseconds, "milliseconds")}");
+            fade.Said = WithUnit(milliseconds, "milliseconds");
+            Arrived(fade.Key, milliseconds);
+            polyphony.Children.Add(fade);
+        }
         _roots.Add(polyphony);
         _nodes = kept;
         _tree?.Refresh();
@@ -1354,6 +1370,34 @@ internal sealed partial class PatchView(
                         return true;
                     });
                     return;
+                case Part.OldNotes:
+                    // No dialog: heard changing where the player is, as a switch is.
+                    Send(new SetOldNotes(patch.OldNotes == OldNotes.RingOut ? OldNotes.FadeOut : OldNotes.RingOut));
+                    return;
+                case Part.Spares:
+                    AskNumber(patch.Spares, value =>
+                    {
+                        if (value < 1 || value > 32 || value != Math.Round(value))
+                        {
+                            app.Announce("A whole number from 1 to 32.");
+                            return false;
+                        }
+                        SendAndGo(new SetSpares((uint)value));
+                        return true;
+                    });
+                    return;
+                case Part.FadeTime:
+                    AskNumber(Math.Round(patch.FadeTime * 1000, 3), value =>
+                    {
+                        if (value < 0.1 || value > 50)
+                        {
+                            app.Announce("From 0.1 to 50.");
+                            return false;
+                        }
+                        SendAndGo(new SetFadeTime(value / 1000));
+                        return true;
+                    });
+                    return;
                 case Part.GlideBy:
                     // No dialog: heard changing where the player is, as a switch is.
                     Send(new SetGlide(patch.Glide with
@@ -1643,6 +1687,14 @@ internal sealed partial class PatchView(
         if (node.Part == Part.ReleaseHold && _patch is { } held)
             return (_nudged.GetValueOrDefault(node.Key, Math.Round(held.ReleaseHold * 1000, 3)), 1,
                 value => new SetReleaseHold(value / 1000), new WholeValue(0, 0, long.MaxValue));
+        // The spares: by one, from 1 to 32.
+        if (node.Part == Part.Spares && _patch is { } spared)
+            return (_nudged.GetValueOrDefault(node.Key, spared.Spares), 1,
+                value => new SetSpares((uint)value), new WholeValue(0, 1, 32));
+        // The fade time: by half a millisecond, from 1 to 50; finer by typing it.
+        if (node.Part == Part.FadeTime && _patch is { } faded)
+            return (_nudged.GetValueOrDefault(node.Key, Math.Round(faded.FadeTime * 1000, 3)), 0.5,
+                value => new SetFadeTime(value / 1000), new WholeValue(0, 1, 50));
         // The glide: by a hundredth of a second, or a semitone a second, and not below nothing.
         if (node.Part == Part.Glide && _patch?.Glide is { } glide)
         {

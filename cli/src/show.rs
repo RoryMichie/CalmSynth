@@ -183,6 +183,11 @@ fn patch_line(patch: &Patch) -> String {
         };
     }
     line += &format!(", release hold {}", amount(patch.release_hold, "seconds"));
+    line += match patch.old_notes {
+        calmsynth_protocol::OldNotes::RingOut => ", old notes ring out",
+        calmsynth_protocol::OldNotes::FadeOut => ", old notes fade out",
+    };
+    line += &format!(", {} spares, fade time {}", patch.spares, amount(patch.fade_time, "seconds"));
     // The instance's, not the patch's: said only where it does something.
     if patch.velocity_add != 0 {
         line += &format!(", MIDI velocity add {}", patch.velocity_add);

@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 17,
+  "command": {
+    "kind": "set_fade_time",
+    "seconds": 0.002
+  }
+}

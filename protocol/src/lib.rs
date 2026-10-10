@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 31;
+pub const PROTOCOL: u32 = 32;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -228,6 +228,13 @@ pub struct Patch {
     pub held: Option<u32>,
     /// Seconds a key's release is held back before the patch hears it.
     pub release_hold: f64,
+    /// What becomes of the notes before when one begins: as the patch has said, or as its
+    /// polyphony suits where it has not.
+    pub old_notes: OldNotes,
+    /// The voices beyond the patch's own, for notes ringing out and fading.
+    pub spares: u32,
+    /// Seconds a note faded out takes.
+    pub fade_time: f64,
     /// Smart poly glide.
     pub poly_glide: PolyGlide,
     pub modules: Vec<Module>,
@@ -258,6 +265,16 @@ pub enum Mono {
     Glide,
     /// Afresh, at once.
     Retrigger,
+}
+
+/// What becomes of the notes before when a note begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OldNotes {
+    /// Those let go ring out through their release.
+    RingOut,
+    /// Every note not held fades out in the fade time.
+    FadeOut,
 }
 
 /// How a glide is measured.
@@ -923,6 +940,18 @@ pub enum Command {
     },
     /// Seconds a key's release is held back; below nothing is refused.
     SetReleaseHold {
+        seconds: f64,
+    },
+    /// What becomes of the notes before when one begins.
+    SetOldNotes {
+        old_notes: OldNotes,
+    },
+    /// The voices beyond the patch's own, 1 to 32; outside them is refused.
+    SetSpares {
+        spares: u32,
+    },
+    /// Seconds a note faded out takes, 0.0001 to 0.05; outside them is refused.
+    SetFadeTime {
         seconds: f64,
     },
     /// Smart poly glide; a window below nothing is refused.

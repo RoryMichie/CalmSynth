@@ -851,7 +851,7 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("polyphony 16 voices (3)");
+        ui.Expect("polyphony 16 voices (6)");
         // The list stands on the voices the patch has.
         ui.Press("enter");
         ui.Expect("list 16 voices");
@@ -990,6 +990,40 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void OldNotesSparesAndTheFadeTimeFollowTheReleaseHold()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("release hold 0 milliseconds");
+        ui.Press("down");
+        ui.Expect("old notes ring out");
+        ui.Press("enter");
+        Assert.Equal(new SetOldNotes(OldNotes.FadeOut), link.Sent[^1]);
+        ui.Press("down");
+        ui.Expect("spares 8");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetSpares(9), link.Sent[^1]);
+        ui.Press("down");
+        ui.Expect("fade time 3 milliseconds");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetFadeTime(0.0035), link.Sent[^1]);
+        ui.Press("up");
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("40");
+        ui.Press("enter");
+        ui.Expect("A whole number from 1 to 32.");
+        ui.Press("ctrl+a");
+        ui.Type("12");
+        ui.Press("enter");
+        Assert.Equal(new SetSpares(12), link.Sent[^1]);
+    }
+
+    [Fact]
     public void SmartGlideShowsItsWindowAndTheGlide()
     {
         var (ui, link) = Start();
@@ -1026,7 +1060,7 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Voices = 1, Mono = Mono.Glide })));
         ui.Wait(50);
         ui.Press("end");
-        ui.Expect("polyphony mono with glide (3)");
+        ui.Expect("polyphony mono with glide (6)");
         ui.Press("right");
         ui.Expect("glide by time");
         // Enter switches what it is by, at once.
@@ -1793,7 +1827,7 @@ public sealed partial class PatchTreeTests
         foreach (var root in new[]
                  {
                      "VA1 (3)", "VA2 (3)", "env2 (3)", "filter1 (3)", "probe1 (2)", "env1 (3)", "gain1 (3)",
-                     "delay1 (3)", "voice sum (3)", "output (2)", "free lfo1 (3)", "polyphony 16 voices (3)",
+                     "delay1 (3)", "voice sum (3)", "output (2)", "free lfo1 (3)", "polyphony 16 voices (6)",
                  })
         {
             ui.Press("down");

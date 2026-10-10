@@ -20,7 +20,7 @@ use std::collections::VecDeque;
 
 use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::polyphony::{
-    ChordMove, ChordVoices, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
+    ChordMove, ChordVoices, OldNotes, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
 };
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
@@ -88,8 +88,9 @@ pub fn render_one_sample_at_a_time(
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
     let settled = document.per_voice();
     let polyphony = document.polyphony();
-    let running = polyphony.voices() + calmsynth_engine::SPARE_VOICES;
-    let fade_length = ((config.sample_rate * 0.005).round() as u32).max(1);
+    let running = document.running_voices();
+    let fade_length = calmsynth_engine::polyphony::fade_samples(document.fade_time(), config.sample_rate);
+    let old_notes = document.old_notes();
     // Bodies, as the planner has them: a module of one half is one body, and a module of two
     // halves is a voice body and a whole body, the whole fed by the voice along a hidden wire.
     let mut placed: Vec<Placed> = Vec::new();
@@ -422,31 +423,42 @@ pub fn render_one_sample_at_a_time(
             match played {
                 Played::Pressed { key, velocity } => {
                     let first = !sounding.iter().any(|&voice| notes[voice].gate);
-                    {
-                        if let Some(most) = document.held() {
-                            loop {
-                                let held: Vec<usize> = sounding
-                                    .iter()
-                                    .copied()
-                                    .filter(|&voice| fades[voice].is_none() && notes[voice].gate)
-                                    .collect();
-                                if held.len() < most {
-                                    break;
+                    let is_held = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && notes[voice].gate;
+                    let is_ringing = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && !notes[voice].gate;
+                    if let Some(most) = document.held() {
+                        loop {
+                            let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, &fades, &notes)).collect();
+                            if held.len() < most {
+                                break;
+                            }
+                            let oldest = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                            notes[oldest].gate = false;
+                        }
+                    }
+                    let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, &fades, &notes)).collect();
+                    if held.len() >= document.voices() {
+                        let taken = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                        notes[taken].gate = false;
+                        if old_notes == OldNotes::FadeOut {
+                            fades[taken] = Some(0);
+                        }
+                    }
+                    match old_notes {
+                        OldNotes::FadeOut => {
+                            for &voice in &sounding {
+                                if is_ringing(voice, &fades, &notes) {
+                                    fades[voice] = Some(0);
                                 }
-                                let oldest = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                                notes[oldest].gate = false;
                             }
                         }
-                        let active: Vec<usize> = sounding
-                            .iter()
-                            .copied()
-                            .filter(|&voice| fades[voice].is_none())
-                            .collect();
-                        if active.len() >= document.voices() {
-                            let taken = *active.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                            fades[taken] = Some(0);
-                            notes[taken].gate = false;
-                        }
+                        OldNotes::RingOut => loop {
+                            let ringing: Vec<usize> = sounding.iter().copied().filter(|&v| is_ringing(v, &fades, &notes)).collect();
+                            if ringing.len() < document.spares() {
+                                break;
+                            }
+                            let oldest = *ringing.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                            fades[oldest] = Some(0);
+                        },
                     }
                     let voice = (0..running)
                         .find(|voice| !sounding.contains(voice))
@@ -718,7 +730,8 @@ fn all_voices(
             one *= if done >= fade_length {
                 0.0
             } else {
-                (fade_length - done - 1) as f32 / fade_length as f32
+                // Down half a cosine, from just below full to nothing at the last sample.
+                0.5 + 0.5 * libm::cosf(std::f32::consts::PI * (done + 1) as f32 / fade_length as f32)
             };
         }
         sum += one;

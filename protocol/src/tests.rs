@@ -60,6 +60,9 @@ fn sample_patch() -> Patch {
         },
         held: Some(1),
         release_hold: 0.05,
+        old_notes: OldNotes::FadeOut,
+        spares: 8,
+        fade_time: 0.003,
         poly_glide: PolyGlide {
             mode: SmartGlide::Retarget,
             window: 0.05,
@@ -888,6 +891,15 @@ fn requests() {
     check(
         "request-set-release-hold",
         request(17, Command::SetReleaseHold { seconds: 0.05 }),
+    );
+    check(
+        "request-set-old-notes",
+        request(17, Command::SetOldNotes { old_notes: OldNotes::RingOut }),
+    );
+    check("request-set-spares", request(17, Command::SetSpares { spares: 12 }));
+    check(
+        "request-set-fade-time",
+        request(17, Command::SetFadeTime { seconds: 0.002 }),
     );
     check(
         "request-set-poly-glide",

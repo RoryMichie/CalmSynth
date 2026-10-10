@@ -7,7 +7,7 @@ use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO
 use crate::plan::{Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
-    Polyphony, SmartGlide, fade_samples,
+    OldNotes, Polyphony, SmartGlide, fade_samples,
 };
 
 /// What a player did.
@@ -155,6 +155,8 @@ struct VoiceBoard {
     sample_rate: f64,
     /// The keys held, and the pitch, when the patch is mono.
     mono: Mono,
+    /// What becomes of the notes before when one begins.
+    old_notes: OldNotes,
     /// The voice a mono patch's note is in: each note begun or retriggered takes a voice of its
     /// own, the one before fading out as a poly patch's taken note does.
     mono_voice: usize,
@@ -194,6 +196,7 @@ impl VoiceBoard {
             sample_rate: 48_000.0,
             mono: Mono::new(),
             mono_voice: 0,
+            old_notes: OldNotes::RingOut,
             poly_glide: PolyGlide::default(),
             window: 0,
             gliders: [Glider::new(); MOST_RUNNING_VOICES],
@@ -316,23 +319,44 @@ impl VoiceBoard {
     /// off, and in a mono patch its one voice.
     fn press(&mut self, key: u8, velocity: f32) -> (usize, bool) {
         let first = !self.global[0].gate;
-        {
-            let fading = |board: &Self, voice: usize| board.fades[voice].is_some();
-            if let Some(most) = self.held {
-                loop {
-                    let held = |voice: usize| !fading(self, voice) && self.notes[voice].gate;
-                    if self.sounding().iter().filter(|&&voice| held(voice)).count() < most {
-                        break;
-                    }
-                    let Some(oldest) = self.oldest(held) else { break };
-                    self.notes[oldest].gate = false;
+        let fading = |board: &Self, voice: usize| board.fades[voice].is_some();
+        let held = |board: &Self, voice: usize| !fading(board, voice) && board.notes[voice].gate;
+        let ringing = |board: &Self, voice: usize| !fading(board, voice) && !board.notes[voice].gate;
+        let count = |board: &Self, which: &dyn Fn(&Self, usize) -> bool| {
+            board.sounding().iter().filter(|&&voice| which(board, voice)).count()
+        };
+        // At most so many held: the note held longest is let go, as its key coming up would.
+        if let Some(most) = self.held {
+            while count(self, &held) >= most {
+                let Some(oldest) = self.oldest(|voice| held(self, voice)) else { break };
+                self.notes[oldest].gate = false;
+            }
+        }
+        // The voices full of notes held: the oldest is taken, let go to ring out or faded.
+        if count(self, &held) >= self.limit {
+            if let Some(taken) = self.oldest(|voice| held(self, voice)) {
+                self.notes[taken].gate = false;
+                if self.old_notes == OldNotes::FadeOut {
+                    self.fades[taken] = Some(0);
                 }
             }
-            let active = |voice: usize| !fading(self, voice);
-            if self.sounding().iter().filter(|&&voice| active(voice)).count() >= self.limit {
-                if let Some(taken) = self.oldest(active) {
-                    self.fades[taken] = Some(0);
-                    self.notes[taken].gate = false;
+        }
+        // The notes ringing out: every one faded, or as many as the spares hold, the oldest
+        // fading to make room.
+        match self.old_notes {
+            OldNotes::FadeOut => {
+                for place in 0..self.count {
+                    let voice = self.sounding[place];
+                    if ringing(self, voice) {
+                        self.fades[voice] = Some(0);
+                    }
+                }
+            }
+            OldNotes::RingOut => {
+                let spares = self.voices - self.limit;
+                while count(self, &ringing) >= spares {
+                    let Some(oldest) = self.oldest(|voice| ringing(self, voice)) else { break };
+                    self.fades[oldest] = Some(0);
                 }
             }
         }
@@ -470,7 +494,8 @@ impl Engine {
         self.voices.polyphony = polyphony;
         self.voices.glide = glide;
         self.voices.sample_rate = handover.plan().sample_rate();
-        self.voices.fade_length = fade_samples(self.voices.sample_rate);
+        self.voices.fade_length = fade_samples(handover.plan().fade_time(), self.voices.sample_rate);
+        self.voices.old_notes = handover.plan().old_notes();
         self.voices.poly_glide = handover.plan().poly_glide();
         self.voices.window =
             (self.voices.poly_glide.window * self.voices.sample_rate).round() as u64;

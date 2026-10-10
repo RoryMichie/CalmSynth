@@ -304,7 +304,9 @@ fn a_voice_let_go_is_stilled_so_its_next_note_begins_clean() {
     };
     for mut patch in [struck(hard(), bar).0, struck(hard(), string).0] {
         patch.set_voices(1).unwrap();
-        // One voice: the second note takes the first's, which fades and is let go; the third
+        patch.set_old_notes(Some(calmsynth_engine::polyphony::OldNotes::FadeOut));
+        // One voice, fading its old notes: the second note takes the first's, which fades and
+        // is let go; the third
         // takes the second's, and is given the voice the first had.
         let after = [pressed(2400, 72, 1.0), pressed(24_000, 64, 1.0)];
         let with_first: Vec<Event> = std::iter::once(pressed(0, 60, 1.0)).chain(after).collect();

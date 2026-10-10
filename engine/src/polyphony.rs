@@ -38,27 +38,45 @@ impl Polyphony {
     pub fn is_mono(self) -> bool {
         !matches!(self, Self::Poly(_))
     }
+}
 
-    /// How many voices the engine runs for it: its own and the spares its taken notes fade out
-    /// in, a mono patch's as a poly patch's.
-    pub fn running_voices(self) -> usize {
-        self.voices() + crate::module::SPARE_VOICES
+/// What becomes of the notes before when a note begins: those let go ring out through their
+/// release, or every one not held fades out in the patch's fade time. A note taken because the
+/// voices are full is let go, or faded, the same way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OldNotes {
+    RingOut,
+    FadeOut,
+}
+
+impl OldNotes {
+    /// What a patch does that has not said: a mono patch fades its notes out, as most mono
+    /// synthesizers do, and a poly patch lets them ring.
+    pub fn for_polyphony(polyphony: Polyphony) -> Self {
+        if polyphony.is_mono() { Self::FadeOut } else { Self::RingOut }
     }
 }
 
-/// How long a note taken from a full patch takes to fade out: 5 ms (Rory, 30 September 2026), so
-/// many samples, at least one.
-pub fn fade_samples(sample_rate: f64) -> u32 {
-    (0.005 * sample_rate).round().max(1.0) as u32
+/// A new patch's fade time, in seconds: 3 ms down a half cosine, as clean as 5 ms down a line.
+pub const FADE_TIME: f64 = 0.003;
+
+/// The shortest and longest fade times, in seconds.
+pub const SHORTEST_FADE: f64 = 0.0001;
+pub const LONGEST_FADE: f64 = 0.05;
+
+/// How long a fade is, in samples, at least one.
+pub fn fade_samples(seconds: f64, sample_rate: f64) -> u32 {
+    (seconds * sample_rate).round().max(1.0) as u32
 }
 
-/// How loud a fading note is at the sample `done` samples into a fade of `length`: a straight
-/// line, from just below full at the first sample to nothing at the last and after.
+/// How loud a fading note is at the sample `done` samples into a fade of `length`: down half a
+/// cosine, with no corner at either end, from just below full at the first sample to nothing at
+/// the last and after. A straight line's corners are what is heard as a click.
 pub fn fade_gain(done: u32, length: u32) -> f32 {
     if done >= length {
         0.0
     } else {
-        (length - done - 1) as f32 / length as f32
+        0.5 + 0.5 * libm::cosf(core::f32::consts::PI * (done + 1) as f32 / length as f32)
     }
 }
 

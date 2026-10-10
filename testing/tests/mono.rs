@@ -37,10 +37,8 @@ fn heard(patch: &mut Document, from: End, played: &[Event], samples: usize) -> V
     let left = render(patch, CONFIG, &[samples], played).left;
     // The reference agrees, bit for bit.
     let [reference, _] = render_one_sample_at_a_time(patch, CONFIG, samples, played);
-    assert!(
-        left.iter().zip(&reference).all(|(a, b)| a.to_bits() == b.to_bits()),
-        "the engine and the reference differ"
-    );
+    let first = left.iter().zip(&reference).position(|(a, b)| a.to_bits() != b.to_bits());
+    assert!(first.is_none(), "the engine and the reference differ from {first:?}: {:?} against {:?}", first.map(|f| &left[f..(f + 4).min(left.len())]), first.map(|f| &reference[f..(f + 4).min(reference.len())]));
     left
 }
 
@@ -97,7 +95,7 @@ fn a_key_after_silence_does_not_glide() {
 #[test]
 fn retriggering_jumps_and_letting_go_goes_back_to_the_key_still_held() {
     let played = [pressed(0, 60), pressed(1000, 72), released(2000, 72)];
-    // Each retriggered note is a voice of its own, the one before fading out in 5 ms (240
+    // Each retriggered note is a voice of its own, the one before fading out in 3 ms (144
     // samples), so the key heard summed over the voices is the new one's once the fade is done.
     let key = key(Polyphony::MonoRetrigger, by_time(0.01), &played, 3000);
     assert!((key[1240] - 3.0).abs() < 1e-4);
@@ -150,14 +148,17 @@ fn a_mono_patch_plays_one_note_at_a_time() {
 
 #[test]
 fn a_retriggered_note_fades_the_one_before_out_and_does_not_cut_it() {
-    // Middle C, then the C above: the C's voice fades down a straight line over 240 samples
-    // beside the new note's, as a poly patch's taken note does, where cutting it clicked.
+    // Middle C, then the C above: the C's voice fades down half a cosine over the fade time,
+    // 144 samples at 3 ms, beside the new note's, where cutting it clicked.
+    use calmsynth_engine::polyphony::{FADE_TIME, fade_gain, fade_samples};
     let played = [pressed(0, 60), pressed(1000, 72)];
     let key = key(Polyphony::MonoRetrigger, by_time(0.0), &played, 1600);
-    for done in 0..240u32 {
-        let fading = -9.0 * calmsynth_engine::polyphony::fade_gain(done, 240);
+    let length = fade_samples(FADE_TIME, CONFIG.sample_rate);
+    assert_eq!(length, 144);
+    for done in 0..length {
+        let fading = -9.0 * fade_gain(done, length);
         let at = key[1000 + done as usize];
         assert!((at - (3.0 + fading)).abs() < 1e-3, "{done}: {at}");
     }
-    assert!((key[1240] - 3.0).abs() < 1e-4);
+    assert!((key[1000 + length as usize] - 3.0).abs() < 1e-4);
 }

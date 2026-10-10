@@ -10,13 +10,16 @@ pub const CHUNK: usize = 32;
 /// The most voices a patch can have.
 pub const MOST_VOICES: usize = 64;
 
-/// The voices a poly patch has beyond its own, for notes taken from it to fade out in while the
-/// notes that took them begin: more than this many taken within about 6 ms, and the one fading
-/// longest is cut off.
-pub const SPARE_VOICES: usize = 4;
+/// The voices a new patch has beyond its own (Rory, 10 October 2026: 8 suits more of the usual
+/// sounds), for notes that are let go to ring out in, and taken notes to fade out in, while the
+/// notes that took them begin.
+pub const SPARE_VOICES: usize = 8;
+
+/// The most spares a patch can have.
+pub const MOST_SPARES: usize = 32;
 
 /// The most voices the engine runs at once: a patch's, and the spares.
-pub const MOST_RUNNING_VOICES: usize = MOST_VOICES + SPARE_VOICES;
+pub const MOST_RUNNING_VOICES: usize = MOST_VOICES + MOST_SPARES;
 
 /// How many macros there are: values the host sets, which a patch reads by macro modules. So
 /// many that no patch runs short (Rory, 30 September 2026); each costs the engine four bytes.

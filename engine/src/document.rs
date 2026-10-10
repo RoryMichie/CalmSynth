@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{Combines, Half, MOST_VOICES, ModuleSpec, Pace, Signal, Voicing};
-use crate::polyphony::{Glide, PolyGlide, Polyphony};
+use crate::module::{Combines, Half, MOST_SPARES, MOST_VOICES, ModuleSpec, Pace, SPARE_VOICES, Signal, Voicing};
+use crate::polyphony::{FADE_TIME, Glide, LONGEST_FADE, OldNotes, PolyGlide, Polyphony, SHORTEST_FADE};
 use crate::modules::{Modulation, Output};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -208,6 +208,12 @@ pub struct Document {
     held: Option<usize>,
     /// Seconds a key's release is held back for.
     release_hold: f64,
+    /// What becomes of the notes before when one begins, or none for as the polyphony suits.
+    old_notes: Option<OldNotes>,
+    /// The voices beyond the patch's own, for notes ringing out and fading.
+    spares: usize,
+    /// Seconds a note faded out takes.
+    fade_time: f64,
     poly_glide: PolyGlide,
     next_module: u32,
     next_connection: u32,
@@ -265,6 +271,9 @@ impl Document {
             glide: Glide::default(),
             held: None,
             release_hold: 0.0,
+            old_notes: None,
+            spares: SPARE_VOICES,
+            fade_time: FADE_TIME,
             poly_glide: PolyGlide::default(),
             next_module: 0,
             next_connection: 0,
@@ -355,6 +364,55 @@ impl Document {
             return Err(EditError::OutOfRange);
         }
         self.release_hold = seconds;
+        Ok(())
+    }
+
+    /// What becomes of the notes before when a note begins: ring out through their release, or
+    /// fade out in the fade time. A patch that has not said takes what its polyphony suits
+    /// ([`OldNotes::for_polyphony`]).
+    pub fn old_notes(&self) -> OldNotes {
+        self.old_notes.unwrap_or(OldNotes::for_polyphony(self.polyphony))
+    }
+
+    /// What the patch has said of its old notes, or none where it follows its polyphony.
+    pub fn old_notes_chosen(&self) -> Option<OldNotes> {
+        self.old_notes
+    }
+
+    pub fn set_old_notes(&mut self, old_notes: Option<OldNotes>) {
+        self.old_notes = old_notes;
+    }
+
+    /// The voices beyond the patch's own, 1 to [`MOST_SPARES`]: notes let go ring out in them and
+    /// taken notes fade out in them. With more ringing out than there are, the oldest fades.
+    pub fn spares(&self) -> usize {
+        self.spares
+    }
+
+    pub fn set_spares(&mut self, spares: usize) -> Result<(), EditError> {
+        if !(1..=MOST_SPARES).contains(&spares) {
+            return Err(EditError::OutOfRange);
+        }
+        self.spares = spares;
+        Ok(())
+    }
+
+    /// How many voices the engine runs: the patch's and its spares.
+    pub fn running_voices(&self) -> usize {
+        self.polyphony.voices() + self.spares
+    }
+
+    /// Seconds a note faded out takes, down half a cosine.
+    pub fn fade_time(&self) -> f64 {
+        self.fade_time
+    }
+
+    /// Sets the fade time; outside 0.1 to 50 ms, or not a number, is refused.
+    pub fn set_fade_time(&mut self, seconds: f64) -> Result<(), EditError> {
+        if !(SHORTEST_FADE..=LONGEST_FADE).contains(&seconds) {
+            return Err(EditError::OutOfRange);
+        }
+        self.fade_time = seconds;
         Ok(())
     }
 

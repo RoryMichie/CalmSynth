@@ -1,6 +1,7 @@
 //! Voices: which modules have one for every note, what passes between those and the rest, when a
 //! voice begins and ends, and when an envelope begins again.
 
+use calmsynth_engine::polyphony::{OldNotes, fade_gain};
 use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
 use calmsynth_render::render;
@@ -179,18 +180,19 @@ fn an_envelope_holds_its_voice_until_its_release_has_run_out() {
 }
 
 #[test]
-fn with_every_voice_sounding_the_note_that_has_sounded_longest_fades_out_in_5_ms() {
+fn fading_out_with_every_voice_sounding_the_note_that_has_sounded_longest_fades_in_the_fade_time() {
     let mut patch = bare_patch();
     patch.set_voices(2).unwrap();
+    patch.set_old_notes(Some(OldNotes::FadeOut));
     let three = [pressed(0, 57), pressed(500, 61), pressed(1000, 64)];
     let two = [pressed(500, 61), pressed(1000, 64)];
     let alone = render(&patch, CONFIG, &[3000], &[pressed(0, 57)]).left;
     let taken = render(&patch, CONFIG, &[3000], &three).left;
     let never_there = render(&patch, CONFIG, &[3000], &two).left;
-    // 5 ms at 48 kHz: the first note down a straight line, just below full to nothing.
-    let fade = 240;
+    // 3 ms at 48 kHz: the first note down half a cosine, just below full to nothing.
+    let fade = 144;
     for n in 0..fade {
-        let expected = alone[1000 + n] * (fade - n - 1) as f32 / fade as f32;
+        let expected = alone[1000 + n] * fade_gain(n as u32, fade as u32);
         let heard = taken[1000 + n] - never_there[1000 + n];
         assert!((heard - expected).abs() < 1e-5, "at {n}: {heard} for {expected}");
     }
@@ -200,6 +202,34 @@ fn with_every_voice_sounding_the_note_that_has_sounded_longest_fades_out_in_5_ms
     engine.install(Planner::new(CONFIG).plan(&patch));
     engine.process(&three, &mut [0.0; 3000], &mut [0.0; 3000]);
     assert_eq!(engine.sounding(), 2, "the faded note is let go");
+}
+
+#[test]
+fn ringing_out_a_note_taken_from_full_voices_is_let_go_as_its_key_would_be() {
+    // Two voices, three keys: the first is let go when the third comes, and rings out through
+    // its release beside the others as if its key had come up then.
+    let mut patch = voice_patch(Voicing::Follow);
+    patch.set_voices(2).unwrap();
+    assert_eq!(patch.old_notes(), OldNotes::RingOut);
+    let taken = render(&patch, CONFIG, &[4000], &[pressed(0, 57), pressed(500, 61), pressed(1000, 64)]).both();
+    let by_hand = [pressed(0, 57), pressed(500, 61), released(1000, 57), pressed(1000, 64)];
+    assert_same_bits(&taken, &render(&patch, CONFIG, &[4000], &by_hand).both());
+}
+
+#[test]
+fn fading_out_every_note_ringing_fades_when_a_note_begins() {
+    // A note let go and ringing in its release fades out in the fade time when the next begins.
+    let mut patch = voice_patch(Voicing::Follow);
+    patch.set_old_notes(Some(OldNotes::FadeOut));
+    let played = [pressed(0, 57), released(500, 57), pressed(510, 61)];
+    let both = render(&patch, CONFIG, &[2000], &played).left;
+    let ringing = render(&patch, CONFIG, &[2000], &played[..2]).left;
+    let second = render(&patch, CONFIG, &[2000], &[pressed(510, 61)]).left;
+    for n in 0..144usize {
+        let expected = ringing[510 + n] * fade_gain(n as u32, 144);
+        assert!((both[510 + n] - second[510 + n] - expected).abs() < 1e-5, "at {n}");
+    }
+    assert_same_bits(&both[700..], &second[700..]);
 }
 
 #[test]
@@ -219,13 +249,15 @@ fn a_note_beyond_those_held_releases_the_one_held_longest_as_its_key_would() {
 fn more_notes_taken_at_once_than_there_are_spares_cuts_the_one_fading_longest() {
     let mut patch = bare_patch();
     patch.set_voices(1).unwrap();
+    patch.set_old_notes(Some(OldNotes::FadeOut));
+    patch.set_spares(4).unwrap();
     let played: Vec<Event> = (0..8u8).map(|n| pressed(10 * usize::from(n), 50 + n)).collect();
     let mut engine = Engine::new();
     engine.install(Planner::new(CONFIG).plan(&patch));
     let (mut left, mut right) = (vec![0.0; 100], vec![0.0; 100]);
     engine.process(&played, &mut left, &mut right);
     assert!(left.iter().all(|sample| sample.is_finite()));
-    assert_eq!(engine.sounding(), 1 + calmsynth_engine::SPARE_VOICES);
+    assert_eq!(engine.sounding(), 1 + 4);
     engine.process(&[], &mut [0.0; 1000], &mut [0.0; 1000]);
     assert_eq!(engine.sounding(), 1, "every taken note has faded and gone");
 }

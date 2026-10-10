@@ -261,6 +261,14 @@ enum Action {
     Held { held: String },
     /// Seconds a key's release is held back before the patch hears it.
     ReleaseHold { seconds: f64 },
+    /// What becomes of the notes before when one begins: ring-out, those let go ringing out
+    /// through their release, or fade-out, every note not held fading out in the fade time.
+    OldNotes { old_notes: OldNotesArg },
+    /// The voices beyond the patch's own, 1 to 32, for notes ringing out and fading; 8 unless
+    /// set. A change cuts every note.
+    Spares { spares: u32 },
+    /// Seconds a note faded out takes, 0.0001 to 0.05; 0.003 unless set.
+    FadeTime { seconds: f64 },
     /// Live only: what the instance adds to the velocity of every note its host plays, from
     /// -127 to 127 as MIDI counts velocity, for testing from a keyboard whose velocity cannot be
     /// set. The instance's, not the patch's, and not saved.
@@ -411,6 +419,12 @@ enum MonoArg {
 enum GlideByArg {
     Time,
     Rate,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum OldNotesArg {
+    RingOut,
+    FadeOut,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -2067,6 +2081,14 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             },
         },
         Action::ReleaseHold { seconds } => Command::SetReleaseHold { seconds },
+        Action::OldNotes { old_notes } => Command::SetOldNotes {
+            old_notes: match old_notes {
+                OldNotesArg::RingOut => protocol::OldNotes::RingOut,
+                OldNotesArg::FadeOut => protocol::OldNotes::FadeOut,
+            },
+        },
+        Action::Spares { spares } => Command::SetSpares { spares },
+        Action::FadeTime { seconds } => Command::SetFadeTime { seconds },
         Action::VelocityAdd { add } => Command::SetVelocityAdd { add },
         Action::SmartGlide { mode, window } => Command::SetPolyGlide {
             poly_glide: protocol::PolyGlide {
