@@ -182,7 +182,7 @@ impl Voice for FilterVoice {
     }
 }
 
-const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 12] = [
+const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 17] = [
     ChamberlinResponse::LowPass,
     ChamberlinResponse::BandPass,
     ChamberlinResponse::HighPass,
@@ -195,6 +195,11 @@ const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 12] = [
     ChamberlinResponse::LowNotchHigh,
     ChamberlinResponse::BandPeakNotch,
     ChamberlinResponse::AddBass,
+    ChamberlinResponse::LowShelf,
+    ChamberlinResponse::Bell,
+    ChamberlinResponse::HighShelf,
+    ChamberlinResponse::LowShelf6,
+    ChamberlinResponse::HighShelf6,
 ];
 
 /// Chamberlin's state-variable filter, as Serum runs its own (dsp/src/chamberlin.rs): the sound
@@ -218,6 +223,7 @@ impl ChamberlinFilter {
     pub const DRIVE: usize = 3;
     pub const LEVEL: usize = 4;
     pub const MORPH: usize = 5;
+    pub const AMOUNT: usize = 6;
 
     /// A low pass at `cutoff` hertz, as flat as it can be, following nothing.
     pub fn low_pass(cutoff: f32) -> Self {
@@ -295,6 +301,7 @@ impl ModuleSpec for ChamberlinFilter {
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
             Input::decibels("level", 0.0).range(-24.0, 24.0),
             Input::parameter("morph", 0.0, Combines::Adds).range(0.0, 1.0),
+            Input::parameter("amount", 0.0, Combines::Adds).range(-1.0, 8.0),
         ]
     }
 
@@ -332,6 +339,7 @@ impl Voice for ChamberlinVoice {
         let drive = inputs.mono(ChamberlinFilter::DRIVE);
         let level = inputs.mono(ChamberlinFilter::LEVEL);
         let morph = inputs.mono(ChamberlinFilter::MORPH);
+        let amount = inputs.mono(ChamberlinFilter::AMOUNT);
         let scale = if self.tracking == 0.0 {
             1.0
         } else {
@@ -348,6 +356,7 @@ impl Voice for ChamberlinVoice {
                 drive,
                 level,
                 morph,
+                amount,
                 self.period,
                 made,
             );

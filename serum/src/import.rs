@@ -104,6 +104,8 @@ enum Curve {
     Times(&'static Curve, f64),
     /// Another curve at a + b k.
     Within(&'static Curve, f64, f64),
+    /// Serum's EQ filter types' amount from Var: m = 2 k - 1, doubled above 0, cubed: -1 to 8.
+    SerumEq,
     /// Seconds, the period of the note a + b k: Serum's plate's lengths and decay.
     PlatePeriod(f64, f64),
     /// The hall's size, 1 - (1 - k)^6, as Serum's reverb sets it.
@@ -131,6 +133,11 @@ impl Curve {
             Curve::Quadratic(a, b) => a + b * k * k,
             Curve::Times(curve, factor) => curve.at(k) * factor,
             Curve::Within(curve, a, b) => curve.at(a + b * k),
+            Curve::SerumEq => {
+                let m = 2.0 * k - 1.0;
+                let m = if m > 0.0 { 2.0 * m } else { m };
+                m * m * m
+            }
             Curve::PlatePeriod(a, b) => 1.0 / (440.0 * 2f64.powf((a + b * k) / 12.0)),
             Curve::HallSize => 1.0 - (1.0 - k).powi(6),
             Curve::HallCut(low) => {

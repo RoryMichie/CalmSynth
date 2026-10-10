@@ -42,12 +42,34 @@ pub enum ChamberlinResponse {
     /// sin(pi input), its low brought back to the rate and taken from the input times the
     /// morph, at half.
     AddBass,
+    /// Serum's EQ types: the input plus the amount times the stage's low, its band, or its high,
+    /// or the one-pole's low or high.
+    LowShelf,
+    Bell,
+    HighShelf,
+    LowShelf6,
+    HighShelf6,
 }
 
 impl ChamberlinResponse {
     /// Whether it is the one-pole, which has no resonance.
     pub fn one_pole(self) -> bool {
-        matches!(self, ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6)
+        matches!(
+            self,
+            ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6 | ChamberlinResponse::LowShelf6 | ChamberlinResponse::HighShelf6
+        )
+    }
+
+    /// Whether it is one of Serum's EQ types, which add the amount times a word to the input.
+    pub fn shelf(self) -> bool {
+        matches!(
+            self,
+            ChamberlinResponse::LowShelf
+                | ChamberlinResponse::Bell
+                | ChamberlinResponse::HighShelf
+                | ChamberlinResponse::LowShelf6
+                | ChamberlinResponse::HighShelf6
+        )
     }
 
     /// Whether it is one of Serum's blends, which the morph moves.
@@ -148,8 +170,13 @@ impl Chamberlin {
             ChamberlinResponse::LowPeakHigh => a * low + b * peak + c * high,
             ChamberlinResponse::LowNotchHigh => a * low + b * notch + c * high,
             ChamberlinResponse::BandPeakNotch => a * band + b * peak + c * notch,
-            ChamberlinResponse::AddBass => low,
-            ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6 => unreachable!(),
+            ChamberlinResponse::AddBass | ChamberlinResponse::LowShelf => low,
+            ChamberlinResponse::Bell => band,
+            ChamberlinResponse::HighShelf => high,
+            ChamberlinResponse::LowPass6
+            | ChamberlinResponse::HighPass6
+            | ChamberlinResponse::LowShelf6
+            | ChamberlinResponse::HighShelf6 => unreachable!(),
         }
     }
 
@@ -157,7 +184,7 @@ impl Chamberlin {
     #[inline(always)]
     fn pole(&mut self, response: ChamberlinResponse, driving: f32, x: f32, f: f32) -> f32 {
         self.low += f * (driving - self.low);
-        if response == ChamberlinResponse::LowPass6 { self.low } else { x - self.low }
+        if matches!(response, ChamberlinResponse::LowPass6 | ChamberlinResponse::LowShelf6) { self.low } else { x - self.low }
     }
 
     /// Filters `input` into `output`, a sample at a time: each sample times `drive`, through the
@@ -177,14 +204,15 @@ impl Chamberlin {
         drive: &[f32],
         level: &[f32],
         morph: &[f32],
+        amount: &[f32],
         period: f32,
         output: &mut [f32],
     ) {
         // A blend's weights glide as Serum's do, by its share a voice sample at 88.2 kHz, here a
         // pair of steps.
         let glide = 1.0 - (1.0 - BLEND_GLIDE).powf(88_200.0 * period / (STEPS / 2) as f32);
-        let samples = input.iter().zip(cutoff).zip(q).zip(drive).zip(level).zip(morph).zip(output.iter_mut());
-        for ((((((&x, &hertz), &q), &drive), &level), &morph), out) in samples {
+        let samples = input.iter().zip(cutoff).zip(q).zip(drive).zip(level).zip(morph).zip(amount).zip(output.iter_mut());
+        for (((((((&x, &hertz), &q), &drive), &level), &morph), &amount), out) in samples {
             if response.blend() {
                 let target = blend_weights(morph);
                 if !self.weighed {
@@ -221,7 +249,13 @@ impl Chamberlin {
                 };
                 self.previous = x;
                 let low = 0.25 * before + 0.5 * first + 0.25 * second;
-                sum += if response == ChamberlinResponse::AddBass { 0.5 * (morph * x - low) } else { low };
+                sum += if response == ChamberlinResponse::AddBass {
+                    0.5 * (morph * x - low)
+                } else if response.shelf() {
+                    x + amount * low
+                } else {
+                    low
+                };
                 self.last = second;
             }
             *out = sum / (STEPS / 2) as f32;
@@ -376,7 +410,7 @@ mod tests {
     fn run(response: ChamberlinResponse, input: &[f32], hertz: f32, q: f32, drive: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![q; n], &vec![drive; n], &vec![1.0; n], &vec![0.5; n], 1.0 / 48_000.0, &mut out);
+        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![q; n], &vec![drive; n], &vec![1.0; n], &vec![0.5; n], &vec![0.0; n], 1.0 / 48_000.0, &mut out);
         out
     }
 
@@ -395,7 +429,7 @@ mod tests {
     fn morphed_at(response: ChamberlinResponse, input: &[f32], morph: f32, hertz: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &vec![morph; n], 1.0 / 48_000.0, &mut out);
+        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &vec![morph; n], &vec![0.0; n], 1.0 / 48_000.0, &mut out);
         out
     }
 
@@ -428,10 +462,10 @@ mod tests {
         let mut out = vec![0.0; n];
         let morph: Vec<f32> = (0..n).map(|i| if i < 100 { 0.0 } else { 1.0 }).collect();
         let mut f = Chamberlin::new();
-        f.run(ChamberlinResponse::LowBandHigh, &input, &vec![900.0; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &morph, 1.0 / 48_000.0, &mut out);
+        f.run(ChamberlinResponse::LowBandHigh, &input, &vec![900.0; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &morph, &vec![0.0; n], 1.0 / 48_000.0, &mut out);
         assert!(f.weights[2] > 0.95 && f.weights[0] < 0.01, "{:?}", f.weights);
         let mut g = Chamberlin::new();
-        g.run(ChamberlinResponse::LowBandHigh, &input[..1000], &vec![900.0; 1000], 1.0, &vec![3.0; 1000], &vec![1.0; 1000], &vec![1.0; 1000], &morph[..1000], 1.0 / 48_000.0, &mut out[..1000]);
+        g.run(ChamberlinResponse::LowBandHigh, &input[..1000], &vec![900.0; 1000], 1.0, &vec![3.0; 1000], &vec![1.0; 1000], &vec![1.0; 1000], &morph[..1000], &vec![0.0; 1000], 1.0 / 48_000.0, &mut out[..1000]);
         assert!(g.weights[0] > 0.3, "after 19 ms {:?}", g.weights);
     }
 
@@ -539,7 +573,7 @@ mod tests {
         let q: Vec<f32> = (0..n).map(|i| [-1.0e6, 0.0, 0.5, 1.0e6][i % 4]).collect();
         let mut out = vec![0.0; n];
         for response in [ChamberlinResponse::LowPass, ChamberlinResponse::BandPass, ChamberlinResponse::HighPass, ChamberlinResponse::Notch, ChamberlinResponse::Peak] {
-            Chamberlin::new().run(response, &input, &cutoff, 1.0, &q, &vec![4.0; n], &vec![1.0; n], &vec![0.5; n], 1.0 / 48_000.0, &mut out);
+            Chamberlin::new().run(response, &input, &cutoff, 1.0, &q, &vec![4.0; n], &vec![1.0; n], &vec![0.5; n], &vec![0.0; n], 1.0 / 48_000.0, &mut out);
             assert!(out.iter().all(|s| s.is_finite() && s.abs() < 1e4), "{response:?}");
         }
     }

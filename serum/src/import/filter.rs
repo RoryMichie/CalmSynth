@@ -43,7 +43,6 @@ enum Made {
     /// or not.
     Stages(usize, &'static str, bool),
     Comb { negative: bool, flange: bool },
-    Eq(&'static str),
     /// A sample and hold of the sound at 2.5 times the cutoff: SampHold within 0.75 to 3.2 dB
     /// heard on a saw, best at 1.7 to 2.6 times the cutoff, and on KEYS - Cinnamon Toast
     /// Bitcrush faster still.
@@ -112,9 +111,12 @@ fn kind(t: usize) -> (Made, bool) {
         }
         // FPhs: the flanging comb with both one-poles in its loop and two allpasses after them.
         69 | 70 => (Feedback("both", t % 2 == 0, true), true),
-        71 | 72 => (Eq("low shelf"), false),
-        73 => (Eq("bell"), false),
-        74 | 75 => (Eq("high shelf"), false),
+        // The EQ types: the input plus Var's amount times the stage's word.
+        71 => (Chamberlin("low shelf 6 dB", Second::None), true),
+        72 => (Chamberlin("low shelf", Second::None), true),
+        73 => (Chamberlin("bell", Second::None), true),
+        74 => (Chamberlin("high shelf 6 dB", Second::None), true),
+        75 => (Chamberlin("high shelf", Second::None), true),
         76 => (Ring(false), true),
         77 => (Ring(true), true),
         78 => (Hold, true),
@@ -188,7 +190,7 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
     // with no resonance, L is 1 and Var does nothing. Its dB are worked out at the preset's own
     // resonance, which they add to; a resonance modulated away from it moves them slightly.
     let falls = match made {
-        Made::Chamberlin(response, second) => !response.ends_with("6 dB") && response != "add bass" || matches!(second, Second::Resonant(_)),
+        Made::Chamberlin(response, second) => !response.ends_with("6 dB") && !matches!(response, "add bass" | "low shelf" | "bell" | "high shelf") || matches!(second, Second::Resonant(_)),
         Made::Ladder(_) | Made::Digital(_) => true,
         _ => false,
     };
@@ -222,12 +224,13 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.setting(name, "response", response);
             // Add Bass presses the cutoff knob into its top 80 percent (copied: 0.8 c + 0.2).
             let add_bass = response == "add bass";
+            let eq = (71..=75).contains(&t);
             let cutoff = if add_bass { Curve::Within(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 0.2, 0.8) } else { curve };
             put(targets, index(cut), tgt(name, "cutoff", cutoff));
             if !one_pole {
                 put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
             }
-            if (!one_pole || resonant_second) && !add_bass {
+            if (!one_pole || resonant_second) && !add_bass && !eq {
                 put(targets, index(reso), tgt(name, "level", Curve::Points(CHAMBERLIN_LEVEL)));
             }
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
@@ -235,6 +238,9 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             let blend = (31..=38).contains(&t);
             if blend || add_bass {
                 put(targets, index(var), tgt(name, "morph", Curve::Line(0.0, 1.0)));
+            }
+            if eq {
+                put(targets, index(var), tgt(name, "amount", Curve::SerumEq));
             }
             // A second stage hears the first through its own soft clip, as Serum's does, with
             // no drive or level of its own: the 24 dB types' a flat one at Q 0.5 at the same
@@ -406,11 +412,6 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(drive), tgt(name, "gain", Curve::Points(GAIN)));
             b.set(name, "dry", 0.0);
             b.set(name, "wet", 1.0);
-        }
-        Made::Eq(band) => {
-            b.add("bell", name, None);
-            b.setting(name, "band", band);
-            put(targets, index(cut), tgt(name, "frequency", curve));
         }
         Made::Stages(stages, filter, negative) => {
             // Serum's filter phasers as its code builds them (reference/serum-filter.md, section
