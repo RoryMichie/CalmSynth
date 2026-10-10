@@ -237,6 +237,23 @@ pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
     Import { batch: b.lines, report: b.report, macros }
 }
 
+/// Whether Serum plays a table of its own frame by frame, the nearest frame whole: the first
+/// digit of the flags in its `clm ` chunk is 0, as in Basic Shapes and Basic Mg (measured: the
+/// wave halfway between two frames is one of them, where a table whose digit is 1 crossfades).
+fn stepped(file: &std::path::Path) -> bool {
+    let Ok(d) = std::fs::read(file) else { return false };
+    let mut at = 12;
+    while at + 8 <= d.len() {
+        let size = u32::from_le_bytes(d[at + 4..at + 8].try_into().unwrap()) as usize;
+        if &d[at..at + 4] == b"clm " {
+            let text = &d[(at + 8).min(d.len())..(at + 8 + size).min(d.len())];
+            return text.split(|&c| c == b' ').nth(1).and_then(|flags| flags.first()) == Some(&b'0');
+        }
+        at += 8 + size + (size & 1);
+    }
+    false
+}
+
 fn macro_name(patch: &Patch, m: usize) -> String {
     // A name the command line would take for an option, "-7" or "- ", loses its dashes.
     let given = patch.macro_names[m].trim().trim_start_matches(|c: char| c == '-' || c.is_whitespace());
@@ -332,7 +349,12 @@ impl Builder {
             }
         }
         match find(path, &places.tables) {
-            Some(file) => self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy()))),
+            Some(file) => {
+                self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
+                if stepped(&file) {
+                    self.setting(name, "interpolation", "instant step");
+                }
+            }
             None => {
                 self.line(format!("table harmonics {} \"1 / h\"", q(name)));
                 self.say(format!("{name}: its table {path} is not found here, so it plays a saw."));
