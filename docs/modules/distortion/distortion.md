@@ -4,7 +4,7 @@
 
 A waveshaper: the sound times its drive, through a shape, mixed with the sound. The shapes are soft (tanh), hard (held at 1), fold (a sine, folding back past 1), and lopsided (tanh moved by a bias, for even harmonics). Each is antialiased by its antiderivative and oversampled, 4 times to begin with, since a shape makes harmonics far above half the rate that fold back as tones that are no harmonic of anything.
 
-The player's list shows four shortcuts: "soft clipper", "hard clipper", "wavefolder", "lopsided shaper". A new distortion is soft, drive 6 dB, bias 0.2, mix 1, oversampled 4 times.
+The player's list shows a shortcut for each shape: "soft clipper", "hard clipper", "wavefolder", "lopsided shaper", and for Serum's, "tube shaper", "soft knee clipper", "diode clipper", "diode sine shaper", "linear wavefolder", "sine wavefolder", "zero square shaper", "asymmetric shaper", "rectifier", "sine shaper", "stomp box", "tape saturator". A new distortion is soft, drive 6 dB, bias 0.2, mix 1, oversampled 4 times.
 
 Code: engine/src/modules/effects.rs (`Distortion`) over dsp/src/shaper.rs and dsp/src/oversample.rs.
 
