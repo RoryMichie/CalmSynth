@@ -1,7 +1,7 @@
 //! Serum's effects rack as a chain after the voice sum, in the rack's order, each enabled effect
 //! as CalmSynth's nearest.
 
-use super::{Builder, Curve, Target, Targets, index, p, put, q};
+use super::{Builder, Curve, Target, Targets, index, p, put};
 use crate::patch::Patch;
 
 /// The flanger's and the phaser's mix: Serum's of half the wet knob (copied: dry 0.75 and wet 0.5
@@ -238,13 +238,14 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(name.into())
         }
         4 => {
-            b.add("echo", name, None);
+            b.add("supertap", name, None);
             b.connect(last, "audio", name, "audio");
-            b.set(name, "mix", 1.0);
+            b.set(name, "dry", -120.0);
             // Each side's time times its offset, 0.5 + k (0.75 at a quarter, 1.5 at full),
-            // measured from a click's echoes; one time for both here.
+            // measured from a click's echoes.
             let offset = |side: &str| 0.5 + p(patch, &format!("Dly_Off {side}"));
-            let (l, r) = if p(patch, "Dly_BPM_Sync") > 0.5 {
+            let synced = p(patch, "Dly_BPM_Sync") > 0.5;
+            let (l, r) = if synced {
                 b.setting(name, "tempo sync", "on");
                 let time = |k: f64| DELAY.iter().rev().find(|(at, _)| k >= *at - 1e-6).map_or(0.25, |s| s.1) * 2.0;
                 (time(p(patch, "Dly_TimL")), time(p(patch, "Dly_TimR")))
@@ -254,35 +255,62 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 (time(p(patch, "Dly_TimL")), time(p(patch, "Dly_TimR")))
             };
             let (l, r) = (l * offset("L"), r * offset("R"));
-            let free = p(patch, "Dly_BPM_Sync") <= 0.5;
-            if free {
-                // One time, knobs a slot may move (a Note# slot tunes it as a comb): Serum's
-                // 0.5 k^4 s times the offset; linked, the left's, and otherwise each side's half,
-                // so that the time is their mean.
-                if p(patch, "Dly_Link") > 0.5 {
-                    put(targets, index("Dly_TimL"), t(name, "time", Curve::Quartic(0.25 * (offset("L") + offset("R")))));
-                } else {
-                    put(targets, index("Dly_TimL"), t(name, "time", Curve::Quartic(0.25 * offset("L"))));
-                    put(targets, index("Dly_TimR"), t(name, "time", Curve::Quartic(0.25 * offset("R"))));
-                }
-                if (l - r).abs() > 1e-9 {
-                    b.say(format!("{name}: its two sides' times differ in Serum; both take their mean here."));
-                }
+            let linked = p(patch, "Dly_Link") > 0.5;
+            let ping_pong = (p(patch, "Dly_Mode") * 2.0).round() as usize == 1;
+            // Serum's normal delay is two lines, one a side: a tap a side, panned hard, each with
+            // its own time and knob. Where the sides are alike, and a knob moves them alike, one
+            // tap in the middle is the same. Ping-pong stays one tap crossing, at their mean.
+            let sides = !ping_pong && ((l - r).abs() > 1e-9 || (!synced && !linked));
+            let taps: &[(&str, &str, f64)] = if sides {
+                b.setting(name, "taps", "2");
+                &[("tap 1", "L", -1.0), ("tap 2", "R", 1.0)]
             } else {
-                b.line(format!("set {} time -- {}", q(name), super::n(((l + r) / 2.0).max(0.001))));
-                if (l - r).abs() > 1e-9 {
-                    b.say(format!("{name}: its two sides' times differ in Serum; both take their mean here."));
+                b.setting(name, "taps", "1");
+                &[("tap 1", "", 0.0)]
+            };
+            let (f, bw) = (Curve::Shown(index("Dly_Freq"), 1.0).at(p(patch, "Dly_Freq")), Curve::Shown(index("Dly_BW"), 1.0).at(p(patch, "Dly_BW")));
+            for &(tap, side, pan) in taps {
+                let input = |part: &str| format!("{tap} {part}");
+                b.set(name, &input("pan"), pan);
+                b.set(name, &input("level"), 0.0);
+                if ping_pong {
+                    b.set(name, &input("cross"), 1.0);
+                }
+                // Serum's band filter shapes every echo, the first too, as the supertap's do.
+                b.set(name, &input("low cut"), (f / 2f64.powf(bw / 2.0)).max(20.0));
+                b.set(name, &input("high cut"), (f * 2f64.powf(bw / 2.0)).min(20_000.0));
+                // The feedback is a plain gain on each repeat: 0.4 makes each 8 dB under the
+                // last; 20 log10 k dB, the sub's curve raised by its 3.64.
+                put(targets, index("Dly_Feed"), Target { offset: 3.64, ..t(name, &input("feedback"), Curve::SubLevel) });
+                let seconds = match side {
+                    "L" => l,
+                    "R" => r,
+                    _ => (l + r) / 2.0,
+                };
+                if synced {
+                    b.set(name, &input("time"), seconds.max(0.001));
+                } else {
+                    // Knobs a slot may move (a Note# slot tunes them as a comb): Serum's 0.5 k^4
+                    // s times the offset; linked, the left's knob moves both sides.
+                    let (knob, scale) = match side {
+                        "L" => ("Dly_TimL", 0.5 * offset("L")),
+                        "R" if linked => ("Dly_TimL", 0.5 * offset("R")),
+                        "R" => ("Dly_TimR", 0.5 * offset("R")),
+                        _ if linked => ("Dly_TimL", 0.25 * (offset("L") + offset("R"))),
+                        // Unlinked sides are two taps but in ping-pong: each knob half.
+                        _ => ("", 0.0),
+                    };
+                    if knob.is_empty() {
+                        put(targets, index("Dly_TimL"), t(name, &input("time"), Curve::Quartic(0.25 * offset("L"))));
+                        put(targets, index("Dly_TimR"), t(name, &input("time"), Curve::Quartic(0.25 * offset("R"))));
+                    } else {
+                        put(targets, index(knob), t(name, &input("time"), Curve::Quartic(scale)));
+                    }
                 }
             }
-            // The feedback is a plain gain on each repeat: 0.4 makes each 8 dB under the last;
-            // 20 log10 k dB, the sub's curve raised by its 3.64.
-            put(targets, index("Dly_Feed"), Target { offset: 3.64, ..t(name, "feedback", Curve::SubLevel) });
-            if (p(patch, "Dly_Mode") * 2.0).round() as usize == 1 {
-                b.set(name, "cross", 1.0);
+            if ping_pong && (l - r).abs() > 1e-9 {
+                b.say(format!("{name}: its two sides' times differ in Serum's ping-pong; both take their mean here."));
             }
-            let (f, bw) = (Curve::Shown(index("Dly_Freq"), 1.0).at(p(patch, "Dly_Freq")), Curve::Shown(index("Dly_BW"), 1.0).at(p(patch, "Dly_BW")));
-            b.set(name, "low cut", (f / 2f64.powf(bw / 2.0)).max(20.0));
-            b.set(name, "high cut", (f * 2f64.powf(bw / 2.0)).min(20_000.0));
             Some(wet(b, name, last, name, "Dly_Wet", patch, targets))
         }
         5 => {
