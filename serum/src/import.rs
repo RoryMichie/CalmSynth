@@ -532,25 +532,39 @@ impl Builder {
 
         // The sub.
         if on("Osc S On") {
-            self.add("sine", "Sub", Some(true));
-            self.setting("Sub", "key tracking", "1");
-            self.setting("Sub", "retrigger", "every note");
-            self.setting("Sub", "edge smoothing", "smooth");
             let shape = (p(patch, "SubOscShape") * 5.0).round() as usize;
-            // The rounded rectangle is nearly a sine (its second and fifth harmonics 33 dB under),
-            // nearest CalmSynth's triangle (11 dB heard, the square 25); the pulse nearest the saw
-            // (6.6 dB, the square 10).
-            let (ours, exact) = match shape {
-                0 => ("sine", true),
-                1 => ("triangle", false),
-                2 => ("triangle", true),
-                3 => ("saw", true),
-                4 => ("square", true),
-                _ => ("saw", false),
+            // Serum's rounded rectangle and pulse are not among the VA's shapes: they are played
+            // from a frame of their own, measured from Serum's sub alone at 55 Hz (a cycle
+            // folded from a second of it): the rounded rectangle a triangle with rounded tops,
+            // by its first 40 harmonics, the triangle a little skewed (rising for 0.5105 of its
+            // cycle), and the pulse a rectangle low for 0.2706 of its cycle,
+            // every harmonic |sin(pi h w)| / h of it.
+            let frame = match shape {
+                1 => Some(sub_frame_from(&SUB_ROUNDED)),
+                2 => Some(sub_triangle_frame(0.5105, -0.028)),
+                5 => Some(sub_pulse_frame(0.2706)),
+                _ => None,
             };
-            self.setting("Sub", "shape", ours);
-            if !exact {
-                self.say(format!("Sub: Serum's {} shape is played as a {ours}.", ["sine", "rounded rectangle", "triangle", "saw", "square", "pulse"][shape.min(5)]));
+            let written = frame.and_then(|frame| {
+                let file = places.scratch.join("sub shape.wav");
+                std::fs::write(&file, wav(&[frame], true, 44_100)).ok().map(|_| file)
+            });
+            if let Some(file) = &written {
+                self.add("wavetable", "Sub", Some(true));
+                self.setting("Sub", "key tracking", "1");
+                self.setting("Sub", "retrigger", "every note");
+                self.line(format!("wavetable {} {}", q("Sub"), q(&file.to_string_lossy())));
+            } else {
+                self.add("sine", "Sub", Some(true));
+                self.setting("Sub", "key tracking", "1");
+                self.setting("Sub", "retrigger", "every note");
+                self.setting("Sub", "edge smoothing", "smooth");
+                let ours = match shape {
+                    3 => "saw",
+                    4 => "square",
+                    _ => "sine",
+                };
+                self.setting("Sub", "shape", ours);
             }
             put(&mut targets, index("SubOscOctave"), Target { module: "Sub".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
             self.add("gain", "Sub volume", None);
@@ -933,6 +947,39 @@ fn find(path: &str, root: &Path) -> Option<PathBuf> {
 
 /// A WAV of 32-bit floats, one or two channels, at 44.1 kHz; with Serum's clm chunk where it is a
 /// table of 2,048-sample frames.
+/// Serum's sub's rounded rectangle, by the DC and the first 40 harmonics of a cycle of it folded
+/// from Serum's sub alone at 55 Hz, each (amplitude, phase) of a cosine.
+const SUB_ROUNDED: (f32, [(f32, f32); 40]) = (-0.02839, [(1.00012, -1.7159), (0.02105, 2.2362), (0.00298, 0.8849), (0.00576, -0.5247), (0.02078, 0.8574), (0.00205, -1.5408), (0.00234, -2.7244), (0.00219, 2.1486), (0.00458, -2.8197), (0.00096, -0.0305), (0.00253, -0.0435), (0.00080, -2.3992), (0.00019, 2.2585), (0.00014, 0.4460), (0.00016, 2.1712), (0.00033, 1.0837), (0.00028, 2.7501), (0.00030, -1.9675), (0.00032, -0.9191), (0.00017, 1.5177), (0.00016, 2.0518), (0.00010, -1.8789), (0.00008, -0.8046), (0.00010, 0.2442), (0.00010, 2.2888), (0.00011, 2.9736), (0.00011, -1.0370), (0.00009, -0.4157), (0.00009, 1.7494), (0.00005, 2.4895), (0.00008, -1.4388), (0.00005, -1.1670), (0.00009, 1.4989), (0.00005, 1.5210), (0.00009, -1.8608), (0.00004, -2.0136), (0.00009, 0.9304), (0.00003, 0.6995), (0.00008, -2.5086), (0.00002, -2.9183)]);
+
+/// A triangle of 2048 samples rising for `rise` of its cycle, from its rising zero, and offset by
+/// `dc`: Serum's sub's triangle rises for 0.5105 and sits 0.028 low (fitted to a cycle folded
+/// from Serum's sub alone at 55 Hz within 0.33 percent).
+fn sub_triangle_frame(rise: f32, dc: f32) -> Vec<f32> {
+    (0..2048)
+        .map(|i| {
+            let u = ((i as f32 + 0.5) / 2048.0 + rise / 2.0).fract();
+            let v = if u < rise { -1.0 + 2.0 * u / rise } else { 1.0 - 2.0 * (u - rise) / (1.0 - rise) };
+            v + dc
+        })
+        .collect()
+}
+
+/// A frame of 2048 samples from a DC and harmonics.
+fn sub_frame_from(shape: &(f32, [(f32, f32); 40])) -> Vec<f32> {
+    let (dc, harmonics) = shape;
+    (0..2048)
+        .map(|i| {
+            let t = i as f32 / 2048.0;
+            dc + harmonics.iter().enumerate().map(|(h, &(a, phase))| a * (std::f32::consts::TAU * (h + 1) as f32 * t + phase).cos()).sum::<f32>()
+        })
+        .collect()
+}
+
+/// A rectangle of 2048 samples, high and then low for `low` of its cycle, between 1 and -1.
+fn sub_pulse_frame(low: f32) -> Vec<f32> {
+    (0..2048).map(|i| if (i as f32 + 0.5) / 2048.0 < 1.0 - low { 1.0 } else { -1.0 }).collect()
+}
+
 fn wav(channels: &[Vec<f32>], table: bool, rate: u32) -> Vec<u8> {
     let c = channels.len().max(1) as u16;
     let frames = channels.first().map_or(0, |ch| ch.len());
