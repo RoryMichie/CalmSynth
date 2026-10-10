@@ -14,11 +14,11 @@ Inputs:
 
 * audio.
 * cutoff: hertz, two channels, rests at 1000, what is connected adds; as the core filter's (docs/modules/filters/filter.md). Held to 0.48 of the rate.
-* Q: one over the damping, one channel, rests at 0.7071, what is connected adds. Held half or more from nothing either way. 0 is no damping at all; a negative Q is a damping below nothing, a filter that rings up of itself until its saturation holds it, as Serum's at full resonance (a damping of -0.00002, a Q of -49,200). A host's automation reaches 0 to 30.
+* Q: one over the damping, one channel, rests at 0.7071, what is connected adds. Held half or more from nothing either way. 0 is no damping at all; a negative Q is a damping below nothing, a filter that rings up of itself until its saturation holds it, as Serum's at full resonance (a damping of -0.00002, a Q of -49,200). A host's automation reaches 0 to 30. Hidden for the 6 dB responses, one-poles with no resonance.
 * drive: dB, the gain into the soft clip, rests at 0.
 * level: dB, the gain after the clip, into the filter, rests at 0.
-* morph: 0 to 1, rests at 0, what is connected adds: for the blends, where the response sits between its three; for add bass, how much of the input is kept.
-* amount: a plain multiplier, rests at 0, held to -1 to 8, what is connected adds: for the shelves and the bell only, how much of the word is added to the input.
+* morph: 0 to 1, rests at 0, what is connected adds: for the blends, where the response sits between its three; for add bass, how much of the input is kept. Hidden for the other responses.
+* amount: a plain multiplier, rests at 0, held to -1 to 8, what is connected adds: for the shelves and the bell only, how much of the word is added to the input. Hidden for the other responses.
 
 Settings: response (low pass, band pass, high pass, notch, peak, low pass 6 dB, high pass 6 dB, low band high, low peak high, low notch high, band peak notch, add bass, low shelf, bell, high shelf, low shelf 6 dB, high shelf 6 dB); key tracking, as the core filter's.
 

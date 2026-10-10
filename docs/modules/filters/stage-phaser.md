@@ -13,7 +13,7 @@ Inputs, each one channel, what is connected adding:
 * audio.
 * frequency: hertz, rests at 1,000, held to half the rate.
 * feedback: -1 to 1, rests at 0.5.
-* filter: octaves, rests at 0: the input filter's place, as the feedback comb's loop filter's (docs/modules/filters/feedback-comb.md, section 2).
+* filter: octaves, rests at 0: the input filter's place, as the feedback comb's loop filter's (docs/modules/filters/feedback-comb.md, section 2). Hidden with no input filter.
 * drive: dB, rests at 0, into the soft clip.
 * dry, wet: plain multipliers, rest at 0.5.
 

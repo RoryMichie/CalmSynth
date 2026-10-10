@@ -13,7 +13,7 @@ Inputs, each one channel, what is connected adding:
 * audio.
 * frequency: hertz, rests at 440, held to 5 to 22,000: the loop is a period of it long.
 * feedback: -1 to 1, rests at 0.5.
-* filter: octaves, rests at 0: for a low or high pass in the loop, how far above or below the frequency it sits; for both, how far below the high pass and above the low pass.
+* filter: octaves, rests at 0: for a low or high pass in the loop, how far above or below the frequency it sits; for both, how far below the high pass and above the low pass. Hidden with no loop filter.
 * drive: dB, rests at 0, into the soft clip.
 * dry, wet: plain multipliers, rest at 0.5.
 

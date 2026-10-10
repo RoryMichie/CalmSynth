@@ -1185,7 +1185,11 @@ impl ModuleSpec for FeedbackCombFilter {
             Input::audio("audio"),
             Input::parameter("frequency", self.frequency, Combines::Adds).unit("Hz").range(5.0, 22_000.0),
             Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0),
-            Input::parameter("filter", self.filter, Combines::Adds).unit("octaves").range(-12.0, 12.0).nudged_by(0.5),
+            Input::parameter("filter", self.filter, Combines::Adds)
+                .unit("octaves")
+                .range(-12.0, 12.0)
+                .nudged_by(0.5)
+                .used(self.kind != CombLoop::Plain),
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
             Input::parameter("dry", self.dry, Combines::Adds),
             Input::parameter("wet", self.wet, Combines::Adds),

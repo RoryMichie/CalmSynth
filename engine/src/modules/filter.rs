@@ -297,11 +297,13 @@ impl ModuleSpec for ChamberlinFilter {
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
-            Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
+            Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0).used(!self.response.one_pole()),
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
             Input::decibels("level", 0.0).range(-24.0, 24.0),
-            Input::parameter("morph", 0.0, Combines::Adds).range(0.0, 1.0),
-            Input::parameter("amount", 0.0, Combines::Adds).range(-1.0, 8.0),
+            Input::parameter("morph", 0.0, Combines::Adds)
+                .range(0.0, 1.0)
+                .used(self.response.blend() || self.response == ChamberlinResponse::AddBass),
+            Input::parameter("amount", 0.0, Combines::Adds).range(-1.0, 8.0).used(self.response.shelf()),
         ]
     }
 
@@ -564,7 +566,11 @@ impl ModuleSpec for StagePhaserFilter {
             Input::audio("audio"),
             Input::parameter("frequency", self.frequency, Combines::Adds).unit("Hz").range(5.0, 22_000.0),
             Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0),
-            Input::parameter("filter", self.filter, Combines::Adds).unit("octaves").range(-12.0, 12.0).nudged_by(0.5),
+            Input::parameter("filter", self.filter, Combines::Adds)
+                .unit("octaves")
+                .range(-12.0, 12.0)
+                .nudged_by(0.5)
+                .used(self.kind != CombLoop::Plain),
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
             Input::parameter("dry", self.dry, Combines::Adds),
             Input::parameter("wet", self.wet, Combines::Adds),
@@ -951,7 +957,7 @@ impl ModuleSpec for RingModulator {
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
-            Input::parameter("interval", self.interval, Combines::Adds).unit("octaves").range(-12.0, 12.0),
+            Input::parameter("interval", self.interval, Combines::Adds).unit("octaves").range(-12.0, 12.0).used(self.two),
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
             Input::parameter("dry", 0.0, Combines::Adds),
             Input::parameter("wet", 1.0, Combines::Adds),
@@ -1208,7 +1214,7 @@ impl ModuleSpec for DistortedCombFilter {
             Input::parameter("frequency", 110.0, Combines::Adds).unit("Hz").range(5.0, 22_000.0),
             Input::parameter("gain", 0.5, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("feedback", 0.25, Combines::Adds).range(0.0, 2.0),
-            Input::parameter("damping", 0.5, Combines::Adds).range(0.0, 1.0),
+            Input::parameter("damping", 0.5, Combines::Adds).range(0.0, 1.0).used(self.form.filtered),
             Input::parameter("dry", 0.0, Combines::Adds),
             Input::parameter("wet", 1.0, Combines::Adds),
         ]

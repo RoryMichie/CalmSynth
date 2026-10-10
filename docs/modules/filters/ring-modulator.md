@@ -12,7 +12,7 @@ Inputs, each one channel but the frequency's two, what is connected adding:
 
 * audio.
 * frequency: hertz, rests at 440: the first ring's. Held to 0.48 of the rate.
-* interval: octaves, rests at 0, held to -12 to 12: the second ring's frequency above the first. Serum's Var is 10.666 (2 Var - 1).
+* interval: octaves, rests at 0, held to -12 to 12: the second ring's frequency above the first. Hidden with one ring. Serum's Var is 10.666 (2 Var - 1).
 * drive: dB into the soft clip, rests at 0. Serum's knob is (1 + d)^4.
 * dry, wet: plain multipliers, rest at 0 and 1: the clipped sound, and it times the rings. Serum's wet is twice its mix.
 

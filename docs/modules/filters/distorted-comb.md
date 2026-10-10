@@ -16,7 +16,7 @@ Inputs, each one channel, what is connected adding:
 * frequency: hertz, rests at 110: the comb's, its lines 2 rate / frequency + 1 samples at the doubled rate long. Serum's Var on its cutoff's scale.
 * gain: rests at 0.5, held to -1 to 1: the lines' allpass gain. Serum's 0.99 r, or 1 less it for the 2s.
 * feedback: rests at 0.25, held to 0 to 2: how much of the comb's output comes back, and the drive into the clip is 32 times it. Serum's 4/3 (0.3 d^2 + 0.0625), or 4/3 (0.75 d^2 + 0.25) for the 2s.
-* damping: rests at 0.5, held to 0 to 1: filtered lines' one-pole coefficient. Serum's cutoff knob as it is.
+* damping: rests at 0.5, held to 0 to 1: filtered lines' one-pole coefficient. Serum's cutoff knob as it is. Hidden with nested lines, which do not use it.
 * dry, wet: plain multipliers, rest at 0 and 1.
 
 Settings: lines, nested (Serum's Dist.Comb 1) or filtered (Dist.Comb 2); response, low pass or band pass (LP or BP). Output: audio. Voicing: follows its inputs.
