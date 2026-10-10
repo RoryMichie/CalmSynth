@@ -339,6 +339,24 @@ impl Builder {
             self.am.push((name.into(), other.into(), index(&format!("{letter} Warp")), mode == 20));
             return;
         }
+        // Remap reads the wave at the oscillator's remap curve of the phase, Remap 2, 3, and 4
+        // the curve over halves, thirds, and quarters, the last mirrored, the amount blending it
+        // with the phase (reference/serum-warps.md). With the curve straight, as in a tenth of
+        // the presets that use it, Remap 1 is the wave as it is and Remap n the wave n times a
+        // cycle, whatever the amount (measured: n times the pitch, every harmonic kept): made as
+        // the pitch n times higher. A drawn curve is not made.
+        if (13..=16).contains(&mode) {
+            let curve = &patch.remaps[usize::from(letter == "B")];
+            let straight = curve.points.len() == 2
+                && curve.points.iter().zip([(0.0, 0.0), (1.0, 1.0)]).all(|(q, (x, v))| (q.x - x).abs() < 1e-6 && (q.value - v).abs() < 1e-6 && (q.curve - 0.5).abs() < 0.01);
+            if straight {
+                let n = (mode - 12) as f64;
+                *self.rests.entry((name.to_string(), "pitch".to_string())).or_default() += 12.0 * n.log2();
+            } else {
+                self.say(format!("{name}: Serum's {} warp with a drawn curve is not made yet; the oscillator plays unwarped.", serum[mode]));
+            }
+            return;
+        }
         // Sync as CalmSynth's, its amount through points fitted against Serum's renders of a saw
         // at C3, within 1 to 6 dB heard, its restarts not windowed as Serum's are.
         const SYNC: &[(f64, f64)] = &[

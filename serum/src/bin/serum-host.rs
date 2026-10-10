@@ -367,4 +367,8 @@ fn read(path: &str) {
         let pts: Vec<String> = l.points.iter().map(|q| format!("({:.3} {:.3} {:.2})", q.x, q.value, q.curve)).collect();
         println!("LFO {}: {:?}, {}", n + 1, l.flags, pts.join(" "));
     }
+    for (letter, r) in ["A", "B"].iter().zip(&p.remaps) {
+        let pts: Vec<String> = r.points.iter().map(|q| format!("({:.3} {:.3} {:.2})", q.x, q.value, q.curve)).collect();
+        println!("remap {letter}: {}", pts.join(" "));
+    }
 }

@@ -33,6 +33,8 @@ pub struct Patch {
     /// The mod slots in use, in order.
     pub mods: Vec<ModSlot>,
     pub lfos: Vec<Lfo>,
+    /// Osc A's and Osc B's remap curves, Serum's ninth and tenth shapes (section 2.9).
+    pub remaps: [Lfo; 2],
     /// The tables of Osc A, Osc B, and the noise, by path under Serum Presets\Tables or Noises;
     /// empty where the preset carries its own.
     pub tables: [String; 3],
@@ -281,14 +283,17 @@ fn read_lfo(state: &[u8], n: usize) -> Lfo {
         flags: LfoFlags::default(),
     };
     let flag = |at: usize| state[at] != 0;
-    let (curves, xs, ys, count, flags) = if state.len() >= FULL_LFOS + 8 * FULL_LFO {
+    // The remap curves, shapes 8 to 11, follow the LFOs in a whole state, and in an older preset
+    // are a compact group of their own at 7,024.
+    let whole = if n < 8 { 8 } else { 12 };
+    let (curves, xs, ys, count, flags) = if state.len() >= FULL_LFOS + whole * FULL_LFO {
         let b = FULL_LFOS + FULL_LFO * n;
         let count = u32_at(state, b + 11_528).unwrap() as usize;
         let r = b + 11_520;
         let flags = LfoFlags { free: flag(r + 1), dotted: flag(r + 2), triplet: flag(r + 3), retrigger: flag(r + 4), envelope: flag(r + 5) };
         (b, b + 3_840, b + 7_680, count, flags)
     } else {
-        let group = if n < 4 { 640 } else { 21_848 };
+        let group = if n < 4 { 640 } else if n < 8 { 21_848 } else { 7_024 };
         if state.len() < group + 6_384 {
             return triangle();
         }
@@ -378,6 +383,7 @@ impl Patch {
             });
         }
         let lfos = (0..8).map(|n| read_lfo(state, n)).collect();
+        let remaps = [read_lfo(state, 8), read_lfo(state, 9)];
         // An LFO's rate, smoothing, delay, and rise are kept with its shape too, and Serum takes
         // them from there, or from its init patch where the preset holds no shape for the LFO.
         for n in 0..8 {
@@ -417,6 +423,7 @@ impl Patch {
             params: values,
             mods,
             lfos,
+            remaps,
             tables: [text_at(state, 15_368, 512), text_at(state, 15_880, 512), text_at(state, 16_392, 512)],
         })
     }
