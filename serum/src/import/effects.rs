@@ -224,15 +224,20 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(wet(b, name, last, &level, "Dist_Wet", patch, targets))
         }
         1 => {
-            b.add("flanger", name, None);
+            // Serum's flanger, as its code builds it (reference/serum-chorus.md, section 3): the
+            // sweep flanger, its depth 7 k ms, its feedback and stereo the knobs as they are.
+            b.add("sweep flanger", name, None);
             b.connect(last, "audio", name, "audio");
             put(targets, index("Flg_Rate"), t(name, "rate", Curve::Shown(index("Flg_Rate"), 1.0)));
-            put(targets, index("Flg_Feed"), t(name, "feedback", Curve::Line(-0.95, 0.95)));
-            // Fitted on a saw at C3 over 3 s: CalmSynth's flanger at its mix of 0.15 times Serum's
-            // wet comes nearest (3.5 dB heard at full wet, 1.6 to 1.9 below), where the mix of
-            // Serum's knob was 4.4 and 7.1.
-            put(targets, index("Flg_Wet"), t(name, "mix", Curve::Line(0.0, 0.15)));
-            b.say(format!("{name}: CalmSynth's flanger, its depth and stereo phase as they come."));
+            put(targets, index("Flg_Dep"), t(name, "depth", Curve::Line(0.0, 7.0)));
+            put(targets, index("Flg_Feed"), t(name, "feedback", Curve::Line(0.0, 1.0)));
+            put(targets, index("Flg_Stereo"), t(name, "stereo", Curve::Line(0.0, 1.0)));
+            // Its mix is Serum's of half the wet knob (copied: dry 0.75 and wet 0.5 at full, 0.9986
+            // and 0.038 at a quarter), so at full it is the two alike, never the sweep alone.
+            const DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 1.0000), (0.1, 1.0000), (0.15, 0.9998), (0.2, 0.9994), (0.25, 0.9986), (0.3, 0.9970), (0.35, 0.9946), (0.4, 0.9909), (0.45, 0.9856), (0.5, 0.9786), (0.55, 0.9693), (0.6, 0.9575), (0.65, 0.9430), (0.7, 0.9255), (0.75, 0.9047), (0.8, 0.8806), (0.85, 0.8531), (0.9, 0.8221), (0.95, 0.7877), (1.0, 0.7500)];
+            const WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0015), (0.1, 0.0062), (0.15, 0.0138), (0.2, 0.0245), (0.25, 0.0381), (0.3, 0.0545), (0.35, 0.0737), (0.4, 0.0955), (0.45, 0.1198), (0.5, 0.1464), (0.55, 0.1753), (0.6, 0.2061), (0.65, 0.2388), (0.7, 0.2730), (0.75, 0.3087), (0.8, 0.3455), (0.85, 0.3833), (0.9, 0.4218), (0.95, 0.4608), (1.0, 0.5000)];
+            put(targets, index("Flg_Wet"), t(name, "dry", Curve::Points(DRY)));
+            put(targets, index("Flg_Wet"), t(name, "wet", Curve::Points(WET)));
             Some(name.into())
         }
         2 => {
