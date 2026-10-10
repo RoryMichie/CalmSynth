@@ -403,6 +403,135 @@ impl LoopedLowPass {
     }
 }
 
+/// Serum's Dist.Comb types (reference/serum-filter.md, section 4): the sound plus the comb's last
+/// output times the feedback, held to 1, into two lines a period of the comb's frequency long,
+/// nested as allpasses (Dist.Comb 1) or in a row each read through a one-pole and an offset
+/// tracker (Dist.Comb 2); what comes back driven 32 times the feedback into a hard clip, its
+/// offset taken away by a 4 Hz tracker, times a gate that is 0.125 while sound comes in, into
+/// the filter's stage, its low or band out. Once a voice sample at Serum's twice the rate, so
+/// twice a sample here, the two averaged.
+pub struct DistortedComb {
+    stage: Chamberlin,
+    lines: Vec<f32>,
+    length: usize,
+    place: usize,
+    lows: [f32; 2],
+    offsets: [f32; 2],
+    blocker: f32,
+    level: f32,
+    back: f32,
+}
+
+/// What a distorted comb is given for a sample.
+#[derive(Clone, Copy, Debug)]
+pub struct DistortedCombSettings {
+    /// The stage's cutoff, hertz.
+    pub cutoff: f32,
+    pub q: f32,
+    /// The comb's frequency, hertz.
+    pub frequency: f32,
+    /// The lines' allpass gain.
+    pub gain: f32,
+    /// How much of the comb comes back, and how hard it is driven.
+    pub feedback: f32,
+    /// Dist.Comb 2's lines' one-pole coefficient, 0 to 1.
+    pub damping: f32,
+    pub dry: f32,
+    pub wet: f32,
+}
+
+/// Which lines, and which word of the stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DistortedCombForm {
+    /// The lines in a row through one-poles, Dist.Comb 2; nested, Dist.Comb 1, where false.
+    pub filtered: bool,
+    /// The stage's band, the BP types; its low where false.
+    pub band: bool,
+}
+
+impl DistortedComb {
+    fn length(sample_rate: f64) -> usize {
+        // The longest period at the doubled rate, down to 5 Hz.
+        ((4.0 * sample_rate / 5.0) as usize + 4).next_power_of_two()
+    }
+
+    /// The bytes [`DistortedComb::new`] takes at `sample_rate`.
+    pub fn bytes(sample_rate: f64) -> usize {
+        2 * Self::length(sample_rate) * size_of::<f32>()
+    }
+
+    pub fn new(sample_rate: f64) -> Self {
+        let length = Self::length(sample_rate);
+        Self {
+            stage: Chamberlin::new(),
+            lines: vec![0.0; 2 * length],
+            length,
+            place: 0,
+            lows: [0.0; 2],
+            offsets: [0.0; 2],
+            blocker: 0.0,
+            level: 0.0,
+            back: 0.0,
+        }
+    }
+
+    /// The comb's sound of a sample `x`, at `period` one over the sample rate.
+    pub fn next(&mut self, x: f32, s: &DistortedCombSettings, form: DistortedCombForm, period: f32) -> f32 {
+        let along = (s.cutoff * period).clamp(0.0, 0.48);
+        let f = twice_sin(std::f32::consts::PI * along / STEPS as f32);
+        let q = if s.q == 0.0 { 0.0 } else { 1.0 / s.q.abs().max(LEAST_Q).copysign(s.q) };
+        let mask = self.length - 1;
+        // The comb's period in voice samples at the doubled rate, as the comb types', rounded.
+        let back = ((2.0 / (s.frequency.max(5.0) * period) + 1.0 + 0.5) as usize).clamp(1, mask);
+        let k = s.feedback;
+        let g = s.gain.clamp(-0.999, 0.999);
+        let c = s.damping.clamp(0.0, 1.0);
+        // The offset's tracker, 4 Hz at the doubled rate.
+        let blocking = 1.0 - libm::expf(-8.0 * std::f32::consts::PI * period * 0.5);
+        let mut heard = 0.0;
+        for _ in 0..2 {
+            let u = ((k * self.back).clamp(-1.0, 1.0) + x).clamp(-1.0, 1.0);
+            self.place = (self.place + 1) & mask;
+            let n = self.place;
+            let from = (n + self.length - back) & mask;
+            let (a, b) = self.lines.split_at_mut(self.length);
+            let z = if form.filtered {
+                let mut v = u;
+                for (k_line, line) in [&mut *a, &mut *b].into_iter().enumerate() {
+                    let read = line[from];
+                    self.lows[k_line] += (read - self.lows[k_line]) * c;
+                    self.offsets[k_line] += (self.lows[k_line] - self.offsets[k_line]) * 0.01;
+                    let out = self.lows[k_line] - self.offsets[k_line] - g * v;
+                    line[n] = g * out + v;
+                    v = out;
+                }
+                v
+            } else {
+                let t = g * a[from] + u;
+                let v = b[from] - g * t;
+                b[n] = g * v + t;
+                let out = v - g * u;
+                a[n] = out;
+                out
+            };
+            let driven = (32.0 * k * z).clamp(-1.0, 1.0);
+            let high = driven - self.blocker;
+            self.blocker += high * blocking;
+            // The gate: a leaky level of the sound coming in.
+            self.level = (self.level + x).abs() * 0.5;
+            let gate = if self.level > 1.584_89e-5 { 0.125 } else { self.level / 1.584_89e-5 * 0.12 + 0.005 };
+            self.back = gate * high;
+            let response = if form.band { ChamberlinResponse::BandPass } else { ChamberlinResponse::LowPass };
+            let before = if form.band { self.stage.band } else { self.stage.low };
+            let first = self.stage.step(response, self.back, f, q);
+            let second = self.stage.step(response, self.back, f, q);
+            let sum = 0.25 * before + 0.5 * first + 0.25 * second;
+            heard += (s.wet * sum).clamp(-1.0, 1.0) + s.dry * x;
+        }
+        0.5 * heard
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -495,6 +624,21 @@ mod tests {
         assert!(rms(&low[n / 2..]) > 10.0 * rms(&high[n / 2..]), "{} {}", rms(&low[n / 2..]), rms(&high[n / 2..]));
         for out in [run(300.0, 300.0, 1.0, 16.0), run(50.0, 20_000.0, 1.0, 16.0)] {
             assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 2.0));
+        }
+    }
+
+    #[test]
+    fn a_distorted_comb_sounds_while_sound_comes_and_stays_finite() {
+        let n = 48_000;
+        for filtered in [false, true] {
+            for band in [false, true] {
+                let mut comb = DistortedComb::new(48_000.0);
+                let s = DistortedCombSettings { cutoff: 2000.0, q: 0.7, frequency: 110.0, gain: 0.6, feedback: 0.5, damping: 0.5, dry: 0.0, wet: 1.0 };
+                let input = sine(220.0, 0.3, n);
+                let out: Vec<f32> = input.iter().map(|&x| comb.next(x, &s, DistortedCombForm { filtered, band }, 1.0 / 48_000.0)).collect();
+                assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+                assert!(rms(&out[n / 2..]) > 1e-3, "{filtered} {band}: {}", rms(&out[n / 2..]));
+            }
         }
     }
 

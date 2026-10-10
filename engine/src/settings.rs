@@ -237,6 +237,8 @@ pub(crate) mod options {
     pub const COMB_LOOP_FILTERS: &[&str] = &["none", "low pass", "high pass", "both"];
     pub const PHASER_STAGES: &[&str] = &["2", "4", "6", "8"];
     pub const RINGS: &[&str] = &["one", "two"];
+    pub const DISTORTED_COMB_LINES: &[&str] = &["nested", "filtered"];
+    pub const DISTORTED_COMB_RESPONSES: &[&str] = &["low pass", "band pass"];
     pub const VOWEL_TABLES: &[&str] = &["sung", "spoken", "shifted"];
     pub const COMB_REVERB_FORMS: &[&str] = &["combs and allpasses", "combs", "allpasses"];
     pub const COMB_FORMS: &[&str] = &["rings", "flange"];

@@ -758,6 +758,23 @@ static ABOUT: &[About] = &[
         settings: &[("key tracking", FILTER_TRACKING)],
     },
     About {
+        name: "distorted comb",
+        text: "A comb fed back on itself and driven hard into a clip, built as Serum builds its Dist.Comb filter types: the sound and the comb's own output go round two short lines tuned to the frequency, what comes back is clipped hard, a gate quiets it when no sound comes in, and a resonant filter shapes the result. It snarls and buzzes at the frequency, a gritty pitched distortion that follows the note when the frequency does. You can use it for aggressive basses, growls, and metallic leads.",
+        inputs: &[
+            ("audio", "The sound to be combed."),
+            ("cutoff", "The filter after the comb, in hertz."),
+            ("Q", "The filter's resonance, as the Chamberlin filter's Q."),
+            ("frequency", "The comb's pitch, in hertz: its lines are a period of it long."),
+            ("gain", "How much each line passes round itself, from -1 to 1: the comb's ring."),
+            ("feedback", "How much of the comb's output comes back, and how hard it is driven into the clip, from 0 to 2."),
+            ("damping", "With filtered lines, how much of what each line reads gets through its low pass, from 0 to 1."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the combed sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[("lines", "Nested, two allpass lines one inside the other, Serum's Dist.Comb 1; or filtered, two in a row each through a low pass, Serum's Dist.Comb 2."), ("response", "Low pass or band pass: which part of the filter after the comb is heard, Serum's LP and BP.")],
+    },
+    About {
         name: "vowel filter",
         text: "A talking filter built as Serum builds its formant filters: three to five band passes at once, set where a voice's formants sit for a vowel, so a buzzy sound speaks or sings. The frequency glides through the vowels as it rises, and the voice moves the formants as a different singer's would. You can use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir.",
         inputs: &[

@@ -1,6 +1,6 @@
 //! Serum's filter types as CalmSynth's filters, the nearest where there is no match yet.
 
-use super::{Builder, Curve, Target, Targets, index, p, put};
+use super::{Builder, Curve, Target, Targets, index, put};
 use crate::patch::Patch;
 
 /// What a Serum filter type is made as.
@@ -28,6 +28,8 @@ enum Made {
     Saturating,
     /// Serum's French LP: the looped low pass.
     Looped,
+    /// Serum's Dist.Comb types: the distorted comb, filtered lines or nested, band or low.
+    Distorted { filtered: bool, band: bool },
     /// Serum's Ring Mod, or with two rings Ring Modx2: the ring modulator.
     Ring(bool),
     /// Serum's comb, Cmb + to Flg HL6-: the feedback comb, of a loop filter, negative or not,
@@ -42,7 +44,6 @@ enum Made {
     /// Serum's Phs 12 to Phs 48HL6-: the stage phaser, of so many stages, an input filter, negative
     /// or not.
     Stages(usize, &'static str, bool),
-    Comb { negative: bool, flange: bool },
     /// A sample and hold of the sound at 2.5 times the cutoff: SampHold within 0.75 to 3.2 dB
     /// heard on a saw, best at 1.7 to 2.6 times the cutoff, and on KEYS - Cinnamon Toast
     /// Bitcrush faster still.
@@ -131,7 +132,7 @@ fn kind(t: usize) -> (Made, bool) {
         87 => (Vowel("spoken"), true),
         88 => (Vowel("shifted"), true),
         89 => (Bandreject, true),
-        90..=93 => (Comb { negative: false, flange: false }, false),
+        90..=93 => (Distorted { filtered: t >= 92, band: t % 2 == 1 }, true),
         94 => (Ladder("low pass 24 dB"), false),
         95 => (Ladder("band pass"), false),
         _ => (None, false),
@@ -313,6 +314,29 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.4444)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
         }
+        Made::Distorted { filtered, band } => {
+            // Serum's Dist.Comb types as its code builds them (reference/serum-filter.md, section
+            // 4): the cutoff the stage's, its Q the 12 dB types' at 0.15 of the resonance; Var the
+            // comb's frequency on the cutoff's scale; the lines' gain 0.99 r (1 less it for the
+            // 2s); the drive the feedback, 0.4 d^2 + 1/12 (d^2 + 1/3 for the 2s); and for the
+            // 2s the cutoff knob as it is the lines' one-pole.
+            b.add("distorted comb", name, None);
+            if filtered {
+                b.setting(name, "lines", "filtered");
+            }
+            if band {
+                b.setting(name, "response", "band pass");
+            }
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "Q", Curve::Within(&Curve::Points(CHAMBERLIN_Q), 0.0, 0.15)));
+            let var = if fx { "FX Fil Var" } else { "Fil Var" };
+            put(targets, index(var), tgt(name, "frequency", curve));
+            put(targets, index(reso), tgt(name, "gain", if filtered { Curve::Line(1.0, 0.01) } else { Curve::Line(0.0, 0.99) }));
+            put(targets, index(drive), tgt(name, "feedback", if filtered { Curve::Quadratic(1.0 / 3.0, 1.0) } else { Curve::Quadratic(1.0 / 12.0, 0.4) }));
+            if filtered {
+                put(targets, index(cut), tgt(name, "damping", Curve::Line(0.0, 1.0)));
+            }
+        }
         Made::Looped => {
             // Serum's French LP as its code builds it (reference/serum-filter.md, section 4):
             // the stages' Q the 12 dB types', the drive (1 + d)^4 into both clips, Var the loop's
@@ -378,25 +402,6 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 "low pass" | "high pass" => put(targets, index(var), tgt(name, "filter", Curve::Line(-10.666_7, 10.666_7))),
                 "both" => put(targets, index(var), tgt(name, "filter", Curve::Line(0.0, 10.666_7))),
                 _ => {}
-            }
-        }
-        Made::Comb { negative, flange } => {
-            b.add("comb", name, None);
-            b.setting(name, "form", if flange { "flange" } else { "rings" });
-            b.setting(name, "negative", if negative { "on" } else { "off" });
-            b.setting(name, "key tracking", "off");
-            b.set(name, "mix", 1.0);
-            put(targets, index(cut), tgt(name, "frequency", curve));
-            // The resonance as the comb's decay, fitted against Serum's Cmb + and Flg + on a saw at
-            // C3 with the comb at 425 Hz (within 0.1 to 1.2 dB heard to 0.6, 2.7 and 0.6 at 0.9),
-            // the decay scaled to the comb's frequency at rest, as a ring's time goes with its
-            // period. The rings come 6 to 9 dB louder than Serum's, which the level takes off.
-            let scale = 425.0 / curve.at(p(patch, cut)).max(20.0);
-            let decays: &[(f64, f64)] = if flange { &[(0.0, 0.001), (0.17, 0.0092), (0.3, 0.0126), (0.6, 0.0326), (0.9, 0.1587), (1.0, 0.3)] } else { &[(0.0, 0.001), (0.17, 0.0092), (0.3, 0.0173), (0.6, 0.0447), (0.9, 0.1587), (1.0, 0.3)] };
-            let scaled: Vec<(f64, f64)> = decays.iter().map(|&(r, d)| (r, d * scale)).collect();
-            put(targets, index(reso), tgt(name, "decay", Curve::Points(Box::leak(scaled.into_boxed_slice()))));
-            if !flange {
-                put(targets, index(reso), tgt(&level, "dB", Curve::Points(&[(0.0, -6.0), (0.17, -7.4), (0.3, -8.2), (0.6, -9.3), (0.9, -7.0), (1.0, -7.0)])));
             }
         }
         Made::Vowel(table) => {

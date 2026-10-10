@@ -44,7 +44,7 @@ const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, S
 pub use calmsynth_dsp::ladder::LadderResponse;
 pub use calmsynth_dsp::svf::Response;
 pub use chaos::Lorenz;
-pub use filter::{ChamberlinFilter, DigitalLadderFilter, LoopedLowPassFilter, RingModulator, SaturatingLadderFilter, StagePhaserFilter, VowelFilter, DiodeLadder, Disperser, Filter, Korg35, Ladder, StaticPhaser};
+pub use filter::{ChamberlinFilter, DigitalLadderFilter, DistortedCombFilter, LoopedLowPassFilter, RingModulator, SaturatingLadderFilter, StagePhaserFilter, VowelFilter, DiodeLadder, Disperser, Filter, Korg35, Ladder, StaticPhaser};
 pub use logic::{
     Alternator, AlternatorOrder, Comparator, Counter, FlipFlop, Logic, LogicOperator, Math,
     MathOperator, ProbabilityGate,
