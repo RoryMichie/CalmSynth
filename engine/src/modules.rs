@@ -52,6 +52,7 @@ pub use logic::{
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use probe::{Probe, ProbeReads, ProbeWhen};
 pub use splitter::Splitter;
+pub use supertap::{MOST_TAPS, Supertap, Tap, Tape};
 pub use multiband::{Multiband, MultibandBand};
 pub use three_band::ThreeBandCompressor;
 pub use convolver::Convolver;
@@ -101,6 +102,7 @@ mod mseg;
 mod noise;
 mod probe;
 mod splitter;
+mod supertap;
 mod multiband;
 mod three_band;
 mod convolver;

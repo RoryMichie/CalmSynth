@@ -362,6 +362,33 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "supertap",
+        text: "A multi-tap delay, as REAPER's ReaDelay is: any number of taps, each an echo of its own with its own time, feedback, filters, level, and pan, and each with an output of its own as well as being heard together in the main output. Every echo passes through its tap's filters, the first one too, and each repeat passes through them once more. A tap can play backwards. With the lines set to one tape, the taps are heads reading a single tape, as on a Space Echo: each head's feedback goes back onto the tape, so every head hears the repeats of every other, and the echoes build into rhythms no single echo makes. You can use it for stereo delays with a different time on each side, rhythmic patterns of several echoes, reverse echoes, and tape-echo textures.",
+        inputs: &[
+            ("audio", "The sound to be echoed."),
+            ("dry", "How loud the sound itself is in the main output, in decibels."),
+            ("tap # time", "How far back this tap reads, in seconds: the time to its first echo, and between its repeats. Reversed, the length of each piece played backwards."),
+            ("tap # feedback", "How much quieter each repeat of this tap is than the one before, in decibels. At -6 each repeat is half as loud, and at 0 the repeats never fade. With saturate on it can go up to 6. On one tape, the heads' feedback together is held so that the repeats never grow unless saturate is on."),
+            ("tap # cross", "How much each repeat of this tap crosses to the other side, from 0 to 1. At 1 every repeat moves to the other side, which is ping pong."),
+            ("tap # low cut", "Below this frequency, in hertz, every echo of this tap is thinned, and each repeat a little more."),
+            ("tap # high cut", "Above this frequency, in hertz, every echo of this tap is darkened, and each repeat a little more."),
+            ("tap # level", "How loud this tap is, in decibels, at its own output and in the main output."),
+            ("tap # pan", "Where this tap sits, from -1 for the left to 1 for the right, as the pan module does it: moving to one side turns the other side down, so at -1 only the left of the tap is heard."),
+        ],
+        outputs: &[
+            ("audio", "The dry sound and every summed tap together."),
+            ("tap #", "This tap alone, exactly as it is added to the main output: after its filters, level, and pan."),
+        ],
+        settings: &[
+            ("taps", "How many taps there are, from 1 to 64; 2 to begin with. A new tap is set as the last one, an eighth of a second later and panned to the other side."),
+            ("lines", "What the taps read from. Separate, where it begins, gives each tap a delay line of its own, so the taps are echoes side by side. One tape makes them heads on a single tape, each feeding its repeats back onto it, so every head hears every other's repeats."),
+            ("longest", LONGEST),
+            ("saturate", "When on, the feedback passes through a soft saturation, and may go above 0 dB. The repeats then build up and distort gently instead of running away."),
+            ("tap # summed", "Whether this tap is heard in the main output. Off, it is heard only at its own output, to send somewhere else. On one tape, a head that is not summed still feeds back onto the tape, shaping the rhythm without being heard itself."),
+            ("tap # reverse", "Whether this tap plays backwards. It plays the sound in pieces as long as its time, each piece reversed, crossfaded smoothly into the next. Its repeats are reversed again, so they turn forwards and backwards in turn. A reversed tap needs twice the memory."),
+        ],
+    },
+    About {
         name: "chorus",
         text: "A chorus: up to sixteen copies of the sound, each delayed by a time that swings slowly back and forth. The copies drift in and out of tune with one another, and the right side swings a quarter of a cycle behind the left, which spreads the sound wide. You can use it to thicken pads and strings, widen a mono sound, or give an electric piano its classic shimmer. With seven copies, a delay and depth of a millisecond or so, some rate spread, and the mix at a half, it is a micro-delay chorus as Serum's Hyper is: the lowest harmonics stay steady while the higher ones come and go.",
         inputs: &[

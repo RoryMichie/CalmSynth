@@ -1,0 +1,542 @@
+//! The supertap: a delay of many taps, each its own echo with its own time, feedback, filters,
+//! level, and pan, as REAPER's ReaDelay has them; or one tape read by many heads, each feeding
+//! back onto it, as a Space Echo is.
+
+use std::sync::Arc;
+
+use calmsynth_dsp::line::Line;
+
+use super::delays::{from_decibels, kept, one_pole, samples, seconds_setting, sine};
+use crate::document::EditError;
+use crate::module::{
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
+    Voice, VoiceInputs, VoiceOutputs, Voicing, lasting,
+};
+use crate::settings::{Setting, SettingChange, SettingValue, options};
+
+/// The most taps the setting takes: a guard against a slip of the keyboard, as the band
+/// splitter's is. Each separate tap keeps two lines of the longest time.
+pub const MOST_TAPS: usize = 64;
+
+/// What the taps read from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tape {
+    /// Each tap a line of its own, fed by the sound and its own feedback: so many echoes side by
+    /// side.
+    Separate,
+    /// One line, which every tap reads as a head reads a tape, and every tap's feedback goes back
+    /// onto, so that the repeats of one tap are heard again by every other.
+    One,
+}
+
+const TAPES: [Tape; 2] = [Tape::Separate, Tape::One];
+
+/// One tap, where its inputs rest, and its two switches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tap {
+    pub time: f32,
+    /// dB each repeat is below the one before.
+    pub feedback: f32,
+    pub cross: f32,
+    pub low_cut: f32,
+    pub high_cut: f32,
+    /// dB.
+    pub level: f32,
+    pub pan: f32,
+    /// Whether it is heard in the module's own output, beside its own.
+    pub summed: bool,
+    /// Whether it plays what it reads backwards, in pieces as long as its time.
+    pub reverse: bool,
+}
+
+impl Default for Tap {
+    fn default() -> Self {
+        Self {
+            time: 0.25,
+            feedback: -6.0,
+            cross: 0.0,
+            low_cut: 20.0,
+            high_cut: 12_000.0,
+            level: -6.0,
+            pan: 0.0,
+            summed: true,
+            reverse: false,
+        }
+    }
+}
+
+/// Many echoes of one sound. Each tap reads the sound so many seconds back, through a high cut
+/// and a low cut, so that every echo is filtered, the first too, and each repeat once more; each
+/// repeat is the feedback's dB under the last, crossed from side to side by the cross; each tap
+/// is heard at its level and balanced by its pan, at its own output and, summed, in the module's
+/// output beside the dry sound. A tap's output is exactly what it adds to the sum.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Supertap {
+    pub taps: Vec<Tap>,
+    pub tape: Tape,
+    /// dB of the sound heard in the output beside the taps.
+    pub dry: f32,
+    pub longest: f64,
+    pub saturate: bool,
+}
+
+impl Default for Supertap {
+    fn default() -> Self {
+        Self {
+            taps: vec![
+                Tap {
+                    time: 0.25,
+                    pan: -0.5,
+                    ..Tap::default()
+                },
+                Tap {
+                    time: 0.375,
+                    pan: 0.5,
+                    ..Tap::default()
+                },
+            ],
+            tape: Tape::Separate,
+            dry: 0.0,
+            longest: 4.0,
+            saturate: false,
+        }
+    }
+}
+
+/// The inputs of each tap, in order after [`Supertap::DRY`].
+const PARTS: [&str; 7] = ["time", "feedback", "cross", "low cut", "high cut", "level", "pan"];
+
+impl Supertap {
+    pub const AUDIO: usize = 0;
+    pub const DRY: usize = 1;
+
+    /// Tap `k`'s input `part`, of [`Supertap::TIME`] to [`Supertap::PAN`], from 0.
+    pub const fn input(k: usize, part: usize) -> usize {
+        2 + PARTS.len() * k + part
+    }
+
+    pub const TIME: usize = 0;
+    pub const FEEDBACK: usize = 1;
+    pub const CROSS: usize = 2;
+    pub const LOW_CUT: usize = 3;
+    pub const HIGH_CUT: usize = 4;
+    pub const LEVEL: usize = 5;
+    pub const PAN: usize = 6;
+
+    /// Tap `k`'s output, from 0; the module's own is 0.
+    pub const fn output(k: usize) -> usize {
+        1 + k
+    }
+
+    fn tap_name(k: usize) -> &'static str {
+        lasting(&format!("tap {}", k + 1))
+    }
+
+    fn part_name(k: usize, part: &str) -> &'static str {
+        lasting(&format!("tap {} {part}", k + 1))
+    }
+
+    /// Which tap, from 0, and which of its parts, a name such as "tap 3 reverse" is.
+    fn tap_setting(name: &str) -> Option<(usize, &str)> {
+        let rest = name.strip_prefix("tap ")?;
+        let (number, part) = rest.split_once(' ')?;
+        let k = number.parse::<usize>().ok()?.checked_sub(1)?;
+        Some((k, part))
+    }
+
+    /// Samples tap `k`'s line keeps, or the one tape's for `k` none: twice the longest where a
+    /// tap reading it reverses, as a reversed piece reaches back twice its time.
+    fn kept_samples(&self, k: Option<usize>, config: &EngineConfig) -> usize {
+        let reversed = match k {
+            Some(k) => self.taps[k].reverse,
+            None => self.taps.iter().any(|tap| tap.reverse),
+        };
+        samples(if reversed { 2.0 * self.longest } else { self.longest }, config)
+    }
+
+    /// The samples of each line, two a tap where separate, two in all on one tape.
+    fn lines<'a>(&'a self, config: &'a EngineConfig) -> impl ExactSizeIterator<Item = usize> + 'a {
+        let count = match self.tape {
+            Tape::Separate => 2 * self.taps.len(),
+            Tape::One => 2,
+        };
+        (0..count).map(move |line| match self.tape {
+            Tape::Separate => self.kept_samples(Some(line / 2), config),
+            Tape::One => self.kept_samples(None, config),
+        })
+    }
+}
+
+/// A tap's state: its filters' integrators and its reversed reading's place, a channel each, and
+/// its switches.
+#[derive(Clone, Copy, Default)]
+struct TapState {
+    highs: [f32; 2],
+    lows: [f32; 2],
+    /// How far through its piece a reversed reading is, from 0 to 1.
+    phase: [f64; 2],
+    summed: bool,
+    reverse: bool,
+}
+
+impl TapState {
+    /// What channel `c` of the tap hears of `line` this sample, read before the sample goes in,
+    /// `time` seconds back, held to `most` samples, through its high cut and low cut.
+    #[inline(always)]
+    fn hear(&mut self, line: &Line, c: usize, time: f32, rate: f32, most: f32, high: f32, low: f32) -> f32 {
+        let wet = if self.reverse {
+            // Two readings half a piece apart, each moving back through what was kept as the
+            // line moves forward, so twice as fast: a piece of length L read from 0 to 2L back
+            // plays the last L samples backwards. Each fades in and out as sin^2, and the two
+            // fades add up to 1.
+            let length = time * rate;
+            let length = if length.is_nan() { 2.0 } else { length.clamp(2.0, most) };
+            let phase = self.phase[c];
+            let other = if phase < 0.5 { phase + 0.5 } else { phase - 0.5 };
+            let s = sine(0.5 * phase);
+            let w = s * s;
+            let mut next = phase + 1.0 / length as f64;
+            if next >= 1.0 {
+                next -= 1.0;
+            }
+            self.phase[c] = next;
+            // Less one, as the line is read before the sample goes in.
+            let back = |phase: f64| line.read(2.0 * phase as f32 * length - 1.0);
+            w * back(phase) + (1.0 - w) * back(other)
+        } else {
+            // Read before the sample goes in, so the shortest echo is two samples, as the echo's.
+            line.read((time * rate - 1.0).min(most))
+        };
+        let v = (wet - self.highs[c]) * high;
+        let cut = v + self.highs[c];
+        self.highs[c] = cut + v;
+        let v = (cut - self.lows[c]) * low;
+        let lows = v + self.lows[c];
+        self.lows[c] = lows + v;
+        cut - lows
+    }
+}
+
+struct SupertapVoice {
+    tape: Tape,
+    lines: Box<[Line]>,
+    taps: Box<[TapState]>,
+    /// Each tap's output, a chunk a channel.
+    scratch: Box<[f32]>,
+    rate: f32,
+    period: f32,
+    /// The longest time in samples.
+    most: f32,
+    saturate: bool,
+}
+
+impl ModuleSpec for Supertap {
+    fn name(&self) -> &'static str {
+        "supertap"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        let mut settings = vec![
+            Setting {
+                category: "",
+                name: "taps",
+                value: SettingValue::Whole {
+                    value: self.taps.len() as i64,
+                    least: 1,
+                    most: MOST_TAPS as i64,
+                },
+            },
+            Setting {
+                category: "",
+                name: "lines",
+                value: SettingValue::Choice {
+                    chosen: TAPES.iter().position(|&t| t == self.tape).unwrap_or(0),
+                    options: options::TAPES,
+                },
+            },
+            seconds_setting("longest", self.longest),
+            Setting {
+                category: "",
+                name: "saturate",
+                value: SettingValue::Switch(self.saturate),
+            },
+        ];
+        for (k, tap) in self.taps.iter().enumerate() {
+            let category = Self::tap_name(k);
+            settings.extend([
+                Setting {
+                    category,
+                    name: Self::part_name(k, "summed"),
+                    value: SettingValue::Switch(tap.summed),
+                },
+                Setting {
+                    category,
+                    name: Self::part_name(k, "reverse"),
+                    value: SettingValue::Switch(tap.reverse),
+                },
+            ]);
+        }
+        settings
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = self.clone();
+        match name {
+            "taps" => {
+                let count = change.whole(1, MOST_TAPS as i64)? as usize;
+                // A new tap is set as the last, an eighth of a second later and on the other
+                // side; one that goes is forgotten.
+                changed.taps.truncate(count);
+                while changed.taps.len() < count {
+                    let last = *changed.taps.last().expect("a supertap has a tap");
+                    changed.taps.push(Tap {
+                        time: (last.time + 0.125).min(self.longest as f32),
+                        pan: -last.pan,
+                        ..last
+                    });
+                }
+            }
+            "lines" => changed.tape = TAPES[change.choice(options::TAPES)?],
+            "longest" => changed.longest = kept(change)?,
+            "saturate" => changed.saturate = change.switch()?,
+            _ => {
+                let (k, part) = Self::tap_setting(name).ok_or(EditError::NoSuchSetting)?;
+                let tap = changed.taps.get_mut(k).ok_or(EditError::NoSuchSetting)?;
+                match part {
+                    "summed" => tap.summed = change.switch()?,
+                    "reverse" => tap.reverse = change.switch()?,
+                    _ => return Err(EditError::NoSuchSetting),
+                }
+            }
+        }
+        Ok(Arc::new(changed))
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        let mut inputs = vec![
+            Input::audio("audio"),
+            Input::parameter("dry", self.dry, Combines::Adds)
+                .range(-60.0, 12.0)
+                .unit("dB")
+                .depth(-3.0, 3.0)
+                .nudged_by(1.0),
+        ];
+        for (k, tap) in self.taps.iter().enumerate() {
+            let category = Self::tap_name(k);
+            let name = |part| Self::part_name(k, part);
+            inputs.extend([
+                Input::stereo_parameter(name("time"), tap.time, Combines::Adds)
+                    .unit("seconds")
+                    .depth(0.0, 0.01)
+                    .nudged_by(0.01),
+                Input::parameter(name("feedback"), tap.feedback, Combines::Adds)
+                    .range(-60.0, 0.0)
+                    .unit("dB")
+                    .depth(-3.0, 3.0)
+                    .nudged_by(1.0),
+                Input::parameter(name("cross"), tap.cross, Combines::Adds),
+                Input::parameter(name("low cut"), tap.low_cut, Combines::Adds)
+                    .unit("Hz")
+                    .depth(0.0, 200.0)
+                    .nudged_by(10.0),
+                Input::parameter(name("high cut"), tap.high_cut, Combines::Adds)
+                    .unit("Hz")
+                    .depth(-2000.0, 0.0)
+                    .nudged_by(500.0),
+                Input::parameter(name("level"), tap.level, Combines::Adds)
+                    .range(-60.0, 12.0)
+                    .unit("dB")
+                    .depth(-3.0, 3.0)
+                    .nudged_by(1.0),
+                Input::stereo_parameter(name("pan"), tap.pan, Combines::Adds)
+                    .range(-1.0, 1.0)
+                    .nudged_by(0.1),
+            ]
+            .map(|input| input.in_category(category)));
+        }
+        inputs
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        let mut outputs = vec![Output::audio("audio")];
+        outputs.extend(
+            (0..self.taps.len()).map(|k| Output::audio(Self::tap_name(k)).in_category(Self::tap_name(k))),
+        );
+        outputs
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Global
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        let n = self.taps.len();
+        let each = self.lines(config).map(|s| Line::storage_len(s) * size_of::<f32>()).sum::<usize>()
+            + self.lines(config).len() * size_of::<Line>()
+            + n * size_of::<TapState>()
+            + 2 * n * CHUNK * size_of::<f32>();
+        Each::<SupertapVoice>::memory(voices) + voices * each
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let n = self.taps.len();
+        Each::build(numbering.count, || SupertapVoice {
+            tape: self.tape,
+            lines: self.lines(config).map(Line::new).collect::<Vec<_>>().into_boxed_slice(),
+            taps: self
+                .taps
+                .iter()
+                .map(|tap| TapState {
+                    summed: tap.summed,
+                    reverse: tap.reverse,
+                    ..TapState::default()
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+            scratch: vec![0.0; 2 * n * CHUNK].into_boxed_slice(),
+            rate: config.sample_rate as f32,
+            period: (1.0 / config.sample_rate) as f32,
+            most: samples(self.longest, config) as f32,
+            saturate: self.saturate,
+        })
+    }
+}
+
+/// The left and right of a balance at `pan` (as the pan module's): moving right turns the left
+/// down, and moving left the right.
+#[inline(always)]
+fn balance(pan: [f32; 2]) -> [f32; 2] {
+    [1.0 - pan[0].clamp(0.0, 1.0), 1.0 + pan[1].clamp(-1.0, 0.0)]
+}
+
+impl SupertapVoice {
+    /// The most a tap's feedback may be, in dB: 0, or +6 saturating.
+    fn most_feedback(&self) -> f32 {
+        if self.saturate { 6.0 } else { 0.0 }
+    }
+
+    /// Each tap a line of its own: tap by tap, each a whole span.
+    fn separate(&mut self, inputs: &VoiceInputs<'_>) {
+        let span = inputs.span();
+        let sound = inputs.stereo(Supertap::AUDIO);
+        let most = self.most_feedback();
+        for (k, tap) in self.taps.iter_mut().enumerate() {
+            let part = |p| Supertap::input(k, p);
+            let time = inputs.stereo(part(Supertap::TIME));
+            let feedback = inputs.mono(part(Supertap::FEEDBACK));
+            let cross = inputs.mono(part(Supertap::CROSS));
+            let low_cut = inputs.mono(part(Supertap::LOW_CUT));
+            let high_cut = inputs.mono(part(Supertap::HIGH_CUT));
+            let level = inputs.mono(part(Supertap::LEVEL));
+            let pan = inputs.stereo(part(Supertap::PAN));
+            let lines = &mut self.lines[2 * k..2 * k + 2];
+            for at in 0..span {
+                let (high, low) = (one_pole(high_cut[at], self.period), one_pole(low_cut[at], self.period));
+                let wet = [0, 1].map(|c| {
+                    tap.hear(&lines[c], c, time[c][at], self.rate, self.most, high, low)
+                });
+                let gain = from_decibels(feedback[at].min(most));
+                let x = cross[at].clamp(0.0, 1.0);
+                let crossed = [(1.0 - x) * wet[0] + x * wet[1], (1.0 - x) * wet[1] + x * wet[0]];
+                for c in 0..2 {
+                    let mut back = gain * crossed[c];
+                    if self.saturate {
+                        back = back.tanh();
+                    }
+                    lines[c].push(sound[c][at] + back);
+                }
+                let heard = from_decibels(level[at]);
+                let sides = balance([pan[0][at], pan[1][at]]);
+                for c in 0..2 {
+                    self.scratch[(2 * k + c) * CHUNK + at] = wet[c] * heard * sides[c];
+                }
+            }
+        }
+    }
+
+    /// One tape, every tap a head on it: sample by sample, as every head hears what every other
+    /// fed back.
+    fn one_tape(&mut self, inputs: &VoiceInputs<'_>) {
+        let span = inputs.span();
+        let sound = inputs.stereo(Supertap::AUDIO);
+        let most = self.most_feedback();
+        let n = self.taps.len();
+        for at in 0..span {
+            // Without saturation, the heads' gains together are held to 1, so that the tape's
+            // loop never gains: each filter, the cross, and a reversed reading pass no more than
+            // they are given.
+            let gain = |k| from_decibels(inputs.mono(Supertap::input(k, Supertap::FEEDBACK))[at].min(most));
+            let scale = if self.saturate {
+                1.0
+            } else {
+                let total: f32 = (0..n).map(gain).sum();
+                if total > 1.0 { 1.0 / total } else { 1.0 }
+            };
+            let mut back = [0.0f32; 2];
+            for (k, tap) in self.taps.iter_mut().enumerate() {
+                let part = |p| Supertap::input(k, p);
+                let (high, low) = (
+                    one_pole(inputs.mono(part(Supertap::HIGH_CUT))[at], self.period),
+                    one_pole(inputs.mono(part(Supertap::LOW_CUT))[at], self.period),
+                );
+                let wet = [0, 1].map(|c| {
+                    let time = inputs.channel(part(Supertap::TIME), c)[at];
+                    tap.hear(&self.lines[c], c, time, self.rate, self.most, high, low)
+                });
+                let g = gain(k) * scale;
+                let x = inputs.mono(part(Supertap::CROSS))[at].clamp(0.0, 1.0);
+                back[0] += g * ((1.0 - x) * wet[0] + x * wet[1]);
+                back[1] += g * ((1.0 - x) * wet[1] + x * wet[0]);
+                let heard = from_decibels(inputs.mono(part(Supertap::LEVEL))[at]);
+                let sides = balance([0, 1].map(|c| inputs.channel(part(Supertap::PAN), c)[at]));
+                for c in 0..2 {
+                    self.scratch[(2 * k + c) * CHUNK + at] = wet[c] * heard * sides[c];
+                }
+            }
+            for c in 0..2 {
+                let b = if self.saturate { back[c].tanh() } else { back[c] };
+                self.lines[c].push(sound[c][at] + b);
+            }
+        }
+    }
+}
+
+impl Voice for SupertapVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        match self.tape {
+            Tape::Separate => self.separate(&inputs),
+            Tape::One => self.one_tape(&inputs),
+        }
+        let span = inputs.span();
+        let sound = inputs.stereo(Supertap::AUDIO);
+        let dry = inputs.mono(Supertap::DRY);
+        // The module's own output: the dry sound at its level, and every summed tap.
+        let sum = outputs.stereo(0);
+        for (c, sum) in sum.into_iter().enumerate() {
+            for (at, s) in sum.iter_mut().enumerate() {
+                *s = sound[c][at] * from_decibels(dry[at]);
+            }
+            for (k, tap) in self.taps.iter().enumerate() {
+                if tap.summed {
+                    let heard = &self.scratch[(2 * k + c) * CHUNK..(2 * k + c) * CHUNK + span];
+                    for (s, &t) in sum.iter_mut().zip(heard) {
+                        *s += t;
+                    }
+                }
+            }
+        }
+        for k in 0..self.taps.len() {
+            for (c, out) in outputs.stereo(Supertap::output(k)).into_iter().enumerate() {
+                out.copy_from_slice(&self.scratch[(2 * k + c) * CHUNK..(2 * k + c) * CHUNK + span]);
+            }
+        }
+    }
+}

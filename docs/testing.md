@@ -69,6 +69,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * snippets.rs: the controller's formula snippets, read from controller/CalmSynth/snippets.json.
 * spectral.rs: the spectral compressor.
 * splitter.rs: the band splitter; an ignored `cost` of the linear-phase bands.
+* supertap.rs: the supertap's taps, one tape, and reversed pieces.
 * surge_reverbs.rs: Surge XT's reverbs and Nimbus.
 * tables.rs: a wavetable made and changed by the protocol's commands.
 * taps.rs: taps.

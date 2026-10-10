@@ -20,7 +20,7 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// The most seconds a delay or echo may be set to keep.
 pub const LONGEST_KEPT: f64 = 30.0;
 
-fn seconds_setting(name: &'static str, value: f64) -> Setting {
+pub(super) fn seconds_setting(name: &'static str, value: f64) -> Setting {
     Setting {
         category: "",
         name,
@@ -32,7 +32,7 @@ fn seconds_setting(name: &'static str, value: f64) -> Setting {
 }
 
 /// A setting of seconds a line keeps, from a millisecond to [`LONGEST_KEPT`].
-fn kept(change: &SettingChange) -> Result<f64, EditError> {
+pub(super) fn kept(change: &SettingChange) -> Result<f64, EditError> {
     match change.number()? {
         seconds if (0.001..=LONGEST_KEPT).contains(&seconds) => Ok(seconds),
         _ => Err(EditError::OutOfRange),
@@ -40,7 +40,7 @@ fn kept(change: &SettingChange) -> Result<f64, EditError> {
 }
 
 /// Samples of `seconds` at the engine's rate, for a line's longest.
-fn samples(seconds: f64, config: &EngineConfig) -> usize {
+pub(super) fn samples(seconds: f64, config: &EngineConfig) -> usize {
     (seconds * config.sample_rate).ceil().max(2.0) as usize
 }
 
@@ -51,13 +51,13 @@ fn lines_memory(seconds: f64, config: &EngineConfig) -> usize {
 
 /// A sine of a phase in cycles, the same on every machine.
 #[inline(always)]
-fn sine(cycles: f64) -> f32 {
+pub(super) fn sine(cycles: f64) -> f32 {
     libm::sin(std::f64::consts::TAU * cycles) as f32
 }
 
 /// dB to a factor; at or below -120 dB, nothing.
 #[inline(always)]
-fn from_decibels(decibels: f32) -> f32 {
+pub(super) fn from_decibels(decibels: f32) -> f32 {
     if decibels <= -120.0 || decibels.is_nan() {
         0.0
     } else {
@@ -212,7 +212,7 @@ impl Default for Echo {
 /// A one-pole filter's coefficient for a cutoff: g / (1 + g) of the trapezoidal integrator, with
 /// g = tan(pi f / rate).
 #[inline(always)]
-fn one_pole(hertz: f32, period: f32) -> f32 {
+pub(super) fn one_pole(hertz: f32, period: f32) -> f32 {
     let g = calmsynth_dsp::crossover::warped(hertz, period);
     g / (1.0 + g)
 }

@@ -198,6 +198,8 @@ pub(crate) mod options {
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];
     pub const OVERSAMPLING: &[&str] = &["none", "2 times", "4 times", "8 times"];
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley", "linear phase"];
+    /// What a supertap's taps read from, in the order of modules::Tape.
+    pub const TAPES: &[&str] = &["separate", "one tape"];
     /// An MSEG's curves, in the order of modules::MsegCurve: REAPER's names for the shapes of
     /// an envelope's points, where it has them, and in its order.
     pub const MSEG_CURVES: &[&str] = &[
