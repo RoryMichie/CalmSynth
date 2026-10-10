@@ -283,3 +283,108 @@ fn taps_are_raised_from_the_last_and_lowered() {
         Some(EditError::NoSuchSetting)
     );
 }
+
+/// An impulse through `supertap`, with the dry as it is; the whole rendering.
+fn rendered(supertap: Supertap, played: &[Event]) -> calmsynth_render::Rendered {
+    let (mut patch, impulse) = with_impulse();
+    let taps = patch.add(supertap);
+    let output = patch.output();
+    patch.connect(impulse.port(0), taps.port(Supertap::AUDIO)).unwrap();
+    patch.connect(taps.port(0), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[3000], played)
+}
+
+/// Whether `late` is `early` `by` samples later, within `within`, and silent before.
+fn later_by(early: &[f32], late: &[f32], by: usize, within: f32) {
+    assert!(late[..by].iter().all(|&s| s == 0.0));
+    for (at, (&e, &l)) in early.iter().zip(&late[by..]).enumerate() {
+        assert!((e - l).abs() < within, "at {at}: {e} and {l}");
+    }
+}
+
+#[test]
+fn the_latency_is_a_setting_in_seconds_and_refuses_what_is_out_of_range() {
+    let supertap = Supertap::default();
+    assert_eq!(supertap.latency(&CONFIG), 0);
+    let late = supertap.with_setting("latency", &SettingChange::Number(0.01)).unwrap();
+    assert_eq!(late.latency(&CONFIG), 480);
+    assert!(late.with_setting("latency", &SettingChange::Number(0.0)).is_ok());
+    for wrong in [0.0005, -1.0, 31.0] {
+        assert_eq!(
+            supertap.with_setting("latency", &SettingChange::Number(wrong)).err(),
+            Some(EditError::OutOfRange)
+        );
+    }
+}
+
+#[test]
+fn with_a_latency_the_dry_and_the_forward_taps_are_that_late_and_their_repeats_as_spaced() {
+    let supertap = Supertap {
+        taps: vec![Tap { feedback: -6.0, ..open(0.01) }, Tap { pan: 0.5, ..open(0.0137) }],
+        dry: 0.0,
+        ..Supertap::default()
+    };
+    let early = rendered(supertap.clone(), &[pressed(0)]);
+    let late = rendered(Supertap { latency: 0.01, ..supertap }, &[pressed(0)]);
+    assert_eq!(late.latency, 480);
+    later_by(&early.left, &late.left, 480, 1e-5);
+    later_by(&early.right, &late.right, 480, 1e-5);
+}
+
+#[test]
+fn a_reversed_tap_as_long_as_the_latency_is_unchanged_and_a_shorter_one_is_later_by_the_rest() {
+    // Made up by the host, a piece then sounds over the window it came from.
+    let reversed = |time: f32, latency: f64| Supertap {
+        taps: vec![Tap { reverse: true, feedback: -6.0, ..open(time) }],
+        dry: -120.0,
+        latency,
+        ..Supertap::default()
+    };
+    let played = [pressed(0), pressed(700)];
+    let early = rendered(reversed(0.01, 0.0), &played);
+    let late = rendered(reversed(0.01, 0.01), &played);
+    later_by(&early.left, &late.left, 0, 1e-4);
+    let early = rendered(reversed(0.005, 0.0), &played);
+    let late = rendered(reversed(0.005, 0.01), &played);
+    // The heard reading is 240 later; what goes back is not, so the repeats keep their place.
+    later_by(&early.left, &late.left, 240, 1e-4);
+}
+
+#[test]
+fn a_synced_supertap_s_latency_does_not_follow_the_tempo() {
+    let (mut patch, impulse) = with_impulse();
+    let taps = patch.add(Supertap {
+        taps: vec![Tap { reverse: true, ..open(0.005) }],
+        latency: 0.01,
+        ..Supertap::default()
+    });
+    patch.set_tempo_synced(taps, true).unwrap();
+    let output = patch.output();
+    patch.connect(impulse.port(0), taps.port(Supertap::AUDIO)).unwrap();
+    patch.connect(taps.port(0), output.port(0)).unwrap();
+    let tempo = Event {
+        at: 0,
+        played: Played::Tempo { bpm: 140.0 },
+    };
+    let rendered = render(&patch, CONFIG, &[2000], &[tempo, pressed(0)]);
+    assert_eq!(rendered.latency, 480);
+    // The dry impulse, held back by the latency alone.
+    assert!((rendered.left[480] - 1.0).abs() < 1e-6, "{}", rendered.left[480]);
+}
+
+#[test]
+fn a_supertap_with_a_latency_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
+    for tape in [Tape::Separate, Tape::One] {
+        let mut patch = swinging(tape);
+        let taps = patch.modules().find(|(_, spec)| spec.name() == "supertap").unwrap().0;
+        let spec = patch.module(taps).unwrap();
+        let late = spec.with_setting("latency", &SettingChange::Number(0.015)).unwrap();
+        patch.replace(taps, late).unwrap();
+        let played = [pressed(0), pressed(1500)];
+        let whole = render(&patch, CONFIG, &[4800], &played).both();
+        let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &played).both();
+        assert_same_bits(&whole, &cut);
+        let reference = render_one_sample_at_a_time(&patch, CONFIG, 4800, &played).concat();
+        assert_same_bits(&whole, &reference);
+    }
+}

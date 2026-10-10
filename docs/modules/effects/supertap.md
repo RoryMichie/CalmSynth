@@ -36,10 +36,11 @@ Settings:
 * **lines**: separate, one tape. Separate to begin with.
 * **longest**: the seconds each line keeps, 0.001 to 30, default 4, as the echo's.
 * **saturate**: a switch, default off, as the echo's.
+* **latency**: seconds, 0 for none (to begin with), or 0.001 to 30. How late the module is, which the host makes up: for reversed taps, section 3.6. A setting, so the tempo never moves it, synced or not (docs/engine/tempo.md, section 1).
 * **tap n summed**: a switch, default on. Off, the tap is heard at its own output alone.
 * **tap n reverse**: a switch, default off.
 
-Global when made, as the echo is, since a voice of it keeps two lines a tap. Latency 0.
+Global when made, as the echo is, since a voice of it keeps two lines a tap. Latency: the latency setting in samples, rounded.
 
 A new supertap is two taps at 0.25 and 0.375 seconds, panned -0.5 and 0.5, each -6 dB of feedback and -6 dB of level, with the dry at 0 dB.
 
@@ -104,7 +105,22 @@ wet    = w * read(2 phase L - 1) + (1 - w) * read(2 other L - 1)
 
 The fades are sin^2 and cos^2, which add up to 1, so every sample of the sound is heard twice, in two pieces whose fades add to 1. A sample s samples before a piece ends comes back L - s samples later in one piece, the order of a piece turned round. A reading reaches 2 L back, so a reversed tap's line keeps twice the longest (on one tape, the tape does where any head reverses). Its feedback is its reversed sound, so its repeats turn forwards and backwards in turn.
 
-### 3.5. Order
+### 3.6. Latency
+
+A reversed piece cannot begin until the whole piece has gone in, as its first sample is the last of the window, so without a latency the backwards window [s - L, s) sounds over [s, s + L), a piece late. With a latency of D samples, which the host makes up, every reading that is heard is taken D further back but a reversed one's, which is taken D - L further back, L its piece held to D:
+
+```
+heard reading (forward)   time * rate - 1 + D
+heard reading (reversed)  2 phase L - 1 + (D - L)        each of the two
+dry                       D samples back, on a line of its own a channel
+what goes back            as without a latency
+```
+
+In a piece begun at s, at phase p, the reversed reading is heard at s + p L and reads s + L - p L - D; made up by D, it sounds at s - D + p L, playing the window [s - D, s - D + L) backwards over itself. This holds for any L up to D, so a synced reversed time that moves with the tempo stays in place while it fits under the latency. At L = D the heard reading is the one that goes back.
+
+What goes back is read as without a latency, so the repeats keep their spacing: forward repeat k sounds at k T once made up. The heard readings pass a second set of the tap's filters, as they read another signal. The inputs, a level or a cutoff moved, are heard as they are when the sound comes out, so made up by the host they act D early on what they shape, as on any module with a latency.
+
+### 3.7. Order
 
 Separate lines are run tap by tap, each a whole span; one tape sample by sample, every head before the push. A span's tap outputs are kept in a chunk a channel a tap and copied out, and the sum made from them, so a tap's output is the same bits as what it adds.
 
@@ -121,10 +137,15 @@ testing/tests/supertap.rs:
 * `a_reversed_tap_plays_each_piece_backwards`: impulses of 1 and 0.5 a hundred samples apart, through a 480-sample reversed tap: the 0.5 at 380 by cos^2(pi 100 / 480), the 1 at 480, the 0.5 again at 860 by sin^2.
 * `a_supertap_is_the_same_in_any_blocks_and_as_the_reference_has_it`: swinging times, a reversed and an unsummed tap, both line modes.
 * `taps_are_raised_from_the_last_and_lowered`.
+* `the_latency_is_a_setting_in_seconds_and_refuses_what_is_out_of_range`: 0.01 s is 480 samples.
+* `with_a_latency_the_dry_and_the_forward_taps_are_that_late_and_their_repeats_as_spaced`: within 1e-5 of the sound without it, 480 later.
+* `a_reversed_tap_as_long_as_the_latency_is_unchanged_and_a_shorter_one_is_later_by_the_rest`: with feedback, within 1e-4.
+* `a_synced_supertap_s_latency_does_not_follow_the_tempo`: 480 samples at 140 beats a minute, the dry impulse there.
+* `a_supertap_with_a_latency_is_the_same_in_any_blocks_and_as_the_reference_has_it`: both line modes.
 
 testing/tests/allocation.rs holds it to its declared memory with every kind.
 
 ## 5. Open
 
-* A reversed tap's pieces start when the module is built, not on a beat; synced, they do not line up with the bar.
+* A reversed tap's pieces start when the module is built, not on a beat: the latency puts each piece over its own window, but the windows are not on the bar. Anchoring them needs the host's song position (docs/engine/tempo.md, section 4).
 * Serum's ping-pong is not like the cross (docs/cli/import.md, section 1): its later repeats come at a period not yet read. Its Tap->Delay mode is not read either.

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::line::Line;
 
-use super::delays::{from_decibels, kept, one_pole, samples, seconds_setting, sine};
+use super::delays::{LONGEST_KEPT, from_decibels, kept, one_pole, samples, seconds_setting, sine};
 use crate::document::EditError;
 use crate::module::{
     CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
@@ -78,6 +78,9 @@ pub struct Supertap {
     pub dry: f32,
     pub longest: f64,
     pub saturate: bool,
+    /// Seconds the module is late, which the host makes up, so that a reversed tap plays each
+    /// piece over the window it came from; 0 for none. A setting, never paced by the tempo.
+    pub latency: f64,
 }
 
 impl Default for Supertap {
@@ -99,6 +102,7 @@ impl Default for Supertap {
             dry: 0.0,
             longest: 4.0,
             saturate: false,
+            latency: 0.0,
         }
     }
 }
@@ -144,14 +148,21 @@ impl Supertap {
         Some((k, part))
     }
 
-    /// Samples tap `k`'s line keeps, or the one tape's for `k` none: twice the longest where a
-    /// tap reading it reverses, as a reversed piece reaches back twice its time.
+    /// Samples tap `k`'s line keeps, or the one tape's for `k` none: the longest and the latency,
+    /// and twice the longest where a tap reading it reverses, as a reversed piece reaches back
+    /// twice its time.
     fn kept_samples(&self, k: Option<usize>, config: &EngineConfig) -> usize {
         let reversed = match k {
             Some(k) => self.taps[k].reverse,
             None => self.taps.iter().any(|tap| tap.reverse),
         };
-        samples(if reversed { 2.0 * self.longest } else { self.longest }, config)
+        let longest = if reversed { 2.0 * self.longest } else { self.longest };
+        samples(longest, config) + late_by(self.latency, config)
+    }
+
+    /// The lines that hold the dry sound back by the latency, a channel each; none without it.
+    fn dry_lines(&self, config: &EngineConfig) -> usize {
+        if late_by(self.latency, config) > 0 { 2 } else { 0 }
     }
 
     /// The samples of each line, two a tap where separate, two in all on one tape.
@@ -167,12 +178,18 @@ impl Supertap {
     }
 }
 
+/// Samples of a latency in seconds; none for 0.
+fn late_by(latency: f64, config: &EngineConfig) -> usize {
+    (latency * config.sample_rate).round() as usize
+}
+
 /// A tap's state: its filters' integrators and its reversed reading's place, a channel each, and
-/// its switches.
+/// its switches. The filters are twice over, the first for what goes back, the second for what is
+/// heard where that is read later by a latency.
 #[derive(Clone, Copy, Default)]
 struct TapState {
-    highs: [f32; 2],
-    lows: [f32; 2],
+    highs: [[f32; 2]; 2],
+    lows: [[f32; 2]; 2],
     /// How far through its piece a reversed reading is, from 0 to 1.
     phase: [f64; 2],
     summed: bool,
@@ -181,16 +198,21 @@ struct TapState {
 
 impl TapState {
     /// What channel `c` of the tap hears of `line` this sample, read before the sample goes in,
-    /// `time` seconds back, held to `most` samples, through its high cut and low cut.
+    /// `time` seconds back, held to `most` samples, through its high cut and low cut: what is
+    /// heard, `late` samples later, and what goes back.
     #[inline(always)]
-    fn hear(&mut self, line: &Line, c: usize, time: f32, rate: f32, most: f32, high: f32, low: f32) -> f32 {
-        let wet = if self.reverse {
+    #[allow(clippy::too_many_arguments)]
+    fn hear(&mut self, line: &Line, c: usize, time: f32, rate: f32, most: f32, late: f32, high: f32, low: f32) -> [f32; 2] {
+        let (heard, back) = if self.reverse {
             // Two readings half a piece apart, each moving back through what was kept as the
             // line moves forward, so twice as fast: a piece of length L read from 0 to 2L back
             // plays the last L samples backwards. Each fades in and out as sin^2, and the two
-            // fades add up to 1.
+            // fades add up to 1. With a latency D the piece is held to D, and what is heard read
+            // D - L further back, so that once the host makes up D, each piece sounds over the
+            // window it came from.
             let length = time * rate;
             let length = if length.is_nan() { 2.0 } else { length.clamp(2.0, most) };
+            let length = if late > 0.0 { length.min(late) } else { length };
             let phase = self.phase[c];
             let other = if phase < 0.5 { phase + 0.5 } else { phase - 0.5 };
             let s = sine(0.5 * phase);
@@ -201,18 +223,32 @@ impl TapState {
             }
             self.phase[c] = next;
             // Less one, as the line is read before the sample goes in.
-            let back = |phase: f64| line.read(2.0 * phase as f32 * length - 1.0);
-            w * back(phase) + (1.0 - w) * back(other)
+            let reading = |further: f32| {
+                let at = |phase: f64| line.read(2.0 * phase as f32 * length - 1.0 + further);
+                w * at(phase) + (1.0 - w) * at(other)
+            };
+            let back = reading(0.0);
+            (if late > 0.0 { reading(late - length) } else { back }, back)
         } else {
             // Read before the sample goes in, so the shortest echo is two samples, as the echo's.
-            line.read((time * rate - 1.0).min(most))
+            let delay = (time * rate - 1.0).min(most);
+            let back = line.read(delay);
+            (if late > 0.0 { line.read(delay + late) } else { back }, back)
         };
-        let v = (wet - self.highs[c]) * high;
-        let cut = v + self.highs[c];
-        self.highs[c] = cut + v;
-        let v = (cut - self.lows[c]) * low;
-        let lows = v + self.lows[c];
-        self.lows[c] = lows + v;
+        let back = self.filter(0, c, back, high, low);
+        let heard = if late > 0.0 { self.filter(1, c, heard, high, low) } else { back };
+        [heard, back]
+    }
+
+    /// The high cut, a one-pole low pass, then the low cut, its complement, on filter `f`.
+    #[inline(always)]
+    fn filter(&mut self, f: usize, c: usize, x: f32, high: f32, low: f32) -> f32 {
+        let v = (x - self.highs[f][c]) * high;
+        let cut = v + self.highs[f][c];
+        self.highs[f][c] = cut + v;
+        let v = (cut - self.lows[f][c]) * low;
+        let lows = v + self.lows[f][c];
+        self.lows[f][c] = lows + v;
         cut - lows
     }
 }
@@ -220,6 +256,8 @@ impl TapState {
 struct SupertapVoice {
     tape: Tape,
     lines: Box<[Line]>,
+    /// The dry sound held back by the latency, a channel each, or none.
+    dry: Box<[Line]>,
     taps: Box<[TapState]>,
     /// Each tap's output, a chunk a channel.
     scratch: Box<[f32]>,
@@ -227,6 +265,8 @@ struct SupertapVoice {
     period: f32,
     /// The longest time in samples.
     most: f32,
+    /// The latency in samples.
+    late: usize,
     saturate: bool,
 }
 
@@ -260,6 +300,7 @@ impl ModuleSpec for Supertap {
                 name: "saturate",
                 value: SettingValue::Switch(self.saturate),
             },
+            seconds_setting("latency", self.latency),
         ];
         for (k, tap) in self.taps.iter().enumerate() {
             let category = Self::tap_name(k);
@@ -303,6 +344,13 @@ impl ModuleSpec for Supertap {
             "lines" => changed.tape = TAPES[change.choice(options::TAPES)?],
             "longest" => changed.longest = kept(change)?,
             "saturate" => changed.saturate = change.switch()?,
+            "latency" => {
+                changed.latency = match change.number()? {
+                    0.0 => 0.0,
+                    seconds if (0.001..=LONGEST_KEPT).contains(&seconds) => seconds,
+                    _ => return Err(EditError::OutOfRange),
+                }
+            }
             _ => {
                 let (k, part) = Self::tap_setting(name).ok_or(EditError::NoSuchSetting)?;
                 let tap = changed.taps.get_mut(k).ok_or(EditError::NoSuchSetting)?;
@@ -373,14 +421,16 @@ impl ModuleSpec for Supertap {
         Voicing::Global
     }
 
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
+    fn latency(&self, config: &EngineConfig) -> usize {
+        late_by(self.latency, config)
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let n = self.taps.len();
         let each = self.lines(config).map(|s| Line::storage_len(s) * size_of::<f32>()).sum::<usize>()
             + self.lines(config).len() * size_of::<Line>()
+            + self.dry_lines(config)
+                * (Line::storage_len(late_by(self.latency, config)) * size_of::<f32>() + size_of::<Line>())
             + n * size_of::<TapState>()
             + 2 * n * CHUNK * size_of::<f32>();
         Each::<SupertapVoice>::memory(voices) + voices * each
@@ -391,6 +441,10 @@ impl ModuleSpec for Supertap {
         Each::build(numbering.count, || SupertapVoice {
             tape: self.tape,
             lines: self.lines(config).map(Line::new).collect::<Vec<_>>().into_boxed_slice(),
+            dry: (0..self.dry_lines(config))
+                .map(|_| Line::new(late_by(self.latency, config)))
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
             taps: self
                 .taps
                 .iter()
@@ -405,6 +459,7 @@ impl ModuleSpec for Supertap {
             rate: config.sample_rate as f32,
             period: (1.0 / config.sample_rate) as f32,
             most: samples(self.longest, config) as f32,
+            late: late_by(self.latency, config),
             saturate: self.saturate,
         })
     }
@@ -440,9 +495,12 @@ impl SupertapVoice {
             let lines = &mut self.lines[2 * k..2 * k + 2];
             for at in 0..span {
                 let (high, low) = (one_pole(high_cut[at], self.period), one_pole(low_cut[at], self.period));
-                let wet = [0, 1].map(|c| {
-                    tap.hear(&lines[c], c, time[c][at], self.rate, self.most, high, low)
-                });
+                let [heard, wet] = {
+                    let [l, r] = [0, 1].map(|c| {
+                        tap.hear(&lines[c], c, time[c][at], self.rate, self.most, self.late as f32, high, low)
+                    });
+                    [[l[0], r[0]], [l[1], r[1]]]
+                };
                 let gain = from_decibels(feedback[at].min(most));
                 let x = cross[at].clamp(0.0, 1.0);
                 let crossed = [(1.0 - x) * wet[0] + x * wet[1], (1.0 - x) * wet[1] + x * wet[0]];
@@ -453,10 +511,10 @@ impl SupertapVoice {
                     }
                     lines[c].push(sound[c][at] + back);
                 }
-                let heard = from_decibels(level[at]);
+                let level = from_decibels(level[at]);
                 let sides = balance([pan[0][at], pan[1][at]]);
                 for c in 0..2 {
-                    self.scratch[(2 * k + c) * CHUNK + at] = wet[c] * heard * sides[c];
+                    self.scratch[(2 * k + c) * CHUNK + at] = heard[c] * level * sides[c];
                 }
             }
         }
@@ -487,18 +545,21 @@ impl SupertapVoice {
                     one_pole(inputs.mono(part(Supertap::HIGH_CUT))[at], self.period),
                     one_pole(inputs.mono(part(Supertap::LOW_CUT))[at], self.period),
                 );
-                let wet = [0, 1].map(|c| {
-                    let time = inputs.channel(part(Supertap::TIME), c)[at];
-                    tap.hear(&self.lines[c], c, time, self.rate, self.most, high, low)
-                });
+                let [heard, wet] = {
+                    let [l, r] = [0, 1].map(|c| {
+                        let time = inputs.channel(part(Supertap::TIME), c)[at];
+                        tap.hear(&self.lines[c], c, time, self.rate, self.most, self.late as f32, high, low)
+                    });
+                    [[l[0], r[0]], [l[1], r[1]]]
+                };
                 let g = gain(k) * scale;
                 let x = inputs.mono(part(Supertap::CROSS))[at].clamp(0.0, 1.0);
                 back[0] += g * ((1.0 - x) * wet[0] + x * wet[1]);
                 back[1] += g * ((1.0 - x) * wet[1] + x * wet[0]);
-                let heard = from_decibels(inputs.mono(part(Supertap::LEVEL))[at]);
+                let level = from_decibels(inputs.mono(part(Supertap::LEVEL))[at]);
                 let sides = balance([0, 1].map(|c| inputs.channel(part(Supertap::PAN), c)[at]));
                 for c in 0..2 {
-                    self.scratch[(2 * k + c) * CHUNK + at] = wet[c] * heard * sides[c];
+                    self.scratch[(2 * k + c) * CHUNK + at] = heard[c] * level * sides[c];
                 }
             }
             for c in 0..2 {
@@ -522,7 +583,15 @@ impl Voice for SupertapVoice {
         let sum = outputs.stereo(0);
         for (c, sum) in sum.into_iter().enumerate() {
             for (at, s) in sum.iter_mut().enumerate() {
-                *s = sound[c][at] * from_decibels(dry[at]);
+                // Held back by the latency, as everything heard is.
+                let x = match self.dry.get_mut(c) {
+                    Some(line) => {
+                        line.push(sound[c][at]);
+                        line.read(self.late as f32)
+                    }
+                    None => sound[c][at],
+                };
+                *s = x * from_decibels(dry[at]);
             }
             for (k, tap) in self.taps.iter().enumerate() {
                 if tap.summed {
