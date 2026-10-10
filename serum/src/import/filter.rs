@@ -31,6 +31,8 @@ enum Made {
     Feedback(&'static str, bool, bool),
     /// Serum's Reverb, Combs, and Allpasses: the comb reverb, of a form.
     Reverb(&'static str),
+    /// Serum's Bandreject: a Chamberlin low pass and high pass side by side, summed.
+    Bandreject,
     Comb { negative: bool, flange: bool },
     Phaser,
     Formant,
@@ -96,7 +98,7 @@ fn kind(t: usize) -> (Made, bool) {
         83 | 84 => (Ladder("low pass 24 dB"), false),
         85 => (Eq("low shelf"), false),
         86..=88 => (Formant, false),
-        89 => (Svf("notch", 1), false),
+        89 => (Bandreject, true),
         90..=93 => (Comb { negative: false, flange: false }, false),
         94 => (Ladder("low pass 24 dB"), false),
         95 => (Ladder("band pass"), false),
@@ -396,6 +398,30 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("bell", name, None);
             b.setting(name, "band", band);
             put(targets, index(cut), tgt(name, "frequency", curve));
+        }
+        Made::Bandreject => {
+            // Serum's Bandreject as its code builds it (reference/serum-filter.md, section 4): the
+            // sound through the clip into a low pass and a high pass side by side, summed, at the
+            // cutoff over and times 2^w, w = 5.333 (0.01 + 0.99 v) octaves (copied at five Vars),
+            // the Q the state-variable types', no level after the clip. w is worked out at the
+            // preset's own Var, which a slot moving Var does not move.
+            let v = super::p(patch, if fx { "FX Fil Var" } else { "Fil Var" }).clamp(0.0, 1.0);
+            let w = 5.3333 * (0.01 + 0.99 * v);
+            let high = format!("{name} 2");
+            let sum = format!("{name} sum");
+            for (module, response, octaves) in [(name.to_string(), "low pass", -w), (high.clone(), "high pass", w)] {
+                b.add("chamberlin", &module, None);
+                b.setting(&module, "response", response);
+                let points: Vec<(f64, f64)> = (0..=64).map(|i| (i as f64 / 64.0, curve.at(i as f64 / 64.0) * 2f64.powf(octaves))).collect();
+                put(targets, index(cut), tgt(&module, "cutoff", Curve::Points(Box::leak(points.into_boxed_slice()))));
+                put(targets, index(reso), tgt(&module, "Q", Curve::Points(CHAMBERLIN_Q)));
+                put(targets, index(drive), tgt(&module, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            }
+            b.add("gain", &sum, None);
+            b.connect(&level, "audio", &high, "audio");
+            b.connect(name, "audio", &sum, "audio");
+            b.connect(&high, "audio", &sum, "audio");
+            out = sum;
         }
         Made::Hold => {
             b.add("sample and hold", name, None);
