@@ -82,8 +82,6 @@ enum Curve {
     LadderQ,
     /// The level before the ladder that undoes its putting back the passband: -20 log10(1 + 4r).
     LadderLevel,
-    /// The Dimension's gain into the side, 20 log10(0.65 k) dB: as wide as Serum's at full.
-    DimMix,
     /// FM's depth in cycles of phase, scale k^4 radians, the scale signed: measured on sines.
     Fm(f64),
     /// Through measured points (knob, value), in a straight line between, held past the ends.
@@ -117,7 +115,6 @@ impl Curve {
                 (1.0 + feedback) / (4.0 - feedback)
             }
             Curve::LadderLevel => -20.0 * (1.0 + 4.0 * k.min(0.995)).log10(),
-            Curve::DimMix => if k <= 1e-6 { -150.0 } else { 20.0 * (0.65 * k).log10() },
             Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
             Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-6).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {

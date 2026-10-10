@@ -405,74 +405,27 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
     }
 }
 
-/// Serum's Hyper: CalmSynth's chorus and a gain for its level; then its Dimension.
+/// Serum's Hyper's dry gain at each wet: 1 - (5/9) times its wet (reference/serum-hyper.md), so
+/// that at full wet the sound stays at 4/9.
+const HYPER_DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 0.9966), (0.1, 0.9864), (0.15, 0.9697), (0.2, 0.9469), (0.25, 0.9187), (0.3, 0.8855), (0.35, 0.8483), (0.4, 0.8081), (0.45, 0.7657), (0.5, 0.7222), (0.55, 0.6788), (0.6, 0.6364), (0.65, 0.5961), (0.7, 0.5589), (0.75, 0.5258), (0.8, 0.4975), (0.85, 0.4747), (0.9, 0.4581), (0.95, 0.4479), (0.99, 0.4446), (1.0, 0.4444)];
+
+/// Serum's Hyper and Dimension, as its code builds them: the unison effect (reference/serum-hyper.md).
 fn hyper(b: &mut Builder, name: &str, patch: &Patch, targets: &mut Targets, last: &str) -> Option<String> {
     let moved = |param: &str| patch.mods.iter().any(|m| m.destination as usize == index(param));
-    // With no copies it leaves the sound as it is.
-    let extra = (p(patch, "Hyp_Unison") * 7.0).round() as usize;
-    if extra == 0 && !moved("Hyp_Unison") {
-        b.say(format!("{name}: Serum's Hyper has no copies here, and does nothing."));
-        return None;
-    }
-    // Its level grows with the copies and the wet, measured against the sound without it on a
-    // saw at 1, 2, 4, and 7 copies past the first (from -1.7 LU at one copy to +5.7 at seven at
-    // full wet, much the same at every rate): a gain after CalmSynth's chorus brings it there.
-    // At a rate of 0 its copies detune nothing (measured on a sine) but still colour it, as
-    // copies held apart do: the chorus at rate 0 stays nearer than a gain alone.
-    let between = |table: &[(f64, &[f64])]| -> Vec<f64> {
-        let u = (extra.max(1) as f64).min(7.0);
-        let i = table.iter().rposition(|r| r.0 <= u).unwrap_or(0).min(table.len() - 2);
-        let (a, c) = (table[i], table[i + 1]);
-        let f = ((u - a.0) / (c.0 - a.0)).clamp(0.0, 1.0);
-        (0..a.1.len()).map(|k| a.1[k] + (c.1[k] - a.1[k]) * f).collect()
-    };
-    let level = format!("{name} level");
-    b.add("chorus", name, None);
+    b.add("unison effect", name, None);
     b.connect(last, "audio", name, "audio");
-    let copies = extra + 1;
+    // round(7 k) copies, 0 to 7: with none, the dry gain and the Dimension still act.
+    let copies = (p(patch, "Hyp_Unison") * 7.0).round() as usize;
     b.setting(name, "copies", &copies.to_string());
-    // Fitted against Serum's Hyper on a saw at 50 and 100 percent wet, within 2 to 3 dB heard: a
-    // chorus a little wetter than Serum's mix, its copies some 8 ms back and 18 times the detune
-    // knob in ms deep, slow.
-    put(targets, index("Hyp_Wet"), t(name, "mix", Curve::Points(&[(0.0, 0.0), (0.5, 0.5), (1.0, 0.85)])));
-    put(targets, index("Hyp_Detune"), t(name, "depth", Curve::Line(0.0, 18.0)));
-    put(targets, index("Hyp_Rate"), t(name, "rate", Curve::Line(0.0, 0.25)));
-    b.set(name, "delay", 8.0);
-    b.add("gain", &level, None);
-    b.connect(name, "audio", &level, "audio");
-    // The gain at wets of a quarter, half, and full.
-    let g = between(&[(1.0, &[2.05, 3.4, 2.6]), (2.0, &[2.55, 5.5, 6.4]), (4.0, &[2.85, 7.6, 12.5]), (7.0, &[3.35, 9.7, 17.5])]);
-    let points = vec![(0.0, 0.0), (0.25, g[0]), (0.5, g[1]), (1.0, g[2])];
-    put(targets, index("Hyp_Wet"), t(&level, "dB", Curve::Points(Box::leak(points.into_boxed_slice()))));
-    b.say(format!("{name}: Serum's Hyper is CalmSynth's chorus of {copies} copies; not the same."));
-    dimension(b, level, patch, targets)
-}
-
-/// The Hyper's Dimension after `level`, where its mix is up or a slot moves it.
-fn dimension(b: &mut Builder, level: String, patch: &Patch, targets: &mut Targets) -> Option<String> {
-    let moved = |param: &str| patch.mods.iter().any(|m| m.destination as usize == index(param));
-    if p(patch, "HypDim_Mix") <= 0.01 && !moved("HypDim_Mix") {
-        return Some(level);
+    if moved("Hyp_Unison") {
+        b.say(format!("{name}: a slot moves Serum's Hyper's unison; its copies are a setting here, held at {copies}."));
     }
-    // The Dimension, measured from Serum's renders of a mono noise: the side given the mid
-    // delayed and turned over, at a gain linear in the mix (side 5.5 dB under the mid at
-    // full), the delay 20.9 ms at size 0 to 7.3 ms at full. One delay stands for what may
-    // be several. Summed to mono it is the sound as it was.
-    let (split, delay, flip, amount, join) = ("Dimension split", "Dimension delay", "Dimension invert", "Dimension amount", "Dimension");
-    b.add("mid side split", split, None);
-    b.connect(&level, "audio", split, "audio");
-    b.add("delay", delay, None);
-    b.line(format!("setting {} longest -- 0.05", q(delay)));
-    b.connect(split, "mid", delay, "audio");
-    b.add("phase inverter", flip, None);
-    b.connect(delay, "audio", flip, "audio");
-    b.add("gain", amount, None);
-    b.connect(flip, "audio", amount, "audio");
-    b.add("mid side join", join, None);
-    b.connect(split, "mid", join, "mid");
-    b.connect(split, "side", join, "side");
-    b.connect(amount, "audio", join, "side");
-    put(targets, index("HypDim_Size"), t(delay, "time", Curve::Line(0.0209, 0.0073)));
-    put(targets, index("HypDim_Mix"), t(amount, "dB", Curve::DimMix));
-    Some(join.into())
+    b.setting(name, "retrigger", if p(patch, "Hyp_Retrig") >= 0.5 { "on" } else { "off" });
+    put(targets, index("Hyp_Wet"), t(name, "wet", Curve::Points(SERUM_WET)));
+    put(targets, index("Hyp_Wet"), t(name, "dry", Curve::Points(HYPER_DRY)));
+    put(targets, index("Hyp_Detune"), t(name, "depth", Curve::Line(0.4, 40.4)));
+    put(targets, index("Hyp_Rate"), t(name, "rate", Curve::Square));
+    put(targets, index("HypDim_Size"), t(name, "dimension", Curve::Line(15.0, 115.0)));
+    put(targets, index("HypDim_Mix"), t(name, "dimension mix", Curve::Line(0.0, 1.0)));
+    Some(name.into())
 }
