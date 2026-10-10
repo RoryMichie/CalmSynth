@@ -378,7 +378,7 @@ fn a_change_in_the_number_of_voices_cuts_every_note_off() {
 fn the_note_module_sends_each_voice_s_own_velocity_gate_and_key() {
     let signal = |port: usize, voicing: Voicing| {
         let mut patch = Document::new();
-        let note = patch.add(NoteSignals);
+        let note = patch.add(NoteSignals::default());
         patch.set_voicing(note, voicing).unwrap();
         let end = patch.add(SummedVoices { amplitude: 1.0 });
         let output = patch.output();
@@ -579,7 +579,7 @@ fn a_release_held_back_and_due_under_the_pedal_is_kept() {
 #[test]
 fn the_note_module_says_while_the_pedal_is_down() {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let output = patch.output();
     patch.connect(note.port(NoteSignals::PEDAL), output.port(0)).unwrap();
     let played = [pressed(0, 57), pedal(100, true), pedal(300, false), released(400, 57)];

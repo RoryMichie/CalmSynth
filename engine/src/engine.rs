@@ -3,7 +3,7 @@
 use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
-use crate::module::{CHUNK, MACROS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO};
+use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
 use crate::plan::{Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
@@ -34,6 +34,16 @@ pub enum Played {
     /// ([`Pace`](crate::module::Pace)). Until it is told, the tempo is
     /// [`SYNC_TEMPO`](crate::module::SYNC_TEMPO); a tempo that is not above nothing is passed over.
     Tempo { bpm: f32 },
+    /// A MIDI controller moved: its channel, 1 to 16, its number, and its value, 0 to 127. A
+    /// controller from 0 to 31 is the coarse part of a fine one, and 32 more its fine part, as
+    /// MIDI has them.
+    Controller { channel: u8, number: u8, value: u8 },
+    /// The pitch wheel, -1 to 1.
+    Bend { value: f32 },
+    /// Channel pressure, 0 to 1.
+    Aftertouch { value: f32 },
+    /// The pressure on one key, 0 to 1: poly aftertouch, or the host's pressure expression.
+    KeyPressure { key: u8, value: f32 },
 }
 
 /// Something a player did, and when.
@@ -148,6 +158,20 @@ struct VoiceBoard {
     pedal: bool,
     /// What each macro was most lately set to.
     macros: [f32; MACROS],
+    /// The MIDI controllers, each 0 to 1 ([`midi_place`]), and the 7-bit values they were made
+    /// from.
+    midi: [f32; MIDI_CONTROLS],
+    midi_raw: [u8; MIDI_CONTROLS],
+    /// The pitch wheel, -1 to 1, and the semitones it bends at its ends, the note's setting.
+    bend: f32,
+    bend_range: f32,
+    /// Channel pressure, and each key's own.
+    aftertouch: f32,
+    key_pressure: [f32; 128],
+    /// The notes as the modules hear them: bent by the wheel and told the controllers, made
+    /// from `notes` and `global` before every span.
+    heard: [Note; MOST_RUNNING_VOICES],
+    heard_global: [Note; 1],
     /// The host's tempo over [`SYNC_TEMPO`], at which synced modules play.
     pace: f32,
     polyphony: Polyphony,
@@ -186,6 +210,14 @@ impl VoiceBoard {
             global: [Note::NONE],
             pedal: false,
             macros: [0.0; MACROS],
+            midi: [0.0; MIDI_CONTROLS],
+            midi_raw: [0; MIDI_CONTROLS],
+            bend: 0.0,
+            bend_range: 2.0,
+            aftertouch: 0.0,
+            key_pressure: [0.0; 128],
+            heard: [Note::NONE; MOST_RUNNING_VOICES],
+            heard_global: [Note::NONE],
             pace: 1.0,
             polyphony: Polyphony::Poly(1),
             glide: Glide {
@@ -212,12 +244,63 @@ impl VoiceBoard {
         self.sounding().contains(&voice)
     }
 
+    /// The notes as the modules hear them, for the span to come: each sounding voice's and the
+    /// global note bent by the wheel and told the controllers.
+    fn hear(&mut self) {
+        let bent = if self.bend == 0.0 {
+            1.0
+        } else {
+            libm::exp2(f64::from(self.bend * self.bend_range) / 12.0)
+        };
+        let (wheel, aftertouch, bend) = (self.midi[midi_place(None, 1)], self.aftertouch, self.bend);
+        let heard = |note: &Note, key_pressure: &[f32; 128]| Note {
+            frequency: note.frequency * bent,
+            bend,
+            wheel,
+            aftertouch,
+            pressure: key_pressure[usize::from(note.key & 0x7F)],
+            ..*note
+        };
+        for place in 0..self.count {
+            let voice = self.sounding[place];
+            self.heard[voice] = heard(&self.notes[voice], &self.key_pressure);
+        }
+        self.heard_global[0] = heard(&self.global[0], &self.key_pressure);
+    }
+
+    /// A MIDI controller moved, on `channel` from 1: its value kept for that channel and for
+    /// any. A coarse part sets its fine part to nothing, as MIDI has it, and a fine part makes
+    /// the pair one value of 14 bits, (coarse + fine / 128) / 127 held to 1.
+    fn controller(&mut self, channel: u8, number: u8, value: u8) {
+        let number = number & 0x7F;
+        let value = value & 0x7F;
+        for channel in [None, Some(channel.clamp(1, 16))] {
+            let place = midi_place(channel, number);
+            self.midi_raw[place] = value;
+            self.midi[place] = f32::from(value) / 127.0;
+            let (coarse, fine) = match number {
+                0..=31 => (number, number + 32),
+                32..=63 => (number - 32, number),
+                _ => continue,
+            };
+            if number == coarse {
+                self.midi_raw[midi_place(channel, fine)] = 0;
+            }
+            // The fine part fills in between the coarse part's steps, so that a controller of
+            // seven bits alone reaches 1 at 127, and one of fourteen moves smoothly to there.
+            let both = f32::from(self.midi_raw[midi_place(channel, coarse)])
+                + f32::from(self.midi_raw[midi_place(channel, fine)]) / 128.0;
+            self.midi[midi_place(channel, coarse)] = (both / 127.0).min(1.0);
+        }
+    }
+
     fn playing(&self) -> Playing<'_> {
         Playing {
             sounding: self.sounding(),
-            notes: &self.notes,
-            global: &self.global,
+            notes: &self.heard,
+            global: &self.heard_global,
             macros: &self.macros,
+            midi: &self.midi,
             pace: self.pace,
             fades: &self.fades,
             fade_length: self.fade_length,
@@ -325,6 +408,10 @@ impl VoiceBoard {
         let count = |board: &Self, which: &dyn Fn(&Self, usize) -> bool| {
             board.sounding().iter().filter(|&&voice| which(board, voice)).count()
         };
+        // Its place among the notes, before any is let go or taken for it.
+        let held_order = (count(self, &held) + 1) as f32;
+        let sounding_order = (count(self, &|board, voice| !fading(board, voice)) + 1) as f32;
+        self.key_pressure[usize::from(key & 0x7F)] = 0.0;
         // At most so many held: the note held longest is let go, as its key coming up would.
         if let Some(most) = self.held {
             while count(self, &held) >= most {
@@ -381,6 +468,10 @@ impl VoiceBoard {
             velocity,
             gate: true,
             pedal: self.pedal,
+            random: random_of(self.pressed),
+            held_order,
+            sounding_order,
+            ..Note::NONE
         };
         self.notes[voice] = note;
         self.keys[voice] = key;
@@ -497,6 +588,7 @@ impl Engine {
         self.voices.fade_length = fade_samples(handover.plan().fade_time(), self.voices.sample_rate);
         self.voices.old_notes = handover.plan().old_notes();
         self.voices.poly_glide = handover.plan().poly_glide();
+        self.voices.bend_range = handover.plan().bend_range();
         self.voices.window =
             (self.voices.poly_glide.window * self.voices.sample_rate).round() as u64;
         self.hold = (handover.plan().release_hold() * self.voices.sample_rate).round() as u64;
@@ -658,6 +750,7 @@ impl Engine {
                 .min(block - done)
                 .min(to_event)
                 .min(to_held_back);
+            self.voices.hear();
             running.run(span, &self.voices.playing(), parallel);
             if let Some((taps, heard)) = listening.as_mut() {
                 tell_taps(taps, &mut **heard, &self.voices, running, span, self.now);
@@ -890,7 +983,34 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
         }
         // The pedal is between the keys and this, in [`Pedal::play`].
         Played::Pedal { .. } => {}
+        Played::Controller { channel, number, value } => voices.controller(channel, number, value),
+        Played::Bend { value } => {
+            if !value.is_nan() {
+                voices.bend = value.clamp(-1.0, 1.0);
+            }
+        }
+        Played::Aftertouch { value } => {
+            if !value.is_nan() {
+                voices.aftertouch = value.clamp(0.0, 1.0);
+            }
+        }
+        Played::KeyPressure { key, value } => {
+            if !value.is_nan() {
+                voices.key_pressure[usize::from(key & 0x7F)] = value.clamp(0.0, 1.0);
+            }
+        }
     }
+}
+
+/// The random number of the note after `pressed` others, -1 to 1: splitmix64 of the count, so
+/// that every rendering draws the same, and one note's has nothing to do with the next's.
+fn random_of(pressed: u64) -> f32 {
+    let mut z = pressed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    // The top 24 bits, which a float holds exactly, from -1 up to 1.
+    (z >> 40) as f32 / (1u64 << 23) as f32 - 1.0
 }
 
 /// What a chord sees of the voices: which are held, where their pitch is, and which glide.
@@ -934,9 +1054,9 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
                 voices.global[0] = Note {
                     frequency: frequency_of_key(key),
                     key,
-                    velocity: voices.notes[voice].velocity,
                     gate: true,
                     pedal: voices.pedal,
+                    ..voices.notes[voice]
                 };
                 if fresh {
                     running.note_moved(voice);

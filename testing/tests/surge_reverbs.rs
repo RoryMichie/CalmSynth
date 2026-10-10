@@ -32,7 +32,7 @@ fn moved(at: usize, module: ModuleId, input: usize, value: f32) -> Event {
 /// An impulse at each key into `reverb`, into the output; the reverb's id.
 fn through(reverb: impl ModuleSpec + 'static) -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let later = patch.add(Delay { time: 0.0, longest: 0.01 });
     let difference = patch.add(Math { operator: MathOperator::Difference });
     patch.set_voicing(note, Voicing::Global).unwrap();

@@ -43,7 +43,7 @@ fn open(time: f32) -> Tap {
 /// effects.rs.
 fn with_impulse() -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let later = patch.add(Delay {
         time: 0.0,
         longest: 0.01,

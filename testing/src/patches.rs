@@ -372,7 +372,7 @@ impl Edit {
                 });
             }
             Self::AddNote => {
-                document.add(NoteSignals);
+                document.add(NoteSignals::default());
             }
             Self::SetRest {
                 module: position,

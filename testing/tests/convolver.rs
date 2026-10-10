@@ -55,7 +55,7 @@ fn set(patch: &mut Document, module: ModuleId, name: &str, change: SettingChange
 /// A patch of an impulse, 1 at the sample a key is pressed, into the convolver, and it.
 fn impulse_through(module: Convolver) -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let later = patch.add(Delay {
         time: 0.0,
         longest: 0.01,

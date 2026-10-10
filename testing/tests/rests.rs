@@ -25,7 +25,7 @@ fn pressed(at: usize, key: u8) -> Event {
 /// its rest moves.
 fn gated_gain() -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let gain = patch.add(Gain { amplitude: 1.0 });
     let output = patch.output();
     patch.connect(note.port(NoteSignals::GATE), gain.port(Gain::AUDIO)).unwrap();

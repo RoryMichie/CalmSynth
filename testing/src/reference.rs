@@ -353,6 +353,7 @@ pub fn render_one_sample_at_a_time(
                         velocity: notes[voice].velocity,
                         gate: true,
                         pedal,
+                        ..Note::NONE
                     };
                     if fresh {
                         for module in 0..placed.len() {
@@ -383,7 +384,11 @@ pub fn render_one_sample_at_a_time(
                     Played::Macro { .. }
                     | Played::Rest { .. }
                     | Played::Pedal { .. }
-                    | Played::Tempo { .. } => {}
+                    | Played::Tempo { .. }
+                    | Played::Controller { .. }
+                    | Played::Bend { .. }
+                    | Played::Aftertouch { .. }
+                    | Played::KeyPressure { .. } => {}
                 }
             }
             let event = Event { at: time, played };
@@ -483,6 +488,7 @@ pub fn render_one_sample_at_a_time(
                         velocity,
                         gate: true,
                         pedal,
+                        ..Note::NONE
                     };
                     gliders[voice].jump(key);
                     keys[voice] = key;
@@ -540,6 +546,10 @@ pub fn render_one_sample_at_a_time(
                         pace = now;
                     }
                 }
+                Played::Controller { .. }
+                | Played::Bend { .. }
+                | Played::Aftertouch { .. }
+                | Played::KeyPressure { .. } => {}
             }
             global[0].gate = sounding.iter().any(|&voice| notes[voice].gate);
         }
@@ -779,6 +789,12 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
             Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } | Played::Tempo { .. } => {
                 heard.push(*event)
             }
+            // The wheels and pressures do not change the graph's consequences, and are held by
+            // the engine's own tests (docs/testing.md, section 1).
+            Played::Controller { .. }
+            | Played::Bend { .. }
+            | Played::Aftertouch { .. }
+            | Played::KeyPressure { .. } => {}
         }
     }
     due_by(usize::MAX, &mut pending, &mut heard);

@@ -26,7 +26,7 @@ fn pressed(at: usize) -> Event {
 /// gate less itself a sample later. Global, so that it is one signal.
 fn with_impulse() -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let later = patch.add(Delay {
         time: 0.0,
         longest: 0.01,
@@ -588,7 +588,7 @@ use calmsynth_engine::modules::{Compressor, EqBand, EqResponse, Follower, Forman
 /// what each output gives.
 fn steady_through(level: f32, module: impl calmsynth_engine::ModuleSpec + 'static, port: usize) -> Vec<f32> {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let gain = patch.add(Gain { amplitude: level });
     let effect = patch.add(module);
     let output = patch.output();

@@ -45,7 +45,7 @@ fn heard(patch: &mut Document, from: End, played: &[Event], samples: usize) -> V
 /// Where the one voice's pitch is, gliding, in semitones from the A at 440 Hz.
 fn key(polyphony: Polyphony, glide: Glide, played: &[Event], samples: usize) -> Vec<f32> {
     let mut patch = mono(polyphony, glide);
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     heard(&mut patch, note.port(NoteSignals::PITCH), played, samples)
 }
 
@@ -53,7 +53,7 @@ fn key(polyphony: Polyphony, glide: Glide, played: &[Event], samples: usize) -> 
 fn the_key_jumps_where_the_pitch_glides() {
     let played = [pressed(0, 60), pressed(1000, 72)];
     let mut patch = mono(Polyphony::MonoGlide, by_time(0.01));
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let key = heard(&mut patch, note.port(NoteSignals::KEY), &played, 1600);
     assert_eq!((key[999], key[1000], key[1100]), (-9.0, 3.0, 3.0));
     let pitch = self::key(Polyphony::MonoGlide, by_time(0.01), &played, 1600);
@@ -140,7 +140,7 @@ fn a_mono_patch_plays_one_note_at_a_time() {
     // Three keys at once: one voice, the latest key.
     let played = [pressed(0, 60), pressed(0, 64), pressed(0, 67)];
     let mut patch = mono(Polyphony::MonoRetrigger, by_time(0.0));
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let gate = heard(&mut patch, note.port(NoteSignals::GATE), &played, 100);
     assert_eq!(gate[50], 1.0);
     assert!((key(Polyphony::MonoRetrigger, by_time(0.0), &played, 600)[300] - -2.0).abs() < 1e-4);

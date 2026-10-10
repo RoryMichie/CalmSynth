@@ -1156,13 +1156,35 @@ impl Voice for EnvelopeVoice {
 /// The note being played, as signals: its velocity, from 0 to 1; its gate, 1 while its key is
 /// held and 0 after; its key, the key played in whole semitones from the A above middle C,
 /// which moves at once to a key glided to; its pitch, in semitones from the same A, which
-/// glides; and the pedal, 1 while the sustain pedal is down, which is the patch's and not the
-/// note's. Per voice, each voice
-/// hears its own note; global, the note most lately pressed, with a gate open while any key is
-/// held. Every module is told its note without this; the note module is for sending the note
-/// where a connection can take it, such as velocity to a level.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NoteSignals;
+/// glides and is bent by the pitch wheel; the pedal, 1 while the sustain pedal is down; the mod
+/// wheel, the pitch wheel, and channel pressure, which are the patch's and not the note's; the
+/// pressure on the note's own key; a random number drawn when the note began; and its order,
+/// how many keys were held (or voices sounded, by its setting) when it began, plus one. Per
+/// voice, each voice hears its own note; global, the note most lately pressed, with a gate open
+/// while any key is held. Every module is told its note without this; the note module is for
+/// sending the note where a connection can take it, such as velocity to a level.
+///
+/// Its bend range is the semitones the pitch wheel bends every note at its ends, which every
+/// module playing a pitch follows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoteSignals {
+    pub bend_range: f32,
+    /// Whether the order counts the voices sounding, their tails among them, rather than the
+    /// keys held.
+    pub order_sounding: bool,
+}
+
+impl Default for NoteSignals {
+    fn default() -> Self {
+        Self {
+            bend_range: 2.0,
+            order_sounding: false,
+        }
+    }
+}
+
+/// The most semitones the pitch wheel may bend.
+pub const MOST_BEND: f64 = 48.0;
 
 impl NoteSignals {
     /// The velocity.
@@ -1175,9 +1197,28 @@ impl NoteSignals {
     pub const PITCH: usize = 3;
     /// The sustain pedal, 1 while it is down.
     pub const PEDAL: usize = 4;
+    /// The mod wheel, 0 to 1.
+    pub const MOD_WHEEL: usize = 5;
+    /// The pitch wheel, -1 to 1.
+    pub const PITCH_BEND: usize = 6;
+    /// Channel pressure, 0 to 1.
+    pub const AFTERTOUCH: usize = 7;
+    /// The pressure on the note's key, 0 to 1.
+    pub const PRESSURE: usize = 8;
+    /// Drawn when the note began, -1 to 1.
+    pub const RANDOM: usize = 9;
+    /// 1 for the first note, 2 for one begun while another was held, and so on.
+    pub const ORDER: usize = 10;
 }
 
-struct NoteVoice;
+/// A voice of the note: where its mod wheel, channel pressure, and key pressure are on their way,
+/// each gliding to a new value as a macro does, as their seven bits would otherwise step; none
+/// before the voice's first sample of a note, which takes the value at once.
+struct NoteVoice {
+    glides: [Option<crate::module::Rest>; 3],
+    length: u32,
+    order_sounding: bool,
+}
 
 impl ModuleSpec for NoteSignals {
     fn name(&self) -> &'static str {
@@ -1192,6 +1233,50 @@ impl ModuleSpec for NoteSignals {
         true
     }
 
+    fn bend_range(&self) -> Option<f32> {
+        Some(self.bend_range)
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![
+            Setting {
+                category: "",
+                name: "bend range",
+                value: SettingValue::Number {
+                    value: f64::from(self.bend_range),
+                    unit: "semitones",
+                },
+            },
+            Setting {
+                category: "",
+                name: "order counts",
+                value: SettingValue::Choice {
+                    chosen: usize::from(self.order_sounding),
+                    options: options::ORDER_COUNTS,
+                },
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "bend range" => {
+                changed.bend_range = match change.number()? {
+                    semitones if (0.0..=MOST_BEND).contains(&semitones) => semitones as f32,
+                    _ => return Err(EditError::OutOfRange),
+                }
+            }
+            "order counts" => changed.order_sounding = change.choice(options::ORDER_COUNTS)? == 1,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
     fn inputs(&self) -> Vec<Input> {
         Vec::new()
     }
@@ -1204,6 +1289,13 @@ impl ModuleSpec for NoteSignals {
             OutputPort::mono("key", -69.0, 58.0).sound(),
             OutputPort::mono("pitch", -69.0, 58.0).sound(),
             OutputPort::mono("pedal", 0.0, 1.0).sound(),
+            OutputPort::mono("mod wheel", 0.0, 1.0).sound(),
+            OutputPort::mono("pitch bend", -1.0, 1.0).sound(),
+            OutputPort::mono("aftertouch", 0.0, 1.0).sound(),
+            OutputPort::mono("pressure", 0.0, 1.0).sound(),
+            OutputPort::mono("random", -1.0, 1.0).sound(),
+            // A chord of up to eight, for a modulation to spread.
+            OutputPort::mono("order", 1.0, 8.0).sound(),
         ]
     }
 
@@ -1219,13 +1311,22 @@ impl ModuleSpec for NoteSignals {
         Each::<NoteVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, || NoteVoice)
+        let length = crate::module::rest_glide_samples(config.sample_rate);
+        Each::build(voices, || NoteVoice {
+            glides: [None; 3],
+            length,
+            order_sounding: self.order_sounding,
+        })
     }
 }
 
 impl Voice for NoteVoice {
+    fn note_on(&mut self, _: bool) {
+        self.glides = [None; 3];
+    }
+
     fn process(&mut self, note: &Note, _: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let gate = if note.gate { 1.0 } else { 0.0 };
         let key = f32::from(note.key) - 69.0;
@@ -1235,6 +1336,25 @@ impl Voice for NoteVoice {
         outputs.mono(NoteSignals::KEY).fill(key);
         outputs.mono(NoteSignals::PITCH).fill(pitch);
         outputs.mono(NoteSignals::PEDAL).fill(if note.pedal { 1.0 } else { 0.0 });
+        outputs.mono(NoteSignals::PITCH_BEND).fill(note.bend);
+        outputs.mono(NoteSignals::RANDOM).fill(note.random);
+        let order = if self.order_sounding { note.sounding_order } else { note.held_order };
+        outputs.mono(NoteSignals::ORDER).fill(order);
+        let targets = [note.wheel, note.aftertouch, note.pressure];
+        let ports = [NoteSignals::MOD_WHEEL, NoteSignals::AFTERTOUCH, NoteSignals::PRESSURE];
+        for ((glide, target), port) in self.glides.iter_mut().zip(targets).zip(ports) {
+            let mut value = glide.unwrap_or(crate::module::Rest::at(target));
+            if value.target() != target {
+                value.set(target, self.length);
+            }
+            let samples = outputs.mono(port);
+            let length = samples.len();
+            for (ahead, sample) in samples.iter_mut().enumerate() {
+                *sample = value.ahead(ahead);
+            }
+            value.advance(length);
+            *glide = Some(value);
+        }
     }
 }
 
@@ -1376,6 +1496,174 @@ impl Module for MacroState {
     fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
         let target = voices.macro_value(self.index);
         let target = if self.bipolar { 2.0 * target - 1.0 } else { target };
+        let mut value = self.value.unwrap_or(crate::module::Rest::at(target));
+        if value.target() != target {
+            value.set(target, self.glide);
+        }
+        let samples = outputs.mono(0, 0);
+        let length = samples.len();
+        for (ahead, sample) in samples.iter_mut().enumerate() {
+            *sample = value.ahead(ahead);
+        }
+        value.advance(length);
+        self.value = Some(value);
+    }
+}
+
+/// A MIDI controller: what the player's controller of that number most lately sent on the
+/// channel, or on any channel, from 0 to 1, gliding to each new value as a macro does. Controllers
+/// 0 to 31 take their fine parts, 32 to 63, as fourteen bits. Global, and cannot be told
+/// otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MidiController {
+    pub number: u8,
+    /// 1 to 16, or none for any.
+    pub channel: Option<u8>,
+}
+
+impl Default for MidiController {
+    /// The mod wheel, on any channel.
+    fn default() -> Self {
+        Self {
+            number: 1,
+            channel: None,
+        }
+    }
+}
+
+/// The names MIDI gives the controllers most used, beside their numbers.
+const CONTROLLER_NAMES: [(u8, &str); 19] = [
+    (0, "bank select"),
+    (1, "mod wheel"),
+    (2, "breath"),
+    (4, "foot"),
+    (5, "portamento time"),
+    (7, "volume"),
+    (8, "balance"),
+    (10, "pan"),
+    (11, "expression"),
+    (64, "sustain"),
+    (65, "portamento"),
+    (66, "sostenuto"),
+    (67, "soft pedal"),
+    (71, "resonance"),
+    (72, "release time"),
+    (73, "attack time"),
+    (74, "brightness"),
+    (120, "all sound off"),
+    (123, "all notes off"),
+];
+
+impl MidiController {
+    /// The controllers, by number with a name where MIDI gives one: "1 mod wheel", "3".
+    fn controllers() -> &'static [&'static str] {
+        crate::module::lasting_options((0..128u8).map(|number| {
+            match CONTROLLER_NAMES.iter().find(|(n, _)| *n == number) {
+                Some((_, name)) => format!("{number} {name}"),
+                None => number.to_string(),
+            }
+        }))
+    }
+
+    /// Any channel, then 1 to 16.
+    fn channels() -> &'static [&'static str] {
+        crate::module::lasting_options(
+            std::iter::once("any".to_string()).chain((1..=16).map(|c| c.to_string())),
+        )
+    }
+}
+
+struct MidiControllerState {
+    place: usize,
+    value: Option<crate::module::Rest>,
+    glide: u32,
+}
+
+impl ModuleSpec for MidiController {
+    fn name(&self) -> &'static str {
+        "MIDI controller"
+    }
+
+    fn short_name(&self) -> &'static str {
+        "MIDI"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![
+            Setting {
+                category: "",
+                name: "controller",
+                value: SettingValue::Choice {
+                    chosen: usize::from(self.number),
+                    options: Self::controllers(),
+                },
+            },
+            Setting {
+                category: "",
+                name: "channel",
+                value: SettingValue::Choice {
+                    chosen: self.channel.map_or(0, usize::from),
+                    options: Self::channels(),
+                },
+            },
+        ]
+    }
+
+    fn with_setting(
+        &self,
+        name: &str,
+        change: &SettingChange,
+    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "controller" => changed.number = change.choice(Self::controllers())? as u8,
+            "channel" => {
+                changed.channel = match change.choice(Self::channels())? {
+                    0 => None,
+                    channel => Some(channel as u8),
+                }
+            }
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        Vec::new()
+    }
+
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![OutputPort::mono("value", 0.0, 1.0).sound()]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Global
+    }
+
+    fn voicing_is_fixed(&self) -> bool {
+        true
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, _: usize) -> usize {
+        size_of::<MidiControllerState>()
+    }
+
+    fn build(&self, config: &EngineConfig, _: Numbering) -> Box<dyn Module> {
+        Box::new(MidiControllerState {
+            place: crate::module::midi_place(self.channel, self.number),
+            value: None,
+            glide: crate::module::rest_glide_samples(config.sample_rate),
+        })
+    }
+}
+
+impl Module for MidiControllerState {
+    fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
+        let target = voices.midi_at(self.place);
         let mut value = self.value.unwrap_or(crate::module::Rest::at(target));
         if value.target() != target {
             value.set(target, self.glide);

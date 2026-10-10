@@ -69,7 +69,7 @@ fn a_sustain_turned_while_a_note_sounds_is_gone_to_from_where_the_envelope_is() 
 #[test]
 fn velocity_modulating_the_decay_gives_each_note_its_own() {
     let (mut patch, envelope) = alone();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     // Velocity adds up to 0.1 seconds of decay.
     gestures::connect(
         &mut patch,

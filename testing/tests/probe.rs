@@ -27,7 +27,7 @@ fn released(at: usize, key: u8) -> Event {
 /// A probe of `probe`'s settings on the note's `port`, per voice, feeding the output.
 fn on_the_note(port: usize, probe: Probe) -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let probe = patch.add(probe);
     let output = patch.output();
     patch.connect(note.port(port), probe.port(Probe::AUDIO)).unwrap();
@@ -149,7 +149,7 @@ fn peak_and_rms_of_a_sine() {
 fn a_summary_over_what_is_not_finite_is_not_a_number() {
     // The gate through two gains of 1e30: infinite while the key is held.
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let first = patch.add(Gain { amplitude: 1e30 });
     let second = patch.add(Gain { amplitude: 1e30 });
     let output = patch.output();
@@ -183,7 +183,7 @@ fn at_a_trigger_from_its_windup_on() {
     // A square of 1000 Hz rises every 48 samples; the probe hears triggers from 100 on.
     let mut patch = Document::new();
     let square = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Square));
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let probe = patch.add(Probe {
         when: ProbeWhen::Trigger,
         windup: 100.0 / 48_000.0,

@@ -200,6 +200,8 @@ pub(crate) mod options {
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley", "linear phase"];
     /// What a supertap's taps read from, in the order of modules::Tape.
     pub const TAPES: &[&str] = &["separate", "one tape"];
+    /// What the note's order counts.
+    pub const ORDER_COUNTS: &[&str] = &["held keys", "sounding voices"];
     /// An MSEG's curves, in the order of modules::MsegCurve: REAPER's names for the shapes of
     /// an envelope's points, where it has them, and in its order.
     pub const MSEG_CURVES: &[&str] = &[

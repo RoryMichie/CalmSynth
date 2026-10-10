@@ -41,7 +41,7 @@ use clack_extensions::params::{
 };
 use clack_extensions::state::{PluginState, PluginStateImpl};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
-use clack_plugin::events::event_types::{ParamValueEvent, TransportEvent, TransportFlags};
+use clack_plugin::events::event_types::{NoteExpressionType, ParamValueEvent, TransportEvent, TransportFlags};
 use clack_plugin::events::{Match, Pckn};
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::utils::Cookie;
@@ -634,8 +634,21 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     Match::Specific(key) if key < 128 => Played::Released { key: key as u8 },
                     _ => continue,
                 },
+                // The host's pressure on one note, where it says which key.
+                Some(CoreEventSpace::NoteExpression(expression)) => {
+                    match (expression.expression_type(), expression.key()) {
+                        (Some(NoteExpressionType::Pressure), Match::Specific(key)) if key < 128 => {
+                            Played::KeyPressure {
+                                key: key as u8,
+                                value: expression.value() as f32,
+                            }
+                        }
+                        _ => continue,
+                    }
+                }
                 Some(CoreEventSpace::Midi(midi)) => {
                     let [status, key, velocity] = midi.data();
+                    let channel = (status & 0x0F) + 1;
                     match status & 0xF0 {
                         0x90 if velocity > 0 => Played::Pressed {
                             key: key & 0x7F,
@@ -645,8 +658,30 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                             ),
                         },
                         0x80 | 0x90 => Played::Released { key: key & 0x7F },
-                        // The sustain pedal, controller 64: down from 64 up.
-                        0xB0 if key == 64 => Played::Pedal { down: velocity >= 64 },
+                        // The sustain pedal, controller 64, down from 64 up, is a controller too.
+                        0xB0 => {
+                            if key == 64 && self.played.len() < MOST_EVENTS {
+                                self.played.push(Event {
+                                    at,
+                                    played: Played::Pedal { down: velocity >= 64 },
+                                });
+                            }
+                            Played::Controller {
+                                channel,
+                                number: key,
+                                value: velocity,
+                            }
+                        }
+                        0xA0 => Played::KeyPressure {
+                            key: key & 0x7F,
+                            value: f32::from(velocity & 0x7F) / 127.0,
+                        },
+                        0xD0 => Played::Aftertouch {
+                            value: f32::from(key & 0x7F) / 127.0,
+                        },
+                        0xE0 => Played::Bend {
+                            value: bend_of(key, velocity),
+                        },
                         _ => continue,
                     }
                 }
@@ -1206,5 +1241,26 @@ mod tests {
         assert!(slots.is_empty(), "a state from before has no slots");
         assert!(load_state(b"nonsense").is_err());
         assert!(load_state(&[255; 16]).is_err());
+    }
+}
+
+/// The pitch wheel's two bytes, fine then coarse, as -1 to 1, its middle 8192 at 0 and both ends
+/// reached.
+fn bend_of(fine: u8, coarse: u8) -> f32 {
+    let wheel = i32::from(coarse & 0x7F) << 7 | i32::from(fine & 0x7F);
+    let from_middle = wheel - 8192;
+    from_middle as f32 / if from_middle > 0 { 8191.0 } else { 8192.0 }
+}
+
+#[cfg(test)]
+mod midi_tests {
+    use super::bend_of;
+
+    #[test]
+    fn the_pitch_wheel_reaches_both_ends_and_rests_at_its_middle() {
+        assert_eq!(bend_of(0, 0), -1.0);
+        assert_eq!(bend_of(0, 64), 0.0);
+        assert_eq!(bend_of(127, 127), 1.0);
+        assert!((bend_of(0, 96) - 4096.0 / 8191.0).abs() < 1e-7);
     }
 }

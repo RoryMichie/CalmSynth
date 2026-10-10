@@ -39,7 +39,7 @@ pub fn catalogue() -> Vec<calmsynth_engine::kinds::Entry> {
 pub fn starting_patch() -> Document {
     let mut patch = Document::new();
     let output = patch.output();
-    patch.add(NoteSignals);
+    patch.add(NoteSignals::default());
     let oscillator = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
     let end_of_voice = patch.add(SummedVoices { amplitude: 0.25 });
     patch

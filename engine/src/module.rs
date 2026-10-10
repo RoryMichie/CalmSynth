@@ -25,6 +25,20 @@ pub const MOST_RUNNING_VOICES: usize = MOST_VOICES + MOST_SPARES;
 /// many that no patch runs short (Rory, 30 September 2026); each costs the engine four bytes.
 pub const MACROS: usize = 1024;
 
+/// The MIDI controllers the engine keeps: 128 for any channel, the latest whatever its channel,
+/// then 128 for each of the 16 channels, each 0 to 1 ([`midi_place`]).
+pub const MIDI_CONTROLS: usize = 17 * 128;
+
+/// Where controller `number` of `channel` (1 to 16, or none for any) is among the
+/// [`MIDI_CONTROLS`].
+pub const fn midi_place(channel: Option<u8>, number: u8) -> usize {
+    let channel = match channel {
+        Some(channel) => channel as usize,
+        None => 0,
+    };
+    channel * 128 + (number & 0x7F) as usize
+}
+
 /// One channel of one port, for one voice, for one chunk.
 pub type Buffer = [f32; CHUNK];
 
@@ -730,6 +744,23 @@ pub struct Note {
     /// the engine keeps every key's release back, so the gate stays open, and the note module
     /// says so for a patch that wants to do something of its own with it.
     pub pedal: bool,
+    /// The pitch wheel, -1 to 1, as the frequency has it bent by the note's bend range. The
+    /// patch's, not the voice's.
+    pub bend: f32,
+    /// The mod wheel, controller 1 on any channel, 0 to 1. The patch's.
+    pub wheel: f32,
+    /// Channel pressure, 0 to 1. The patch's.
+    pub aftertouch: f32,
+    /// The pressure on this note's own key, 0 to 1: poly aftertouch, or the host's pressure
+    /// expression; nothing when the key goes down.
+    pub pressure: f32,
+    /// Drawn when the note began, -1 to 1, from a fixed sequence over the notes, so that a
+    /// rendering is the same every time.
+    pub random: f32,
+    /// How many keys were held when the note began, plus one; and how many voices sounded,
+    /// their tails among them, plus one.
+    pub held_order: f32,
+    pub sounding_order: f32,
 }
 
 impl Note {
@@ -739,6 +770,13 @@ impl Note {
         velocity: 0.0,
         gate: false,
         pedal: false,
+        bend: 0.0,
+        wheel: 0.0,
+        aftertouch: 0.0,
+        pressure: 0.0,
+        random: 0.0,
+        held_order: 1.0,
+        sounding_order: 1.0,
     };
 }
 
@@ -804,9 +842,29 @@ pub struct Voices<'a> {
     /// is given its own voices here.
     patch_sounding: &'a [usize],
     patch_notes: &'a [Note],
+    /// The MIDI controllers, nothing until [`Voices::with_midi`] gives them.
+    midi: &'a [f32; MIDI_CONTROLS],
 }
 
+/// No MIDI controller moved.
+static NO_MIDI: [f32; MIDI_CONTROLS] = [0.0; MIDI_CONTROLS];
+
 impl<'a> Voices<'a> {
+    /// The same, with the MIDI controllers as they are.
+    pub fn with_midi(self, midi: &'a [f32; MIDI_CONTROLS]) -> Self {
+        Self { midi, ..self }
+    }
+
+    /// Controller `number` of `channel`, or of any channel for none, 0 to 1.
+    pub fn midi_value(&self, channel: Option<u8>, number: u8) -> f32 {
+        self.midi[midi_place(channel, number)]
+    }
+
+    /// The controller at `place` ([`midi_place`]), 0 to 1.
+    pub fn midi_at(&self, place: usize) -> f32 {
+        self.midi[place]
+    }
+
     /// `sounding` is the numbers of the voices to advance, rising; `notes` has a note for every
     /// voice the module has, sounding or not; `macros` is the macros' values.
     pub fn new(sounding: &'a [usize], notes: &'a [Note], macros: &'a [f32; MACROS]) -> Self {
@@ -816,6 +874,7 @@ impl<'a> Voices<'a> {
             macros,
             patch_sounding: sounding,
             patch_notes: notes,
+            midi: &NO_MIDI,
         }
     }
 
@@ -834,6 +893,7 @@ impl<'a> Voices<'a> {
             macros,
             patch_sounding,
             patch_notes,
+            midi: &NO_MIDI,
         }
     }
 
@@ -1319,6 +1379,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// Its settings, as they stand.
     fn settings(&self) -> Vec<crate::settings::Setting> {
         Vec::new()
+    }
+
+    /// The semitones the pitch wheel bends every note at its ends, where this is the note,
+    /// which says it; nothing for every other kind.
+    fn bend_range(&self) -> Option<f32> {
+        None
     }
 
     /// Whether a module of this kind has things to tell the player, which the engine asks for

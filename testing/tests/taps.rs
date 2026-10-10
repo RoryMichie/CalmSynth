@@ -90,7 +90,7 @@ fn the_outputs_input_is_what_is_heard() {
 #[test]
 fn each_note_is_a_trace_of_its_own() {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let output = patch.output();
     patch.connect(note.port(NoteSignals::KEY), output.port(0)).unwrap();
     let taps = [Tapped::Output(note.port(NoteSignals::KEY))];
@@ -112,7 +112,7 @@ fn an_input_is_heard_after_its_connections_and_rest() {
     // A gain on a sound of 1, the gate, gives out its amplitude as it hears it: its rest of 0.5,
     // multiplied by a sine's modulation from 1 to 3.
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let gain = patch.add(Gain { amplitude: 0.5 });
     let sine = patch.add(Oscillator::hertz(3.0).shaped(Shape::Sine));
     let output = patch.output();

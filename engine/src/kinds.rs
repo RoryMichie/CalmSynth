@@ -11,7 +11,7 @@ use crate::module::ModuleSpec;
 use crate::settings::{SettingChange, SettingValue};
 use crate::modules::{
     Alternator, AlternatorOrder, ChamberlinFilter, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
-    Gain, Ladder, Logic, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
+    Gain, Ladder, Logic, MidiController, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Supertap, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, SpreadPhaserEffect, Flanger, Reverb, HallReverb, PlateReverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, ThreeBandCompressor, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, DigitalLadderFilter, SaturatingLadderFilter, RingModulator, LoopedLowPassFilter, DistortedCombFilter, ScreamFilter, FeedbackCombFilter, CombReverbFilter, StagePhaserFilter, VowelFilter, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FrameInterpolation, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
     Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter, MidSideSplit, MidSideJoin, Reverb1, Reverb2, SpringReverb, Nimbus,
@@ -124,6 +124,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: OSCILLATORS,
             make: || Arc::new(Mseg::triangle()),
+        },
+        Kind {
+            key: "midi controller",
+            name: "MIDI controller",
+            title: "MIDI controller",
+            insertable: true,
+            category: MODULATORS,
+            make: || Arc::new(MidiController::default()),
         },
         Kind {
             key: "envelope",
@@ -814,7 +822,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "note",
             insertable: false,
             category: CORE,
-            make: || Arc::new(NoteSignals),
+            make: || Arc::new(NoteSignals::default()),
         },
         Kind {
             key: "voice sum",

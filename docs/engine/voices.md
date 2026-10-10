@@ -10,8 +10,11 @@ What a player does reaches the engine as `Played` events, each at a sample of it
 * **Macro:** the host set one of 1024 macros (`MACROS`) to a value, clamped to 0 to 1. The engine keeps the latest value of each, four bytes apiece; a macro module reads one (docs/modules/modulators/macro.md).
 * **Rest:** where an input rests was set (docs/engine/state.md, section 4).
 * **Pedal:** the sustain pedal down or up (section 6.2).
+* **Controller:** a MIDI controller's channel, number, and 7-bit value. The engine keeps every controller of every channel and the latest of any channel (`MIDI_CONTROLS`, `midi_place`), a coarse part 0 to 31 and its fine part 32 more as one value, (coarse + fine / 128) / 127 held to 1, a coarse part setting its fine part to nothing. The MIDI controller module reads one (docs/modules/modulators/midi-controller.md); controller 1 on any channel is the note's mod wheel.
+* **Bend:** the pitch wheel, -1 to 1. Every voice's frequency, as the modules hear it, is bent by 2^(bend * range / 12), the range the note module's bend range (docs/modules/core/note.md); the engine keeps notes unbent and bends a copy of each sounding voice's and the global note before every span, so that a glide, a chord, and a mono patch need know nothing of it.
+* **Aftertouch:** channel pressure, 0 to 1; **KeyPressure:** one key's, 0 to 1, set to nothing when the key goes down.
 
-There is no MIDI beyond these, and no host transport.
+There is no other MIDI, and no host transport beyond the tempo.
 
 A module is told of notes without connections. Each voice has a `Note`: its frequency in hertz, gliding or not; its key; its velocity; its gate, true while its key is held; and the pedal, which is the patch's and not the voice's. A module is told:
 
@@ -124,9 +127,12 @@ walked back from the end, leaving out wherever that is as good as pairing, so th
 * testing/tests/mono.rs: legato with glide and retriggering; a retriggered note fades the one before out in the fade time beside it. engine/src/polyphony.rs's own: glides by time and rate arriving exactly, a jump for no time, going back to the latest key held.
 * testing/tests/glide.rs: a chord gliding the chord before's voices, halfway and arriving exactly; retargeting against nearest; a note beyond the old voices joining when they arrive; old voices not taken let go when their hold is over; from silence as none, to the bit; a voice the held limit released not taken. The pairing is held to a brute-force search over 2000 random sets.
 * testing/tests/instrument.rs: a voice taken while a part rings is stilled.
+* testing/tests/midi.rs: the pitch wheel bending every note by the bend range; the mod wheel and its fine part; channel and key pressure; each note's random number and order; the MIDI controller module; all the same in any blocks. The reference scheduler passes over the wheels and pressures, which do not change the graph's consequences (docs/testing.md, section 1).
 * The random patches set mono with short glides, held counts, smart glide, release holds, and the pedal, so the scheduler and shard tests hold all of it to the reference. The engine and the reference share `Mono`, `Chords`, and `Glider`, which therefore have tests of their own.
 * Deliberate breakages caught: voices let go at any span, a voice's rings not restarted with its note, the newest voice taken in place of the oldest, every note reported as the first, nothing holding a voice, a global module told the wrong note, voices summed in falling order, a released key leaving the global gate open, the engine not telling a voice's modules it was let go.
 
 ## 9. Open
+
+* MPE and CLAP's per-note expressions beyond pressure: a note is known by its key alone and its MIDI channel is dropped, so two notes of one key on two channels are one, and a channel's pitch wheel bends every note. Per-note bend, pressure, and controller 74 need the voice board to know notes by channel and key.
 
 * A per-voice module connected straight to a global one other than through the summed voices is summed without complaint, which is how the old chords fault could be built. Refusing such a connection, the output perhaps excepted, is not done.

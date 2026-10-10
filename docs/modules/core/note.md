@@ -2,21 +2,34 @@
 
 ## 1. What it is
 
-The note being played, given out as signals: velocity, gate, key, pitch, and the sustain pedal. Every patch has one (the starting patch adds it, editing/src/lib.rs, `starting_patch`), and it cannot be inserted, deleted, or replaced. Code: `NoteSignals` in engine/src/modules.rs.
+The note being played, given out as signals: velocity, gate, key, pitch, the sustain pedal, the mod wheel, the pitch wheel, channel and key pressure, a random number, and its order among the notes. Every patch has one (the starting patch adds it, editing/src/lib.rs, `starting_patch`), and it cannot be inserted, deleted, or replaced. Code: `NoteSignals` in engine/src/modules.rs.
 
 Every module is told its note without connections: an oscillator takes its frequency, an envelope its gate. The note module is for sending the note where a connection can take it, such as velocity to a filter's cutoff or pitch to an effect's time.
 
-## 2. Outputs
+## 2. Outputs and settings
 
-No inputs and no settings. Every output is mono and declared as sound, with the range a modulation made from it takes:
+No inputs. Every output is mono and declared as sound, with the range a modulation made from it takes:
 
 * velocity: 0 to 1.
 * gate: 1 while the key is held, 0 after. While the sustain pedal is down the release is held back, so the gate stays open.
 * key: the key played, in whole semitones from the A at 440 Hz (MIDI key minus 69). It jumps straight to a key glided to. Range -69 to 58, MIDI 0 to 127.
-* pitch: the note's pitch in semitones from the A at 440 Hz, `12 * log2(frequency / 440)`. It glides with the note. Range -69 to 58.
+* pitch: the note's pitch in semitones from the A at 440 Hz, `12 * log2(frequency / 440)`. It glides with the note, and is bent by the pitch wheel. Range -69 to 58.
 * pedal: 1 while the sustain pedal is down, 0 when up. The pedal is the patch's, not the note's. The pedal already holds releases with nothing wired (docs/engine/voices.md); this output is for a patch that wants more, such as a damper that follows the pedal and not only the key.
+* mod wheel: MIDI controller 1 on any channel, with its fine part, 0 to 1. The patch's.
+* pitch bend: the pitch wheel, -1 to 1, at rest at 0. The patch's. Every note is bent by it already (the bend range); this is for sending it elsewhere.
+* aftertouch: channel pressure, 0 to 1. The patch's.
+* pressure: the pressure on the note's own key, 0 to 1: MIDI poly aftertouch, or CLAP's pressure expression. Nothing when the key goes down.
+* random: -1 to 1, drawn when the note begins and held for it: the top 24 bits of splitmix64 of the count of keys pressed before it, so that every rendering from the start draws the same numbers, and in any blocks.
+* order: how many keys were held when the note began, plus one, or how many voices sounded, by the order counts setting; held for the note. A modulation made from it reaches 1 to 8.
 
-Each output is constant over a span.
+The mod wheel, aftertouch, and pressure each glide to a new value in a straight line over the rest's glide (5 ms), as a macro does, so that their seven-bit steps do not click; each voice's glides start afresh, at the value, with its note. The pitch wheel's fourteen bits do not glide, and nor does the bend in the pitch.
+
+Settings:
+
+* bend range: semitones the pitch wheel bends every note at its ends, 0 to 48; 2 to begin with. The engine takes it from the note (`ModuleSpec::bend_range`, `Document::bend_range`) and bends the frequency every module playing a pitch follows (docs/engine/voices.md, section 1).
+* order counts: held keys, sounding voices. Held keys, to begin with, counts the voices whose gates are open, held or kept by the pedal, so a new phrase starts at 1 while tails ring; sounding voices counts every voice sounding but those fading out.
+
+Each output but the three that glide is constant over a span.
 
 ## 3. Voicing
 
@@ -25,3 +38,4 @@ Per voice by default, and may be set global. Per voice, each voice hears its own
 ## 4. Tests
 
 * testing/tests/voices.rs: `the_note_module_sends_each_voice_s_own_velocity_gate_and_key`; `the_note_module_says_while_the_pedal_is_down`.
+* testing/tests/midi.rs: the bend and its range, the mod wheel and its fine part, the pressures, random, order, the same in any blocks.

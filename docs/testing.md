@@ -52,6 +52,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * latency.rs: the null test, the latency reported, a late module on a cycle.
 * logic.rs: gates, the alternator, the flip-flop, sample and hold.
 * modulators.rs: envelope modes, modulators giving out sound, comparing, arithmetic, logic, counting, chance, chaos, the function, the map, the constant.
+* midi.rs: the pitch wheel, mod wheel, pressures, random, and order on the note, and the MIDI controller module.
 * mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out.
 * mseg.rs: the MSEG.
 * noise.rs: noise colours and sample and hold.

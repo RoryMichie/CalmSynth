@@ -45,7 +45,7 @@ fn wiring(document: &Document) -> Vec<String> {
 fn parallel() -> Document {
     let mut patch = Document::new();
     let output = patch.output();
-    patch.add(NoteSignals);
+    patch.add(NoteSignals::default());
     let sum = patch.add(SummedVoices { amplitude: 0.25 });
     let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
     let low = patch.add(Filter::low_pass(800.0));
@@ -184,7 +184,7 @@ fn a_cycle_chosen_whole_keeps_its_delay() {
     let back = from.connect(filter.port(0), saw.port(Oscillator::PHASE)).unwrap();
     assert!(back.delayed || from.connections().any(|(_, c)| c.delayed));
     let mut here = Document::new();
-    here.add(NoteSignals);
+    here.add(NoteSignals::default());
     let sum = here.add(SummedVoices { amplitude: 0.25 });
     let output = here.output();
     here.connect(sum.port(0), output.port(0)).unwrap();

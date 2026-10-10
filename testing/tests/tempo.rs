@@ -115,7 +115,7 @@ fn a_tempo_not_above_nothing_is_passed_over() {
 #[test]
 fn the_same_in_blocks_of_any_size() {
     let mut patch = Document::new();
-    let note = patch.add(NoteSignals);
+    let note = patch.add(NoteSignals::default());
     let voice = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
     let vibrato = patch.add(Oscillator::hertz(5.0));
     let envelope = (kinds().iter().find(|kind| kind.key == "envelope").unwrap().make)();

@@ -60,7 +60,7 @@ use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, End, ModuleId, Side};
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MOST_RUNNING_VOICES, Map,
+    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, Map,
     Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
 use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, fade_gain};
@@ -282,6 +282,8 @@ pub struct Plan {
     old_notes: OldNotes,
     fade_time: f64,
     poly_glide: PolyGlide,
+    /// The semitones the pitch wheel bends at its ends.
+    bend_range: f32,
     shards: usize,
     polyphony: Polyphony,
     glide: Glide,
@@ -320,6 +322,11 @@ impl Plan {
     /// Seconds a note faded out takes.
     pub fn fade_time(&self) -> f64 {
         self.fade_time
+    }
+
+    /// The semitones the pitch wheel bends at its ends.
+    pub fn bend_range(&self) -> f32 {
+        self.bend_range
     }
 
     /// Smart poly glide, and its window.
@@ -433,6 +440,7 @@ pub(crate) struct Playing<'a> {
     /// The note of a global module's one voice.
     pub(crate) global: &'a [Note; 1],
     pub(crate) macros: &'a [f32; MACROS],
+    pub(crate) midi: &'a [f32; MIDI_CONTROLS],
     /// The host's tempo over [`SYNC_TEMPO`](crate::module::SYNC_TEMPO), which synced inputs follow.
     pub(crate) pace: f32,
     /// For every voice, how many samples into its fade it was at the span's start, if it is
@@ -966,6 +974,7 @@ fn finish(
 #[derive(Clone, Copy)]
 struct Given<'a> {
     macros: &'a [f32; MACROS],
+    midi: &'a [f32; MIDI_CONTROLS],
     pace: f32,
 }
 
@@ -973,6 +982,7 @@ impl<'a> Given<'a> {
     fn of(playing: &Playing<'a>) -> Self {
         Self {
             macros: playing.macros,
+            midi: playing.midi,
             pace: playing.pace,
         }
     }
@@ -1064,7 +1074,7 @@ fn step_voices(
     }
 
     installed(&mut modules[slot]).process(
-        &Voices::new(sounding, &notes[..], given.macros),
+        &Voices::new(sounding, &notes[..], given.macros).with_midi(given.midi),
         Inputs::new(
             &inputs[place.inputs.clone()],
             Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -1172,7 +1182,8 @@ fn step_global(
     }
 
     installed(&mut modules[slot]).process(
-        &Voices::of_patch(sounding, notes, playing.macros, playing.sounding, playing.notes),
+        &Voices::of_patch(sounding, notes, playing.macros, playing.sounding, playing.notes)
+            .with_midi(playing.midi),
         Inputs::new(
             &inputs[place.inputs.clone()],
             Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -2062,6 +2073,7 @@ impl Planner {
                 old_notes: document.old_notes(),
                 fade_time: document.fade_time(),
                 poly_glide: document.poly_glide(),
+                bend_range: document.bend_range(),
                 shards,
                 polyphony: document.polyphony(),
                 glide: document.glide(),

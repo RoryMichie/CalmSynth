@@ -422,6 +422,15 @@ impl Document {
         self.poly_glide
     }
 
+    /// The semitones the pitch wheel bends every note at its ends, as the note module says; 2
+    /// where there is none.
+    pub fn bend_range(&self) -> f32 {
+        self.modules
+            .values()
+            .find_map(|placed| placed.spec.bend_range())
+            .unwrap_or(2.0)
+    }
+
     /// Sets smart poly glide; a window below nothing, or not a number, is refused.
     pub fn set_poly_glide(&mut self, poly_glide: PolyGlide) -> Result<(), EditError> {
         if !(poly_glide.window >= 0.0 && poly_glide.window.is_finite()) {

@@ -66,7 +66,7 @@ fn a_module_takes_the_memory_it_declares() {
     };
     let (short_room, long_room) = (response(1000, 48_000.0), response(20_000, 44_100.0));
     let specs: [&dyn ModuleSpec; 20] = [
-        &NoteSignals,
+        &NoteSignals::default(),
         &a_macro,
         &modulation,
         &wavetable,
