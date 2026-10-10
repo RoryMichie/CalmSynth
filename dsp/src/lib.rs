@@ -40,6 +40,7 @@ pub mod pitch;
 pub mod program;
 pub mod quad_chorus;
 pub mod chamberlin;
+pub mod comb_reverb;
 pub mod clouds;
 pub mod reverb;
 pub mod reverb1;

@@ -677,6 +677,21 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "comb reverb",
+        text: "A small reverb built as Serum builds its Reverb filter, from Freeverb: eight combs side by side, each with a low pass in its loop, into four allpasses that smear their echoes. Their lengths are Freeverb's shrunk to the frequency, so a low frequency is a small room and a high one a metal box, ringing at pitches the frequency sets. You can use it for a short, tuned ambience, for metallic and boxy resonances, and swept for a whooshing change of space.",
+        inputs: &[
+            ("audio", "The sound to be reverberated."),
+            ("frequency", "Sets every comb's and allpass's length, in hertz: twice the frequency is half the room. Its echoes come first after 1116 times 64.6 over twice the frequency samples at 88.2 kHz."),
+            ("feedback", "How long the combs ring, from 0 to just under 1; with the allpasses alone, their gain."),
+            ("damping", "How much each comb's low pass darkens what goes round, from 0 for none to 1, where nothing comes round at all."),
+            ("drive", "How hard the sound meets the soft clip before the reverb, in dB."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the reverb is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The reverberated sound.")],
+        settings: &[("form", "Combs and allpasses is Serum's Reverb. Combs leaves the allpasses out, a ringing, more metallic sound: Serum's Combs. Allpasses leaves the combs out, each allpass reading through a low pass and with the feedback as its gain: Serum's Allpasses.")],
+    },
+    About {
         name: "feedback comb",
         text: "A comb filter built as Serum builds its combs. The sound goes through a soft clip into a short delay one period of the frequency long; what comes back is fed in again, so the sound rings at the frequency and its harmonics, and a filter inside the loop can darken or thin each return. Only what rings is the wet; the sound itself is the dry. With positive feedback it rings at the frequency's harmonics, and with negative feedback at the odd harmonics an octave below, hollow like a clarinet. You can use it to make plucked strings and metallic tones from noise, and to give any sound a pitch.",
         inputs: &[

@@ -29,6 +29,8 @@ enum Made {
     /// Serum's comb, Cmb + to Flg HL6-: the feedback comb, of a loop filter, negative or not,
     /// flanging or not.
     Feedback(&'static str, bool, bool),
+    /// Serum's Reverb, Combs, and Allpasses: the comb reverb, of a form.
+    Reverb(&'static str),
     Comb { negative: bool, flange: bool },
     Phaser,
     Formant,
@@ -88,6 +90,9 @@ fn kind(t: usize) -> (Made, bool) {
         74 | 75 => (Eq("high shelf"), false),
         78 => (Hold, true),
         79 => (Hold, false),
+        80 => (Reverb("combs"), true),
+        81 => (Reverb("allpasses"), true),
+        82 => (Reverb("combs and allpasses"), true),
         83 | 84 => (Ladder("low pass 24 dB"), false),
         85 => (Eq("low shelf"), false),
         86..=88 => (Formant, false),
@@ -318,6 +323,20 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(cut), tgt(name, "cutoff", curve));
             put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.0002)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+        }
+        Made::Reverb(form) => {
+            // Serum's Reverb, Combs, and Allpasses as its code builds them (reference/serum-
+            // filter.md, section 4): the cutoff the room's frequency, the resonance 0.99 r its
+            // feedback, Var its damping, the drive (1 + d)^4 into the clip, the wet 0.25 (1 with the
+            // allpasses alone) and no dry (copied).
+            b.add("comb reverb", name, None);
+            b.setting(name, "form", form);
+            put(targets, index(cut), tgt(name, "frequency", curve));
+            put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 0.99)));
+            put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(name, "damping", Curve::Line(0.0, 1.0)));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            b.set(name, "dry", 0.0);
+            b.set(name, "wet", if form == "allpasses" { 1.0 } else { 0.25 });
         }
         Made::Feedback(filter, negative, flange) => {
             // Serum's combs and flanging combs as its code builds them (reference/serum-filter.md,
