@@ -26,6 +26,8 @@ enum Made {
     Digital(&'static str),
     /// Serum's German LP: the saturating ladder.
     Saturating,
+    /// Serum's French LP: the looped low pass.
+    Looped,
     /// Serum's Ring Mod, or with two rings Ring Modx2: the ring modulator.
     Ring(bool),
     /// Serum's comb, Cmb + to Flg HL6-: the feedback comb, of a loop filter, negative or not,
@@ -120,7 +122,7 @@ fn kind(t: usize) -> (Made, bool) {
         80 => (Reverb("combs"), true),
         81 => (Reverb("allpasses"), true),
         82 => (Reverb("combs and allpasses"), true),
-        83 => (Ladder("low pass 24 dB"), false),
+        83 => (Looped, true),
         84 => (Saturating, true),
         85 => (Chamberlin("add bass", Second::None), true),
         86 => (Vowel("sung"), true),
@@ -304,6 +306,16 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(cut), tgt(name, "cutoff", Curve::Times(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 8.3287 / 8.1758)));
             put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.4444)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+        }
+        Made::Looped => {
+            // Serum's French LP as its code builds it (reference/serum-filter.md, section 4):
+            // the stages' Q the 12 dB types', the drive (1 + d)^4 into both clips, Var the loop's
+            // feedback (held to 0.2 or more by the module), no level after the clip.
+            b.add("looped low pass", name, None);
+            put(targets, index(cut), tgt(name, "cutoff", curve));
+            put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
+            put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+            put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(name, "feedback", Curve::Line(0.0, 1.0)));
         }
         Made::Ring(two) => {
             // Serum's Ring Mod as its code builds it (reference/serum-filter.md, section 4): the

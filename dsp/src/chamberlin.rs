@@ -266,6 +266,109 @@ impl Ringing {
     }
 }
 
+/// Serum's French LP (reference/serum-filter.md, section 4): the filter's stage, its low brought
+/// back to the rate, held by the soft clip and fed back to the input through two lines a little under half and a third of the cutoff's period long, each
+/// read through a one-pole on the stage's frequency and a tracker of its offset, times the
+/// feedback, max(0.2, Var). Serum's loop runs a second stage after the first and adds it in,
+/// but its setter leaves that stage's frequency at nothing, so it adds nothing, and is left out.
+/// Once a voice sample at Serum's twice the rate, so twice a sample here, the two averaged.
+pub struct LoopedLowPass {
+    first: Chamberlin,
+    lines: Vec<f32>,
+    place: usize,
+    lows: [f32; 2],
+    offsets: [f32; 2],
+    back: f32,
+}
+
+/// Each of the loop's lines, Serum's 8192 samples at its doubled rate.
+const LOOP_LINE: usize = 8192;
+
+impl Default for LoopedLowPass {
+    fn default() -> Self {
+        Self {
+            first: Chamberlin::new(),
+            lines: vec![0.0; 2 * LOOP_LINE],
+            place: 0,
+            lows: [0.0; 2],
+            offsets: [0.0; 2],
+            back: 0.0,
+        }
+    }
+}
+
+/// The soft clip with no drive, held to 1.5 either way first, as Serum's second clip is.
+#[inline(always)]
+fn clip(x: f32) -> f32 {
+    soft_clip(x)
+}
+
+impl LoopedLowPass {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The bytes [`LoopedLowPass::new`] takes.
+    pub fn bytes() -> usize {
+        2 * LOOP_LINE * size_of::<f32>()
+    }
+
+    /// Filters `input` into `output`: each sample through the drive and clip, plus the loop's
+    /// return times `feedback`, through the drive and clip again, into the stage at the cutoff in
+    /// hertz times `scale` and the Q; out a quarter of its low, held to 1, times `wet`,
+    /// and `dry` times the clipped sound.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run(
+        &mut self,
+        input: &[f32],
+        cutoff: &[f32],
+        scale: f32,
+        q: &[f32],
+        drive: &[f32],
+        feedback: &[f32],
+        dry: &[f32],
+        wet: &[f32],
+        period: f32,
+        output: &mut [f32],
+    ) {
+        let samples = input.iter().zip(cutoff).zip(q).zip(drive).zip(feedback).zip(dry).zip(wet).zip(output.iter_mut());
+        for (((((((&raw, &hertz), &q), &drive), &feedback), &dry), &wet), out) in samples {
+            let hertz = hertz * scale;
+            let along = (hertz * period).clamp(0.0, 0.48);
+            let f = twice_sin(std::f32::consts::PI * along / STEPS as f32);
+            let q = if q == 0.0 { 0.0 } else { 1.0 / q.abs().max(LEAST_Q).copysign(q) };
+            // The loop's lengths in voice samples at the doubled rate: the comb's period,
+            // 2 rate / cutoff + 1, times Serum's shares, rounded.
+            let whole = 2.0 / (hertz.max(1.0) * period) + 1.0;
+            let lengths = [0.403_483 * whole, 0.320_029 * whole].map(|d| ((d + 0.5) as usize).clamp(1, LOOP_LINE - 1));
+            let g = feedback.max(0.2);
+            let x = soft_clip(raw * drive);
+            let mut heard = 0.0;
+            for _ in 0..2 {
+                self.place = (self.place + 1) & (LOOP_LINE - 1);
+                let u = soft_clip((g * self.back + x) * drive);
+                let before = self.first.low;
+                let a = self.first.step(ChamberlinResponse::LowPass, u, f, q);
+                let b = self.first.step(ChamberlinResponse::LowPass, u, f, q);
+                let sum = 0.25 * before + 0.5 * a + 0.25 * b;
+                // Through the two lines, each read through a one-pole and an offset tracker.
+                let mut v = clip(sum);
+                for k in 0..2 {
+                    let line = &mut self.lines[k * LOOP_LINE..(k + 1) * LOOP_LINE];
+                    let read = line[(self.place + LOOP_LINE - lengths[k]) & (LOOP_LINE - 1)];
+                    self.lows[k] += (read - self.lows[k]) * f;
+                    self.offsets[k] += (self.lows[k] - self.offsets[k]) * 0.01;
+                    line[self.place] = v;
+                    v = self.lows[k] - self.offsets[k];
+                }
+                self.back = v;
+                heard += (0.25 * wet * sum).clamp(-1.0, 1.0) + dry * x;
+            }
+            *out = 0.5 * heard;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,6 +445,22 @@ mod tests {
             let out = morphed_at(ChamberlinResponse::AddBass, &input, morph, 20.0);
             let gain = rms(&out[n / 2..]) / rms(&input[n / 2..]);
             assert!((gain - 0.5 * morph).abs() < 0.01, "{morph}: {gain}");
+        }
+    }
+
+    #[test]
+    fn the_looped_low_pass_passes_lows_and_cuts_highs_and_stays_finite() {
+        let n = 48_000;
+        let run = |hertz: f32, cutoff: f32, feedback: f32, drive: f32| {
+            let input = sine(hertz, 0.05, n);
+            let mut out = vec![0.0; n];
+            LoopedLowPass::new().run(&input, &vec![cutoff; n], 1.0, &vec![0.7; n], &vec![drive; n], &vec![feedback; n], &vec![0.0; n], &vec![1.0; n], 1.0 / 48_000.0, &mut out);
+            out
+        };
+        let (low, high) = (run(100.0, 2000.0, 0.2, 1.0), run(8000.0, 500.0, 0.2, 1.0));
+        assert!(rms(&low[n / 2..]) > 10.0 * rms(&high[n / 2..]), "{} {}", rms(&low[n / 2..]), rms(&high[n / 2..]));
+        for out in [run(300.0, 300.0, 1.0, 16.0), run(50.0, 20_000.0, 1.0, 16.0)] {
+            assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 2.0));
         }
     }
 

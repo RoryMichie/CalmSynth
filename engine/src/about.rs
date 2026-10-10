@@ -742,6 +742,21 @@ static ABOUT: &[About] = &[
         settings: &[("rings", "One sine, or two multiplied in turn: Serum's Ring Mod and Ring Modx2."), ("key tracking", FILTER_TRACKING)],
     },
     About {
+        name: "looped low pass",
+        text: "A low pass built as Serum builds its French LP: two of Serum's saturating state-variable stages in a row, 24 dB an octave, and what they give fed back into the start through two short delays, a little under a half and a third of the cutoff's period, each softened by a gentle low pass. The returning sound thickens the resonance and adds a hollow, slightly vocal colour that follows the cutoff. You can use it for warm, vintage-sounding basses and pads, and for a resonance with more body than a plain filter's.",
+        inputs: &[
+            ("audio", "The sound to be filtered."),
+            ("cutoff", "Where the filter starts to fall, in hertz; the delays follow it."),
+            ("Q", "The stages' resonance, as the Chamberlin filter's Q."),
+            ("feedback", "How much of the delayed return goes back in, from 0 to 1, never less than 0.2."),
+            ("drive", "How hard the sound meets the soft clips, in dB."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the filtered sound is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[("key tracking", FILTER_TRACKING)],
+    },
+    About {
         name: "vowel filter",
         text: "A talking filter built as Serum builds its formant filters: three to five band passes at once, set where a voice's formants sit for a vowel, so a buzzy sound speaks or sings. The frequency glides through the vowels as it rises, and the voice moves the formants as a different singer's would. You can use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir.",
         inputs: &[
