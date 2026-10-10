@@ -694,6 +694,25 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "plate reverb",
+        text: "A reverb built as Serum builds its Plate: each side of the sound through two shelves and three allpasses whose lengths a slow LFO sweeps, then back into the other side through a short line, so the two sides ring through each other. It is dense from the first moment, smooth and a little chorused, with no early echoes to speak of. You can use it for vocal-style plates on leads and plucks, long washes with a long decay, and for the sound of many Serum presets.",
+        inputs: &[
+            ("audio", "The sound to be placed on the plate."),
+            ("size", "In seconds, the length of the middle allpass; the others are set from it, a few semitones shorter. Larger sizes spread the plate's echoes apart."),
+            ("decay", "How long the plate rings, in seconds, until it has faded by 60 dB each time round."),
+            ("low cut", "In hertz, where a shelf takes the lows down, on the way in and every time round."),
+            ("low cut gain", "How far the low shelf takes them down, in dB; at 0 it does nothing."),
+            ("high cut", "In hertz, where a shelf takes the highs down, on the way in and every time round."),
+            ("high cut gain", "How far the high shelf takes them down, in dB; at 0 it does nothing."),
+            ("rate", "How fast the LFO sweeps the allpasses' lengths, in hertz."),
+            ("depth", "How far the LFO sweeps each length either way, in seconds; a millisecond or two makes the tail shimmer."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the plate is, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The sound with its plate.")],
+        settings: &[],
+    },
+    About {
         name: "vowel filter",
         text: "A talking filter built as Serum builds its formant filters: three to five band passes at once, set where a voice's formants sit for a vowel, so a buzzy sound speaks or sings. The frequency glides through the vowels as it rises, and the voice moves the formants as a different singer's would. You can use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir.",
         inputs: &[

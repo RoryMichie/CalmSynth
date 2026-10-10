@@ -59,7 +59,7 @@ pub use granular::{GrainRests, GranularOscillator, Granulator};
 pub use spectral::{SpectralCompressor, SpectralWay};
 pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
 pub use delays::{Chorus, Comb, CombReverbFilter, Delay, Echo, FeedbackCombFilter, Flanger, PitchShifter, QuadChorusEffect, SpreadPhaserEffect, SweepFlangerEffect, UnisonEffect};
-pub use reverb::{HallReverb, Reverb};
+pub use reverb::{HallReverb, PlateReverb, Reverb};
 pub use surge_reverbs::{Reverb1, Reverb2, SpringReverb};
 pub use nimbus::Nimbus;
 pub use tone::{EqBand, Formant, FrequencyShifter, Vocoder};

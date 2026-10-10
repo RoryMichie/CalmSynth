@@ -98,8 +98,10 @@ enum Curve {
     PhaserFrequency,
     /// Octaves, log2(1 + 8 pi' k^3), pi' Serum's 3.1419528: the phaser's depth.
     PhaserDepth,
-    /// s k^2.
-    ScaledSquare(f64),
+    /// a + b k^2.
+    Quadratic(f64, f64),
+    /// Seconds, the period of the note a + b k: Serum's plate's lengths and decay.
+    PlatePeriod(f64, f64),
     /// The hall's size, 1 - (1 - k)^6, as Serum's reverb sets it.
     HallSize,
     /// Hertz of the one-pole whose coefficient Serum's hall works out of its knob's c, 1 - k for
@@ -122,7 +124,8 @@ impl Curve {
             Curve::FxCutoff => 8.1758 * 2f64.powf(10.666 * k),
             Curve::PhaserFrequency => (20.0 * 800f64.powf(k)).min(10_000.0),
             Curve::PhaserDepth => (1.0 + 8.0 * 3.141_952_8 * k.powi(3)).log2(),
-            Curve::ScaledSquare(scale) => scale * k * k,
+            Curve::Quadratic(a, b) => a + b * k * k,
+            Curve::PlatePeriod(a, b) => 1.0 / (440.0 * 2f64.powf((a + b * k) / 12.0)),
             Curve::HallSize => 1.0 - (1.0 - k).powi(6),
             Curve::HallCut(low) => {
                 let c = if low { 0.05 + 0.95 * k } else { 1.0 - k };
