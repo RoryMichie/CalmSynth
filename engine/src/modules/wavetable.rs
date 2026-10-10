@@ -496,31 +496,33 @@ struct Due {
     bends: [f32; 2],
 }
 
-/// The middle pair's and the rest's levels as Serum sets them, each lane against a lone copy:
-/// measured from Serum's renders of a saw's first harmonic, each copy apart in pitch (docs/
-/// modules/oscillators/wavetable.md, section 3.4). The middle is the middle copy where there is
-/// an odd number, and the inner pair where even; the level falls a quarter of a dB a copy.
+/// The middle pair's and the rest's levels as Serum sets them, read from its code and copied from
+/// the running plugin (reference/serum-unison.md): with w the blend squared, the middle
+/// 0.95795 (0.99785 - 0.55366 w) and the rest 0.95795 (0.04437 + 1.2841 w - 0.73764 w^2), two
+/// copies 0.67817 each whatever the blend, and the whole 0.5 10^(-n / 80), a quarter of a dB less
+/// for each copy. The middle is the middle copy where there is an odd number, which is not panned
+/// (its two lanes are divided by the pan's sum below), and the inner pair where even.
 fn serum_gains(copies: usize, blend: f32) -> (f32, f32) {
-    const MIDDLE: [f32; 5] = [0.0, -0.3, -1.3, -3.3, -7.0];
-    const REST: [f32; 5] = [-19.0, -10.3, -1.9, 2.6, 3.5];
-    let at = |table: &[f32; 5]| {
-        let x = blend.clamp(0.0, 1.0) * 4.0;
-        let i = (x.floor() as usize).min(3);
-        table[i] + (table[i + 1] - table[i]) * (x - i as f32)
-    };
-    let db = |d: f32| 10f32.powf(d / 20.0);
-    match copies {
-        0 | 1 => (1.0, 0.0),
-        2 => (db(-1.8), 0.0),
-        n if n % 2 == 1 => {
-            let base = -7.1 - 0.25 * (n - 3) as f32;
-            (db(base + at(&MIDDLE)), db(base + at(&REST)))
-        }
-        n => {
-            let base = 0.7 - 0.25 * (n - 4) as f32;
-            (db(base + at(&MIDDLE)), db(base + at(&REST) - 8.1))
-        }
+    if copies <= 1 {
+        return (1.0, 0.0);
     }
+    let whole = 0.5 * 10f32.powf(-(copies as f32) / 80.0);
+    if copies == 2 {
+        return (0.678_17 * whole, 0.0);
+    }
+    let w = blend.clamp(0.0, 1.0) * blend.clamp(0.0, 1.0);
+    let middle = 0.957_95 * (0.997_85 - 0.553_66 * w);
+    let rest = 0.957_95 * (0.044_37 + 1.284_1 * w - 0.737_64 * w * w);
+    (middle * whole, rest * whole)
+}
+
+/// Serum's pan of a copy to the right by s, what stays in its side and what crosses: (1 + s)
+/// (1 + 0.26109 s) and (1 - s) (1 - 0.26109 s), not of equal power: at none a copy is whole in
+/// both channels, and at full 2.52 times in one.
+fn serum_pan(spread: f32) -> (f32, f32) {
+    const BEND: f32 = 0.261_09;
+    let s = spread.clamp(0.0, 1.0);
+    ((1.0 + s) * (1.0 + BEND * s), (1.0 - s) * (1.0 - BEND * s))
 }
 
 struct Wavetables {
@@ -1225,7 +1227,9 @@ impl Wavetables {
         if spread_changed {
             playing.spread_was = spread.to_bits();
             // Spaced, each pair is spread by its own place below, and the sides are left be.
-            if !self.spaced {
+            if !self.spaced && self.serum_blend {
+                playing.spreading = serum_pan(spread);
+            } else if !self.spaced {
                 let x = 0.5 + 0.5 * spread.clamp(0.0, 1.0);
                 playing.spreading = if x >= 1.0 {
                     (1.0, 0.0)
@@ -1233,6 +1237,14 @@ impl Wavetables {
                     quarter_turn(x)
                 };
             }
+        }
+        // Serum's middle copy, where there is an odd number, and a lone copy are not panned: their
+        // two lanes, one wave, are whole in each channel at their level.
+        if self.serum_blend && !self.spaced && self.copies % 2 == 1 && (blend_changed || spread_changed) {
+            let (stay, cross) = playing.spreading;
+            let middle = playing.gains.0 / (stay + cross);
+            playing.lane_gains[0] = middle;
+            playing.lane_gains[1] = middle;
         }
         // Spaced, a pair at place w of the spread s is spread as the sides are by s w: its lanes
         // panned by equal power to -s w and s w, which is the same.

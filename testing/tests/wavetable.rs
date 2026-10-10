@@ -339,24 +339,51 @@ fn copies_not_detuned_add_up_by_the_blend() {
 
 #[test]
 fn serums_blend_law_sets_the_copies_as_serum_does() {
-    // Three copies not detuned, all in one channel's sum: the middle and the two others as
-    // measured from Serum, 7.1 dB under a lone copy at blend 0, and 19 dB under that the rest.
+    // Three copies not detuned and spread full: each channel holds the middle copy whole and one
+    // other panned to it, 2.52218 times, all times 0.5 10^(-3 / 80), as read from Serum
+    // (reference/serum-unison.md), with w the blend squared.
     let (alone, _) = played(WavetableOscillator::ratio(one_sine(), 1.0), 2000);
-    let db = |d: f32| 10f32.powf(d / 20.0);
-    for (blend, middle, rest) in [(0.0, -7.1, -26.1), (1.0, -14.1, -3.6)] {
+    let whole = 0.5 * 10f32.powf(-3.0 / 80.0);
+    for blend in [0.0f32, 0.5, 1.0] {
+        let w = blend * blend;
+        let middle = 0.957_95 * (0.997_85 - 0.553_66 * w);
+        let rest = 0.957_95 * (0.044_37 + 1.284_1 * w - 0.737_64 * w * w);
         let (together, _) = played(
             WavetableOscillator {
                 detune: 0.0,
                 blend,
+                spread: 1.0,
                 serum_blend: true,
                 ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3)
             },
             2000,
         );
-        // The left channel holds the middle copy and one other.
-        let scale = db(middle) + db(rest);
+        let scale = whole * (middle + 2.0 * 1.261_09 * rest);
         for (n, (a, b)) in together.iter().zip(&alone).enumerate() {
             assert!((a - b * scale).abs() < 1e-4, "blend {blend}, at {n}: {a} and {b}");
+        }
+    }
+}
+
+#[test]
+fn serums_pan_keeps_its_middle_copy_whole_and_leans_the_rest() {
+    // Three copies not detuned at no spread: every copy whole in both channels; one copy alone is
+    // as it is at any spread.
+    let (alone, _) = played(WavetableOscillator::ratio(one_sine(), 1.0), 2000);
+    let whole = 0.5 * 10f32.powf(-3.0 / 80.0);
+    let (middle, rest) = (0.957_95 * 0.997_85, 0.957_95 * 0.044_37);
+    let (left, right) = played(
+        WavetableOscillator { detune: 0.0, blend: 0.0, spread: 0.0, serum_blend: true, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3) },
+        2000,
+    );
+    let scale = whole * (middle + 2.0 * rest);
+    for (n, ((a, b), c)) in left.iter().zip(&right).zip(&alone).enumerate() {
+        assert!((a - c * scale).abs() < 1e-4 && (b - c * scale).abs() < 1e-4, "at {n}: {a} {b} and {c}");
+    }
+    for spread in [0.0f32, 0.5, 1.0] {
+        let (one, _) = played(WavetableOscillator { spread, serum_blend: true, ..WavetableOscillator::ratio(one_sine(), 1.0) }, 2000);
+        for (n, (a, c)) in one.iter().zip(&alone).enumerate() {
+            assert!((a - c).abs() < 1e-5, "spread {spread}, at {n}: {a} and {c}");
         }
     }
 }
