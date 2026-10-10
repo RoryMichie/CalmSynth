@@ -677,6 +677,21 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "vowel filter",
+        text: "A talking filter built as Serum builds its formant filters: three to five band passes at once, set where a voice's formants sit for a vowel, so a buzzy sound speaks or sings. The frequency glides through the vowels as it rises, and the voice moves the formants as a different singer's would. You can use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir.",
+        inputs: &[
+            ("audio", "The sound to be shaped."),
+            ("frequency", "Which vowel, in hertz: its note over 128 of the way through the table's vowels, so the higher it is the further along. Serum's cutoff knob is this."),
+            ("voice", "The table's second axis, from 0 to 1: with the sung table the singer, from bass to soprano; with the spoken, one of four speakers; with the shifted, every formant moved together from an eighth of its frequency to twice it. Serum's Var knob is this."),
+            ("resonance", "How narrow the formants are, from 0 to 1: each band's Q is its frequency over its width times this plus a half."),
+            ("gain", "How loud each band is at its peak, in dB."),
+            ("dry", "How loud the sound itself is, as a plain multiplier."),
+            ("wet", "How loud the formants are, as a plain multiplier."),
+        ],
+        outputs: &[("audio", "The shaped sound.")],
+        settings: &[("table", "Sung: five singers' a, e, i, o, u, Serum's Formant-I. Spoken: four speakers' vowels, Serum's Formant-II. Shifted: six vowels moved together by the voice, Serum's Formant-III.")],
+    },
+    About {
         name: "stage phaser",
         text: "A phaser that stands still, built as Serum builds its Phs filters: the sound through a soft clip into a chain of 2 to 8 allpass stages at one frequency, with the last fed back to the first, mixed with the sound itself so that they cancel at some frequencies and add at others. Each pair of stages carves one notch; feedback sharpens the notches and the peaks between them, and negative feedback moves them. You can use it for hollow, vocal colours, sweeping its frequency for a phaser you play by hand, and for a growl that tracks the note.",
         inputs: &[

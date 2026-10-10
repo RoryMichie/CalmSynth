@@ -20,6 +20,7 @@ pub mod crossover;
 pub mod decibels;
 pub mod delay;
 pub mod feedback_comb;
+pub mod formant;
 pub mod digital_ladder;
 pub mod denormals;
 pub mod envelope;

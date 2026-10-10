@@ -33,12 +33,13 @@ enum Made {
     Reverb(&'static str),
     /// Serum's Bandreject: a Chamberlin low pass and high pass side by side, summed.
     Bandreject,
+    /// Serum's Formant-I, -II, and -III: the vowel filter, of a table.
+    Vowel(&'static str),
     /// Serum's Phs 12 to Phs 48HL6-: the stage phaser, of so many stages, an input filter, negative
     /// or not.
     Stages(usize, &'static str, bool),
     Comb { negative: bool, flange: bool },
     Phaser,
-    Formant,
     Eq(&'static str),
     /// A sample and hold of the sound at 2.5 times the cutoff: SampHold within 0.75 to 3.2 dB
     /// heard on a saw, best at 1.7 to 2.6 times the cutoff, and on KEYS - Cinnamon Toast
@@ -112,7 +113,9 @@ fn kind(t: usize) -> (Made, bool) {
         82 => (Reverb("combs and allpasses"), true),
         83 | 84 => (Ladder("low pass 24 dB"), false),
         85 => (Eq("low shelf"), false),
-        86..=88 => (Formant, false),
+        86 => (Vowel("sung"), true),
+        87 => (Vowel("spoken"), true),
+        88 => (Vowel("shifted"), true),
         89 => (Bandreject, true),
         90..=93 => (Comb { negative: false, flange: false }, false),
         94 => (Ladder("low pass 24 dB"), false),
@@ -402,12 +405,19 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("static phaser", name, None);
             put(targets, index(cut), tgt(name, "frequency", curve));
         }
-        Made::Formant => {
-            b.add("formant", name, None);
-            // Serum's Formant-I sweeps vowels with its cutoff, a, e, i, o, u in turn (the first
-            // two formants at 588 and 1046 Hz at 0, 261 and 1602 at half, 327 and 621 at full),
-            // but no vowel of CalmSynth's comes within 5 dB heard of it, and Formant-III keeps
-            // two peaks near 160 and 700 Hz at any cutoff: the vowel rests at a.
+        Made::Vowel(table) => {
+            // Serum's formant filters as its code builds them (reference/serum-filter.md, section
+            // 4): the cutoff the vowel filter's frequency, Var its voice, the resonance as it is,
+            // each band's gain the drive's (1 + d)^4 plus 0.02, the wet 1 and no dry (copied).
+            const GAIN: &[(f64, f64)] = &[(0.0, 0.172), (0.1, 3.43), (0.2, 6.42), (0.3, 9.18), (0.4, 11.74), (0.5, 14.12), (0.6, 16.36), (0.7, 18.46), (0.8, 20.44), (0.9, 22.31), (1.0, 24.09)];
+            b.add("vowel filter", name, None);
+            b.setting(name, "table", table);
+            put(targets, index(cut), tgt(name, "frequency", curve));
+            put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(name, "voice", Curve::Line(0.0, 1.0)));
+            put(targets, index(reso), tgt(name, "resonance", Curve::Line(0.0, 1.0)));
+            put(targets, index(drive), tgt(name, "gain", Curve::Points(GAIN)));
+            b.set(name, "dry", 0.0);
+            b.set(name, "wet", 1.0);
         }
         Made::Eq(band) => {
             b.add("bell", name, None);
