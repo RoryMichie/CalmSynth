@@ -1833,7 +1833,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         Action::Table { what } => return table::edit(session, what).map(|()| true),
         other => other,
     };
-    let patch = session.patch();
+    let patch = session.lookup();
     let module = |name: &str| show::find_module(&patch, name);
     // What a file brings, said once it is in: the table of the module it went to, or the file.
     let mut table_of = None;

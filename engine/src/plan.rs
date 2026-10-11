@@ -1830,8 +1830,8 @@ impl Planner {
                     channels: input.signal.channels(),
                     rest: match placed.ports.input_index[index] {
                         Some(own) => document
-                            .rest(ids[module].port(own))
-                            .expect("the document's own input"),
+                            .rest_set(ids[module].port(own))
+                            .unwrap_or(input.rest),
                         None => 0.0,
                     },
                     map: input.map,

@@ -244,7 +244,7 @@ pub fn reshape(
         .inputs()
         .iter()
         .enumerate()
-        .map(|(port, input)| document.rest(module.port(port)).unwrap_or(input.rest))
+        .map(|(port, input)| document.rest_set(module.port(port)).unwrap_or(input.rest))
         .collect();
     let (reshaped, moved) = spec.reshaped(change, &rests)?;
     for from in document.replace_moving(module, reshaped, &moved)? {
@@ -523,7 +523,7 @@ pub fn replace(
         .inputs()
         .iter()
         .enumerate()
-        .map(|(port, input)| (input.name, document.rest(module.port(port)).unwrap_or(input.rest)))
+        .map(|(port, input)| (input.name, document.rest_set(module.port(port)).unwrap_or(input.rest)))
         .collect();
     let old_stem = old.short_name();
     let voicing = document.voicing(module).expect("the document's own module");

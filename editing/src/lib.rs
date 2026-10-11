@@ -60,7 +60,29 @@ pub fn patch_message(
     velocity_add: i32,
     revision: u64,
 ) -> protocol::PatchMessage {
-    let silenced = calmsynth_engine::silence::silenced(document).modules;
+    message(document, name, velocity_add, revision, true)
+}
+
+/// The patch as [`patch_message`] has it, for finding modules and ports by name: without what
+/// each module, port, and setting is, nor what is silenced, which a batch of thousands of edits
+/// would otherwise work out again at every edit.
+pub fn patch_for_lookup(document: &Document, name: Option<&str>) -> protocol::Patch {
+    message(document, name, 0, 0, false).patch
+}
+
+fn message(
+    document: &Document,
+    name: Option<&str>,
+    velocity_add: i32,
+    revision: u64,
+    described: bool,
+) -> protocol::PatchMessage {
+    let about = |kind: &str, which: Part, part: &str| if described { about(kind, which, part) } else { String::new() };
+    let silenced = if described {
+        calmsynth_engine::silence::silenced(document).modules
+    } else {
+        Default::default()
+    };
     let modules = document
         .modules()
         .map(|(id, spec)| protocol::Module {
@@ -70,14 +92,18 @@ pub fn patch_message(
             id: id.number(),
             name: document.name(id).unwrap_or_default().to_string(),
             kind: spec.name().to_string(),
-            description: calmsynth_engine::kinds::description_of(spec.name()).to_string(),
+            description: if described {
+                calmsynth_engine::kinds::description_of(spec.name()).to_string()
+            } else {
+                String::new()
+            },
             core: spec.is_core(),
             modulation: spec.is_modulation(),
             voicing_fixed: spec.voicing_is_fixed(),
             settings: document
                 .settings(id)
                 .into_iter()
-                .map(|each| setting(spec.name(), each))
+                .map(|each| setting(spec.name(), each, described))
                 .collect(),
             voicing: match document.voicing(id).expect("the document's own module") {
                 Voicing::PerVoice => protocol::Voicing::PerVoice,
@@ -92,7 +118,7 @@ pub fn patch_message(
                     name: input.name.to_string(),
                     stereo: input.signal == Signal::Stereo,
                     audio: input.audio,
-                    rest: document.rest(id.port(port)).unwrap_or(input.rest),
+                    rest: document.rest_set(id.port(port)).unwrap_or(input.rest),
                     unit: input.unit.into(),
                     used: input.used,
                     nudge: input.nudge(),
@@ -226,10 +252,10 @@ fn about(kind: &str, which: Part, part: &str) -> String {
         .to_string()
 }
 
-fn setting(kind: &str, setting: calmsynth_engine::settings::Setting) -> protocol::Setting {
+fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: bool) -> protocol::Setting {
     protocol::Setting {
         name: setting.name.to_string(),
-        description: about(kind, Part::Setting, setting.name),
+        description: if described { about(kind, Part::Setting, setting.name) } else { String::new() },
         category: setting.category.to_string(),
         value: match setting.value {
             SettingValue::Number { value, unit } => protocol::SettingValue::Number {

@@ -758,7 +758,7 @@ fn wanted(document: &Document, folders: &Folders) -> Vec<Wanted> {
                 default: 0.0,
             };
             slot.default = slot.along(input.rest);
-            let value = slot.along(document.rest(id.port(port)).unwrap_or(input.rest));
+            let value = slot.along(document.rest_set(id.port(port)).unwrap_or(input.rest));
             wanted.push(Wanted {
                 module: id,
                 part: slot.part.clone(),

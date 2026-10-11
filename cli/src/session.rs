@@ -32,6 +32,11 @@ pub fn to_instance(copy: &Patch, instance: &Patch, mut command: Command) -> Resu
 pub trait Session {
     /// The patch as it stands.
     fn patch(&self) -> Patch;
+    /// The patch for finding its modules and ports by name: as [`Session::patch`], or, where
+    /// that is worked out afresh, without what each part is (`patch_for_lookup`).
+    fn lookup(&self) -> Patch {
+        self.patch()
+    }
     /// Carries out a command, saying which module it made, or in words why not.
     fn apply(&mut self, command: Command) -> Result<Option<u32>, String>;
     /// As [`Session::apply`], with what is to be said of it: of an insert from a patch, what
@@ -148,6 +153,13 @@ impl Session for FileSession {
     fn patch(&self) -> Patch {
         let mut patch =
             calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch;
+        patch.author = self.author.name.clone();
+        patch.author_tag = self.author.tag.clone();
+        patch
+    }
+
+    fn lookup(&self) -> Patch {
+        let mut patch = calmsynth_editing::patch_for_lookup(&self.document, self.name.as_deref());
         patch.author = self.author.name.clone();
         patch.author_tag = self.author.tag.clone();
         patch

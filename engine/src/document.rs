@@ -962,13 +962,18 @@ impl Document {
     /// module's spec says.
     pub fn rest(&self, input: End) -> Option<f32> {
         let placed = self.modules.get(&input.module)?;
-        let spec_rest = placed.spec.inputs().get(input.port)?.rest;
-        Some(
-            self.rests
-                .get(&(input.module, input.port))
-                .copied()
-                .unwrap_or(spec_rest),
-        )
+        // Set, it is the patch's; otherwise the spec's, whose inputs are made only then, as a
+        // module of many inputs makes them all.
+        match self.rest_set(input) {
+            Some(rest) => Some(rest),
+            None => Some(placed.spec.inputs().get(input.port)?.rest),
+        }
+    }
+
+    /// Where the patch has set an input to rest, where it has; [`Document::rest`] gives the
+    /// spec's otherwise.
+    pub fn rest_set(&self, input: End) -> Option<f32> {
+        self.rests.get(&(input.module, input.port)).copied()
     }
 
     /// Sets what an input hears with nothing connected to it, in its own units. It changes no
