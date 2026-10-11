@@ -289,6 +289,9 @@ pub(crate) mod options {
     /// How a unison's copies are placed between the channels: Vital's or Serum's.
     pub const SPREAD_MODES: &[&str] = &["sides", "spaced"];
     pub const BLEND_LAWS: &[&str] = &["even", "rising"];
+    /// Where the warp and frame spreads move a unison's copies: by each copy's place in pitch,
+    /// or as Serum's Uni Warp and Uni WTPos do.
+    pub const SPREAD_LAWS: &[&str] = &["by place", "Serum's"];
     /// How a unison's copies are placed in pitch towards the outermost: by Vital's curve, or as
     /// one of Serum's unison modes, its linear being Vital's curve at 0.
     pub const DETUNE_LAWS: &[&str] = &["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"];

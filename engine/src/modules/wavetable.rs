@@ -241,6 +241,9 @@ pub struct WavetableOscillator {
     /// How the copies are placed in pitch: 0 by the detune curve, Vital's; 1 to 4 as Serum's
     /// super, exp, inv, and random modes, measured from Serum's renders (section 3.4).
     pub detune_law: usize,
+    /// Where the warp and frame spreads move the copies: by their places in pitch, or, where
+    /// true, as Serum's Uni Warp and Uni WTPos do (section 3.10).
+    pub serum_spread: bool,
     /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
@@ -324,6 +327,10 @@ impl WavetableOscillator {
     pub const COPY_FM: usize = 13;
     /// How far, in cycles, a copy's phase moves for a copy at 1.
     pub const COPY_FM_DEPTH: usize = 14;
+    /// How far the copies' warp amounts are spread from the warp, -1 to 1.
+    pub const WARP_SPREAD: usize = 15;
+    /// How far the copies' frames are spread from the frame, -1 to 1.
+    pub const FRAME_SPREAD: usize = 16;
 
     /// The sound.
     pub const AUDIO_OUT: usize = 0;
@@ -381,6 +388,7 @@ impl WavetableOscillator {
             spread_mode: SpreadMode::Sides,
             serum_blend: false,
             detune_law: 0,
+            serum_spread: false,
             random_phase: 0.0,
             seed_by_time: false,
             warp: PhaseWarp::None,
@@ -466,9 +474,13 @@ struct WaveVoice {
     random: u64,
     /// Where `random` began: the voice's number, spread.
     seeded: u64,
-    /// The warp at the amount it was last worked out for, and that amount.
+    /// The warp at the amount it was last worked out for, and that amount; and each lane's, the
+    /// amount spread (section 3.10), the spread they were worked out for, and the fastest of them.
     warp: Warp,
     warp_was: u32,
+    warps: [Warp; MOST_COPIES],
+    warp_spread_was: u32,
+    warp_speed: f64,
     /// The wave being faded to, or played, and the one before it.
     waves: [Wave; 2],
     /// For the audio-rate crossfade, the level of the mipmaps faded to, or played, and the one
@@ -543,6 +555,9 @@ struct Wavetables {
     /// Each lane's copy's rank in pitch, the flattest 0; and the first lane of each rank.
     ranks: [u8; MOST_COPIES],
     of_rank: [u8; MOST_COPIES],
+    /// How far each lane's warp amount and frame move for a spread of 1 (section 3.10).
+    warp_weights: [f32; MOST_COPIES],
+    frame_weights: [f32; MOST_COPIES],
     /// Each lane's wave over the span, before its level and pan, for the copies output.
     copy_waves: Box<[[f32; CHUNK]]>,
     /// Each pair's share of the way out, bent by the curve.
@@ -693,6 +708,11 @@ impl ModuleSpec for WavetableOscillator {
                 value: choice(self.detune_law, options::DETUNE_LAWS),
             },
             Setting {
+                category: "unison",
+                name: "spread law",
+                value: choice(usize::from(self.serum_spread), options::SPREAD_LAWS),
+            },
+            Setting {
                 category: "warp",
                 name: "warp mode",
                 value: choice(
@@ -806,6 +826,7 @@ impl ModuleSpec for WavetableOscillator {
             }
             "blend law" => changed.serum_blend = change.choice(options::BLEND_LAWS)? == 1,
             "detune law" => changed.detune_law = change.choice(options::DETUNE_LAWS)?,
+            "spread law" => changed.serum_spread = change.choice(options::SPREAD_LAWS)? == 1,
             "warp mode" => {
                 changed =
                     changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
@@ -898,6 +919,14 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("copy FM depth", Self::COPY_FM_DEPTH_REST, Combines::Adds)
                 .unit("cycles")
                 .in_category("FM"),
+            Input::parameter("warp spread", 0.0, Combines::Adds)
+                .range(-1.0, 1.0)
+                .in_category("warp")
+                .used(self.warp != PhaseWarp::None && self.unison > 1),
+            Input::parameter("frame spread", 0.0, Combines::Adds)
+                .range(-1.0, 1.0)
+                .in_category("unison")
+                .used(self.interpolation == FrameInterpolation::AudioRateCrossfade && self.unison > 1),
         ]
     }
 
@@ -975,6 +1004,9 @@ impl ModuleSpec for WavetableOscillator {
             random: seed(numbering.number(voice)),
             seeded: seed(numbering.number(voice)),
             warp: Warp::new(self.warp, self.warp_amount),
+            warps: [Warp::new(self.warp, self.warp_amount); MOST_COPIES],
+            warp_spread_was: STALE,
+            warp_speed: 1.0,
             warp_was: STALE,
             waves: [Wave::new(), Wave::new()],
             levels: [0; 2],
@@ -1029,6 +1061,27 @@ impl ModuleSpec for WavetableOscillator {
         if copies % 2 == 1 {
             ranks[1] = ranks[0];
         }
+        // How far each lane moves for a spread of 1: by its place, the outermost 1 either way; or
+        // by its copy's rank as Serum's helpers have it, the flattest unmoved and the rest by
+        // halves either side, 2^-ceil(r / 2) for the warp and 2^-ceil((r + 1) / 2) for the frame,
+        // down for an odd rank.
+        let serum_weight = |rank: u8, later: f64| -> f32 {
+            if rank == 0 {
+                return 0.0;
+            }
+            let size = 0.5f64.powf(((f64::from(rank) + later) / 2.0).ceil());
+            (if rank % 2 == 1 { -size } else { size }) as f32
+        };
+        let warp_weights: [f32; MOST_COPIES] = std::array::from_fn(|lane| match (self.serum_spread, lane < 2 * pairs) {
+            (_, false) => 0.0,
+            (true, true) => serum_weight(ranks[lane], 0.0),
+            (false, true) => place(lane) as f32,
+        });
+        let frame_weights: [f32; MOST_COPIES] = std::array::from_fn(|lane| match (self.serum_spread, lane < 2 * pairs) {
+            (_, false) => 0.0,
+            (true, true) => serum_weight(ranks[lane], 1.0),
+            (false, true) => place(lane) as f32,
+        });
         let mut of_rank = [0u8; MOST_COPIES];
         for (rank, &lane) in ranked.iter().enumerate() {
             of_rank[rank] = lane as u8;
@@ -1039,6 +1092,8 @@ impl ModuleSpec for WavetableOscillator {
             pairs,
             ranks,
             of_rank,
+            warp_weights,
+            frame_weights,
             copy_waves: vec![[0.0; CHUNK]; MOST_COPIES].into_boxed_slice(),
             outward,
             spaced: self.spread_mode.spaces(copies),
@@ -1200,6 +1255,7 @@ impl Wavetables {
 
     /// Brings a voice's ratios, steps, gains, and spreading up to date with the detune, pitch,
     /// blend, and spread it hears, working out again only what has changed.
+    #[allow(clippy::too_many_arguments)]
     fn keep_up(
         &mut self,
         voice: usize,
@@ -1208,12 +1264,26 @@ impl Wavetables {
         blend: f32,
         spread: f32,
         warp: f32,
+        warp_spread: f32,
     ) {
         let (pairs, period) = (self.pairs, self.period);
         let playing = &mut self.voices[voice];
-        if warp.to_bits() != playing.warp_was {
+        if warp.to_bits() != playing.warp_was || warp_spread.to_bits() != playing.warp_spread_was {
             playing.warp_was = warp.to_bits();
+            playing.warp_spread_was = warp_spread.to_bits();
             playing.warp = Warp::new(self.warping, warp);
+            // Each lane's amount, its spread held to 0..1, as Serum holds each copy's knob.
+            let mut fastest = playing.warp.speed();
+            for lane in 0..2 * pairs {
+                let weight = self.warp_weights[lane];
+                playing.warps[lane] = if weight == 0.0 || warp_spread == 0.0 {
+                    playing.warp
+                } else {
+                    Warp::new(self.warping, (warp + warp_spread * weight).clamp(0.0, 1.0))
+                };
+                fastest = fastest.max(playing.warps[lane].speed());
+            }
+            playing.warp_speed = fastest;
         }
         let mut steps_stale = false;
         if detune.to_bits() != playing.detune_was {
@@ -1456,6 +1526,25 @@ impl Source<'_> {
         }
     }
 
+    /// As [`Source::read`], but from the mipmaps at a frame of its own, `share` of the way from
+    /// `below` to `above`: a lane's frame spread (section 3.10).
+    #[inline(always)]
+    fn read_framed(&self, at: Phase, (below, above, share): (usize, usize, f32)) -> f32 {
+        match *self {
+            Self::Built { .. } => self.read(at),
+            Self::Mipmapped { mipmaps, now, before, fade, .. } => {
+                let sample = mipmaps.read(below, above, share, now, at);
+                match fade {
+                    Some(faded) => {
+                        let was = mipmaps.read(below, above, share, before, at);
+                        was + (sample - was) * faded
+                    }
+                    None => sample,
+                }
+            }
+        }
+    }
+
     /// Each of `N` phases as [`Source::read`] reads it.
     #[inline(always)]
     fn read_many<const N: usize>(&self, at: &[Phase; N]) -> [f32; N] {
@@ -1502,6 +1591,7 @@ impl Wavetables {
         let instant = self.interpolation == FrameInterpolation::InstantStep;
         let copies_heard = outputs.heard(WavetableOscillator::COPIES_OUT);
         let (ranks, of_rank, copies) = (self.ranks, self.of_rank, self.copies);
+        let frame_weights = self.frame_weights;
         for &voice in voices.sounding() {
             let pitch = inputs.stereo(self.by, voice);
             let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
@@ -1518,6 +1608,10 @@ impl Wavetables {
             let copy_fm: [&[f32]; MOST_COPIES] =
                 std::array::from_fn(|c| inputs.channel(WavetableOscillator::COPY_FM, c, voice));
             let fm_depth = inputs.mono(WavetableOscillator::COPY_FM_DEPTH, voice);
+            let warp_spread = inputs.mono(WavetableOscillator::WARP_SPREAD, voice);
+            let frame_spread = inputs.mono(WavetableOscillator::FRAME_SPREAD, voice);
+            // A frame for each lane only where the mipmaps are read and the spread is not 0.
+            let framing = MIPMAPPED && copies > 1 && steady(frame_spread) != Some(0.0);
             // Nothing is added where every copy that arrives holds 0, as with nothing connected.
             let fm = copy_fm.iter().any(|c| steady(c) != Some(0.0));
             let mut ports = outputs.voice(voice);
@@ -1540,7 +1634,7 @@ impl Wavetables {
                     [0; MOST_COPIES]
                 };
                 let hertz = [pitch[0][n], pitch[1][n]];
-                self.keep_up(voice, detune[n], hertz, blend[n], spread[n], warp[n]);
+                self.keep_up(voice, detune[n], hertz, blend[n], spread[n], warp[n], warp_spread[n]);
                 // An instant step looks again at once when the nearest frame changes.
                 if instant
                     && let Some(built) = self.voices[voice].built
@@ -1553,7 +1647,7 @@ impl Wavetables {
                     let playing = &self.voices[voice];
                     let pitch_hertz = f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs());
                     let fastest =
-                        pitch_hertz * self.period * playing.sharpest * playing.warp.speed();
+                        pitch_hertz * self.period * playing.sharpest * playing.warp_speed;
                     self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz, sweep[n]);
                     // After a note's first wave, each voice looks again at a different point of
                     // the rebuild time, by its number, so that a chord struck at once does not build
@@ -1592,20 +1686,37 @@ impl Wavetables {
                         fade,
                     },
                 };
+                // Each lane's frame, the frame spread by its weight, as the frame is placed.
+                let lane_frames: Option<[(usize, usize, f32); MOST_COPIES]> = match &source {
+                    Source::Mipmapped { mipmaps, .. } if framing => {
+                        let last = mipmaps.frames() - 1;
+                        Some(std::array::from_fn(|lane| {
+                            let at = (frame[n] + frame_spread[n] * frame_weights[lane]).clamp(0.0, 1.0);
+                            let along = at * last as f32;
+                            let below = (along as usize).min(last);
+                            (below, (below + 1).min(last), along - below as f32)
+                        }))
+                    }
+                    _ => None,
+                };
                 let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
                 let warp_offset = offset_of(warp_phase[n]);
                 // A lane's sample at a phase, as the reading below makes it.
-                let lane_at = |at: Phase, side: usize| {
-                    let at = at.wrapping_add(offsets[side]);
-                    let (at, loud) = playing.warp.apply(at, warp_offset);
-                    source.read(at) * loud
+                let lane_at = |at: Phase, lane: usize| {
+                    let at = at.wrapping_add(offsets[lane % 2]);
+                    let (at, loud) = playing.warps[lane].apply(at, warp_offset);
+                    let sample = match &lane_frames {
+                        Some(frames) => source.read_framed(at, frames[lane]),
+                        None => source.read(at),
+                    };
+                    sample * loud
                 };
                 // A lane's slope at a phase, per sample at `step`, by the difference across a
                 // 65536th of a cycle.
-                let slope_at = |at: Phase, side: usize, step: Phase| {
+                let slope_at = |at: Phase, lane: usize, step: Phase| {
                     const ACROSS: Phase = 1 << 48;
-                    let rise = lane_at(at.wrapping_add(ACROSS), side)
-                        - lane_at(at.wrapping_sub(ACROSS), side);
+                    let rise = lane_at(at.wrapping_add(ACROSS), lane)
+                        - lane_at(at.wrapping_sub(ACROSS), lane);
                     (f64::from(rise) * (step as i64 as f64) / (2.0 * ACROSS as f64)) as f32
                 };
                 let smoothing = self.smoothing != SyncSmoothing::None;
@@ -1673,11 +1784,11 @@ impl Wavetables {
                                     (playing.lane_gains[lane], playing.lane_crossing[lane]);
                                 // The wave does not jump at a reverse, but its slope turns over.
                                 let (size, bend) = if reverse {
-                                    (0.0, -2.0 * slope_at(then, side, step))
+                                    (0.0, -2.0 * slope_at(then, lane, step))
                                 } else {
                                     (
-                                        lane_at(start, side) - lane_at(then, side),
-                                        slope_at(start, side, step) - slope_at(then, side, step),
+                                        lane_at(start, lane) - lane_at(then, lane),
+                                        slope_at(start, lane, step) - slope_at(then, lane, step),
                                     )
                                 };
                                 sizes[side] += gain * size;
@@ -1721,10 +1832,13 @@ impl Wavetables {
                         let mut loud = [1.0f32; GROUP];
                         if warping {
                             for k in 0..GROUP {
-                                (at[k], loud[k]) = playing.warp.apply(at[k], warp_offset);
+                                (at[k], loud[k]) = playing.warps[start + k].apply(at[k], warp_offset);
                             }
                         }
-                        let samples = source.read_many(&at);
+                        let samples = match &lane_frames {
+                            Some(frames) => std::array::from_fn(|k| source.read_framed(at[k], frames[start + k])),
+                            None => source.read_many(&at),
+                        };
                         if copies_heard {
                             for k in 0..GROUP.min(lanes - start) {
                                 self.copy_waves[start + k][n] = samples[k] * loud[k];
@@ -1759,7 +1873,7 @@ impl Wavetables {
                 }
                 // One copy or two, which are never spaced.
                 for lane in (0..lanes).take_while(|_| lanes < 4) {
-                    let sample = lane_at(playing.phases[lane].wrapping_add(fm_offsets[lane]), lane % 2);
+                    let sample = lane_at(playing.phases[lane].wrapping_add(fm_offsets[lane]), lane);
                     if copies_heard {
                         self.copy_waves[lane][n] = sample;
                     }

@@ -1414,3 +1414,111 @@ fn copy_fm_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
     let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &A_HELD).concat();
     calmsynth_testing::assert_same_bits(&whole, &reference);
 }
+
+/// Two frames, a sine and its octave.
+fn sine_then_octave() -> Arc<Wavetable> {
+    Arc::new(Wavetable::from_harmonics(2, |frame, h| if h == frame + 1 { 1.0 } else { 0.0 }))
+}
+
+/// The A held through `spec` with its warp spread and frame spread at their rests.
+fn spread(spec: WavetableOscillator, warp_spread: f32, frame_spread: f32) -> (Vec<f32>, Vec<f32>) {
+    let mut patch = Document::new();
+    let module = patch.add(spec);
+    let output = patch.output();
+    patch.set_rest(module.port(WavetableOscillator::WARP_SPREAD), warp_spread).unwrap();
+    patch.set_rest(module.port(WavetableOscillator::FRAME_SPREAD), frame_spread).unwrap();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let rendered = render(&patch, CONFIG, &[48_000], &A_HELD);
+    (rendered.left, rendered.right)
+}
+
+#[test]
+fn a_frame_spread_by_place_plays_each_copy_at_a_frame_of_its_own() {
+    // Two copies a semitone either way at frame 0.5, spread 0.5: the flat copy, on the left, at
+    // frame 0, the sine; the sharp, on the right, at frame 1, the octave.
+    let (left, right) = spread(
+        WavetableOscillator {
+            detune: 1.0,
+            frame: 0.5,
+            interpolation: FrameInterpolation::AudioRateCrossfade,
+            ..WavetableOscillator::ratio(sine_then_octave(), 1.0).copies(2)
+        },
+        0.0,
+        0.5,
+    );
+    let r = 2f64.powf(1.0 / 12.0);
+    let (flat, sharp) = (440.0 / r, 440.0 * r);
+    assert!(level_at(&left, flat) > 0.95 && level_at(&left, 2.0 * flat) < 0.02, "{} {}", level_at(&left, flat), level_at(&left, 2.0 * flat));
+    assert!(level_at(&right, 2.0 * sharp) > 0.95 && level_at(&right, sharp) < 0.02, "{} {}", level_at(&right, 2.0 * sharp), level_at(&right, sharp));
+}
+
+#[test]
+fn serums_spread_law_keeps_the_flattest_copy_and_moves_the_next_half_the_spread() {
+    // Frame 1, spread 1: the flattest copy keeps frame 1, the octave; the next, Serum's rank 1,
+    // goes half the spread down for the frame, to 0.5, the two frames half each.
+    let (left, right) = spread(
+        WavetableOscillator {
+            detune: 1.0,
+            frame: 1.0,
+            serum_spread: true,
+            interpolation: FrameInterpolation::AudioRateCrossfade,
+            ..WavetableOscillator::ratio(sine_then_octave(), 1.0).copies(2)
+        },
+        0.0,
+        1.0,
+    );
+    let r = 2f64.powf(1.0 / 12.0);
+    let (flat, sharp) = (440.0 / r, 440.0 * r);
+    assert!(level_at(&left, 2.0 * flat) > 0.95 && level_at(&left, flat) < 0.02);
+    for h in [1.0, 2.0] {
+        let at = level_at(&right, h * sharp);
+        assert!((at - 0.5).abs() < 0.03, "{h}: {at}");
+    }
+}
+
+#[test]
+fn a_warp_spread_by_place_warps_each_copy_by_its_own_amount() {
+    // Bend at 0.5 spread by 0.3: the flat copy bent at 0.2 and the sharp at 0.8, each as a lone
+    // oscillator at its pitch and amount plays it.
+    let bent = |copies: usize, ratio: f64, amount: f32| WavetableOscillator {
+        detune: 1.0,
+        warp_amount: amount,
+        ..WavetableOscillator::ratio(one_sine(), ratio).warped(PhaseWarp::Bend).copies(copies)
+    };
+    let (left, right) = spread(bent(2, 1.0, 0.5), 0.3, 0.0);
+    let r = 2f64.powf(1.0 / 12.0);
+    let (flat, _) = spread(bent(1, 1.0 / r, 0.2), 0.0, 0.0);
+    let (sharp, _) = spread(bent(1, r, 0.8), 0.0, 0.0);
+    for (side, (heard, alone)) in [(&left, &flat), (&right, &sharp)].into_iter().enumerate() {
+        let worst = heard[..4800].iter().zip(&alone[..4800]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 2e-3, "side {side}: {worst}");
+    }
+    let (unspread, _) = spread(bent(2, 1.0, 0.5), 0.0, 0.0);
+    assert!(unspread[..4800].iter().zip(&left[..4800]).any(|(a, b)| (a - b).abs() > 0.05));
+}
+
+#[test]
+fn spreads_are_the_same_in_any_blocks_and_as_the_reference_has_it() {
+    // Both spreads swung by a slow sine, each law, five copies bent and read at audio rate.
+    for serum_spread in [false, true] {
+        let mut patch = Document::new();
+        let module = patch.add(WavetableOscillator {
+            detune: 0.6,
+            frame: 0.5,
+            warp_amount: 0.5,
+            serum_spread,
+            interpolation: FrameInterpolation::AudioRateCrossfade,
+            ..WavetableOscillator::ratio(sine_then_octave(), 1.0).warped(PhaseWarp::Bend).copies(5)
+        });
+        let swing = patch.add(Oscillator::hertz(3.0));
+        let output = patch.output();
+        patch.connect(swing.port(0), module.port(WavetableOscillator::WARP_SPREAD)).unwrap();
+        patch.connect(swing.port(0), module.port(WavetableOscillator::FRAME_SPREAD)).unwrap();
+        patch.connect(module.port(0), output.port(0)).unwrap();
+        let whole = render(&patch, CONFIG, &[4800], &A_HELD).both();
+        let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &A_HELD).both();
+        calmsynth_testing::assert_same_bits(&whole, &cut);
+        let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &A_HELD).concat();
+        calmsynth_testing::assert_same_bits(&whole, &reference);
+    }
+}
