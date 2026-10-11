@@ -5,7 +5,7 @@ What the next session is to do. Read it first; rewrite it when a session ends. W
 ## 1. Where things stand
 
 * **The Serum import** (docs/cli/import.md; reference/serum-*.md) is at a median of 3.0 dB heard from Serum and a mean of 3.7 over 800 presets drawn at random (3.9 and 5.2 at the start of 11 October). Every one of the stash's 8,254 presets imports and renders with no panic and nothing that is not a number (checked before the filter work of 11 October's evening; sweep again).
-* **The workspace suite** passed on the workstation on 11 October, 1,018 tests, with the MSEG's ended output. The clap in build/ was rebuilt by Rory before that output; rebuild it again for it.
+* **The workspace suite** passed on the workstation on 12 October, 1,022 tests, with the init patch. The clap in build/ and the Debug controller are rebuilt for protocol 33.
 * **Old presets:** 690 of the 800 were saved by Serum 1.60 or before, and Serum keeps some older laws for them (the filter mix's dry, at least; docs/cli/import.md). Every law measured on the init patch is the current Serum's; where an old preset parts from it, try the preset's version first.
 * The workstation's disk filled twice from scratch output. An import now deletes its scratch tables; the harness's renders in the session's scratchpad still gather (several GB a day) and are safe to delete.
 
@@ -20,7 +20,8 @@ Built and measured but not yet heard by Rory:
 5. A Serum preset with its filter's Stereo (Pan) turned, the two sides' cutoffs parted by the constant's spread; and the old driven basses (Bass - TKO, Punching Bag) through the filter's new mix.
 6. The core filter's low pass 6 dB as a lag on a modulation, and an imported preset with a smoothed LFO.
 7. The note's mod wheel at start, and the MIDI wheel, bend, and pressures from a keyboard.
-8. The factory library's three remade variations (Piccolo, Gritty, and Blurred Gated Keys), made more different from their parents (CalmSynth-Factory's review.md).
+8. The init patch (docs/plugin/clap.md, section 1.1): Ctrl+N, Set as init patch, Reset init patch, a new instance starting on it, and the new default, a wavetable sine. public-manual.md, section on a new instance, still says a saw; Rory's text to change.
+9. The factory library's three remade variations (Piccolo, Gritty, and Blurred Gated Keys), made more different from their parents (CalmSynth-Factory's review.md).
 
 ## 3. Open: the Serum import
 
