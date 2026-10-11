@@ -363,6 +363,9 @@ impl Mseg {
     /// The speed.
     pub const SPEED: usize = 0;
 
+    /// The output that opens once a oneshot has played through.
+    pub const ENDED: usize = 1;
+
     /// The input of point `point`'s start, from 0.
     pub const fn start(point: usize) -> usize {
         1 + 3 * point
@@ -561,7 +564,7 @@ impl ModuleSpec for Mseg {
             MsegRange::Bipolar => -1.0,
             MsegRange::Unipolar => 0.0,
         };
-        vec![Output::stereo("audio", lowest, 1.0).sound()]
+        vec![Output::stereo("audio", lowest, 1.0).sound(), Output::mono("ended", 0.0, 1.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {
@@ -844,10 +847,13 @@ impl Voice for MsegVoice {
         let drawing = &self.drawing;
         let [left, right] = outputs.stereo(0);
         let span = left.len();
+        // The first sample at a oneshot's end, from which "ended" is open.
+        let mut ended = span;
         let mut at = 0;
         while at < span {
             let here = self.segment;
             if drawing.ends_at(here) {
+                ended = at;
                 for (at, sample) in left.iter_mut().enumerate().skip(at) {
                     let rate = f64::from(speed[at]).max(0.0) * scale;
                     *sample = drawing.stayed(&inputs, at, rate, here, self.within) as f32;
@@ -893,6 +899,11 @@ impl Voice for MsegVoice {
             }
         }
         right.copy_from_slice(left);
+        if outputs.heard(Mseg::ENDED) {
+            for (at, gate) in outputs.mono(Mseg::ENDED).iter_mut().enumerate() {
+                *gate = if at >= ended { 1.0 } else { 0.0 };
+            }
+        }
     }
 
     fn note_on(&mut self, first: bool) {

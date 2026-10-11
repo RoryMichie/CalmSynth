@@ -1,7 +1,7 @@
 //! A Serum LFO as an MSEG: its points, each segment's curve as the MSEG's curved segment, its
 //! rate as lengths in seconds, its mode (reference/serum-preset.md, sections 2.4 and 2.5).
 
-use super::{Builder, Curve, Target, p};
+use super::{Builder, Curve, Step, Target, p};
 use crate::patch::{Lfo, Patch};
 
 /// Serum's tempo lengths for a synced LFO, in bars, where the rate knob is at or past each
@@ -157,14 +157,18 @@ pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch:
         return from;
     }
     let out = format!("{name} smoothed");
-    smoother(b, &out, &from, index, 1.0, targets);
-    b.smoothed.insert(out.clone(), (from, index));
+    let oneshot = lfo.flags.envelope.then(|| name.to_string());
+    smoother(b, &out, &from, index, 1.0, oneshot.as_deref(), targets);
+    b.smoothed.insert(out.clone(), (from, index, oneshot));
     out
 }
 
 /// The one-pole low pass `out` of `from`, its cutoff 1 / (2 pi tau) times `quicken` as
-/// parameter `index` sets it.
-fn smoother(b: &mut Builder, out: &str, from: &str, index: usize, quicken: f64, targets: &mut super::Targets) {
+/// parameter `index` sets it. Where the LFO is a oneshot, its cutoff falls to nothing, so that
+/// it holds still, once the LFO has played through: Serum stops a oneshot's smoothing with it
+/// (measured: PLUCK - Pika's LFO 2, a spike into a level, holds where it had smoothed to at the
+/// end of its cycle, within 3 percent to 200 ms, where it fell on before).
+fn smoother(b: &mut Builder, out: &str, from: &str, index: usize, quicken: f64, oneshot: Option<&str>, targets: &mut super::Targets) {
     let cutoffs: Vec<(f64, f64)> = (0..=128).map(|i| {
         let k = i as f64 / 128.0;
         (k, quicken * ((1.0 - k).powi(2) + 0.001) / (std::f64::consts::TAU * 0.002446))
@@ -173,6 +177,11 @@ fn smoother(b: &mut Builder, out: &str, from: &str, index: usize, quicken: f64, 
     b.setting(out, "response", "low pass 6 dB");
     b.connect(from, "audio", out, "audio");
     super::put(targets, index, Target { module: out.into(), input: "cutoff".into(), curve: Curve::Points(Box::leak(cutoffs.into_boxed_slice())), offset: 0.0 });
+    if let Some(lfo) = oneshot {
+        let stops = format!("{out} stops");
+        b.modulate(lfo, "ended", out, "cutoff", 1.0, 0.0, &stops);
+        b.step(Step::Combines { modulation: stops, multiplies: true });
+    }
 }
 
 /// A twin of the smoothed LFO `smoothed` four times as quick, made once, which Serum's
@@ -183,8 +192,8 @@ fn smoother(b: &mut Builder, out: &str, from: &str, index: usize, quicken: f64, 
 pub(super) fn quicker(b: &mut Builder, smoothed: &str, targets: &mut super::Targets) -> String {
     let out = format!("{smoothed} quickly");
     if !b.names.contains(&out) {
-        let (from, index) = b.smoothed[smoothed].clone();
-        smoother(b, &out, &from, index, 4.0, targets);
+        let (from, index, oneshot) = b.smoothed[smoothed].clone();
+        smoother(b, &out, &from, index, 4.0, oneshot.as_deref(), targets);
     }
     out
 }

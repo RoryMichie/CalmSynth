@@ -273,6 +273,16 @@ impl Curve {
         }
     }
 
+    /// Whether the curve is a level in dB that falls to nothing at the bottom of the knob, as
+    /// 20 or 40 log10 k does, so that a map of it wants points ever nearer the bottom.
+    fn logarithmic(self) -> bool {
+        match self {
+            Curve::Volume | Curve::Master | Curve::SubLevel | Curve::Power(..) => true,
+            Curve::Times(curve, _) => curve.logarithmic(),
+            _ => false,
+        }
+    }
+
     /// Whether the map between knob and units is a staircase.
     fn stepped(self) -> bool {
         matches!(self, Curve::Steps(..))
@@ -397,9 +407,9 @@ struct Builder {
     /// Each input's rest as the parameters that set it add up: (module, input) to units.
     rests: BTreeMap<(String, String), f64>,
     names: Vec<String>,
-    /// Each smoothed LFO's input and the parameter of its smoothing, so that a quicker twin can
-    /// be made for the oscillators' volumes (import/lfo.rs).
-    smoothed: BTreeMap<String, (String, usize)>,
+    /// Each smoothed LFO's input, the parameter of its smoothing, and the LFO where it is a
+    /// oneshot, so that a quicker twin can be made for the oscillators' volumes (import/lfo.rs).
+    smoothed: BTreeMap<String, (String, usize, Option<String>)>,
     /// Each of Serum's macros made, by its number from 0, and its module's name.
     macros: BTreeMap<usize, String>,
     /// The modules of the effects rack, all global, as Serum's rack is one chain after the voices.
@@ -1185,6 +1195,13 @@ impl Builder {
             // so that a knee between two 32nds (the Q rising to lossless past 0.999) is kept.
             let mut xs: Vec<f64> = (0..=32).map(|s| s as f64 / 32.0).collect();
             xs.extend((6..=12).map(|n| 1.0 - 0.5f64.powi(n)));
+            // And on a level in dB, closer and closer to the bottom (1/64 to 2^-16), so that a
+            // modulation fading it out falls as the curve does, within about a dB, where between
+            // 0 and 1/32 it fell 116 dB in a straight line (PLUCK - Pika's tail, gone at -90 dB
+            // where Serum's was at -40).
+            if t.curve.logarithmic() {
+                xs.extend((6..=16).map(|n| 0.5f64.powi(n)));
+            }
             if let Curve::Points(pts) = t.curve {
                 xs.extend(pts.iter().map(|p| p.0).filter(|x| (0.0..=1.0).contains(x)));
             }

@@ -146,6 +146,23 @@ fn a_oneshot_stays_at_its_last_point_whose_length_and_curve_do_nothing() {
 }
 
 #[test]
+fn ended_opens_once_a_oneshot_has_played_through_and_never_while_it_loops() {
+    let points = || vec![MsegPoint::new(0.0, 0.01), MsegPoint::new(1.0, 0.02), MsegPoint::new(0.5, 3.0)];
+    let ended = |mode: MsegMode| {
+        let mut patch = Document::new();
+        let mseg = patch.add(Mseg { mode, ..free(points()) });
+        let output = patch.output();
+        patch.connect(mseg.port(Mseg::ENDED), output.port(0)).unwrap();
+        played(&patch, 9_600)
+    };
+    // Up in 10 ms and down in 20: at its last point from 30 ms, sample 1,440.
+    let heard = ended(MsegMode::Oneshot);
+    assert!(heard[..1_439].iter().all(|&g| g == 0.0));
+    assert!(heard[1_441..].iter().all(|&g| g == 1.0));
+    assert!(ended(MsegMode::Loop).iter().all(|&g| g == 0.0));
+}
+
+#[test]
 fn a_note_sends_it_back_to_its_first_point_as_its_retrigger_says() {
     // For all voices, rising for a second: a second key starts it again, where its retrigger is
     // every note, and does nothing to one that runs free.

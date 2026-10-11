@@ -1535,7 +1535,10 @@ static ABOUT: &[About] = &[
             ("point # length", "How long this point's segment takes to reach the next point, in seconds of the drawing. With key tracking on, 1 second is one cycle of the note, so 0.5 is half a cycle. A length of 0 makes a jump straight to the next point. Changing a length changes how long the whole loop is, and so its pitch when it is tracking the keyboard."),
             ("point # halfway", "For a curved segment, how far of the way to the next point it has gone at half its time, from 0 to 1. 0.5 is a straight line. Below 0.5 it starts slowly and finishes fast, and above 0.5 it starts fast and eases in."),
         ],
-        outputs: &[("audio", "The drawn shape, as sound. Heard directly it is a waveform; connected to a parameter it is an LFO or an envelope. A modulation made from it takes its lowest from the range setting.")],
+        outputs: &[
+            ("audio", "The drawn shape, as sound. Heard directly it is a waveform; connected to a parameter it is an LFO or an envelope. A modulation made from it takes its lowest from the range setting."),
+            ("ended", "A gate, open once a oneshot has played through to its last point and staying open until a note restarts it; closed while it plays, and always closed when it loops. Use it to start something when an envelope finishes."),
+        ],
         settings: &[
             ("points", "How many points the shape has, from 2. A new point is added at the end, starting where the last one does. It cannot be lowered while a point that would be lost is still connected. To put a point in the middle, split the one before it."),
             ("mode", "Loop goes round: after the last point's segment it returns to the first point and repeats. Oneshot plays through once and stays at the last point's start, ignoring the last point's length and curve."),
