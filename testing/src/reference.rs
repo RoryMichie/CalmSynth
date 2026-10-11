@@ -24,7 +24,7 @@ use calmsynth_engine::polyphony::{
 };
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
-    Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of,
+    Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of, random_of,
     rest_glide_samples,
 };
 
@@ -270,7 +270,7 @@ pub fn render_one_sample_at_a_time(
     let mut began = vec![0usize; running];
     // How far into its fade each taken voice is.
     let mut fades: Vec<Option<u32>> = vec![None; running];
-    let mut pressed = 0;
+    let mut pressed = 0usize;
     let mut global = [Note::NONE];
     let mut pedal = false;
     let mut macros = [0.0f32; MACROS];
@@ -430,6 +430,9 @@ pub fn render_one_sample_at_a_time(
                     let first = !sounding.iter().any(|&voice| notes[voice].gate);
                     let is_held = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && notes[voice].gate;
                     let is_ringing = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && !notes[voice].gate;
+                    // Its place among the notes, before any is let go or taken for it.
+                    let held_order = (sounding.iter().filter(|&&v| is_held(v, &fades, &notes)).count() + 1) as f32;
+                    let sounding_order = (sounding.iter().filter(|&&v| fades[v].is_none()).count() + 1) as f32;
                     if let Some(most) = document.held() {
                         loop {
                             let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, &fades, &notes)).collect();
@@ -488,6 +491,9 @@ pub fn render_one_sample_at_a_time(
                         velocity,
                         gate: true,
                         pedal,
+                        random: random_of(pressed as u64),
+                        held_order,
+                        sounding_order,
                         ..Note::NONE
                     };
                     gliders[voice].jump(key);

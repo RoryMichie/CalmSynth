@@ -1004,7 +1004,7 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
 
 /// The random number of the note after `pressed` others, -1 to 1: splitmix64 of the count, so
 /// that every rendering draws the same, and one note's has nothing to do with the next's.
-fn random_of(pressed: u64) -> f32 {
+pub fn random_of(pressed: u64) -> f32 {
     let mut z = pressed.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
