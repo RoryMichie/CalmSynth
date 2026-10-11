@@ -584,6 +584,15 @@ impl Builder {
         };
         let amount = index(&format!("{letter} Warp"));
         if let Some((ours, curve, measured)) = made {
+            // Uni Warp spreads each copy's knob by 2u - 1 times its weight, so the spread is that
+            // in the amount's terms: the curve's slope, exact for a line; for sync and the steps,
+            // whose curves bend, across half the knob about where it rests, as the copies move
+            // by up to half the knob (Sync at 0.3 and 0.6 spread 3.3 to 4.0 dB heard from Serum,
+            // where a tenth's slope was 6.2 and none 5.6 to 8.4).
+            let k = p(patch, &format!("{letter} Warp"));
+            let (below, above) = ((k - 0.25).max(0.0), (k + 0.25).min(1.0));
+            let slope = (curve.at(above) - curve.at(below)) / (above - below);
+            put(targets, index(&format!("{letter} Uni Warp")), Target { module: name.into(), input: "warp spread".into(), curve: Curve::Line(-slope, slope), offset: 0.0 });
             self.setting(name, "warp mode", ours);
             put(targets, amount, Target { module: name.into(), input: "warp".into(), curve, offset: 0.0 });
             if !measured {
@@ -651,10 +660,18 @@ impl Builder {
             let stepped = self.table(&name, osc, patch, embedded, places);
             let unison = (p(patch, &format!("{letter} Unison")) * 15.0).round() as usize + 1;
             self.setting(&name, "unison", &unison.to_string());
-            // Serum spreads the warp and the table position over the copies; not made here.
-            for (knob, what) in [("Uni Warp", "warp"), ("Uni WTPos", "table position")] {
-                if unison > 1 && (p(patch, &format!("{letter} {knob}")) - 0.5).abs() > 0.01 {
-                    self.say(format!("{name}: Serum spreads its {what} over the unison copies; here every copy has the same."));
+            // Serum spreads the warp and the table position over the copies by its own law
+            // (reference/serum-warps.md, section 4). The frame spread needs the audio-rate
+            // crossfade, which a stepped table's instant step is not.
+            self.setting(&name, "spread law", "Serum's");
+            let uni_position = index(&format!("{letter} Uni WTPos"));
+            let position_spread = unison > 1
+                && ((p(patch, &format!("{letter} Uni WTPos")) - 0.5).abs() > 0.01 || modulated.contains(&uni_position));
+            if position_spread {
+                if stepped.is_some() {
+                    self.say(format!("{name}: Serum spreads its table position over the unison copies; with its stepped table, here every copy has the same."));
+                } else {
+                    self.setting(&name, "interpolation", "audio-rate crossfade");
                 }
             }
             self.setting(&name, "random phase", &n(p(patch, &format!("{letter} RandPhase"))));
@@ -675,6 +692,7 @@ impl Builder {
                 _ => Curve::Line(0.0, 1.0),
             };
             put(&mut targets, index(&format!("{letter} WTPos")), t("frame", frame));
+            put(&mut targets, uni_position, t("frame spread", Curve::Line(-1.0, 1.0)));
             put(&mut targets, index(&format!("{letter} UniDet")), t("detune", Curve::Detune(range)));
             put(&mut targets, index(&format!("{letter} UniBlend")), t("blend", Curve::Line(0.0, 1.0)));
             put(&mut targets, index(&format!("{letter} Uni LR")), t("spread", Curve::Line(0.0, 1.0)));
