@@ -24,8 +24,10 @@ impl Places {
 }
 
 pub struct Import {
-    /// The batch, a command to a line.
+    /// The batch, a command to a line: the steps as the command line writes them.
     pub batch: Vec<String>,
+    /// The steps that make the patch, in order, for building it without reading the batch.
+    pub steps: Vec<Step>,
     /// What was made of each part, and what was left out or stood in for.
     pub report: Vec<String>,
     /// The macros' values in the preset, by number, which a patch file does not keep.
@@ -35,6 +37,74 @@ pub struct Import {
 /// Quotes a name or a value for a batch line.
 fn q(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "'"))
+}
+
+/// A name or a value as a batch line has it once quoted: a double quote within it a single.
+fn plain(s: &str) -> String {
+    s.replace('"', "'")
+}
+
+/// One step of making the patch: a batch line's command, its names and values as the line has
+/// them, so that building from the steps and reading the batch make the same patch.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Name(String),
+    Author(String),
+    Remove(String),
+    /// A module of a kind inserted free, under a name.
+    Insert { kind: String, name: String },
+    Voicing { module: String, per_voice: bool },
+    Set { module: String, input: String, value: f64 },
+    Setting { module: String, setting: String, value: String },
+    Connect { from: String, output: String, to: String, input: String },
+    /// A connection through a new modulation of this name, its minimum and maximum.
+    Modulate { from: String, output: String, to: String, input: String, minimum: f64, maximum: f64, name: String },
+    /// How what comes through a modulation of this name combines at the input.
+    Combines { modulation: String, multiplies: bool },
+    /// The plain connection from one module straight to another, taken away.
+    Disconnect { from: String, to: String },
+    Wavetable { module: String, file: String },
+    /// A table made of harmonics by a formula.
+    Harmonics { module: String, formula: String },
+    Sample { module: String, file: String },
+    Mono { glide: bool },
+    GlideTime(f64),
+}
+
+impl Step {
+    /// The batch line that does it.
+    pub fn line(&self) -> String {
+        match self {
+            Step::Name(name) => format!("name -- {}", q(name)),
+            Step::Author(author) => format!("author -- {}", q(author)),
+            Step::Remove(module) => format!("remove {}", q(module)),
+            Step::Insert { kind, name } => format!("insert {} free --name {}", q(kind), q(name)),
+            Step::Voicing { module, per_voice } => {
+                format!("voicing {} {}", q(module), if *per_voice { "per-voice" } else { "global" })
+            }
+            Step::Set { module, input, value } => format!("set {} {} -- {}", q(module), q(input), n(*value)),
+            Step::Setting { module, setting, value } => format!("setting {} {} -- {}", q(module), q(setting), q(value)),
+            Step::Connect { from, output, to, input } => format!("connect {} {} {} {}", q(from), q(output), q(to), q(input)),
+            Step::Modulate { from, output, to, input, minimum, maximum, name } => format!(
+                "modulate {} {} {} {} --name {} -- {} {}",
+                q(from), q(output), q(to), q(input), q(name), n(*minimum), n(*maximum)
+            ),
+            Step::Combines { modulation, multiplies } => {
+                format!("combines {} {}", q(modulation), if *multiplies { "multiplies" } else { "adds" })
+            }
+            Step::Disconnect { from, to } => format!("disconnect {}", q(&format!("{from} to {to}"))),
+            Step::Wavetable { module, file } => format!("wavetable {} {}", q(module), q(file)),
+            Step::Harmonics { module, formula } => format!("table harmonics {} {}", q(module), q(formula)),
+            Step::Sample { module, file } => format!("sample {} {}", q(module), q(file)),
+            Step::Mono { glide } => format!("mono {}", if *glide { "glide" } else { "retrigger" }),
+            Step::GlideTime(seconds) => format!("glide time {}", n(*seconds)),
+        }
+    }
+}
+
+/// A number as a batch line has it, which the command line reads back.
+pub fn number(v: f64) -> String {
+    n(v)
 }
 
 /// A number as a batch line takes it, with `--` ahead of a negative one where it must be.
@@ -230,12 +300,13 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new() };
+    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), steps: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new() };
     b.build(patch, embedded, places);
     let macros: Vec<(usize, f32, String)> = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
         .collect();
-    Import { batch: b.lines, report: b.report, macros }
+    let batch = b.steps.iter().map(Step::line).collect();
+    Import { batch, steps: b.steps, report: b.report, macros }
 }
 
 /// The number of frames, where Serum plays a table of its own frame by frame, frame floor(k n)
@@ -281,7 +352,7 @@ struct Builder {
     /// AM and RM to make once every oscillator is: the oscillator, the other, the warp knob,
     /// and whether it is RM.
     am: Vec<(String, String, usize, bool)>,
-    lines: Vec<String>,
+    steps: Vec<Step>,
     report: Vec<String>,
     /// Each input's rest as the parameters that set it add up: (module, input) to units.
     rests: BTreeMap<(String, String), f64>,
@@ -293,8 +364,28 @@ struct Builder {
 }
 
 impl Builder {
-    fn line(&mut self, s: impl Into<String>) {
-        self.lines.push(s.into());
+    /// A step, its names and values made as a batch line has them.
+    fn step(&mut self, step: Step) {
+        let step = match step {
+            Step::Name(a) => Step::Name(plain(&a)),
+            Step::Author(a) => Step::Author(plain(&a)),
+            Step::Remove(a) => Step::Remove(plain(&a)),
+            Step::Insert { kind, name } => Step::Insert { kind: plain(&kind), name: plain(&name) },
+            Step::Voicing { module, per_voice } => Step::Voicing { module: plain(&module), per_voice },
+            Step::Set { module, input, value } => Step::Set { module: plain(&module), input: plain(&input), value },
+            Step::Setting { module, setting, value } => Step::Setting { module: plain(&module), setting: plain(&setting), value: plain(&value) },
+            Step::Connect { from, output, to, input } => Step::Connect { from: plain(&from), output: plain(&output), to: plain(&to), input: plain(&input) },
+            Step::Modulate { from, output, to, input, minimum, maximum, name } => Step::Modulate {
+                from: plain(&from), output: plain(&output), to: plain(&to), input: plain(&input), minimum, maximum, name: plain(&name),
+            },
+            Step::Combines { modulation, multiplies } => Step::Combines { modulation: plain(&modulation), multiplies },
+            Step::Disconnect { from, to } => Step::Disconnect { from: plain(&from), to: plain(&to) },
+            Step::Wavetable { module, file } => Step::Wavetable { module: plain(&module), file: plain(&file) },
+            Step::Harmonics { module, formula } => Step::Harmonics { module: plain(&module), formula: plain(&formula) },
+            Step::Sample { module, file } => Step::Sample { module: plain(&module), file: plain(&file) },
+            other => other,
+        };
+        self.steps.push(step);
     }
 
     fn say(&mut self, s: impl Into<String>) {
@@ -308,33 +399,31 @@ impl Builder {
 
     /// Inserts a module free under a name, per voice or for all voices as asked.
     fn add(&mut self, kind: &str, name: &str, per_voice: Option<bool>) {
-        let before = self.lines.len();
-        self.line(format!("insert {} free --name {}", q(kind), q(name)));
+        self.step(Step::Insert { kind: kind.into(), name: name.into() });
         if kind == "crossfade" {
             self.outs.insert(name.to_string(), "out");
         }
-        let _ = before;
-        if let Some(v) = per_voice {
-            self.line(format!("voicing {} {}", q(name), if v { "per-voice" } else { "global" }));
+        if let Some(per_voice) = per_voice {
+            self.step(Step::Voicing { module: name.into(), per_voice });
         }
         self.names.push(name.to_string());
     }
 
     fn set(&mut self, module: &str, input: &str, v: f64) {
-        self.line(format!("set {} {} -- {}", q(module), q(input), n(v)));
+        self.step(Step::Set { module: module.into(), input: input.into(), value: v });
     }
 
     fn setting(&mut self, module: &str, setting: &str, v: &str) {
-        self.line(format!("setting {} {} -- {}", q(module), q(setting), q(v)));
+        self.step(Step::Setting { module: module.into(), setting: setting.into(), value: v.into() });
     }
 
     fn connect(&mut self, from: &str, out: &str, to: &str, input: &str) {
         let out = if out == "audio" { self.outs.get(from).copied().unwrap_or(out) } else { out };
-        self.line(format!("connect {} {} {} {}", q(from), q(out), q(to), q(input)));
+        self.step(Step::Connect { from: from.into(), output: out.into(), to: to.into(), input: input.into() });
     }
 
     fn modulate(&mut self, from: &str, out: &str, to: &str, input: &str, lo: f64, hi: f64, name: &str) {
-        self.line(format!("modulate {} {} {} {} --name {} -- {} {}", q(from), q(out), q(to), q(input), q(name), n(lo), n(hi)));
+        self.step(Step::Modulate { from: from.into(), output: out.into(), to: to.into(), input: input.into(), minimum: lo, maximum: hi, name: name.into() });
     }
 
     /// Adds a parameter's part to an input's rest.
@@ -357,13 +446,13 @@ impl Builder {
         if let Some(frames) = &embedded.tables[osc] {
             let file = places.scratch.join(format!("osc {}.wav", ["A", "B"][osc]));
             if std::fs::write(&file, wav(&[frames.clone()], true, 44_100)).is_ok() {
-                self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
+                self.step(Step::Wavetable { module: (name).to_string(), file: file.to_string_lossy().into_owned() });
                 return None;
             }
         }
         match find(path, &places.tables) {
             Some(file) => {
-                self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
+                self.step(Step::Wavetable { module: (name).to_string(), file: file.to_string_lossy().into_owned() });
                 let frames = stepped(&file);
                 if frames.is_some() {
                     self.setting(name, "interpolation", "instant step");
@@ -377,9 +466,9 @@ impl Builder {
                 let ramp: Vec<f32> = (0..2048).map(|i| if i < 1024 { i as f32 / 1024.0 } else { (i as f32 - 2047.0) / 1024.0 }).collect();
                 let file = places.scratch.join(format!("osc {} saw.wav", ["A", "B"][osc]));
                 if std::fs::write(&file, wav(&[ramp], true, 44_100)).is_ok() {
-                    self.line(format!("wavetable {} {}", q(name), q(&file.to_string_lossy())));
+                    self.step(Step::Wavetable { module: (name).to_string(), file: file.to_string_lossy().into_owned() });
                 } else {
-                    self.line(format!("table harmonics {} \"1 / h\"", q(name)));
+                    self.step(Step::Harmonics { module: name.into(), formula: "1 / h".into() });
                 }
                 self.say(format!("{name}: its table {path} is not found here, so it plays Serum's init saw."));
                 None
@@ -409,7 +498,7 @@ impl Builder {
         };
         match file {
             Some(file) => {
-                self.line(format!("sample \"Noise\" {}", q(&file.to_string_lossy())));
+                self.step(Step::Sample { module: "Noise".into(), file: file.to_string_lossy().into_owned() });
                 self.setting("Noise", "embedded", "on");
             }
             None => self.say(format!("Noise: its sample {path} is not found here, so it is silent.")),
@@ -493,26 +582,26 @@ impl Builder {
 
     fn build(&mut self, patch: &Patch, embedded: &Embedded, places: &Places) {
         let on = |name: &str| patch.param(name) > 0.5;
-        self.line(format!("name -- {}", q(&patch.name)));
+        self.step(Step::Name(patch.name.clone()));
         if !patch.author.is_empty() {
-            self.line(format!("author -- {}", q(&format!("{} (from Serum)", patch.author))));
+            self.step(Step::Author(format!("{} (from Serum)", patch.author)));
         }
-        self.line("remove VA1");
+        self.step(Step::Remove("VA1".into()));
         // Serum's bend range, up and down, each 0.5 + semitones / 48 (its default 2 either way
         // is 0.5417 and 0.4583): CalmSynth's is one range both ways, the larger.
         let (up, down) = ((p(patch, "Bend U") - 0.5) * 48.0, (0.5 - p(patch, "Bend D")) * 48.0);
         let range = up.abs().max(down.abs()).round().min(48.0);
         if (range - 2.0).abs() > 1e-9 {
-            self.line(format!("setting note \"bend range\" -- {}", n(range)));
+            self.setting("note", "bend range", &n(range));
         }
         if (up.round() - down.round()).abs() > 0.5 {
             self.say(format!("The pitch wheel bends {} up and {} down in Serum; here {} both ways.", n(up.round()), n(down.round()), n(range)));
         }
         let glide = 8.0 * p(patch, "PortTime").powi(5);
         if patch.mono {
-            self.line(if glide > 0.0005 { "mono glide" } else { "mono retrigger" });
+            self.step(Step::Mono { glide: glide > 0.0005 });
             if glide > 0.0005 {
-                self.line(format!("glide time {}", n(glide)));
+                self.step(Step::GlideTime(glide));
             }
         } else if glide > 0.0005 {
             self.say(format!("Serum glides its {:.0} ms between notes of a chord; CalmSynth glides only mono.", glide * 1000.0));
@@ -626,7 +715,7 @@ impl Builder {
                 self.add("wavetable", "Sub", Some(true));
                 self.setting("Sub", "key tracking", "1");
                 self.setting("Sub", "retrigger", "every note");
-                self.line(format!("wavetable {} {}", q("Sub"), q(&file.to_string_lossy())));
+                self.step(Step::Wavetable { module: ("Sub").to_string(), file: file.to_string_lossy().into_owned() });
             } else {
                 self.add("sine", "Sub", Some(true));
                 self.setting("Sub", "key tracking", "1");
@@ -692,7 +781,7 @@ impl Builder {
                     for (i, (module, input)) in tracked.iter().enumerate() {
                         let name = format!("Filter key {}", i + 1);
                         self.modulate("Filter key", "out", module, input, lo, hi, &name);
-                        self.line(format!("combines {} multiplies", q(&name)));
+                        self.step(Step::Combines { modulation: name.clone(), multiplies: true });
                     }
                 }
             }
@@ -776,7 +865,7 @@ impl Builder {
             let volume = format!("{osc} volume");
             let am = format!("{osc} {}", if ring { "RM" } else { "AM" });
             self.modulate(&from, "audio", &volume, "amplitude", 0.0, 0.0, &am);
-            self.line(format!("combines {} adds", q(&am)));
+            self.step(Step::Combines { modulation: am.clone(), multiplies: false });
             put(&mut targets, knob, Target { module: am.clone(), input: "maximum".into(), curve: Curve::Line(0.0, 2.0), offset: 0.0 });
             put(&mut targets, knob, Target { module: am, input: "minimum".into(), curve: Curve::Line(0.0, -2.0), offset: 0.0 });
             if ring {
@@ -890,7 +979,7 @@ impl Builder {
                         for end in ["minimum", "maximum"] {
                             let aux = format!("{name} aux {end}");
                             self.modulate(&afrom, &aout, &name, end, alo, ahi, &aux);
-                            self.line(format!("combines {} multiplies", q(&aux)));
+                            self.step(Step::Combines { modulation: aux.clone(), multiplies: true });
                         }
                     }
                 }

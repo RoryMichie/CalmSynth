@@ -108,6 +108,11 @@ impl FileSession {
         })
     }
 
+    /// The patch as it stands.
+    pub(crate) fn current(&self) -> &calmsynth_engine::Document {
+        &self.document
+    }
+
     /// A new patch, the one a new instance starts with, not yet written.
     pub fn new(path: &Path) -> Self {
         Self {
@@ -121,7 +126,7 @@ impl FileSession {
         }
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         calmsynth_patchfile::to_text(
             &calmsynth_patchfile::save(&self.document, self.name.as_deref())
                 .with_author(&self.author)

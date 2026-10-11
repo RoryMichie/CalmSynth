@@ -66,6 +66,12 @@ pub fn patch_message(
 /// The patch as [`patch_message`] has it, for finding modules and ports by name: without what
 /// each module, port, and setting is, nor what is silenced, which a batch of thousands of edits
 /// would otherwise work out again at every edit.
+/// A module's settings as the patch message has them, without what each is.
+pub fn settings_of(document: &Document, id: ModuleId) -> Vec<protocol::Setting> {
+    let kind = document.module(id).map_or("", |spec| spec.name());
+    document.settings(id).into_iter().map(|each| setting(kind, each, false)).collect()
+}
+
 pub fn patch_for_lookup(document: &Document, name: Option<&str>) -> protocol::Patch {
     message(document, name, 0, 0, false).patch
 }

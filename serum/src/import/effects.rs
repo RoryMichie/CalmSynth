@@ -29,7 +29,7 @@ fn t(module: &str, input: &str, curve: Curve) -> Target {
 pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
     let mut order: Vec<(u32, usize)> = (0..10).filter(|&e| p(patch, ENABLE[e]) > 0.5).map(|e| (patch.effect_order[e], e)).collect();
     order.sort();
-    b.line("disconnect \"voice sum to master\"");
+    b.step(super::Step::Disconnect { from: "voice sum".into(), to: "master".into() });
     let start = b.names.len();
     let mut last = "voice sum".to_string();
     for (_, e) in order {
@@ -41,7 +41,7 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
     // per-voice slot moves would otherwise follow into a voice of its own and end with it,
     // cutting the tails of everything before it.
     for name in b.names[start..].to_vec() {
-        b.line(format!("voicing {} global", super::q(&name)));
+        b.step(super::Step::Voicing { module: name.clone(), per_voice: false });
         b.rack.insert(name);
     }
     // Global, so that a sub sent out directly, which is per voice, is summed into it rather than

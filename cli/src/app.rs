@@ -1115,12 +1115,160 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     // The file keeps the macros where the preset has them, as a host loading it puts them.
     let mut session = FileSession::new(out);
     session.set_macros(&made.macros.iter().map(|&(number, value, _)| (number, value)).collect::<Vec<_>>());
-    on_session(&mut session, Action::Batch { file: batch.clone() }).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
+    build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
+    session.finish()?;
     let report = made.report.clone();
     let mut said = out.as_os_str().to_owned();
     said.push(".report.txt");
     std::fs::write(PathBuf::from(said), report.join("\n") + "\n").map_err(|error| format!("could not write the report: {error}"))?;
     Ok((batch, report))
+}
+
+/// Makes the patch the steps say, straight onto the document: each step carried out as its batch
+/// line would be (`edit`), its modules and ports found by name in a list kept as they are made,
+/// where a line would look for them in the whole patch made afresh, which over the thousands of
+/// lines of an import took most of its time.
+fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> Result<(), String> {
+    use calmsynth_engine::ModuleId;
+    use calmsynth_serum::import::Step;
+    use std::collections::HashMap;
+    // Every module by its name, whatever its case, as `show::find_module` finds one.
+    let mut names: HashMap<String, u32> = session
+        .current()
+        .modules()
+        .filter_map(|(id, _)| session.current().name(id).map(|name| (name.to_lowercase(), id.number())))
+        .collect();
+    let find = |names: &HashMap<String, u32>, name: &str| {
+        names.get(&name.trim().to_lowercase()).copied().ok_or_else(|| format!("there is no module called \"{name}\""))
+    };
+    let port = |session: &FileSession, module: u32, name: &str, input: bool| -> Result<u32, String> {
+        let spec = session.current().module(ModuleId::from_number(module)).ok_or("no such module")?;
+        let found = if input {
+            spec.inputs().iter().position(|p| p.name.eq_ignore_ascii_case(name.trim()))
+        } else {
+            spec.outputs().iter().position(|p| p.name.eq_ignore_ascii_case(name.trim()))
+        };
+        found.map(|p| p as u32).ok_or_else(|| format!("no {} called \"{name}\"", if input { "input" } else { "output" }))
+    };
+    // The connection going out of a modulation, which is what combines at the input.
+    let out_of = |session: &FileSession, from: u32, to: Option<u32>| {
+        session
+            .current()
+            .connections()
+            .find(|(_, c)| c.from.module.number() == from && to.is_none_or(|to| c.to.module.number() == to))
+            .map(|(id, _)| id.number())
+    };
+    // As a batch line reads its number, so that the two make the same patch to the bit.
+    let number = |v: f64| -> f32 { calmsynth_serum::import::number(v).parse().unwrap_or(v as f32) };
+    for (at, step) in steps.iter().enumerate() {
+        let failed = |error: String| format!("step {}: {}: {error}", at + 1, step.line());
+        let made = |session: &mut FileSession, command| session.apply(command).map_err(failed);
+        match step {
+            Step::Name(name) => {
+                made(session, Command::RenameInstance { name: name.clone() })?;
+            }
+            Step::Author(author) => {
+                made(session, Command::SetAuthor { author: Some(author.clone()), tag: None })?;
+            }
+            Step::Remove(module) => {
+                let id = find(&names, module).map_err(failed)?;
+                made(session, Command::RemoveModule { module: id })?;
+                names.retain(|_, &mut kept| kept != id);
+            }
+            Step::Insert { kind, name } => {
+                if names.contains_key(&name.to_lowercase()) {
+                    return Err(failed(format!("there is already a module called \"{name}\"")));
+                }
+                let module_kind = kind_key(kind).map_err(failed)?;
+                let id = made(session, Command::Insert { module_kind, place: Place::Free })?
+                    .ok_or_else(|| failed("nothing was made".into()))?;
+                made(session, Command::Rename { module: id, name: name.clone() })?;
+                names.insert(name.to_lowercase(), id);
+            }
+            Step::Voicing { module, per_voice } => {
+                let module = find(&names, module).map_err(failed)?;
+                let voicing = if *per_voice { protocol::Voicing::PerVoice } else { protocol::Voicing::Global };
+                made(session, Command::SetVoicing { module, voicing })?;
+            }
+            Step::Set { module, input, value } => {
+                let module = find(&names, module).map_err(failed)?;
+                let port = port(session, module, input, true).map_err(failed)?;
+                made(session, Command::SetRest { module, port, value: number(*value) })?;
+            }
+            Step::Setting { module, setting, value } => {
+                let id = find(&names, module).map_err(failed)?;
+                let settings = calmsynth_editing::settings_of(session.current(), ModuleId::from_number(id));
+                let found = settings
+                    .iter()
+                    .find(|s| s.name.eq_ignore_ascii_case(setting.trim()))
+                    .ok_or_else(|| failed(format!("no setting called \"{setting}\"")))?;
+                let value = setting_change(&found.value, value).map_err(failed)?;
+                made(session, Command::SetSetting { module: id, setting: found.name.clone(), value })?;
+            }
+            Step::Connect { from, output, to, input } => {
+                let (from, to) = (find(&names, from).map_err(failed)?, find(&names, to).map_err(failed)?);
+                let from = End { module: from, port: port(session, from, output, false).map_err(failed)? };
+                let to = End { module: to, port: port(session, to, input, true).map_err(failed)? };
+                made(session, Command::Connect { from, to, side: protocol::Side::Both })?;
+            }
+            Step::Modulate { from, output, to, input, minimum, maximum, name } => {
+                if names.contains_key(&name.to_lowercase()) {
+                    return Err(failed(format!("there is already a module called \"{name}\"")));
+                }
+                let (from, to) = (find(&names, from).map_err(failed)?, find(&names, to).map_err(failed)?);
+                let from = End { module: from, port: port(session, from, output, false).map_err(failed)? };
+                let to = End { module: to, port: port(session, to, input, true).map_err(failed)? };
+                let before = session.current().modules().map(|(id, _)| id.number()).max().unwrap_or(0);
+                made(session, Command::Modulate { from, to, side: protocol::Side::Both, minimum: number(*minimum), maximum: number(*maximum) })?;
+                // Modules are numbered upward, so the modulation is the newest.
+                let modulation = session
+                    .current()
+                    .modules()
+                    .filter(|(id, spec)| id.number() > before && spec.is_modulation())
+                    .map(|(id, _)| id.number())
+                    .max()
+                    .ok_or_else(|| failed("the connection is made straight, by no modulation, so there is nothing to name".into()))?;
+                made(session, Command::Rename { module: modulation, name: name.clone() })?;
+                names.insert(name.to_lowercase(), modulation);
+            }
+            Step::Combines { modulation, multiplies } => {
+                let id = find(&names, modulation).map_err(failed)?;
+                let connection = out_of(session, id, None).ok_or_else(|| failed("nothing goes out of it".into()))?;
+                let combines = if *multiplies { protocol::Combines::Multiplies } else { protocol::Combines::Adds };
+                made(session, Command::SetCombines { connection, combines })?;
+            }
+            Step::Disconnect { from, to } => {
+                let (from, to) = (find(&names, from).map_err(failed)?, find(&names, to).map_err(failed)?);
+                let connection = out_of(session, from, Some(to)).ok_or_else(|| failed("nothing goes straight between them".into()))?;
+                made(session, Command::RemoveConnection { connection })?;
+            }
+            Step::Wavetable { module, file } => {
+                let module = find(&names, module).map_err(failed)?;
+                made(session, Command::LoadWavetable { module, path: absolute(Path::new(file)) })?;
+            }
+            Step::Sample { module, file } => {
+                let module = find(&names, module).map_err(failed)?;
+                made(session, Command::LoadSample { module, path: absolute(Path::new(file)) })?;
+            }
+            Step::Mono { glide } => {
+                let mono = if *glide { protocol::Mono::Glide } else { protocol::Mono::Retrigger };
+                made(session, Command::SetMono { mono })?;
+            }
+            Step::GlideTime(seconds) => {
+                let mut glide = session.patch().glide;
+                glide.by = protocol::GlideBy::Time;
+                glide.time = calmsynth_serum::import::number(*seconds).parse().unwrap_or(*seconds);
+                made(session, Command::SetGlide { glide })?;
+            }
+            // Rare, where a table could not be written: as the batch line does it.
+            Step::Harmonics { .. } => {
+                for (number, line, action) in batch_lines(&step.line())? {
+                    edit(session, action).map_err(|error| format!("line {number}: {line}: {error}"))?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Brings each patch file, and each .calmsynth file of each folder, to the format this
@@ -2311,6 +2459,52 @@ mod tests {
         assert!(changes_said(Vec::new(), true).is_empty());
         assert_eq!(changes_said(lines.clone(), false), lines);
         assert_eq!(changes_said(lines.clone(), true), lines);
+    }
+
+    #[test]
+    fn an_import_built_from_its_steps_is_the_patch_its_batch_makes() {
+        use calmsynth_serum::import::Step;
+        let s = |text: &str| text.to_string();
+        let steps = vec![
+            Step::Name(s("Built")),
+            Step::Author(s("Someone (from Serum)")),
+            Step::Remove(s("VA1")),
+            Step::Insert { kind: s("va"), name: s("Osc A") },
+            Step::Voicing { module: s("Osc A"), per_voice: true },
+            Step::Insert { kind: s("filter"), name: s("Filter") },
+            Step::Set { module: s("Osc A"), input: s("pitch"), value: -3.1 },
+            Step::Setting { module: s("Osc A"), setting: s("shape"), value: s("saw") },
+            Step::Setting { module: s("note"), setting: s("bend range"), value: s("12") },
+            Step::Connect { from: s("Osc A"), output: s("audio"), to: s("Filter"), input: s("audio") },
+            Step::Connect { from: s("Filter"), output: s("audio"), to: s("voice sum"), input: s("audio") },
+            Step::Insert { kind: s("macro"), name: s("Macro 1") },
+            Step::Modulate {
+                from: s("Macro 1"),
+                output: s("value"),
+                to: s("Filter"),
+                input: s("cutoff"),
+                minimum: 0.0,
+                maximum: 2000.5,
+                name: s("slot 1"),
+            },
+            Step::Combines { modulation: s("slot 1"), multiplies: true },
+            Step::Insert { kind: s("supertap"), name: s("Delay") },
+            Step::Disconnect { from: s("voice sum"), to: s("master") },
+            Step::Connect { from: s("voice sum"), output: s("audio"), to: s("Delay"), input: s("audio") },
+            Step::Connect { from: s("Delay"), output: s("audio"), to: s("master"), input: s("audio") },
+            Step::Mono { glide: true },
+            Step::GlideTime(0.0123),
+        ];
+        let folder = std::env::temp_dir().join(format!("calmsynth-steps-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut built = FileSession::new(&folder.join("built.calmsynth"));
+        build(&mut built, &steps).unwrap();
+        let batch = folder.join("batch.txt");
+        std::fs::write(&batch, steps.iter().map(Step::line).collect::<Vec<_>>().join("\n")).unwrap();
+        let mut read = FileSession::new(&folder.join("read.calmsynth"));
+        on_session(&mut read, Action::Batch { file: batch }).unwrap();
+        assert_eq!(built.text(), read.text());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
