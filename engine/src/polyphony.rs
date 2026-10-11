@@ -396,6 +396,9 @@ pub trait ChordVoices {
     fn count(&self) -> usize;
     /// Whether the voice is sounding, not fading, and held: a voice a chord may take.
     fn held(&self, voice: usize) -> bool;
+    /// Whether its key has been let go though the patch has not yet heard so, its release held
+    /// back or kept by the pedal.
+    fn let_go(&self, voice: usize) -> bool;
     /// Where its pitch is, in semitones from the A at 440 Hz.
     fn pitch(&self, voice: usize) -> f64;
     /// Whether it is gliding.
@@ -415,19 +418,24 @@ struct Member {
 /// take and glide. A chord opens with a note played once the last chord's window has closed, and
 /// stays open to notes for the window. When it opens, every voice held then is the chord before's
 /// and may be taken, for as long as it is still held; the chord's own voices are never taken
-/// from it. A note with no voice to take waits until no voice of its chord is gliding, and then
-/// begins as a note of its own, joining the rest once they have arrived; where the chord has
-/// taken no voice at all, as from silence, it begins at once. A note let go while it waits is
-/// never heard.
+/// from it. Once any of them has had its key let go, while the chord is open, only those let go
+/// may be taken besides those already taken, so that a key the player still holds keeps its note
+/// in the new chord. A note with no voice to take waits until no voice of its chord is gliding,
+/// and then begins as a note of its own, joining the rest once they have arrived; where the
+/// chord has taken no voice at all, as from silence, it begins at once. A note let go while it
+/// waits is never heard.
 pub struct Chords {
     open_until: Option<u64>,
     members: [Member; MOST_PAIRED],
     count: usize,
-    /// For each voice, whether it was held when the chord opened, where its pitch was then, and
-    /// whether the chord has taken it.
+    /// For each voice, whether it was held when the chord opened, where its pitch was then,
+    /// whether the chord has taken it, and whether its key has been let go while the chord was
+    /// open; and whether any has.
     before: [bool; MOST_PAIRED],
     origin: [f64; MOST_PAIRED],
     taken: [bool; MOST_PAIRED],
+    up: [bool; MOST_PAIRED],
+    any_up: bool,
 }
 
 impl Default for Chords {
@@ -450,6 +458,8 @@ impl Chords {
             before: [false; MOST_PAIRED],
             origin: [0.0; MOST_PAIRED],
             taken: [false; MOST_PAIRED],
+            up: [false; MOST_PAIRED],
+            any_up: false,
         }
     }
 
@@ -495,7 +505,9 @@ impl Chords {
                 self.before[voice] = voices.held(voice);
                 self.origin[voice] = voices.pitch(voice);
                 self.taken[voice] = false;
+                self.up[voice] = false;
             }
+            self.any_up = false;
         }
         if self.count == MOST_PAIRED || mode == SmartGlide::Off {
             moves.push(ChordMove::Start { key, velocity });
@@ -509,7 +521,18 @@ impl Chords {
         };
         self.count += 1;
         let count = voices.count().min(MOST_PAIRED);
-        let takeable = |chords: &Self, voice: usize| chords.before[voice] && voices.held(voice);
+        // A voice taken plays a key of this chord, so only one not taken is asked.
+        for voice in 0..count {
+            if self.before[voice] && !self.taken[voice] && voices.let_go(voice) {
+                self.up[voice] = true;
+                self.any_up = true;
+            }
+        }
+        let takeable = |chords: &Self, voice: usize| {
+            chords.before[voice]
+                && voices.held(voice)
+                && (chords.taken[voice] || chords.up[voice] || !chords.any_up)
+        };
         match mode {
             SmartGlide::Nearest => {
                 let pitch = Glider::semitones(key);

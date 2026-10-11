@@ -83,6 +83,7 @@ pub fn render_one_sample_at_a_time(
     played: &[Event],
 ) -> [Vec<f32>; 2] {
     let hold = (document.release_hold() * config.sample_rate).round() as usize;
+    let up_at_presses = up_at_presses(played);
     let played = &pedalled(&hold_back(played, hold));
     let ids: Vec<_> = document.modules().map(|(id, _)| id).collect();
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
@@ -286,6 +287,11 @@ pub fn render_one_sample_at_a_time(
     let window = (poly_glide.window * config.sample_rate).round() as u64;
     let mut gliders = vec![Glider::new(); running];
     let mut chords = Chords::new();
+    // For each key, whether the patch has heard its release since it was last pressed; and how
+    // many keys have been pressed, for `up_at_presses`. A key let go and not yet heard so is one
+    // up at the press and not heard.
+    let mut heard_up = [false; 256];
+    let mut presses = 0;
 
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
@@ -328,7 +334,9 @@ pub fn render_one_sample_at_a_time(
                 sounding: &sounding,
                 fades: &fades,
                 notes: &notes,
+                keys: &keys,
                 gliders: &gliders,
+                let_go: &[false; 256],
             };
             work.extend(chords.tick(&view).iter().map(Work::from));
         }
@@ -340,7 +348,14 @@ pub fn render_one_sample_at_a_time(
         );
         while let Some(item) = work.pop_front() {
             let (played, through_chord) = match item {
-                Work::Played(played) => (played, gliding),
+                Work::Played(played) => {
+                    match played {
+                        Played::Pressed { key, .. } => heard_up[usize::from(key)] = false,
+                        Played::Released { key } => heard_up[usize::from(key)] = true,
+                        _ => {}
+                    }
+                    (played, gliding)
+                }
                 Work::Start { key, velocity } => (Played::Pressed { key, velocity }, false),
                 Work::Take { voice, key, fresh } => {
                     gliders[voice].glide_to(key, &document.glide(), config.sample_rate);
@@ -368,11 +383,18 @@ pub fn render_one_sample_at_a_time(
             if through_chord {
                 match played {
                     Played::Pressed { key, velocity } => {
+                        let mut let_go = up_at_presses[presses];
+                        presses += 1;
+                        for (up, heard) in let_go.iter_mut().zip(heard_up) {
+                            *up &= !heard;
+                        }
                         let view = View {
                             sounding: &sounding,
                             fades: &fades,
                             notes: &notes,
+                            keys: &keys,
                             gliders: &gliders,
+                            let_go: &let_go,
                         };
                         let moves =
                             chords.press(time as u64, key, velocity, window, poly_glide.mode, &view);
@@ -757,6 +779,24 @@ fn all_voices(
     sum
 }
 
+/// For each key pressed, in order, which keys are up as it is pressed, as played and before any
+/// release is held back or kept, the key pressed itself down.
+fn up_at_presses(played: &[Event]) -> Vec<[bool; 256]> {
+    let mut up = [false; 256];
+    let mut at_presses = Vec::new();
+    for event in played {
+        match event.played {
+            Played::Pressed { key, .. } => {
+                up[usize::from(key)] = false;
+                at_presses.push(up);
+            }
+            Played::Released { key } => up[usize::from(key)] = true,
+            _ => {}
+        }
+    }
+    at_presses
+}
+
 /// What is played with each key's release held back by `hold` samples, as the patch hears it: a
 /// key pressed again while its release is held back has the release then, just before; releases
 /// due at one time come in the order of their keys, and before anything played at that time.
@@ -873,7 +913,9 @@ struct View<'a> {
     sounding: &'a [usize],
     fades: &'a [Option<u32>],
     notes: &'a [Note],
+    keys: &'a [u8],
     gliders: &'a [Glider],
+    let_go: &'a [bool; 256],
 }
 
 impl ChordVoices for View<'_> {
@@ -883,6 +925,10 @@ impl ChordVoices for View<'_> {
 
     fn held(&self, voice: usize) -> bool {
         self.sounding.contains(&voice) && self.fades[voice].is_none() && self.notes[voice].gate
+    }
+
+    fn let_go(&self, voice: usize) -> bool {
+        self.let_go[usize::from(self.keys[voice])]
     }
 
     fn pitch(&self, voice: usize) -> f64 {

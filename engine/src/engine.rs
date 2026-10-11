@@ -195,6 +195,9 @@ struct VoiceBoard {
     window: u64,
     gliders: [Glider; MOST_RUNNING_VOICES],
     chords: Chords,
+    /// For each key, whether it has been let go though the patch has not yet heard so, its
+    /// release held back or kept by the pedal.
+    let_go: [bool; 256],
 }
 
 impl VoiceBoard {
@@ -238,6 +241,7 @@ impl VoiceBoard {
             old_notes: OldNotes::RingOut,
             poly_glide: PolyGlide::default(),
             window: 0,
+            let_go: [false; 256],
             gliders: [Glider::new(); MOST_RUNNING_VOICES],
             chords: Chords::new(),
         }
@@ -378,7 +382,9 @@ impl VoiceBoard {
             count,
             fades,
             notes,
+            keys,
             gliders,
+            let_go,
             ..
         } = self;
         let view = ChordView {
@@ -386,7 +392,9 @@ impl VoiceBoard {
             sounding: &sounding[..*count],
             fades,
             notes,
+            keys,
             gliders,
+            let_go,
         };
         (chords, view)
     }
@@ -750,6 +758,7 @@ impl Engine {
             while let Some(event) = events.next_if(|event| event.at <= done) {
                 match event.played {
                     Played::Released { key } if self.hold > 0 => {
+                        self.voices.let_go[usize::from(key)] = true;
                         let due = self.now + self.hold;
                         if self.held_back[usize::from(key)].replace(due).is_none() {
                             self.holding += 1;
@@ -845,6 +854,7 @@ impl Pedal {
     /// played otherwise.
     fn release(&mut self, voices: &mut VoiceBoard, running: &mut Handover, key: u8, now: u64) {
         if self.down {
+            voices.let_go[usize::from(key)] = true;
             if !std::mem::replace(&mut self.kept[usize::from(key)], true) {
                 self.keeping += 1;
             }
@@ -968,6 +978,9 @@ pub fn pace_of(bpm: f32) -> Option<f32> {
 }
 
 fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u64) {
+    if let Played::Pressed { key, .. } | Played::Released { key } = played {
+        voices.let_go[usize::from(key)] = false;
+    }
     match played {
         Played::Pressed { key, velocity } if voices.polyphony.is_mono() => {
             let (legato, rate) = (voices.legato(), voices.sample_rate);
@@ -1046,7 +1059,9 @@ struct ChordView<'a> {
     sounding: &'a [usize],
     fades: &'a [Option<u32>],
     notes: &'a [Note],
+    keys: &'a [u8],
     gliders: &'a [Glider],
+    let_go: &'a [bool; 256],
 }
 
 impl ChordVoices for ChordView<'_> {
@@ -1056,6 +1071,10 @@ impl ChordVoices for ChordView<'_> {
 
     fn held(&self, voice: usize) -> bool {
         self.sounding.contains(&voice) && self.fades[voice].is_none() && self.notes[voice].gate
+    }
+
+    fn let_go(&self, voice: usize) -> bool {
+        self.let_go[usize::from(self.keys[voice])]
     }
 
     fn pitch(&self, voice: usize) -> f64 {

@@ -170,3 +170,37 @@ fn a_voice_released_by_the_notes_held_limit_is_not_taken() {
     assert!(sounding.iter().all(|&(voice, _, _, _)| voice != 0), "{sounding:?}");
     assert!(sounding.iter().any(|&(voice, key, _, _)| (voice, key) == (1, 61)), "{sounding:?}");
 }
+
+#[test]
+fn a_key_still_held_keeps_its_note_while_voices_let_go_are_taken() {
+    // 64 stays down; 60 and 67 are let go, their releases held back, and 65 and 69 are played.
+    // 64 is the nearest to 65, but its key is still held, so its note stays in the new chord.
+    let playing = [
+        pressed(0, 60),
+        pressed(0, 64),
+        pressed(0, 67),
+        released(1000, 60),
+        released(1000, 67),
+        pressed(2500, 65),
+        pressed(2600, 69),
+    ];
+    let retargeting = played(&patch(SmartGlide::Retarget), &playing, 3000);
+    assert_eq!(keys(&retargeting), [(0, 65), (1, 64), (2, 69)]);
+    let nearest = played(&patch(SmartGlide::Nearest), &playing, 3000);
+    assert_eq!(keys(&nearest), [(0, 69), (1, 64), (2, 65)]);
+}
+
+#[test]
+fn with_every_key_still_held_the_chord_takes_them() {
+    // Played legato with no key let go yet: the chord takes the keys still down.
+    let playing = [
+        pressed(0, 60),
+        pressed(0, 64),
+        pressed(2500, 62),
+        pressed(2600, 67),
+        released(2700, 60),
+        released(2700, 64),
+    ];
+    let engine = played(&patch(SmartGlide::Retarget), &playing, 3000);
+    assert_eq!(keys(&engine), [(0, 62), (1, 67)]);
+}
