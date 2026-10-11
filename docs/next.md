@@ -4,8 +4,9 @@ What the next session is to do. Read it first; rewrite it when a session ends. W
 
 ## 1. Where things stand
 
-* **The Serum import** (docs/cli/import.md; reference/serum-*.md) is at a median of 3.2 dB heard from Serum and a mean of 4.0 over 800 presets drawn at random (3.9 and 5.2 at the start of 11 October), and 4.0 and 4.9 over the VR 2024 set. Every one of the stash's 8,254 presets imports and renders with no panic and nothing that is not a number.
-* **The workspace suite** passed on the workstation on 11 October, 1,011 tests. The clap in build/ and the controller are rebuilt with everything.
+* **The Serum import** (docs/cli/import.md; reference/serum-*.md) is at a median of 3.0 dB heard from Serum and a mean of 3.7 over 800 presets drawn at random (3.9 and 5.2 at the start of 11 October). Every one of the stash's 8,254 presets imports and renders with no panic and nothing that is not a number (checked before the filter work of 11 October's evening; sweep again).
+* **The workspace suite** passed on the workstation on 11 October, 1,016 tests, with the remap warps. The clap in build/ and the controller are rebuilt with the remap; the clap is rebuilt with the constant's spread too.
+* **Old presets:** 690 of the 800 were saved by Serum 1.60 or before, and Serum keeps some older laws for them (the filter mix's dry, at least; docs/cli/import.md). Every law measured on the init patch is the current Serum's; where an old preset parts from it, try the preset's version first.
 * The workstation's disk filled twice from scratch output. An import now deletes its scratch tables; the harness's renders in the session's scratchpad still gather (several GB a day) and are safe to delete.
 
 ## 2. To hear
@@ -16,23 +17,25 @@ Built and measured but not yet heard by Rory:
 2. Copy FM: two wavetables, one's copies into the other's copy FM, unison on both (docs/modules/oscillators/wavetable.md, section 3.9).
 3. The warp spread and frame spread on a detuned unison, by place and Serum's (section 3.10), and the audio-rate step.
 4. The three new syncs: sync at start, sync tapered, sync windowed; and the remap warps with a drawn curve, its points edited and split as an MSEG's.
-5. The note's mod wheel at start, and the MIDI wheel, bend, and pressures from a keyboard.
-6. The factory library's three remade variations (Piccolo, Gritty, and Blurred Gated Keys), made more different from their parents (CalmSynth-Factory's review.md).
+5. A Serum preset with its filter's Stereo (Pan) turned, the two sides' cutoffs parted by the constant's spread; and the old driven basses (Bass - TKO, Punching Bag) through the filter's new mix.
+6. The note's mod wheel at start, and the MIDI wheel, bend, and pressures from a keyboard.
+7. The factory library's three remade variations (Piccolo, Gritty, and Blurred Gated Keys), made more different from their parents (CalmSynth-Factory's review.md).
 
 ## 3. Open: the Serum import
 
-In order of what is likely heard most. Before working on an area the regression ranks high, switch it off in both Serum and the import over 80 presets that use it, as was done for the Hyper and the distortion: the ranking charges a feature with whatever comes with it.
+In order of what is likely heard most. Before working on an area the regression ranks high, switch it off in both Serum and the import over 80 presets that use it (offcheck.py), as was done for the Hyper, the distortion, the voice filter, and the unison: the ranking charges a feature with whatever comes with it. The unison is clean (5 of 80 a dB nearer off, 6 further).
 
-1. **The voice's filter and the unison**, the top of the ranking (+0.57 dB over 714 presets, +0.32 over 471): not yet checked by switching them off.
+1. **The filter's mix in old presets.** Serum's laws for presets of 1.60 and before are not read; the import's rule is chosen by the 800 (docs/cli/import.md). SQ SEQUENCE 008 (MG Low 18, 1.511, a mix of 0.79) goes from 10.5 to 22.4 dB heard with no dry; STR HYBRD Tropical Stabs (MG Low 12, 1.531, its mix moved by an LFO) is 3.8 with the driven dry and 6.6 with the sound as it came. The init patch given an old version is no clean test (6 dB louder with the filter off, and a version of 1.601 to 1.625 key-tracks its MG cutoff), so read the loader's handling of the version in Serum's code instead.
 2. **LFO smoothing.** Serum's is a follower, quicker up than down, not the two-pole low pass the import makes: PLUCK - Pika's 62 ms envelope bump at smooth 0.8465 rises to its peak in Serum within 10 ms and falls slowly (-31 dB by 200 ms); here it passes 2 percent, so Pika is near silent. Its release is about 5 ms at 0.5, 90 at 0.8465, and 200 at 1. To be read from Serum's code: the engine keeps each LFO's smoothing at +0x18c0 of an object (from the save routine, 0x1801095c2), but what reads it at run time is not found.
-3. **The Hyper**: 11 of 80 Hyper presets come a dB or more nearer with it off in both; look at those (a slot moving its unison count is not made).
-4. **FM from the sub** (129 k^4) was read by the same first-sideband method that made FM from the other oscillator a sixth too deep; refit it from all the harmonics, as was done for that. FM from the noise likewise.
-5. **The effects filter's Reverb type** (599 presets): a small reverb whose time follows the cutoff.
-6. **Read from Serum's code, not yet:** Serum's chaos (SQ Minor Sequence); the X-Shapers' tables and the 12 Hz high pass after three distortion modes; the Hall's high cut at 0.8 and above (about 150 presets, BS Rich Donk 11 dB off); the comb reverb at low cutoffs and high resonance; Phs 12-; the driven Dist.Combs and Screams; full resonance self-oscillating; where the unison's whole factor applies.
-7. **Measured, not made:** the phaser's sweep, the formant filters, the reverb's lows, the chorus's feedback, two-filter blends past their first filter, polyphonic glide (an engine feature).
-8. **The effects' level knobs** (from 0.1601) follow 20 log10(4 k^2) dB on every effect; only the compressor's is made, as only 3 presets move another.
-9. **Presets not understood:** HMIS_Kit6_Synth_Stab3 (32 dB), PD ChampionBassPad (Serum's pitch strays 1,100 cents), BASS - Skriddim (29), LEAD - Venom Toad (+15 LU), SYN Introvert (11), BS Incorrect Password (12), FX Nature By Night (16), BA - Pluckstep's distortion clean in Serum, BASS - UFO Twist near silent.
-10. **The controller's Import Serum preset**: how much of the report is said (it is said whole).
+3. **Ring Modx2** is within 0.3 dB only at Var a half: elsewhere its second ring goes far below 8 Hz or past the top, where the import's ringing stage grows huge (36 dB loud at Var 0); Serum holds it within its table. Rare in the 800.
+4. **The Hyper**: 11 of 80 Hyper presets come a dB or more nearer with it off in both; look at those (a slot moving its unison count is not made).
+5. **FM from the sub** (129 k^4) was read by the same first-sideband method that made FM from the other oscillator a sixth too deep; refit it from all the harmonics, as was done for that. FM from the noise likewise.
+6. **The effects filter's Reverb type** (599 presets): a small reverb whose time follows the cutoff.
+7. **Read from Serum's code, not yet:** Serum's chaos (SQ Minor Sequence); the X-Shapers' tables and the 12 Hz high pass after three distortion modes; the Hall's high cut at 0.8 and above (about 150 presets, BS Rich Donk 11 dB off); the comb reverb at low cutoffs and high resonance; Phs 12-; the driven Dist.Combs and Screams; full resonance self-oscillating; where the unison's whole factor applies.
+8. **Measured, not made:** the phaser's sweep, the formant filters, the reverb's lows, the chorus's feedback, two-filter blends past their first filter, polyphonic glide (an engine feature).
+9. **The effects' level knobs** (from 0.1601) follow 20 log10(4 k^2) dB on every effect; only the compressor's is made, as only 3 presets move another.
+10. **Presets not understood:** HMIS_Kit6_Synth_Stab3 (32 dB), PD ChampionBassPad (Serum's pitch strays 1,100 cents), BASS - Skriddim (29), LEAD - Venom Toad (+15 LU), SYN Introvert (11), BS Incorrect Password (12), FX Nature By Night (16), BA - Pluckstep's distortion clean in Serum, BASS - UFO Twist near silent.
+11. **The controller's Import Serum preset**: how much of the report is said (it is said whole).
 
 ## 4. Open: the engine
 
@@ -45,7 +48,7 @@ In order of what is likely heard most. Before working on an area the regression 
 
 ## 5. Names for Rory to look over
 
-Claude's names for what was made for the import; each may be changed. Kinds: "sweep flanger" (sweep), "spread phaser" (spread), "digital ladder" (dladder), "vowel filter" (vowel), "stage phaser" (stages), "comb reverb" (creverb), "hall reverb" (hall), "plate reverb" (plate), "feedback comb" (fcomb), "saturating ladder" (sladder), "ring modulator" (ring), "looped low pass" (looped), "distorted comb" (dcomb), "scream", "three-band compressor" (3band), "supertap". Settings and ports added on 11 October: the supertap's "tap n filter" (cuts, band); the wavetable's "remap once" to "remap four times", "remap points", and "remap point n" (start, length, halfway, curve, as an MSEG's); its "copies", "copy FM", "copy FM depth" (category FM, resting at 0.25 cycles), "warp spread", "frame spread", "spread law" (by place, Serum's), the warp modes "sync at start", "sync tapered", "sync windowed", and the interpolation "audio-rate step"; the note's "mod wheel at start". The earlier ones (the Chamberlin filter's responses, the distortion's shapes and shortcuts, each new kind's inputs and settings) are in each kind's file under docs/modules.
+Claude's names for what was made for the import; each may be changed. Kinds: "sweep flanger" (sweep), "spread phaser" (spread), "digital ladder" (dladder), "vowel filter" (vowel), "stage phaser" (stages), "comb reverb" (creverb), "hall reverb" (hall), "plate reverb" (plate), "feedback comb" (fcomb), "saturating ladder" (sladder), "ring modulator" (ring), "looped low pass" (looped), "distorted comb" (dcomb), "scream", "three-band compressor" (3band), "supertap". Settings and ports added on 11 October: the constant's "spread" (taken from the left and added to the right), and the import's "Filter stereo", "Filter dry drive", "Filter dry", and "Filter dry level"; the supertap's "tap n filter" (cuts, band); the wavetable's "remap once" to "remap four times", "remap points", and "remap point n" (start, length, halfway, curve, as an MSEG's); its "copies", "copy FM", "copy FM depth" (category FM, resting at 0.25 cycles), "warp spread", "frame spread", "spread law" (by place, Serum's), the warp modes "sync at start", "sync tapered", "sync windowed", and the interpolation "audio-rate step"; the note's "mod wheel at start". The earlier ones (the Chamberlin filter's responses, the distortion's shapes and shortcuts, each new kind's inputs and settings) are in each kind's file under docs/modules.
 
 ## 6. Tools
 
@@ -56,6 +59,7 @@ The harness that measures the import is not in the repository. Its latest copy i
 * vrset.py: the VR 2024 set.
 * parts.py: a preset split into its sources, effects, and filter, each against Serum. fxbisect.py: halves of a preset's state copied into the init patch to find the word behind a difference.
 * sweep.py: every preset imported and rendered, for panics and non-numbers.
+* offcheck.py: a feature switched off in both, over the presets of the 800 that use it. vary.py: a preset with parameters changed, each against Serum. loudbisect.py: the bytes of a preset that make the import louder than Serum. vercatch.py, vercut.py: the filter object's words at two versions. rebig.py: the 800 again with given builds.
 * harness.py, phcase.py, sinecase.py: the init patch with parameters changed, against Serum. catch.py, catchmany.py, profile.py, asm.py: reading Serum's code and memory while it renders.
 
 ## 7. How to start
