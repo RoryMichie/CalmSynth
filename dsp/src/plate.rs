@@ -228,6 +228,11 @@ impl Plate {
         if t < 0.0 {
             t += line.length as f32;
         }
+        // A reading a hair behind the start, in a line long enough that adding its length
+        // rounds to the length in single precision, is the start.
+        if t >= line.length as f32 {
+            t -= line.length as f32;
+        }
         let i = t as usize;
         let j = if i + 1 == line.length { 0 } else { i + 1 };
         let f = t - i as f32;
@@ -313,6 +318,19 @@ mod tests {
             }
             assert_eq!(g.0, settled);
         }
+    }
+
+    #[test]
+    fn a_long_line_read_a_hair_behind_its_start_reads_the_start() {
+        // 280,608 samples, the long line at 96 kHz: 5 less a step above 5 is a few ten-millionths
+        // behind the start, which added to the length rounds to the length in single precision,
+        // and read past the line's end (two Serum presets' plates panicked).
+        let length = 280_608;
+        let mut buffer = vec![0.0; length];
+        buffer[4] = 1.0;
+        let mut line = Line { start: 0, length, at: 5, last: 0.0 };
+        let y = Plate::long(&mut buffer, &mut line, 0.0, f32::from_bits(5.0f32.to_bits() + 1));
+        assert_eq!(y, 0.0);
     }
 
     #[test]

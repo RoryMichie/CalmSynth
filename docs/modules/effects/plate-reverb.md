@@ -34,7 +34,7 @@ out = dry in + wet x
 
 ## 4. Tests
 
-* dsp/src/plate.rs: a glide stops where Serum's did, to 2e-4 ms, and where 200,000 steps of it from nothing do, to the bit; the first sound out is the input times -0.625^3; a tail at a decay of 8 s outlasts one at 0.5 s by over 20 dB; finite at every extreme.
+* dsp/src/plate.rs: a glide stops where Serum's did, to 2e-4 ms, and where 200,000 steps of it from nothing do, to the bit; the first sound out is the input times -0.625^3; a tail at a decay of 8 s outlasts one at 0.5 s by over 20 dB; finite at every extreme; a long line read a few ten-millionths of a sample behind its start, which added to the line's 280,608 samples rounds to the length in single precision, reads its start rather than past its end (two Serum presets' plates panicked so).
 * testing/tests/kinds.rs: the same bits in any blocks, every part described; testing/tests/allocation.rs: nothing allocated while it plays.
 * Measured against Serum: run over Serum's own dry sound, it gives Serum's wet 51 to 69 dB under it with the LFO standing (reference/serum-reverb.md, section 3). Imported, 80 presets with the Plate went from a median of 7.7 to 5.5 dB heard of Serum, 58 better and 11 worse.
 
