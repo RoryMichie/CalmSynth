@@ -30,6 +30,13 @@ internal sealed partial class PatchView(
     /// afresh, so nothing is kept of the tree before it.</summary>
     private ulong? _loading;
     private bool _fresh;
+    /// <summary>A load by the next or previous patch, until its reply; the
+    /// file stepped to while it was loading, loaded after it in place of
+    /// any between; and whether the next patch is a stepped one, whose
+    /// name was said as the key was pressed, so the tree is not read.</summary>
+    private ulong? _stepping;
+    private string? _stepNext;
+    private bool _stepped;
     /// <summary>Whether the patch has changed since it was last saved,
     /// opened, or initialized, which initializing asks about.</summary>
     private bool _unsaved;
@@ -262,6 +269,10 @@ internal sealed partial class PatchView(
         var cursor = _tree?.SelectedNode;
         var nudged = cursor is not null && _nudged.ContainsKey(cursor.Key);
         var before = cursor?.Value;
+        // A stepped patch was named as the key was pressed; one stepped past is not heard at all.
+        var passed = _fresh && _stepping is not null;
+        if (_fresh && (_stepped || passed))
+            app.Quiet();
         if (_fresh)
         {
             _nodes = [];
@@ -303,7 +314,11 @@ internal sealed partial class PatchView(
         else if (cursor is not null && !_nodes.ContainsKey(cursor.Key) && _roots.Count > 1)
             _tree?.SelectNode(_roots[1]);
         _landing = null;
+        if (_fresh)
+            _stepped = false;
         _fresh = false;
+        if (passed)
+            _toSay = null;
         if (_answered)
             Release();
         if (_asking is ({ } from, var to, var side, var existed))
@@ -492,6 +507,18 @@ internal sealed partial class PatchView(
         {
             _fresh = reply.Error is null;
             _loading = null;
+        }
+        if (reply.Id == _stepping)
+        {
+            _stepping = null;
+            _stepped = reply.Error is null;
+            if (_stepNext is { } next)
+            {
+                // Stepped past while it loaded: its report is not said, and the newest is loaded.
+                _stepNext = null;
+                _toSay = null;
+                LoadStepped(next);
+            }
         }
     }
 
@@ -2362,6 +2389,20 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Next patch",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char(']')),
+            Execute = () => Step(1),
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Previous patch",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('[')),
+            Execute = () => Step(-1),
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Initialize",
             Category = "Patch",
             Binding = KeyCombo.WithCtrl(Key.Char('n')),
@@ -2611,6 +2652,7 @@ internal sealed partial class PatchView(
             if (path is null)
                 return;
             Remember(path);
+            settings.Browsed = path;
             AfterClosing(() => _loading = SendAndGo(new LoadPatch(path)) ? _requests : null);
         });
     }
@@ -2632,8 +2674,11 @@ internal sealed partial class PatchView(
     /// 10 October 2026).</summary>
     private void ImportSerumPreset()
     {
-        void Import(string path) =>
+        void Import(string path)
+        {
+            settings.Browsed = path;
             AfterClosing(() => _loading = SendAndGo(new ImportSerum(path)) ? _requests : null);
+        }
         if (TestPresetPath is { } chosen)
         {
             Import(chosen);
@@ -2651,6 +2696,105 @@ internal sealed partial class PatchView(
             settings.SerumFolder = Path.GetDirectoryName(path);
             Import(path);
         });
+    }
+
+    // ── Stepping through a folder ──
+
+    /// <summary>The next or previous file of the browsed one's kind in its
+    /// folder, in the order a reader expects, "Bass 2" before "Bass 10",
+    /// and round from the last to the first. Its name is said at once and
+    /// it loads, a patch as Open patch loads one and a Serum preset as the
+    /// import does; while one loads, the newest stepped to waits, and those
+    /// between are never loaded. A browsed file since gone steps from
+    /// where it stood. Unsaved changes are asked about first, as for
+    /// Initialize, unless a step is already loading over them.</summary>
+    private void Step(int by)
+    {
+        var browsed = settings.Browsed;
+        var folder = browsed is null ? null : Path.GetDirectoryName(browsed);
+        if (browsed is null || folder is null || !Directory.Exists(folder))
+        {
+            app.Announce("No folder to browse.");
+            return;
+        }
+        var kind = Path.GetExtension(browsed);
+        var files = Directory.EnumerateFiles(folder)
+            .Where(file => string.Equals(Path.GetExtension(file), kind, StringComparison.OrdinalIgnoreCase))
+            .Order(Comparer<string>.Create(InReadingOrder))
+            .ToList();
+        var at = files.FindIndex(file => string.Equals(file, browsed, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0 && files.Count == 1)
+        {
+            app.Announce(IsSerum(browsed) ? "Only one preset in the folder." : "Only one patch in the folder.");
+            return;
+        }
+        if (files.Count == 0)
+        {
+            app.Announce("No folder to browse.");
+            return;
+        }
+        // Gone from the folder: the next is the first after where it stood.
+        var next = at >= 0
+            ? files[((at + by) % files.Count + files.Count) % files.Count]
+            : files[by > 0
+                ? files.FindIndex(file => InReadingOrder(file, browsed) > 0) is >= 0 and var after ? after : 0
+                : files.FindLastIndex(file => InReadingOrder(file, browsed) < 0) is >= 0 and var before ? before : files.Count - 1];
+        void Go()
+        {
+            settings.Browsed = next;
+            app.Announce(Path.GetFileNameWithoutExtension(next));
+            if (_stepping is null)
+                LoadStepped(next);
+            else
+                _stepNext = next;
+        }
+        if (_unsaved && _stepping is null)
+            app.Confirm($"Load {Path.GetFileNameWithoutExtension(next)}? Unsaved changes are lost.", () => AfterClosing(Go));
+        else
+            Go();
+    }
+
+    private static bool IsSerum(string path) =>
+        !string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase);
+
+    private void LoadStepped(string path)
+    {
+        if (Send(IsSerum(path) ? new ImportSerum(path) : new LoadPatch(path)))
+            _loading = _stepping = _requests;
+    }
+
+    /// <summary>Paths in the order a reader expects: letters without regard
+    /// to case, and a run of digits by its number, so "Bass 2" comes before
+    /// "Bass 10"; ordinal where nothing else tells them apart.</summary>
+    internal static int InReadingOrder(string a, string b)
+    {
+        int i = 0, j = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            if (char.IsAsciiDigit(a[i]) && char.IsAsciiDigit(b[j]))
+            {
+                int startA = i, startB = j;
+                while (i < a.Length && char.IsAsciiDigit(a[i]))
+                    i++;
+                while (j < b.Length && char.IsAsciiDigit(b[j]))
+                    j++;
+                var digitsA = a[startA..i].TrimStart('0');
+                var digitsB = b[startB..j].TrimStart('0');
+                var byNumber = digitsA.Length != digitsB.Length
+                    ? digitsA.Length.CompareTo(digitsB.Length)
+                    : string.CompareOrdinal(digitsA, digitsB);
+                if (byNumber != 0)
+                    return byNumber;
+                continue;
+            }
+            var byLetter = char.ToUpperInvariant(a[i]).CompareTo(char.ToUpperInvariant(b[j]));
+            if (byLetter != 0)
+                return byLetter;
+            i++;
+            j++;
+        }
+        var byLength = (a.Length - i).CompareTo(b.Length - j);
+        return byLength != 0 ? byLength : string.CompareOrdinal(a, b);
     }
 
     // ── Rendering ──

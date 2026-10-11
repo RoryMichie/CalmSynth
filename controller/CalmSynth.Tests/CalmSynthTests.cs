@@ -1656,6 +1656,132 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>A folder of Serum presets, with a patch and a text file
+    /// that are not stepped to, and the first preset imported from it.</summary>
+    private static (ShellTestUi, FakeLink, string) Imported(params string[] presets)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"calmsynth-step-{Environment.ProcessId}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        foreach (var name in presets.Append("Other.calmsynth").Append("notes.txt"))
+            File.WriteAllText(Path.Combine(folder, name), "");
+        PatchView.TestPresetPath = Path.Combine(folder, presets[0]);
+        try
+        {
+            var (ui, link) = Start();
+            ui.Press("ctrl+shift+p");
+            ui.Type("import serum");
+            ui.Press("enter");
+            ui.Wait(50);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
+            ui.Wait(50);
+            ui.Drain();
+            link.Sent.Clear();
+            return (ui, link, folder);
+        }
+        finally
+        {
+            PatchView.TestPresetPath = null;
+        }
+    }
+
+    [Fact]
+    public void ControlBracketsStepThroughTheFolderInReadingOrderAndRoundTheEnds()
+    {
+        var (ui, link, folder) = Imported("A.fxp", "B 10.fxp", "b 2.fxp");
+        using var _ui = ui;
+        ulong id = 1;
+        void Step(string key, string name)
+        {
+            ui.Press(key);
+            ui.Expect(name);
+            ui.Wait(50);
+            Assert.Equal(new ImportSerum(Path.Combine(folder, name + ".fxp")), Assert.Single(link.Sent));
+            link.Sent.Clear();
+            id++;
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(id, id, null, null)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(id, ThePatch())));
+            ui.Wait(50);
+            // Named as the key was pressed, the tree is not read again.
+            ui.ExpectNoSpeech();
+        }
+        Step("ctrl+rightbracket", "b 2");
+        Step("ctrl+rightbracket", "B 10");
+        Step("ctrl+rightbracket", "A");
+        Step("ctrl+leftbracket", "B 10");
+    }
+
+    [Fact]
+    public void StepsTakenWhileOneLoadsLoadOnlyTheNewest()
+    {
+        var (ui, link, folder) = Imported("A.fxp", "B.fxp", "C.fxp");
+        using var _ui = ui;
+        // Each name cuts the one before it short.
+        ui.Press("ctrl+rightbracket");
+        ui.Expect("B");
+        ui.Press("ctrl+rightbracket");
+        ui.Expect("C");
+        ui.Press("ctrl+rightbracket");
+        ui.Expect("A");
+        ui.Wait(50);
+        Assert.Equal(new ImportSerum(Path.Combine(folder, "B.fxp")), Assert.Single(link.Sent));
+        link.Sent.Clear();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, null, Said: ["B's report."])));
+        ui.Wait(50);
+        Assert.Equal(new ImportSerum(Path.Combine(folder, "A.fxp")), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch())));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(3, 3, null, null, Said: ["A's report."])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(3, ThePatch())));
+        ui.Wait(50);
+        ui.Expect("A's report.");
+    }
+
+    [Fact]
+    public void AStepAsksFirstOverUnsavedChanges()
+    {
+        var (ui, link, folder) = Imported("A.fxp", "B.fxp");
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch(), Unsaved: true)));
+        ui.Wait(50);
+        ui.Drain();
+        ui.Press("ctrl+rightbracket");
+        ui.Expect("Load B? Unsaved changes are lost. Yes button alt y");
+        ui.Press("escape");
+        ui.Drain();
+        Assert.Empty(link.Sent);
+        ui.Press("ctrl+rightbracket");
+        ui.Drain();
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(new ImportSerum(Path.Combine(folder, "B.fxp")), Assert.Single(link.Sent));
+    }
+
+    [Fact]
+    public void AStepWithNothingToStepToIsRefused()
+    {
+        var (fresh, _) = Start();
+        using (fresh)
+        {
+            fresh.Press("ctrl+rightbracket");
+            fresh.Expect("No folder to browse.");
+        }
+        var (ui, link, _) = Imported("Alone.fxp");
+        using var _ui = ui;
+        ui.Press("ctrl+leftbracket");
+        ui.Expect("Only one preset in the folder.");
+        Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void ReadingOrderTakesNumbersWholeAndIgnoresCase()
+    {
+        string[] names = ["bass 10", "Bass 2", "bass 02b", "Arp", "bass", "Bass 1"];
+        Assert.Equal(["Arp", "bass", "Bass 1", "Bass 2", "bass 02b", "bass 10"],
+            names.Order(Comparer<string>.Create(PatchView.InReadingOrder)));
+    }
+
     [Fact]
     public void ControlNInitializesASavedPatchAtOnceAndAsksFirstOfAnUnsavedOne()
     {

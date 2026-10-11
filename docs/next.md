@@ -23,6 +23,7 @@ Built and measured but not yet heard by Rory:
 8. The init patch (docs/plugin/clap.md, section 1.1): Ctrl+N, Set as init patch, Reset init patch, a new instance starting on it, and the new default, a wavetable sine. public-manual.md, section on a new instance, still says a saw; Rory's text to change.
 9. The factory library's three remade variations (Piccolo, Gritty, and Blurred Gated Keys), made more different from their parents (CalmSynth-Factory's review.md).
 10. Smart poly glide keeping a held key (docs/engine/voices.md, section 7): with a release hold, hold one note of a chord, let go of the rest, and play the next; the held note stays while the rest glide. A key kept only by the pedal counts as let go, and may be taken.
+11. Next and previous patch, Ctrl+Right and Left bracket (docs/controller/dialogs.md, section 7): step through a folder of Serum presets after an import, and of patches after Open patch; hold the key to skim. public-manual.md does not mention them yet; Rory's text.
 
 ## 3. Open: the Serum import
 

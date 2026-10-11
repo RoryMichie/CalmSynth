@@ -313,6 +313,11 @@ public sealed class CalmSynthSettings
     /// <summary>Where a Serum preset was last imported from.</summary>
     public string? SerumFolder { get; set; }
 
+    /// <summary>The patch or Serum preset last opened, imported, or
+    /// stepped to, which the next and previous patch step on from among
+    /// the files of its kind in its folder.</summary>
+    public string? Browsed { get; set; }
+
     /// <summary>Where a wavetable was last opened.</summary>
     public string? WavetableFolder { get; set; }
 
