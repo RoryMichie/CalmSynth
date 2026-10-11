@@ -1,0 +1,53 @@
+# Control
+
+## 1. What it is
+
+One of a flow's ports: a pass-through, one side of which is outside the flow and the other within. Outside, the flow shows it by its label, under its category, said by its description (docs/engine/flows.md, section 6). A control in no flow is only a pass-through. Code: `Control` in engine/src/modules/flow.rs. Voicing: follows its inputs.
+
+Its type says what it carries and which way it faces:
+
+* **number:** a number in a range and a unit, set and modulated from outside, heard within. The output is the input held to the range, so a panel's knob stops at its ends however far a modulation pushes it; every modulation made from it maps its lowest and highest.
+* **choice:** one of a list of options, set from outside. Within, the option's number, and for each option a level, 1 while it is chosen and 0 otherwise, so that each option's modules are multiplied by its level: a variant, an arrangement of modules chosen whole.
+* **sound in:** sound from outside into the flow.
+* **out:** sound, or any signal, from within out of the flow.
+
+## 2. Ports and settings
+
+By type:
+
+* number: input value, mono, in the control's unit, resting at its lowest, the host's lane over its range, a new modulation a tenth of the range either way; output value, mono, sound, its range the control's.
+* choice: input choice, mono, the option's number from 1, resting at 1, nudged by 1, the host's lane over 1 to the count, a new modulation over all of them; set while playing, it is heard at once (`Input::steps`), not in a line through the options between. Outputs choice, the option's number, then option 1 to option n, each 0 to 1, all mono and sound.
+* sound in and out: input audio, stereo; output audio, stereo.
+
+Settings, in this order, which is the order a patch file sets them in:
+
+* type: number, choice, sound in, out.
+* label: text, what the control is called outside; the module's own name where empty.
+* category: text; categories within categories separated by commas, "Oscillators, Oscillator 2".
+* description: text, with formulas in braces (docs/engine/flows.md, section 6).
+* For a number: unit, of none, Hz, seconds, milliseconds, semitones, dB, cycles, octaves, times; lowest, default 0; highest, default 1, in the unit. A lowest above the highest is taken as the range between them.
+* For a choice: options, text, separated by commas, at most 16; empty ones are passed over; none is one option, "option 1". Default "off, on".
+
+Changing the type or the count of options changes the ports; one with something connected to a port it would lose is refused, as any setting is.
+
+## 3. How it works
+
+A number: `out = clamp(value, lowest, highest)`, a value that is not a number passed as it is, so that it is found and told of.
+
+A choice, each sample, with `count` options and a fade of `F` samples (5 ms, `CHOICE_FADE_SECONDS`, 240 at 48 kHz):
+
+    chosen = clamp(round(value), 1, count)            not a number chooses 1
+    for each option k:
+        target = 1 if k = chosen, else 0
+        level[k] += clamp(target - level[k], -1/F, 1/F)
+    choice = chosen
+
+At a note's first sample each voice takes the choice at once, the chosen at 1 and the rest at 0, so a note never fades in from another option. A change while fading moves every level towards its new target from where it is, so the levels stay between 0 and 1 and a single change keeps them summing to 1. Linear and not equal-power, because two options of a flow are often much the same sound, where equal power would bump by 3 dB; over 5 ms the dip of two different ones is not heard.
+
+## 4. Measured
+
+testing/tests/flows.rs: held to its range at 12 and at -1; a choice from 1 to 3 fades three in a straight line to 1e-5 over 240 samples while one falls, the two summing to 1, option two 0 throughout, the choice 3 from the sample it is set; the same bits in blocks of 7, 100, 33, 1, and the rest, with an LFO through its choice.
+
+## 5. Open
+
+* Every option's modules run, chosen or not (docs/engine/flows.md, section 8).

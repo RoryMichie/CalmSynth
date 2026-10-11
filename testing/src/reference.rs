@@ -63,6 +63,8 @@ struct Placed {
     outputs: Vec<usize>,
     /// Where each input rests, moving where a rest was set while playing.
     rests: Vec<Rest>,
+    /// Whether each input hears a rest set at once.
+    steps: Vec<bool>,
     maps: Vec<Map>,
     /// How each input follows the host's tempo.
     paces: Vec<Pace>,
@@ -133,6 +135,7 @@ pub fn render_one_sample_at_a_time(
                         })
                     })
                     .collect(),
+                steps: ports.inputs.iter().map(|input| input.steps).collect(),
                 maps: ports.inputs.iter().map(|input| input.map).collect(),
                 paces: ports
                     .inputs
@@ -570,7 +573,8 @@ pub fn render_one_sample_at_a_time(
                 Played::Rest { input, value } => {
                     if let Some(module) = ids.iter().position(|&id| id == input.module) {
                         if let Some((body, port)) = input_at(&placed, module, input.port) {
-                            placed[body].rests[port].set(value, rest_glide_samples(config.sample_rate));
+                            let length = if placed[body].steps[port] { 1 } else { rest_glide_samples(config.sample_rate) };
+                            placed[body].rests[port].set(value, length);
                             for other in 0..placed.len() {
                                 if placed[other].module == module && !placed[other].per_voice {
                                     modules[other].rest_moved(input.port, value);

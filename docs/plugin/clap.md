@@ -83,6 +83,8 @@ Slot IDs start at 0x4000_0000, above every macro ID (a test holds that no macro 
 
 Inputs for sound, and tables and samples with no folder, take none.
 
+Within a flow nothing takes a slot but the controls of a flow no flow holds, each its outside input, named "<flow> <label>", a choice's by its options; a flow's and a control's own settings take none anywhere (docs/engine/flows.md, section 5).
+
 A slot is named "<module> <part>", "ladder1 cutoff". Its 0 to 1 maps linearly onto the part's automation range, in the part's own units. For an input, `Input::automation_range` (engine/src/module.rs): the range the input declares, else by unit:
 
     Hz           0 to 20000

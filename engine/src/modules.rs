@@ -86,9 +86,11 @@ pub use unison::SpreadMode;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
+pub use flow::{CHOICE_FADE_SECONDS, Control, ControlType, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
 pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
 
 mod chaos;
+mod flow;
 mod delays;
 mod kit;
 mod mapping;

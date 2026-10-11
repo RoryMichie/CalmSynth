@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 30,
+  "command": {
+    "kind": "insert_flow",
+    "path": "C:\\Flows\\mini.calmflow"
+  }
+}

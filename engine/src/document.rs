@@ -157,6 +157,12 @@ pub enum EditError {
     MostPoints,
     /// Only a module with sound in and sound out can be bypassed.
     CannotBypass,
+    /// A module may be put only into a flow.
+    NotAFlow,
+    /// A flow cannot hold itself, nor a flow that holds it.
+    FlowInItself,
+    /// A flow is neither replaced by another kind nor made by replacing.
+    FlowReplaced,
 }
 
 impl fmt::Display for EditError {
@@ -175,6 +181,9 @@ impl fmt::Display for EditError {
             Self::DifferentPorts => "a connection uses a port the module would lose; take it off first",
             Self::Core => "every patch has that module, and only one",
             Self::CannotBypass => "only a module with sound in and sound out can be bypassed",
+            Self::NotAFlow => "that module is not a flow",
+            Self::FlowInItself => "a flow cannot hold itself",
+            Self::FlowReplaced => "a flow cannot be replaced, nor replace another module",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
@@ -251,6 +260,8 @@ struct Placed {
     bypassed: bool,
     /// Whether it follows the host's tempo ([`Pace`]), where it has an input that is a time.
     synced: bool,
+    /// The flow that holds it, or none for a module of the patch itself (docs/engine/flows.md).
+    flow: Option<ModuleId>,
 }
 
 /// Where a bypassed module's sound goes past it: its first sound input and its first sound output,
@@ -701,6 +712,7 @@ impl Document {
             soloed: false,
             bypassed: false,
             synced: false,
+            flow: None,
         };
         self.modules.insert(id, placed);
         id
@@ -822,6 +834,75 @@ impl Document {
             });
         }
         settings
+    }
+
+    /// The flow that holds a module, or none for one of the patch itself.
+    pub fn flow(&self, id: ModuleId) -> Option<ModuleId> {
+        self.modules.get(&id).and_then(|placed| placed.flow)
+    }
+
+    /// Whether a module is a flow, which holds others.
+    pub fn is_flow(&self, id: ModuleId) -> bool {
+        self.modules.get(&id).is_some_and(|placed| placed.spec.name() == "flow")
+    }
+
+    /// Puts a module into a flow, or out of every flow into the patch itself. Refused where the
+    /// flow is not one, or is the module or held by it, which would make a flow hold itself.
+    pub fn set_flow(&mut self, id: ModuleId, flow: Option<ModuleId>) -> Result<(), EditError> {
+        if !self.modules.contains_key(&id) {
+            return Err(EditError::NoSuchModule);
+        }
+        if let Some(flow) = flow {
+            if !self.is_flow(flow) {
+                return Err(EditError::NotAFlow);
+            }
+            if self.flows_around(flow).contains(&id) || flow == id {
+                return Err(EditError::FlowInItself);
+            }
+        }
+        self.modules.get_mut(&id).expect("looked for above").flow = flow;
+        Ok(())
+    }
+
+    /// The flows a module is within, the nearest first.
+    pub fn flows_around(&self, id: ModuleId) -> Vec<ModuleId> {
+        let mut around = Vec::new();
+        let mut at = self.flow(id);
+        while let Some(flow) = at {
+            if around.contains(&flow) {
+                break;
+            }
+            around.push(flow);
+            at = self.flow(flow);
+        }
+        around
+    }
+
+    /// The modules a flow holds itself, in the order they were added; none holds the patch's
+    /// own.
+    pub fn members(&self, flow: ModuleId) -> Vec<ModuleId> {
+        self.modules
+            .iter()
+            .filter(|(_, placed)| placed.flow == Some(flow))
+            .map(|(&id, _)| id)
+            .collect()
+    }
+
+    /// Every module within a flow, held by it or by a flow within it, in the order they were
+    /// added.
+    pub fn within(&self, flow: ModuleId) -> Vec<ModuleId> {
+        self.modules
+            .keys()
+            .filter(|&&id| self.flows_around(id).contains(&flow))
+            .copied()
+            .collect()
+    }
+
+    /// The nearest flow that holds both modules, or none where only the patch does: where a
+    /// modulation between them belongs.
+    pub fn shared_flow(&self, a: ModuleId, b: ModuleId) -> Option<ModuleId> {
+        let around_b = self.flows_around(b);
+        self.flows_around(a).into_iter().find(|flow| around_b.contains(flow))
     }
 
     /// Unmutes every module; how many were muted.
@@ -1119,15 +1200,22 @@ impl Document {
         self.rests.remove(&(input.module, input.port));
     }
 
-    /// Removes a module and every connection to or from it.
+    /// Removes a module and every connection to or from it; a flow, with everything within it.
     pub fn remove(&mut self, id: ModuleId) -> Result<(), EditError> {
         if id == self.output {
             return Err(EditError::OutputCannotBeRemoved);
         }
-        self.modules.remove(&id).ok_or(EditError::NoSuchModule)?;
-        self.connections
-            .retain(|_, connection| connection.from.module != id && connection.to.module != id);
-        self.rests.retain(|&(module, _), _| module != id);
+        if !self.modules.contains_key(&id) {
+            return Err(EditError::NoSuchModule);
+        }
+        let mut gone = self.within(id);
+        gone.push(id);
+        for id in gone {
+            self.modules.remove(&id);
+            self.connections
+                .retain(|_, connection| connection.from.module != id && connection.to.module != id);
+            self.rests.retain(|&(module, _), _| module != id);
+        }
         Ok(())
     }
 
@@ -1238,6 +1326,8 @@ impl Document {
             minimum,
             maximum,
         });
+        // A modulation belongs to the nearest flow that holds both ends.
+        self.modules.get_mut(&modulation).expect("just added").flow = self.shared_flow(from.module, to.module);
         let into = self.connect(from, modulation.port(Modulation::SIGNAL))?;
         let out = self.connect_side(modulation.port(0), to, side)?;
         Ok(Modulated {

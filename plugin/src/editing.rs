@@ -936,7 +936,7 @@ mod tests {
         let output = module_called(&patch, "master").id;
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Before { module: output, port: 0 },
                 module_kind: "linear-phase splitter".into(),
             },
@@ -945,7 +945,7 @@ mod tests {
         assert_eq!(editing.latency, 960, "0.02 s at 48 kHz");
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Free,
                 module_kind: "linear-phase splitter".into(),
             },
@@ -959,7 +959,7 @@ mod tests {
         let (mut editing, _plans) = editing();
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Free,
                 module_kind: "va".into(),
             },
@@ -976,7 +976,7 @@ mod tests {
         let (mut editing, _plans) = editing();
         let lfo = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Free,
                 module_kind: "va".into(),
             },
@@ -1028,7 +1028,7 @@ mod tests {
         let (mut editing, _plans) = editing();
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Free,
                 module_kind: "saw".into(),
             },
@@ -1180,7 +1180,7 @@ mod tests {
         ask(&mut editing, protocol::Command::SetAuthor { author: None, tag: None });
         let insert = ask(
             &mut editing,
-            protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() },
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() },
         );
         assert_eq!(insert.error, None);
         assert_ne!(modules(&editing.patch().patch), modules(&set_up));
@@ -1221,7 +1221,7 @@ mod tests {
         ask(&mut editing, protocol::Command::RenameInstance { name: "Lead".into() });
         ask(&mut editing, protocol::Command::SetVelocityAdd { add: 5 });
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
         assert!(editing.patch().unsaved);
         // Renaming a changed patch leaves it changed.
         ask(&mut editing, protocol::Command::RenameInstance { name: "Lead 2".into() });
@@ -1230,13 +1230,13 @@ mod tests {
         let file = folder.join("lead.calmsynth").to_string_lossy().into_owned();
         assert_eq!(ask(&mut editing, protocol::Command::SavePatch { path: file.clone() }).error, None);
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
         assert_eq!(ask(&mut editing, protocol::Command::LoadPatch { path: file }).error, None);
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
         ask(&mut editing, protocol::Command::Initialize);
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
         assert_eq!(ask(&mut editing, protocol::Command::SetInitPatch).error, None);
         assert!(!editing.patch().unsaved, "set as the init patch, initializing loses nothing");
         let _ = std::fs::remove_dir_all(&folder);
@@ -1456,7 +1456,7 @@ mod tests {
         let va = module_called(&editing.patch(), "VA1").id;
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Before { module: va, port: 0 },
                 module_kind: "va".into(),
             },
@@ -1483,7 +1483,7 @@ mod tests {
             .id;
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Between {
                     connection: into_output,
                 },
@@ -1498,7 +1498,7 @@ mod tests {
         let before = editing.patch().patch.connections.len();
         let joined = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Before {
                     module: output,
                     port: 0,
@@ -1514,7 +1514,7 @@ mod tests {
         }));
         let gain = ask(
             &mut editing,
-            protocol::Command::Insert {
+            protocol::Command::Insert { flow: None,
                 place: protocol::Place::Before {
                     module: output,
                     port: 0,

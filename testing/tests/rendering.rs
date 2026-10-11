@@ -38,7 +38,7 @@ fn enveloped(release: f32) -> Document {
     let mut document = saw_patch();
     let made = edit(
         &mut document,
-        Command::Insert {
+        Command::Insert { flow: None,
             place: calmsynth_protocol::Place::Free,
             module_kind: "envelope".into(),
         },

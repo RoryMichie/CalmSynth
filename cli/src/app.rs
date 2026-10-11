@@ -1198,7 +1198,7 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                     return Err(failed(format!("there is already a module called \"{name}\"")));
                 }
                 let module_kind = kind_key(kind).map_err(failed)?;
-                let id = made(session, Command::Insert { module_kind, place: Place::Free })?
+                let id = made(session, Command::Insert { flow: None, module_kind, place: Place::Free })?
                     .ok_or_else(|| failed("nothing was made".into()))?;
                 made(session, Command::Rename { module: id, name: name.clone() })?;
                 names.insert(name.to_lowercase(), id);
@@ -2109,7 +2109,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 _ => return Err("give a place, or --replace and a module, but not both".into()),
             }
         }
-        Action::Insert { kind, place, .. } => Command::Insert {
+        Action::Insert { kind, place, .. } => Command::Insert { flow: None,
             module_kind: kind_key(&kind)?,
             place: place_of(&patch, place)?,
         },
@@ -2408,6 +2408,7 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
         }
         SettingValue::Sample { .. } => Err("a sample is loaded with `sample`".into()),
         SettingValue::Formula { .. } => Ok(SettingChange::Formula { text: text.to_string() }),
+        SettingValue::Text { .. } => Ok(SettingChange::Text { text: text.to_string() }),
     }
 }
 

@@ -231,6 +231,78 @@
               "category": "point 1"
             }
           ]
+        },
+        {
+          "id": 3,
+          "name": "Mini",
+          "kind": "flow",
+          "description": "A flow.",
+          "core": false,
+          "modulation": false,
+          "voicing": "global",
+          "voicing_fixed": true,
+          "muted": false,
+          "soloed": false,
+          "silenced": false,
+          "bypassed": false,
+          "inputs": [],
+          "outputs": [],
+          "settings": [
+            {
+              "name": "description",
+              "value": {
+                "kind": "text",
+                "text": "A small synthesizer."
+              },
+              "description": "What the flow is.",
+              "category": ""
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "control1",
+          "kind": "control",
+          "description": "A control of a flow.",
+          "core": false,
+          "modulation": false,
+          "voicing": "follow",
+          "voicing_fixed": false,
+          "muted": false,
+          "soloed": false,
+          "silenced": false,
+          "bypassed": false,
+          "inputs": [
+            {
+              "name": "choice",
+              "stereo": true,
+              "audio": false,
+              "rest": 0.0,
+              "unit": "semitones",
+              "nudge": 1.0,
+              "used": true,
+              "usually": "adds",
+              "description": "What the choice is.",
+              "category": ""
+            }
+          ],
+          "outputs": [],
+          "settings": [],
+          "flow": 3,
+          "face": {
+            "label": "shape",
+            "category": [
+              "Oscillators",
+              "Oscillator 2"
+            ],
+            "kind": "choice",
+            "description": "The wave. At 2, a saw.",
+            "options": [
+              "triangle",
+              "saw",
+              "square"
+            ]
+          }
         }
       ],
       "connections": [

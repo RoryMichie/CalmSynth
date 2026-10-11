@@ -56,6 +56,8 @@ pub enum SettingValue {
     },
     /// A formula, as the player typed it, and what it is a formula of.
     Formula { text: String, about: FormulaAbout },
+    /// Words of the player's: a flow's control's label, category, or description.
+    Text { text: String },
 }
 
 /// What a formula setting is a formula of, which says what it may name and how many values
@@ -108,6 +110,8 @@ pub enum SettingChange {
     /// made where the table is: for a function whose input runs over any range, or that has a
     /// memory its formula hears, neither of which a table can be.
     Program(Arc<calmsynth_dsp::program::Program>, Arc<[f32]>, String),
+    /// Words.
+    Text(String),
 }
 
 /// A change to the parts a module has so many of, by a setting: an MSEG's points (Rory, 2
@@ -132,6 +136,13 @@ impl SettingChange {
         match self {
             Self::Whole(value) if (least..=most).contains(value) => Ok(*value),
             Self::Whole(_) => Err(EditError::OutOfRange),
+            _ => Err(EditError::WrongKindOfValue),
+        }
+    }
+
+    pub(crate) fn text(&self) -> Result<&str, EditError> {
+        match self {
+            Self::Text(text) => Ok(text),
             _ => Err(EditError::WrongKindOfValue),
         }
     }

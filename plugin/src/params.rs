@@ -66,6 +66,8 @@ pub enum Text {
     Number { unit: &'static str },
     Whole,
     Choice(&'static [&'static str]),
+    /// A flow's choice control: its options from 1.
+    Options(&'static [&'static str]),
     Switch,
     Key,
     /// A file among those in a folder, from 1; 0 is what the module has now, `current`.
@@ -160,6 +162,9 @@ impl Slot {
             Text::Choice(options) => options
                 .get(value as usize)
                 .map_or_else(String::new, |option| (*option).to_string()),
+            Text::Options(options) => options
+                .get((value as usize).saturating_sub(1))
+                .map_or_else(String::new, |option| (*option).to_string()),
             Text::Switch => (if value >= 0.5 { "on" } else { "off" }).to_string(),
             Text::Key => calmsynth_dsp::pitch::key_name(value.clamp(0.0, 127.0) as u8),
             Text::Files { files, current, .. } => match value as usize {
@@ -187,6 +192,11 @@ impl Slot {
                 .iter()
                 .position(|option| option.eq_ignore_ascii_case(text))
                 .map(|chosen| self.along(chosen as f32))
+                .or_else(|| text.parse::<f32>().ok().map(|value| self.along(value))),
+            Text::Options(options) => options
+                .iter()
+                .position(|option| option.eq_ignore_ascii_case(text))
+                .map(|chosen| self.along((chosen + 1) as f32))
                 .or_else(|| text.parse::<f32>().ok().map(|value| self.along(value))),
             Text::Switch => match text.to_ascii_lowercase().as_str() {
                 "on" | "true" | "yes" => Some(1.0),
@@ -668,6 +678,8 @@ impl Params {
             Text::Choice(_) => protocol::SettingChange::Choice {
                 chosen: value as u32,
             },
+            // A control's choice is a rest, never a setting.
+            Text::Options(_) => return None,
             Text::Switch => protocol::SettingChange::Switch { on: value >= 0.5 },
             Text::Files { kind, files, .. } => {
                 // 0 is what the module has: nothing to do.
@@ -737,6 +749,18 @@ fn wanted(document: &Document, folders: &Folders) -> Vec<Wanted> {
     let mut wanted = Vec::new();
     for (id, spec) in document.modules() {
         let Some(module_name) = document.name(id) else { continue };
+        // Within a flow, nothing takes a slot but the controls of a flow that no flow holds,
+        // each its outside port alone, named for the flow and its label; a flow's and a
+        // control's settings are their maker's, and take none anywhere.
+        if let Some(flow) = document.flow(id) {
+            if document.flow(flow).is_none() {
+                wanted.extend(control_slot(document, flow, id));
+            }
+            continue;
+        }
+        if matches!(spec.name(), "flow" | "control") {
+            continue;
+        }
         let is_modulation = spec.name() == "modulation";
         for (port, input) in spec.inputs().into_iter().enumerate() {
             if input.audio || !input.used {
@@ -840,6 +864,45 @@ fn wanted(document: &Document, folders: &Folders) -> Vec<Wanted> {
     wanted
 }
 
+/// The slot of a flow's control that takes a number or a choice from outside, named "<flow>
+/// <label>", or none for any other module.
+fn control_slot(document: &Document, flow: ModuleId, control: ModuleId) -> Option<Wanted> {
+    use calmsynth_engine::modules::ControlType;
+    let face = calmsynth_engine::flows::interface(document, flow)
+        .into_iter()
+        .find(|face| face.control == control)?;
+    if !matches!(face.kind, ControlType::Number | ControlType::Choice) {
+        return None;
+    }
+    let spec = document.module(control)?;
+    let input = spec.inputs().into_iter().next()?;
+    let (lowest, highest) = input.automation_range();
+    let text = match face.kind {
+        ControlType::Choice => {
+            let options = spec.settings().into_iter().find_map(|setting| match setting.value {
+                SettingValue::Text { text } if setting.name == "options" => Some(text),
+                _ => None,
+            });
+            let names = calmsynth_engine::modules::Control::choice("", &options.unwrap_or_default()).option_names();
+            Text::Options(calmsynth_engine::lasting_options(names))
+        }
+        _ => Text::Number { unit: input.unit },
+    };
+    let mut slot = Slot {
+        module: control,
+        part: Part::Rest(input.name.to_string()),
+        name: format!("{} {}", document.name(flow)?, face.label),
+        lowest,
+        highest,
+        text,
+        port: Some(0),
+        default: 0.0,
+    };
+    slot.default = slot.along(input.rest);
+    let value = slot.along(document.rest_set(control.port(0)).unwrap_or(input.rest));
+    Some(Wanted { module: control, part: slot.part.clone(), slot, value })
+}
+
 /// The automation range of what a modulation module moves: its output's connection's input's,
 /// so that its minimum and maximum are in that input's units and reach.
 fn modulation_range(document: &Document, modulation: ModuleId) -> Option<(f32, f32)> {
@@ -874,6 +937,30 @@ mod tests {
             .enumerate()
             .find_map(|(slot, entry)| entry.as_ref().filter(|e| e.name == name).map(|e| (slot, e)))
             .unwrap_or_else(|| panic!("no slot called {name}"))
+    }
+
+    #[test]
+    fn a_flow_s_controls_take_slots_named_for_the_flow_and_nothing_within_it_does() {
+        use calmsynth_engine::modules::{Control, Flow};
+        let (mut document, saw, ladder) = patch();
+        let flow = document.add(Flow::default());
+        document.rename(flow, "Mini").unwrap();
+        let cutoff = document.add(Control::number("filter cutoff", 0.0, 10.0, ""));
+        let shape = document.add(Control::choice("shape", "triangle, saw, square"));
+        for module in [saw, ladder, cutoff, shape] {
+            document.set_flow(module, Some(flow)).unwrap();
+        }
+        document.set_rest(shape.port(0), 2.0).unwrap();
+        let params = Params::default();
+        assert!(params.reconcile(&document));
+        let table = params.table.lock().unwrap();
+        let names: Vec<&str> = table.slots.iter().flatten().map(|slot| slot.name.as_str()).collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+        let (_, number) = named(&table, "Mini filter cutoff");
+        assert_eq!((number.lowest, number.highest), (0.0, 10.0));
+        let (_, choice) = named(&table, "Mini shape");
+        assert_eq!(choice.text(choice.along(2.0)), "saw");
+        assert_eq!(choice.from_text("square"), Some(choice.along(3.0)));
     }
 
     #[test]

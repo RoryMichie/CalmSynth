@@ -8,6 +8,7 @@ A patch is a document (engine/src/document.rs): modules, the connections between
 * **Connections,** each named by a `ConnectionId`, never reused, and kept in the order they were made. That order is part of the patch: an input adds its connections in that order, and a different order gives different bits.
 * **Rests:** where an input rests, where the patch sets it; otherwise where the spec says. Setting a rest changes no module's state.
 * **Polyphony, glide, notes held, release hold, and smart poly glide** (docs/engine/voices.md).
+* **Flows:** each module is in one flow or none (docs/engine/flows.md).
 * **A lineage:** a number given when a document is made and kept by every copy of it, so by a patch through all its edits. A new document, as one loaded from a file is, has a new lineage. Module numbers start from 0 in every document, so a number says which module only within one lineage; the planner carries state by number only within it (docs/engine/state.md, section 3).
 
 Every document is made with its output module, which cannot be removed. The note and the summed voices are core modules too (`ModuleSpec::is_core`): every patch has one of each, named by its kind alone, and the gestures neither add nor delete them.
@@ -39,6 +40,7 @@ An `Input` (engine/src/module.rs) says:
 * `range`: how far a host's automation of the rest reaches; otherwise by unit: 0 to 20 kHz, 0 to 10 seconds, 0 to 100 ms, -48 to 48 semitones, -60 to 24 dB, 0 to 1 cycle; for a plain number -1 to 1 where straight, 0 to 2 where it multiplies, 0 to 1 where it adds.
 * `category`: the branch the controller's tree shows it under, for a module with many ports.
 * `half`: which half of a module of two halves it is in.
+* `steps`: whether a rest set while playing is heard at once, rather than in a straight line over 5 ms (docs/engine/state.md, section 4): a flow's choice control, whose line would pass through the options between (`Input::stepping`).
 
 The constructors set these together: `audio` (stereo, rests at 0, adds), `parameter` (mono; depth -0.1 to 0.1 where it adds, 1 to 2 where it multiplies), `stereo_parameter`, `gate` (straight, depth 0 to 1, nudge 1), `straight` (stereo, adds), `frequency` (stereo, Hz, adds, depth -1 to 1 Hz), `decibels` (mono, dB map, adds, depth 0 to 6 dB, nudge 1 dB), `pitch` (stereo, semitones, pitch map, adds, depth -1 to 1).
 
@@ -48,7 +50,7 @@ A gate opens at 0.5 or above and closes only below 0.45 (`GATE_OPENS`, `GATE_CLO
 
 ### 2.3. Outputs
 
-An `Output` says its signal, whether it is sound, and its lowest and highest: where its signal usually lies, sound from -1 to 1, an envelope from 0 to 1, a modulation from its minimum to its maximum. Anything may go beyond them; they are what a modulation made from the output takes as its ends. `ModuleSpec::output_range(port, rests)` gives the range as the patch stands, given where the module's inputs rest, where it depends on them, as a map's does on its entries' outs; `Document::output_range` asks it. `Output::sound()` gives a modulator's output out as sound, its range kept (docs/principles.md, section 5).
+An `Output` says its signal, whether it is sound, whether it is in the units of whatever input it goes to (`in_units`, a morph's targets, which a gesture connects to a parameter straight and not by a modulation), and its lowest and highest: where its signal usually lies, sound from -1 to 1, an envelope from 0 to 1, a modulation from its minimum to its maximum. Anything may go beyond them; they are what a modulation made from the output takes as its ends. `ModuleSpec::output_range(port, rests)` gives the range as the patch stands, given where the module's inputs rest, where it depends on them, as a map's does on its entries' outs; `Document::output_range` asks it. `Output::sound()` gives a modulator's output out as sound, its range kept (docs/principles.md, section 5).
 
 ## 3. Connections
 

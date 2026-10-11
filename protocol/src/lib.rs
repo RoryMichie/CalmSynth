@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 34;
+pub const PROTOCOL: u32 = 35;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -336,6 +336,38 @@ pub struct Module {
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
     pub settings: Vec<Setting>,
+    /// The flow that holds it, by its id, or null for a module of the patch itself
+    /// (docs/engine/flows.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<u32>,
+    /// What a control shows outside its flow, for a control that a flow holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
+}
+
+/// A control as its flow shows it outside: by its label, under its categories, said by its
+/// description with every formula in it worked out. Its port outside is its first: the input
+/// of one that takes from outside, the output of `out`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Face {
+    pub label: String,
+    /// Categories within categories, outermost first; empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub category: Vec<String>,
+    pub kind: FaceKind,
+    pub description: String,
+    /// A choice's options, in order; its input is the option's number from 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaceKind {
+    Number,
+    Choice,
+    SoundIn,
+    Out,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -455,6 +487,11 @@ pub enum SettingValue {
         #[serde(default, skip_serializing_if = "FormulaAbout::is_curve")]
         about: FormulaAbout,
     },
+    /// Words of the player's: a flow's control's label, category, or description. Set by
+    /// [`SettingChange::Text`].
+    Text {
+        text: String,
+    },
 }
 
 /// What a formula setting is a formula of, which says what it may name, and so which snippets
@@ -491,6 +528,8 @@ pub enum SettingChange {
     Switch { on: bool },
     /// A formula; one that cannot be read is refused in the words of why.
     Formula { text: String },
+    /// Words.
+    Text { text: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -752,9 +791,40 @@ pub enum Command {
     RemoveModule {
         module: u32,
     },
+    /// Inserts a module of a kind from the catalogue where `place` says, into `flow` where it is
+    /// given, and otherwise into the flow its place is in (docs/engine/flows.md, section 3).
     Insert {
         place: Place,
         module_kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        flow: Option<u32>,
+    },
+    /// Writes a flow, with everything within it, to a flow file, and has the flow remember the
+    /// file.
+    SaveFlow {
+        module: u32,
+        path: String,
+    },
+    /// Adds the flow a flow file holds, connected to nothing but the note, the voice sum, and the
+    /// output as it was saved, into `flow` where it is given; the reply's `made` is the flow.
+    InsertFlow {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        flow: Option<u32>,
+    },
+    /// Replaces what a flow holds with what its file holds now, keeping its name, where each
+    /// control is set, and what is connected to each, by label; `said` says what changed.
+    UpdateFlow {
+        module: u32,
+    },
+    /// Makes a new flow holding these modules, which must all be in the same flow or none; the
+    /// reply's `made` is the flow.
+    MakeFlow {
+        modules: Vec<u32>,
+    },
+    /// Takes everything out of a flow into the flow around it, and deletes the flow.
+    DissolveFlow {
+        module: u32,
     },
     /// Splits a point of an MSEG in two: a new point halfway along its segment, at the level
     /// the curve has there, each half half as long, by the same curve. `point` is the point's

@@ -57,7 +57,9 @@ pub fn connect_side(
         .inputs()
         .get(to.port)
         .ok_or(EditError::NoSuchPort)?;
-    if (output.audio && input.audio) || input.straight {
+    if output.in_units && !input.audio {
+        take_up(document, from, to, side)
+    } else if (output.audio && input.audio) || input.straight {
         document.connect_side(from, to, side).map(drop)
     } else {
         let (minimum, maximum) = input.depth;
@@ -65,6 +67,50 @@ pub fn connect_side(
             .modulate_side(from, to, side, minimum, maximum)
             .map(drop)
     }
+}
+
+/// Connects an output in the units of what it goes to, a morph's target, straight to a parameter,
+/// adding. Where nothing went from the output before, the target takes up the input's rest in
+/// every snapshot, in its unit and the space that suits it, and the input then rests at 0, so
+/// that nothing is heard to change until a snapshot is.
+fn take_up(document: &mut Document, from: End, to: End, side: Side) -> Result<(), EditError> {
+    let first = !document.connections().any(|(_, c)| c.from == from);
+    let made = document.connect_side(from, to, side)?;
+    document.set_combines(made.id, crate::module::Combines::Adds)?;
+    if !first {
+        return Ok(());
+    }
+    let input = spec(document, to.module)?.inputs()[to.port];
+    let rest = document.rest(to).unwrap_or(input.rest);
+    let target = from.port + 1;
+    let mut morph = document.spec(from.module).ok_or(EditError::NoSuchModule)?;
+    let snapshots = morph
+        .settings()
+        .into_iter()
+        .filter(|setting| {
+            setting.name.starts_with(&format!("target {target} snapshot "))
+        })
+        .map(|setting| setting.name)
+        .collect::<Vec<_>>();
+    let unit = crate::modules::unit_index(input.unit);
+    let changes = snapshots
+        .into_iter()
+        .map(|name| (name.to_string(), crate::settings::SettingChange::Number(f64::from(rest))))
+        .chain([
+            (format!("target {target} unit"), crate::settings::SettingChange::Choice(unit)),
+            (
+                format!("target {target} space"),
+                crate::settings::SettingChange::Choice(usize::from(crate::modules::unit_is_exponential(input.unit))),
+            ),
+        ]);
+    for (name, change) in changes {
+        // A module of another kind with outputs in units has no snapshots to take up.
+        if let Ok(changed) = morph.with_setting(&name, &change) {
+            morph = changed;
+        }
+    }
+    document.replace(from.module, morph)?;
+    document.set_rest(to, 0.0)
 }
 
 /// The connections of a module's sound: those arriving at its inputs for sound, and those
@@ -174,11 +220,14 @@ pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), Ed
         .iter()
         .map(|came| (came.from, joinable(document, &per_voice, came.from, &leaving)))
         .collect();
+    // A flow goes with everything within it, and its neighbours are theirs.
+    let mut gone = document.within(module);
+    gone.push(module);
     let mut neighbours = Vec::new();
     for (_, connection) in document.connections() {
         for end in [connection.from.module, connection.to.module] {
-            if (connection.from.module == module || connection.to.module == module)
-                && end != module
+            if (gone.contains(&connection.from.module) || gone.contains(&connection.to.module))
+                && !gone.contains(&end)
                 && !neighbours.contains(&end)
             {
                 neighbours.push(end);
@@ -265,6 +314,20 @@ fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {
         .or((!inputs.is_empty()).then_some(0))
 }
 
+/// The flow a module inserted so belongs in: between two modules, the nearest that holds both;
+/// before an input, the input's module's, or the one outside a flow whose control it is; beside
+/// a module, that module's; free, the patch itself, the caller putting it into a flow after.
+pub fn flow_for(document: &Document, how: Insert) -> Option<ModuleId> {
+    match how {
+        Insert::Between(connection) => document
+            .connection(connection)
+            .and_then(|c| document.shared_flow(c.from.module, c.to.module)),
+        Insert::Before(end) => crate::flows::flow_feeding(document, end),
+        Insert::Beside(module) => document.flow(module),
+        Insert::Free => None,
+    }
+}
+
 /// Adds a module and joins it where `how` says, named by its kind and the first free number, or
 /// for [`Insert::Free`] with "free" before its kind.
 pub fn insert(
@@ -342,7 +405,9 @@ pub fn insert(
     };
     let name = document.first_free_name(&stem);
     let outputs = new.outputs().len();
+    let flow = flow_for(document, how);
     let added = document.add_named(new, name);
+    document.set_flow(added, flow)?;
     if let Some(voicing) = sister {
         document.set_voicing(added, voicing)?;
     }
@@ -409,7 +474,75 @@ pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, 
             .find(|name| !taken(name))
             .expect("some number is free")
     };
+    if document.is_flow(module) {
+        return copy_flow(document, module, name);
+    }
     copy_of(document, module, name, &mut Vec::new())
+}
+
+/// Copies a flow with everything within it, each module into the copy of its own flow, and
+/// every modulation that moves anything within it from outside, from the same modulator; the
+/// connections among them and to the rest of the patch are made as they were, in their order.
+fn copy_flow(document: &mut Document, flow: ModuleId, name: String) -> Result<ModuleId, EditError> {
+    let mut originals = vec![flow];
+    originals.extend(document.within(flow));
+    let into_them: Vec<ModuleId> = document
+        .modules()
+        .filter(|&(id, spec)| {
+            spec.is_modulation()
+                && !originals.contains(&id)
+                && document.connections().any(|(_, c)| c.from.module == id && originals.contains(&c.to.module))
+        })
+        .map(|(id, _)| id)
+        .collect();
+    originals.extend(into_them);
+    let mut copies = Vec::new();
+    for &original in &originals {
+        let kind = document.spec(original).ok_or(EditError::NoSuchModule)?;
+        let name = if original == flow {
+            name.clone()
+        } else {
+            let stem = document.name(original).unwrap_or_default().trim_end_matches(|c: char| c.is_ascii_digit());
+            document.first_free_name(if stem.is_empty() { kind.short_name() } else { stem })
+        };
+        let rests: Vec<(usize, f32)> = (0..kind.inputs().len())
+            .filter_map(|port| document.rest_set(original.port(port)).map(|rest| (port, rest)))
+            .collect();
+        let voicing = document.voicing(original).expect("the document's own module");
+        let synced = document.tempo_synced(original);
+        let fixed = kind.voicing_is_fixed();
+        let copy = document.add_named(kind, name);
+        if !fixed {
+            document.set_voicing(copy, voicing)?;
+        }
+        if synced == Some(true) {
+            document.set_tempo_synced(copy, true)?;
+        }
+        for (port, rest) in rests {
+            document.set_rest(copy.port(port), rest)?;
+        }
+        copies.push(copy);
+    }
+    let swap = |module: ModuleId| originals.iter().position(|&m| m == module).map_or(module, |at| copies[at]);
+    for (&original, &copy) in originals.iter().zip(&copies) {
+        let flow_of = document.flow(original).map(swap);
+        document.set_flow(copy, flow_of)?;
+    }
+    let touching: Vec<crate::Connection> = document
+        .connections()
+        .map(|(_, connection)| connection)
+        .filter(|c| originals.contains(&c.from.module) || originals.contains(&c.to.module))
+        .collect();
+    for was in touching {
+        let from = swap(was.from.module).port(was.from.port);
+        let to = swap(was.to.module).port(was.to.port);
+        let made = document.connect_side(from, to, was.side)?;
+        document.set_combines(made.id, was.combines)?;
+        if was.delayed && !made.delayed {
+            document.set_delayed(made.id, true)?;
+        }
+    }
+    Ok(copies[0])
 }
 
 /// Adds a copy of `original` named `name`, and copies its connections with every module in
@@ -435,7 +568,9 @@ fn copy_of(
     let fixed = kind.voicing_is_fixed();
     let voicing = document.voicing(original).expect("the document's own module");
     let synced = document.tempo_synced(original);
+    let flow = document.flow(original);
     let copy = document.add_named(kind, name);
+    document.set_flow(copy, flow)?;
     if !fixed {
         document.set_voicing(copy, voicing)?;
     }
@@ -500,6 +635,10 @@ pub fn replace(
     if old.is_core() || new.is_core() {
         return Err(EditError::Core);
     }
+    if document.is_flow(module) || new.name() == "flow" {
+        return Err(EditError::FlowReplaced);
+    }
+    let flow = document.flow(module);
     let port_map = |old: Vec<(&'static str, bool)>, new: Vec<(&'static str, bool)>| {
         let first_sound = |ports: &[(&str, bool)]| ports.iter().position(|&(_, audio)| audio);
         let (old_sound, new_sound) = (first_sound(&old), first_sound(&new));
@@ -554,6 +693,7 @@ pub fn replace(
     let fixed = new.voicing_is_fixed();
     let new_inputs = new.inputs();
     let added = document.add_named(new, name);
+    document.set_flow(added, flow)?;
     if !fixed {
         document.set_voicing(added, voicing)?;
     }

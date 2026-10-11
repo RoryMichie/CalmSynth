@@ -117,6 +117,8 @@ struct Port {
     first: usize,
     channels: usize,
     rest: f32,
+    /// Whether a rest set while playing is heard at once ([`Input::steps`](crate::module::Input::steps)).
+    steps: bool,
     map: Map,
     /// How it follows the host's tempo: free unless its module is synced and it is a time.
     pace: Pace,
@@ -679,7 +681,8 @@ impl Handover {
         }) else {
             return false;
         };
-        self.rests[port].set(value, rest_glide_samples(self.plan.sample_rate));
+        let length = if self.plan.ports[port].steps { 1 } else { rest_glide_samples(self.plan.sample_rate) };
+        self.rests[port].set(value, length);
         if !std::mem::replace(&mut self.unsettled[port], true) {
             self.settling += 1;
         }
@@ -1895,6 +1898,7 @@ impl Planner {
                             .unwrap_or(input.rest),
                         None => 0.0,
                     },
+                    steps: input.steps,
                     map: input.map,
                     pace: match placed.ports.input_index[index] {
                         Some(_) if document.tempo_synced(ids[module]) == Some(true) => input.pace(),

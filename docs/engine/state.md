@@ -42,7 +42,7 @@ A rest set moves there in a straight line over 5 ms (`REST_GLIDE_SECONDS`, 240 s
     heard(k) = from + (to - from) * k / length     for k < length
              = to                                  from k = length on
 
-where k counts samples since it was set. Set again on its way, it sets off from where it is. The engine and the reference both hear it by `Rest::ahead`, so they agree to the bit.
+where k counts samples since it was set. Set again on its way, it sets off from where it is. An input that steps (`Input::steps`, a flow's choice) is heard at its new rest from the next sample, a line of one sample. The engine and the reference both hear it by `Rest::ahead`, so they agree to the bit.
 
 An input that hears its rest and nothing else has its buffers filled for the whole chunk every span while its rest moves, and once more when it has arrived (`settle`), and is otherwise never touched. One that hears more takes its rest a sample at a time only while it moves.
 

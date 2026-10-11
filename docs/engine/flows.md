@@ -1,0 +1,62 @@
+# Flows
+
+A flow is a patch within the patch, played as one module: its modules are inside it, and outside it shows only its controls, each named, ranged, and described by its maker, in categories of its own. A whole synthesizer behind its own panel (a Minimoog, laid out as its panel is), or one knob that does the work of many (a growl), is a flow. The kinds are docs/modules/flows/flow.md, control.md, and morph.md; this file is how the patch holds them.
+
+## 1. Membership
+
+A flow holds its modules by membership, not by containment: every module of a flow is a module of the document like any other, and says which flow holds it (`Document::flow`, `Placed::flow` in engine/src/document.rs). The planner, the scheduler, the reference, cycles, voicing, latency, and the pruning of outputs nothing hears see one flat patch, so a flow costs what its modules cost and plays to the bit as they would without it. No expansion is done before planning because there is nothing to expand.
+
+* A module is in one flow or none. A flow may hold a flow, to any depth; `set_flow` refuses a flow holding itself or a flow that holds it (`FlowInItself`), and anything but a flow as the holder (`NotAFlow`).
+* `members(flow)` are those it holds itself; `within(flow)` everything inside it, at any depth; `flows_around(module)` the flows a module is within, nearest first.
+* Names stay unique across the whole patch, flows or not, because a patch file and the command line name modules by them. A control's label (docs/modules/flows/control.md) is what the player meets outside, so two flows may each have a "cutoff".
+* The note, the voice sum, and the output are the patch's, never a flow's. A flow's modules connect to them directly.
+
+Why membership and not a document within the module: the planner carries state by module number within one document (docs/engine/state.md, section 3), and a module that is a document would need its numbers mapped into the patch's at every plan, with every carried state keyed through the map; a document within a document would also be a second graph to keep the rule of cycles in, across its edge. Membership keeps one numbering, one graph, one rule.
+
+## 2. Modulations
+
+A modulation belongs to the nearest flow that holds both its ends (`Document::shared_flow`), set as it is made: from a control to a filter inside, the flow; from an LFO outside to a control, the patch. Making or dissolving a flow puts every modulation into the nearest flow holding everything it joins (`settle_modulations` in editing/src/flows.rs).
+
+## 3. Gestures
+
+engine/src/gestures.rs:
+
+* **Inserting:** a module goes into the flow its place is in (`gestures::flow_for`): between two modules, the nearest flow that holds both; before an input, the input's module's flow, or the one outside a flow whose control the input is (an LFO put on a control from outside is outside); beside a module, that module's flow; free, the patch, unless the request names a flow (`Command::Insert`'s `flow`), as the controller does in a flow opened. The flow is set before anything is connected, so a modulation the insert makes belongs where it should.
+* **Deleting a flow** deletes everything within it, and every modulation left moving nothing or moved by nothing, as deleting a module does.
+* **Duplicating a flow** copies everything within it, each into the copy of its own flow, with every modulation that moves anything within it from outside, from the same modulator; the connections among them and to the rest of the patch are made again in their order. A module inside a flow, duplicated, stays in its flow.
+* **Replacing** keeps a module's flow; a flow is neither replaced nor made by replacing (`FlowReplaced`).
+* **Muting a flow** mutes everything within it. **Soloing a flow** solos everything within it whose sound goes outside it (engine/src/silence.rs). A flow cannot be bypassed: it has no ports.
+* **Connecting** a morph's target, an output in the units of what it goes to (`Output::in_units`), to a parameter is straight, adding, and takes up the input's rest the first time (docs/modules/flows/morph.md, section 3).
+
+## 4. Files and the flow gestures
+
+editing/src/flows.rs; the protocol's commands in protocol/PROTOCOL.md.
+
+* **Make flow** (`MakeFlow`): a new flow, "flow1", holding the modules chosen, which must all be in the same flow or none; the new flow goes there.
+* **Dissolve flow** (`DissolveFlow`): everything the flow holds goes to the flow around it, and the flow is deleted. The sound does not change.
+* **Save flow** (`SaveFlow`): the flow, everything within it, and the note, the voice sum, and the output, with the connections among them, written as a patch file, `.calmflow` by custom (docs/files/patchfile.md). What joined the flow to the rest of the patch is left behind, and so is a modulation left moving nothing. The flow remembers the file, in its `file` setting.
+* **Insert flow** (`InsertFlow`): the flow a flow file holds, added free into the flow named or the patch, by the same graft that inserts from a patch (editing/src/graft.rs, `graft_into`), every module into the copy of the flow that held it. Its connections to the note, the voice sum, and the output are made to this patch's own; names already taken are numbered afresh. A file whose outermost modules are not one flow is refused.
+* **Update flow** (`UpdateFlow`): the flow's contents replaced by what its file holds now. The flow keeps its name and the flow it is in. Each control found again by its label, of the same type, keeps where it rests and everything connected to it from outside; a control whose type changed starts afresh, and is said. What is said: "Lead from version 1 to 2.", then "New: drive." and "Gone: tone." where controls came or went. A patch holds its own copy of every flow, so a file changed changes no patch until it is updated; a small change to a flow can change a sound a great deal, so nothing updates unasked.
+
+## 5. Host parameters
+
+Within a flow nothing takes a host slot but the controls of a flow that no flow holds, each its outside input alone, a number or a choice, named "<flow> <label>": "Mini filter cutoff". A choice's slot shows and takes its options by name. A flow's and a control's own settings are their maker's, and take no slot anywhere (plugin/src/params.rs, `control_slot`). The rests inside a flow are its design, not the player's to automate; a player who wants one automated adds a control for it.
+
+## 6. Descriptions
+
+A control's description is said on Alt+Space outside its flow. Each formula in braces in it is worked out whenever the patch is sent (`flows::worked`), in the formula language of the wavetables (docs/files/wavetables.md, section 2.1), of `value`, the control's own rest, and of every other control of its flow by its label, lower case, each run of anything but letters and digits made one underscore ("Filter cutoff" is `filter_cutoff`). A name followed by a bracket is the language's function, whatever a control is called. The number is said to three significant figures, whole from 100 up, with no exponent. A formula that cannot be worked out is said as it was written, braces and all. So a panel's knob from 0 to 10 says what it is in hertz:
+
+    Cutoff, from 0 to 10. {value} is {100 * 2 ^ value} Hz.
+
+This is the one place a number a player meets may be in units other than natural ones (docs/principles.md): the control's own number may be a panel's, and the description gives the natural value beside it.
+
+## 7. Tests
+
+testing/tests/flows.rs: a flow made of a patch's modules plays as they did, to the bit; modulations belong to the nearest flow holding both ends; a number control held to its range; sound through an out control unchanged to the bit; a choice fading from option to option in a straight line over 5 ms with nothing heard of the options between, and its number stepping at once; a choice and a morph the same bits in any blocks; a morph straight and exponential between three snapshots; a morph connected taking up the cutoff's rest, the patch the same to the bit; a patch with flows within flows saved and loaded, each module in its flow, playing the same; a flow saved to a file and inserted into another patch, its control at its rest, playing as it did, and inserted twice with every name unique; a flow updated from its file keeping its name, its control's rest, and the LFO on it, and saying the versions and the new control; deleting a flow taking everything within it and the modulation on its control; duplicating a flow whole with the modulation from outside; dissolving a flow playing as before; a flow muted silent and soloed silencing a saw beside it; inserts going into the flow of their place; a description worked out, its unreadable formula kept; a flow refused as its own holder and as a replacement. plugin/src/params.rs: a flow's controls take slots named for the flow and their labels, a choice by its options, and nothing within the flow takes one. editing/src/flows.rs: numbers to three figures, labels as names, functions kept over controls of the same name.
+
+## 8. Open
+
+* **Exposed parts.** A control that shows outside a part of a module inside, as it is: an input with its own unit and range, a setting (a wavetable oscillator's table with the player's own as the last choice, an oscillator's shape), or a whole module's list of grouped parts (an MSEG's points, a wavetable's remap points, a map's entries, a supertap's taps), with the module's own gestures, limited by the maker to a count or to some fields of each. Each exposed field takes a slot while it exists.
+* **What a choice's options cost.** Every option's modules run whether chosen or not, faded to nothing. A planner that skips a module whose every output is heard only through a level of 0 would make a choice of ten filters cost one; it would have to resume the skipped module's state sensibly when chosen again.
+* **The controller:** a flow shown as its controls, opened as an instance of its own beside the one that holds it, and the palette's flow commands (docs/controller/tree.md).
+* **A first real flow:** a Minimoog, its panel's sections as categories, left to right.

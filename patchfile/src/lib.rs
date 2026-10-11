@@ -257,6 +257,10 @@ pub struct SavedModule {
     /// tempo sync reads as it did.
     #[serde(default, skip_serializing_if = "is_false")]
     pub tempo_sync: bool,
+    /// The name of the flow that holds it, left out for a module of the patch itself, so a
+    /// patch with no flows reads as it did (docs/engine/flows.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<String>,
 }
 
 fn is_false(x: &bool) -> bool {
@@ -386,6 +390,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     SettingValue::Switch(on) => Value::from(on),
                     SettingValue::Key { value } => Value::from(value),
                     SettingValue::Formula { text, .. } => Value::from(text),
+                    SettingValue::Text { text } => Value::from(text),
                     SettingValue::Table { name } => {
                         let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name)
                         else {
@@ -434,6 +439,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 soloed: document.soloed(id),
                 bypassed: document.bypassed(id),
                 tempo_sync: document.tempo_synced(id) == Some(true),
+                flow: document.flow(id).map(module_name),
             }
         })
         .collect();
@@ -806,6 +812,18 @@ pub fn load_finding(
         }
         ids.push((module.name.clone(), id));
     }
+    // Each module into its flow, once every flow is made.
+    for module in &saved.modules {
+        let Some(flow) = &module.flow else {
+            continue;
+        };
+        let find = |name: &String| ids.iter().find(|(each, _)| each == name).map(|&(_, id)| id);
+        let id = find(&module.name).expect("made above");
+        let flow_id = find(flow).ok_or_else(|| format!("{}: its flow, {flow}, is not in the patch", module.name))?;
+        document
+            .set_flow(id, Some(flow_id))
+            .map_err(|e| format!("{}: {flow}: {e}", module.name))?;
+    }
 
     let end = |document: &Document, (module, port): &(String, String), input: bool| -> Result<End, String> {
         let id = ids
@@ -1015,6 +1033,7 @@ fn change(
             SettingChange::Choice(chosen)
         }
         SettingValue::Switch(_) => SettingChange::Switch(value.as_bool().ok_or_else(wrong)?),
+        SettingValue::Text { .. } => SettingChange::Text(value.as_str().ok_or_else(wrong)?.to_string()),
         // A formula is saved as it was typed, and worked out again when the patch is loaded.
         SettingValue::Formula { about, .. } => {
             let text = value.as_str().ok_or_else(wrong)?;

@@ -53,9 +53,11 @@ pub fn silenced(document: &Document) -> Silenced {
     };
     let mut silent = BTreeSet::new();
 
-    // Mutes, and every modulation whose modulators are all muted.
+    // Mutes, a flow's reaching everything within it, and every modulation whose modulators are
+    // all muted.
+    let muted = |id: ModuleId| document.muted(id) || document.flows_around(id).iter().any(|&flow| document.muted(flow));
     let mut quiet: BTreeSet<ModuleId> =
-        document.modules().map(|(id, _)| id).filter(|&id| document.muted(id)).collect();
+        document.modules().map(|(id, _)| id).filter(|&id| muted(id)).collect();
     loop {
         let more: Vec<ModuleId> = document
             .modules()
@@ -77,9 +79,17 @@ pub fn silenced(document: &Document) -> Silenced {
         }
     }
 
-    // Solos.
-    let soloed: BTreeSet<ModuleId> =
+    // Solos. A flow soloed is everything within it that gives sound outside it, soloed.
+    let mut soloed: BTreeSet<ModuleId> =
         document.modules().map(|(id, _)| id).filter(|&id| document.soloed(id)).collect();
+    for flow in soloed.clone().into_iter().filter(|&id| document.is_flow(id)) {
+        let within = document.within(flow);
+        soloed.extend(within.iter().copied().filter(|&member| {
+            connections
+                .iter()
+                .any(|(_, c)| c.from.module == member && into_sound(c) && !within.contains(&c.to.module))
+        }));
+    }
     let (sounding, modulating): (Vec<ModuleId>, Vec<ModuleId>) =
         soloed.iter().partition(|&&module| {
             connections
@@ -142,7 +152,7 @@ pub fn silenced(document: &Document) -> Silenced {
     let modules = document
         .modules()
         .map(|(id, _)| id)
-        .filter(|&id| !document.muted(id) && !is_modulation(id))
+        .filter(|&id| !muted(id) && !is_modulation(id))
         .filter(|&id| {
             let out: Vec<&(ConnectionId, Connection)> =
                 connections.iter().filter(|(_, c)| c.from.module == id).collect();

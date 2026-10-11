@@ -14,16 +14,19 @@ JSON, pretty-printed, in the words the controller speaks. `SavedPatch`:
   * `kind`, as the engine names it, "VA oscillator", "wavetable oscillator";
   * `name`;
   * `voicing`, "per_voice", "global", or "follow";
-  * `settings` by name: a number, a whole number, the words of the option chosen (so a list of options can grow without a saved patch changing its meaning), true or false, a key as a number, a formula's text, a table as `{name, table}` (its name and its index in `tables`), a sample as `{name, sample}` (the index in `samples` left out where the module has no sample yet);
+  * `settings` by name: a number, a whole number, the words of the option chosen (so a list of options can grow without a saved patch changing its meaning), true or false, a key as a number, a formula's text, words (a control's label, category, or description) as a string, a table as `{name, table}` (its name and its index in `tables`), a sample as `{name, sample}` (the index in `samples` left out where the module has no sample yet);
   * `rests` by input name, in the input's own units: every parameter's, and an input for sound's only where it does not rest at silence;
   * `muted`, `soloed`, and `bypassed`, written only where true;
   * `tempo_sync`, whether it follows the host's tempo (docs/engine/tempo.md), written only where true, so a patch from before it reads as it did; a module whose kind has no time refuses it.
+  * `flow`, the name of the flow that holds it (docs/engine/flows.md), left out for a module of the patch itself, so a patch with no flows needed no new format. Each module is put into its flow once every module is made, so a flow may come after what it holds.
 * `macros`, left out where there are none: each macro a module reads, as `{number, value}`, its number from 1 and its value from 0 to 1 as the host has it (so a macro from -1 to 1 gives out 2 value - 1). `save` writes none, as the document does not hold them: the plugin's save to a file adds where the host has them, the command line keeps a file's own, and the importer writes the preset's (`SavedPatch::with_macros`). A file opened in the plugin moves the host's macros to its values, and the host is told; a file without them, saved before they were kept, leaves the host's where they are. The host's own state keeps its macros apart (docs/plugin/clap.md, section 11), and its patch has none. Being left out where there are none, they needed no new format.
 * `connections`: each by the names of the modules and ports at its ends, `from: [module, output]`, `to: [module, input]`; `side`, "left" or "right", left out for both; `delayed`; `combines`, "adds" or "multiplies".
 * `tables`: each wavetable once, however many modules play it (shared by pointer), exactly as kept: `Wavetable::to_saved` (the spectrum of every frame), compressed with zlib at its fastest level (flate2), in base64. A table saved before compression begins with the bytes "cswt", which zlib never does, and still loads.
 * `samples`, left out where there are none: each `SavedSample` has `name`, `absolute` (the file's path), `relative` (its path within the controller's sample folder), `hash` (of its audio, 16 hex digits), and `audio` where any module that plays it embeds it: `{rate, channels, data}`, each channel's 32-bit floats in turn, little-endian, zlib, base64. A sample is saved once for all the modules that play it, known by its hash where it has one.
 
 Every module is what its kind, settings, and rests say, and nothing more; that is why a modulation's lowest and highest are settings of their own. Loading a module makes it as its kind is first made (`blank`, through engine/src/kinds.rs) and puts the settings and rests on it.
+
+A flow file, `.calmflow` by custom, is a patch file: the flow, everything within it, and the note, the voice sum, and the output, with the connections among them (docs/engine/flows.md, section 4).
 
 ## 2. Saving
 

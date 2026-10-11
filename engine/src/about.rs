@@ -46,14 +46,17 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     parts.iter().find(|(pattern, _)| matches(pattern, part)).map(|(_, text)| *text)
 }
 
-/// Whether `name` is `pattern`, where a `#` in the pattern stands for any whole number.
+/// Whether `name` is `pattern`, where each `#` in the pattern stands for any whole number.
 pub fn matches(pattern: &str, name: &str) -> bool {
     match pattern.split_once('#') {
         None => pattern == name,
-        Some((before, after)) => name
-            .strip_prefix(before)
-            .and_then(|rest| rest.strip_suffix(after))
-            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())),
+        Some((before, after)) => {
+            let Some(rest) = name.strip_prefix(before) else {
+                return false;
+            };
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            digits > 0 && matches(after, &rest[digits..])
+        }
     }
 }
 
@@ -161,6 +164,55 @@ static ABOUT: &[About] = &[
         settings: &[
             ("macro", "Which of the host's 1024 macros this one follows. Two macro modules on the same number move together."),
             ("range", "What the macro gives out across the host's travel: 0 to 1, or -1 to 1, with 0 in the middle, so that it can move what it modulates both ways. Changing it keeps what every modulation from it gives at each value, and puts the macro where the patch is as designed, the middle of -1 to 1 or the bottom of 0 to 1."),
+        ],
+    },
+    About {
+        name: "flow",
+        text: "A flow: a patch within the patch, played as one module. Its modules are inside it, and outside it shows only its controls, each named, ranged, and described by whoever made it, in categories of their own: a whole synthesizer behind its own panel, or one knob that does the work of many. Open it to see and change how it is made. Save it as a flow file to use it in other patches; a patch keeps its own copy, which Update flow brings up to date from the file.",
+        inputs: &[],
+        outputs: &[],
+        settings: &[
+            ("description", "What the flow is, as its maker describes it."),
+            ("version", "The flow's version, which its maker counts up when it changes. Update flow says the version it came from and the one it goes to."),
+            ("file", "The flow file it was saved to or inserted from, which Update flow reads again."),
+        ],
+    },
+    About {
+        name: "control",
+        text: "A control of a flow: one of the ports the flow shows outside, passing what it is given from one side to the other. A number is set and modulated from outside and heard within, held to its range; a choice gives within the option chosen and, for each option, a level of 1 while it is chosen and 0 otherwise, fading from one to the next over 5 milliseconds, so that each option's modules can be faded in and out by it; sound in brings sound into the flow, and out takes sound or any signal out of it. Outside the flow it is shown by its label, under its category.",
+        inputs: &[
+            ("value", "The number, in the control's unit, which the flow shows outside: set it, nudge it, and modulate it as any parameter."),
+            ("choice", "Which option is chosen, from 1. A modulation moves through the options in turn."),
+            ("audio", "What the control passes through."),
+        ],
+        outputs: &[
+            ("value", "The number, held between the control's lowest and highest."),
+            ("choice", "The option chosen, from 1."),
+            ("option #", "1 while this option is chosen and 0 otherwise, fading over 5 milliseconds when the choice changes: connect it to multiply whatever belongs to the option."),
+            ("audio", "What came in, as it came."),
+        ],
+        settings: &[
+            ("type", "What the control carries: a number, a choice, sound into the flow, or anything out of it."),
+            ("label", "What the control is called outside the flow; the module's own name where it is empty."),
+            ("category", "Where the flow shows it, as a category, or categories within categories separated by commas: Oscillators, Oscillator 2."),
+            ("description", "What Alt+Space says of it outside the flow. A formula in braces is worked out each time it is said, of the control's value and of any other control by its label: {2 ^ value * 20} Hz."),
+            ("unit", "The number's unit, said after it."),
+            ("lowest", "The lowest the number goes. Everything modulated from it takes this as its bottom."),
+            ("highest", "The highest the number goes."),
+            ("options", "The choice's options, separated by commas, at most 16."),
+        ],
+    },
+    About {
+        name: "morph",
+        text: "A morph: one position that moves many things, each along a path of its own. Each target holds a value for each of several snapshots, spaced evenly along the position from the first at 0 to the last at 1, and the morph gives out each target's value at the position, straight into whatever its target is connected to, in that input's units. Connecting a target takes up the input's value in every snapshot and rests the input at 0, so nothing changes until a snapshot is changed. Modulate the position to sweep the whole set at once.",
+        inputs: &[("position", "Where the morph is, from 0 at the first snapshot to 1 at the last.")],
+        outputs: &[("target #", "The target's value at the position, in the units of what it is connected to.")],
+        settings: &[
+            ("snapshots", "How many snapshots, from 2 to 8, evenly spaced along the position."),
+            ("targets", "How many targets the morph moves, from 1 to 16."),
+            ("target # snapshot #", "The target's value at this snapshot."),
+            ("target # space", "How the target goes between snapshots: straight, in equal steps, for decibels, semitones, and plain numbers; or exponential, in equal ratios, for hertz, times, and multipliers, so that equal turns are heard as equal steps."),
+            ("target # unit", "The unit its values are said in."),
         ],
     },
     About {

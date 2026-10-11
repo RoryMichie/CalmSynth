@@ -1,0 +1,420 @@
+//! Flows (docs/engine/flows.md): a flow plays as its modules would without it; a control passes
+//! its number held to its range, its choice with each option's level faded, and sound; a morph
+//! moves each target along its own path between snapshots, and takes up an input's rest when
+//! connected; flows are saved, loaded, written to a flow file and inserted from one, updated
+//! from it keeping their controls, made, dissolved, copied, deleted, muted, and soloed whole;
+//! a module inserted goes into the flow its place is in; and a control's description works out
+//! its formulas.
+
+use calmsynth_editing::flows::{dissolve_flow, insert_flow, make_flow, save_flow, update_flow};
+use calmsynth_engine::gestures::{self, Insert};
+use calmsynth_engine::modules::{
+    Control, ControlType, Envelope, EnvelopeCurves, EnvelopeMode, Filter, Morph, MorphSpace, MorphTarget,
+    MOST_SNAPSHOTS, Oscillator, Retrigger, Shape, SummedVoices,
+};
+use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Side};
+use calmsynth_render::render;
+use calmsynth_testing::assert_same_bits;
+
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+
+fn pressed(at: usize, key: u8) -> Event {
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
+}
+
+fn named(document: &Document, name: &str) -> ModuleId {
+    document
+        .modules()
+        .find(|&(id, _)| document.name(id) == Some(name))
+        .map(|(id, _)| id)
+        .unwrap_or_else(|| panic!("no module called {name}"))
+}
+
+/// A saw into a low pass into the voice sum, an envelope on the cutoff.
+struct Synth {
+    document: Document,
+    saw: ModuleId,
+    filter: ModuleId,
+    envelope: ModuleId,
+    sum: ModuleId,
+}
+
+fn synth() -> Synth {
+    let mut document = Document::new();
+    let saw = document.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let filter = document.add(Filter::low_pass(800.0));
+    let sum = document.add(SummedVoices { amplitude: 0.3 });
+    let envelope = document.add(Envelope {
+        attack: 0.01,
+        decay: 0.2,
+        sustain: 0.3,
+        release: 0.1,
+        retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
+        hold: 0.0,
+        retrigger_on_glide: false,
+        curves: EnvelopeCurves::default(),
+    });
+    let output = document.output();
+    document.connect(saw.port(0), filter.port(Filter::AUDIO)).unwrap();
+    document.connect(filter.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    document.connect(sum.port(0), output.port(0)).unwrap();
+    document
+        .modulate(envelope.port(0), filter.port(Filter::CUTOFF), 0.0, 3000.0)
+        .unwrap();
+    Synth { document, saw, filter, envelope, sum }
+}
+
+fn played(document: &Document) -> Vec<f32> {
+    render(document, CONFIG, &[24_000], &[pressed(0, 48), pressed(9000, 55)]).left
+}
+
+/// The synth made a flow, with a number control, "cutoff", from 0 to 10, moving the filter's
+/// cutoff from 100 Hz to 5000 Hz; and the flow.
+fn synth_flow() -> (Synth, ModuleId, ModuleId) {
+    let mut synth = synth();
+    let flow = make_flow(&mut synth.document, &[synth.saw, synth.filter, synth.envelope]).unwrap();
+    let control = synth.document.add(Control::number("cutoff", 0.0, 10.0, ""));
+    synth.document.set_flow(control, Some(flow)).unwrap();
+    synth.document.set_rest(control.port(0), 5.0).unwrap();
+    gestures::connect(&mut synth.document, control.port(0), synth.filter.port(Filter::CUTOFF)).unwrap();
+    let modulation = synth
+        .document
+        .modules()
+        .find(|&(id, spec)| spec.is_modulation() && synth.document.connections().any(|(_, c)| c.from == control.port(0) && c.to.module == id))
+        .map(|(id, _)| id)
+        .unwrap();
+    synth.document.set_rest(modulation.port(1), 100.0).unwrap();
+    synth.document.set_rest(modulation.port(2), 5000.0).unwrap();
+    synth.document.set_rest(synth.filter.port(Filter::CUTOFF), 0.0).unwrap();
+    (synth, flow, control)
+}
+
+#[test]
+fn a_flow_plays_as_its_modules_would_without_it() {
+    let alone = played(&synth().document);
+    let mut flowed = synth();
+    let flow = make_flow(&mut flowed.document, &[flowed.saw, flowed.filter, flowed.envelope]).unwrap();
+    assert_eq!(flowed.document.members(flow).len(), 4, "the three and the envelope's modulation");
+    assert_same_bits(&played(&flowed.document), &alone);
+    assert!(alone.iter().any(|&x| x != 0.0));
+}
+
+#[test]
+fn a_modulation_belongs_to_the_nearest_flow_holding_both_its_ends() {
+    let (synth, flow, control) = synth_flow();
+    let into = |document: &Document, to: ModuleId| {
+        document
+            .connections()
+            .find(|(_, c)| c.to.module == to && document.module(c.from.module).unwrap().is_modulation())
+            .map(|(_, c)| c.from.module)
+            .unwrap()
+    };
+    assert_eq!(synth.document.flow(into(&synth.document, synth.filter)), Some(flow));
+    let mut document = synth.document.clone();
+    let lfo = document.add(Oscillator::hertz(2.0));
+    gestures::connect(&mut document, lfo.port(0), control.port(0)).unwrap();
+    assert_eq!(document.flow(into(&document, control)), None, "an LFO outside moving a control is the patch's");
+}
+
+/// A control alone, its outside input resting at `rest`, its outputs to the left and right of
+/// the output, from `left` and `right`; played for `samples`, with `events`.
+fn control_heard(control: Control, rest: f32, left: usize, right: usize, events: &[Event], samples: usize) -> (Vec<f32>, Vec<f32>) {
+    let mut document = Document::new();
+    let output = document.output();
+    let made = document.add(control);
+    document.set_rest(made.port(0), rest).unwrap();
+    document.connect_side(made.port(left), output.port(0), Side::Left).unwrap();
+    document.connect_side(made.port(right), output.port(0), Side::Right).unwrap();
+    let rendered = render(&document, CONFIG, &[samples], events);
+    (rendered.left, rendered.right)
+}
+
+#[test]
+fn a_number_control_passes_its_value_held_to_its_range() {
+    let (heard, _) = control_heard(Control::number("cutoff", 0.0, 10.0, ""), 4.5, 0, 0, &[], 64);
+    assert!(heard.iter().all(|&x| x == 4.5));
+    let (heard, _) = control_heard(Control::number("cutoff", 0.0, 10.0, ""), 12.0, 0, 0, &[], 64);
+    assert!(heard.iter().all(|&x| x == 10.0));
+    let (heard, _) = control_heard(Control::number("cutoff", 0.0, 10.0, ""), -1.0, 0, 0, &[], 64);
+    assert!(heard.iter().all(|&x| x == 0.0));
+}
+
+#[test]
+fn sound_passes_through_a_control_as_it_came() {
+    let mut through = synth();
+    let connection = through.document.connections().find(|(_, c)| c.from == through.filter.port(0)).unwrap().0;
+    gestures::insert(&mut through.document, Insert::Between(connection), std::sync::Arc::new(Control::sound("out", ControlType::Out))).unwrap();
+    assert_same_bits(&played(&through.document), &played(&synth().document));
+}
+
+#[test]
+fn a_choice_fades_from_the_option_before_to_the_one_chosen_and_passes_none_between() {
+    let fade = (calmsynth_engine::modules::CHOICE_FADE_SECONDS * CONFIG.sample_rate).round() as usize;
+    let choice = || Control::choice("shape", "one, two, three");
+    let at = 1000;
+    let set = |value| vec![Event { at, played: Played::Rest { input: ModuleId::from_number(1).port(0), value } }];
+    // The options' levels: one to the left, three to the right.
+    let (one, three) = control_heard(choice(), 1.0, 1, 3, &set(3.0), 2000);
+    assert!(one[..at].iter().all(|&x| x == 1.0) && three[..at].iter().all(|&x| x == 0.0));
+    assert!(one[at + fade..].iter().all(|&x| x == 0.0) && three[at + fade..].iter().all(|&x| x == 1.0));
+    for k in 0..fade {
+        let along = (k + 1) as f32 / fade as f32;
+        assert!((three[at + k] - along).abs() < 1e-5, "three at {k}: {}", three[at + k]);
+        assert!((one[at + k] + three[at + k] - 1.0).abs() < 1e-5);
+    }
+    // Option two is never heard on the way, and the choice is three at once.
+    let (two, chosen) = control_heard(choice(), 1.0, 2, 0, &set(3.0), 2000);
+    assert!(two.iter().all(|&x| x == 0.0));
+    assert!(chosen[..at].iter().all(|&x| x == 1.0) && chosen[at..].iter().all(|&x| x == 3.0));
+}
+
+#[test]
+fn a_choice_and_a_morph_play_the_same_bits_whatever_the_blocks() {
+    let mut document = Document::new();
+    let output = document.output();
+    let choice = document.add(Control::choice("shape", "one, two, three"));
+    let lfo = document.add(Oscillator::hertz(37.0));
+    gestures::connect(&mut document, lfo.port(0), choice.port(0)).unwrap();
+    let morph = document.add(Morph {
+        snapshots: 3,
+        targets: vec![MorphTarget { unit: 1, space: MorphSpace::Exponential, at: [100.0, 1600.0, 400.0, 0.0, 0.0, 0.0, 0.0, 0.0] }],
+    });
+    gestures::connect(&mut document, lfo.port(0), morph.port(Morph::POSITION)).unwrap();
+    document.connect_side(choice.port(2), output.port(0), Side::Left).unwrap();
+    document.connect_side(morph.port(0), output.port(0), Side::Right).unwrap();
+    let whole = render(&document, CONFIG, &[4800], &[]);
+    let cut = render(&document, CONFIG, &[7, 100, 33, 1, 4659], &[]);
+    assert_same_bits(&whole.left, &cut.left);
+    assert_same_bits(&whole.right, &cut.right);
+    assert!(whole.left.iter().any(|&x| x > 0.0 && x < 1.0), "a fade is heard");
+}
+
+#[test]
+fn a_morph_goes_between_snapshots_each_target_in_its_own_space() {
+    let morph = Morph {
+        snapshots: 3,
+        targets: vec![
+            MorphTarget { unit: 0, space: MorphSpace::Straight, at: [0.0, 10.0, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+            MorphTarget { unit: 1, space: MorphSpace::Exponential, at: [100.0, 1600.0, 400.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+        ],
+    };
+    let mut document = Document::new();
+    let output = document.output();
+    let made = document.add(morph.clone());
+    document.connect_side(made.port(0), output.port(0), Side::Left).unwrap();
+    document.connect_side(made.port(1), output.port(0), Side::Right).unwrap();
+    for (position, straight, exponential) in [(0.0, 0.0, 100.0), (0.25, 5.0, 400.0), (0.5, 10.0, 1600.0), (0.75, 7.0, 800.0), (1.0, 4.0, 400.0), (1.5, 4.0, 400.0)] {
+        document.set_rest(made.port(Morph::POSITION), position).unwrap();
+        let rendered = render(&document, CONFIG, &[64], &[]);
+        assert!((rendered.left[63] - straight).abs() < 1e-3, "{position}: {}", rendered.left[63]);
+        assert!((rendered.right[63] - exponential).abs() < 1e-2, "{position}: {}", rendered.right[63]);
+        assert!((morph.value(0, f64::from(position)) - f64::from(straight)).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn a_morph_connected_to_an_input_takes_up_its_rest_and_nothing_is_heard_to_change() {
+    let before = played(&synth().document);
+    let mut morphed = synth();
+    let morph = morphed.document.add(Morph::default());
+    gestures::connect(&mut morphed.document, morph.port(0), morphed.filter.port(Filter::CUTOFF)).unwrap();
+    assert_eq!(morphed.document.rest(morphed.filter.port(Filter::CUTOFF)), Some(0.0));
+    let settings = morphed.document.settings(morph);
+    let value = |name: &str| settings.iter().find(|s| s.name == name).map(|s| s.value.clone()).unwrap();
+    assert_eq!(value("target 1 snapshot 1"), SettingValue::Number { value: 800.0, unit: "Hz" });
+    assert_eq!(value("target 1 snapshot 2"), SettingValue::Number { value: 800.0, unit: "Hz" });
+    assert!(matches!(value("target 1 space"), SettingValue::Choice { chosen: 1, .. }), "hertz go exponentially");
+    let into = morphed.document.connections().find(|(_, c)| c.from == morph.port(0)).unwrap().1;
+    assert_eq!(into.to, morphed.filter.port(Filter::CUTOFF), "straight, by no modulation");
+    assert_same_bits(&played(&morphed.document), &before);
+    // A second connection from the same target takes nothing up.
+    gestures::connect(&mut morphed.document, morph.port(0), morphed.saw.port(Oscillator::PITCH)).unwrap();
+    assert!(matches!(morphed.document.settings(morph).iter().find(|s| s.name == "target 1 snapshot 1").unwrap().value, SettingValue::Number { value: 800.0, .. }));
+    let _ = MOST_SNAPSHOTS;
+}
+
+#[test]
+fn a_patch_with_flows_is_saved_and_loaded_with_each_module_in_its_flow() {
+    let (synth, flow, control) = synth_flow();
+    let mut document = synth.document;
+    let inner = make_flow(&mut document, &[synth.envelope]).unwrap();
+    let saved = calmsynth_patchfile::save(&document, None);
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&calmsynth_patchfile::to_text(&saved)).unwrap()).unwrap();
+    for (id, _) in document.modules() {
+        let name = document.name(id).unwrap();
+        let flow_name = document.flow(id).and_then(|flow| document.name(flow));
+        let there = named(&loaded, name);
+        assert_eq!(loaded.flow(there).and_then(|flow| loaded.name(flow)), flow_name, "{name}");
+    }
+    assert_eq!(document.flow(inner), Some(flow));
+    assert_eq!(document.flow(control), Some(flow));
+    assert_same_bits(&played(&loaded), &played(&document));
+}
+
+fn scratch(name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("calmsynth-flows-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name).to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_flow_saved_to_a_file_and_inserted_plays_as_it_did_with_its_controls_as_they_were() {
+    let (synth, flow, _) = synth_flow();
+    let mut document = synth.document;
+    document.rename(flow, "Mini").unwrap();
+    let path = scratch("mini.calmflow");
+    save_flow(&mut document, flow, &path).unwrap();
+    assert!(matches!(&document.settings(flow).iter().find(|s| s.name == "file").unwrap().value, SettingValue::Text { text } if *text == path));
+
+    // Into the barest patch, beside a saw of its own, which is taken out to hear the flow alone.
+    let mut other = calmsynth_editing::saw_patch();
+    let saw = named(&other, "VA1");
+    other.remove(saw).unwrap();
+    let made = insert_flow(&mut other, &path, None).unwrap().made[0];
+    assert_eq!(other.name(made), Some("Mini"));
+    assert_eq!(other.within(made).len(), document.within(flow).len());
+    let faces = calmsynth_engine::flows::interface(&other, made);
+    assert_eq!(faces.len(), 1);
+    assert_eq!(faces[0].label, "cutoff");
+    assert_eq!(other.rest(faces[0].control.port(0)), Some(5.0));
+    // The voice sum here is the saw patch's, at a quarter; the synth's is at 0.3.
+    let sum = named(&other, "voice sum");
+    other.set_rest(sum.port(SummedVoices::AMPLITUDE), 0.3).unwrap();
+    assert_same_bits(&played(&other), &played(&document));
+
+    // Twice, and every name is still one module's.
+    let again = insert_flow(&mut other, &path, None).unwrap().made[0];
+    assert_ne!(other.name(again), Some("Mini"));
+    let mut names: Vec<&str> = other.modules().map(|(id, _)| other.name(id).unwrap()).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), other.modules().count());
+    assert!(insert_flow(&mut other, &scratch("missing.calmflow"), None).is_err());
+}
+
+#[test]
+fn a_flow_updated_from_its_file_keeps_its_name_its_controls_and_what_moves_them() {
+    let (synth, flow, control) = synth_flow();
+    let mut document = synth.document;
+    let path = scratch("update.calmflow");
+    save_flow(&mut document, flow, &path).unwrap();
+    // The player turns the cutoff and puts an LFO on it, and renames the flow.
+    document.set_rest(control.port(0), 7.0).unwrap();
+    let lfo = document.add(Oscillator::hertz(3.0));
+    gestures::connect(&mut document, lfo.port(0), control.port(0)).unwrap();
+    document.rename(flow, "Lead").unwrap();
+    // The maker adds a control and counts the version up, in the file.
+    let mut maker = calmsynth_editing::flows::flow_document(&document, flow).unwrap();
+    let theirs = named(&maker, "Lead");
+    let added = maker.add(Control::number("drive", 0.0, 1.0, ""));
+    maker.set_flow(added, Some(theirs)).unwrap();
+    let spec = maker.spec(theirs).unwrap().with_setting("version", &SettingChange::Whole(2)).unwrap();
+    maker.replace(theirs, spec).unwrap();
+    save_flow(&mut maker, theirs, &path).unwrap();
+
+    let said = update_flow(&mut document, flow).unwrap();
+    assert_eq!(said, vec!["Lead from version 0 to 2.".to_string(), "New: drive.".to_string()]);
+    let made = named(&document, "Lead");
+    let faces = calmsynth_engine::flows::interface(&document, made);
+    let cutoff = faces.iter().find(|face| face.label == "cutoff").unwrap();
+    assert_eq!(document.rest(cutoff.control.port(0)), Some(7.0));
+    let moved_by_lfo = document.connections().any(|(_, c)| {
+        c.to == cutoff.control.port(0) && document.connections().any(|(_, d)| d.from == lfo.port(0) && d.to.module == c.from.module)
+    });
+    assert!(moved_by_lfo, "the LFO still moves the cutoff");
+    assert!(faces.iter().any(|face| face.label == "drive"));
+    assert!(!document.modules().any(|(id, _)| id == flow), "the old flow is gone");
+}
+
+#[test]
+fn a_flow_deleted_takes_everything_within_it_and_what_moved_its_controls() {
+    let (mut synth, flow, control) = synth_flow();
+    let lfo = synth.document.add(Oscillator::hertz(3.0));
+    gestures::connect(&mut synth.document, lfo.port(0), control.port(0)).unwrap();
+    let before = synth.document.modules().count();
+    let within = synth.document.within(flow).len();
+    gestures::remove_module(&mut synth.document, flow).unwrap();
+    // The flow, everything within it, and the LFO's modulation of the control.
+    assert_eq!(synth.document.modules().count(), before - within - 2);
+    assert!(synth.document.module(lfo).is_some());
+}
+
+#[test]
+fn a_flow_copied_is_copied_whole_with_what_moves_its_controls_from_outside() {
+    let (mut synth, flow, control) = synth_flow();
+    let lfo = synth.document.add(Oscillator::hertz(3.0));
+    gestures::connect(&mut synth.document, lfo.port(0), control.port(0)).unwrap();
+    let copy = gestures::duplicate(&mut synth.document, flow).unwrap();
+    assert_eq!(synth.document.within(copy).len(), synth.document.within(flow).len());
+    let faces = calmsynth_engine::flows::interface(&synth.document, copy);
+    assert_eq!(faces.len(), 1);
+    assert_eq!(synth.document.rest(faces[0].control.port(0)), Some(5.0));
+    let modulations_from_lfo = synth.document.connections().filter(|(_, c)| c.from == lfo.port(0)).count();
+    assert_eq!(modulations_from_lfo, 2);
+}
+
+#[test]
+fn a_flow_dissolved_leaves_its_modules_playing_as_they_did() {
+    let (mut synth, flow, _) = synth_flow();
+    let before = played(&synth.document);
+    dissolve_flow(&mut synth.document, flow).unwrap();
+    assert!(synth.document.modules().all(|(id, _)| synth.document.flow(id).is_none()));
+    assert_same_bits(&played(&synth.document), &before);
+}
+
+#[test]
+fn a_flow_muted_is_silent_and_soloed_silences_what_is_beside_it() {
+    let (mut synth, flow, _) = synth_flow();
+    synth.document.set_muted(flow, true).unwrap();
+    assert!(played(&synth.document).iter().all(|&x| x == 0.0));
+    synth.document.set_muted(flow, false).unwrap();
+    let whole = played(&synth.document);
+    // A second saw beside the flow, which its solo silences.
+    let other = synth.document.add(Oscillator::ratio(2.0));
+    synth.document.connect(other.port(0), synth.sum.port(SummedVoices::AUDIO)).unwrap();
+    synth.document.set_soloed(flow, true).unwrap();
+    assert_same_bits(&played(&synth.document), &whole);
+}
+
+#[test]
+fn a_module_inserted_goes_into_the_flow_its_place_is_in() {
+    let (mut synth, flow, control) = synth_flow();
+    let into_filter = synth.document.connections().find(|(_, c)| c.to == synth.filter.port(Filter::AUDIO)).unwrap().0;
+    let between = gestures::insert(&mut synth.document, Insert::Between(into_filter), std::sync::Arc::new(Filter::low_pass(5000.0))).unwrap();
+    assert_eq!(synth.document.flow(between), Some(flow));
+    let before = gestures::insert(&mut synth.document, Insert::Before(control.port(0)), std::sync::Arc::new(Oscillator::hertz(1.0))).unwrap();
+    assert_eq!(synth.document.flow(before), None, "an LFO on a control is outside its flow");
+    let beside = gestures::insert(&mut synth.document, Insert::Beside(synth.saw), std::sync::Arc::new(Oscillator::ratio(1.0))).unwrap();
+    assert_eq!(synth.document.flow(beside), Some(flow));
+}
+
+#[test]
+fn a_control_s_description_works_out_its_formulas() {
+    let (mut synth, flow, control) = synth_flow();
+    let spec = synth
+        .document
+        .spec(control)
+        .unwrap()
+        .with_setting("description", &SettingChange::Text("Cutoff. At {value}, {100 * 2 ^ value} Hz; {nonsense +}.".into()))
+        .unwrap();
+    synth.document.replace(control, spec).unwrap();
+    let face = calmsynth_editing::flows::face(&synth.document, flow, control).unwrap();
+    assert_eq!(face.description, "Cutoff. At 5, 3200 Hz; {nonsense +}.");
+    assert_eq!(face.label, "cutoff");
+    let message = calmsynth_editing::patch_message(&synth.document, None, 0, 0);
+    let module = message.patch.modules.iter().find(|m| m.id == control.number()).unwrap();
+    assert_eq!(module.flow, Some(flow.number()));
+    assert_eq!(module.face.as_ref().unwrap().description, face.description);
+}
+
+#[test]
+fn a_flow_cannot_hold_itself_nor_be_replaced() {
+    let (mut synth, flow, _) = synth_flow();
+    let inner = make_flow(&mut synth.document, &[synth.envelope]).unwrap();
+    assert!(synth.document.set_flow(flow, Some(inner)).is_err());
+    assert!(synth.document.set_flow(flow, Some(flow)).is_err());
+    assert!(synth.document.set_flow(synth.saw, Some(synth.filter)).is_err());
+    assert!(gestures::replace(&mut synth.document, flow, std::sync::Arc::new(Filter::low_pass(100.0))).is_err());
+}

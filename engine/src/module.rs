@@ -248,6 +248,9 @@ pub struct Input {
     /// Which half of a module of two halves it is in; the voice half for every port of a module
     /// of one.
     pub half: Half,
+    /// Whether a rest set while playing is heard at once, rather than in a straight line over
+    /// [`REST_GLIDE_SECONDS`]: a choice, whose line would pass through the options between.
+    pub steps: bool,
 }
 
 impl Input {
@@ -276,6 +279,7 @@ impl Input {
             range: None,
             category: "",
             half: Half::Voice,
+            steps: false,
         }
     }
 
@@ -310,6 +314,7 @@ impl Input {
             range: None,
             category: "",
             half: Half::Voice,
+            steps: false,
         }
     }
 
@@ -403,6 +408,11 @@ impl Input {
 
     pub const fn used(self, used: bool) -> Self {
         Self { used, ..self }
+    }
+
+    /// The same input, a rest set while playing heard at once ([`Input::steps`]).
+    pub const fn stepping(self) -> Self {
+        Self { steps: true, ..self }
     }
 
     /// A frequency, in two channels, in hertz, resting at `rest`: what an oscillator plays with no
@@ -578,6 +588,10 @@ pub struct Output {
     /// Which half of a module of two halves it is in; the voice half for every port of a module
     /// of one.
     pub half: Half,
+    /// Whether it gives out a value in the units of whatever input it goes to, as a morph's
+    /// targets do, so that a connection from it to a parameter is made straight, never by way
+    /// of a modulation.
+    pub in_units: bool,
 }
 
 impl Output {
@@ -607,6 +621,7 @@ impl Output {
             highest,
             category: "",
             half: Half::Voice,
+            in_units: false,
         }
     }
 
@@ -636,6 +651,7 @@ impl Output {
             highest,
             category: "",
             half: Half::Voice,
+            in_units: false,
         }
     }
 }

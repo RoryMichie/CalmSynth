@@ -44,6 +44,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * gestures.rs: the controller's gestures on the document.
 * glide.rs: smart poly glide.
 * glitch.rs: the buffer glitch against Buffr Glitch.
+* flows.rs: flows, their controls, and the morph (docs/engine/flows.md, section 7).
 * grafting.rs: inserting from another patch.
 * granular.rs: the granular oscillator and the granulator.
 * halves.rs: modules of two halves against the reference, in any blocks and among shards.

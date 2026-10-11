@@ -81,6 +81,8 @@ fn sample_patch() -> Patch {
                 soloed: false,
                 silenced: false,
                 bypassed: false,
+                flow: None,
+                face: None,
                 inputs: vec![input("audio", true, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![],
@@ -98,6 +100,8 @@ fn sample_patch() -> Patch {
                 soloed: false,
                 silenced: false,
                 bypassed: false,
+                flow: None,
+                face: None,
                 inputs: vec![
                     input("pitch", false, Combines::Adds),
                     input("phase", false, Combines::Adds),
@@ -163,6 +167,8 @@ fn sample_patch() -> Patch {
                 soloed: true,
                 silenced: false,
                 bypassed: false,
+                flow: None,
+                face: None,
                 inputs: vec![input("pitch", false, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![Setting {
@@ -187,6 +193,55 @@ fn sample_patch() -> Patch {
                     value: SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve },
                     description: "The curve, as a formula of t.".into(),
                 }],
+            },
+            Module {
+                id: 3,
+                name: "Mini".into(),
+                kind: "flow".into(),
+                description: "A flow.".into(),
+                core: false,
+                modulation: false,
+                voicing: Voicing::Global,
+                voicing_fixed: true,
+                muted: false,
+                soloed: false,
+                silenced: false,
+                bypassed: false,
+                flow: None,
+                face: None,
+                inputs: vec![],
+                outputs: vec![],
+                settings: vec![Setting {
+                    category: String::new(),
+                    name: "description".into(),
+                    value: SettingValue::Text { text: "A small synthesizer.".into() },
+                    description: "What the flow is.".into(),
+                }],
+            },
+            Module {
+                id: 4,
+                name: "control1".into(),
+                kind: "control".into(),
+                description: "A control of a flow.".into(),
+                core: false,
+                modulation: false,
+                voicing: Voicing::Follow,
+                voicing_fixed: false,
+                muted: false,
+                soloed: false,
+                silenced: false,
+                bypassed: false,
+                flow: Some(3),
+                face: Some(Face {
+                    label: "shape".into(),
+                    category: vec!["Oscillators".into(), "Oscillator 2".into()],
+                    kind: FaceKind::Choice,
+                    description: "The wave. At 2, a saw.".into(),
+                    options: vec!["triangle".into(), "saw".into(), "square".into()],
+                }),
+                inputs: vec![input("choice", false, Combines::Adds)],
+                outputs: vec![],
+                settings: vec![],
             },
         ],
         connections: vec![
@@ -651,7 +706,7 @@ fn requests() {
             &format!("request-insert-{name}"),
             request(
                 5,
-                Command::Insert {
+                Command::Insert { flow: None,
                     place,
                     module_kind: "lfo".into(),
                 },
@@ -715,6 +770,7 @@ fn requests() {
         ("choice", SettingChange::Choice { chosen: 3 }),
         ("switch", SettingChange::Switch { on: true }),
         ("formula", SettingChange::Formula { text: "t^2".into() }),
+        ("text", SettingChange::Text { text: "Cutoff, from 0 to 10.".into() }),
     ] {
         check(
             &format!("request-set-setting-{name}"),
@@ -964,6 +1020,21 @@ fn requests() {
         request(26, Command::SetBypassed { module: 3, bypassed: true }),
     );
     check("request-clear-bypasses", request(27, Command::ClearBypasses));
+    check(
+        "request-insert-into-flow",
+        request(28, Command::Insert { place: Place::Free, module_kind: "control".into(), flow: Some(3) }),
+    );
+    check(
+        "request-save-flow",
+        request(29, Command::SaveFlow { module: 3, path: r"C:\Flows\mini.calmflow".into() }),
+    );
+    check(
+        "request-insert-flow",
+        request(30, Command::InsertFlow { path: r"C:\Flows\mini.calmflow".into(), flow: None }),
+    );
+    check("request-update-flow", request(31, Command::UpdateFlow { module: 3 }));
+    check("request-make-flow", request(32, Command::MakeFlow { modules: vec![1, 2] }));
+    check("request-dissolve-flow", request(33, Command::DissolveFlow { module: 3 }));
     check(
         "request-set-velocity-add",
         request(21, Command::SetVelocityAdd { add: -20 }),

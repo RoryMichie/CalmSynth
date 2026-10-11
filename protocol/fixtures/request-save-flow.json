@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 29,
+  "command": {
+    "kind": "save_flow",
+    "module": 3,
+    "path": "C:\\Flows\\mini.calmflow"
+  }
+}

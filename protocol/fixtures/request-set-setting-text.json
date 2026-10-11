@@ -1,0 +1,13 @@
+{
+  "type": "request",
+  "id": 8,
+  "command": {
+    "kind": "set_setting",
+    "module": 1,
+    "setting": "shape",
+    "value": {
+      "kind": "text",
+      "text": "Cutoff, from 0 to 10."
+    }
+  }
+}

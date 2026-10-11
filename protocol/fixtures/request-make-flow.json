@@ -1,0 +1,11 @@
+{
+  "type": "request",
+  "id": 32,
+  "command": {
+    "kind": "make_flow",
+    "modules": [
+      1,
+      2
+    ]
+  }
+}

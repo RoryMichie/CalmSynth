@@ -82,6 +82,23 @@ pub fn graft(
     chosen: &[ModuleId],
     graft: Graft,
 ) -> Result<Grafted, String> {
+    graft_into(document, from, chosen, graft, None)
+}
+
+/// As [`graft`], into the flow `into` says where it says one (its inner `None` the patch
+/// itself), and otherwise into the flow the place is in. A module a flow held in the other patch
+/// goes into that flow's copy, where the flow comes too.
+pub fn graft_into(
+    document: &mut Document,
+    from: &Document,
+    chosen: &[ModuleId],
+    graft: Graft,
+    into: Option<Option<ModuleId>>,
+) -> Result<Grafted, String> {
+    let into = into.unwrap_or_else(|| match graft {
+        Graft::Insert(how) => gestures::flow_for(document, how),
+        Graft::Replace(module) => document.flow(module),
+    });
     let name_of = |id: ModuleId| from.name(id).unwrap_or_default().to_string();
     let mut picked = BTreeSet::new();
     for &id in chosen {
@@ -240,6 +257,15 @@ pub fn graft(
         if !spec.is_modulation() {
             made.push(added);
         }
+    }
+
+    // Each into its flow: the copy of the one that held it, or where the graft goes.
+    for (&id, &added) in &here {
+        let flow = match from.flow(id) {
+            Some(flow) if here.contains_key(&flow) => Some(here[&flow]),
+            _ => into,
+        };
+        document.set_flow(added, flow).map_err(|e| e.to_string())?;
     }
 
     // The connections among them, and to the core modules, as they were.

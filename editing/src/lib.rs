@@ -7,7 +7,8 @@
 mod graft;
 mod tables;
 
-pub use graft::{Graft, Grafted, graft};
+pub use graft::{Graft, Grafted, graft, graft_into};
+pub mod flows;
 
 pub use tables::{Surroundings, is_slow, made_table, read_table, save_table, set_table, table_of};
 
@@ -163,6 +164,13 @@ fn message(
             },
             core: spec.is_core(),
             modulation: spec.is_modulation(),
+            flow: document.flow(id).map(ModuleId::number),
+            face: document.flow(id).and_then(|flow| flows::face(document, flow, id)).map(|mut face| {
+                if !described {
+                    face.description.clear();
+                }
+                face
+            }),
             voicing_fixed: spec.voicing_is_fixed(),
             settings: document
                 .settings(id)
@@ -346,6 +354,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
                     FormulaAbout::Function => protocol::FormulaAbout::Function,
                 },
             },
+            SettingValue::Text { text } => protocol::SettingValue::Text { text },
             SettingValue::Sample {
                 name,
                 missing,
@@ -420,6 +429,16 @@ pub fn edit_saying(
                 ..Edited::default()
             })
         }
+        Command::InsertFlow { path, flow } => {
+            let mut trial = document.clone();
+            let grafted = flows::insert_flow(&mut trial, &path, flow.map(ModuleId::from_number))?;
+            *document = trial;
+            Ok(Edited { made: grafted.made.first().copied(), said: grafted.said, ..Edited::default() })
+        }
+        Command::UpdateFlow { module } => Ok(Edited {
+            said: flows::update_flow(document, ModuleId::from_number(module))?,
+            ..Edited::default()
+        }),
         command => Ok(Edited {
             made: edit_with(document, command, surroundings)?,
             said: Vec::new(),
@@ -510,7 +529,24 @@ pub fn edit_with(
             ConnectionId::from_number(connection),
         )),
         Command::RemoveModule { module: id } => done(gestures::remove_module(document, module(id))),
-        Command::Insert { place, module_kind } => {
+        Command::SaveFlow { module: id, path } => flows::save_flow(document, module(id), &path).map(|()| None),
+        command @ (Command::InsertFlow { .. } | Command::UpdateFlow { .. }) => {
+            edit_saying(document, command, surroundings).map(|edited| edited.made)
+        }
+        Command::MakeFlow { modules } => {
+            let modules: Vec<ModuleId> = modules.into_iter().map(module).collect();
+            let mut trial = document.clone();
+            let made = flows::make_flow(&mut trial, &modules)?;
+            *document = trial;
+            Ok(Some(made))
+        }
+        Command::DissolveFlow { module: id } => {
+            let mut trial = document.clone();
+            flows::dissolve_flow(&mut trial, module(id))?;
+            *document = trial;
+            Ok(None)
+        }
+        Command::Insert { place, module_kind, flow } => {
             let entry = calmsynth_engine::kinds::entry(&module_kind)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
             let (title, make) = (entry.title(), || entry.make());
@@ -525,9 +561,16 @@ pub fn edit_with(
                     "The {title} has no sound input; insert it before an input, beside, or free instead."
                 ));
             }
-            gestures::insert(document, insert_at(place), make())
-                .map(Some)
-                .map_err(words)
+            if let Some(flow) = flow
+                && !document.is_flow(module(flow))
+            {
+                return Err("that module is not a flow".into());
+            }
+            let made = gestures::insert(document, insert_at(place), make()).map_err(words)?;
+            if let Some(flow) = flow {
+                document.set_flow(made, Some(module(flow))).map_err(words)?;
+            }
+            Ok(Some(made))
         }
         Command::SplitPoint { module: id, point } => done(gestures::reshape(
             document,
@@ -592,6 +635,7 @@ pub fn edit_with(
                     SettingChange::Choice(chosen as usize)
                 }
                 protocol::SettingChange::Switch { on } => SettingChange::Switch(on),
+                protocol::SettingChange::Text { text } => SettingChange::Text(text),
                 // A formula is worked out here, into the table the engine plays, and refused
                 // in its own words where it cannot be. What it is a formula of is the setting's
                 // to say; a setting the module does not offer is a curve's, and refused below.

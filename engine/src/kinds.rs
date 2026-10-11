@@ -14,7 +14,7 @@ use crate::modules::{DryWet,
     Gain, Ladder, Logic, MidiController, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Supertap, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, SpreadPhaserEffect, Flanger, Reverb, HallReverb, PlateReverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, ThreeBandCompressor, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, DigitalLadderFilter, SaturatingLadderFilter, RingModulator, LoopedLowPassFilter, DistortedCombFilter, ScreamFilter, FeedbackCombFilter, CombReverbFilter, StagePhaserFilter, VowelFilter, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
     SummedVoices, WavetableOscillator, FrameInterpolation, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
-    Constant, Function, Map, InstrumentKit, DcBlocker, PhaseInverter, MidSideSplit, MidSideJoin, Reverb1, Reverb2, SpringReverb, Nimbus,
+    Constant, Control, Flow, Function, Map, Morph, InstrumentKit, DcBlocker, PhaseInverter, MidSideSplit, MidSideJoin, Reverb1, Reverb2, SpringReverb, Nimbus,
 };
 
 /// A kind of module.
@@ -42,13 +42,15 @@ const EFFECTS: &str = "effects";
 const MIXING: &str = "mixing";
 const MODULATORS: &str = "modulators";
 const LOGIC: &str = "logic";
+/// Flows, their controls, and the morph: docs/engine/flows.md.
+const FLOWS: &str = "flows";
 const DEBUGGING: &str = "debugging";
 /// The modules every patch has, and modulations: never in the player's list.
 const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
 pub const CATEGORIES: &[&str] =
-    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, DEBUGGING];
+    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, FLOWS, DEBUGGING];
 
 /// What a module the engine calls `name` is, for a player who asks, as [`about`](crate::about)
 /// has it; the output is there too, though it is not a kind.
@@ -709,6 +711,30 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: MODULATORS,
             make: || Arc::new(Macro::new(0)),
+        },
+        Kind {
+            key: "flow",
+            name: "flow",
+            title: "flow",
+            insertable: true,
+            category: FLOWS,
+            make: || Arc::new(Flow::default()),
+        },
+        Kind {
+            key: "control",
+            name: "control",
+            title: "control",
+            insertable: true,
+            category: FLOWS,
+            make: || Arc::new(Control::default()),
+        },
+        Kind {
+            key: "morph",
+            name: "morph",
+            title: "morph",
+            insertable: true,
+            category: FLOWS,
+            make: || Arc::new(Morph::default()),
         },
         Kind {
             key: "alternator",

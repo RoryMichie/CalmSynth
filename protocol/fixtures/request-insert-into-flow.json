@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 28,
+  "command": {
+    "kind": "insert",
+    "place": {
+      "kind": "free"
+    },
+    "module_kind": "control",
+    "flow": 3
+  }
+}
