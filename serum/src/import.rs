@@ -667,11 +667,9 @@ impl Builder {
             let position_spread = unison > 1
                 && ((p(patch, &format!("{letter} Uni WTPos")) - 0.5).abs() > 0.01 || modulated.contains(&uni_position));
             if position_spread {
-                if stepped.is_some() {
-                    self.say(format!("{name}: Serum spreads its table position over the unison copies; with its stepped table, here every copy has the same."));
-                } else {
-                    self.setting(&name, "interpolation", "audio-rate crossfade");
-                }
+                // The audio-rate step plays a stepped table's nearest frame as the instant step
+                // does, and lets each copy play its own.
+                self.setting(&name, "interpolation", if stepped.is_some() { "audio-rate step" } else { "audio-rate crossfade" });
             }
             self.setting(&name, "random phase", &n(p(patch, &format!("{letter} RandPhase"))));
             let range = f64::from(range_word(patch, osc));
@@ -691,7 +689,12 @@ impl Builder {
                 _ => Curve::Line(0.0, 1.0),
             };
             put(&mut targets, index(&format!("{letter} WTPos")), t("frame", frame));
-            put(&mut targets, uni_position, t("frame spread", Curve::Line(-1.0, 1.0)));
+            // In the frame's terms: a stepped table's frame line is n / (n - 1) of the knob.
+            let scale = match stepped {
+                Some(n) if n > 1 => n as f64 / (n as f64 - 1.0),
+                _ => 1.0,
+            };
+            put(&mut targets, uni_position, t("frame spread", Curve::Line(-scale, scale)));
             put(&mut targets, index(&format!("{letter} UniDet")), t("detune", Curve::Detune(range)));
             put(&mut targets, index(&format!("{letter} UniBlend")), t("blend", Curve::Line(0.0, 1.0)));
             put(&mut targets, index(&format!("{letter} Uni LR")), t("spread", Curve::Line(0.0, 1.0)));

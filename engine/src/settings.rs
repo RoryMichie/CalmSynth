@@ -283,6 +283,7 @@ pub(crate) mod options {
         "instant step",
         "spectral",
         "sweep",
+        "audio-rate step",
     ];
     pub const SYNC_MODES: &[&str] = &["off", "hard", "reverse", "window"];
     /// Whether a jump is smoothed over the sample either side: an oscillator's or an MSEG's

@@ -34,27 +34,31 @@ pub enum FrameInterpolation {
     Spectral,
     /// Each harmonic crossfaded over its own stretch, by its octave, as the sweep input says.
     Sweep,
+    /// The nearest frame sample by sample, read from the table's mipmaps as the audio-rate
+    /// crossfade reads them, so that each unison copy may play a frame of its own.
+    AudioRateStep,
 }
 
-const FRAME_INTERPOLATIONS_IN_ORDER: [FrameInterpolation; 6] = [
+const FRAME_INTERPOLATIONS_IN_ORDER: [FrameInterpolation; 7] = [
     FrameInterpolation::Crossfade,
     FrameInterpolation::AudioRateCrossfade,
     FrameInterpolation::SmoothedStep,
     FrameInterpolation::InstantStep,
     FrameInterpolation::Spectral,
     FrameInterpolation::Sweep,
+    FrameInterpolation::AudioRateStep,
 ];
 
 impl FrameInterpolation {
     fn steps(self) -> bool {
-        matches!(self, Self::SmoothedStep | Self::InstantStep)
+        matches!(self, Self::SmoothedStep | Self::InstantStep | Self::AudioRateStep)
     }
 
     /// What the table is asked for, with the sweep's amount.
     fn of_table(self, sweep: f32) -> Interpolation {
         match self {
             Self::Crossfade | Self::AudioRateCrossfade => Interpolation::Crossfade,
-            Self::SmoothedStep | Self::InstantStep => Interpolation::Step,
+            Self::SmoothedStep | Self::InstantStep | Self::AudioRateStep => Interpolation::Step,
             Self::Spectral => Interpolation::Spectral,
             Self::Sweep => Interpolation::Sweep(sweep),
         }
@@ -442,7 +446,7 @@ impl WavetableOscillator {
     }
 
     fn audio_rate(&self) -> bool {
-        self.interpolation == FrameInterpolation::AudioRateCrossfade
+        matches!(self.interpolation, FrameInterpolation::AudioRateCrossfade | FrameInterpolation::AudioRateStep)
     }
 }
 
@@ -929,7 +933,7 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("frame spread", 0.0, Combines::Adds)
                 .range(-1.0, 1.0)
                 .in_category("unison")
-                .used(self.interpolation == FrameInterpolation::AudioRateCrossfade && self.unison > 1),
+                .used(self.audio_rate() && self.unison > 1),
         ]
     }
 
@@ -1592,6 +1596,7 @@ impl Wavetables {
     ) {
         let syncing = SYNCING;
         let instant = self.interpolation == FrameInterpolation::InstantStep;
+        let stepping = self.interpolation == FrameInterpolation::AudioRateStep;
         let copies_heard = outputs.heard(WavetableOscillator::COPIES_OUT);
         let (ranks, of_rank, copies) = (self.ranks, self.of_rank, self.copies);
         let frame_weights = self.frame_weights;
@@ -1672,6 +1677,8 @@ impl Wavetables {
                     Some(mipmaps) if MIPMAPPED => {
                         let last = mipmaps.frames() - 1;
                         let along = frame[n].clamp(0.0, 1.0) * last as f32;
+                        // The step takes the nearest frame whole, as the instant step does.
+                        let along = if stepping { along.round() } else { along };
                         let below = (along as usize).min(last);
                         Source::Mipmapped {
                             mipmaps,
@@ -1696,6 +1703,7 @@ impl Wavetables {
                         Some(std::array::from_fn(|lane| {
                             let at = (frame[n] + frame_spread[n] * frame_weights[lane]).clamp(0.0, 1.0);
                             let along = at * last as f32;
+                            let along = if stepping { along.round() } else { along };
                             let below = (along as usize).min(last);
                             (below, (below + 1).min(last), along - below as f32)
                         }))

@@ -1522,3 +1522,20 @@ fn spreads_are_the_same_in_any_blocks_and_as_the_reference_has_it() {
         calmsynth_testing::assert_same_bits(&whole, &reference);
     }
 }
+
+#[test]
+fn the_audio_rate_step_plays_the_nearest_frame_as_the_instant_step_does() {
+    for (frame, octave) in [(0.4, false), (0.6, true)] {
+        let made = |interpolation| WavetableOscillator {
+            frame,
+            interpolation,
+            ..WavetableOscillator::ratio(sine_then_octave(), 1.0)
+        };
+        let (audio_rate, _) = spread(made(FrameInterpolation::AudioRateStep), 0.0, 0.0);
+        let (instant, _) = spread(made(FrameInterpolation::InstantStep), 0.0, 0.0);
+        let worst = audio_rate[..9600].iter().zip(&instant[..9600]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 1e-3, "{frame}: {worst}");
+        let (note, above) = (level_at(&audio_rate, 440.0), level_at(&audio_rate, 880.0));
+        assert!(if octave { above > 0.95 && note < 0.01 } else { note > 0.95 && above < 0.01 }, "{frame}: {note} {above}");
+    }
+}
