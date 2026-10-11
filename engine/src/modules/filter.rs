@@ -23,12 +23,14 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-const RESPONSES: [Response; 5] = [
+const RESPONSES: [Response; 7] = [
     Response::LowPass,
     Response::BandPass,
     Response::HighPass,
     Response::Notch,
     Response::Peak,
+    Response::LowPass6,
+    Response::HighPass6,
 ];
 
 /// The core filter: low pass, band pass, high pass, notch, or peak, two poles, 12 dB an octave.
@@ -126,7 +128,9 @@ impl ModuleSpec for Filter {
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
-            Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
+            Input::parameter("Q", self.q, Combines::Adds)
+                .range(0.0, 30.0)
+                .used(!matches!(self.response, Response::LowPass6 | Response::HighPass6)),
         ]
     }
 

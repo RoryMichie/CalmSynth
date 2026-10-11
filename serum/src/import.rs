@@ -340,7 +340,7 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), steps: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new() };
+    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), steps: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), smoothed: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new() };
     b.build(patch, embedded, places);
     let macros: Vec<(usize, f32, String)> = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
@@ -397,6 +397,9 @@ struct Builder {
     /// Each input's rest as the parameters that set it add up: (module, input) to units.
     rests: BTreeMap<(String, String), f64>,
     names: Vec<String>,
+    /// Each smoothed LFO's input and the parameter of its smoothing, so that a quicker twin can
+    /// be made for the oscillators' volumes (import/lfo.rs).
+    smoothed: BTreeMap<String, (String, usize)>,
     /// Each of Serum's macros made, by its number from 0, and its module's name.
     macros: BTreeMap<usize, String>,
     /// The modules of the effects rack, all global, as Serum's rack is one chain after the voices.
@@ -915,12 +918,13 @@ impl Builder {
                     // 0 and within 0.2 dB heard at 0.2 to 0.6). Chosen by the 800 presets at
                     // random: of the old presets with a mix below full, the MG ladders of 1.50 to
                     // 1.60 come nearer with no dry (13 of 14, Bass - TKO 8.0 to 0.3 dB heard) and
-                    // every other kind, version, and a mix stored at 0, with the sound as it came;
-                    // so does a mix a slot moves (STR HYBRD Tropical Stabs, an LFO taking it down
-                    // from 1, 3.8 dB heard with the sound as it came and 7.8 with none).
+                    // every other kind, version, and a mix stored at 0, with the sound as it came.
+                    // A mix a slot moves is taken so too: STR HYBRD Tropical Stabs, an LFO taking
+                    // it down from 1, is 6.6 dB heard with the sound as it came and 7.8 with none,
+                    // but 808 - Nodal Point 6.7 and 1.6.
                     let raw = matches!(kind, 84..=88 | 90..=95);
                     let dry = if patch.version <= 0.16 {
-                        if kind <= 3 && patch.version >= 0.15 && mix > 0.001 && !modulated.contains(&index("Fil Mix")) { "" } else { "Filter input" }
+                        if kind <= 3 && patch.version >= 0.15 && mix > 0.001 { "" } else { "Filter input" }
                     } else if raw {
                         "Filter input"
                     } else {
@@ -1133,8 +1137,12 @@ impl Builder {
                 // from -1 to 1: its 0 to 1 is the top half of that, so the slot's bottom is put as
                 // far below again.
                 let lo = if from.ends_with(" faded") || from.ends_with(" smoothed") { 2.0 * lo - hi } else { lo };
+                // Serum smooths an LFO into an oscillator's volume four times as quickly as into
+                // anything else (lfo::quicker).
+                let quick = from.ends_with(" smoothed") && matches!(PARAMS[d].0, "A Vol" | "B Vol" | "Sub Osc Level");
+                let source = if quick { lfo::quicker(self, &from, &mut targets) } else { from.clone() };
                 let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {} {}", m.slot + 1, target.module, target.input) };
-                self.modulate(&from, &out, &knob, "in", lo, hi, &name);
+                self.modulate(&source, &out, &knob, "in", lo, hi, &name);
                 if m.aux != 0 {
                     if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
                         let (alo, ahi) = if m.aux_mode == AuxMode::Inverted { (1.0, 0.0) } else { (0.0, 1.0) };

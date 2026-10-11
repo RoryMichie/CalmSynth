@@ -2,9 +2,9 @@
 
 ## 1. What it is
 
-The core filter: a two-pole state-variable filter, 12 dB an octave, giving low pass, band pass, high pass, notch, or peak. It is clean (no saturation) and stays well behaved however fast its cutoff moves, so any input may be swept at audio rate.
+The core filter: a two-pole state-variable filter, 12 dB an octave, giving low pass, band pass, high pass, notch, or peak; or a one-pole, 6 dB an octave, giving low pass or high pass. It is clean (no saturation) and stays well behaved however fast its cutoff moves, so any input may be swept at audio rate.
 
-The player's list does not show "filter" itself; it shows five shortcuts under filters/state variable, each this module with its response chosen: "low pass", "band pass", "high pass", "notch", "peak" (engine/src/kinds.rs, `shortcuts`). A new filter is a low pass at 1000 Hz, Q 0.7071.
+The player's list does not show "filter" itself; it shows seven shortcuts under filters/state variable, each this module with its response chosen: "low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB" (engine/src/kinds.rs, `shortcuts`). A new filter is a low pass at 1000 Hz, Q 0.7071.
 
 Code: engine/src/modules/filter.rs (`Filter`) over dsp/src/svf.rs (`Svf`).
 
@@ -18,7 +18,7 @@ Inputs:
 
 Settings:
 
-* response: low pass, band pass, high pass, notch, peak.
+* response: low pass, band pass, high pass, notch, peak, low pass 6 dB, high pass 6 dB. The 6 dB ones are one pole and have no Q, which is offered only for the others. The one-pole low pass is a lag for a modulation, its time constant 1 / (2 pi cutoff) seconds: the Serum import smooths an LFO with it.
 * key tracking: a number, 0 to begin with. The cutoff is where it is for the A at 440 Hz and is multiplied by (note / 440) ^ tracking, so at 1 an octave up doubles it.
 
 Output: audio. Voicing: follows its inputs.
@@ -54,6 +54,15 @@ band pass k v1
 high pass x - k v1 - v2
 notch     x - k v1
 peak      x - k v1 - 2 v2
+```
+
+The 6 dB responses are the one-pole in the same trapezoidal form, the bilinear transform of 1 / (1 + s), with the first integrator's state alone:
+
+```text
+v = (x - s) g / (1 + g)
+low pass  v + s
+high pass x - (v + s)
+s = (v + s) + v
 ```
 
 `fast_tan` is Surge's (sst-basic-blocks) Lambert continued fraction to seven terms, `x (-135135 + x^2 (17325 + x^2 (-378 + x^2))) / (-135135 + x^2 (62370 + x^2 (-3150 + 28 x^2)))`: within 1e-5 of tan up to 0.49 of the rate and 5e-5 up to 0.499, in single precision.

@@ -685,7 +685,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "filter",
-        text: "A state-variable filter with two poles, in Andrew Simper's form. It has five responses: low pass, band pass, high pass, notch, and peak. It works out its coefficients afresh at every sample, so its cutoff and Q can be swept at audio rate without zipper noise or blowing up. It sounds clean and precise, and it never adds saturation of its own. You can use it for classic subtractive sweeps, for thinning or darkening a sound, or, with a high Q, for a resonant, vocal edge.",
+        text: "A state-variable filter with two poles, in Andrew Simper's form. It has five responses: low pass, band pass, high pass, notch, and peak; and two of one pole, gentler at 6 dB an octave, a low pass and a high pass. It works out its coefficients afresh at every sample, so its cutoff and Q can be swept at audio rate without zipper noise or blowing up. It sounds clean and precise, and it never adds saturation of its own. You can use it for classic subtractive sweeps, for thinning or darkening a sound, or, with a high Q, for a resonant, vocal edge.",
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
@@ -693,7 +693,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass. Low pass keeps what is below the cutoff, and high pass what is above it. Band pass keeps a band around the cutoff, at its full level whatever the Q. Notch removes a band around the cutoff. Peak keeps everything and adds a resonant boost at the cutoff."),
+            ("response", "Which frequencies pass. Low pass keeps what is below the cutoff, and high pass what is above it. Band pass keeps a band around the cutoff, at its full level whatever the Q. Notch removes a band around the cutoff. Peak keeps everything and adds a resonant boost at the cutoff. Low pass 6 dB and high pass 6 dB are one pole, falling 6 dB an octave past the cutoff with no resonance, so Q does nothing; the low pass smooths a modulation as a lag does, its time constant 1 / (2 pi cutoff) seconds."),
             ("key tracking", FILTER_TRACKING),
         ],
     },

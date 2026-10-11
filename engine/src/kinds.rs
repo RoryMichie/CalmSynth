@@ -968,6 +968,8 @@ pub fn shortcuts() -> &'static [Shortcut] {
         to("high pass", STATE_VARIABLE, "filter", &[("response", "high pass")]),
         to("notch", STATE_VARIABLE, "filter", &[("response", "notch")]),
         to("peak", STATE_VARIABLE, "filter", &[("response", "peak")]),
+        to("low pass 6 dB", STATE_VARIABLE, "filter", &[("response", "low pass 6 dB")]),
+        to("high pass 6 dB", STATE_VARIABLE, "filter", &[("response", "high pass 6 dB")]),
         to("ladder low pass 24 dB", LADDER, "ladder", &[("response", "low pass 24 dB")]),
         to("ladder low pass 12 dB", LADDER, "ladder", &[("response", "low pass 12 dB")]),
         to("ladder band pass", LADDER, "ladder", &[("response", "band pass")]),

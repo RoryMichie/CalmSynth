@@ -143,11 +143,11 @@ fn faded_only(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patc
 }
 
 /// The module an LFO's slots take it from: the LFO, faded in as its delay and rise say, and
-/// smoothed. Serum's smoothing is a time whatever the LFO's rate, measured on a square into a
-/// fine tune: half a jump in 5.4 ms at 0.1, 14.5 at half, 54 at three quarters, and over half a
-/// second at full, nine tenths in about twice that, as a critically damped two-pole low pass:
-/// a low pass at Q 0.5 and 0.44 / t Hz, t the half's time, fitted so that its half comes when
-/// Serum's does (within 0.12 dB heard on the square).
+/// smoothed. Serum's smoothing is a one-pole low pass, the same rising as falling and at any
+/// size of step, its time constant 2.446 ms / ((1 - k)^2 + 0.001): 2.4 ms at none, 9.7 at a
+/// half, 105 at 0.85, 2.44 s at full (measured on a square into a fine tune small enough not to
+/// clip it, at 14 settings each within 2 percent). Made as the core filter's 6 dB low pass at
+/// 1 / (2 pi tau) Hz. A square at a full fine tune clips, which first read as a two-pole.
 pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch, targets: &mut super::Targets) -> String {
     let from = faded_only(b, name, n_lfo, lfo, patch);
     let index = if n_lfo < 4 { 223 + n_lfo } else { 260 + n_lfo };
@@ -156,15 +156,35 @@ pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch:
     if k < 0.005 && !moved {
         return from;
     }
-    const HALF: &[(f64, f64)] = &[(0.0, 0.0003), (0.02, 0.0015), (0.1, 0.0052), (0.25, 0.0068), (0.5, 0.0147), (0.75, 0.0544), (1.0, 0.6)];
-    let cutoffs: Vec<(f64, f64)> = (0..=32).map(|i| {
-        let k = i as f64 / 32.0;
-        (k, (0.44 / Curve::Points(HALF).at(k)).min(20_000.0))
-    }).collect();
     let out = format!("{name} smoothed");
-    b.add("low pass", &out, None);
-    b.set(&out, "Q", 0.5);
-    b.connect(&from, "audio", &out, "audio");
-    super::put(targets, index, Target { module: out.clone(), input: "cutoff".into(), curve: Curve::Points(Box::leak(cutoffs.into_boxed_slice())), offset: 0.0 });
+    smoother(b, &out, &from, index, 1.0, targets);
+    b.smoothed.insert(out.clone(), (from, index));
+    out
+}
+
+/// The one-pole low pass `out` of `from`, its cutoff 1 / (2 pi tau) times `quicken` as
+/// parameter `index` sets it.
+fn smoother(b: &mut Builder, out: &str, from: &str, index: usize, quicken: f64, targets: &mut super::Targets) {
+    let cutoffs: Vec<(f64, f64)> = (0..=128).map(|i| {
+        let k = i as f64 / 128.0;
+        (k, quicken * ((1.0 - k).powi(2) + 0.001) / (std::f64::consts::TAU * 0.002446))
+    }).collect();
+    b.add("filter", out, None);
+    b.setting(out, "response", "low pass 6 dB");
+    b.connect(from, "audio", out, "audio");
+    super::put(targets, index, Target { module: out.into(), input: "cutoff".into(), curve: Curve::Points(Box::leak(cutoffs.into_boxed_slice())), offset: 0.0 });
+}
+
+/// A twin of the smoothed LFO `smoothed` four times as quick, made once, which Serum's
+/// oscillators' volumes take: a square into Osc A's volume or the sub's falls with a time
+/// constant of 2.6 ms at a smoothing of half and 27 at 0.85, where into a fine tune, a filter's
+/// cutoff, the noise's level, a pan, or the distortion's drive it is 9.75 and 104 (measured;
+/// Osc A's volume 9.3 dB heard from Serum at the slower and 0.3 at the quicker).
+pub(super) fn quicker(b: &mut Builder, smoothed: &str, targets: &mut super::Targets) -> String {
+    let out = format!("{smoothed} quickly");
+    if !b.names.contains(&out) {
+        let (from, index) = b.smoothed[smoothed].clone();
+        smoother(b, &out, &from, index, 4.0, targets);
+    }
     out
 }

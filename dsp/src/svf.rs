@@ -24,6 +24,10 @@ pub enum Response {
     HighPass,
     Notch,
     Peak,
+    /// A one-pole low pass, 6 dB an octave, the bilinear transform of 1 / (1 + s): no Q.
+    LowPass6,
+    /// A one-pole high pass, 6 dB an octave: the sound less the one-pole low pass.
+    HighPass6,
 }
 
 /// The least and most Q: below 0.1 the filter is all but flat, and above 25 it rings for seconds.
@@ -122,6 +126,22 @@ impl Svf {
         period: f32,
         output: &mut [f32],
     ) {
+        if matches!(response, Response::LowPass6 | Response::HighPass6) {
+            // The one-pole in the same trapezoidal form, its one state the first integrator's:
+            // v = (x - s) g / (1 + g), the low pass v + s, and s moved on to the low pass plus v.
+            let mut state = self.ic1;
+            let high = response == Response::HighPass6;
+            for ((&x, &hertz), out) in input.iter().zip(cutoff).zip(output.iter_mut()) {
+                let along = (hertz * scale * period).clamp(0.0, 0.499);
+                let g = fast_tan(std::f32::consts::PI * along);
+                let v = (x - state) * g / (1.0 + g);
+                let low = v + state;
+                state = low + v;
+                *out = if high { x - low } else { low };
+            }
+            self.ic1 = state;
+            return;
+        }
         let (mut ic1, mut ic2) = (self.ic1, self.ic2);
         let samples = input.iter().zip(cutoff).zip(q).zip(output.iter_mut());
         for (((&x, &hertz), &q), out) in samples {
@@ -141,6 +161,7 @@ impl Svf {
                 Response::HighPass => x - k * v1 - v2,
                 Response::Notch => x - k * v1,
                 Response::Peak => x - k * v1 - 2.0 * v2,
+                Response::LowPass6 | Response::HighPass6 => unreachable!(),
             };
         }
         (self.ic1, self.ic2) = (ic1, ic2);
@@ -173,6 +194,8 @@ mod tests {
             Response::HighPass => w * w / d,
             Response::Notch => (1.0 - w * w).abs() / d,
             Response::Peak => (1.0 + w * w) / d,
+            Response::LowPass6 => 1.0 / (1.0 + w * w).sqrt(),
+            Response::HighPass6 => w / (1.0 + w * w).sqrt(),
         }
     }
 
@@ -186,6 +209,8 @@ mod tests {
             Response::HighPass,
             Response::Notch,
             Response::Peak,
+            Response::LowPass6,
+            Response::HighPass6,
         ];
         for response in responses {
             for (cutoff, q) in [(1000.0f32, 0.7071f32), (300.0, 4.0), (5000.0, 0.5)] {
