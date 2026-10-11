@@ -7,13 +7,15 @@ use calmsynth_dsp::oscillator::CYCLE;
 use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase, step_of};
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
-use calmsynth_dsp::warp::{PhaseWarp, Warp};
+use calmsynth_dsp::mseg::Bend;
+use calmsynth_dsp::warp::{PhaseWarp, Warp, remap};
 use calmsynth_dsp::wavetable::{
     BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Mipmaps, Wave, Wavetable,
 };
 
 use super::random::{draw, seed};
 use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
+use super::mseg::{MsegPoint, PointSet, PointShape, curve_of};
 use super::{Retrigger, same};
 use crate::document::EditError;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -103,7 +105,7 @@ const SYNC_SMOOTHINGS_IN_ORDER: [SyncSmoothing; 2] = [SyncSmoothing::Smooth, Syn
 pub const ALIASED: u32 = u32::MAX;
 
 /// The phase warps, in the order the warp setting lists them.
-const PHASE_WARPS_IN_ORDER: [PhaseWarp; 16] = [
+const PHASE_WARPS_IN_ORDER: [PhaseWarp; 20] = [
     PhaseWarp::None,
     PhaseWarp::Sync,
     PhaseWarp::Formant,
@@ -120,7 +122,32 @@ const PHASE_WARPS_IN_ORDER: [PhaseWarp; 16] = [
     PhaseWarp::SyncAtStart,
     PhaseWarp::SyncTapered,
     PhaseWarp::SyncWindowed,
+    PhaseWarp::Remap(1),
+    PhaseWarp::Remap(2),
+    PhaseWarp::Remap(3),
+    PhaseWarp::Remap(4),
 ];
+
+/// The remap's curve, as an MSEG's points: each start a place in the cycle from 0 to 1, each
+/// length a share of the curve's width, as the lengths are added up and the whole made one
+/// cycle; the last point's length is not used (section 3.11).
+pub(crate) const REMAP_POINTS: PointSet = PointSet {
+    prefix: "remap point",
+    shape: PointShape {
+        start_range: (0.0, 1.0),
+        start_depth: (0.0, 0.25),
+        start_nudge: 0.05,
+        length_unit: "",
+        length_depth: (0.0, 0.1),
+        length_nudge: 0.05,
+    },
+};
+
+/// The most points a remap curve takes.
+pub const MOST_REMAP_POINTS: usize = 256;
+
+/// The places a remap's curve is worked out at, the last at 1.
+const REMAP_TABLE: usize = 1025;
 
 /// The spectral warps, in the order the spectral warp setting lists them.
 const SPECTRAL_WARPS_IN_ORDER: [SpectralWarp; 11] = [
@@ -287,6 +314,8 @@ pub struct WavetableOscillator {
     /// Where the sync window rests, from 0, never, to 1, always: how near the end of its own
     /// cycle the oscillator must be for a rise at the sync input to send it back.
     pub sync_window: f32,
+    /// The remap's curve, which the remap warps read the phase through.
+    pub remap: Arc<[MsegPoint]>,
 }
 
 /// The steps an octave the quality setting offers, in its order, 0 for exact.
@@ -338,6 +367,9 @@ impl WavetableOscillator {
     pub const WARP_SPREAD: usize = 15;
     /// How far the copies' frames are spread from the frame, -1 to 1.
     pub const FRAME_SPREAD: usize = 16;
+    /// The remap curve's first point's start; each point has three inputs, its start, length,
+    /// and halfway.
+    pub const REMAP_FIRST: usize = 17;
 
     /// The sound.
     pub const AUDIO_OUT: usize = 0;
@@ -409,6 +441,7 @@ impl WavetableOscillator {
             sync: SyncMode::Off,
             sync_smoothing: SyncSmoothing::Smooth,
             sync_window: 0.5,
+            remap: Arc::from(vec![MsegPoint::new(0.0, 1.0), MsegPoint::new(1.0, 0.0)]),
         }
     }
 
@@ -443,6 +476,11 @@ impl WavetableOscillator {
     /// The rebuild time in samples, at least one; as long as there are, past them.
     fn every(&self, config: &EngineConfig) -> u32 {
         ((self.rebuild_milliseconds * config.sample_rate / 1000.0).round() as u32).max(1)
+    }
+
+    /// Whether a remap is the warp.
+    fn remapping(&self) -> bool {
+        matches!(self.warp, PhaseWarp::Remap(_))
     }
 
     fn audio_rate(&self) -> bool {
@@ -565,6 +603,12 @@ struct Wavetables {
     /// How far each lane's warp amount and frame move for a spread of 1 (section 3.10).
     warp_weights: [f32; MOST_COPIES],
     frame_weights: [f32; MOST_COPIES],
+    /// The remap: its parts, 0 where the warp is not a remap; its points; each voice's curve
+    /// worked out at [`REMAP_TABLE`] places; and the points' values it was worked out from.
+    remap_parts: u8,
+    remap: Arc<[MsegPoint]>,
+    remap_tables: Box<[f32]>,
+    remap_seen: Box<[f32]>,
     /// Each lane's wave over the span, before its level and pan, for the copies output.
     copy_waves: Box<[[f32; CHUNK]]>,
     /// Each pair's share of the way out, bent by the curve.
@@ -731,6 +775,15 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
             Setting {
+                category: "warp",
+                name: "remap points",
+                value: SettingValue::Whole {
+                    value: self.remap.len() as i64,
+                    least: super::mseg::FEWEST_POINTS as i64,
+                    most: MOST_REMAP_POINTS as i64,
+                },
+            },
+            Setting {
                 category: "spectral warp",
                 name: "spectral warp mode",
                 value: choice(
@@ -795,6 +848,11 @@ impl ModuleSpec for WavetableOscillator {
                     options::SMOOTHINGS,
                 ),
             });
+        }
+        // The remap curve's points are offered while a remap is the warp; kept, and settable,
+        // whatever the warp, so that a saved patch loads in any order.
+        if self.remapping() {
+            settings.extend(REMAP_POINTS.settings(&self.remap));
         }
         settings
     }
@@ -861,7 +919,22 @@ impl ModuleSpec for WavetableOscillator {
                 changed.sync_smoothing =
                     SYNC_SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?];
             }
-            _ => return Err(EditError::NoSuchSetting),
+            "remap points" => {
+                let count = change.whole(super::mseg::FEWEST_POINTS as i64, MOST_REMAP_POINTS as i64)? as usize;
+                // A new point starts where the last one does, as an MSEG's does.
+                let mut points = self.remap.to_vec();
+                points.truncate(count);
+                while points.len() < count {
+                    let last = points.last().expect("a remap curve has two points or more");
+                    points.push(MsegPoint::new(last.start, last.length));
+                }
+                changed.remap = Arc::from(points);
+            }
+            _ => {
+                let mut points = self.remap.to_vec();
+                REMAP_POINTS.set(&mut points, name, change)?;
+                changed.remap = Arc::from(points);
+            }
         }
         Ok(Arc::new(changed))
     }
@@ -887,6 +960,23 @@ impl ModuleSpec for WavetableOscillator {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// The remap curve's points split or removed, as an MSEG's are.
+    fn reshaped(
+        &self,
+        change: crate::settings::Reshape,
+        rests: &[f32],
+    ) -> Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError> {
+        let first = WavetableOscillator::REMAP_FIRST;
+        let points = PointSet::resting(&self.remap, rests, first);
+        let (points, after) = PointSet::reshape(points, change, false, MOST_REMAP_POINTS)?;
+        // The inputs before the points stay; a point's three go with their point.
+        let mut moved: Vec<Option<usize>> = (0..first).map(Some).collect();
+        for to in after {
+            moved.extend((0..3).map(|part| to.map(|to| first + 3 * to + part)));
+        }
+        Ok((Arc::new(Self { remap: Arc::from(points), ..self.clone() }), moved))
     }
 
     fn inputs(&self) -> Vec<Input> {
@@ -935,6 +1025,9 @@ impl ModuleSpec for WavetableOscillator {
                 .in_category("unison")
                 .used(self.audio_rate() && self.unison > 1),
         ]
+        .into_iter()
+        .chain(REMAP_POINTS.inputs(&self.remap, self.remapping()))
+        .collect()
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -962,6 +1055,7 @@ impl ModuleSpec for WavetableOscillator {
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         size_of::<Wavetables>()
+            + if self.remapping() { voices * (REMAP_TABLE + 3 * self.remap.len()) * size_of::<f32>() } else { 0 }
             + MOST_COPIES * CHUNK * size_of::<f32>()
             + voices * (size_of::<WaveVoice>() + 2 * Wave::MEMORY)
             + BINS * size_of::<Complex>()
@@ -1101,6 +1195,14 @@ impl ModuleSpec for WavetableOscillator {
             of_rank,
             warp_weights,
             frame_weights,
+            remap_parts: match self.warp {
+                PhaseWarp::Remap(n) => n,
+                _ => 0,
+            },
+            remap: Arc::clone(&self.remap),
+            remap_tables: vec![0.0; if self.remapping() { voices * REMAP_TABLE } else { 0 }].into_boxed_slice(),
+            // Nothing is the NaN with every bit set, so every voice works its curve out at first.
+            remap_seen: vec![f32::from_bits(u32::MAX); if self.remapping() { voices * 3 * self.remap.len() } else { 0 }].into_boxed_slice(),
             copy_waves: vec![[0.0; CHUNK]; MOST_COPIES].into_boxed_slice(),
             outward,
             spaced: self.spread_mode.spaces(copies),
@@ -1420,6 +1522,60 @@ impl Wavetables {
     }
 }
 
+impl Wavetables {
+    /// Works voice `voice`'s remap curve out again where its points' values at sample `n`
+    /// differ from those it was worked out from: at once when a point is set, so that the
+    /// same samples come whatever the host's blocks.
+    fn keep_remap(&mut self, voice: usize, inputs: &Inputs<'_>, n: usize) {
+        let values = 3 * self.remap.len();
+        let seen = &mut self.remap_seen[voice * values..(voice + 1) * values];
+        let mut changed = false;
+        for (i, was) in seen.iter_mut().enumerate() {
+            let value = inputs.mono(WavetableOscillator::REMAP_FIRST + i, voice)[n];
+            if value.to_bits() != was.to_bits() {
+                *was = value;
+                changed = true;
+            }
+        }
+        if changed {
+            let table = &mut self.remap_tables[voice * REMAP_TABLE..(voice + 1) * REMAP_TABLE];
+            remap_curve(&self.remap, seen, table);
+        }
+    }
+}
+
+/// The remap curve at evenly spaced places from 0 to 1 of its width: the points' segments as an
+/// MSEG draws them, each start a level and each length a share, the lengths of all but the last
+/// point made the whole width; `values` each point's start, length, and halfway in turn. With no
+/// width it is the straight line.
+fn remap_curve(points: &[MsegPoint], values: &[f32], table: &mut [f32]) {
+    let count = points.len();
+    let start = |k: usize| values[3 * k];
+    let length = |k: usize| f64::from(values[3 * k + 1].max(0.0));
+    let width: f64 = (0..count - 1).map(length).sum();
+    let last = (table.len() - 1) as f64;
+    if !(width > 0.0) {
+        for (i, out) in table.iter_mut().enumerate() {
+            *out = (i as f64 / last) as f32;
+        }
+        return;
+    }
+    let (mut k, mut before) = (0, 0.0);
+    let mut curve = curve_of(&points[0], Bend::new(f64::from(values[2])));
+    for (i, out) in table.iter_mut().enumerate() {
+        let at = i as f64 / last * width;
+        while k + 2 < count && before + length(k) <= at {
+            before += length(k);
+            k += 1;
+            curve = curve_of(&points[k], Bend::new(f64::from(values[3 * k + 2])));
+        }
+        let span = length(k);
+        let along = if span > 0.0 { ((at - before) / span).clamp(0.0, 1.0) } else { 1.0 };
+        let (a, b) = (start(k), start(k + 1));
+        *out = a + curve.at(along) as f32 * (b - a);
+    }
+}
+
 impl Module for Wavetables {
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, outputs: Outputs<'_>) {
         // Made four times, so that an oscillator not synced runs none of the sync's work, and
@@ -1643,6 +1799,9 @@ impl Wavetables {
                 };
                 let hertz = [pitch[0][n], pitch[1][n]];
                 self.keep_up(voice, detune[n], hertz, blend[n], spread[n], warp[n], warp_spread[n]);
+                if self.remap_parts > 0 {
+                    self.keep_remap(voice, &inputs, n);
+                }
                 // An instant step looks again at once when the nearest frame changes.
                 if instant
                     && let Some(built) = self.voices[voice].built
@@ -1713,8 +1872,15 @@ impl Wavetables {
                 let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
                 let warp_offset = offset_of(warp_phase[n]);
                 // A lane's sample at a phase, as the reading below makes it.
+                let parts = self.remap_parts;
+                let remap_table: &[f32] = if parts > 0 {
+                    &self.remap_tables[voice * REMAP_TABLE..(voice + 1) * REMAP_TABLE]
+                } else {
+                    &[]
+                };
                 let lane_at = |at: Phase, lane: usize| {
                     let at = at.wrapping_add(offsets[lane % 2]);
+                    let at = if parts > 0 { remap(remap_table, parts, playing.warps[lane].amount(), at, warp_offset) } else { at };
                     let (at, loud) = playing.warps[lane].apply(at, warp_offset);
                     let sample = match &lane_frames {
                         Some(frames) => source.read_framed(at, frames[lane]),
@@ -1843,6 +2009,9 @@ impl Wavetables {
                         let mut loud = [1.0f32; GROUP];
                         if warping {
                             for k in 0..GROUP {
+                                if parts > 0 {
+                                    at[k] = remap(remap_table, parts, playing.warps[start + k].amount(), at[k], warp_offset);
+                                }
                                 (at[k], loud[k]) = playing.warps[start + k].apply(at[k], warp_offset);
                             }
                         }

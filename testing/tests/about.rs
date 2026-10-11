@@ -1,6 +1,6 @@
 //! Every kind is described whole: every input, output, and setting of it has words of its own,
-//! as its list makes it and as each of its shortcuts makes it, and nothing is described that the
-//! kind does not have.
+//! as its list makes it, as each of its shortcuts makes it, and with any two of its choices made,
+//! and nothing is described that the kind does not have.
 
 use calmsynth_engine::about::{self, Part};
 use calmsynth_engine::kinds::{kinds, shortcuts};
@@ -39,20 +39,23 @@ fn every_part_of_a_described_kind_is_described() {
         let made: Vec<_> = std::iter::once((kind.make)())
             .chain(shortcuts().iter().filter(|s| s.of == kind.key).map(|s| s.make()))
             .collect();
-        let chosen: Vec<_> = made
-            .iter()
-            .flat_map(|spec| {
-                spec.settings().into_iter().flat_map(move |setting| {
+        // Every choice of every setting, and every choice of those: a remap point's treads are
+        // offered only once a remap is the warp and a staircase its curve.
+        let choices = |spec: &std::sync::Arc<dyn calmsynth_engine::ModuleSpec>| -> Vec<std::sync::Arc<dyn calmsynth_engine::ModuleSpec>> {
+            spec.settings()
+                .into_iter()
+                .flat_map(|setting| {
                     let options = match setting.value {
                         SettingValue::Choice { options, .. } => options.len(),
                         _ => 0,
                     };
-                    (0..options)
-                        .filter_map(move |option| spec.with_setting(setting.name, &SettingChange::Choice(option)).ok())
+                    (0..options).filter_map(move |option| spec.with_setting(setting.name, &SettingChange::Choice(option)).ok())
                 })
-            })
-            .collect();
-        let made = made.into_iter().chain(chosen);
+                .collect()
+        };
+        let chosen: Vec<_> = made.iter().flat_map(choices).collect();
+        let twice: Vec<_> = chosen.iter().flat_map(choices).collect();
+        let made = made.into_iter().chain(chosen).chain(twice);
         let mut parts = Vec::new();
         for spec in made {
             parts.extend(spec.inputs().iter().map(|input| (Part::Input, input.name)));

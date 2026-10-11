@@ -10,7 +10,9 @@ use calmsynth_engine::modules::{
     ALIASED, FrameInterpolation, Oscillator, Shape, SpreadMode, SyncMode, SyncSmoothing,
     WavetableOscillator,
 };
-use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
+use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played, gestures};
+use calmsynth_engine::modules::MsegPoint;
+use calmsynth_engine::settings::Reshape;
 use calmsynth_render::render;
 use calmsynth_testing::test_table;
 
@@ -1538,4 +1540,74 @@ fn the_audio_rate_step_plays_the_nearest_frame_as_the_instant_step_does() {
         let (note, above) = (level_at(&audio_rate, 440.0), level_at(&audio_rate, 880.0));
         assert!(if octave { above > 0.95 && note < 0.01 } else { note > 0.95 && above < 0.01 }, "{frame}: {note} {above}");
     }
+}
+
+/// The A held through a sine remapped by `points` with `warp` at `amount`.
+fn remapped(warp: PhaseWarp, amount: f32, points: Vec<MsegPoint>) -> Vec<f32> {
+    let spec = WavetableOscillator {
+        warp_amount: amount,
+        remap: points.into(),
+        ..WavetableOscillator::ratio(one_sine(), 1.0).warped(warp)
+    };
+    spread(spec, 0.0, 0.0).0
+}
+
+#[test]
+fn a_straight_remap_twice_plays_an_octave_up_at_any_amount_and_once_plays_the_wave() {
+    let straight = || vec![MsegPoint::new(0.0, 1.0), MsegPoint::new(1.0, 0.0)];
+    for amount in [1.0, 0.3] {
+        let twice = remapped(PhaseWarp::Remap(2), amount, straight());
+        assert!(level_at(&twice, 880.0) > 0.95 && level_at(&twice, 440.0) < 0.01, "{} {}", level_at(&twice, 880.0), level_at(&twice, 440.0));
+    }
+    // Once, a drawn curve at no amount is the wave as it is.
+    let none = remapped(PhaseWarp::Remap(1), 0.0, vec![MsegPoint::new(0.3, 1.0), MsegPoint::new(0.9, 0.0)]);
+    let (plain, _) = spread(WavetableOscillator::ratio(one_sine(), 1.0), 0.0, 0.0);
+    let worst = none.iter().zip(&plain).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst < 1e-5, "{worst}");
+}
+
+#[test]
+fn a_remap_reads_the_wave_where_its_curve_says() {
+    // A flat curve at a half reads the sine at its middle, 0, all the time.
+    let flat = remapped(PhaseWarp::Remap(1), 1.0, vec![MsegPoint::new(0.5, 1.0), MsegPoint::new(0.5, 0.0)]);
+    assert!(flat.iter().all(|s| s.abs() < 1e-3));
+    // Two straight segments, the first three times as wide, make one straight line again.
+    let bent = remapped(PhaseWarp::Remap(1), 1.0, vec![MsegPoint::new(0.0, 3.0), MsegPoint::new(0.75, 1.0), MsegPoint::new(1.0, 0.0)]);
+    assert!(level_at(&bent, 440.0) > 0.95 && level_at(&bent, 880.0) < 0.01);
+}
+
+#[test]
+fn a_remap_point_is_split_and_removed_as_an_mseg_s_is() {
+    let mut patch = Document::new();
+    let module = patch.add(WavetableOscillator::ratio(one_sine(), 1.0).warped(PhaseWarp::Remap(1)));
+    patch.set_rest(module.port(WavetableOscillator::REMAP_FIRST + 3), 0.8).unwrap();
+    gestures::reshape(&mut patch, module, Reshape::Split(0)).unwrap();
+    let spec = patch.module(module).unwrap();
+    let names: Vec<_> = spec.inputs().iter().map(|input| input.name).collect();
+    assert!(names.contains(&"remap point 3 start"));
+    // The second point's start, set to 0.8, is now the third's; the new one is halfway, 0.4.
+    assert_eq!(patch.rest(module.port(WavetableOscillator::REMAP_FIRST + 6)), Some(0.8));
+    assert!((patch.rest(module.port(WavetableOscillator::REMAP_FIRST + 3)).unwrap() - 0.4).abs() < 1e-6);
+    gestures::reshape(&mut patch, module, Reshape::Remove(1)).unwrap();
+    assert_eq!(patch.module(module).unwrap().inputs().iter().filter(|input| input.name.starts_with("remap point")).count(), 6);
+}
+
+#[test]
+fn a_remap_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
+    // Its second point's start swung by a sine, so that its curve is worked out again every sample.
+    let mut patch = Document::new();
+    let module = patch.add(WavetableOscillator {
+        warp_amount: 0.7,
+        remap: vec![MsegPoint::new(0.0, 1.0), MsegPoint::new(0.6, 1.0), MsegPoint::new(1.0, 0.0)].into(),
+        ..WavetableOscillator::ratio(one_sine(), 1.0).warped(PhaseWarp::Remap(3)).copies(3)
+    });
+    let swing = patch.add(Oscillator::hertz(5.0));
+    let output = patch.output();
+    patch.connect(swing.port(0), module.port(WavetableOscillator::REMAP_FIRST + 3)).unwrap();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let whole = render(&patch, CONFIG, &[4800], &A_HELD).both();
+    let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &A_HELD).both();
+    calmsynth_testing::assert_same_bits(&whole, &cut);
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &A_HELD).concat();
+    calmsynth_testing::assert_same_bits(&whole, &reference);
 }

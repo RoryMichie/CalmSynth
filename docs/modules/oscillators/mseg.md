@@ -104,6 +104,9 @@ A point with no length is a jump of its own: the meeting is then of the segments
 
 ### 3.5. Splitting and removing points
 
+The points' ports, settings, and splitting are made by `PointSet`, under a prefix: "point" here, and "remap point" for a wavetable oscillator's remap curve (docs/modules/oscillators/wavetable.md, section 3.11), which is edited and split the same way.
+
+
 ModuleSpec::reshaped, through gestures::reshape and Document::replace_moving; the protocol's `split_point` and `remove_point`, and the command line's `split-point` and `remove-point`, name a point from 1.
 
 * **Split** point N puts a new point after it, halfway along its segment at the level the curve has at t = 1/2; each half is half as long, by the same curve. A straight line or a held level split sounds as it did. A oneshot's last point has no segment, and its new half starts where it does. Refused at 1024 points.

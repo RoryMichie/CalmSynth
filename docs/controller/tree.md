@@ -158,7 +158,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Save patch Ctrl+S, Open patch Ctrl+O (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).
 * Edit wavetable Ctrl+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
-* Split point Ctrl+L, on an MSEG point or anything in it: splits it and goes to the new point; "Can only split a point of an MSEG." elsewhere. Remove point, palette only. (L for split, S and P being taken.)
+* Split point Ctrl+L, on an MSEG point or a wavetable oscillator's remap point, or anything in one: splits it and goes to the new point; "Can only split a point of an MSEG or a remap curve." elsewhere. Remove point, palette only. (L for split, S and P being taken.)
 * Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
 * Mute F5, Solo F6, Unmute all Shift+F5, Unsolo all Shift+F6 (section 8.6).
 * Instance information Ctrl+I (section 9).

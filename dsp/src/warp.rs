@@ -61,6 +61,11 @@ pub enum PhaseWarp {
     /// As sync at start, the wave faded in and out over the whole cycle by sin(pi u): Serum's Sync
     /// Window.
     SyncWindowed,
+    /// The phase through the oscillator's own drawn curve R over n parts of the cycle, the last of
+    /// two or more mirrored, the curve mixed with a straight line by the amount within each
+    /// part: Serum's Remap 1 to 4 (reference/serum-warps.md), whose straight curve plays the wave
+    /// n times a cycle at any amount. The curve is the oscillator's; [`remap`] reads it.
+    Remap(u8),
 }
 
 impl PhaseWarp {
@@ -68,7 +73,7 @@ impl PhaseWarp {
     pub fn neutral(self) -> f32 {
         match self {
             Self::None | Self::Quantize | Self::PulseWidth | Self::FrontPulse | Self::Steps | Self::Flip => 0.0,
-            Self::SyncAtStart | Self::SyncTapered | Self::SyncWindowed => 0.0,
+            Self::SyncAtStart | Self::SyncTapered | Self::SyncWindowed | Self::Remap(_) => 0.0,
             Self::Sync | Self::Formant | Self::Bend | Self::Squeeze | Self::HalfCurves | Self::Midpoint | Self::Mirror => 0.5,
         }
     }
@@ -124,6 +129,7 @@ impl Warp {
             PhaseWarp::Steps => 1022.0 * (1.0 - a) + 2.0,
             PhaseWarp::Flip => 2.0 * a,
             PhaseWarp::SyncAtStart | PhaseWarp::SyncTapered | PhaseWarp::SyncWindowed => 1.0 + 15.0 * a * a * a,
+            PhaseWarp::Remap(_) => a,
         };
         Self { warp, value }
     }
@@ -136,6 +142,8 @@ impl Warp {
         match self.warp {
             PhaseWarp::Sync | PhaseWarp::Formant => self.value,
             PhaseWarp::SyncAtStart | PhaseWarp::SyncTapered | PhaseWarp::SyncWindowed => self.value,
+            // A straight curve plays the wave n times a cycle; a drawn one may go faster.
+            PhaseWarp::Remap(n) => f64::from(n.max(1)),
             _ => 1.0,
         }
     }
@@ -238,14 +246,60 @@ impl Warp {
                 };
                 (synced, window)
             }
+            // The curve is the oscillator's: [`remap`] reads it before the wave is read.
+            PhaseWarp::Remap(_) => (at, 1.0),
         }
     }
+
+    /// The amount, for a remap.
+    pub fn amount(&self) -> f64 {
+        self.value
+    }
+}
+
+/// Where a remap of `n` parts reads the wave at the phase `at`, the warp's offset `offset`: within
+/// each part, at x from 0 to 1 of it, the curve `table` (its values at evenly spaced places from 0
+/// to 1) mixed with x by `amount`, b(x) = a R(x) + (1 - a) x; the last of two or more parts
+/// mirrored, 1 - b(1 - x), so that the parts join.
+#[inline]
+pub fn remap(table: &[f32], n: u8, amount: f64, at: Phase, offset: Phase) -> Phase {
+    let p = unsigned(at.wrapping_sub(offset));
+    let n = f64::from(n.max(1));
+    let part = (n * p).floor().min(n - 1.0);
+    let x = n * p - part;
+    let mixed = |x: f64| {
+        let x = x.clamp(0.0, 1.0);
+        let along = x * (table.len() - 1) as f64;
+        let i = (along as usize).min(table.len() - 2);
+        let f = along - i as f64;
+        let curve = f64::from(table[i]) + (f64::from(table[i + 1]) - f64::from(table[i])) * f;
+        amount * curve + (1.0 - amount) * x
+    };
+    // The last of two or more parts mirrored, so that the parts join; one part is the curve.
+    let read = if n < 2.0 || part < n - 1.0 { mixed(x) } else { 1.0 - mixed(1.0 - x) };
+    phase(read).wrapping_add(offset)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::oscillator::phase_of_cycles;
+
+    #[test]
+    fn a_straight_remap_plays_the_wave_n_times_and_a_drawn_one_bends_it() {
+        let straight = [0.0, 0.5, 1.0];
+        let at = |n: u8, amount: f64, u: f64| unsigned(remap(&straight, n, amount, phase_of_cycles(u), 0));
+        assert!(close(at(1, 1.0, 0.3), 0.3));
+        assert!(close(at(2, 1.0, 0.3), 0.6));
+        assert!(close(at(2, 1.0, 0.8), 0.6));
+        assert!(close(at(4, 1.0, 0.9), 0.6));
+        // A straight curve is n times a cycle at any amount, as Serum's.
+        assert!(close(at(2, 0.25, 0.3), 0.6));
+        // A square curve, the wave read at u^2, half of it at a half.
+        let square: Vec<f32> = (0..=64).map(|i| (i as f32 / 64.0).powi(2)).collect();
+        assert!((unsigned(remap(&square, 1, 1.0, phase_of_cycles(0.5), 0)) - 0.25).abs() < 1e-3);
+        assert!((unsigned(remap(&square, 1, 0.5, phase_of_cycles(0.5), 0)) - 0.375).abs() < 1e-3);
+    }
 
     #[test]
     fn serums_syncs_start_again_at_the_cycle_s_start_and_window_it() {

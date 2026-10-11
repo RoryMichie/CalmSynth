@@ -267,6 +267,10 @@ pub(crate) mod options {
         "sync at start",
         "sync tapered",
         "sync windowed",
+        "remap once",
+        "remap twice",
+        "remap three times",
+        "remap four times",
     ];
     /// A wavetable oscillator's quality: how finely the harmonics its waves keep follow the pitch.
     pub const QUALITIES: &[&str] = &[

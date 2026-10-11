@@ -2062,8 +2062,40 @@ public sealed partial class PatchTreeTests
         ui.Press("left");
         ui.Expect("MSEG1 (7)");
         ui.Press("ctrl+l");
-        ui.Expect("Can only split a point of an MSEG.");
+        ui.Expect("Can only split a point of an MSEG or a remap curve.");
         Assert.Single(link.Sent);
+    }
+
+    /// <summary>A wavetable oscillator with only its remap curve's points
+    /// and how many there are.</summary>
+    private static Module RemapCurve() => new(8, "WT1", "wavetable oscillator", "", false, false, Voicing.PerVoice, false,
+        [
+            .. Enumerable.Range(1, 2).SelectMany(n => new[]
+            {
+                Parameter($"remap point {n} start", n - 1, nudge: 0.05f) with { Category = $"remap point {n}" },
+                Parameter($"remap point {n} length", 1, "", 0.05f) with { Category = $"remap point {n}" },
+                Parameter($"remap point {n} halfway", 0.5f, used: false) with { Category = $"remap point {n}" },
+            }),
+        ],
+        [Out("audio")],
+        [
+            new Setting("remap points", new WholeValue(2, 2, 256)),
+            .. Enumerable.Range(1, 2).Select(n =>
+                new Setting($"remap point {n} curve", new ChoiceValue(0, ["linear"])) with { Category = $"remap point {n}" }),
+        ]);
+
+    [Fact]
+    public void ControlLSplitsAPointOfAWavetablesRemapCurve()
+    {
+        var (ui, link) = Start(RemapCurve());
+        using var _ui = ui;
+        ui.Type("W");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("remap point 1 (3)");
+        ui.Press("ctrl+l");
+        Assert.Equal(new SplitPoint(8, 1), Assert.Single(link.Sent));
     }
 
     [Fact]

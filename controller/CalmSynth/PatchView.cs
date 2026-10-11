@@ -1289,15 +1289,23 @@ internal sealed partial class PatchView(
     /// is on may not change.</summary>
     private (ulong Request, string Said)? _removing;
 
-    /// <summary>The MSEG and the point the node is, or is in: a point is a
-    /// category of its module, "point 3", with its start, length, and curve
-    /// inside it.</summary>
+    /// <summary>The module and the point the node is, or is in: a point is a
+    /// category of its module, with its start, length, and curve inside it,
+    /// "point 3" of an MSEG or "remap point 3" of a wavetable oscillator's
+    /// remap curve.</summary>
     private (Module Module, uint Point)? PointOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
-        if (category?.Value is not { } named || ModuleOf(category) is not { Kind: "MSEG" } module
-            || !named.StartsWith("point ", StringComparison.Ordinal)
-            || !uint.TryParse(named["point ".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var point))
+        if (category?.Value is not { } named || ModuleOf(category) is not { } module)
+            return null;
+        var prefix = module.Kind switch
+        {
+            "MSEG" => "point ",
+            "wavetable oscillator" => "remap point ",
+            _ => null,
+        };
+        if (prefix is null || !named.StartsWith(prefix, StringComparison.Ordinal)
+            || !uint.TryParse(named[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var point))
             return null;
         return (module, point);
     }
@@ -2200,7 +2208,7 @@ internal sealed partial class PatchView(
                 if (Cursor is { } node && PointOf(node) is var (module, point))
                     Send(new SplitPoint(module.Id, point), $"m{module.Id}gpoint {point + 1}");
                 else
-                    app.Announce("Can only split a point of an MSEG.");
+                    app.Announce("Can only split a point of an MSEG or a remap curve.");
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -2213,7 +2221,7 @@ internal sealed partial class PatchView(
                     && (node.Part == Part.Category ? node : node.Parent) is { } category)
                     Delete(category);
                 else
-                    app.Announce("Can only remove a point of an MSEG.");
+                    app.Announce("Can only remove a point of an MSEG or a remap curve.");
             },
         });
         commands.Add(new Lightspeed.Core.Command
