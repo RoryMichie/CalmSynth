@@ -38,7 +38,7 @@ An envelope, a macro, the note, and every modulator give out sound, keeping thei
 
 ## 6. The voice sum adds and never multiplies
 
-The summed voices are where a voice ends: each sounding voice's sound, times its amplitude, added together. Sound that is one signal and not one for each voice (a module for all voices, the whole half of a kit, another sum) connected to the sum is added to what it gives once, whatever voices sound, and is not handed to every voice to be summed again, which would make it as many times louder as there are voices and step it down as they end. docs/engine/voices.md, section 5.
+The summed voices are where a voice ends: each sounding voice's sound, times its amplitude, added together. Sound that is one signal and not one for each voice (a module for all voices, the whole half of a kit, another sum) connected to the sum is added to what it gives once, whatever voices sound, and is not handed to every voice to be summed again, which would make it as many times louder as there are voices and step it down as they end. A modulation from every voice into a global module is not summed either: it brings the newest sounding voice's value, as what moves one thing for the whole patch is one value, and a sum would swing further with every note held (an LFO per voice on an effect after the voices; Serum, Vital, and Phase Plant do the same). docs/engine/voices.md, section 5.
 
 ## 7. The plan holds no state, and the audio thread never allocates
 

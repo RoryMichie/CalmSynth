@@ -427,6 +427,28 @@ fn the_note_module_sends_each_voice_s_own_velocity_gate_and_key() {
     assert_eq!(gate[250], 1.0);
 }
 
+/// A modulation from every voice into a global module brings the newest sounding voice's value,
+/// not the voices summed: what moves one thing for the whole patch is one value, as Serum,
+/// Vital, and Phase Plant have it, and a sum grew with every note held (an imported preset's LFO
+/// on its EQ's gain, 16 LU louder under a chord of three). Sound into a global module is still
+/// the sum.
+#[test]
+fn a_modulation_from_every_voice_into_a_global_module_brings_the_newest_voice() {
+    let mut patch = Document::new();
+    let note = patch.add(NoteSignals::default());
+    let gain = patch.add(Gain { amplitude: 1.0 });
+    patch.set_voicing(gain, Voicing::Global).unwrap();
+    patch.set_rest(gain.port(Gain::AUDIO), 1.0).unwrap();
+    patch.modulate(note.port(NoteSignals::VELOCITY), gain.port(Gain::AMPLITUDE), 0.0, 1.0).unwrap();
+    let output = patch.output();
+    patch.connect(gain.port(0), output.port(0)).unwrap();
+    let pressed_at = |at: usize, key: u8, velocity: f32| Event { at, played: Played::Pressed { key, velocity } };
+    let played = [pressed_at(0, 69, 0.25), pressed_at(100, 81, 0.5), pressed_at(200, 57, 0.125), released(300, 57), released(400, 69), released(400, 81)];
+    let heard = render(&patch, CONFIG, &[600], &played).left;
+    // Each newest in turn; the newest let go and ended, the newest still sounding; then none.
+    assert_eq!((heard[50], heard[150], heard[250], heard[350], heard[500]), (0.25, 0.5, 0.125, 0.5, 0.0));
+}
+
 /// A global oscillator at a fixed frequency, which goes back to its start as `retrigger` says,
 /// with a key pressed at 0, another at 300 while the first is held, both released at 600, and a
 /// key pressed again at 1111.

@@ -38,6 +38,9 @@ struct Wire {
     combines: Combines,
     /// Whether the wire carries a signal for every voice from end to end.
     voiced: bool,
+    /// Whether it is a modulation for every voice into a global module, which hears the newest
+    /// sounding voice alone.
+    newest: bool,
     /// The samples on their way along the wire, where it has a delay: for each channel of the
     /// input in turn, a queue, or a queue for each voice where the wire is voiced.
     on_the_way: Vec<VecDeque<f32>>,
@@ -160,6 +163,9 @@ pub fn render_one_sample_at_a_time(
                 delay: 0,
                 combines: connection.combines,
                 voiced: placed[from.0].gives_voices() && placed[to.0].per_voice,
+                newest: placed[from.0].gives_voices()
+                    && !placed[to.0].per_voice
+                    && specs[placed[from.0].module].is_modulation(),
                 on_the_way: Vec::new(),
             }
         })
@@ -175,6 +181,7 @@ pub fn render_one_sample_at_a_time(
                 delay: 0,
                 combines: Combines::Adds,
                 voiced: false,
+                newest: false,
                 on_the_way: Vec::new(),
             });
         }
@@ -584,6 +591,9 @@ pub fn render_one_sample_at_a_time(
             global[0].gate = sounding.iter().any(|&voice| notes[voice].gate);
         }
 
+        // The sounding voice whose note began last.
+        let newest = sounding.iter().copied().max_by_key(|&voice| began[voice]);
+        let newest: &[usize] = newest.as_ref().map_or(&[], std::slice::from_ref);
         for &module in &order {
             let here = &placed[module];
             let advancing: &[usize] = if here.per_voice { &sounding } else { &[0] };
@@ -639,7 +649,8 @@ pub fn render_one_sample_at_a_time(
                                     .pop_front()
                                     .expect("a sample on the way")
                             } else if from.per_voice {
-                                all_voices(from, made, wire.from.1, of, &sounding, &fades, fade_length)
+                                let voices = if wire.newest { newest } else { &sounding };
+                                all_voices(from, made, wire.from.1, of, voices, &fades, fade_length)
                             } else {
                                 one_voice(from, made, wire.from.1, of, 0)
                             };
@@ -690,7 +701,8 @@ pub fn render_one_sample_at_a_time(
                             wire.on_the_way[channel * here.voices + voice].push_back(sample);
                         }
                     } else if here.per_voice {
-                        let sample = all_voices(here, made, wire.from.1, of, &sounding, &fades, fade_length);
+                        let voices = if wire.newest { newest } else { &sounding };
+                        let sample = all_voices(here, made, wire.from.1, of, voices, &fades, fade_length);
                         wire.on_the_way[channel].push_back(sample);
                     } else {
                         let sample = one_voice(here, made, wire.from.1, of, 0);

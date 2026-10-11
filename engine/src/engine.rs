@@ -251,6 +251,15 @@ impl VoiceBoard {
         &self.sounding[..self.count]
     }
 
+    /// The sounding voice whose note began last, alone, or nothing where none sounds.
+    fn newest(&self) -> &[usize] {
+        let sounding = self.sounding();
+        match (0..sounding.len()).max_by_key(|&place| self.began[sounding[place]]) {
+            Some(place) => &sounding[place..=place],
+            None => &[],
+        }
+    }
+
     fn is_sounding(&self, voice: usize) -> bool {
         self.sounding().contains(&voice)
     }
@@ -309,6 +318,7 @@ impl VoiceBoard {
     fn playing(&self) -> Playing<'_> {
         Playing {
             sounding: self.sounding(),
+            newest: self.newest(),
             notes: &self.heard,
             global: &self.heard_global,
             macros: &self.macros,

@@ -1182,7 +1182,7 @@ impl Builder {
     fn knob(&mut self, i: usize, ti: usize, t: &Target, rest: f64) -> String {
         let name = if ti == 0 { format!("{} knob", PARAMS[i].0) } else { format!("{} knob to {} {}", PARAMS[i].0, t.module, t.input) };
         // A knob of the rack is global with it, so that it keeps its rest when no voice sounds and
-        // a per-voice slot adds to it summed over the voices.
+        // a per-voice slot moves it by the newest voice, as Serum's does.
         self.add("map", &name, self.rack.contains(&t.module).then_some(false));
         let entries: Vec<(f64, f64)> = if let Curve::Stair(pts) = t.curve {
             pts.iter().map(|&(x, y)| (x, y + t.offset)).collect()

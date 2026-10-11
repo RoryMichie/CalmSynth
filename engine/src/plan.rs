@@ -32,7 +32,8 @@
 //!    this to that channel, and nothing to the other.
 //! 2. Voices. Where the connection starts from a signal for every voice and arrives at a module
 //!    with one, the sounding voices are added in the order of their numbers, starting from
-//!    nothing. Where it goes the other way, every voice hears the same.
+//!    nothing; from a modulation, the newest sounding voice alone is taken. Where it goes the
+//!    other way, every voice hears the same.
 //! 3. Delay, where the connection has one.
 //!
 //! The input then takes it up as [`Combines`](crate::Combines) sets out, the connections that add
@@ -203,11 +204,19 @@ enum Across {
     Spread,
     /// From a signal for every voice to a global module: the sum of the voices.
     Summed,
+    /// From a modulation for every voice to a global module: the newest sounding voice's, as
+    /// what moves one thing is one value and not a sum that grows with the notes held.
+    Newest,
     /// From where the voices are summed to a per-voice module: the sum, heard by every voice.
     SummedAndSpread,
 }
 
 impl Across {
+    /// The voices a connection brings together: the newest alone, or every one sounding.
+    fn voices<'a>(self, playing: &Playing<'a>) -> &'a [usize] {
+        if self == Self::Newest { playing.newest } else { playing.sounding }
+    }
+
     /// Whether the connection carries a signal for every voice along its length, and so has a
     /// ring for each where it has any.
     fn is_voiced(self, from: &Slot) -> bool {
@@ -447,6 +456,8 @@ pub(crate) struct Carried {
 pub(crate) struct Playing<'a> {
     /// The numbers of the voices that are sounding, rising.
     pub(crate) sounding: &'a [usize],
+    /// The sounding voice whose note began last, or nothing where none sounds.
+    pub(crate) newest: &'a [usize],
     /// The note of every voice, sounding or not.
     pub(crate) notes: &'a [Note],
     /// The note of a global module's one voice.
@@ -966,7 +977,7 @@ fn prepare(
                 match (source.ring, source.across) {
                     (Some(ring), _) => ring_of(rings, ring + channel).read(ready),
                     (None, Across::Spread) => source.tap.voice(ready, outputs, channels, 0, from),
-                    (None, _) => source.tap.sum_across(ready, one, shards, channels, playing, from),
+                    (None, across) => source.tap.sum_across(ready, one, shards, channels, playing, across.voices(playing), from),
                 }
             }
         }
@@ -995,7 +1006,7 @@ fn finish(
         for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             let channels = (channel, feed.channels);
             feed.tap
-                .sum_across(brought, one, shards, channels, playing, from);
+                .sum_across(brought, one, shards, channels, playing, feed.across.voices(playing), from);
             ring_of(rings, feed.ring + channel).write(brought);
         }
     }
@@ -1200,7 +1211,7 @@ fn step_global(
                             .take_up_voice(source.combines, heard, outputs, channels, 0, from);
                         continue;
                     }
-                    (None, _) => source.tap.sum_across(brought, one, shards, channels, playing, from),
+                    (None, across) => source.tap.sum_across(brought, one, shards, channels, playing, across.voices(playing), from),
                 }
                 source.take_up(&mut inputs[first][from..to], brought);
             }
@@ -1342,8 +1353,10 @@ impl Tap {
         }
     }
 
-    /// The same for a per-voice port, whose voices are the shards': the patch's sounding voices,
-    /// added in the order of their numbers, each fading voice first brought down its line.
+    /// The same for a per-voice port, whose voices are the shards': `voices`, the patch's
+    /// sounding voices or the newest of them, added in the order of their numbers, each fading
+    /// voice first brought down its line.
+    #[allow(clippy::too_many_arguments)]
     fn sum_across(
         &self,
         brought: &mut [f32],
@@ -1351,11 +1364,12 @@ impl Tap {
         shards: &[Shard],
         channels: (usize, usize),
         playing: &Playing<'_>,
+        voices: &[usize],
         from: usize,
     ) {
         let count = shards.len();
         brought.fill(0.0);
-        for &voice in playing.sounding {
+        for &voice in voices {
             let (shard, own) = (&shards[voice % count], voice / count);
             self.voice(one, &shard.outputs, channels, own, from);
             if let Some(done) = playing.fades[voice] {
@@ -1911,6 +1925,7 @@ impl Planner {
             let summed = source.per_voice && specs[bodies[from].module].sums_voices();
             let across = match (source.per_voice && !summed, destination.per_voice) {
                 (true, true) => Across::Level,
+                (true, false) if specs[bodies[from].module].is_modulation() => Across::Newest,
                 (true, false) => Across::Summed,
                 (false, true) if summed => Across::SummedAndSpread,
                 (false, true) => Across::Spread,
