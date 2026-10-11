@@ -155,6 +155,8 @@ pub enum EditError {
     FewestPoints,
     /// An MSEG has at most so many points.
     MostPoints,
+    /// Only a module with sound in and sound out can be bypassed.
+    CannotBypass,
 }
 
 impl fmt::Display for EditError {
@@ -172,6 +174,7 @@ impl fmt::Display for EditError {
             Self::NoName => "a name cannot be empty",
             Self::DifferentPorts => "a connection uses a port the module would lose; take it off first",
             Self::Core => "every patch has that module, and only one",
+            Self::CannotBypass => "only a module with sound in and sound out can be bypassed",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
@@ -243,8 +246,19 @@ struct Placed {
     /// [`crate::silence`] says what they silence.
     muted: bool,
     soloed: bool,
+    /// Bypassed by the player, and saved with the patch: its sound goes past it, from its first
+    /// sound input straight to where its first sound output went ([`Document::connections_played`]).
+    bypassed: bool,
     /// Whether it follows the host's tempo ([`Pace`]), where it has an input that is a time.
     synced: bool,
+}
+
+/// Where a bypassed module's sound goes past it: its first sound input and its first sound output,
+/// or nothing for a module without both.
+fn bypass_ports(spec: &dyn ModuleSpec) -> Option<(usize, usize)> {
+    let input = spec.inputs().iter().position(|input| input.audio)?;
+    let output = spec.outputs().iter().position(|output| output.audio)?;
+    Some((input, output))
 }
 
 /// The setting every module with an input in hertz, seconds, or milliseconds offers after its
@@ -547,7 +561,67 @@ impl Document {
     ///
     /// A connection the player's mutes and solos silence ([`crate::silence`]) is not played, nor
     /// one played onward through one.
+    ///
+    /// A bypassed module is gone from what is played: nothing it gives is played, and a
+    /// connection into its first sound input is played instead to wherever its first sound
+    /// output went, onward past every bypassed module in a row, delayed if any connection on the
+    /// way is, and taken up as the last is. It still runs, hearing its inputs' rests, as a muted
+    /// module does.
     pub fn connections_played(&self) -> Vec<(ConnectionId, Option<ConnectionId>, Connection)> {
+        let played = self.connections_played_through();
+        if !self.modules.keys().any(|&id| self.bypassed(id)) {
+            return played;
+        }
+        let silent = crate::silence::silenced(self).connections;
+        let mut joined = Vec::new();
+        for (id, onward, connection) in played {
+            if self.bypassed(connection.from.module) {
+                continue;
+            }
+            self.past_bypasses(id, onward, connection, &silent, &mut Vec::new(), &mut joined);
+        }
+        joined
+    }
+
+    /// A connection as played past any bypassed module it goes into: itself where it goes into
+    /// none, otherwise one to each place the bypassed module's sound went, and onward.
+    fn past_bypasses(
+        &self,
+        id: ConnectionId,
+        onward: Option<ConnectionId>,
+        connection: Connection,
+        silent: &std::collections::BTreeSet<ConnectionId>,
+        passed: &mut Vec<ModuleId>,
+        joined: &mut Vec<(ConnectionId, Option<ConnectionId>, Connection)>,
+    ) {
+        let to = connection.to.module;
+        let through = self.bypassed(to).then(|| bypass_ports(&*self.modules[&to].spec)).flatten();
+        let Some((_, output)) = through.filter(|&(input, _)| input == connection.to.port) else {
+            joined.push((id, onward, connection));
+            return;
+        };
+        // A ring of bypassed modules goes nowhere.
+        if passed.contains(&to) {
+            return;
+        }
+        passed.push(to);
+        for (&next_id, &next) in &self.connections {
+            if next.from.module == to && next.from.port == output && !silent.contains(&next_id) {
+                let past = Connection {
+                    from: connection.from,
+                    to: next.to,
+                    side: next.side,
+                    delayed: connection.delayed || next.delayed,
+                    combines: next.combines,
+                };
+                self.past_bypasses(id, Some(next_id), past, silent, passed, joined);
+            }
+        }
+        passed.pop();
+    }
+
+    /// [`Document::connections_played`] before bypasses.
+    fn connections_played_through(&self) -> Vec<(ConnectionId, Option<ConnectionId>, Connection)> {
         let per_voice = self.per_voice();
         let silent = crate::silence::silenced(self).connections;
         let mut played = Vec::new();
@@ -617,6 +691,7 @@ impl Document {
             generation: 0,
             muted: false,
             soloed: false,
+            bypassed: false,
             synced: false,
         };
         self.modules.insert(id, placed);
@@ -678,6 +753,32 @@ impl Document {
     pub fn set_soloed(&mut self, id: ModuleId, soloed: bool) -> Result<(), EditError> {
         self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?.soloed = soloed;
         Ok(())
+    }
+
+    /// Whether the player has bypassed a module: its sound goes past it.
+    pub fn bypassed(&self, id: ModuleId) -> bool {
+        self.modules.get(&id).is_some_and(|placed| placed.bypassed && bypass_ports(&*placed.spec).is_some())
+    }
+
+    /// Bypasses a module, or puts it back; refused for a core module and for one without both
+    /// a sound input and a sound output.
+    pub fn set_bypassed(&mut self, id: ModuleId, bypassed: bool) -> Result<(), EditError> {
+        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
+        if bypassed && (placed.spec.is_core() || bypass_ports(&*placed.spec).is_none()) {
+            return Err(EditError::CannotBypass);
+        }
+        placed.bypassed = bypassed;
+        Ok(())
+    }
+
+    /// Puts back every bypassed module; how many were bypassed.
+    pub fn clear_bypasses(&mut self) -> usize {
+        let mut count = 0;
+        for placed in self.modules.values_mut() {
+            count += usize::from(placed.bypassed);
+            placed.bypassed = false;
+        }
+        count
     }
 
     /// Whether a module follows the host's tempo; nothing for one that has no input that is a

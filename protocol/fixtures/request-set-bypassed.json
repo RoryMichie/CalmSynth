@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 26,
+  "command": {
+    "kind": "set_bypassed",
+    "module": 3,
+    "bypassed": true
+  }
+}

@@ -151,6 +151,7 @@ fn message(
             muted: document.muted(id),
             soloed: document.soloed(id),
             silenced: silenced.contains(&id),
+            bypassed: document.bypassed(id),
             id: id.number(),
             name: document.name(id).unwrap_or_default().to_string(),
             kind: spec.name().to_string(),
@@ -540,6 +541,11 @@ pub fn edit_with(
         Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
         Command::SetMuted { module: id, muted } => done(document.set_muted(module(id), muted)),
         Command::SetSoloed { module: id, soloed } => done(document.set_soloed(module(id), soloed)),
+        Command::SetBypassed { module: id, bypassed } => done(document.set_bypassed(module(id), bypassed)),
+        Command::ClearBypasses => {
+            document.clear_bypasses();
+            Ok(None)
+        }
         Command::ClearMutes => {
             document.clear_mutes();
             Ok(None)

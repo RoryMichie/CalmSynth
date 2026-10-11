@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 33;
+pub const PROTOCOL: u32 = 34;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -330,6 +330,9 @@ pub struct Module {
     /// Not muted itself, but heard nowhere, all it gives silenced by a solo or a mute elsewhere.
     #[serde(default)]
     pub silenced: bool,
+    /// Bypassed by the player: its sound goes straight past it.
+    #[serde(default)]
+    pub bypassed: bool,
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
     pub settings: Vec<Setting>,
@@ -787,6 +790,15 @@ pub enum Command {
     ClearMutes,
     /// Unsolos every module.
     ClearSolos,
+    /// Bypasses a module or puts it back: its sound goes from its first sound input straight to
+    /// where its first sound output went, and it runs on (docs/engine/graph.md, section 6).
+    /// Refused for a module without both, and for a core module.
+    SetBypassed {
+        module: u32,
+        bypassed: bool,
+    },
+    /// Puts back every bypassed module.
+    ClearBypasses,
     /// Replaces a module with a new one of a kind from the catalogue, keeping what it can; the
     /// reply's `made` is the new module.
     Replace {

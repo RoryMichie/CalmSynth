@@ -46,7 +46,7 @@ Why a rule and not an optimum: putting a graph's nodes in a line with connected 
 
 ## 4. Inside a module
 
-A module's line is its name, then ", muted", ", soloed", ", muted, soloed", or ", silenced" (section 8.6). Inside it, in this order:
+A module's line is its name, then ", bypassed" where it is, then ", muted", ", soloed", ", muted, soloed", or ", silenced" (section 8.6). Inside it, in this order:
 
 1. Its outputs, "audio out", each with its connections inside.
    A macro module then has its macro where the host has it, as the module gives it out, "value 0.25", or "value -0.5" where its range is -1 to 1 (docs/modules/modulators/macro.md, section 3.1). It is the host's: the host moving it changes the line and says nothing, as a rest the host moves does. A patch saved to a file keeps where it is, and the file opened puts it back (docs/files/patchfile.md, section 1).
@@ -160,7 +160,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Edit wavetable Ctrl+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
 * Split point Ctrl+L, on an MSEG point or a wavetable oscillator's remap point, or anything in one: splits it and goes to the new point; "Can only split a point of an MSEG or a remap curve." elsewhere. Remove point, palette only. (L for split, S and P being taken.)
 * Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
-* Mute F5, Solo F6, Unmute all Shift+F5, Unsolo all Shift+F6 (section 8.6).
+* Mute F5, Solo F6, Bypass F7, Unmute all Shift+F5, Unsolo all Shift+F6, Unbypass all Shift+F7 (section 8.6).
 * Instance information Ctrl+I (section 9).
 * Describe Alt+Space.
 * Palette only: Set author, Choose sample folder, Set command line (where calmsynth.exe is, for the fitter and the measures), Clear from patches.
@@ -169,6 +169,8 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 ### 8.6. Muting and soloing
 
 F5 mutes or unmutes the module under the cursor, F6 solos or unsolos it; on a connection, "Can only mute a module." Shift+F5 unmutes all, Shift+F6 unsolos all, or "Nothing is muted." What each does is the engine's (engine/src/silence.rs; docs/engine/graph.md). What is said, once the patch after it comes and not as the line it changed: "Muted.", "Unmuted.", "Soloed; silenced lfo 1 and gain 1.", "Unmuted 2 modules." A patch that arrives, opened or on connecting, with mutes or solos says so: "osc 1 soloed; gain 1 muted."
+
+F7 bypasses or puts back the module under the cursor, its sound going straight past it (docs/engine/graph.md, section 6), "Bypassed." or "Unbypassed."; Shift+F7 puts back every one, "Unbypassed 2 modules.", or "Nothing is bypassed." A module without both sound in and sound out is refused by the plugin, "only a module with sound in and sound out can be bypassed": mute a source instead. A patch arriving with bypasses names them after its mutes, "chorus 1 bypassed."
 
 ## 9. What the tree says unasked
 

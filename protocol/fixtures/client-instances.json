@@ -40,6 +40,7 @@
               "muted": false,
               "soloed": false,
               "silenced": false,
+              "bypassed": false,
               "inputs": [
                 {
                   "name": "audio",
@@ -69,6 +70,7 @@
               "muted": true,
               "soloed": false,
               "silenced": false,
+              "bypassed": false,
               "inputs": [
                 {
                   "name": "pitch",
@@ -178,6 +180,7 @@
               "muted": false,
               "soloed": true,
               "silenced": false,
+              "bypassed": false,
               "inputs": [
                 {
                   "name": "pitch",

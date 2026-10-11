@@ -80,6 +80,7 @@ fn sample_patch() -> Patch {
                 muted: false,
                 soloed: false,
                 silenced: false,
+                bypassed: false,
                 inputs: vec![input("audio", true, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![],
@@ -96,6 +97,7 @@ fn sample_patch() -> Patch {
                 muted: true,
                 soloed: false,
                 silenced: false,
+                bypassed: false,
                 inputs: vec![
                     input("pitch", false, Combines::Adds),
                     input("phase", false, Combines::Adds),
@@ -160,6 +162,7 @@ fn sample_patch() -> Patch {
                 muted: false,
                 soloed: true,
                 silenced: false,
+                bypassed: false,
                 inputs: vec![input("pitch", false, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![Setting {
@@ -956,6 +959,11 @@ fn requests() {
     );
     check("request-clear-mutes", request(24, Command::ClearMutes));
     check("request-clear-solos", request(25, Command::ClearSolos));
+    check(
+        "request-set-bypassed",
+        request(26, Command::SetBypassed { module: 3, bypassed: true }),
+    );
+    check("request-clear-bypasses", request(27, Command::ClearBypasses));
     check(
         "request-set-velocity-add",
         request(21, Command::SetVelocityAdd { add: -20 }),

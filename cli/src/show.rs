@@ -219,6 +219,9 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         if module.core {
             line += ", core";
         }
+        if module.bypassed {
+            line += ", bypassed";
+        }
         if module.muted {
             line += ", muted";
         }

@@ -1,0 +1,7 @@
+{
+  "type": "request",
+  "id": 27,
+  "command": {
+    "kind": "clear_bypasses"
+  }
+}

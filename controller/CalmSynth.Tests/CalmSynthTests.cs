@@ -2684,6 +2684,30 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void F7BypassesAndTheLineSaysBypassedAndShiftF7PutsAllBack()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("f7");
+        Assert.Equal(new SetBypassed(1, true), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            Changed(m => m.Id == 1 ? m with { Bypassed = true, Muted = true } : m))));
+        ui.Wait(50);
+        ui.Expect("Bypassed.");
+        ui.Input(Srui.InputKind.SpeakFocus);
+        ui.Expect("Bass tree view osc 1, bypassed, muted (5)");
+        ui.Press("shift+f7");
+        Assert.Equal(new ClearBypasses(), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch())));
+        ui.Wait(50);
+        ui.Expect("Unbypassed 1 module.");
+        ui.Press("shift+f7");
+        ui.Expect("Nothing is bypassed.");
+    }
+
+    [Fact]
     public void F6SolosAndNamesWhatItSilenced()
     {
         var (ui, link) = Start();

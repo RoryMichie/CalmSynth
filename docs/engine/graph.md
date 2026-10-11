@@ -4,7 +4,7 @@ A patch is a document (engine/src/document.rs): modules, the connections between
 
 ## 1. The document
 
-* **Modules,** each a spec (section 4) with a voicing (docs/engine/voices.md, section 2), a name the player hears, a generation, and whether it is muted or soloed. A module is named by a `ModuleId`, a number never reused within the document; modules are kept in the order they were added.
+* **Modules,** each a spec (section 4) with a voicing (docs/engine/voices.md, section 2), a name the player hears, a generation, and whether it is muted, soloed, or bypassed. A module is named by a `ModuleId`, a number never reused within the document; modules are kept in the order they were added.
 * **Connections,** each named by a `ConnectionId`, never reused, and kept in the order they were made. That order is part of the patch: an input adds its connections in that order, and a different order gives different bits.
 * **Rests:** where an input rests, where the patch sets it; otherwise where the spec says. Setting a rest changes no module's state.
 * **Polyphony, glide, notes held, release hold, and smart poly glide** (docs/engine/voices.md).
@@ -87,14 +87,15 @@ The planner, and the reference scheduler likewise, make two bodies of it, each a
 
 The whole half is told where the voice half's inputs rest, which it does not hear, by `Module::rest_moved` (docs/engine/state.md, section 5).
 
-## 6. Muting and soloing
+## 6. Muting, soloing, and bypassing
 
-Each module carries muted and soloed, saved with the patch. engine/src/silence.rs works out which connections are not played; `Document::connections_played` leaves them out, so the planner and the reference both play the patch without them, and every mute or solo is a new plan.
+Each module carries muted, soloed, and bypassed, saved with the patch. engine/src/silence.rs works out which connections are not played; `Document::connections_played` leaves them out, so the planner and the reference both play the patch without them, and every mute or solo is a new plan.
 
 * **A mute:** every connection out of the module, and out of every modulation whose modulators are all muted (a modulation left without its modulator would hold the input at its minimum). The muted module still runs, so unmuted it is where it would have been.
 * **A solo of a module with a sound connection** (one into an input for sound of a module that is not a modulation): every sound connection into anything downstream of it by sound that comes from neither it nor anything downstream of it. Soloing one of two oscillators into a filter takes the other's connection away. Modulations into the soloed path are left alone.
 * **A solo of a modulator:** every connection from a modulation into the modules it modulates (through its modulations or directly), unless the modulation's modulators include something soloed.
 * Two solos keep what either keeps. A module both muted and soloed is muted.
+* **A bypass:** the module's first sound input is joined to wherever its first sound output went, so its sound goes past it. `Document::connections_played` plays each connection into that input instead to each place the output went that is not silenced, onward past every bypassed module in a row, delayed if any connection on the way is, and taken up as the last is; nothing the module gives is played. It still runs, hearing its inputs' rests where they were joined past, so put back it begins from silence. A core module, and one without both a sound input and a sound output, cannot be bypassed: a source is muted instead. A ring of bypassed modules goes nowhere.
 * **Silenced modules,** for the controller to say: not muted, not modulations, with something going out and all of it silent or into modulations all of whose connections out are.
 
 ## 7. Edits as a player makes them
@@ -106,7 +107,7 @@ engine/src/gestures.rs makes the player's edits out of the document's: connectin
 * testing/tests/document.rs: the rule of cycles through any run of edits, what a new connection starts as, and which modules are per voice.
 * testing/tests/signals.rs: what an input hears of its connections and channels, sides among them.
 * testing/tests/halves.rs: a module of two halves, with calmsynth_testing::TestOnlyHalves, against the reference in any blocks and among shards; what follows each half; a plan made again carrying both halves.
-* testing/tests/silence.rs: a mute or solo plays exactly as the patch would with the connections it silences taken out by hand, to the bit; a modulation goes with its modulator; both are saved.
+* testing/tests/silence.rs: a mute or solo plays exactly as the patch would with the connections it silences taken out by hand, to the bit; a modulation goes with its modulator; a bypass plays as the patch with its sound joined past the module by hand, alone and two in a row; only a module with sound in and out is bypassed; all are saved.
 * testing/tests/kinds.rs: every kind in the list is held to its name, to playing with every input moved and giving only numbers, to the rules of blocks and voices, and to saving and loading.
 * testing/tests/settings.rs: what each module lists as settings, and what it refuses.
 

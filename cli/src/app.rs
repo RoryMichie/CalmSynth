@@ -206,10 +206,19 @@ enum Action {
         #[arg(long)]
         off: bool,
     },
+    /// Bypasses a module, or with --off puts it back: its sound goes straight past it, from its
+    /// first sound input to where its first sound output went, and it runs on.
+    Bypass {
+        module: String,
+        #[arg(long)]
+        off: bool,
+    },
     /// Unmutes every module.
     UnmuteAll,
     /// Unsolos every module.
     UnsoloAll,
+    /// Puts back every bypassed module.
+    UnbypassAll,
     /// Names the patch.
     Name { name: String },
     /// Credits the patch to its author, in full, such as "Rory A. Michie (CalmComputers)", and
@@ -2109,6 +2118,11 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             module: module(&name)?.id,
             soloed: !off,
         },
+        Action::Bypass { module: name, off } => Command::SetBypassed {
+            module: module(&name)?.id,
+            bypassed: !off,
+        },
+        Action::UnbypassAll => Command::ClearBypasses,
         Action::UnmuteAll => Command::ClearMutes,
         Action::UnsoloAll => Command::ClearSolos,
         Action::Name { name } => Command::RenameInstance { name },

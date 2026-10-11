@@ -1,6 +1,7 @@
-//! Muting and soloing (docs/engine/graph.md, section 6): a mute or a solo plays exactly as the
-//! patch would with the connections it silences taken out by hand, bit for bit; a modulation goes
-//! with its modulator; what is silenced is said; and both are saved with the patch.
+//! Muting, soloing, and bypassing (docs/engine/graph.md, section 6): a mute or a solo plays
+//! exactly as the patch would with the connections it silences taken out by hand, bit for bit; a
+//! modulation goes with its modulator; what is silenced is said; a bypass plays as the patch with
+//! its sound joined past the module by hand; and all are saved with the patch.
 
 use calmsynth_engine::modules::{
     Envelope, EnvelopeCurves, EnvelopeMode, Filter, Oscillator, Retrigger, Shape, SummedVoices,
@@ -191,6 +192,79 @@ fn what_is_silenced_is_said_and_cleared() {
     assert_eq!(p.document.clear_mutes(), 1);
     assert_eq!(silenced(&p.document), Default::default());
     assert_eq!(played(&p.document), played(&patch().document));
+}
+
+/// A saw into two low passes in a row and on into the voice sum, and the connections, in order.
+fn two_filters() -> (Document, [ModuleId; 3], [ConnectionId; 3]) {
+    let mut document = Document::new();
+    let saw = document.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let first = document.add(Filter::low_pass(800.0));
+    let second = document.add(Filter::low_pass(3000.0));
+    let sum = document.add(SummedVoices { amplitude: 0.3 });
+    let output = document.output();
+    let a = document.connect(saw.port(0), first.port(Filter::AUDIO)).unwrap().id;
+    let b = document.connect(first.port(0), second.port(Filter::AUDIO)).unwrap().id;
+    let c = document.connect(second.port(0), sum.port(SummedVoices::AUDIO)).unwrap().id;
+    document.connect(sum.port(0), output.port(0)).unwrap();
+    (document, [saw, first, second], [a, b, c])
+}
+
+#[test]
+fn a_bypassed_module_plays_as_if_its_sound_went_straight_past_it() {
+    let (mut bypassed, [_, first, _], _) = two_filters();
+    bypassed.set_bypassed(first, true).unwrap();
+    let (mut by_hand, [saw, _, second], [a, b, _]) = two_filters();
+    by_hand.disconnect(a).unwrap();
+    by_hand.disconnect(b).unwrap();
+    by_hand.connect(saw.port(0), second.port(Filter::AUDIO)).unwrap();
+    let heard = played(&bypassed);
+    assert_eq!(heard, played(&by_hand));
+    assert_ne!(heard, played(&two_filters().0));
+    // Put back, it plays as the patch did.
+    bypassed.set_bypassed(first, false).unwrap();
+    assert_eq!(played(&bypassed), played(&two_filters().0));
+}
+
+#[test]
+fn bypassed_modules_in_a_row_are_passed_together() {
+    let (mut bypassed, [_, first, second], _) = two_filters();
+    bypassed.set_bypassed(first, true).unwrap();
+    bypassed.set_bypassed(second, true).unwrap();
+    let (mut by_hand, [saw, _, _], [a, b, c]) = two_filters();
+    for connection in [a, b, c] {
+        by_hand.disconnect(connection).unwrap();
+    }
+    let sum = by_hand.modules().find(|&(_, spec)| spec.sums_voices()).unwrap().0;
+    by_hand.connect(saw.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    assert_eq!(played(&bypassed), played(&by_hand));
+    assert_eq!(bypassed.clear_bypasses(), 2);
+    assert_eq!(played(&bypassed), played(&two_filters().0));
+}
+
+#[test]
+fn only_a_module_with_sound_in_and_out_is_bypassed() {
+    let (mut document, [saw, _, _], _) = two_filters();
+    assert!(document.set_bypassed(saw, true).is_err());
+    let sum = document.modules().find(|&(_, spec)| spec.sums_voices()).unwrap().0;
+    assert!(document.set_bypassed(sum, true).is_err());
+    assert!(!document.bypassed(saw));
+}
+
+#[test]
+fn a_bypass_is_saved_with_the_patch() {
+    let (mut document, [_, first, _], _) = two_filters();
+    document.set_bypassed(first, true).unwrap();
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
+    assert!(text.contains("bypassed"));
+    let loaded = calmsynth_patchfile::load_finding(
+        &calmsynth_patchfile::from_text(&text).unwrap(),
+        calmsynth_patchfile::blank,
+        &|_| None,
+    )
+    .unwrap();
+    let bypassed: Vec<bool> = loaded.modules().map(|(id, _)| loaded.bypassed(id)).collect();
+    assert_eq!(bypassed.iter().filter(|&&b| b).count(), 1);
+    assert_eq!(played(&loaded), played(&document));
 }
 
 #[test]

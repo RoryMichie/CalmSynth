@@ -170,13 +170,13 @@ public enum SmartGlide
 /// a rate in semitones a second. Both are kept.</summary>
 public sealed record Glide(GlideBy By, double Time, double Rate);
 
-// Muted and soloed are the player's; silenced is a module not muted itself
-// whose every connection a solo or a mute elsewhere silences, so that
-// nothing of it is heard.
+// Muted, soloed, and bypassed are the player's; silenced is a module not
+// muted itself whose every connection a solo or a mute elsewhere silences,
+// so that nothing of it is heard.
 public sealed record Module(
     uint Id, string Name, string Kind, string Description, bool Core, bool Modulation, Voicing Voicing, bool VoicingFixed,
     IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs, IReadOnlyList<Setting> Settings,
-    bool Muted = false, bool Soloed = false, bool Silenced = false);
+    bool Muted = false, bool Soloed = false, bool Silenced = false, bool Bypassed = false);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]
 public enum Voicing
@@ -322,6 +322,8 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetSoloed), "set_soloed")]
 [JsonDerivedType(typeof(ClearMutes), "clear_mutes")]
 [JsonDerivedType(typeof(ClearSolos), "clear_solos")]
+[JsonDerivedType(typeof(SetBypassed), "set_bypassed")]
+[JsonDerivedType(typeof(ClearBypasses), "clear_bypasses")]
 [JsonDerivedType(typeof(Replace), "replace")]
 [JsonDerivedType(typeof(Duplicate), "duplicate")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
@@ -382,6 +384,8 @@ public sealed record SetMuted(uint Module, bool Muted) : Command;
 public sealed record SetSoloed(uint Module, bool Soloed) : Command;
 public sealed record ClearMutes : Command;
 public sealed record ClearSolos : Command;
+public sealed record SetBypassed(uint Module, bool Bypassed) : Command;
+public sealed record ClearBypasses : Command;
 public sealed record Replace(uint Module, string ModuleKind) : Command;
 /// <summary>A copy of a module, connected to the same modules; the reply's
 /// made is the copy.</summary>
@@ -610,7 +614,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 33;
+    public const uint Version = 34;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

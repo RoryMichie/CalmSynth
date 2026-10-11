@@ -25,7 +25,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 
 ## 2. Reading the patch
 
-* `show [module]`: the patch, or one module and its connections, a line for each thing, each whole in itself. The first line is `patch "x" by "<author>" tagged <tag>:`, with "MIDI velocity add n" at its end only where it is not 0. A modulation of one source and one target is one connection, "connection 3 and 4: lfo1 audio to VA1 pitch, adds -1 to 1 semitones, by mod1"; a multiplying one is said without the input's unit; an input not used as its module is set says "not used"; a module muted, soloed, or silenced says so.
+* `show [module]`: the patch, or one module and its connections, a line for each thing, each whole in itself. The first line is `patch "x" by "<author>" tagged <tag>:`, with "MIDI velocity add n" at its end only where it is not 0. A modulation of one source and one target is one connection, "connection 3 and 4: lfo1 audio to VA1 pitch, adds -1 to 1 semitones, by mod1"; a multiplying one is said without the input's unit; an input not used as its module is set says "not used"; a module bypassed, muted, soloed, or silenced says so.
 * `describe <module> [part]`: what a module is, and each of its parts, or one part (engine/src/about.rs).
 * `kinds [category] [--describe]`: the kinds of module by the keys `insert` and `replace` take.
 * `instances`: the instances connected to the controller.
@@ -47,7 +47,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `setting <module> <setting> <value>`: a number, a whole number, an option by its words, on or off, or a formula.
 * `voicing <module> per-voice|global|follow`.
 * `split-point <module> <point>`, `remove-point <module> <point>`: an MSEG's points, from 1.
-* `mute <module> [--off]`, `solo <module> [--off]`, `unmute-all`, `unsolo-all`.
+* `mute <module> [--off]`, `solo <module> [--off]`, `bypass <module> [--off]`, `unmute-all`, `unsolo-all`, `unbypass-all`.
 * `name <name>`: the patch's (the instance's) name. `author "<in full>" [--tag <tag>]`: sets both, either left out cleared, so `author` alone credits no one.
 * Polyphony: `voices <n>`, `mono glide|retrigger`, `glide time|rate <amount>`, `held <n|all>`, `release-hold <seconds>`, `old-notes ring-out|fade-out`, `spares <n>` (1 to 32, 8 unless set), `fade-time <seconds>` (0.0001 to 0.05, 0.003 unless set), `smart-glide off|retarget|nearest [--window <seconds>]`.
 * `velocity-add <n>`, live only: what the instance adds to the velocity of every note its host plays, -127 to 127 (docs/plugin/clap.md, section 7).

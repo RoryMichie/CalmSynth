@@ -531,9 +531,12 @@ internal sealed partial class PatchView(
 
     // ── Muting and soloing ──
 
-    /// <summary>What a module's line says after its name of its mute and
-    /// solo: muted, soloed, both, or silenced by another's.</summary>
-    private static string Silencing(Module module) => (module.Muted, module.Soloed, module.Silenced) switch
+    /// <summary>What a module's line says after its name of its bypass,
+    /// mute, and solo: bypassed, then muted, soloed, both, or silenced by
+    /// another's.</summary>
+    private static string Silencing(Module module) => (module.Bypassed ? ", bypassed" : "") + Silenced(module);
+
+    private static string Silenced(Module module) => (module.Muted, module.Soloed, module.Silenced) switch
     {
         (true, true, _) => ", muted, soloed",
         (true, false, _) => ", muted",
@@ -572,17 +575,21 @@ internal sealed partial class PatchView(
             _silencing = (_requests, lead, before);
     }
 
-    /// <summary>What a patch opened has muted and soloed, to be said as it
-    /// opens, so that a patch saved soloed is not a puzzle of silence.</summary>
+    /// <summary>What a patch opened has muted, soloed, and bypassed, to be
+    /// said as it opens, so that a patch saved soloed is not a puzzle of
+    /// silence.</summary>
     private static string? SilencingOnOpening(Patch patch)
     {
         var soloed = patch.Modules.Where(m => m.Soloed).Select(m => m.Name).ToList();
         var muted = patch.Modules.Where(m => m.Muted).Select(m => m.Name).ToList();
+        var bypassed = patch.Modules.Where(m => m.Bypassed).Select(m => m.Name).ToList();
         var parts = new List<string>();
         if (soloed.Count > 0)
             parts.Add($"{Listed(soloed)} soloed");
         if (muted.Count > 0)
             parts.Add($"{Listed(muted)} muted");
+        if (bypassed.Count > 0)
+            parts.Add($"{Listed(bypassed)} bypassed");
         return parts.Count == 0 ? null : string.Join("; ", parts) + ".";
     }
 
@@ -2552,6 +2559,32 @@ internal sealed partial class PatchView(
                     app.Announce("Nothing is soloed.");
                 else
                     SendSilencing(new ClearSolos(), count == 1 ? "Unsoloed 1 module." : $"Unsoloed {count} modules.");
+            },
+        });
+        // Bypass beside them (Rory, 12 October 2026): F7, Shift for every module.
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Bypass",
+            Category = "Patch",
+            Binding = KeyCombo.Plain(Key.F(7)),
+            Execute = () =>
+            {
+                if (SilencingTarget("bypass") is { } module)
+                    SendSilencing(new SetBypassed(module.Id, !module.Bypassed), module.Bypassed ? "Unbypassed." : "Bypassed.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Unbypass all",
+            Category = "Patch",
+            Binding = KeyCombo.WithShift(Key.F(7)),
+            Execute = () =>
+            {
+                var count = _patch?.Modules.Count(m => m.Bypassed) ?? 0;
+                if (count == 0)
+                    app.Announce("Nothing is bypassed.");
+                else
+                    SendSilencing(new ClearBypasses(), count == 1 ? "Unbypassed 1 module." : $"Unbypassed {count} modules.");
             },
         });
     }

@@ -250,6 +250,9 @@ pub struct SavedModule {
     pub muted: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub soloed: bool,
+    /// Bypassed by the player, written only where it is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bypassed: bool,
     /// Whether it follows the host's tempo, written only where it does, so a patch from before
     /// tempo sync reads as it did.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -429,6 +432,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 rests,
                 muted: document.muted(id),
                 soloed: document.soloed(id),
+                bypassed: document.bypassed(id),
                 tempo_sync: document.tempo_synced(id) == Some(true),
             }
         })
@@ -778,6 +782,7 @@ pub fn load_finding(
         }
         document.set_muted(id, module.muted).map_err(|e| what(&e))?;
         document.set_soloed(id, module.soloed).map_err(|e| what(&e))?;
+        document.set_bypassed(id, module.bypassed).map_err(|e| what(&e))?;
         if module.tempo_sync {
             document
                 .set_tempo_synced(id, true)
