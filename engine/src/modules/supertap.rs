@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use calmsynth_dsp::crossover::warped;
 use calmsynth_dsp::line::Line;
 
 use super::delays::{LONGEST_KEPT, from_decibels, kept, one_pole, samples, seconds_setting, sine};
@@ -47,6 +48,8 @@ pub struct Tap {
     pub summed: bool,
     /// Whether it plays what it reads backwards, in pieces as long as its time.
     pub reverse: bool,
+    /// Whether its filter is a band pass between its low and high cuts, where it is the two cuts.
+    pub band: bool,
 }
 
 impl Default for Tap {
@@ -61,6 +64,7 @@ impl Default for Tap {
             pan: 0.0,
             summed: true,
             reverse: false,
+            band: false,
         }
     }
 }
@@ -194,6 +198,36 @@ struct TapState {
     phase: [f64; 2],
     summed: bool,
     reverse: bool,
+    band: bool,
+}
+
+/// A tap's filter for one sample: the cuts' one-pole coefficients, or the band pass's.
+#[derive(Clone, Copy)]
+enum Shape {
+    Cuts { high: f32, low: f32 },
+    /// Simper's state-variable filter: its three coefficients and its damping k = 1 / Q, by
+    /// which the band output is scaled to a peak of 1.
+    Band { a1: f32, a2: f32, a3: f32, k: f32 },
+}
+
+impl Shape {
+    /// The filter for cuts at `low` and `high` hertz: as two cuts, or as the two-pole band pass
+    /// whose -3 dB edges they are. Those edges are at c (sqrt(1 + 1 / (4 Q^2)) -+ 1 / (2 Q)), so
+    /// its centre is sqrt(low high) and its Q the centre over high - low, held to 100; the edges
+    /// are taken in either order.
+    #[inline(always)]
+    fn new(band: bool, low: f32, high: f32, period: f32) -> Self {
+        if !band {
+            return Shape::Cuts { high: one_pole(high, period), low: one_pole(low, period) };
+        }
+        let (a, b) = (low.min(high).max(0.01), low.max(high).max(0.01));
+        let centre = (a * b).sqrt();
+        let k = ((b - a) / centre).max(0.01);
+        let g = warped(centre, period);
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        Shape::Band { a1, a2, a3: g * a2, k }
+    }
 }
 
 impl TapState {
@@ -202,7 +236,7 @@ impl TapState {
     /// heard, `late` samples later, and what goes back.
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
-    fn hear(&mut self, line: &Line, c: usize, time: f32, rate: f32, most: f32, late: f32, high: f32, low: f32) -> [f32; 2] {
+    fn hear(&mut self, line: &Line, c: usize, time: f32, rate: f32, most: f32, late: f32, shape: Shape) -> [f32; 2] {
         let (heard, back) = if self.reverse {
             // Two readings half a piece apart, each moving back through what was kept as the
             // line moves forward, so twice as fast: a piece of length L read from 0 to 2L back
@@ -235,14 +269,27 @@ impl TapState {
             let back = line.read(delay);
             (if late > 0.0 { line.read(delay + late) } else { back }, back)
         };
-        let back = self.filter(0, c, back, high, low);
-        let heard = if late > 0.0 { self.filter(1, c, heard, high, low) } else { back };
+        let back = self.filter(0, c, back, shape);
+        let heard = if late > 0.0 { self.filter(1, c, heard, shape) } else { back };
         [heard, back]
     }
 
-    /// The high cut, a one-pole low pass, then the low cut, its complement, on filter `f`.
+    /// On filter `f`: the high cut, a one-pole low pass, then the low cut, its complement; or
+    /// the band pass, its integrators kept where the cuts' are.
     #[inline(always)]
-    fn filter(&mut self, f: usize, c: usize, x: f32, high: f32, low: f32) -> f32 {
+    fn filter(&mut self, f: usize, c: usize, x: f32, shape: Shape) -> f32 {
+        let (high, low) = match shape {
+            Shape::Cuts { high, low } => (high, low),
+            Shape::Band { a1, a2, a3, k } => {
+                let (ic1, ic2) = (self.highs[f][c], self.lows[f][c]);
+                let v3 = x - ic2;
+                let v1 = a1 * ic1 + a2 * v3;
+                let v2 = ic2 + a2 * ic1 + a3 * v3;
+                self.highs[f][c] = 2.0 * v1 - ic1;
+                self.lows[f][c] = 2.0 * v2 - ic2;
+                return k * v1;
+            }
+        };
         let v = (x - self.highs[f][c]) * high;
         let cut = v + self.highs[f][c];
         self.highs[f][c] = cut + v;
@@ -315,6 +362,14 @@ impl ModuleSpec for Supertap {
                     name: Self::part_name(k, "reverse"),
                     value: SettingValue::Switch(tap.reverse),
                 },
+                Setting {
+                    category,
+                    name: Self::part_name(k, "filter"),
+                    value: SettingValue::Choice {
+                        chosen: usize::from(tap.band),
+                        options: options::TAP_FILTERS,
+                    },
+                },
             ]);
         }
         settings
@@ -357,6 +412,7 @@ impl ModuleSpec for Supertap {
                 match part {
                     "summed" => tap.summed = change.switch()?,
                     "reverse" => tap.reverse = change.switch()?,
+                    "filter" => tap.band = change.choice(options::TAP_FILTERS)? == 1,
                     _ => return Err(EditError::NoSuchSetting),
                 }
             }
@@ -451,6 +507,7 @@ impl ModuleSpec for Supertap {
                 .map(|tap| TapState {
                     summed: tap.summed,
                     reverse: tap.reverse,
+                    band: tap.band,
                     ..TapState::default()
                 })
                 .collect::<Vec<_>>()
@@ -494,10 +551,10 @@ impl SupertapVoice {
             let pan = inputs.stereo(part(Supertap::PAN));
             let lines = &mut self.lines[2 * k..2 * k + 2];
             for at in 0..span {
-                let (high, low) = (one_pole(high_cut[at], self.period), one_pole(low_cut[at], self.period));
+                let shape = Shape::new(tap.band, low_cut[at], high_cut[at], self.period);
                 let [heard, wet] = {
                     let [l, r] = [0, 1].map(|c| {
-                        tap.hear(&lines[c], c, time[c][at], self.rate, self.most, self.late as f32, high, low)
+                        tap.hear(&lines[c], c, time[c][at], self.rate, self.most, self.late as f32, shape)
                     });
                     [[l[0], r[0]], [l[1], r[1]]]
                 };
@@ -541,14 +598,16 @@ impl SupertapVoice {
             let mut back = [0.0f32; 2];
             for (k, tap) in self.taps.iter_mut().enumerate() {
                 let part = |p| Supertap::input(k, p);
-                let (high, low) = (
-                    one_pole(inputs.mono(part(Supertap::HIGH_CUT))[at], self.period),
-                    one_pole(inputs.mono(part(Supertap::LOW_CUT))[at], self.period),
+                let shape = Shape::new(
+                    tap.band,
+                    inputs.mono(part(Supertap::LOW_CUT))[at],
+                    inputs.mono(part(Supertap::HIGH_CUT))[at],
+                    self.period,
                 );
                 let [heard, wet] = {
                     let [l, r] = [0, 1].map(|c| {
                         let time = inputs.channel(part(Supertap::TIME), c)[at];
-                        tap.hear(&self.lines[c], c, time, self.rate, self.most, self.late as f32, high, low)
+                        tap.hear(&self.lines[c], c, time, self.rate, self.most, self.late as f32, shape)
                     });
                     [[l[0], r[0]], [l[1], r[1]]]
                 };

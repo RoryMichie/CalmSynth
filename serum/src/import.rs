@@ -192,7 +192,16 @@ enum Curve {
     Quartic(f64),
     /// Another curve at min(k^2, a) + b: the distortion filter's resonance from its bandwidth.
     SquaredHeld(&'static Curve, f64, f64),
+    /// An edge of the delay's band from its BW knob, times a scale in hertz: the lower edge
+    /// (false) or the upper (true), sqrt(1 + 1 / (4 Q^2)) -+ 1 / (2 Q), Q fitted (DELAY_Q).
+    DelayEdge(bool, f64),
 }
+
+/// ln Q of the delay's band pass by its BW knob, fitted on a click's first echo within 0.1 dB at
+/// Freq 0.1 to 0.9 (reference/serum-delay.md, section 4).
+const DELAY_Q: &[(f64, f64)] = &[
+    (0.0, 0.080), (0.025, -0.174), (0.05, -0.371), (0.075, -0.553), (0.1, -0.734), (0.2, -1.291), (0.4, -2.241), (0.6, -3.137), (0.8, -4.046), (1.0, -4.95),
+];
 
 impl Curve {
     fn at(self, k: f64) -> f64 {
@@ -228,6 +237,11 @@ impl Curve {
             Curve::SerumRatio => 1.0 / (1.0 - k + 1e-6).clamp(1e-5, 1.0),
             Curve::Quartic(a) => a * k.powi(4),
             Curve::SquaredHeld(curve, a, b) => curve.at((k * k).min(a) + b),
+            Curve::DelayEdge(upper, scale) => {
+                let q = Curve::Points(DELAY_Q).at(k).exp();
+                let (h, s) = (0.5 / q, (1.0 + 0.25 / (q * q)).sqrt());
+                scale * if upper { s + h } else { s - h }
+            }
             Curve::Power(a, b) => if a + b * k * k <= 1e-8 { -150.0 } else { 20.0 * (a + b * k * k).log10() },
             Curve::Line(a, b) => a + (b - a) * k,
             Curve::Square => k * k,

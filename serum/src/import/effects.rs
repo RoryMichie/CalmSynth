@@ -260,31 +260,28 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             // the last), on the shorter side; the longer side's repeats lose as much a second,
             // its dB times its time over the shorter's (measured from a click's echoes, sides
             // 13 to 120 ms apart, in both modes). Ping-pong's round takes the left's.
-            let f = Curve::Shown(index("Dly_Freq"), 1.0).at(p(patch, "Dly_Freq"));
-            // Serum's band filter is a two-pole band pass, its peak 1 at the frequency it shows
-            // and 6 dB an octave either side, its Q falling with the knob (fitted on a click's
-            // first echo within 0.1 dB, Freq 0.1 to 0.9 and BW 0.1 to 0.8). Below a Q of a half
-            // its poles are real, p1 p2 = f^2 and p1 + p2 = f / Q, and it is exactly a one-pole
-            // high pass at p1 and low pass at p2 with a gain of 1 + p1 / p2; above, the poles
-            // are both put at f. It is in the loop, so its gain is on each tap and each repeat.
-            const Q: &[(f64, f64)] = &[(0.0, 0.182), (0.1, -0.734), (0.2, -1.291), (0.4, -2.241), (0.6, -3.137), (0.8, -4.046), (1.0, -4.95)];
-            let q = Curve::Points(Q).at(p(patch, "Dly_BW")).exp();
-            let (p1, p2) = if q < 0.5 {
-                let (h, s) = (0.5 / q, (0.25 / (q * q) - 1.0).sqrt());
-                (f * (h - s), f * (h + s))
-            } else {
-                (f, f)
-            };
-            let band = 20.0 * (1.0 + p1 / p2).log10();
             let shorter = l.min(r).max(1e-6);
             let feedback = |seconds: f64| {
                 let ratio = (seconds / shorter).max(1.0);
-                Target { offset: 3.64 * ratio + band, ..t(name, "", Curve::Times(&Curve::SubLevel, ratio)) }
+                Target { offset: 3.64 * ratio, ..t(name, "", Curve::Times(&Curve::SubLevel, ratio)) }
             };
-            let filter = |b: &mut Builder, tap: &str| {
+            let f = Curve::Shown(index("Dly_Freq"), 1.0).at(p(patch, "Dly_Freq"));
+            // Serum's band filter is a two-pole band pass, its peak 1 at the frequency it shows
+            // and 6 dB an octave either side, its Q falling with the BW knob (DELAY_Q): a tap's
+            // band, its edges, which the tap takes as the cuts, f e(BW), each edge's factor e
+            // (Curve::DelayEdge). A slot may move either knob: the Freq's target is f(k) e(BW)
+            // and the BW's f (e(k) - e(BW)), so that they add to the edge, exactly where one
+            // moves.
+            let bk = p(patch, "Dly_BW");
+            let filter = |b: &mut Builder, targets: &mut Targets, tap: &str| {
                 // It shapes every echo, the first too, as the supertap's filters do.
-                b.set(name, &format!("{tap} low cut"), p1.max(20.0));
-                b.set(name, &format!("{tap} high cut"), p2.min(20_000.0));
+                b.setting(name, &format!("{tap} filter"), "band");
+                for (edge, upper) in [("low cut", false), ("high cut", true)] {
+                    let e = Curve::DelayEdge(upper, 1.0).at(bk);
+                    let input = format!("{tap} {edge}");
+                    put(targets, index("Dly_Freq"), t(name, &input, Curve::Shown(index("Dly_Freq"), e)));
+                    put(targets, index("Dly_BW"), Target { offset: -f * e, ..t(name, &input, Curve::DelayEdge(upper, f)) });
+                }
             };
             // A knob for a free time, Serum's 0.5 k^4 s times the side's offset; linked, the
             // left's knob moves both sides.
@@ -323,11 +320,11 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 b.setting(name, "taps", &heads.len().to_string());
                 for (tap, sides, pan, level, heard, feeds) in heads {
                     b.set(name, &format!("{tap} pan"), pan);
-                    b.set(name, &format!("{tap} level"), (level + band).max(-120.0));
+                    b.set(name, &format!("{tap} level"), level.max(-120.0));
                     if !heard {
                         b.setting(name, &format!("{tap} summed"), "off");
                     }
-                    filter(b, tap);
+                    filter(b, targets, tap);
                     if feeds {
                         // Tap->Delay's loop takes the knob's plain gain (measured, its right side
                         // the longer).
@@ -363,8 +360,8 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             for &(tap, side, pan) in taps {
                 let input = |part: &str| format!("{tap} {part}");
                 b.set(name, &input("pan"), pan);
-                b.set(name, &input("level"), band);
-                filter(b, tap);
+                b.set(name, &input("level"), 0.0);
+                filter(b, targets, tap);
                 let seconds = match side {
                     "L" => l,
                     "R" => r,

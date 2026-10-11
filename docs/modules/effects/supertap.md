@@ -20,8 +20,8 @@ Inputs:
   * **tap n time**, seconds, stereo, adds. Held from two samples to the longest. Reversed, the length of each piece played backwards.
   * **tap n feedback**, dB each repeat is below the one before, adds. Default -6. At or below -120 dB, none. Held at 0 dB at most, or +6 with saturate on.
   * **tap n cross**, 0 to 1, adds. Default 0. How much of each repeat goes to the other side.
-  * **tap n low cut**, Hz, adds. Default 20.
-  * **tap n high cut**, Hz, adds. Default 12000.
+  * **tap n low cut**, Hz, adds. Default 20. With the filter a band, its lower edge.
+  * **tap n high cut**, Hz, adds. Default 12000. With the filter a band, its upper edge.
   * **tap n level**, dB, adds. Default -6.
   * **tap n pan**, -1 to 1, stereo, adds: a balance, as the pan module's (docs/modules/mixing/pan.md).
 
@@ -39,6 +39,7 @@ Settings:
 * **latency**: seconds, 0 for none (to begin with), or 0.001 to 30. How late the module is, which the host makes up: for reversed taps, section 3.6. A setting, so the tempo never moves it, synced or not (docs/engine/tempo.md, section 1).
 * **tap n summed**: a switch, default on. Off, the tap is heard at its own output alone.
 * **tap n reverse**: a switch, default off.
+* **tap n filter**: cuts or band, cuts to begin with. How the low and high cut filter the tap: as two cuts, or as a band pass with its -3 dB edges at them (section 3.1).
 
 Global when made, as the echo is, since a voice of it keeps two lines a tap. Latency: the latency setting in samples, rounded.
 
@@ -60,6 +61,21 @@ balance  = [1 - clamp(pan_left, 0, 1),  1 + clamp(pan_right, -1, 0)]
 ```
 
 The filters are on what the tap reads, so the first echo has passed them once, and the k-th echo k times. For a still cutoff this is the same as filtering what goes into the line, a linear filter commuting with a delay.
+
+With the filter a band, the two cuts are one two-pole band pass, Simper's state-variable filter, its band output scaled by its damping so that its peak is 1, its integrators kept where the cuts' are:
+
+```
+a, b     = the cuts in order, each at least 0.01 Hz
+centre   = sqrt(a b)
+k        = max((b - a) / centre, 0.01)              1 / Q, Q held to 100
+g        = tan(pi centre / rate),  held below half the rate
+a1 = 1 / (1 + g (g + k)),  a2 = g a1,  a3 = g a2
+v3 = x - ic2;  v1 = a1 ic1 + a2 v3;  v2 = ic2 + a2 ic1 + a3 v3
+ic1 = 2 v1 - ic1;  ic2 = 2 v2 - ic2
+out = k v1
+```
+
+The band pass's -3 dB edges are at centre (sqrt(1 + k^2 / 4) -+ k / 2), whose product is centre^2 and difference centre k, so the cuts are its edges exactly, before the bilinear transform bends them a little towards the top. Its peak is 1 at any Q, so it never gains, and the one tape's guarantee holds (section 3.3). Brought close, the cuts make a band that rings at its centre, its echoes taking its pitch, as Serum's delay's do (reference/serum-delay.md, section 4); wide apart, it is the two cuts with no loss between them, where the cuts lose about 3 dB each at a frequency between two that sit close.
 
 ### 3.2. Separate lines
 
@@ -131,11 +147,13 @@ testing/tests/supertap.rs:
 * `each_tap_is_its_time_late_and_on_its_side`: taps at 10 and 15 ms panned hard, each heard whole on its side alone.
 * `each_repeat_is_the_feedback_quieter_than_the_one_before`: 6 dB a repeat within 0.01, the first the sound.
 * `the_filters_shape_the_first_echo_too`: a 1 kHz high cut takes the first echo's peak under 0.2, its sum kept.
+* `a_band_passes_its_middle_whole_and_its_edges_3_db_down`: edges at 800 and 1250 Hz, a sine at 1 kHz within 0.01 of whole and at either edge within 0.02 of 1 / sqrt 2; the edges in either order the same.
+* `a_narrow_band_rings_at_its_middle`: edges at 990 and 1010 Hz, an impulse's echo crossing 0 a hundred times in 2,400 samples, 1 kHz at 48 kHz.
 * `a_tap_s_output_is_what_it_adds_to_the_sum_and_unsummed_it_is_only_there`: the same bits.
 * `heads_on_one_tape_hear_each_other_s_repeats`: heads at 480 and 720 samples, half feedback each, heard at 480, 960, 1200, 1440, 1680 at 1, 0.5, 0.5, 0.25, 0.5; separate, nothing at 1200.
 * `heads_on_one_tape_never_gain_without_saturation`: three heads at 0 dB for a second stay under 3.5; saturating at +6, finite.
 * `a_reversed_tap_plays_each_piece_backwards`: impulses of 1 and 0.5 a hundred samples apart, through a 480-sample reversed tap: the 0.5 at 380 by cos^2(pi 100 / 480), the 1 at 480, the 0.5 again at 860 by sin^2.
-* `a_supertap_is_the_same_in_any_blocks_and_as_the_reference_has_it`: swinging times, a reversed and an unsummed tap, both line modes.
+* `a_supertap_is_the_same_in_any_blocks_and_as_the_reference_has_it`: swinging times, a reversed and an unsummed tap, a narrow band, both line modes.
 * `taps_are_raised_from_the_last_and_lowered`.
 * `the_latency_is_a_setting_in_seconds_and_refuses_what_is_out_of_range`: 0.01 s is 480 samples.
 * `with_a_latency_the_dry_and_the_forward_taps_are_that_late_and_their_repeats_as_spaced`: within 1e-5 of the sound without it, 480 later.
@@ -148,4 +166,3 @@ testing/tests/allocation.rs holds it to its declared memory with every kind.
 ## 5. Open
 
 * A reversed tap's pieces start when the module is built, not on a beat: the latency puts each piece over its own window, but the windows are not on the bar. Anchoring them needs the host's song position (docs/engine/tempo.md, section 4).
-* A tap's filters are one-pole cuts, so a narrow band that rings, as Serum's delay's at a BW under 0.1 (reference/serum-delay.md, section 4), is not made: a resonant band pass for a tap would make it.

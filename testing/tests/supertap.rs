@@ -120,6 +120,51 @@ fn the_filters_shape_the_first_echo_too() {
     assert!((left[440..1400].iter().sum::<f32>() - 1.0).abs() < 1e-3);
 }
 
+/// A sine of `hertz` through one band tap between `low` and `high`, with no feedback: its level
+/// over the sine's, from the second half of a fifth of a second.
+fn band_gain(hertz: f32, low: f32, high: f32) -> f32 {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(hertz as f64));
+    let taps = patch.add(Supertap {
+        dry: -120.0,
+        taps: vec![Tap { band: true, low_cut: low, high_cut: high, ..open(0.01) }],
+        ..Supertap::default()
+    });
+    let output = patch.output();
+    patch.connect(sine.port(0), taps.port(Supertap::AUDIO)).unwrap();
+    patch.connect(taps.port(0), output.port(0)).unwrap();
+    let left = render(&patch, CONFIG, &[9600], &[pressed(0)]).left;
+    let rms = |x: &[f32]| (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
+    rms(&left[4800..]) / std::f32::consts::FRAC_1_SQRT_2
+}
+
+#[test]
+fn a_band_passes_its_middle_whole_and_its_edges_3_db_down() {
+    // Edges at 800 and 1250 Hz: the middle at 1 kHz.
+    let middle = band_gain(1000.0, 800.0, 1250.0);
+    assert!((middle - 1.0).abs() < 0.01, "{middle}");
+    for edge in [800.0, 1250.0] {
+        let gain = band_gain(edge, 800.0, 1250.0);
+        assert!((gain - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.02, "{edge}: {gain}");
+    }
+    // The edges in either order are the same band.
+    assert_eq!(band_gain(1000.0, 1250.0, 800.0), middle);
+}
+
+#[test]
+fn a_narrow_band_rings_at_its_middle() {
+    // A Q of 50 at 1 kHz: the echo of an impulse rings at 48 samples a cycle.
+    let supertap = Supertap {
+        taps: vec![Tap { band: true, low_cut: 990.0, high_cut: 1010.0, ..open(0.01) }],
+        ..Supertap::default()
+    };
+    let (left, _) = heard(supertap, 0, 4800);
+    let ring = &left[1000..3400];
+    let crossings = ring.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count();
+    assert_eq!(crossings, 100);
+    assert!(ring.iter().any(|s| s.abs() > 1e-3));
+}
+
 #[test]
 fn a_tap_s_output_is_what_it_adds_to_the_sum_and_unsummed_it_is_only_there() {
     let taps = vec![
@@ -229,7 +274,7 @@ fn swinging(tape: Tape) -> Document {
         taps: vec![
             Tap { feedback: -3.0, cross: 0.5, ..Tap::default() },
             Tap { time: 0.02, reverse: true, ..Tap::default() },
-            Tap { time: 0.031, feedback: -2.0, pan: 0.7, summed: false, ..Tap::default() },
+            Tap { time: 0.031, feedback: -2.0, pan: 0.7, summed: false, band: true, low_cut: 900.0, high_cut: 1100.0, ..Tap::default() },
         ],
         tape,
         longest: 0.1,
@@ -278,6 +323,7 @@ fn taps_are_raised_from_the_last_and_lowered() {
         Some(EditError::OutOfRange)
     );
     assert!(supertap.with_setting("tap 2 reverse", &SettingChange::Switch(true)).is_ok());
+    assert!(supertap.with_setting("tap 2 filter", &SettingChange::Choice(1)).is_ok());
     assert_eq!(
         supertap.with_setting("tap 3 reverse", &SettingChange::Switch(true)).err(),
         Some(EditError::NoSuchSetting)
