@@ -116,6 +116,7 @@ A module is handed all its sounding voices at once so it may compute several tog
 ## 9. Tests
 
 * testing/tests/scheduler.rs: any random patch, whatever is played, gives the same bits in blocks of any size and the same bits as the reference; a patch with a cycle likewise.
+* testing/tests/taps.rs: a tapped output nothing is connected to is written, the same bits as connected (it fails with taps left unmarked).
 * testing/tests/latency.rs: a late path and a straight one cancel to exact silence for delays of 0 to 1000 samples, and again after an edit that changes the latency; a patch late without saying so does not cancel; a parameter is held back as sound is; the output is as late as the engine says; a late module on a cycle makes the cycle longer and the output no later.
 * testing/tests/shards.rs: random patches and playing split among 2 to 8 shards on threads of their own, random edits while playing, and every stress patch split eight ways, all to the bit; the host's threads asked only where two shards have voices.
 * engine/src/plan.rs's own: Tarjan on a chain and a cycle, a chain of 200,000 not overflowing the stack, the order within a group.

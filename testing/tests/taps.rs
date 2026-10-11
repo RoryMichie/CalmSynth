@@ -1,7 +1,7 @@
 //! Taps: a port listened to as the patch plays gives what the patch has there, to the bit, note
 //! by note for a module per voice.
 
-use calmsynth_engine::modules::{Gain, NoteSignals, Oscillator, Shape};
+use calmsynth_engine::modules::{Gain, NoteSignals, Oscillator, Shape, Supertap};
 use calmsynth_engine::{
     Combines, Document, Engine, EngineConfig, Event, Planner, Played, TapVoice, Tapped,
 };
@@ -168,4 +168,24 @@ fn a_tap_on_nothing_is_passed_over() {
     let taps = [Tapped::Output(sine.port(7)), Tapped::Input(sine.port(9))];
     let (_, heard) = listened(&patch, &taps, 1000, 512, &[pressed(0, 60)]);
     assert!(heard.is_empty());
+}
+
+/// An output nothing is connected to, which a module may leave unwritten, is written while a tap
+/// listens at it: a supertap's second tap heard alone at its own output is what it adds to the
+/// sum, as when it is connected.
+#[test]
+fn a_tap_hears_an_output_nothing_is_connected_to() {
+    let mut patch = Document::new();
+    let saw = patch.add(Oscillator::hertz(100.0).shaped(Shape::Saw));
+    let taps = patch.add(Supertap { dry: -120.0, ..Supertap::default() });
+    let output = patch.output();
+    patch.connect(saw.port(0), taps.port(Supertap::AUDIO)).unwrap();
+    patch.connect(taps.port(0), output.port(0)).unwrap();
+    let played = [pressed(0, 60)];
+    let (_, unconnected) = listened(&patch, &[Tapped::Output(taps.port(Supertap::output(1)))], 24_000, 256, &played);
+    let nowhere = patch.add(Gain { amplitude: 1.0 });
+    patch.connect(taps.port(Supertap::output(1)), nowhere.port(Gain::AUDIO)).unwrap();
+    let (_, connected) = listened(&patch, &[Tapped::Output(taps.port(Supertap::output(1)))], 24_000, 256, &played);
+    assert_same_bits(&unconnected[0].left, &connected[0].left);
+    assert!(connected[0].left.iter().any(|&s| s != 0.0));
 }
