@@ -121,11 +121,14 @@ fn index(name: &str) -> usize {
     PARAMS.iter().position(|x| x.0 == name).unwrap_or_else(|| panic!("no Serum parameter {name}"))
 }
 
-/// The voice sum's quarter, in dB, taken at the oscillators instead: the voice sum rests at 1 in
-/// an import, so that the filter hears a voice at Serum's own level, a quarter of what the
-/// oscillators' curves give (measured: the sound into Serum's filter and its effects alike, 0.17
-/// where CalmSynth's filter heard 0.73), and its drive and resonance meet it as Serum's do.
-const VOICE: f64 = 12.0412;
+/// What the oscillators' curves give less what Serum's filter and effects hear, in dB, taken at
+/// the oscillators: the voice sum rests at 1 in an import, so that the filter hears a voice at
+/// Serum's own level and its drive and resonance meet it as Serum's do. Measured by the soft
+/// clip's ceiling, which Serum brings out at exactly 4 with the master at full (the clip's 1 times
+/// the voice's 4, LEVEL): a saw, the sub's sine, and the noise, driven flat into it, each
+/// reached the clip 1.2104 times as loud in Serum as at 12.04 dB here (the quarter, from a first
+/// reading of 0.17 into the filter where CalmSynth's heard 0.73), 1.66 dB less.
+const VOICE: f64 = 10.3818;
 
 /// What a Serum knob is in natural units, as Serum shows it (reference/serum-preset.md and the
 /// host's display, sampled by serum-host params).
@@ -198,6 +201,8 @@ enum Curve {
     /// The filter's Stereo knob as a multiplier of one side's cutoff, the right (true) or the
     /// left: 2^(+-11.4 x 0.235 (2k - 1)^3), its cutoff knob moved by +-0.235 (2k - 1)^3.
     FilterStereo(bool),
+    /// -20 log10(1 + k): the combs' and phasers' dry, 1 / (1 + r), in dB.
+    Resonance,
 }
 
 /// ln Q of the delay's band pass by its BW knob, fitted on a click's first echo within 0.1 dB at
@@ -255,6 +260,7 @@ impl Curve {
             Curve::Detune(range) => k.powf(2.5) * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
+            Curve::Resonance => -20.0 * (1.0 + k).log10(),
             Curve::FilterStereo(right) => 2f64.powf(if right { 1.0 } else { -1.0 } * 11.4 * 0.235 * (2.0 * k - 1.0).powi(3)),
             Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-6).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {
@@ -894,8 +900,51 @@ impl Builder {
                 self.connect("Filter input", "audio", &input, "audio");
                 let mix = p(patch, "Fil Mix");
                 if mix < 0.999 || modulated.contains(&index("Fil Mix")) {
+                    // Serum's dry is the sound driven and through the soft clip, as the filter
+                    // hears it (reference/serum-filter.md, section 4): a gain of the drive less
+                    // 1.5, into the clip as a function of -1 to 1, s - 4/27 s^3 at s = 1.5 x. On
+                    // the combs, flangers, and phasers it is over 1 + r, their own dry's law, so
+                    // that with theirs the dry is (1 - m / 2) / (1 + r). German LP, Add Bass, the
+                    // formants, the distorted combs, and the screams take the sound as it came.
+                    // Measured at mixes of 0 and a half, a drive of 0.53 and resonances of 0.1 and
+                    // 0.5, on 26 types: at a mix of 0 every type within 0.0 dB louder.
+                    // A preset saved by Serum 1.60 or before takes the sound as it came, but for
+                    // an MG ladder saved by 1.50 to 1.60 with its mix above 0, which has no dry:
+                    // its mix scales the wet alone (copied: the dry's gain 0 where it is 1 - mix
+                    // from 1.601; measured: Bass - Blown Sub, saved by 1.511, silent at a mix of
+                    // 0 and within 0.2 dB heard at 0.2 to 0.6). Chosen by the 800 presets at
+                    // random: of the old presets with a mix below full, the MG ladders of 1.50 to
+                    // 1.60 come nearer with no dry (13 of 14, Bass - TKO 8.0 to 0.3 dB heard) and
+                    // every other kind, version, and a mix stored at 0, with the sound as it came;
+                    // so does a mix a slot moves (STR HYBRD Tropical Stabs, an LFO taking it down
+                    // from 1, 3.8 dB heard with the sound as it came and 7.8 with none).
+                    let raw = matches!(kind, 84..=88 | 90..=95);
+                    let dry = if patch.version <= 0.16 {
+                        if kind <= 3 && patch.version >= 0.15 && mix > 0.001 && !modulated.contains(&index("Fil Mix")) { "" } else { "Filter input" }
+                    } else if raw {
+                        "Filter input"
+                    } else {
+                        self.add("gain", "Filter dry drive", None);
+                        self.connect("Filter input", "audio", "Filter dry drive", "audio");
+                        put(&mut targets, index("Fil Driv"), Target { module: "Filter dry drive".into(), input: "dB".into(), curve: Curve::Points(filter::CHAMBERLIN_DRIVE), offset: -20.0 * 1.5f64.log10() });
+                        self.add("function", "Filter dry", None);
+                        self.setting("Filter dry", "range", "-1 to 1");
+                        self.setting("Filter dry", "formula", "1.5 * x - 0.5 * x ^ 3");
+                        self.connect("Filter dry drive", "audio", "Filter dry", "x");
+                        if (39..=70).contains(&kind) {
+                            self.add("gain", "Filter dry level", None);
+                            self.connect("Filter dry", "out", "Filter dry level", "audio");
+                            put(&mut targets, index("Fil Reso"), Target { module: "Filter dry level".into(), input: "dB".into(), curve: Curve::Resonance, offset: 0.0 });
+                            "Filter dry level"
+                        } else {
+                            "Filter dry"
+                        }
+                    };
                     self.add("crossfade", "Filter mix", None);
-                    self.connect("Filter input", "audio", "Filter mix", "a");
+                    if !dry.is_empty() {
+                        let out_of = if dry == "Filter dry" { "out" } else { "audio" };
+                        self.connect(dry, out_of, "Filter mix", "a");
+                    }
                     self.connect(&out, "audio", "Filter mix", "b");
                     put(&mut targets, index("Fil Mix"), Target { module: "Filter mix".into(), input: "mix".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
                     direct.push("Filter mix".into());

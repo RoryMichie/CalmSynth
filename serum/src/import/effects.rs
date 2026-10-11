@@ -19,8 +19,10 @@ const DELAY: [(f64, f64); 12] = [
     (0.501, 1.0 / 8.0), (0.591, 0.25), (0.682, 0.5), (0.773, 1.0), (0.864, 2.0), (0.955, 4.0),
 ];
 
-/// What brings an import to Serum's loudness, in dB: the init patch was 13.7 LU quieter.
-const LEVEL: f64 = 13.7;
+/// What Serum gives after its voices, in dB: 4, the voice's soft clip at 1 brought out at exactly
+/// 4 with the master at full (measured). Taken with VOICE (import.rs), the init patch is as loud
+/// as Serum's, which a loudness match first put at 13.7.
+const LEVEL: f64 = 12.0412;
 
 fn t(module: &str, input: &str, curve: Curve) -> Target {
     Target { module: module.into(), input: input.into(), curve, offset: 0.0 }

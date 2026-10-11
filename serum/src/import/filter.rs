@@ -158,7 +158,7 @@ const CHAMBERLIN_LEVEL: &[(f64, f64)] = &[
     (0.75, -12.0412), (0.8, -12.4650), (0.85, -12.8691), (0.9, -13.2552), (0.95, -13.6248),
     (1.0, -13.9794),
 ];
-const CHAMBERLIN_DRIVE: &[(f64, f64)] = &[
+pub(super) const CHAMBERLIN_DRIVE: &[(f64, f64)] = &[
     (0.0, 0.0000), (0.05, 1.6951), (0.1, 3.3114), (0.15, 4.8558), (0.2, 6.3345), (0.25, 7.7528),
     (0.3, 9.1155), (0.35, 10.4267), (0.4, 11.6902), (0.45, 12.9094), (0.5, 14.0873),
     (0.55, 15.2265), (0.6, 16.3296), (0.65, 17.3987), (0.7, 18.4359), (0.75, 19.4430),
@@ -192,7 +192,7 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
         Made::Digital(_) => true,
         _ => false,
     };
-    if falls && !(18..=38).contains(&t) {
+    if falls && !matches!(t, 16 | 17 | 18..=38) {
         let r = super::p(patch, if fx { "FX Fil Reso" } else { "Fil Reso" }).clamp(0.0, 1.0);
         let least = 1.0 / (1.0 + 4.0 * r);
         let points: Vec<(f64, f64)> = (0..=32).map(|i| {
@@ -228,7 +228,10 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             if !one_pole {
                 put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
             }
-            if (!one_pole || resonant_second) && !add_bass && !eq {
+            // The notches, the two-letter types, and the blends have no level after the clip
+            // (measured: 9.3 to 9.6 dB louder than 1 / (1 + 4 r) gives at a resonance of half,
+            // every one of them).
+            if (!one_pole || resonant_second) && !add_bass && !eq && !matches!(t, 16 | 17 | 19..=38) {
                 put(targets, index(reso), tgt(name, "level", Curve::Points(CHAMBERLIN_LEVEL)));
             }
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
@@ -264,6 +267,13 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 }
                 if resonant_second {
                     put(targets, index(reso), tgt(&after, "Q", Curve::Points(CHAMBERLIN_Q)));
+                } else if matches!(second, Second::Flat) {
+                    // The 24s' second stage damps by 1 + q^2 / 4, q the first's damping (copied
+                    // from the running plugin on Low 24 at resonances of 0 to 0.9: 2, 1.1915,
+                    // 1.0253 at a half, 1.0007 at 0.9, each within 0.001 of the law): Q 0.5 with
+                    // no resonance, rising to 1.
+                    let points: Vec<(f64, f64)> = CHAMBERLIN_Q.iter().map(|&(k, q)| (k, 1.0 / (1.0 + 1.0 / (4.0 * q * q)))).collect();
+                    put(targets, index(reso), tgt(&after, "Q", Curve::Points(Box::leak(points.into_boxed_slice()))));
                 } else if !then.ends_with("6 dB") {
                     b.set(&after, "Q", 0.5);
                 }
@@ -461,6 +471,20 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // 2.5 times the cutoff, through points of the cutoff's curve.
             let points: Vec<(f64, f64)> = (0..=64).map(|i| (i as f64 / 64.0, 2.5 * curve.at(i as f64 / 64.0))).collect();
             put(targets, index(cut), tgt(name, "frequency", Curve::Points(Box::leak(points.into_boxed_slice()))));
+            // It holds the sound driven and through the soft clip, as the other types hear it
+            // (measured: 14.0 dB louder at a drive of 0.53 where nothing was driven): the drive
+            // less 1.5 on the level, into the clip as a function of -1 to 1.
+            put(targets, index(drive), Target { offset: -20.0 * 1.5f64.log10(), ..tgt(&level, "dB", Curve::Points(CHAMBERLIN_DRIVE)) });
+            let clip = format!("{name} clip");
+            b.add("function", &clip, None);
+            b.setting(&clip, "range", "-1 to 1");
+            b.setting(&clip, "formula", "1.5 * x - 0.5 * x ^ 3");
+            b.connect(&level, "audio", &clip, "x");
+            b.connect(&clip, "out", name, "audio");
+            if !exact {
+                b.say(format!("{name}: Serum's {serum} stands as the nearest CalmSynth has, not the same."));
+            }
+            return Some((level, out));
         }
         Made::None => unreachable!(),
     }
