@@ -355,6 +355,19 @@ public sealed class ControllerTests
         ui.Expect("3 of 16 voices sounding");
         ui.Press("down");
         ui.Expect("memory 5.2 megabytes");
+        ui.Press("end");
+        ui.Expect("no author");
+        ui.Press("escape");
+        var credited = OnePatch();
+        link.Heard.Enqueue(new LinkEvent.Patched(1, credited with
+        {
+            Revision = credited.Revision + 1,
+            Patch = credited.Patch with { Author = "StaticMaster", AuthorTag = "SM" },
+        }));
+        ui.Wait(50);
+        ui.Press("ctrl+i");
+        ui.Press("end");
+        ui.Expect("author StaticMaster, tag SM");
     }
 
     /// <summary>Falling behind by more than a driver holds is said once,

@@ -183,8 +183,8 @@ internal sealed partial class PatchView(
     }
 
     /// <summary>What the instance last said of how it runs, a line to a
-    /// fact, the numbers first.</summary>
-    public static IReadOnlyList<string> InfoLines(Info info)
+    /// fact, the numbers first, and then who the patch is credited to.</summary>
+    public static IReadOnlyList<string> InfoLines(Info info, Patch? patch)
     {
         static string Percent(float share) => (100 * share).ToString("0.#", CultureInfo.InvariantCulture);
         var pool = !info.ThreadPool
@@ -201,6 +201,13 @@ internal sealed partial class PatchView(
             $"latency {info.Latency} samples",
             $"{info.Blocks} blocks in the last second",
             info.Host == "" ? "host unnamed" : $"host {info.Host}",
+            (patch?.Author, patch?.AuthorTag) switch
+            {
+                ({ } author, { } tag) => $"author {author}, tag {tag}",
+                ({ } author, null) => $"author {author}",
+                (null, { } tag) => $"author's tag {tag}",
+                _ => "no author",
+            },
         ];
     }
 
@@ -212,7 +219,7 @@ internal sealed partial class PatchView(
             return;
         }
         var dialog = app.OpenDialog();
-        var list = new ListBox(dialog, "Instance information", InfoLines(info));
+        var list = new ListBox(dialog, "Instance information", InfoLines(info, _patch));
         list.Focus();
         dialog.AnnounceOpened();
     }
