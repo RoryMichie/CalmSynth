@@ -354,6 +354,18 @@ fn a_constant_gives_its_value_and_what_is_added_to_it() {
     assert_eq!((lowest, highest), (-1.0, 1.0));
 }
 
+#[test]
+fn a_constants_spread_parts_its_sides() {
+    let mut patch = Document::new();
+    let constant = patch.add(Constant::default());
+    patch.set_rest(constant.port(Constant::VALUE), 0.0).unwrap();
+    patch.set_rest(constant.port(Constant::SPREAD), 1.0).unwrap();
+    let output = patch.output();
+    patch.connect(constant.port(0), output.port(0)).unwrap();
+    let rendered = render(&patch, CONFIG, &[32], &[]);
+    assert_eq!((rendered.left[31], rendered.right[31]), (-1.0, 1.0));
+}
+
 /// A map of `entries`, looked up by `lookup`, given `x` at rest.
 fn map(entries: &[(f32, f32)], lookup: Lookup, x: f32) -> f32 {
     let mut patch = Document::new();

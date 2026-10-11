@@ -242,8 +242,11 @@ static ABOUT: &[About] = &[
     About {
         name: "constant",
         text: "A constant: a number given out, which rests at 1. Its value is an input, so it can be modulated, which makes it an offset and a summing point as well as a constant: connect two modulators to its value and the output is their sum, or modulate it to move a number that nothing else gives. The output declares -1 to 1.",
-        inputs: &[("value", "The number given out, resting at 1. Whatever is connected adds to it.")],
-        outputs: &[("out", "The value, as it is.")],
+        inputs: &[
+            ("value", "The number given out, resting at 1. Whatever is connected adds to it."),
+            ("spread", "How far the two sides part, resting at 0: taken from the left and added to the right. With the value at 0 and the spread at 1, the left gives -1 and the right 1, so a modulation made from it reaches its minimum on the left and its maximum on the right, which spreads whatever it moves across the stereo field."),
+        ],
+        outputs: &[("out", "The value, less the spread on the left and plus it on the right.")],
         settings: &[],
     },
     About {

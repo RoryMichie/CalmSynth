@@ -195,6 +195,9 @@ enum Curve {
     /// An edge of the delay's band from its BW knob, times a scale in hertz: the lower edge
     /// (false) or the upper (true), sqrt(1 + 1 / (4 Q^2)) -+ 1 / (2 Q), Q fitted (DELAY_Q).
     DelayEdge(bool, f64),
+    /// The filter's Stereo knob as a multiplier of one side's cutoff, the right (true) or the
+    /// left: 2^(+-11.4 x 0.235 (2k - 1)^3), its cutoff knob moved by +-0.235 (2k - 1)^3.
+    FilterStereo(bool),
 }
 
 /// ln Q of the delay's band pass by its BW knob, fitted on a click's first echo within 0.1 dB at
@@ -252,6 +255,7 @@ impl Curve {
             Curve::Detune(range) => k.powf(2.5) * 48.0 * range,
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
+            Curve::FilterStereo(right) => 2f64.powf(if right { 1.0 } else { -1.0 } * 11.4 * 0.235 * (2.0 * k - 1.0).powi(3)),
             Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-6).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {
                 let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
@@ -855,6 +859,35 @@ impl Builder {
                         self.modulate("Filter key", "out", module, input, lo, hi, &name);
                         self.step(Step::Combines { modulation: name.clone(), multiplies: true });
                     }
+                }
+            }
+            // Stereo parts the two sides' cutoffs, moving the cutoff knob down by 0.235 (2k - 1)^3
+            // on the left and up on the right (measured on MG Low 24 at cutoffs 0.3 to 0.7, Stereo
+            // 0 to 1: each side within the 0.005 of the grid it was matched on); made as a
+            // multiplier from a constant giving -1 on the left and 1 on the right, on each stereo
+            // cutoff the knob reaches.
+            if made.is_some() && ((p(patch, "Fil Stereo") - 0.5).abs() > 1e-4 || modulated.contains(&index("Fil Stereo"))) {
+                let kinds: Vec<(String, String)> = self.steps.iter().filter_map(|s| match s {
+                    Step::Insert { kind, name } => Some((name.clone(), kind.clone())),
+                    _ => None,
+                }).collect();
+                let stereo = |module: &str| kinds.iter().any(|(n, k)| n == module && ["chamberlin", "digital ladder", "saturating ladder", "looped low pass", "ring modulator"].contains(&k.as_str()));
+                let cut: Vec<(String, String)> = targets.get(&index("Fil Cutoff")).map_or(Vec::new(), |ts| ts.iter().map(|t| (t.module.clone(), t.input.clone())).collect());
+                let (spread, single): (Vec<_>, Vec<_>) = cut.into_iter().partition(|(module, _)| stereo(module));
+                if !spread.is_empty() {
+                    self.add("constant", "Filter stereo", None);
+                    self.set("Filter stereo", "value", 0.0);
+                    self.set("Filter stereo", "spread", 1.0);
+                    for (i, (module, input)) in spread.iter().enumerate() {
+                        let name = format!("Filter stereo {}", i + 1);
+                        self.modulate("Filter stereo", "out", module, input, 1.0, 1.0, &name);
+                        self.step(Step::Combines { modulation: name.clone(), multiplies: true });
+                        put(&mut targets, index("Fil Stereo"), Target { module: name.clone(), input: "minimum".into(), curve: Curve::FilterStereo(false), offset: 0.0 });
+                        put(&mut targets, index("Fil Stereo"), Target { module: name, input: "maximum".into(), curve: Curve::FilterStereo(true), offset: 0.0 });
+                    }
+                }
+                if !single.is_empty() {
+                    self.say("The filter's Stereo is not made for this filter type, whose cutoff is the same on both sides.".to_string());
                 }
             }
             if let Some((input, out)) = made {
