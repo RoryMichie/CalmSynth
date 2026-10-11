@@ -862,9 +862,15 @@ impl Builder {
                 }
                 self.modulate("Sub FM", "audio", &osc, "phase", 0.0, 0.0, &fm);
                 129.0 * ratio * share
-            } else {
+            } else if from == "Noise" {
                 self.modulate(&from, "audio", &osc, "phase", 0.0, 0.0, &fm);
                 16.0 * std::f64::consts::PI
+            } else {
+                // The other oscillator's copies, each moving this one's copy of the same place
+                // (measured: Serum pairs them so), at unit level, its depth in cycles.
+                self.connect(&from, "copies", &osc, "copy FM");
+                put(&mut targets, knob, Target { module: osc.clone(), input: "copy FM depth".into(), curve: Curve::Fm(16.0 * std::f64::consts::PI), offset: 0.0 });
+                continue;
             };
             put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(depth), offset: 0.0 });
             put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 });
