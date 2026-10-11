@@ -651,6 +651,12 @@ impl Builder {
             let stepped = self.table(&name, osc, patch, embedded, places);
             let unison = (p(patch, &format!("{letter} Unison")) * 15.0).round() as usize + 1;
             self.setting(&name, "unison", &unison.to_string());
+            // Serum spreads the warp and the table position over the copies; not made here.
+            for (knob, what) in [("Uni Warp", "warp"), ("Uni WTPos", "table position")] {
+                if unison > 1 && (p(patch, &format!("{letter} {knob}")) - 0.5).abs() > 0.01 {
+                    self.say(format!("{name}: Serum spreads its {what} over the unison copies; here every copy has the same."));
+                }
+            }
             self.setting(&name, "random phase", &n(p(patch, &format!("{letter} RandPhase"))));
             let range = f64::from(range_word(patch, osc));
             let t = |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
