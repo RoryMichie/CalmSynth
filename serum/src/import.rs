@@ -269,6 +269,22 @@ impl Curve {
     }
 }
 
+/// The cents a preset's AnaMark tuning puts every key from equal temperament, 0 where it has
+/// none, or nothing where its keys are not all moved alike (within a hundredth of a cent).
+fn tuning_offset(tuning: Option<&str>) -> Option<f64> {
+    let Some(text) = tuning else { return Some(0.0) };
+    let mut moved = Vec::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim().strip_prefix("note ") else { continue };
+        let Some((key, cents)) = rest.split_once('=') else { continue };
+        if let (Ok(key), Ok(cents)) = (key.trim().parse::<f64>(), cents.trim().parse::<f64>()) {
+            moved.push(cents - 100.0 * key);
+        }
+    }
+    let Some(&first) = moved.first() else { return Some(0.0) };
+    moved.iter().all(|m| (m - first).abs() < 0.01).then_some(first)
+}
+
 /// What Serum shows for parameter i at knob k, between its displays at steps of 0.01.
 fn shown(i: usize, k: f64) -> f64 {
     let v = &crate::displays::VALUES[i];
@@ -791,10 +807,20 @@ impl Builder {
             }
         }
 
-        // The master tune, 128 (k - 0.5) semitones as the coarse pitch, onto every oscillator.
+        // The master tune, 128 (k - 0.5) semitones as the coarse pitch, onto every oscillator,
+        // with the preset's tuning: every one of Rory's is equal temperament, 463 of them 31.77
+        // cents flat (A at 432 Hz), so it is an offset; a scale is not made.
+        let tuning = tuning_offset(embedded.tuning.as_deref());
+        let detuned = match tuning {
+            Some(cents) => cents / 100.0,
+            None => {
+                self.say("The preset's tuning is not equal temperament, which is not made; it plays in equal temperament.".to_string());
+                0.0
+            }
+        };
         for osc in ["Osc A", "Osc B", "Sub"] {
             if self.taken(osc) {
-                put(&mut targets, index("Mast.Tun"), Target { module: osc.into(), input: "pitch".into(), curve: Curve::Line(-64.0, 64.0), offset: 0.0 });
+                put(&mut targets, index("Mast.Tun"), Target { module: osc.into(), input: "pitch".into(), curve: Curve::Line(-64.0, 64.0), offset: detuned });
             }
         }
 

@@ -97,8 +97,9 @@ pub struct Noise {
 }
 
 /// Reads the second stream of a chunk by the sizes the state gives for each part: Osc A's table
-/// at 18,792 and Osc B's at 18,796, in bytes; the noise's frames, channels, and bytes at 21,820,
-/// 21,824, and 21,828; then the tuning, the rest.
+/// at 18,792 and Osc B's at 18,796, in bytes; the tuning, its bytes at 21,472; then the noise,
+/// its frames, channels, and bytes at 21,820, 21,824, and 21,828 (reference/serum-preset.md,
+/// section 2.8).
 pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
     let size = |at: usize| u32_at(state, at).unwrap_or(0) as usize;
     let floats = |b: &[u8]| b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<f32>>();
@@ -115,6 +116,13 @@ pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
             *t = Some(floats(take(n)?));
         }
     }
+    // The tuning comes before the noise: in all 821 of Rory's presets that carry one, its size
+    // at 21,472 is what the stream holds beside the tables and the noise.
+    let mut tuning = None;
+    if state.len() >= 21_832 && size(21_472) > 0 {
+        let text = take(size(21_472))?;
+        tuning = text.starts_with(b";").then(|| String::from_utf8_lossy(text).into_owned());
+    }
     let mut noise = None;
     if state.len() >= 21_832 && size(21_828) > 0 {
         let (frames, channels, bytes) = (size(21_820), size(21_824).max(1), size(21_828));
@@ -125,10 +133,6 @@ pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
             mark: size(21_812) as u32,
         });
     }
-    // What is left is the tuning, as text; 83 of Rory's presets have a few thousand bytes after
-    // the noise that are not, not yet known.
-    let rest = &data[at..];
-    let tuning = rest.starts_with(b";").then(|| String::from_utf8_lossy(rest).into_owned());
     Ok(Embedded { tables, noise, tuning })
 }
 
