@@ -264,6 +264,9 @@ pub(crate) mod options {
         "front pulse",
         "steps",
         "flip",
+        "sync at start",
+        "sync tapered",
+        "sync windowed",
     ];
     /// A wavetable oscillator's quality: how finely the harmonics its waves keep follow the pitch.
     pub const QUALITIES: &[&str] = &[

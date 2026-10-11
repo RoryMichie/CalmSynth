@@ -555,11 +555,6 @@ impl Builder {
             }
             return;
         }
-        // Sync as CalmSynth's, its amount through points fitted against Serum's renders of a saw
-        // at C3, within 1 to 6 dB heard, its restarts not windowed as Serum's are.
-        const SYNC: &[(f64, f64)] = &[
-            (0.0, 0.5), (0.25, 0.519), (0.375, 0.646), (0.5, 0.691), (0.625, 0.773), (0.75, 0.842), (0.875, 0.987), (1.0, 1.0),
-        ];
         // Bend, Asym, PWM, Mirror, and Quantize are Serum's own warps, their amounts as its
         // code gives them from the knob (reference/serum-warps.md); the steps' amount is
         // 1 - (1 - k)^5, Serum's 1022 (1 - k)^5 + 2 steps.
@@ -569,7 +564,11 @@ impl Builder {
         ];
         let made: Option<(&str, Curve, bool)> = match mode {
             0 => None,
-            1..=3 => Some(("sync", Curve::Points(SYNC), mode == 1)),
+            // Serum's three syncs as its code makes them (reference/serum-warps.md, section 5):
+            // the knob is the amount, the wave 1 + 15 k^3 times a cycle.
+            1 => Some(("sync at start", Curve::Line(0.0, 1.0), true)),
+            2 => Some(("sync tapered", Curve::Line(0.0, 1.0), true)),
+            3 => Some(("sync windowed", Curve::Line(0.0, 1.0), true)),
             4 => Some(("half curves", Curve::Line(0.5, 0.1), true)),
             5 => Some(("half curves", Curve::Line(0.5, 0.9), true)),
             6 => Some(("half curves", Curve::Line(0.1, 0.9), true)),

@@ -52,6 +52,15 @@ pub enum PhaseWarp {
     /// Serum's flip: the wave turned upside down over part of the cycle, the phase as it is. With
     /// b = 2a: below 1, before b; from 1, after b - 1; none at 0 and at 1, the whole at a half.
     Flip,
+    /// Serum's sync (reference/serum-warps.md, section 5): the wave played m = 1 + 15 a^3 times a
+    /// cycle, from once at 0 to 16 times at 1, and started again at the cycle's start, `frac(m u)`.
+    SyncAtStart,
+    /// As sync at start, the wave faded in over the cycle's first quarter by sin(2 pi u) and out
+    /// over its last, whole between: Serum's Sync 1/2 Win.
+    SyncTapered,
+    /// As sync at start, the wave faded in and out over the whole cycle by sin(pi u): Serum's Sync
+    /// Window.
+    SyncWindowed,
 }
 
 impl PhaseWarp {
@@ -59,6 +68,7 @@ impl PhaseWarp {
     pub fn neutral(self) -> f32 {
         match self {
             Self::None | Self::Quantize | Self::PulseWidth | Self::FrontPulse | Self::Steps | Self::Flip => 0.0,
+            Self::SyncAtStart | Self::SyncTapered | Self::SyncWindowed => 0.0,
             Self::Sync | Self::Formant | Self::Bend | Self::Squeeze | Self::HalfCurves | Self::Midpoint | Self::Mirror => 0.5,
         }
     }
@@ -113,6 +123,7 @@ impl Warp {
             PhaseWarp::FrontPulse => (1.0 - a).max(1e-9),
             PhaseWarp::Steps => 1022.0 * (1.0 - a) + 2.0,
             PhaseWarp::Flip => 2.0 * a,
+            PhaseWarp::SyncAtStart | PhaseWarp::SyncTapered | PhaseWarp::SyncWindowed => 1.0 + 15.0 * a * a * a,
         };
         Self { warp, value }
     }
@@ -124,6 +135,7 @@ impl Warp {
     pub fn speed(&self) -> f64 {
         match self.warp {
             PhaseWarp::Sync | PhaseWarp::Formant => self.value,
+            PhaseWarp::SyncAtStart | PhaseWarp::SyncTapered | PhaseWarp::SyncWindowed => self.value,
             _ => 1.0,
         }
     }
@@ -214,6 +226,18 @@ impl Warp {
                 let flipped = if b < 1.0 { p < b } else { p > b - 1.0 };
                 (at, if flipped { -1.0 } else { 1.0 })
             }
+            PhaseWarp::SyncAtStart | PhaseWarp::SyncTapered | PhaseWarp::SyncWindowed => {
+                let u = unsigned(at);
+                let synced = phase(self.value * u).wrapping_add(offset);
+                // sin(2 pi u) is the sine of the phase, and sin(pi u) of half of it.
+                let window = match self.warp {
+                    PhaseWarp::SyncTapered if u < 0.25 => sin_of_phase(at),
+                    PhaseWarp::SyncTapered if u > 0.75 => -sin_of_phase(at),
+                    PhaseWarp::SyncWindowed => sin_of_phase(at >> 1),
+                    _ => 1.0,
+                };
+                (synced, window)
+            }
         }
     }
 }
@@ -222,6 +246,22 @@ impl Warp {
 mod tests {
     use super::*;
     use crate::oscillator::phase_of_cycles;
+
+    #[test]
+    fn serums_syncs_start_again_at_the_cycle_s_start_and_window_it() {
+        // At 1, sixteen times a cycle: 0.1 of the cycle is 1.6 of the wave.
+        assert!(close(warped(PhaseWarp::SyncAtStart, 1.0, 0.1).0, 0.6));
+        assert!(close(warped(PhaseWarp::SyncAtStart, 0.0, 0.3).0, 0.3));
+        // 1 + 15 / 8 at a half.
+        assert!(close(warped(PhaseWarp::SyncAtStart, 0.5, 0.2).0, (2.875f64 * 0.2).fract()));
+        let near = |a: f32, b: f64| (f64::from(a) - b).abs() < 1e-4;
+        assert!(near(warped(PhaseWarp::SyncAtStart, 0.5, 0.1).1, 1.0));
+        assert!(near(warped(PhaseWarp::SyncTapered, 0.5, 0.125).1, std::f64::consts::FRAC_1_SQRT_2));
+        assert!(near(warped(PhaseWarp::SyncTapered, 0.5, 0.5).1, 1.0));
+        assert!(near(warped(PhaseWarp::SyncTapered, 0.5, 0.875).1, std::f64::consts::FRAC_1_SQRT_2));
+        assert!(near(warped(PhaseWarp::SyncWindowed, 0.5, 0.125).1, (std::f64::consts::PI / 8.0).sin()));
+        assert!(near(warped(PhaseWarp::SyncWindowed, 0.5, 0.5).1, 1.0));
+    }
 
     fn warped(warp: PhaseWarp, amount: f32, u: f64) -> (f64, f32) {
         let (at, loud) = Warp::new(warp, amount).apply(phase_of_cycles(u), 0);

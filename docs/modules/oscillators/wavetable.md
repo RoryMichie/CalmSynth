@@ -36,7 +36,7 @@ Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, 
 
 ### 2.3. Warps
 
-* warp mode (category "warp"): none, sync, formant, quantize, bend, squeeze, pulse width, and Serum's, half curves, midpoint, mirror, front pulse, steps, flip. Inputs warp (the amount, 0 to 1), warp phase (cycles, where the warp sits), and warp spread (-1 to 1, rests at 0; how far the copies' amounts move from the warp, used with a warp and more than one copy; section 3.10). Choosing a mode sets the warp input's rest to the mode's neutral amount, where it leaves the phase as it is.
+* warp mode (category "warp"): none, sync, formant, quantize, bend, squeeze, pulse width, and Serum's, half curves, midpoint, mirror, front pulse, steps, flip, sync at start, sync tapered, sync windowed. Inputs warp (the amount, 0 to 1), warp phase (cycles, where the warp sits), and warp spread (-1 to 1, rests at 0; how far the copies' amounts move from the warp, used with a warp and more than one copy; section 3.10). Choosing a mode sets the warp input's rest to the mode's neutral amount, where it leaves the phase as it is.
 * spectral warp mode (category "spectral warp"): none, vocode, formant scale, harmonic stretch, inharmonic stretch, smear, random amplitudes, low pass, high pass, phase disperse, skew. Input spectral warp (0 to 1), its rest set to the mode's neutral amount when chosen.
 
 ### 2.4. Quality and interpolation
