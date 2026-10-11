@@ -814,9 +814,11 @@ impl Builder {
                 continue;
             }
             let fm = format!("{osc} FM");
-            // Measured on a sine carrier from its first sideband against itself. From the other
-            // oscillator (and the noise, taken as it) Serum's FM is phase modulation, 60 k^4
-            // radians whatever the source's pitch. From the sub it is frequency modulation, the
+            // From the other oscillator (and the noise, taken as it) Serum's FM is phase
+            // modulation, 16 pi k^4 radians (eight cycles at full) whatever the carrier's and the
+            // source's pitch: fitted on a sine by a sine from forty harmonics, at warps 0.2 to 1
+            // and C2 to C5, 50.4 to 50.6 k^4. Measured on a sine carrier from its first sideband
+            // against itself: From the sub it is frequency modulation, the
             // index doubling an octave down: a deviation of 129 k^4 times the carrier's
             // frequency, made as phase modulation by the sub's integral, a sine a quarter cycle
             // behind for a sine (and roughly for the triangle and saw) and a triangle for a square.
@@ -848,7 +850,7 @@ impl Builder {
                 129.0 * ratio * share
             } else {
                 self.modulate(&from, "audio", &osc, "phase", 0.0, 0.0, &fm);
-                60.0
+                16.0 * std::f64::consts::PI
             };
             put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(depth), offset: 0.0 });
             put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 });
