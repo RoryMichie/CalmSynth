@@ -148,4 +148,4 @@ testing/tests/allocation.rs holds it to its declared memory with every kind.
 ## 5. Open
 
 * A reversed tap's pieces start when the module is built, not on a beat: the latency puts each piece over its own window, but the windows are not on the bar. Anchoring them needs the host's song position (docs/engine/tempo.md, section 4).
-* Serum's ping-pong is not like the cross (docs/cli/import.md, section 1): its later repeats come at a period not yet read. Its Tap->Delay mode is not read either.
+* A tap's filters are one-pole cuts, so a narrow band that rings, as Serum's delay's at a BW under 0.1 (reference/serum-delay.md, section 4), is not made: a resonant band pass for a tap would make it.
