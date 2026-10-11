@@ -232,14 +232,9 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
     let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), lines: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new() };
     b.build(patch, embedded, places);
-    let mut macros: Vec<(usize, f32, String)> = (0..4)
+    let macros: Vec<(usize, f32, String)> = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
         .collect();
-    // The mod wheel is a host parameter Serum keeps with the preset, made as macro 5 where a slot
-    // uses it; the pitch bend, macro 8 from -1 to 1, rests at its middle.
-    if b.names.iter().any(|n| n == "Mod Wheel") {
-        macros.push((5, patch.param("Mod Wheel"), "Mod Wheel".into()));
-    }
     Import { batch: b.lines, report: b.report, macros }
 }
 
@@ -503,6 +498,16 @@ impl Builder {
             self.line(format!("author -- {}", q(&format!("{} (from Serum)", patch.author))));
         }
         self.line("remove VA1");
+        // Serum's bend range, up and down, each 0.5 + semitones / 48 (its default 2 either way
+        // is 0.5417 and 0.4583): CalmSynth's is one range both ways, the larger.
+        let (up, down) = ((p(patch, "Bend U") - 0.5) * 48.0, (0.5 - p(patch, "Bend D")) * 48.0);
+        let range = up.abs().max(down.abs()).round().min(48.0);
+        if (range - 2.0).abs() > 1e-9 {
+            self.line(format!("setting note \"bend range\" -- {}", n(range)));
+        }
+        if (up.round() - down.round()).abs() > 0.5 {
+            self.say(format!("The pitch wheel bends {} up and {} down in Serum; here {} both ways.", n(up.round()), n(down.round()), n(range)));
+        }
         let glide = 8.0 * p(patch, "PortTime").powi(5);
         if patch.mono {
             self.line(if glide > 0.0005 { "mono glide" } else { "mono retrigger" });
@@ -868,7 +873,7 @@ impl Builder {
                 // its middle).
                 let (lo, hi) = if m.bipolar {
                     (-depth / 2.0, depth / 2.0)
-                } else if from == "Pitch Bend" {
+                } else if out == "pitch bend" {
                     (-depth, depth)
                 } else {
                     (0.0, depth)
@@ -986,16 +991,14 @@ impl Builder {
                 Some((name, "value".into()))
             }
             1 | 15 | 16 | 28 => {
-                // The wheel, aftertouch, and the bend come from the host's MIDI in Serum; here
-                // each is a macro of its own, past the four.
-                let (number, name) = match s { 1 => (5, "Mod Wheel"), 15 => (6, "Aftertouch"), 16 => (7, "Poly Aftertouch"), _ => (8, "Pitch Bend") };
-                if !self.names.contains(&name.to_string()) {
-                    self.add("macro", name, None);
-                    self.setting(name, "macro", &number.to_string());
-                    if s == 28 { self.setting(name, "range", "-1 to 1"); }
-                    self.say(format!("{name} is macro {number} here: CalmSynth's note does not give it."));
+                // The wheel, aftertouch, poly aftertouch, and the bend, from the player's MIDI as
+                // in Serum, by way of the note.
+                let output = match s { 1 => "mod wheel", 15 => "aftertouch", 16 => "pressure", _ => "pitch bend" };
+                let said = self.report.iter().any(|line| line.starts_with("Serum's preset keeps its mod wheel"));
+                if s == 1 && patch.param("Mod Wheel") > 0.001 && !said {
+                    self.say(format!("Serum's preset keeps its mod wheel at {}; here the wheel starts at 0 until it is moved.", n(f64::from(patch.param("Mod Wheel")))));
                 }
-                Some((name.into(), "value".into()))
+                Some(("note".into(), output.into()))
             }
             22 | 23 => {
                 let name = if s == 22 { "NoteOn Alt" } else { "NoteOn Alt 2" };
