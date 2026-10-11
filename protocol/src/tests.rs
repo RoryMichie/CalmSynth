@@ -329,6 +329,7 @@ fn patch() {
         FromPlugin::Patch(PatchMessage {
             revision: 3,
             patch: sample_patch(),
+            unsaved: true,
         }),
     );
 }
@@ -781,6 +782,9 @@ fn requests() {
             },
         ),
     );
+    check("request-initialize", request(11, Command::Initialize));
+    check("request-set-init-patch", request(11, Command::SetInitPatch));
+    check("request-reset-init-patch", request(11, Command::ResetInitPatch));
     check(
         "request-read-patch",
         request(
@@ -997,6 +1001,7 @@ fn clients() {
     let patch = PatchMessage {
         revision: 4,
         patch: sample_patch(),
+        unsaved: false,
     };
     check(
         "client-instances",
@@ -1048,6 +1053,7 @@ fn frames_arrive_in_pieces_of_any_size() {
         FromPlugin::Patch(PatchMessage {
             revision: 2,
             patch: sample_patch(),
+            unsaved: false,
         }),
     ];
     let bytes: Vec<u8> = messages.iter().flat_map(frame).collect();

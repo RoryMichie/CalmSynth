@@ -613,7 +613,7 @@ mod tests {
     use super::*;
 
     fn rest(module: &str, input: &str, low: f64, high: f64, now: f64) -> Parameter {
-        let document = calmsynth_editing::starting_patch();
+        let document = calmsynth_editing::saw_patch();
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let mut p = parameter(&patch, &[], &format!("{module} {input} {low}..{high}")).unwrap();
         p.found.now = now;
@@ -670,7 +670,7 @@ mod tests {
     #[test]
     fn the_level_a_target_was_made_at_is_found_again() {
         // Unlevelled, so that the level is what differs: two notes, from 7 dB off.
-        let document = calmsynth_editing::starting_patch();
+        let document = calmsynth_editing::saw_patch();
         let parameters = vec![rest("voice sum", "dB", -24.0, 6.0, 0.0)];
         let (aimed, _) = patched(&document, &[], &parameters, &[parameters[0].place(-7.0)]).unwrap();
         let targets = vec![target(&aimed, "C3"), target(&aimed, "C5")];

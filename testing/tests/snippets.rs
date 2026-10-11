@@ -3,7 +3,7 @@
 //! among them are the waves they are named for; and every curve goes from the segment's level
 //! to the next point's.
 
-use calmsynth_editing::{edit, patch_message, read_table, starting_patch};
+use calmsynth_editing::{edit, patch_message, read_table, saw_patch};
 use calmsynth_engine::{Document, ModuleId};
 use calmsynth_protocol::{Command, FrameMeasure, TableAbout, TableEdit};
 
@@ -38,15 +38,15 @@ fn named(kind: &str, name: &str) -> Snippet {
         .unwrap_or_else(|| panic!("no {kind} snippet called {name}"))
 }
 
-/// The starting patch with a wavetable oscillator in place of its oscillator: one frame, a sine.
+/// The saw patch with a wavetable oscillator in place of its oscillator: one frame, a sine.
 fn patch() -> (Document, ModuleId) {
-    let mut document = starting_patch();
+    let mut document = saw_patch();
     let oscillator = patch_message(&document, None, 0, 0)
         .patch
         .modules
         .iter()
         .find(|module| module.kind == "VA oscillator")
-        .expect("the starting patch's oscillator")
+        .expect("the saw patch's oscillator")
         .id;
     let made = edit(
         &mut document,

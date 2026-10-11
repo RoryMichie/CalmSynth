@@ -21,7 +21,7 @@ use calmsynth_engine::polyphony::{Glide, GlideBy, OldNotes, PolyGlide, Polyphony
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
 use calmsynth_patchfile::formula_table;
-use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, Side, Signal, Voicing};
+use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, ModuleSpec, Side, Signal, Voicing};
 use calmsynth_protocol as protocol;
 
 /// The kinds of module a controller can insert, each category's together, the categories in
@@ -31,16 +31,29 @@ pub fn catalogue() -> Vec<calmsynth_engine::kinds::Entry> {
     calmsynth_engine::kinds::catalogue()
 }
 
-/// The patch a new instance starts with, as bare as a patch can be (Rory, 29 September 2026): a
-/// saw that follows the keyboard, straight into the end of the voice, with no envelope, so a note
-/// sounds while its key is held. The voice sum's amplitude rests at a quarter, so that four notes
-/// together can never pass full scale, where REAPER mutes a track. The note module is there as
-/// every patch has one.
-pub fn starting_patch() -> Document {
+/// The default patch, what a new instance starts with where the player has set no init patch:
+/// a wavetable oscillator playing its sine, following the keyboard, straight into the end of the
+/// voice, with no envelope, so a note sounds while its key is held. A sine is what a sound is
+/// most often begun from, and a wavetable is what is most often drawn on. The voice sum's
+/// amplitude rests at a quarter, so that four notes together can never pass full scale, where
+/// REAPER mutes a track. The note module is there as every patch has one.
+pub fn default_patch() -> Document {
+    bare(calmsynth_engine::kinds::entry("wavetable").expect("a kind of the list").make())
+}
+
+/// A saw that follows the keyboard, VA1, straight into the end of the voice: the barest patch
+/// with every harmonic, which the tests and the fitter's own checks start from.
+pub fn saw_patch() -> Document {
+    bare(Arc::new(Oscillator::ratio(1.0).shaped(Shape::Saw)))
+}
+
+/// One oscillator into the voice sum, resting at a quarter, and on to the output.
+fn bare(oscillator: Arc<dyn ModuleSpec>) -> Document {
     let mut patch = Document::new();
     let output = patch.output();
     patch.add(NoteSignals::default());
-    let oscillator = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let name = patch.first_free_name(oscillator.short_name());
+    let oscillator = patch.add_named(oscillator, name);
     let end_of_voice = patch.add(SummedVoices { amplitude: 0.25 });
     patch
         .connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))
@@ -49,6 +62,49 @@ pub fn starting_patch() -> Document {
         .connect(end_of_voice.port(0), output.port(0))
         .expect("the patch's own ports");
     patch
+}
+
+/// What is said where the init patch set cannot be read.
+pub const INIT_UNREADABLE: &str = "Error while loading init patch; using default wavetable sine instead.";
+
+/// The player's init patch as its file at `path` has it (`protocol::init_patch_path`): none where
+/// none is set, and why where the one set cannot be read.
+pub fn read_init_patch(path: Option<&std::path::Path>) -> Result<Option<calmsynth_patchfile::SavedPatch>, String> {
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    match std::fs::read_to_string(path) {
+        Ok(text) => calmsynth_patchfile::from_text(&text).map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("could not read {}: {error}", path.display())),
+    }
+}
+
+/// What a new instance starts with and initializing loads: the player's init patch, or the
+/// default patch where none is set; and where the one set cannot be read, the default patch and
+/// why not.
+pub fn init_patch(path: Option<&std::path::Path>) -> (Document, Option<calmsynth_patchfile::SavedPatch>, Option<String>) {
+    match read_init_patch(path).and_then(|saved| match saved {
+        Some(saved) => calmsynth_patchfile::load(&saved).map(|document| Some((document, saved))),
+        None => Ok(None),
+    }) {
+        Ok(Some((document, saved))) => (document, Some(saved), None),
+        Ok(None) => (default_patch(), None, None),
+        Err(error) => (default_patch(), None, Some(error)),
+    }
+}
+
+/// The patch initialized from the init patch at `path`, as a patch file loaded is: credited and
+/// with its macros where it is the player's, said of where it could not be read.
+pub fn initialized(document: &mut Document, path: Option<&std::path::Path>) -> Edited {
+    let (initial, saved, unreadable) = init_patch(path);
+    *document = initial;
+    Edited {
+        author: Some(saved.as_ref().map(|saved| saved.author()).unwrap_or_default()),
+        macros: saved.map(|saved| saved.macros()).unwrap_or_default(),
+        said: unreadable.map(|_| vec![INIT_UNREADABLE.to_string()]).unwrap_or_default(),
+        made: None,
+    }
 }
 
 /// The patch as the protocol has it, with the instance's name, what it adds to the velocity of
@@ -214,6 +270,7 @@ fn message(
             modules,
             connections,
         },
+        unsaved: false,
     }
 }
 
@@ -641,6 +698,9 @@ pub fn edit_with(
         Command::LoadPatch { path } => {
             *document = calmsynth_patchfile::load(&read_saved(&path)?)?;
             Ok(None)
+        }
+        Command::Initialize | Command::SetInitPatch | Command::ResetInitPatch => {
+            Err("the init patch is an instance's".into())
         }
         Command::ReadPatch { .. } => Err("a patch is read elsewhere".into()),
         Command::ImportSerum { .. } => Err("a Serum preset is imported elsewhere".into()),

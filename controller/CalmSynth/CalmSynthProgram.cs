@@ -157,7 +157,7 @@ public static class CalmSynthProgram
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.Latest = patched.Patch;
-                        instance.View.Apply(patched.Patch.Patch);
+                        instance.View.Apply(patched.Patch.Patch, patched.Patch.Unsaved);
                         AnswerClients(instance);
                         break;
                     case LinkEvent.RestsMoved moved when Find(moved.Connection) is { } instance:

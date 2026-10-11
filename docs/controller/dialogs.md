@@ -105,6 +105,10 @@ A new modulation starts at the depth its input declares (audible but modest, in 
 
 **Open patch, Ctrl+O**: the file dialog in the folder last used for patches; the plugin reads the file (`load_patch`), and the patch replaces the instance's, keeping the instance's name, its velocity add, and nothing of the old patch's module state. The tree starts afresh on the note. A patch from an older format is brought to this one as it loads (docs/files/patchfile.md, section 4). A patch opened soloed or muted says so.
 
+**Initialize, Ctrl+N**: the init patch replaces the instance's as Open patch's file does (`initialize`), keeping the instance's name and velocity add; with no init patch set, the default wavetable sine. Where the patch is unsaved (the patch message's `unsaved`), it asks first, "Initialize? Unsaved changes are lost.", Yes and No, as nothing undoes it. Where the init patch cannot be read, the sine is loaded and "Error while loading init patch; using default wavetable sine instead." is said.
+
+**Set as init patch** and **Reset init patch**, in the palette's Patch category, unbound as they are seldom wanted and one pressed by mistake loses the init patch: the patch as it stands becomes the one new instances start with and Initialize loads, "Set as init patch." said; or the init patch is forgotten, "Init patch reset to the default wavetable sine." said (docs/plugin/clap.md, section 1.1).
+
 **Import Serum preset**, in the palette's Patch category: the file dialog in the folder last used for Serum presets; the plugin makes a patch of the preset by the import (`import_serum`, docs/cli/import.md) and plays it as Open patch plays a file's, and the import's report, what was stood in for and what was left out, is said. The patch is kept in %TEMP%\calmsynth-import, with the batch that made it and the report, until it is saved where the player wants it. A preset that cannot be read is refused and nothing changes.
 
 ## 8. Formula boxes and snippets

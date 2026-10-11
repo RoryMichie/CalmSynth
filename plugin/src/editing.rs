@@ -34,6 +34,11 @@ pub struct Editing {
     pub planner: Planner,
     /// Counts the patch's changes.
     pub revision: u64,
+    /// The revision at which the patch was last saved to a file, opened, initialized, or loaded
+    /// by the host: where it is the revision, nothing would be lost by initializing.
+    pub saved_revision: u64,
+    /// The init patch's file: `protocol::init_patch_path`, but in tests.
+    pub init_path: Option<std::path::PathBuf>,
     /// What the player called the instance, saved with the patch.
     pub name: Option<String>,
     /// Who made the patch, saved with it, and taken from a patch file loaded as the name is not.
@@ -288,6 +293,48 @@ impl Editing {
             let error = std::fs::write(path, calmsynth_patchfile::to_text(&saved))
                 .err()
                 .map(|error| format!("could not write the file: {error}"));
+            if error.is_none() {
+                self.saved_revision = self.revision;
+            }
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read: None,
+            };
+        }
+        // The init patch is the patch saved without the instance's name, which initializing
+        // keeps; setting it is a save, and forgetting it changes nothing here.
+        if matches!(request.command, protocol::Command::SetInitPatch | protocol::Command::ResetInitPatch) {
+            let error = match (&request.command, self.init_path.clone()) {
+                (_, None) => Some("there is no local application data folder for the init patch".to_string()),
+                (protocol::Command::SetInitPatch, Some(path)) => {
+                    let params = &self.params;
+                    let saved = calmsynth_patchfile::save(&self.document, None)
+                        .with_author(&self.author)
+                        .with_macros(&self.document, |number| params.macro_value(number - 1));
+                    let written = path
+                        .parent()
+                        .map_or(Ok(()), std::fs::create_dir_all)
+                        .and_then(|()| std::fs::write(&path, calmsynth_patchfile::to_text(&saved)));
+                    match written {
+                        Ok(()) => {
+                            self.saved_revision = self.revision;
+                            None
+                        }
+                        Err(error) => Some(format!("could not write the init patch: {error}")),
+                    }
+                }
+                (_, Some(path)) => match std::fs::remove_file(&path) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        Some(format!("could not forget the init patch: {error}"))
+                    }
+                    _ => None,
+                },
+            };
             return protocol::Reply {
                 id: request.id,
                 revision: self.revision,
@@ -428,7 +475,7 @@ impl Editing {
                 Some("a velocity add is from -127 to 127".to_string())
             } else {
                 self.velocity_add.store(*add, Ordering::Relaxed);
-                self.revision += 1;
+                self.bump_kept();
                 None
             };
             return protocol::Reply {
@@ -447,7 +494,7 @@ impl Editing {
                 Some("a name has something in it".to_string())
             } else {
                 self.name = Some(name.to_string());
-                self.revision += 1;
+                self.bump_kept();
                 None
             };
             return protocol::Reply {
@@ -517,9 +564,18 @@ impl Editing {
                 }
                 _ => None,
             };
-            let loads_patch = matches!(request.command, protocol::Command::LoadPatch { .. });
+            let loads_patch = matches!(
+                request.command,
+                protocol::Command::LoadPatch { .. } | protocol::Command::Initialize
+            );
             let mut edited = self.document.clone();
-            match calmsynth_editing::edit_saying(&mut edited, request.command, &Default::default()) {
+            let outcome = match request.command {
+                protocol::Command::Initialize => {
+                    Ok(calmsynth_editing::initialized(&mut edited, self.init_path.as_deref()))
+                }
+                command => calmsynth_editing::edit_saying(&mut edited, command, &Default::default()),
+            };
+            match outcome {
                 Ok(calmsynth_editing::Edited {
                     made,
                     said: told,
@@ -537,6 +593,7 @@ impl Editing {
                     self.send(ToAudio::Plan(handover));
                     self.params.reconcile(&self.document);
                     if loads_patch {
+                        self.saved_revision = self.revision;
                         self.tables_before.clear();
                         // The host's macros go where the file had them, and the host is told.
                         for (number, value) in macros {
@@ -568,6 +625,20 @@ impl Editing {
         }
     }
 
+    /// Counts a change that initializing keeps, the instance's own: a patch as saved before it
+    /// is as saved after.
+    fn bump_kept(&mut self) {
+        if self.saved_revision == self.revision {
+            self.saved_revision += 1;
+        }
+        self.revision += 1;
+    }
+
+    /// Whether the patch has changed since it was last saved, opened, initialized, or loaded.
+    pub fn unsaved(&self) -> bool {
+        self.saved_revision != self.revision
+    }
+
     /// Keeps what a module's table was before a change, for undoing, the oldest let go where
     /// there are more than [`MOST_UNDONE`].
     fn keep_before(&mut self, module: ModuleId, before: (Arc<Wavetable>, String)) {
@@ -593,6 +664,7 @@ impl Editing {
         self.name = saved.name.clone();
         self.author = saved.author();
         self.revision += 1;
+        self.saved_revision = self.revision;
         let handover = self.planner.plan(&self.document);
         self.latency = handover.plan().latency();
         self.send(ToAudio::Plan(handover));
@@ -710,6 +782,7 @@ impl Editing {
         );
         message.patch.author = self.author.name.clone();
         message.patch.author_tag = self.author.tag.clone();
+        message.unsaved = self.unsaved();
         message
     }
 
@@ -729,8 +802,8 @@ mod tests {
     fn editing() -> (Editing, rtrb::Consumer<ToAudio>) {
         let (to_audio, plans) = rtrb::RingBuffer::new(16);
         let (_finished, returned) = rtrb::RingBuffer::new(16);
-        // The starting patch, and a wavetable oscillator for the settings.
-        let mut document = crate::patch::patch();
+        // The saw patch, and a wavetable oscillator for the settings.
+        let mut document = calmsynth_editing::saw_patch();
         document.add(WavetableOscillator::ratio(calmsynth_engine::kinds::default_table(), 1.0));
         let editing = Editing {
             document,
@@ -738,6 +811,8 @@ mod tests {
                 sample_rate: 48_000.0,
             }),
             revision: 0,
+            saved_revision: 0,
+            init_path: None,
             name: None,
             author: Default::default(),
             velocity_add: Arc::new(AtomicI32::new(0)),
@@ -1047,7 +1122,7 @@ mod tests {
         }
         assert_eq!(shared.load(Ordering::Relaxed), -20);
         // A patch loaded over it is the patch's; the add is the instance's, and stays.
-        let saved = calmsynth_patchfile::save(&crate::patch::patch(), None);
+        let saved = calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), None);
         let reply = ask(
             &mut editing,
             protocol::Command::LoadPatch {
@@ -1061,6 +1136,110 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         assert_eq!(editing.patch().patch.velocity_add, -20);
+    }
+
+    /// An instance's init patch in a folder of the test's own, not the player's.
+    fn with_init_folder(name: &str) -> (Editing, rtrb::Consumer<ToAudio>, std::path::PathBuf) {
+        let (mut editing, plans) = editing();
+        let folder = std::env::temp_dir().join(format!("calmsynth-init-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        editing.init_path = Some(folder.join("init.calmsynth"));
+        (editing, plans, folder)
+    }
+
+    #[test]
+    fn initializing_with_no_init_patch_set_loads_the_wavetable_sine_and_keeps_the_instance() {
+        let (mut editing, mut plans, folder) = with_init_folder("none");
+        ask(&mut editing, protocol::Command::RenameInstance { name: "Bass".into() });
+        ask(&mut editing, protocol::Command::SetVelocityAdd { add: 10 });
+        let reply = ask(&mut editing, protocol::Command::Initialize);
+        assert_eq!((reply.error, reply.said.len()), (None, 0));
+        assert!(plans.pop().is_ok(), "the patch is planned");
+        let patch = editing.patch();
+        let kinds: Vec<&str> = patch.patch.modules.iter().map(|module| module.kind.as_str()).collect();
+        assert!(kinds.contains(&"wavetable oscillator") && !kinds.contains(&"VA oscillator"), "{kinds:?}");
+        assert_eq!(module_called(&patch, "WT1").kind, "wavetable oscillator");
+        assert_eq!((patch.patch.name.as_deref(), patch.patch.velocity_add), (Some("Bass"), 10));
+        assert!(!patch.unsaved);
+        assert!(!folder.exists(), "initializing writes nothing");
+    }
+
+    #[test]
+    fn the_patch_set_as_init_is_what_initializing_loads_until_it_is_reset() {
+        let (mut editing, _plans, folder) = with_init_folder("set");
+        ask(&mut editing, protocol::Command::RenameInstance { name: "Pad".into() });
+        ask(&mut editing, protocol::Command::SetAuthor { author: Some("Rory".into()), tag: Some("CC".into()) });
+        let set = ask(&mut editing, protocol::Command::SetInitPatch);
+        assert_eq!(set.error, None);
+        let saved = calmsynth_patchfile::from_text(&std::fs::read_to_string(folder.join("init.calmsynth")).unwrap()).unwrap();
+        assert_eq!(saved.name, None, "the instance's name is not the init patch's");
+        let set_up = editing.patch().patch;
+        let modules = |patch: &protocol::Patch| patch.modules.iter().map(|module| module.name.clone()).collect::<Vec<_>>();
+
+        // Changed and initialized, it is the init patch again, credited as it was.
+        ask(&mut editing, protocol::Command::SetAuthor { author: None, tag: None });
+        let insert = ask(
+            &mut editing,
+            protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() },
+        );
+        assert_eq!(insert.error, None);
+        assert_ne!(modules(&editing.patch().patch), modules(&set_up));
+        let reply = ask(&mut editing, protocol::Command::Initialize);
+        assert_eq!(reply.error, None);
+        let back = editing.patch().patch;
+        assert_eq!(modules(&back), modules(&set_up));
+        assert_eq!((back.author.as_deref(), back.author_tag.as_deref()), (Some("Rory"), Some("CC")));
+        assert_eq!(back.name.as_deref(), Some("Pad"));
+
+        // Reset, the default patch is the init patch, and resetting twice is no fault.
+        assert_eq!(ask(&mut editing, protocol::Command::ResetInitPatch).error, None);
+        assert_eq!(ask(&mut editing, protocol::Command::ResetInitPatch).error, None);
+        assert!(!folder.join("init.calmsynth").exists());
+        ask(&mut editing, protocol::Command::Initialize);
+        assert_eq!(module_called(&editing.patch(), "WT1").kind, "wavetable oscillator");
+        assert_eq!(editing.patch().patch.author, None);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn an_init_patch_that_cannot_be_read_gives_the_wavetable_sine_and_says_so() {
+        let (mut editing, _plans, folder) = with_init_folder("broken");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("init.calmsynth"), "not a patch").unwrap();
+        let reply = ask(&mut editing, protocol::Command::Initialize);
+        assert_eq!(reply.error, None);
+        assert_eq!(reply.said, [calmsynth_editing::INIT_UNREADABLE]);
+        assert_eq!(module_called(&editing.patch(), "WT1").kind, "wavetable oscillator");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_patch_is_unsaved_once_changed_and_saved_once_saved_opened_or_initialized() {
+        let (mut editing, _plans, folder) = with_init_folder("unsaved");
+        assert!(!editing.patch().unsaved, "as it was made");
+        // The instance's own, which initializing keeps, is no change.
+        ask(&mut editing, protocol::Command::RenameInstance { name: "Lead".into() });
+        ask(&mut editing, protocol::Command::SetVelocityAdd { add: 5 });
+        assert!(!editing.patch().unsaved);
+        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        assert!(editing.patch().unsaved);
+        // Renaming a changed patch leaves it changed.
+        ask(&mut editing, protocol::Command::RenameInstance { name: "Lead 2".into() });
+        assert!(editing.patch().unsaved);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("lead.calmsynth").to_string_lossy().into_owned();
+        assert_eq!(ask(&mut editing, protocol::Command::SavePatch { path: file.clone() }).error, None);
+        assert!(!editing.patch().unsaved);
+        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        assert_eq!(ask(&mut editing, protocol::Command::LoadPatch { path: file }).error, None);
+        assert!(!editing.patch().unsaved);
+        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(&mut editing, protocol::Command::Initialize);
+        assert!(!editing.patch().unsaved);
+        ask(&mut editing, protocol::Command::Insert { place: protocol::Place::Free, module_kind: "envelope".into() });
+        assert_eq!(ask(&mut editing, protocol::Command::SetInitPatch).error, None);
+        assert!(!editing.patch().unsaved, "set as the init patch, initializing loses nothing");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -1182,7 +1361,7 @@ mod tests {
             std::fs::write(&path, calmsynth_patchfile::to_text(&saved)).unwrap();
         };
         write(
-            calmsynth_patchfile::save(&crate::patch::patch(), Some("Drops")).with_author(
+            calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), Some("Drops")).with_author(
                 &calmsynth_patchfile::Author {
                     name: Some("StaticMaster".into()),
                     tag: Some("SM".into()),
@@ -1197,7 +1376,7 @@ mod tests {
         );
 
         // One that names no author leaves none, and a blank clears either.
-        write(calmsynth_patchfile::save(&crate::patch::patch(), None));
+        write(calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), None));
         let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text });
         assert_eq!(editing.author, calmsynth_patchfile::Author::default());
         let _ = ask(
@@ -1530,7 +1709,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let wav = calmsynth_dsp::files::read_wav_sample(&bytes).unwrap();
         // At the planner's rate, both channels: the key held a quarter of a second, and, the
-        // starting patch having no envelope, a tenth of a second of the silence after it, the
+        // saw patch having no envelope, a tenth of a second of the silence after it, the
         // sound stopping within a chunk of the key.
         assert_eq!((wav.rate, wav.channels.len()), (48_000.0, 2));
         let length = wav.channels[0].len();

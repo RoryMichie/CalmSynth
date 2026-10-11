@@ -1,19 +1,19 @@
 //! A wavetable oscillator's table is made and changed by the protocol's commands, read back for
 //! an editor, made from the patch itself played, and made from a file cut into periods.
 
-use calmsynth_editing::{Surroundings, edit, edit_with, patch_message, read_table, starting_patch};
+use calmsynth_editing::{Surroundings, edit, edit_with, patch_message, read_table, saw_patch};
 use calmsynth_engine::{Document, ModuleId};
 use calmsynth_protocol::{Command, ResampleNormalize, TableAbout, TableEdit, TableReading};
 
-/// The starting patch with its oscillator replaced by a wavetable oscillator, and that module.
+/// The saw patch with its oscillator replaced by a wavetable oscillator, and that module.
 fn patch() -> (Document, ModuleId) {
-    let mut document = starting_patch();
+    let mut document = saw_patch();
     let oscillator = patch_message(&document, None, 0, 0)
         .patch
         .modules
         .iter()
         .find(|module| module.kind == "VA oscillator")
-        .expect("the starting patch's oscillator")
+        .expect("the saw patch's oscillator")
         .id;
     let made = edit(
         &mut document,
@@ -269,7 +269,7 @@ fn resampled_after(document: &Document, module: ModuleId, pre_roll: Option<f64>)
 fn a_pre_roll_meets_what_runs_freely_where_it_has_got_to() {
     use calmsynth_engine::modules::Chorus;
     let (plain, module) = patch();
-    // Nothing in the starting patch runs while no key is down, so a pre-roll changes nothing.
+    // Nothing in the saw patch runs while no key is down, so a pre-roll changes nothing.
     let without = resampled_after(&plain, module, None);
     assert_eq!(resampled_after(&plain, module, Some(0.0)), without);
     assert_eq!(resampled_after(&plain, module, Some(0.37)), without);

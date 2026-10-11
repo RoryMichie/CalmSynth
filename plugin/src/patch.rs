@@ -2,9 +2,17 @@
 
 use calmsynth_engine::Document;
 
-/// The patch a new instance starts with: calmsynth_editing::starting_patch.
-pub fn patch() -> Document {
-    calmsynth_editing::starting_patch()
+/// What a new instance starts with: the player's init patch, with its author and where it has
+/// its macros, or the default patch where none is set. Where the one set cannot be read it is
+/// the default patch, and why goes to the log, there being nobody yet to tell.
+pub fn starting() -> (Document, calmsynth_patchfile::Author, Vec<(usize, f32)>) {
+    let (document, saved, unreadable) = calmsynth_editing::init_patch(calmsynth_protocol::init_patch_path().as_deref());
+    if let Some(error) = unreadable {
+        crate::log(&format!("the init patch could not be read: {error}"));
+    }
+    let author = saved.as_ref().map(|saved| saved.author()).unwrap_or_default();
+    let macros = saved.map(|saved| saved.macros()).unwrap_or_default();
+    (document, author, macros)
 }
 
 #[cfg(test)]
@@ -12,6 +20,11 @@ mod tests {
     use calmsynth_engine::{Engine, EngineConfig, Event, Planner, Played};
 
     use super::*;
+
+    /// The default patch, which a machine with no init patch set starts with.
+    fn patch() -> Document {
+        calmsynth_editing::default_patch()
+    }
 
     #[test]
     fn a_note_sounds_while_its_key_is_held_at_a_quarter_and_stops_when_it_is_not() {

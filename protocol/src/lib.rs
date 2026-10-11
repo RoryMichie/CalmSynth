@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 32;
+pub const PROTOCOL: u32 = 33;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +38,12 @@ pub fn socket_path() -> Option<std::path::PathBuf> {
             .join("CalmSynth")
             .join("controller.sock"),
     )
+}
+
+/// The player's init patch, what a new instance starts with and `initialize` loads:
+/// `%LOCALAPPDATA%\\CalmSynth\\init.calmsynth`, there only once one is set.
+pub fn init_patch_path() -> Option<std::path::PathBuf> {
+    socket_path().map(|path| path.with_file_name("init.calmsynth"))
 }
 
 /// Where the controller listens for clients, such as the command line:
@@ -205,6 +211,11 @@ pub struct PatchMessage {
     /// Counts the changes, from 0 when the plugin was made.
     pub revision: u64,
     pub patch: Patch,
+    /// The patch has changed since it was last saved to a file, opened, initialized, or loaded
+    /// by the host; renaming the instance and its velocity add, which initializing keeps, are
+    /// no change.
+    #[serde(default)]
+    pub unsaved: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -805,6 +816,14 @@ pub enum Command {
     LoadPatch {
         path: String,
     },
+    /// Replaces the patch with the player's init patch, or with the default patch, a wavetable
+    /// sine, where none is set; as `load_patch` does a file's. Where the init patch cannot be
+    /// read, the default is loaded and `said` says so.
+    Initialize,
+    /// Writes the patch to the init patch's file (`init_patch_path`), as `save_patch` does.
+    SetInitPatch,
+    /// Forgets the init patch, so that the default patch is the init patch again.
+    ResetInitPatch,
     /// Reads a patch from a file, playing nothing and changing nothing, for choosing modules of
     /// it to insert: the reply's `read`.
     ReadPatch {

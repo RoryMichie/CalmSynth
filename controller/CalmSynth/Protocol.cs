@@ -46,8 +46,10 @@ public sealed record Hello(
 /// player who asks.</summary>
 public sealed record Kind(string Key, string Title, string Category, string Description);
 
-/// <summary>The whole patch, after the hello and after every change.</summary>
-public sealed record PatchMessage(ulong Revision, Patch Patch) : FromPlugin;
+/// <summary>The whole patch, after the hello and after every change; and
+/// whether it has changed since it was last saved, opened, initialized, or
+/// loaded by the host.</summary>
+public sealed record PatchMessage(ulong Revision, Patch Patch, bool Unsaved = false) : FromPlugin;
 
 /// <summary>What became of a request: an error in words to be spoken, or
 /// null where it was done; and the module an insert made.</summary>
@@ -329,6 +331,9 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
 [JsonDerivedType(typeof(ReadPatch), "read_patch")]
+[JsonDerivedType(typeof(Initialize), "initialize")]
+[JsonDerivedType(typeof(SetInitPatch), "set_init_patch")]
+[JsonDerivedType(typeof(ResetInitPatch), "reset_init_patch")]
 [JsonDerivedType(typeof(ImportSerum), "import_serum")]
 [JsonDerivedType(typeof(InsertFrom), "insert_from")]
 [JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
@@ -396,6 +401,14 @@ public sealed record LoadPatch(string Path) : Command;
 /// <summary>A patch read from a file, changing nothing, to choose modules
 /// of: the reply's Read.</summary>
 public sealed record ReadPatch(string Path) : Command;
+/// <summary>Replaces the patch with the player's init patch, or the default
+/// wavetable sine where none is set, as a file is opened; where the init
+/// patch cannot be read, the reply's said says so.</summary>
+public sealed record Initialize : Command;
+/// <summary>The patch, as it stands, made the init patch.</summary>
+public sealed record SetInitPatch : Command;
+/// <summary>The init patch forgotten, the default wavetable sine again.</summary>
+public sealed record ResetInitPatch : Command;
 
 /// <summary>Replaces the patch with one the import makes from a Serum 1
 /// preset; the reply's said is the import's report.</summary>
@@ -597,7 +610,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 32;
+    public const uint Version = 33;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

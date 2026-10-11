@@ -113,11 +113,11 @@ impl FileSession {
         &self.document
     }
 
-    /// A new patch, the one a new instance starts with, not yet written.
-    pub fn new(path: &Path) -> Self {
+    /// A new patch, not yet written.
+    pub fn new(path: &Path, document: calmsynth_engine::Document) -> Self {
         Self {
             path: path.to_path_buf(),
-            document: calmsynth_editing::starting_patch(),
+            document,
             name: None,
             author: Default::default(),
             macros: Vec::new(),
@@ -569,14 +569,14 @@ mod tests {
     use super::*;
 
     /// A controller played by the test: it answers the hello with one instance whose patch is
-    /// the starting patch, and each request with a reply and that patch at the next revision.
+    /// the saw patch, and each request with a reply and that patch at the next revision.
     fn controller(path: PathBuf, refused: u64) -> std::thread::JoinHandle<Vec<FromClient>> {
         let listener = uds_windows::UnixListener::bind(&path).unwrap();
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut frames = calmsynth_protocol::Frames::new();
             let mut heard = Vec::new();
-            let mut patch = calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0, 0);
+            let mut patch = calmsynth_editing::patch_message(&calmsynth_editing::saw_patch(), None, 0, 0);
             let mut buffer = [0u8; 4096];
             loop {
                 while let Some(message) = frames.next::<FromClient>() {
@@ -681,7 +681,7 @@ mod tests {
     /// as a live instance's copy is: a command made against the copy is turned back by name.
     #[test]
     fn a_command_on_the_copy_reaches_the_module_of_that_name_in_the_instance() {
-        let mut document = calmsynth_editing::starting_patch();
+        let mut document = calmsynth_editing::saw_patch();
         let instance = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let va = instance.modules.iter().find(|m| m.name == "VA1").unwrap().id;
         calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() }).unwrap();
@@ -702,7 +702,7 @@ mod tests {
     #[test]
     fn a_patch_file_keeps_its_macros_through_edits_and_a_batch_abandoned() {
         let path = std::env::temp_dir().join(format!("calmsynth-cli-macros-{}.calmsynth", std::process::id()));
-        let mut session = FileSession::new(&path);
+        let mut session = FileSession::new(&path, calmsynth_editing::default_patch());
         session.document.add(calmsynth_engine::modules::Macro::new(0));
         session.set_macros(&[(1, 0.7), (9, 0.3)]);
         session.finish().unwrap();

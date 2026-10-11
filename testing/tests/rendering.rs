@@ -1,7 +1,7 @@
 //! A patch rendered with one key held and let go: what an instance writes to a file when its
 //! player asks for a rendering.
 
-use calmsynth_editing::{edit, patch_message, starting_patch};
+use calmsynth_editing::{edit, patch_message, saw_patch};
 use calmsynth_engine::Document;
 use calmsynth_protocol::{Command, End, Module, Side};
 use calmsynth_render::notes::{MOST_TAIL, held};
@@ -32,10 +32,10 @@ fn loudest(samples: &[f32]) -> f32 {
     samples.iter().fold(0.0, |most, sample| most.max(sample.abs()))
 }
 
-/// The starting patch with an amplitude envelope: the voice sum's amplitude rests at 0 and the
+/// The saw patch with an amplitude envelope: the voice sum's amplitude rests at 0 and the
 /// envelope adds up to a quarter, its release so many seconds.
 fn enveloped(release: f32) -> Document {
-    let mut document = starting_patch();
+    let mut document = saw_patch();
     let made = edit(
         &mut document,
         Command::Insert {
@@ -102,7 +102,7 @@ fn enveloped(release: f32) -> Document {
 fn a_key_is_held_and_let_go_and_the_patch_played_until_it_is_silent() {
     // With no envelope the sound stops with the key, within a chunk of it, and a tenth of a
     // second of the silence after it is kept.
-    let bare = held(&starting_patch(), RATE, &[], 120.0,45, 0.8, 0.5).unwrap();
+    let bare = held(&saw_patch(), RATE, &[], 120.0,45, 0.8, 0.5).unwrap();
     assert_eq!((bare.rate, bare.right.len()), (RATE, bare.left.len()));
     assert!((28_800..=28_832).contains(&bare.left.len()), "{}", bare.left.len());
     assert!(loudest(&bare.left[..24_000]) > 0.1);
@@ -126,7 +126,7 @@ fn a_rendering_ends_though_the_patch_never_falls_silent() {
 
 #[test]
 fn what_cannot_be_played_is_refused() {
-    let patch = starting_patch();
+    let patch = saw_patch();
     for seconds in [0.0, -1.0, f64::NAN, 601.0] {
         assert_eq!(
             held(&patch, RATE, &[], 120.0,45, 0.8, seconds).err().as_deref(),

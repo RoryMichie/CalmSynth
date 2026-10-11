@@ -1657,6 +1657,58 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void ControlNInitializesASavedPatchAtOnceAndAsksFirstOfAnUnsavedOne()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+n");
+        ui.Wait(50);
+        Assert.Equal(new Initialize(), Assert.Single(link.Sent));
+        link.Sent.Clear();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
+        ui.Wait(50);
+        ui.Drain();
+
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch(), Unsaved: true)));
+        ui.Wait(50);
+        ui.Drain();
+        ui.Press("ctrl+n");
+        ui.Expect("Initialize? Unsaved changes are lost. Yes button alt y");
+        ui.Press("escape");
+        ui.Drain();
+        Assert.Empty(link.Sent);
+        ui.Press("ctrl+n");
+        ui.Drain();
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(new Initialize(), Assert.Single(link.Sent));
+    }
+
+    [Fact]
+    public void TheInitPatchIsSetAndResetFromThePaletteAndEachSaid()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("ctrl+shift+p");
+        ui.Type("set as init");
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(new SetInitPatch(), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, null, null)));
+        ui.Wait(50);
+        ui.Expect("Set as init patch.");
+        ui.Press("ctrl+shift+p");
+        ui.Type("reset init");
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(new ResetInitPatch(), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 0, null, null)));
+        ui.Wait(50);
+        ui.Expect("Init patch reset to the default wavetable sine.");
+    }
+
+    [Fact]
     public void EveryRecentEntryIsKeptUntilTheyAreClearedFromThePalette()
     {
         for (var n = 0; n < 40; n++)

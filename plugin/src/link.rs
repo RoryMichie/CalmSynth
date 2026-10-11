@@ -262,7 +262,10 @@ impl Shared {
         }
         match self.editing.lock().expect("never poisoned").as_ref() {
             Some(editing) => editing.saved(),
-            None => calmsynth_patchfile::save(&crate::patch::patch(), None),
+            None => {
+                let (document, author, _) = crate::patch::starting();
+                calmsynth_patchfile::save(&document, None).with_author(&author)
+            }
         }
     }
 }
@@ -617,9 +620,11 @@ mod tests {
         let tempo = Arc::new(AtomicU32::new(120.0f32.to_bits()));
         let shared = Arc::new(Shared {
             editing: Mutex::new(Some(Editing {
-                document: crate::patch::patch(),
+                document: calmsynth_editing::default_patch(),
                 planner: Planner::new(config),
                 revision: 0,
+                saved_revision: 0,
+                init_path: None,
                 name: None,
                 author: Default::default(),
                 velocity_add: Arc::clone(&velocity_add),

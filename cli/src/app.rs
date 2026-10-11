@@ -50,8 +50,8 @@ struct Line {
 
 #[derive(Subcommand)]
 enum Action {
-    /// Makes a new patch file: the patch a new instance starts with, a saw straight into the
-    /// voice sum.
+    /// Makes a new patch file: the default patch, a wavetable sine straight into the voice sum;
+    /// not the player's init patch, so that what is built here is built the same everywhere.
     New {
         file: PathBuf,
         /// Writes over a file already there.
@@ -798,7 +798,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     file.display()
                 ));
             }
-            let mut session = FileSession::new(&file);
+            let mut session = FileSession::new(&file, calmsynth_editing::default_patch());
             session.finish()?;
             println!("Made {}.", file.display());
             for line in show::lines(&session.patch(), None) {
@@ -1082,8 +1082,8 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
     }
 }
 
-/// Makes a patch from a Serum preset: the batch the serum crate writes, carried out on the
-/// starting patch, kept beside it with the report.
+/// Makes a patch from a Serum preset: the batch the serum crate writes, carried out on the saw
+/// patch, kept beside it with the report.
 fn import_serum(preset: &Path, out: &Path, force: bool) -> Result<(), String> {
     if out.exists() && !force {
         return Err(format!("{} is there already; --force writes over it", out.display()));
@@ -1113,7 +1113,8 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     let batch = PathBuf::from(beside);
     std::fs::write(&batch, made.batch.join("\n") + "\n").map_err(|error| format!("could not write {}: {error}", batch.display()))?;
     // The file keeps the macros where the preset has them, as a host loading it puts them.
-    let mut session = FileSession::new(out);
+    // The steps begin by removing the saw patch's VA1.
+    let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
     session.set_macros(&made.macros.iter().map(|&(number, value, _)| (number, value)).collect::<Vec<_>>());
     build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
     session.finish()?;
@@ -2443,7 +2444,7 @@ mod tests {
 
     #[test]
     fn a_choice_is_every_option_or_those_named() {
-        let patch = calmsynth_editing::patch_message(&calmsynth_editing::starting_patch(), None, 0, 0).patch;
+        let patch = calmsynth_editing::patch_message(&calmsynth_editing::saw_patch(), None, 0, 0).patch;
         let all = fit_choice(&patch, "VA1 shape").unwrap();
         let words: Vec<&str> = all.options.iter().map(|o| o.0.as_str()).collect();
         assert_eq!(words, ["sine", "triangle", "saw", "square"]);
@@ -2499,11 +2500,11 @@ mod tests {
         ];
         let folder = std::env::temp_dir().join(format!("calmsynth-steps-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut built = FileSession::new(&folder.join("built.calmsynth"));
+        let mut built = FileSession::new(&folder.join("built.calmsynth"), calmsynth_editing::saw_patch());
         build(&mut built, &steps).unwrap();
         let batch = folder.join("batch.txt");
         std::fs::write(&batch, steps.iter().map(Step::line).collect::<Vec<_>>().join("\n")).unwrap();
-        let mut read = FileSession::new(&folder.join("read.calmsynth"));
+        let mut read = FileSession::new(&folder.join("read.calmsynth"), calmsynth_editing::saw_patch());
         on_session(&mut read, Action::Batch { file: batch }).unwrap();
         assert_eq!(built.text(), read.text());
         let _ = std::fs::remove_dir_all(&folder);
@@ -2522,7 +2523,7 @@ mod tests {
     #[test]
     fn a_batch_refused_partway_leaves_the_patch_as_it_was() {
         let path = std::env::temp_dir().join(format!("calmsynth-batch-test-{}.calmsynth", std::process::id()));
-        let mut session = FileSession::new(&path);
+        let mut session = FileSession::new(&path, calmsynth_editing::saw_patch());
         session.finish().unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
         let before = show::lines(&session.patch(), None);

@@ -11,11 +11,21 @@ The files:
 * plugin/src/editing.rs: the editing side, which holds the patch, makes plans, carries out requests, and keeps table undo.
 * plugin/src/link.rs: the thread that talks to the controller.
 * plugin/src/playing.rs: keys a client of the controller plays.
-* plugin/src/patch.rs: the patch a new instance starts with (calmsynth_editing::starting_patch).
+* plugin/src/patch.rs: the patch a new instance starts with: the player's init patch, or calmsynth_editing::default_patch.
 
 ## 1. The starting patch
 
-A new instance plays the barest patch there is: the note, a VA saw that follows the keyboard, straight into the voice sum, and the master output. There is no envelope, so a note sounds while its key is held and for at most one chunk after. The voice sum's amplitude rests at 0.25, so four notes together never pass full scale, where REAPER mutes a track.
+A new instance plays the player's init patch, where one is set, and otherwise the default patch.
+
+The default patch is the barest there is: the note, WT1, a wavetable oscillator playing its one-frame sine and following the keyboard, straight into the voice sum, and the master output. A sine is what a sound is most often begun from, and a wavetable is what is most often drawn on. There is no envelope, so a note sounds while its key is held and for at most one chunk after. The voice sum's amplitude rests at 0.25, so four notes together never pass full scale, where REAPER mutes a track. The command line's `new` makes this patch, never the init patch, so that a patch built there is built the same on every machine; the tests, the fitter's checks, and the Serum import start from a VA saw instead (calmsynth_editing::saw_patch), which the import's steps begin by removing.
+
+### 1.1. The init patch
+
+The init patch is a patch file at %LOCALAPPDATA%\CalmSynth\init.calmsynth (`protocol::init_patch_path`), beside the socket, so every instance on the machine shares it. `set_init_patch` writes the patch there as `save_patch` writes a file, with its author and where it has its macros, but without the instance's name, which initializing keeps; `reset_init_patch` deletes it. A new instance reads it when first activated, unless the host has given it a saved state, which replaces it as before; its macros go where it had them. `initialize` loads it as `load_patch` loads a file. Where the file is there but cannot be read, the default patch is played: a new instance writes why to the log, as nobody is there to hear it, and `initialize` says "Error while loading init patch; using default wavetable sine instead."
+
+### 1.2. Unsaved
+
+`Editing::saved_revision` is the revision at which the patch was last saved to a file, set as the init patch, opened, imported, initialized, or loaded by the host; the patch message's `unsaved` is whether the revision has moved since, which the controller's Initialize asks about. Renaming the instance and its velocity add, which initializing keeps, move the revision without making a saved patch unsaved. A change of rate rebuilds the editing side and keeps whether the patch was unsaved.
 
 ## 2. Threads
 
@@ -173,9 +183,10 @@ clap-validator (github.com/free-audio/clap-validator) under clack: 44 checks, 34
 
 ## 14. Tests
 
-* lib.rs: the starting patch saved and loaded to the bit; the velocity add at its ends; the macros' IDs; the state saved and loaded with slots; a state NIH-plug saved loads, and nonsense is refused.
+* patch.rs: the default patch sounds at a quarter while its key is held and plays a chord below full scale.
+* lib.rs: the default patch saved and loaded to the bit; the velocity add at its ends; the macros' IDs; the state saved and loaded with slots; a state NIH-plug saved loads, and nonsense is refused.
 * params.rs: no macro ID is a slot ID; every rest and setting takes a slot named after its module with its range and text; a gone module frees its slots and they are not reused until the pool goes round; a renamed module renames its slots; a macro is named after its reader; a macro whose range changes goes to its middle or 0 and the host is told, once, and one restored with a state keeps its value; slots saved by name are found again; a setting slot makes the change the host asks; a wavetable folder gives each table a slot over its files; a modulation takes the range of what it moves; named macros, then slots, then the rest; number text.
-* editing.rs: a value from the host moves a rest or changes a setting, and a load keeps the slots; an edit that changes the latency is kept for the host; a rest builds no plan; a velocity add reaches the audio thread and builds no plan; the author is saved and comes from a patch loaded; table edits and undo; a table renamed and undone; the patch rendered to a file and left as it was; inserts, replace, and refusals.
+* editing.rs: initializing with no init patch gives the wavetable sine and keeps the instance's name and velocity add; the patch set as init is what initializing loads, credited, until it is reset, and resetting twice is no fault; an init patch that cannot be read gives the sine and says so; what makes a patch unsaved and saved again; a value from the host moves a rest or changes a setting, and a load keeps the slots; an edit that changes the latency is kept for the host; a rest builds no plan; a velocity add reaches the audio thread and builds no plan; the author is saved and comes from a patch loaded; table edits and undo; a table renamed and undone; the patch rendered to a file and left as it was; inserts, replace, and refusals.
 * link.rs: a controller over a real socket hears the patch and changes it; an idle block is in the mean and never the worst.
 * playing.rs: keys played at their samples; stopping.
 * patch.rs: a note at a quarter of full scale that stops with its key; a chord below full scale.

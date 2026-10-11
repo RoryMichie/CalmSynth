@@ -644,9 +644,9 @@ mod tests {
         assert_eq!(turns(&flat, 1.0), vec![0]);
     }
 
-    /// The starting patch with one input's rest set at each value.
+    /// The saw patch with one input's rest set at each value.
     fn steps(module: &str, input: &str, values: &[f64]) -> Vec<Step> {
-        let document = calmsynth_editing::starting_patch();
+        let document = calmsynth_editing::saw_patch();
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let found = patch.modules.iter().find(|m| m.name == module).unwrap();
         let port = found.inputs.iter().position(|i| i.name == input).unwrap() as u32;

@@ -8,9 +8,9 @@ use calmsynth_engine::gestures::Insert;
 use calmsynth_engine::modules::{Filter, NoteSignals, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::{Document, ModuleId};
 
-/// The patch a new instance starts with: a saw, VA1, into the voice sum.
+/// The saw patch: a saw, VA1, into the voice sum.
 fn starting() -> Document {
-    calmsynth_editing::starting_patch()
+    calmsynth_editing::saw_patch()
 }
 
 fn named(document: &Document, name: &str) -> ModuleId {

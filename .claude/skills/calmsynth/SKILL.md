@@ -13,7 +13,7 @@ From the CalmSynth repository: `cargo build --release -p calmsynth-cli`, then ru
 
 ## 2. Where the patch is
 
-- **A file:** `--patch x.calmsynth`, or set `CALMSYNTH_PATCH`. `calmsynth new x.calmsynth` makes the starting patch: a saw into the voice sum, with no envelope.
+- **A file:** `--patch x.calmsynth`, or set `CALMSYNTH_PATCH`. `calmsynth new x.calmsynth` makes the default patch: WT1, a wavetable oscillator playing a one-frame sine, into the voice sum, with no envelope. It is not the player's init patch, which only a live instance starts with.
 - **Live:** `--live` for the only instance, or `--instance <name>`. The controller (CalmSynth in Lightspeed) must be open. `calmsynth instances` lists them with their rate and the macros that are not at 0. Your edits show in the player's tree as they happen, and nothing is announced, so tell the player what you changed.
 
 ## 3. Working

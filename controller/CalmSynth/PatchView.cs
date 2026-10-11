@@ -30,6 +30,12 @@ internal sealed partial class PatchView(
     /// afresh, so nothing is kept of the tree before it.</summary>
     private ulong? _loading;
     private bool _fresh;
+    /// <summary>Whether the patch has changed since it was last saved,
+    /// opened, or initialized, which initializing asks about.</summary>
+    private bool _unsaved;
+    /// <summary>The request that sets or resets the init patch, until its
+    /// reply, with what to say of it.</summary>
+    private (ulong Request, string Said)? _initPatch;
     /// <summary>A mute or a solo, until the patch after its reply: the
     /// request, what to say of it, and the modules silenced before it, so
     /// that those it silences are named; and whether its reply has come.</summary>
@@ -247,10 +253,11 @@ internal sealed partial class PatchView(
 
     // ── What the plugin says ──
 
-    public void Apply(Patch patch)
+    public void Apply(Patch patch, bool unsaved = false)
     {
         var first = _patch is null;
         _patch = patch;
+        _unsaved = unsaved;
         // A nudge is heard as the value it came to, and not the whole line.
         var cursor = _tree?.SelectedNode;
         var nudged = cursor is not null && _nudged.ContainsKey(cursor.Key);
@@ -461,6 +468,10 @@ internal sealed partial class PatchView(
         {
             app.Announce("Saved.");
         }
+        else if (_initPatch is var (initRequest, initSaid) && reply.Id == initRequest)
+        {
+            app.Announce(initSaid);
+        }
         else if (reply.Id == _rendering)
         {
             app.Announce("Rendered.");
@@ -473,6 +484,8 @@ internal sealed partial class PatchView(
             _removing = null;
         if (reply.Id == _saving)
             _saving = null;
+        if (_initPatch?.Request == reply.Id)
+            _initPatch = null;
         if (reply.Id == _rendering)
             _rendering = null;
         if (reply.Id == _loading)
@@ -2349,6 +2362,33 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Initialize",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('n')),
+            Execute = InitializePatch,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Set as init patch",
+            Category = "Patch",
+            Execute = () =>
+            {
+                if (Send(new SetInitPatch()))
+                    _initPatch = (_requests, "Set as init patch.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Reset init patch",
+            Category = "Patch",
+            Execute = () =>
+            {
+                if (Send(new ResetInitPatch()))
+                    _initPatch = (_requests, "Init patch reset to the default wavetable sine.");
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Import Serum preset",
             Category = "Patch",
             Execute = ImportSerumPreset,
@@ -2573,6 +2613,18 @@ internal sealed partial class PatchView(
             Remember(path);
             AfterClosing(() => _loading = SendAndGo(new LoadPatch(path)) ? _requests : null);
         });
+    }
+
+    /// <summary>The init patch in place of this one, as a file is opened,
+    /// asked first where the patch has changed since it was last saved,
+    /// opened, or initialized, as nothing undoes it.</summary>
+    private void InitializePatch()
+    {
+        void Go() => _loading = SendAndGo(new Initialize()) ? _requests : null;
+        if (_unsaved)
+            app.Confirm("Initialize? Unsaved changes are lost.", () => AfterClosing(Go));
+        else
+            Go();
     }
 
     /// <summary>A Serum 1 preset made into the patch by the import, as a

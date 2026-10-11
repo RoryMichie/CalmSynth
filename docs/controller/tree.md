@@ -155,7 +155,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Replace Ctrl+R (dialogs, section 5).
 * Duplicate Ctrl+C: a copy of the module under the cursor, or the module of the part it is on, with its settings and connections, each to or from the same module as the original's (docs/engine/graph.md, section 7); the cursor goes to the copy, as after an insert. Named as the original with the next free number, "VA2" from "VA1", or "Bass 2" from "Bass". On a connection, "Can only duplicate a module."; on a core module, "The output can't be duplicated."
 * Rename F2, the module under the cursor; Rename instance F3, which names the instance in its patch, so the name is saved with it.
-* Save patch Ctrl+S, Open patch Ctrl+O (dialogs, section 7).
+* Save patch Ctrl+S, Open patch Ctrl+O, Initialize Ctrl+N (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).
 * Edit wavetable Ctrl+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
 * Split point Ctrl+L, on an MSEG point or a wavetable oscillator's remap point, or anything in one: splits it and goes to the new point; "Can only split a point of an MSEG or a remap curve." elsewhere. Remove point, palette only. (L for split, S and P being taken.)

@@ -458,9 +458,9 @@ mod tests {
     use crate::fit::{self, Settings, Target};
     use calmsynth_protocol::Command;
 
-    /// The starting patch with a wavetable oscillator for its VA, its frame resting at 0.3.
+    /// The saw patch with a wavetable oscillator for its VA, its frame resting at 0.3.
     fn wavetable_patch() -> (Document, calmsynth_protocol::Patch) {
-        let mut document = calmsynth_editing::starting_patch();
+        let mut document = calmsynth_editing::saw_patch();
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let va = patch.modules.iter().find(|m| m.name == "VA1").unwrap().id;
         calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() }).unwrap();

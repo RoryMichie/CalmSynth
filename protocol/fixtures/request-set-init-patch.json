@@ -1,0 +1,7 @@
+{
+  "type": "request",
+  "id": 11,
+  "command": {
+    "kind": "set_init_patch"
+  }
+}

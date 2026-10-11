@@ -425,6 +425,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         // patch the host has just loaded replaces it.
         let before = editing.take();
         let revision = before.as_ref().map_or(0, |before| before.revision + 1);
+        // A patch kept through a change of rate is as unsaved as it was; any other is as saved.
+        let saved_revision = before.as_ref().map_or(revision, |before| before.saved_revision + 1);
         let from_host = loaded.and_then(|(saved, slots)| match calmsynth_patchfile::load(&saved) {
             Ok(document) => Some((document, (saved.name.clone(), saved.author()), slots)),
             Err(error) => {
@@ -433,6 +435,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             }
         });
         // What its tables were before their changes goes with the patch, and not with one loaded.
+        let from_host_too = from_host.is_some();
         let (document, (name, author), tables_before) = match (from_host, before) {
             (Some((document, credit, slots)), _) => {
                 shared.params.restore(&slots, &document);
@@ -443,7 +446,16 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 (before.name, before.author),
                 before.tables_before,
             ),
-            (None, None) => (patch::patch(), Default::default(), Default::default()),
+            (None, None) => {
+                // The init patch's macros go where it had them, as a patch file's do.
+                let (document, author, macros) = patch::starting();
+                for (number, value) in macros {
+                    if (1..=calmsynth_engine::MACROS).contains(&number) && value.is_finite() {
+                        shared.params.move_macro(number - 1, value);
+                    }
+                }
+                (document, (None, author), Default::default())
+            }
         };
         shared.params.reconcile(&document);
         let mut planner = Planner::with_tasks(config, tasks);
@@ -480,6 +492,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             document,
             planner,
             revision,
+            saved_revision: if from_host_too { revision } else { saved_revision },
+            init_path: calmsynth_protocol::init_patch_path(),
             name,
             author,
             velocity_add: Arc::clone(&shared.velocity_add),
@@ -1158,7 +1172,7 @@ mod tests {
 
     #[test]
     fn the_patch_the_plugin_starts_with_is_saved_and_loaded_to_the_bit() {
-        let patch = patch::patch();
+        let patch = calmsynth_editing::default_patch();
         let saved = calmsynth_patchfile::save(&patch, Some("Bass"));
         let text = calmsynth_patchfile::to_text(&saved);
         let read = calmsynth_patchfile::from_text(&text).unwrap();
@@ -1207,7 +1221,7 @@ mod tests {
 
     #[test]
     fn the_state_is_saved_and_loaded() {
-        let patch = calmsynth_patchfile::save(&patch::patch(), Some("Lead"));
+        let patch = calmsynth_patchfile::save(&calmsynth_editing::default_patch(), Some("Lead"));
         let mut macros = vec![0.0; MACROS];
         macros[0] = 0.25;
         macros[1023] = 1.0;
@@ -1226,7 +1240,7 @@ mod tests {
     #[test]
     fn a_state_nih_plug_saved_loads() {
         // As NIH-plug saved it: every parameter, each the field's JSON as a string.
-        let patch = calmsynth_patchfile::save(&patch::patch(), None);
+        let patch = calmsynth_patchfile::save(&calmsynth_editing::default_patch(), None);
         let json = serde_json::json!({
             "version": "0.1.0",
             "params": { "macro1": { "f32": 0.5 }, "macro2": { "f32": 0.0 }, "macro4": { "f32": 0.75 } },
