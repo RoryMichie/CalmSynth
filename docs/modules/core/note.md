@@ -19,7 +19,8 @@ No inputs. Every output is mono and declared as sound, with the range a modulati
 * pitch bend: the pitch wheel, -1 to 1, at rest at 0. The patch's. Every note is bent by it already (the bend range); this is for sending it elsewhere.
 * aftertouch: channel pressure, 0 to 1. The patch's.
 * pressure: the pressure on the note's own key, 0 to 1: MIDI poly aftertouch, or CLAP's pressure expression. Nothing when the key goes down.
-* random: -1 to 1, drawn when the note begins and held for it: the top 24 bits of splitmix64 of the count of keys pressed before it, so that every rendering from the start draws the same numbers, and in any blocks.
+* random: -1 to 1, drawn when the note begins and held for it: the top 24 bits of splitmix64 of the count of keys pressed before it, XORed with the seed turned 32 bits (`random_place`), so that seed 0 draws as before there were seeds, the same in any blocks.
+* random 2: drawn the same way at the place with its top bit set (`SECOND_RANDOM`), a second number apart from the first.
 * order: how many keys were held when the note began, plus one, or how many voices sounded, by the order counts setting; held for the note. A modulation made from it reaches 1 to 8.
 
 The mod wheel, aftertouch, and pressure each glide to a new value in a straight line over the rest's glide (5 ms), as a macro does, so that their seven-bit steps do not click; each voice's glides start afresh, at the value, with its note. The pitch wheel's fourteen bits do not glide, and nor does the bend in the pitch.
@@ -28,6 +29,8 @@ Settings:
 
 * mod wheel at start: where the mod wheel is, 0 to 1, until a message moves it; 0 to begin with. The engine takes it from the note (`ModuleSpec::wheel_start`, `Document::wheel_start`) when a plan is installed, as long as no message has moved the wheel; the reference scheduler gives it every note. A patch imported from Serum takes the place its preset keeps the wheel at.
 * bend range: semitones the pitch wheel bends every note at its ends, 0 to 48; 2 to begin with. The engine takes it from the note (`ModuleSpec::bend_range`, `Document::bend_range`) and bends the frequency every module playing a pitch follows (docs/engine/voices.md, section 1).
+* random seed: fixed or by time. Fixed draws from the seed setting, the same numbers every time the patch is loaded; by time from a number the plugin draws from the clock, with a count of its starts, as it starts the engine (`Engine::set_time_seed`), so they differ each session. A rendering on the command line draws by time from 0 unless given `--seed`, and the reference scheduler from 0, so tests and measures are the same every time. A patch the editing crate makes, and so every new instance and import, is by time; a patch saved before the setting loads fixed at 0, as it played.
+* seed: 0 to 1,000,000, whole; 0 to begin with.
 * order counts: held keys, sounding voices. Held keys, to begin with, counts the voices whose gates are open, held or kept by the pedal, so a new phrase starts at 1 while tails ring; sounding voices counts every voice sounding but those fading out.
 
 Each output but the three that glide is constant over a span.

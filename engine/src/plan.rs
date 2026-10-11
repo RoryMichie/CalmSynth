@@ -300,6 +300,7 @@ pub struct Plan {
     /// The semitones the pitch wheel bends at its ends.
     bend_range: f32,
     wheel_start: f32,
+    note_seed: crate::module::NoteSeed,
     shards: usize,
     polyphony: Polyphony,
     glide: Glide,
@@ -348,6 +349,10 @@ impl Plan {
     /// Where the mod wheel is until it is moved.
     pub fn wheel_start(&self) -> f32 {
         self.wheel_start
+    }
+
+    pub fn note_seed(&self) -> crate::module::NoteSeed {
+        self.note_seed
     }
 
     /// Smart poly glide, and its window.
@@ -2143,6 +2148,7 @@ impl Planner {
                 poly_glide: document.poly_glide(),
                 bend_range: document.bend_range(),
                 wheel_start: document.wheel_start(),
+                note_seed: document.note_seed(),
                 shards,
                 polyphony: document.polyphony(),
                 glide: document.glide(),

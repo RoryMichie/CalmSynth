@@ -27,6 +27,7 @@ Settings, in the category "unison":
 * detune curve: Vital's power p, 1.5. 0 spaces the copies' pitches evenly; more bunches them towards the middle.
 * random phase: 0 to 1, 0. How much of a cycle each copy's phase is drawn from at a note's start; only where the note retriggers the wave.
 * random seed: by note (each voice's own series, going on note after note) or by time (the voice's seed mixed with the sample the note begins at, so a pre-roll changes the draws). By note.
+* seed: 0 to 1,000,000, whole, XORed into each voice's series turned 32 bits, so another seed draws other phases and 0 those there were before seeds. 0.
 * spread mode: sides (Vital's, which is Serum's too: Serum's copies go in pairs panned hard to alternate sides, measured) or spaced; section 3.4. Sides.
 * blend law: even (Vital's, one power shared at every blend) or rising (Serum's, louder as the blend rises), how the blend sets the copies' levels; section 3.4. Even.
 * detune law: how the copies are placed in pitch: by the detune curve (Vital's), or super, towards the middle, towards the edges, or scattered (Serum's super, exp, inv, and random); section 3.4. By the detune curve. The options are named for what they do and the description says whose each is.

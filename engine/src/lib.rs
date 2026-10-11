@@ -27,11 +27,11 @@ pub use document::{
     Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId, Side,
     TEMPO_SYNC, offers_tempo_sync,
 };
-pub use engine::{Engine, Event, MOST_READINGS, Played, Reading, TapHeard, TapVoice, UNSOUND, pace_of, random_of};
+pub use engine::{Engine, Event, MOST_READINGS, Played, Reading, TapHeard, TapVoice, UNSOUND, pace_of, random_of, random_place, SECOND_RANDOM};
 pub use module::{
     rest_glide_samples,
     Buffer, CHUNK, Combines, Each, EngineConfig, Half, HalfPorts, Input, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, MOST_VOICES, Map, SPARE_VOICES, half_ports, midi_place,
-    Module, ModuleSpec, Note, Numbering, Output, Outputs, Pace, REST_GLIDE_SECONDS, Report, Rest, SYNC_TEMPO, Signal, Voice, VoiceInputs, VoiceOutputs,
+    Module, ModuleSpec, Note, NoteSeed, Numbering, Output, Outputs, Pace, REST_GLIDE_SECONDS, Report, Rest, SYNC_TEMPO, Signal, Voice, VoiceInputs, VoiceOutputs,
     Voices, Voicing,
 };
 pub use plan::{Handover, Parallel, Plan, Planner, Serial, Shard, SpecToBuild, Tapped, spec_to_build};

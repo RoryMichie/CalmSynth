@@ -24,7 +24,7 @@ use calmsynth_engine::polyphony::{
 };
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
-    Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of, random_of,
+    Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of, random_of, random_place, SECOND_RANDOM, NoteSeed,
     rest_glide_samples,
 };
 
@@ -95,6 +95,12 @@ pub fn render_one_sample_at_a_time(
     let running = document.running_voices();
     let fade_length = calmsynth_engine::polyphony::fade_samples(document.fade_time(), config.sample_rate);
     let old_notes = document.old_notes();
+    // Where the notes' random values begin: a seed by time is the engine's until a plugin gives
+    // it the clock, 0.
+    let seed = match document.note_seed() {
+        NoteSeed::Fixed(seed) => u64::from(seed),
+        NoteSeed::ByTime => 0,
+    };
     // Bodies, as the planner has them: a module of one half is one body, and a module of two
     // halves is a voice body and a whole body, the whole fed by the voice along a hidden wire.
     let mut placed: Vec<Placed> = Vec::new();
@@ -521,7 +527,8 @@ pub fn render_one_sample_at_a_time(
                         velocity,
                         gate: true,
                         pedal,
-                        random: random_of(pressed as u64),
+                        random: random_of(random_place(seed, pressed as u64)),
+                        random_2: random_of(random_place(seed, pressed as u64) ^ SECOND_RANDOM),
                         held_order,
                         sounding_order,
                         wheel: document.wheel_start(),

@@ -460,6 +460,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         shared.params.reconcile(&document);
         let mut planner = Planner::with_tasks(config, tasks);
         let mut engine = Engine::new();
+        engine.set_time_seed(time_seed());
         engine.install(planner.plan(&document));
         let latency = engine.latency() as u32;
         // A latency change is announced while the plugin is being activated, CLAP's rule; an
@@ -1277,4 +1278,16 @@ mod midi_tests {
         assert_eq!(bend_of(127, 127), 1.0);
         assert!((bend_of(0, 96) - 4096.0 / 8191.0).abs() < 1e-7);
     }
+}
+
+/// A number for a patch whose notes' random values are seeded by time to begin from: the clock
+/// as the plugin starts, with a count of the starts in this process, so that two instances
+/// started together part.
+fn time_seed() -> u64 {
+    static STARTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64);
+    let start = STARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    now ^ start.wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }

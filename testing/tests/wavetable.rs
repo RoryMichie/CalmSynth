@@ -263,6 +263,22 @@ fn random_phases_by_note_are_the_same_whenever_the_note_and_by_time_are_not() {
     assert_eq!(pressed_after(still(true), 0), pressed_after(still(false), chunks(25)));
 }
 
+/// The player's seed draws other phases by note, the same every time for one seed; seed 0 as
+/// before there were seeds.
+#[test]
+fn a_seed_draws_other_random_phases_the_same_every_time() {
+    let seeded = |seed: u32| WavetableOscillator {
+        unison: 5,
+        detune: 0.3,
+        random_phase: 1.0,
+        seed,
+        ..WavetableOscillator::ratio(test_table(), 1.0)
+    };
+    let (zero, three) = (pressed_after(seeded(0), 0), pressed_after(seeded(3), 0));
+    assert_ne!(zero, three);
+    assert_eq!(three, pressed_after(seeded(3), 0));
+}
+
 /// The unison's, the warp's, and the spectral warp's parameters each sit together in a category
 /// (Rory, 5 October 2026), and a patch saved when the warp choices were called "warp" and
 /// "spectral warp", as their amounts still are, loads as it was.

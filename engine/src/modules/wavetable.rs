@@ -284,6 +284,9 @@ pub struct WavetableOscillator {
     /// Where the random phases are drawn from: each voice's own series, note after note, or,
     /// where true, the sample the note begins at, so that a pre-roll changes them.
     pub seed_by_time: bool,
+    /// The player's seed, from which every voice's series begins, so that one patch may draw
+    /// other phases than another; 0 draws as there were before seeds.
+    pub seed: u32,
     /// Which phase warp.
     pub warp: PhaseWarp,
     /// Where the warp's amount rests, from 0 to 1.
@@ -430,6 +433,7 @@ impl WavetableOscillator {
             serum_spread: false,
             random_phase: 0.0,
             seed_by_time: false,
+            seed: 0,
             warp: PhaseWarp::None,
             warp_amount: 0.0,
             spectral: SpectralWarp::None,
@@ -739,6 +743,14 @@ impl ModuleSpec for WavetableOscillator {
             },
             Setting {
                 category: "unison",
+                name: "seed",
+                value: SettingValue::Number {
+                    value: f64::from(self.seed),
+                    unit: "",
+                },
+            },
+            Setting {
+                category: "unison",
                 name: "spread mode",
                 value: choice(
                     SPREAD_MODES_IN_ORDER
@@ -886,6 +898,12 @@ impl ModuleSpec for WavetableOscillator {
                 changed.random_phase = amount as f32;
             }
             "random seed" => changed.seed_by_time = change.choice(options::RANDOM_SEEDS)? == 1,
+            "seed" => {
+                changed.seed = match change.number()? {
+                    seed if (0.0..=options::MOST_SEED).contains(&seed) && seed.fract() == 0.0 => seed as u32,
+                    _ => return Err(EditError::OutOfRange),
+                }
+            }
             "spread mode" => {
                 changed.spread_mode = SPREAD_MODES_IN_ORDER[change.choice(options::SPREAD_MODES)?];
             }
@@ -1102,8 +1120,8 @@ impl ModuleSpec for WavetableOscillator {
             blend_was: STALE,
             spreading: (1.0, 0.0),
             spread_was: STALE,
-            random: seed(numbering.number(voice)),
-            seeded: seed(numbering.number(voice)),
+            random: seed(numbering.number(voice) ^ ((self.seed as usize) << 32)),
+            seeded: seed(numbering.number(voice) ^ ((self.seed as usize) << 32)),
             warp: Warp::new(self.warp, self.warp_amount),
             warps: [Warp::new(self.warp, self.warp_amount); MOST_COPIES],
             warp_spread_was: STALE,

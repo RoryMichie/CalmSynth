@@ -726,6 +726,15 @@ pub enum Voicing {
     Follow,
 }
 
+/// Where the notes' random values begin (the note module's "random seed" and "seed"): at a
+/// number of the patch's, the same sequence every time the patch is loaded, or at one drawn from
+/// the clock when the instance is made, a new sequence each time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteSeed {
+    Fixed(u32),
+    ByTime,
+}
+
 /// The note a voice is playing.
 ///
 /// A global module has one voice, and its note is made of all of them: the pitch and velocity of
@@ -757,6 +766,8 @@ pub struct Note {
     /// Drawn when the note began, -1 to 1, from a fixed sequence over the notes, so that a
     /// rendering is the same every time.
     pub random: f32,
+    /// A second, drawn alongside it from a stream of its own.
+    pub random_2: f32,
     /// How many keys were held when the note began, plus one; and how many voices sounded,
     /// their tails among them, plus one.
     pub held_order: f32,
@@ -775,6 +786,7 @@ impl Note {
         aftertouch: 0.0,
         pressure: 0.0,
         random: 0.0,
+        random_2: 0.0,
         held_order: 1.0,
         sounding_order: 1.0,
     };
@@ -1425,6 +1437,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// Where the mod wheel is until it is moved, where this is the note, which says it; nothing
     /// for every other kind.
     fn wheel_start(&self) -> Option<f32> {
+        None
+    }
+
+    /// Where the notes' random values begin, where this is the note, which says it; nothing for
+    /// every other kind.
+    fn note_seed(&self) -> Option<NoteSeed> {
         None
     }
 

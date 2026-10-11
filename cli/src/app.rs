@@ -624,6 +624,11 @@ pub struct Playing {
     /// not given, at which they play as they would unsynced.
     #[arg(long)]
     tempo: Option<f32>,
+    /// Where the notes' random values begin for a patch whose note seeds them by time, as a new
+    /// instance draws from the clock: 0 if not given, so that a rendering is the same every time.
+    /// A patch with a fixed seed keeps its own.
+    #[arg(long)]
+    seed: Option<u64>,
     /// Listens to a module's input, as the module hears it after every connection, or its
     /// output, and says what it did, note by note for a module per voice: a module and the
     /// port, with "in" or "out" after where both have the name, the output otherwise. "filter1
@@ -714,6 +719,7 @@ impl Playing {
         let mut macros = session.macros();
         macros.retain(|(number, _)| !self.macros.iter().any(|(given, _)| given == number));
         macros.extend_from_slice(&self.macros);
+        calmsynth_render::notes::set_time_seed(self.seed.unwrap_or(0));
         let rendered = play::render(&document, rate, &self.played()?, &macros, self.tail(), &tapped)?;
         let heard = tap::said(&taps, &rendered.traces, rendered.rate);
         if let Some(folder) = &self.tap_wav {

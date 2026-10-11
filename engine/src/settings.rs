@@ -294,6 +294,10 @@ pub(crate) mod options {
     /// edges, or a wavetable oscillator's sync.
     pub const SMOOTHINGS: &[&str] = &["smooth", "none"];
     pub const RANDOM_SEEDS: &[&str] = &["by note", "by time"];
+    /// Where the notes' random values begin: the patch's seed, or the clock.
+    pub const NOTE_SEEDS: &[&str] = &["fixed", "by time"];
+    /// The highest seed a player may give.
+    pub const MOST_SEED: f64 = 1_000_000.0;
     /// How a unison's copies are placed between the channels: Vital's or Serum's.
     pub const SPREAD_MODES: &[&str] = &["sides", "spaced"];
     pub const BLEND_LAWS: &[&str] = &["even", "rising"];

@@ -3,7 +3,7 @@
 
 use calmsynth_engine::polyphony::{OldNotes, fade_gain};
 use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, Retrigger, SummedVoices};
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played, Voicing};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleSpec, Planner, Played, Voicing, random_of};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
@@ -425,6 +425,55 @@ fn the_note_module_sends_each_voice_s_own_velocity_gate_and_key() {
     assert_eq!((velocity[50], velocity[150]), (0.25, 0.5));
     let gate = signal(NoteSignals::GATE, Voicing::Global);
     assert_eq!(gate[250], 1.0);
+}
+
+/// What the note's random output, or its second, gives at sample 50 of each of four notes, a
+/// note to every 100 samples, each let go before the next; the engine given `time_seed`.
+fn randoms(port: usize, note: NoteSignals, time_seed: u64) -> Vec<f32> {
+    let mut patch = Document::new();
+    let note = patch.add(note);
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(note.port(port), sum.port(0)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    let played: Vec<Event> = (0..4u8)
+        .flat_map(|n| {
+            let at = usize::from(n) * 100;
+            [Event { at, played: Played::Pressed { key: 60 + n, velocity: 1.0 } }, released(at + 90, 60 + n)]
+        })
+        .collect();
+    let mut engine = Engine::new();
+    engine.set_time_seed(time_seed);
+    engine.install(Planner::new(CONFIG).plan(&patch));
+    let (mut left, mut right) = (vec![0.0; 400], vec![0.0; 400]);
+    engine.process(&played, &mut left, &mut right);
+    (0..4).map(|n| left[n * 100 + 50]).collect()
+}
+
+/// The note's random values (docs/modules/core/note.md): fixed, the same at every load from the
+/// patch's seed, seed 0 drawing what there was before seeds; by time, from the number the plugin
+/// gives the engine; and a second value apart from the first.
+#[test]
+fn the_notes_random_values_follow_the_seed() {
+    let plain = NoteSignals::default();
+    let before: Vec<f32> = (0..4).map(random_of).collect();
+    let at_zero = randoms(NoteSignals::RANDOM, plain, 12345);
+    assert_eq!(at_zero, before, "seed 0, fixed, draws as before and pays no heed to the clock");
+    let seven = NoteSignals { seed: 7, ..plain };
+    let at_seven = randoms(NoteSignals::RANDOM, seven, 0);
+    assert_ne!(at_seven, before);
+    assert_eq!(at_seven, randoms(NoteSignals::RANDOM, seven, 99));
+    let by_time = NoteSignals { seed_by_time: true, ..plain };
+    let first = randoms(NoteSignals::RANDOM, by_time, 1);
+    assert_eq!(first, randoms(NoteSignals::RANDOM, by_time, 1));
+    assert_ne!(first, randoms(NoteSignals::RANDOM, by_time, 2));
+    let second = randoms(NoteSignals::RANDOM_2, plain, 0);
+    assert_ne!(second, before);
+    assert!(second.iter().chain(&before).all(|value| (-1.0..=1.0).contains(value)));
+    use calmsynth_engine::settings::SettingChange;
+    assert!(plain.with_setting("seed", &SettingChange::Number(1.5)).is_err());
+    assert!(plain.with_setting("seed", &SettingChange::Number(-1.0)).is_err());
+    assert!(plain.with_setting("seed", &SettingChange::Number(42.0)).is_ok());
 }
 
 /// A modulation from every voice into a global module brings the newest sounding voice's value,

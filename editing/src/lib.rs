@@ -51,7 +51,8 @@ pub fn saw_patch() -> Document {
 fn bare(oscillator: Arc<dyn ModuleSpec>) -> Document {
     let mut patch = Document::new();
     let output = patch.output();
-    patch.add(NoteSignals::default());
+    // The notes' random values differ each time the instance is made, as a player expects.
+    patch.add(NoteSignals { seed_by_time: true, ..NoteSignals::default() });
     let name = patch.first_free_name(oscillator.short_name());
     let oscillator = patch.add_named(oscillator, name);
     let end_of_voice = patch.add(SummedVoices { amplitude: 0.25 });

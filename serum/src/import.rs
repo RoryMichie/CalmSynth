@@ -1304,6 +1304,11 @@ impl Builder {
                 Some((lfo::faded(self, &name, n, &patch.lfos[n], patch, targets), "audio".into()))
             }
             13 => Some(("note".into(), "velocity".into())),
+            // A value drawn at each note, the note's two random values, each over its whole range
+            // as Serum's is over its; the patch is seeded by time, so they differ every time the
+            // instance is made, as Serum's do.
+            20 => Some(("note".into(), "random".into())),
+            21 => Some(("note".into(), "random 2".into())),
             14 => Some(("note".into(), "key".into())),
             24..=27 => {
                 let m = (s - 24) as usize;

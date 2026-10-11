@@ -1246,6 +1246,10 @@ pub struct NoteSignals {
     /// Whether the order counts the voices sounding, their tails among them, rather than the
     /// keys held.
     pub order_sounding: bool,
+    /// Where the notes' random values begin: at `seed` every time the patch is loaded, or by the
+    /// clock when the instance is made.
+    pub seed_by_time: bool,
+    pub seed: u32,
 }
 
 impl Default for NoteSignals {
@@ -1254,6 +1258,8 @@ impl Default for NoteSignals {
             bend_range: 2.0,
             wheel_start: 0.0,
             order_sounding: false,
+            seed_by_time: false,
+            seed: 0,
         }
     }
 }
@@ -1284,6 +1290,8 @@ impl NoteSignals {
     pub const RANDOM: usize = 9;
     /// 1 for the first note, 2 for one begun while another was held, and so on.
     pub const ORDER: usize = 10;
+    /// A second random value drawn when the note began, -1 to 1, apart from the first.
+    pub const RANDOM_2: usize = 11;
 }
 
 /// A voice of the note: where its mod wheel, channel pressure, and key pressure are on their way,
@@ -1316,6 +1324,10 @@ impl ModuleSpec for NoteSignals {
         Some(self.wheel_start)
     }
 
+    fn note_seed(&self) -> Option<crate::module::NoteSeed> {
+        Some(if self.seed_by_time { crate::module::NoteSeed::ByTime } else { crate::module::NoteSeed::Fixed(self.seed) })
+    }
+
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
@@ -1342,6 +1354,22 @@ impl ModuleSpec for NoteSignals {
                     options: options::ORDER_COUNTS,
                 },
             },
+            Setting {
+                category: "",
+                name: "random seed",
+                value: SettingValue::Choice {
+                    chosen: usize::from(self.seed_by_time),
+                    options: options::NOTE_SEEDS,
+                },
+            },
+            Setting {
+                category: "",
+                name: "seed",
+                value: SettingValue::Number {
+                    value: f64::from(self.seed),
+                    unit: "",
+                },
+            },
         ]
     }
 
@@ -1365,6 +1393,13 @@ impl ModuleSpec for NoteSignals {
                 }
             }
             "order counts" => changed.order_sounding = change.choice(options::ORDER_COUNTS)? == 1,
+            "random seed" => changed.seed_by_time = change.choice(options::NOTE_SEEDS)? == 1,
+            "seed" => {
+                changed.seed = match change.number()? {
+                    seed if (0.0..=options::MOST_SEED).contains(&seed) && seed.fract() == 0.0 => seed as u32,
+                    _ => return Err(EditError::OutOfRange),
+                }
+            }
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -1389,6 +1424,7 @@ impl ModuleSpec for NoteSignals {
             OutputPort::mono("random", -1.0, 1.0).sound(),
             // A chord of up to eight, for a modulation to spread.
             OutputPort::mono("order", 1.0, 8.0).sound(),
+            OutputPort::mono("random 2", -1.0, 1.0).sound(),
         ]
     }
 
@@ -1431,6 +1467,7 @@ impl Voice for NoteVoice {
         outputs.mono(NoteSignals::PEDAL).fill(if note.pedal { 1.0 } else { 0.0 });
         outputs.mono(NoteSignals::PITCH_BEND).fill(note.bend);
         outputs.mono(NoteSignals::RANDOM).fill(note.random);
+        outputs.mono(NoteSignals::RANDOM_2).fill(note.random_2);
         let order = if self.order_sounding { note.sounding_order } else { note.held_order };
         outputs.mono(NoteSignals::ORDER).fill(order);
         let targets = [note.wheel, note.aftertouch, note.pressure];

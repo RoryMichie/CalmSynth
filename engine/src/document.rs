@@ -456,6 +456,14 @@ impl Document {
             .unwrap_or(0.0)
     }
 
+    /// Where the notes' random values begin, as the note module says; seed 0 where there is none.
+    pub fn note_seed(&self) -> crate::module::NoteSeed {
+        self.modules
+            .values()
+            .find_map(|placed| placed.spec.note_seed())
+            .unwrap_or(crate::module::NoteSeed::Fixed(0))
+    }
+
     /// Sets smart poly glide; a window below nothing, or not a number, is refused.
     pub fn set_poly_glide(&mut self, poly_glide: PolyGlide) -> Result<(), EditError> {
         if !(poly_glide.window >= 0.0 && poly_glide.window.is_finite()) {

@@ -50,6 +50,15 @@ pub struct Trace {
     pub right: Vec<f32>,
 }
 
+/// The number a patch whose notes' random values are seeded by time draws from in a rendering:
+/// 0, so that a rendering is the same every time, unless the command line is given another.
+static TIME_SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Sets what a rendering's notes seeded by time draw from (`--seed`).
+pub fn set_time_seed(seed: u64) {
+    TIME_SEED.store(seed, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Plays `played` on the patch at `rate` samples a second, with each macro given set from the
 /// start, macros numbered from 1, listening to each of `taps` throughout.
 pub fn render(
@@ -100,6 +109,7 @@ pub fn render(
     let end = events.last().map_or(0, |e| e.at) + 1;
 
     let mut engine = Engine::new();
+    engine.set_time_seed(TIME_SEED.load(std::sync::atomic::Ordering::Relaxed));
     let mut planner = Planner::new(EngineConfig {
         sample_rate: f64::from(rate),
     });

@@ -155,6 +155,10 @@ struct VoiceBoard {
     fades: [Option<u32>; MOST_RUNNING_VOICES],
     fade_length: u32,
     pressed: u64,
+    /// Where the notes' random values begin, as the patch's note says; and the number drawn from
+    /// the clock for a patch that says by time, which whoever makes the engine gives.
+    note_seed: crate::module::NoteSeed,
+    time_seed: u64,
     /// The note a global module hears.
     global: [Note; 1],
     /// Whether the sustain pedal is down, which every note is told.
@@ -216,6 +220,8 @@ impl VoiceBoard {
             fades: [None; MOST_RUNNING_VOICES],
             fade_length: 1,
             pressed: 0,
+            note_seed: crate::module::NoteSeed::Fixed(0),
+            time_seed: 0,
             global: [Note::NONE],
             pedal: false,
             macros: [0.0; MACROS],
@@ -258,6 +264,15 @@ impl VoiceBoard {
             Some(place) => &sounding[place..=place],
             None => &[],
         }
+    }
+
+    /// Where in the notes' random values the next note's is: so many notes on from the seed.
+    fn random_place(&self) -> u64 {
+        let seed = match self.note_seed {
+            crate::module::NoteSeed::Fixed(seed) => u64::from(seed),
+            crate::module::NoteSeed::ByTime => self.time_seed,
+        };
+        random_place(seed, self.pressed)
     }
 
     fn is_sounding(&self, voice: usize) -> bool {
@@ -494,7 +509,8 @@ impl VoiceBoard {
             velocity,
             gate: true,
             pedal: self.pedal,
-            random: random_of(self.pressed),
+            random: random_of(self.random_place()),
+            random_2: random_of(self.random_place() ^ SECOND_RANDOM),
             held_order,
             sounding_order,
             ..Note::NONE
@@ -574,6 +590,13 @@ impl Engine {
         }
     }
 
+    /// The number a patch whose notes' random values are seeded by time begins from: the clock,
+    /// when a plugin makes its engine. 0 until it is given, so that an offline rendering is the
+    /// same every time.
+    pub fn set_time_seed(&mut self, seed: u64) {
+        self.voices.time_seed = seed;
+    }
+
     /// Takes the modules found unsound since this was last called: each gave out a sample
     /// that is not finite, for a voice sounding, and its state may now be not a number for
     /// good, as nothing resets a module's state in place. The cure is to build it anew,
@@ -616,6 +639,7 @@ impl Engine {
         self.voices.old_notes = handover.plan().old_notes();
         self.voices.poly_glide = handover.plan().poly_glide();
         self.voices.bend_range = handover.plan().bend_range();
+        self.voices.note_seed = handover.plan().note_seed();
         if !self.voices.wheel_moved {
             let start = handover.plan().wheel_start();
             let place = midi_place(None, 1);
@@ -1054,6 +1078,15 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
 
 /// The random number of the note after `pressed` others, -1 to 1: splitmix64 of the count, so
 /// that every rendering draws the same, and one note's has nothing to do with the next's.
+/// What sets the second random value apart from the first: the top bit of where they are drawn.
+pub const SECOND_RANDOM: u64 = 1 << 63;
+
+/// Where a note's random value is drawn: its count among the notes, from the seed, which takes
+/// the upper half of the bits, so that seed 0 is the sequence there was before seeds.
+pub fn random_place(seed: u64, pressed: u64) -> u64 {
+    pressed ^ seed.rotate_left(32)
+}
+
 pub fn random_of(pressed: u64) -> f32 {
     let mut z = pressed.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
