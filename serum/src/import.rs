@@ -1157,9 +1157,9 @@ impl Builder {
                 // The wheel, aftertouch, poly aftertouch, and the bend, from the player's MIDI as
                 // in Serum, by way of the note.
                 let output = match s { 1 => "mod wheel", 15 => "aftertouch", 16 => "pressure", _ => "pitch bend" };
-                let said = self.report.iter().any(|line| line.starts_with("Serum's preset keeps its mod wheel"));
-                if s == 1 && patch.param("Mod Wheel") > 0.001 && !said {
-                    self.say(format!("Serum's preset keeps its mod wheel at {}; here the wheel starts at 0 until it is moved.", n(f64::from(patch.param("Mod Wheel")))));
+                // Serum keeps its wheel's place in the preset, and plays it there until it moves.
+                if s == 1 && patch.param("Mod Wheel") > 0.001 {
+                    self.setting("note", "mod wheel at start", &n(f64::from(patch.param("Mod Wheel"))));
                 }
                 Some(("note".into(), output.into()))
             }

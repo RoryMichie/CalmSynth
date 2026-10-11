@@ -165,6 +165,9 @@ struct VoiceBoard {
     /// from.
     midi: [f32; MIDI_CONTROLS],
     midi_raw: [u8; MIDI_CONTROLS],
+    /// Whether a message has moved the mod wheel, after which a new plan's start for it is not
+    /// taken.
+    wheel_moved: bool,
     /// The pitch wheel, -1 to 1, and the semitones it bends at its ends, the note's setting.
     bend: f32,
     bend_range: f32,
@@ -214,6 +217,7 @@ impl VoiceBoard {
             pedal: false,
             macros: [0.0; MACROS],
             midi: [0.0; MIDI_CONTROLS],
+            wheel_moved: false,
             midi_raw: [0; MIDI_CONTROLS],
             bend: 0.0,
             bend_range: 2.0,
@@ -277,6 +281,7 @@ impl VoiceBoard {
     fn controller(&mut self, channel: u8, number: u8, value: u8) {
         let number = number & 0x7F;
         let value = value & 0x7F;
+        self.wheel_moved |= number == 1 || number == 33;
         for channel in [None, Some(channel.clamp(1, 16))] {
             let place = midi_place(channel, number);
             self.midi_raw[place] = value;
@@ -593,6 +598,12 @@ impl Engine {
         self.voices.old_notes = handover.plan().old_notes();
         self.voices.poly_glide = handover.plan().poly_glide();
         self.voices.bend_range = handover.plan().bend_range();
+        if !self.voices.wheel_moved {
+            let start = handover.plan().wheel_start();
+            let place = midi_place(None, 1);
+            self.voices.midi[place] = start;
+            self.voices.midi_raw[place] = (start * 127.0).round() as u8;
+        }
         self.voices.window =
             (self.voices.poly_glide.window * self.voices.sample_rate).round() as u64;
         self.hold = (handover.plan().release_hold() * self.voices.sample_rate).round() as u64;

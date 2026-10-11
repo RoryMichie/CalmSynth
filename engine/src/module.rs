@@ -1422,6 +1422,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
         None
     }
 
+    /// Where the mod wheel is until it is moved, where this is the note, which says it; nothing
+    /// for every other kind.
+    fn wheel_start(&self) -> Option<f32> {
+        None
+    }
+
     /// Whether a module of this kind has things to tell the player, which the engine asks for
     /// after every span; see [`Module::report`].
     fn reports(&self) -> bool {

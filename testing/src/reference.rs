@@ -353,6 +353,7 @@ pub fn render_one_sample_at_a_time(
                         velocity: notes[voice].velocity,
                         gate: true,
                         pedal,
+                        wheel: document.wheel_start(),
                         ..Note::NONE
                     };
                     if fresh {
@@ -494,6 +495,7 @@ pub fn render_one_sample_at_a_time(
                         random: random_of(pressed as u64),
                         held_order,
                         sounding_order,
+                        wheel: document.wheel_start(),
                         ..Note::NONE
                     };
                     gliders[voice].jump(key);

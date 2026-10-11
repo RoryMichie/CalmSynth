@@ -307,6 +307,7 @@ static ABOUT: &[About] = &[
         ],
         settings: &[
             ("bend range", "How far the pitch wheel bends every note at its ends, in semitones, from 0 to 48; 2 to begin with, as on most synthesizers."),
+            ("mod wheel at start", "Where the mod wheel sits, from 0 to 1, until a message moves it: 0 to begin with. A patch imported from Serum takes the place its preset kept the wheel at, as Serum plays it."),
             ("order counts", "What a note's order counts. Held keys, where it begins, counts the keys held down, or held by the sustain pedal, when the note began, so a new phrase starts again at 1 while old notes ring out. Sounding voices counts every note still sounding, the tails of released notes among them."),
         ],
     },

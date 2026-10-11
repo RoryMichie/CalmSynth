@@ -1169,6 +1169,9 @@ impl Voice for EnvelopeVoice {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NoteSignals {
     pub bend_range: f32,
+    /// Where the mod wheel is, 0 to 1, until the first message that moves it: a patch's, as a
+    /// Serum preset keeps its wheel's place.
+    pub wheel_start: f32,
     /// Whether the order counts the voices sounding, their tails among them, rather than the
     /// keys held.
     pub order_sounding: bool,
@@ -1178,6 +1181,7 @@ impl Default for NoteSignals {
     fn default() -> Self {
         Self {
             bend_range: 2.0,
+            wheel_start: 0.0,
             order_sounding: false,
         }
     }
@@ -1237,6 +1241,10 @@ impl ModuleSpec for NoteSignals {
         Some(self.bend_range)
     }
 
+    fn wheel_start(&self) -> Option<f32> {
+        Some(self.wheel_start)
+    }
+
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
@@ -1245,6 +1253,14 @@ impl ModuleSpec for NoteSignals {
                 value: SettingValue::Number {
                     value: f64::from(self.bend_range),
                     unit: "semitones",
+                },
+            },
+            Setting {
+                category: "",
+                name: "mod wheel at start",
+                value: SettingValue::Number {
+                    value: f64::from(self.wheel_start),
+                    unit: "",
                 },
             },
             Setting {
@@ -1268,6 +1284,12 @@ impl ModuleSpec for NoteSignals {
             "bend range" => {
                 changed.bend_range = match change.number()? {
                     semitones if (0.0..=MOST_BEND).contains(&semitones) => semitones as f32,
+                    _ => return Err(EditError::OutOfRange),
+                }
+            }
+            "mod wheel at start" => {
+                changed.wheel_start = match change.number()? {
+                    at if (0.0..=1.0).contains(&at) => at as f32,
                     _ => return Err(EditError::OutOfRange),
                 }
             }

@@ -434,6 +434,14 @@ impl Document {
             .unwrap_or(2.0)
     }
 
+    /// Where the mod wheel is until it is moved, as the note module says; 0 where there is none.
+    pub fn wheel_start(&self) -> f32 {
+        self.modules
+            .values()
+            .find_map(|placed| placed.spec.wheel_start())
+            .unwrap_or(0.0)
+    }
+
     /// Sets smart poly glide; a window below nothing, or not a number, is refused.
     pub fn set_poly_glide(&mut self, poly_glide: PolyGlide) -> Result<(), EditError> {
         if !(poly_glide.window >= 0.0 && poly_glide.window.is_finite()) {

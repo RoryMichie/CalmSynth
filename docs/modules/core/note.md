@@ -26,6 +26,7 @@ The mod wheel, aftertouch, and pressure each glide to a new value in a straight 
 
 Settings:
 
+* mod wheel at start: where the mod wheel is, 0 to 1, until a message moves it; 0 to begin with. The engine takes it from the note (`ModuleSpec::wheel_start`, `Document::wheel_start`) when a plan is installed, as long as no message has moved the wheel; the reference scheduler gives it every note. A patch imported from Serum takes the place its preset keeps the wheel at.
 * bend range: semitones the pitch wheel bends every note at its ends, 0 to 48; 2 to begin with. The engine takes it from the note (`ModuleSpec::bend_range`, `Document::bend_range`) and bends the frequency every module playing a pitch follows (docs/engine/voices.md, section 1).
 * order counts: held keys, sounding voices. Held keys, to begin with, counts the voices whose gates are open, held or kept by the pedal, so a new phrase starts at 1 while tails ring; sounding voices counts every voice sounding but those fading out.
 
@@ -38,4 +39,4 @@ Per voice by default, and may be set global. Per voice, each voice hears its own
 ## 4. Tests
 
 * testing/tests/voices.rs: `the_note_module_sends_each_voice_s_own_velocity_gate_and_key`; `the_note_module_says_while_the_pedal_is_down`.
-* testing/tests/midi.rs: the bend and its range, the mod wheel and its fine part, the pressures, random, order, the same in any blocks.
+* testing/tests/midi.rs: the bend and its range, the mod wheel and its fine part, the wheel starting where the note says until it is moved, the pressures, random, order, the same in any blocks.

@@ -290,6 +290,7 @@ pub struct Plan {
     poly_glide: PolyGlide,
     /// The semitones the pitch wheel bends at its ends.
     bend_range: f32,
+    wheel_start: f32,
     shards: usize,
     polyphony: Polyphony,
     glide: Glide,
@@ -333,6 +334,11 @@ impl Plan {
     /// The semitones the pitch wheel bends at its ends.
     pub fn bend_range(&self) -> f32 {
         self.bend_range
+    }
+
+    /// Where the mod wheel is until it is moved.
+    pub fn wheel_start(&self) -> f32 {
+        self.wheel_start
     }
 
     /// Smart poly glide, and its window.
@@ -2121,6 +2127,7 @@ impl Planner {
                 fade_time: document.fade_time(),
                 poly_glide: document.poly_glide(),
                 bend_range: document.bend_range(),
+                wheel_start: document.wheel_start(),
                 shards,
                 polyphony: document.polyphony(),
                 glide: document.glide(),

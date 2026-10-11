@@ -117,6 +117,24 @@ fn the_mod_wheel_glides_to_its_value_and_takes_its_fine_part() {
 }
 
 #[test]
+fn the_mod_wheel_starts_where_the_note_says_until_it_is_moved() {
+    let note = NoteSignals { wheel_start: 0.75, ..NoteSignals::default() };
+    let played = [
+        pressed(0, 60),
+        at(1000, Played::Controller { channel: 1, number: 1, value: 0 }),
+    ];
+    let heard = summed(note, NoteSignals::MOD_WHEEL, &played, 2000);
+    assert_eq!(heard[50], 0.75);
+    assert_eq!(heard[1900], 0.0);
+    // A setting from 0 to 1.
+    assert!(note.with_setting("mod wheel at start", &SettingChange::Number(1.0)).is_ok());
+    assert_eq!(
+        note.with_setting("mod wheel at start", &SettingChange::Number(1.5)).err(),
+        Some(EditError::OutOfRange)
+    );
+}
+
+#[test]
 fn channel_pressure_reaches_every_note_and_key_pressure_only_its_own() {
     let played = [
         pressed(0, 60),
