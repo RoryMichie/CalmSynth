@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-The note being played, given out as signals: velocity, gate, key, pitch, the sustain pedal, the mod wheel, the pitch wheel, channel and key pressure, a random number, and its order among the notes. Every patch has one (the starting patch adds it, editing/src/lib.rs, `starting_patch`), and it cannot be inserted, deleted, or replaced. Code: `NoteSignals` in engine/src/modules.rs.
+The note being played, given out as signals: velocity, gate, key, pitch, the sustain pedal, the mod wheel, the pitch wheel, channel and key pressure, a random number, and its order among the notes. Every patch has one (every patch the editing crate makes adds it, editing/src/lib.rs, `bare`), and it cannot be inserted, deleted, or replaced. Code: `NoteSignals` in engine/src/modules.rs.
 
 Every module is told its note without connections: an oscillator takes its frequency, an envelope its gate. The note module is for sending the note where a connection can take it, such as velocity to a filter's cutoff or pitch to an effect's time.
 
