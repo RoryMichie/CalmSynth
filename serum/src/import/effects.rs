@@ -27,7 +27,8 @@ fn t(module: &str, input: &str, curve: Curve) -> Target {
 }
 
 pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
-    let mut order: Vec<(u32, usize)> = (0..10).filter(|&e| p(patch, ENABLE[e]) > 0.5).map(|e| (patch.effect_order[e], e)).collect();
+    // An effect plays where it is enabled and its record's off flag is not set.
+    let mut order: Vec<(u32, usize)> = (0..10).filter(|&e| p(patch, ENABLE[e]) > 0.5 && !patch.effect_off[e]).map(|e| (patch.effect_order[e], e)).collect();
     order.sort();
     b.step(super::Step::Disconnect { from: "voice sum".into(), to: "master".into() });
     let start = b.names.len();
