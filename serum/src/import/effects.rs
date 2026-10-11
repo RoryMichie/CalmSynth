@@ -338,8 +338,16 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                     if synced {
                         b.set(name, &format!("{tap} time"), seconds.max(0.001));
                     } else {
+                        // Linked, both sides are the left's knob: one target, the scales added.
+                        let mut knobs: Vec<(&str, f64)> = Vec::new();
                         for side in sides.iter() {
                             let (k, scale) = knob(side);
+                            match knobs.iter_mut().find(|(was, _)| *was == k) {
+                                Some((_, sum)) => *sum += scale,
+                                None => knobs.push((k, scale)),
+                            }
+                        }
+                        for (k, scale) in knobs {
                             put(targets, index(k), t(name, &format!("{tap} time"), Curve::Quartic(scale)));
                         }
                     }
