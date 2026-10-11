@@ -554,21 +554,27 @@ impl Builder {
             return;
         }
         // Remap reads the wave at the oscillator's remap curve of the phase, Remap 2, 3, and 4
-        // the curve over halves, thirds, and quarters, the last mirrored, the amount blending it
-        // with the phase (reference/serum-warps.md). With the curve straight, as in a tenth of
-        // the presets that use it, Remap 1 is the wave as it is and Remap n the wave n times a
-        // cycle, whatever the amount (measured: n times the pitch, every harmonic kept): made as
-        // the pitch n times higher. A drawn curve is not made.
+        // the curve over halves, thirds, and quarters, the last mirrored, the knob mixing it with
+        // the phase (reference/serum-warps.md): the oscillator's remap warp, its curve the preset's
+        // as MSEG points, each x a place and each value a start.
         if (13..=16).contains(&mode) {
             let curve = &patch.remaps[usize::from(letter == "B")];
-            let straight = curve.points.len() == 2
-                && curve.points.iter().zip([(0.0, 0.0), (1.0, 1.0)]).all(|(q, (x, v))| (q.x - x).abs() < 1e-6 && (q.value - v).abs() < 1e-6 && (q.curve - 0.5).abs() < 0.01);
-            if straight {
-                let n = (mode - 12) as f64;
-                *self.rests.entry((name.to_string(), "pitch".to_string())).or_default() += 12.0 * n.log2();
-            } else {
-                self.say(format!("{name}: Serum's {} warp with a drawn curve is not made yet; the oscillator plays unwarped.", serum[mode]));
+            let parts = ["once", "twice", "three times", "four times"][mode - 13];
+            self.setting(name, "warp mode", &format!("remap {parts}"));
+            let points = &curve.points;
+            self.setting(name, "remap points", &points.len().max(2).to_string());
+            for (k, pt) in points.iter().enumerate() {
+                let next = points.get(k + 1).map_or(pt.x, |q| q.x);
+                self.set(name, &format!("remap point {} start", k + 1), pt.value);
+                self.set(name, &format!("remap point {} length", k + 1), (next - pt.x).max(0.0));
+                if (pt.curve - 0.5).abs() < 0.005 {
+                    self.setting(name, &format!("remap point {} curve", k + 1), "linear");
+                } else {
+                    self.setting(name, &format!("remap point {} curve", k + 1), "curved");
+                    self.set(name, &format!("remap point {} halfway", k + 1), lfo::halfway(pt.curve));
+                }
             }
+            put(targets, index(&format!("{letter} Warp")), Target { module: name.into(), input: "warp".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
             return;
         }
         // Bend, Asym, PWM, Mirror, and Quantize are Serum's own warps, their amounts as its
