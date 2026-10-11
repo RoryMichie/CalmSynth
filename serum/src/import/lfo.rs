@@ -61,7 +61,13 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
     // A one-shot LFO's delay is its shape begun that much later: its first level held so long.
     let delay = time(f64::from(patch.params[281 + n_lfo]));
     let held = lfo.flags.envelope && delay > 0.0;
-    let points = &lfo.points;
+    // A one-shot ends holding the value its shape reaches at the cycle's end from the left: a
+    // jump at the very end, two points at 1, is not held (measured: BASS - Mist 08's envelope
+    // LFO rises to 1 and drops to 0 at its end, and Serum's oscillator under it sounds on).
+    let points: &[_] = match lfo.points.iter().position(|pt| pt.x >= 1.0 - 1e-9) {
+        Some(end) if lfo.flags.envelope => &lfo.points[..=end],
+        _ => &lfo.points,
+    };
     b.setting(name, "points", &(points.len() + usize::from(held)).to_string());
     if held {
         b.set(name, "point 1 start", points[0].value);

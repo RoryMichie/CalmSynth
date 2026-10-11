@@ -1117,6 +1117,8 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     session.set_macros(&made.macros.iter().map(|&(number, value, _)| (number, value)).collect::<Vec<_>>());
     build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
     session.finish()?;
+    // The tables and noise written for it are in the patch now; left, they gathered gigabytes.
+    let _ = std::fs::remove_dir_all(&places.scratch);
     let report = made.report.clone();
     let mut said = out.as_os_str().to_owned();
     said.push(".report.txt");
