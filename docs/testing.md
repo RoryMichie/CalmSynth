@@ -25,6 +25,7 @@ testing/tests/kinds.rs and allocation.rs hold every kind in engine/src/kinds.rs,
 * it plays with every input moved and gives nothing that is not a number;
 * the same bits in blocks of any size, and as the reference has it (which advances one voice at a time);
 * it is saved and loaded to the same file and the same sound;
+* each of its outputs alone gives the same bits whether its others are heard by something or by nothing, so a module that leaves what nothing hears unwritten changes nothing heard;
 * it takes the memory it declares, for 1, 5, and 64 voices.
 
 And over random patches, built of the kinds whose interplay the engine most needs held (section 1): the same bits in any blocks and as the reference (scheduler.rs); the same bits among 2 to 8 shards (shards.rs); no allocation or free while running or installing (allocation.rs); the same file and sound saved and loaded (saving.rs).

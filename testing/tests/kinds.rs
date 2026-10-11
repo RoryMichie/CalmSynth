@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use calmsynth_engine::kinds::{CATEGORIES, Entry, by_key, by_name, catalogue, entry, kinds, shortcuts};
 use calmsynth_engine::settings::SettingValue;
-use calmsynth_engine::modules::Oscillator;
+use calmsynth_engine::modules::{Gain, Oscillator};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_render::render;
@@ -200,3 +200,35 @@ fn every_kind_is_as_the_reference_scheduler_has_it() {
     }
 }
 
+/// Each output of each kind alone in the patch's output, its other outputs heard by nothing, and
+/// again with them heard by a gain that goes nowhere: a module may leave what nothing hears
+/// unwritten, but what is heard is the same bits.
+#[test]
+fn every_kind_s_outputs_are_the_same_whether_its_others_are_heard_or_not() {
+    for kind in kinds() {
+        let spec = (kind.make)();
+        let (inputs, outputs) = (spec.inputs().len(), spec.outputs().len());
+        for alone in 0..outputs {
+            let make = |others_heard: bool| {
+                let mut patch = Document::new();
+                let module = patch.add_named((kind.make)(), "under test".into());
+                let mover = patch.add(Oscillator::hertz(3.0));
+                for port in 0..inputs {
+                    patch.connect(mover.port(0), module.port(port)).unwrap();
+                }
+                let output = patch.output();
+                patch.connect(module.port(alone), output.port(0)).unwrap();
+                if others_heard {
+                    let nowhere = patch.add(Gain { amplitude: 1.0 });
+                    for port in (0..outputs).filter(|&port| port != alone) {
+                        patch.connect(module.port(port), nowhere.port(Gain::AUDIO)).unwrap();
+                    }
+                }
+                render(&patch, CONFIG, &[SAMPLES], &played()).both()
+            };
+            let (unheard, heard) = (make(false), make(true));
+            eprintln!("{} output {alone}", kind.key);
+            assert_same_bits(&unheard, &heard);
+        }
+    }
+}

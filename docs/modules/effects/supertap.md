@@ -138,7 +138,7 @@ What goes back is read as without a latency, so the repeats keep their spacing: 
 
 ### 3.7. Order
 
-Separate lines are run tap by tap, each a whole span; one tape sample by sample, every head before the push. A span's tap outputs are kept in a chunk a channel a tap and copied out, and the sum made from them, so a tap's output is the same bits as what it adds.
+Separate lines are run tap by tap, each a whole span; one tape sample by sample, every head before the push. A span's tap outputs are kept in a chunk a channel a tap and copied out, and the sum made from them, so a tap's output is the same bits as what it adds. A tap's output nothing hears is not copied out. A tap's filter, feedback gain, and level are worked out once a span where their inputs hold still through it (`steady`), and every sample where they move.
 
 ## 4. Tests
 

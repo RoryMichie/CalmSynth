@@ -99,6 +99,8 @@ struct Slot {
     ports: Range<usize>,
     /// Those of them that hear anything but their rest, among `live`.
     live: Range<usize>,
+    /// Its output ports among `connected` and `listened`.
+    heard: Range<usize>,
     /// The places of the first buffer of each of its ports, among `firsts`.
     input_firsts: Range<usize>,
     output_firsts: Range<usize>,
@@ -266,6 +268,10 @@ pub struct Plan {
     /// through, as a module may have thousands of inputs at rest, an MSEG's points, and going
     /// through them only to pass them over was heard (benchmarked; docs/engine/performance.md, section 2).
     live: Vec<usize>,
+    /// For each output port of each slot, whether a connection hears it.
+    connected: Vec<bool>,
+    /// The same, and whether a tap hears it: what a module is told is heard.
+    listened: Vec<bool>,
     sources: Vec<Source>,
     feeds: Vec<Feed>,
     firsts: Vec<usize>,
@@ -479,6 +485,21 @@ fn installed<T: ?Sized>(place: &mut Option<Box<T>>) -> &mut T {
 impl Handover {
     pub fn plan(&self) -> &Plan {
         &self.plan
+    }
+
+    /// Tells the modules which outputs `taps` hear, beside those connections hear, so that they
+    /// write them: a module may leave an output nothing hears unwritten.
+    pub fn listen(&mut self, taps: &[Tapped]) {
+        let plan = &mut self.plan;
+        plan.listened.copy_from_slice(&plan.connected);
+        for &tapped in taps {
+            let Tapped::Output(end) = tapped else { continue };
+            for slot in plan.slots.iter().filter(|slot| slot.module == end.module) {
+                if let Some(at) = slot.document_outputs.iter().position(|&index| index == Some(end.port)) {
+                    plan.listened[slot.heard.start + at] = true;
+                }
+            }
+        }
     }
 
     /// Moves into this handover the state it carries over from the handover before.
@@ -858,8 +879,12 @@ impl Handover {
 /// Whether every output of a module is finite at sample `at`, for the voices `sounding`: the
 /// buffers of the module's outputs, laid out as `firsts` says, a buffer for each voice of each
 /// channel of each port. One sample a buffer, as a state that is not a number stays so.
-fn sound_at(outputs: &[Buffer], firsts: &[usize], voices: usize, sounding: &[usize], at: usize) -> bool {
+fn sound_at(outputs: &[Buffer], firsts: &[usize], heard: &[bool], voices: usize, sounding: &[usize], at: usize) -> bool {
     for (port, &first) in firsts.iter().enumerate() {
+        // What nothing hears may not have been written.
+        if !heard[port] {
+            continue;
+        }
         let end = firsts.get(port + 1).copied().unwrap_or(outputs.len());
         for channel in 0..(end - first) / voices {
             for &voice in sounding {
@@ -1086,11 +1111,13 @@ fn step_voices(
             Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
             from,
             to,
-        ),
+        )
+        .hearing(&plan.listened[place.heard.clone()]),
     );
     if !sound_at(
         &outputs[place.outputs.clone()],
         &plan.firsts[place.output_firsts.clone()],
+        &plan.listened[place.heard.clone()],
         place.voices,
         sounding,
         to - 1,
@@ -1195,11 +1222,13 @@ fn step_global(
             Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
             from,
             to,
-        ),
+        )
+        .hearing(&plan.listened[place.heard.clone()]),
     );
     if !sound_at(
         &outputs[place.outputs.clone()],
         &plan.firsts[place.output_firsts.clone()],
+        &plan.listened[place.heard.clone()],
         place.voices,
         sounding,
         to - 1,
@@ -1817,6 +1846,7 @@ impl Planner {
                 voices,
                 ports: ports.len()..ports.len() + inputs.len(),
                 live: 0..0,
+                heard: 0..0,
                 input_firsts: firsts.len()..firsts.len() + inputs.len(),
                 output_firsts: firsts.len() + inputs.len()
                     ..firsts.len() + inputs.len() + outputs.len(),
@@ -1966,6 +1996,17 @@ impl Planner {
                 }
             }
         }
+        let mut connected = Vec::new();
+        for slot in &mut slots {
+            let count = slot.output_firsts.len();
+            slot.heard = connected.len()..connected.len() + count;
+            connected.resize(connected.len() + count, false);
+        }
+        for connection in &joined {
+            let (from, from_port) = connection.from;
+            connected[slots[slot_of[from]].heard.start + from_port] = true;
+        }
+        let listened = connected.clone();
         let mut live = Vec::new();
         for slot in &mut slots {
             let first = live.len();
@@ -2081,6 +2122,8 @@ impl Planner {
                 latency: arrival[output_body],
                 slots,
                 live,
+                connected,
+                listened,
                 groups,
                 phases,
                 ports,

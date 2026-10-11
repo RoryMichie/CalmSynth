@@ -103,6 +103,9 @@ pub struct TapVoice {
 /// the moment a voice ends from depending on the sizes of the host's blocks.
 pub struct Engine {
     running: Option<Box<Handover>>,
+    /// Whether the last block's taps were told to the running handover, so that it is told
+    /// again when they stop.
+    tapping: bool,
     /// How far into the present chunk the stream is, and into the stream, in samples.
     into_chunk: usize,
     now: u64,
@@ -534,6 +537,7 @@ impl Engine {
     pub fn new() -> Self {
         Self {
             running: None,
+            tapping: false,
             into_chunk: 0,
             now: 0,
             voices: VoiceBoard::new(),
@@ -692,6 +696,18 @@ impl Engine {
             right.fill(0.0);
             return;
         };
+        // Every block while listening, as a new handover hears only its connections.
+        match listening.as_ref() {
+            Some((taps, _)) => {
+                running.listen(taps);
+                self.tapping = true;
+            }
+            None if self.tapping => {
+                running.listen(&[]);
+                self.tapping = false;
+            }
+            None => {}
+        }
         let block = left.len();
         let mut events = events.iter().peekable();
         let mut done = 0;

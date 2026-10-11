@@ -1053,6 +1053,8 @@ pub struct Outputs<'a> {
     layout: Layout<'a>,
     from: usize,
     to: usize,
+    /// For each port, whether anything hears it; every port, where not given.
+    heard: Option<&'a [bool]>,
 }
 
 impl<'a> Outputs<'a> {
@@ -1063,7 +1065,23 @@ impl<'a> Outputs<'a> {
             layout,
             from,
             to,
+            heard: None,
         }
+    }
+
+    /// The same, told which ports anything hears, one flag a port.
+    pub fn hearing(self, heard: &'a [bool]) -> Self {
+        Self {
+            heard: Some(heard),
+            ..self
+        }
+    }
+
+    /// Whether anything hears `port`: a connection, or a tap. A module need not write a port
+    /// nothing hears, whose buffers then hold what they held; one that does gives the same bits
+    /// at every port it writes as when every port is heard.
+    pub fn heard(&self, port: usize) -> bool {
+        self.heard.is_none_or(|heard| heard[port])
     }
 
     /// The number of samples in the span.
@@ -1094,6 +1112,7 @@ impl<'a> Outputs<'a> {
             voice,
             from: self.from,
             to: self.to,
+            heard: self.heard,
         }
     }
 }
@@ -1105,12 +1124,18 @@ pub struct VoiceOutputs<'a> {
     voice: usize,
     from: usize,
     to: usize,
+    heard: Option<&'a [bool]>,
 }
 
 impl VoiceOutputs<'_> {
     /// The number of samples in the span.
     pub fn span(&self) -> usize {
         self.to - self.from
+    }
+
+    /// Whether anything hears `port`, as [`Outputs::heard`].
+    pub fn heard(&self, port: usize) -> bool {
+        self.heard.is_none_or(|heard| heard[port])
     }
 
     /// Where a mono output is written.

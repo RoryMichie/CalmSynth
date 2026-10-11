@@ -11,7 +11,7 @@ use super::delays::{LONGEST_KEPT, from_decibels, kept, one_pole, samples, second
 use crate::document::EditError;
 use crate::module::{
     CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
-    Voice, VoiceInputs, VoiceOutputs, Voicing, lasting,
+    Voice, VoiceInputs, VoiceOutputs, Voicing, lasting, steady,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -199,6 +199,8 @@ struct TapState {
     summed: bool,
     reverse: bool,
     band: bool,
+    /// Its filter for the span, where its cuts are at rest through it.
+    fixed: Option<Shape>,
 }
 
 /// A tap's filter for one sample: the cuts' one-pole coefficients, or the band pass's.
@@ -550,15 +552,22 @@ impl SupertapVoice {
             let level = inputs.mono(part(Supertap::LEVEL));
             let pan = inputs.stereo(part(Supertap::PAN));
             let lines = &mut self.lines[2 * k..2 * k + 2];
+            // What its inputs at rest give, worked out once a span: the same bits.
+            let fixed = match (steady(low_cut), steady(high_cut)) {
+                (Some(low), Some(high)) => Some(Shape::new(tap.band, low, high, self.period)),
+                _ => None,
+            };
+            let fixed_gain = steady(feedback).map(|feedback| from_decibels(feedback.min(most)));
+            let fixed_level = steady(level).map(from_decibels);
             for at in 0..span {
-                let shape = Shape::new(tap.band, low_cut[at], high_cut[at], self.period);
+                let shape = fixed.unwrap_or_else(|| Shape::new(tap.band, low_cut[at], high_cut[at], self.period));
                 let [heard, wet] = {
                     let [l, r] = [0, 1].map(|c| {
                         tap.hear(&lines[c], c, time[c][at], self.rate, self.most, self.late as f32, shape)
                     });
                     [[l[0], r[0]], [l[1], r[1]]]
                 };
-                let gain = from_decibels(feedback[at].min(most));
+                let gain = fixed_gain.unwrap_or_else(|| from_decibels(feedback[at].min(most)));
                 let x = cross[at].clamp(0.0, 1.0);
                 let crossed = [(1.0 - x) * wet[0] + x * wet[1], (1.0 - x) * wet[1] + x * wet[0]];
                 for c in 0..2 {
@@ -568,7 +577,7 @@ impl SupertapVoice {
                     }
                     lines[c].push(sound[c][at] + back);
                 }
-                let level = from_decibels(level[at]);
+                let level = fixed_level.unwrap_or_else(|| from_decibels(level[at]));
                 let sides = balance([pan[0][at], pan[1][at]]);
                 for c in 0..2 {
                     self.scratch[(2 * k + c) * CHUNK + at] = heard[c] * level * sides[c];
@@ -584,6 +593,13 @@ impl SupertapVoice {
         let sound = inputs.stereo(Supertap::AUDIO);
         let most = self.most_feedback();
         let n = self.taps.len();
+        for (k, tap) in self.taps.iter_mut().enumerate() {
+            let part = |p| Supertap::input(k, p);
+            tap.fixed = match (inputs.steady(part(Supertap::LOW_CUT)), inputs.steady(part(Supertap::HIGH_CUT))) {
+                (Some(low), Some(high)) => Some(Shape::new(tap.band, low, high, self.period)),
+                _ => None,
+            };
+        }
         for at in 0..span {
             // Without saturation, the heads' gains together are held to 1, so that the tape's
             // loop never gains: each filter, the cross, and a reversed reading pass no more than
@@ -598,12 +614,14 @@ impl SupertapVoice {
             let mut back = [0.0f32; 2];
             for (k, tap) in self.taps.iter_mut().enumerate() {
                 let part = |p| Supertap::input(k, p);
-                let shape = Shape::new(
-                    tap.band,
-                    inputs.mono(part(Supertap::LOW_CUT))[at],
-                    inputs.mono(part(Supertap::HIGH_CUT))[at],
-                    self.period,
-                );
+                let shape = tap.fixed.unwrap_or_else(|| {
+                    Shape::new(
+                        tap.band,
+                        inputs.mono(part(Supertap::LOW_CUT))[at],
+                        inputs.mono(part(Supertap::HIGH_CUT))[at],
+                        self.period,
+                    )
+                });
                 let [heard, wet] = {
                     let [l, r] = [0, 1].map(|c| {
                         let time = inputs.channel(part(Supertap::TIME), c)[at];
@@ -662,6 +680,9 @@ impl Voice for SupertapVoice {
             }
         }
         for k in 0..self.taps.len() {
+            if !outputs.heard(Supertap::output(k)) {
+                continue;
+            }
             for (c, out) in outputs.stereo(Supertap::output(k)).into_iter().enumerate() {
                 out.copy_from_slice(&self.scratch[(2 * k + c) * CHUNK..(2 * k + c) * CHUNK + span]);
             }
