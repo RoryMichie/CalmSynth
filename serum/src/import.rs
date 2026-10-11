@@ -69,6 +69,10 @@ pub enum Step {
     Sample { module: String, file: String },
     Mono { glide: bool },
     GlideTime(f64),
+    /// A module muted: a source Serum has off, kept for the player to turn on.
+    Mute(String),
+    /// A module bypassed: an effect or the filter Serum has off, kept likewise.
+    Bypass(String),
 }
 
 impl Step {
@@ -98,6 +102,8 @@ impl Step {
             Step::Sample { module, file } => format!("sample {} {}", q(module), q(file)),
             Step::Mono { glide } => format!("mono {}", if *glide { "glide" } else { "retrigger" }),
             Step::GlideTime(seconds) => format!("glide time {}", n(*seconds)),
+            Step::Mute(module) => format!("mute {}", q(module)),
+            Step::Bypass(module) => format!("bypass {}", q(module)),
         }
     }
 }
@@ -111,6 +117,21 @@ pub fn number(v: f64) -> String {
 fn n(v: f64) -> String {
     let v = if v.abs() < 1e-12 { 0.0 } else { v };
     format!("{v}")
+}
+
+/// Whether a part Serum has off is kept, muted or bypassed, for the player to turn on: where a
+/// slot moves any of its parameters, or any is changed from Serum's init, as a designer leaves an
+/// effect set up and off with a macro on it. A part as the init has it is not made.
+pub(super) fn kept_off(patch: &Patch, prefixes: &[&str]) -> bool {
+    let ours = |name: &str| {
+        prefixes.iter().any(|prefix| name.starts_with(prefix))
+            && !name.contains("Enable")
+            && !name.ends_with(" On")
+            && !name.contains("curve")
+    };
+    let changed = PARAMS.iter().zip(&patch.params).any(|(&(name, init), &value)| ours(name) && (value - init).abs() > 1e-4);
+    let moved = patch.mods.iter().any(|m| m.source != 0 && PARAMS.get(m.destination as usize).is_some_and(|&(name, _)| ours(name)));
+    changed || moved
 }
 
 fn p(patch: &Patch, name: &str) -> f64 {
@@ -436,6 +457,8 @@ impl Builder {
             Step::Wavetable { module, file } => Step::Wavetable { module: plain(&module), file: plain(&file) },
             Step::Harmonics { module, formula } => Step::Harmonics { module: plain(&module), formula: plain(&formula) },
             Step::Sample { module, file } => Step::Sample { module: plain(&module), file: plain(&file) },
+            Step::Mute(module) => Step::Mute(plain(&module)),
+            Step::Bypass(module) => Step::Bypass(plain(&module)),
             other => other,
         };
         self.steps.push(step);
@@ -683,7 +706,8 @@ impl Builder {
 
         // The oscillators.
         for (osc, letter) in [(0usize, "A"), (1, "B")] {
-            if !on(&format!("Osc {letter} On")) {
+            let off = !on(&format!("Osc {letter} On"));
+            if off && !kept_off(patch, &[&format!("{letter} "), &format!("Osc{letter}"), &format!("WarpOsc{letter}")]) {
                 continue;
             }
             let name = format!("Osc {letter}");
@@ -754,10 +778,15 @@ impl Builder {
             self.connect(&volume, "audio", &pan, "audio");
             put(&mut targets, index(&format!("{letter} Pan")), Target { module: pan.clone(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
             if on(&format!("Osc{letter}>Fil")) { routed.push(pan) } else { direct.push(pan) }
+            if off {
+                self.step(Step::Mute(name.clone()));
+                self.say(format!("{name}: off in Serum, made muted."));
+            }
         }
 
         // The noise.
-        if on("Osc N On") {
+        let noise_off = !on("Osc N On");
+        if !noise_off || kept_off(patch, &["Noise ", "OscN"]) {
             self.add("sampler", "Noise", Some(true));
             self.noise(patch, embedded, places);
             self.add("gain", "Noise volume", None);
@@ -775,10 +804,15 @@ impl Builder {
             self.connect("Noise volume", "audio", "Noise pan", "audio");
             put(&mut targets, index("Noise Pan"), Target { module: "Noise pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
             if on("OscN>Fil") { routed.push("Noise pan".into()) } else { direct.push("Noise pan".into()) }
+            if noise_off {
+                self.step(Step::Mute("Noise".into()));
+                self.say("Noise: off in Serum, made muted.");
+            }
         }
 
         // The sub.
-        if on("Osc S On") {
+        let sub_off = !on("Osc S On");
+        if !sub_off || kept_off(patch, &["Sub Osc", "SubOsc", "OscS"]) {
             let shape = (p(patch, "SubOscShape") * 5.0).round() as usize;
             // Serum's rounded rectangle and pulse are not among the VA's shapes: they are played
             // from a frame of their own, measured from Serum's sub alone at 55 Hz (a cycle
@@ -834,6 +868,10 @@ impl Builder {
             } else {
                 direct.push("Sub pan".into())
             }
+            if sub_off {
+                self.step(Step::Mute("Sub".into()));
+                self.say("Sub: off in Serum, made muted.");
+            }
         }
 
         // The master tune, 128 (k - 0.5) semitones as the coarse pitch, onto every oscillator,
@@ -854,7 +892,9 @@ impl Builder {
         }
 
         // The filter, with its mix of what goes through it and what goes round.
-        if on("Filter On") && !routed.is_empty() {
+        let filter_off = !on("Filter On");
+        let made_before = direct.len();
+        if (!filter_off || kept_off(patch, &["Fil "])) && !routed.is_empty() {
             let kind = (p(patch, "Fil Type") * 95.0).round() as usize;
             self.add("gain", "Filter input", None);
             for r in &routed {
@@ -967,6 +1007,23 @@ impl Builder {
                 }
             } else {
                 direct.push("Filter input".into());
+            }
+            // Off in Serum: the whole filter, from its input to where it comes out, gone past by
+            // one bypass, which the dry wet's dry passes, the sound as it came.
+            if filter_off && direct.len() > made_before {
+                let exit = direct.pop().expect("the filter's way out");
+                if exit != "Filter input" {
+                    self.add("dry wet", "Filter out", None);
+                    self.connect("Filter input", "audio", "Filter out", "dry");
+                    self.connect(&exit, "audio", "Filter out", "wet");
+                    self.set("Filter out", "dry level", 0.0);
+                    self.set("Filter out", "wet level", 1.0);
+                    self.step(Step::Bypass("Filter out".into()));
+                    self.say("Filter: off in Serum, made with Filter out bypassed.");
+                    direct.push("Filter out".into());
+                } else {
+                    direct.push(exit);
+                }
             }
         } else {
             direct.extend(routed.drain(..));

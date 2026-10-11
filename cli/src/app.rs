@@ -1266,6 +1266,14 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 let mono = if *glide { protocol::Mono::Glide } else { protocol::Mono::Retrigger };
                 made(session, Command::SetMono { mono })?;
             }
+            Step::Mute(module) => {
+                let module = find(&names, module).map_err(failed)?;
+                made(session, Command::SetMuted { module, muted: true })?;
+            }
+            Step::Bypass(module) => {
+                let module = find(&names, module).map_err(failed)?;
+                made(session, Command::SetBypassed { module, bypassed: true })?;
+            }
             Step::GlideTime(seconds) => {
                 let mut glide = session.patch().glide;
                 glide.by = protocol::GlideBy::Time;
@@ -2511,6 +2519,8 @@ mod tests {
             Step::Connect { from: s("Delay"), output: s("audio"), to: s("master"), input: s("audio") },
             Step::Mono { glide: true },
             Step::GlideTime(0.0123),
+            Step::Mute(s("Osc A")),
+            Step::Bypass(s("Delay")),
         ];
         let folder = std::env::temp_dir().join(format!("calmsynth-steps-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();

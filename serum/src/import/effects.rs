@@ -1,7 +1,7 @@
 //! Serum's effects rack as a chain after the voice sum, in the rack's order, each enabled effect
 //! as CalmSynth's nearest.
 
-use super::{Builder, Curve, Target, Targets, index, p, put};
+use super::{Builder, Curve, Step, Target, Targets, index, kept_off, p, put};
 use crate::patch::Patch;
 
 /// The flanger's and the phaser's mix: Serum's of half the wet knob (copied: dry 0.75 and wet 0.5
@@ -12,6 +12,19 @@ const HALF_WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0015), (0.1, 0.0062), 
 /// The effects by their numbers in the order words (reference/serum-preset.md, section 2.7).
 const NAMES: [&str; 10] = ["Distortion", "Flanger", "Phaser", "Chorus", "Delay", "Compressor", "Reverb", "EQ", "FX Filter", "Hyper"];
 const ENABLE: [&str; 10] = ["Dist Enable", "Flg Enable", "Phs Enable", "Cho Enable", "Dly Enable", "Comp Enable", "Rev Enable", "EQ Enable", "FX Fil Enable", "Hyp Enable"];
+/// Each effect's parameters, by what their names begin with, for whether one that is off is kept.
+const PARTS: [&[&str]; 10] = [
+    &["Dist_", "FX Dist Level"],
+    &["Flg_", "FX Flg Level"],
+    &["Phs_", "FX Phaser Level"],
+    &["Cho_", "FX Chorus Level"],
+    &["Dly_", "FX Delay Level"],
+    &["Cmp", "CompMB", "Comp_Wet", "FX Comp Level"],
+    &["Verb", "Decay", "Spin ", "FX Reverb Level"],
+    &["EQ "],
+    &["FX Fil ", "FX Filter Level"],
+    &["Hyp", "FX Hyper Level", "FX DimExp Level"],
+];
 
 /// Serum's delay lengths when synced, in bars, where the knob is at or past each.
 const DELAY: [(f64, f64); 12] = [
@@ -29,16 +42,40 @@ fn t(module: &str, input: &str, curve: Curve) -> Target {
 }
 
 pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
-    // An effect plays where it is enabled and its record's off flag is not set.
-    let mut order: Vec<(u32, usize)> = (0..10).filter(|&e| p(patch, ENABLE[e]) > 0.5 && !patch.effect_off[e]).map(|e| (patch.effect_order[e], e)).collect();
+    // An effect plays where it is enabled and its record's off flag is not set. One that is off
+    // is made too where it is set up or a slot moves it, and gone past by one bypass: of the
+    // effect itself where it is one module, otherwise of the dry wet it ends in, whose dry is the
+    // sound as it came.
+    let on = |e: usize| p(patch, ENABLE[e]) > 0.5 && !patch.effect_off[e];
+    let mut order: Vec<(u32, usize)> = (0..10).filter(|&e| on(e) || kept_off(patch, PARTS[e])).map(|e| (patch.effect_order[e], e)).collect();
     order.sort();
-    b.step(super::Step::Disconnect { from: "voice sum".into(), to: "master".into() });
+    b.step(Step::Disconnect { from: "voice sum".into(), to: "master".into() });
     let start = b.names.len();
     let mut last = "voice sum".to_string();
     for (_, e) in order {
-        if let Some(out) = effect(b, e, patch, targets, &last) {
-            last = out;
+        let before = b.names.len();
+        let Some(mut out) = effect(b, e, patch, targets, &last) else { continue };
+        if !on(e) {
+            let name = NAMES[e];
+            if b.names.len() == before + 1 && b.names[before] == out {
+                b.step(Step::Bypass(out.clone()));
+                b.say(format!("{name}: off in Serum, made bypassed."));
+            } else {
+                let mix = format!("{name} mix");
+                if out != mix {
+                    let made = format!("{name} out");
+                    b.add("dry wet", &made, None);
+                    b.connect(&last, "audio", &made, "dry");
+                    b.connect(&out, "audio", &made, "wet");
+                    b.set(&made, "dry level", 0.0);
+                    b.set(&made, "wet level", 1.0);
+                    out = made;
+                }
+                b.step(Step::Bypass(out.clone()));
+                b.say(format!("{name}: off in Serum, made with {out} bypassed."));
+            }
         }
+        last = out;
     }
     // Serum's rack is one chain after the voices, whatever moves it: a module of it that a
     // per-voice slot moves would otherwise follow into a voice of its own and end with it,
@@ -68,16 +105,13 @@ fn wet(b: &mut Builder, name: &str, dry: &str, out: &str, mix: &str, patch: &Pat
     if p(patch, mix) > 0.999 && !patch.mods.iter().any(|m| m.destination as usize == index(mix)) {
         return out.to_string();
     }
-    let (d, w, x) = (format!("{name} dry"), format!("{name} wet"), format!("{name} mix"));
-    b.add("gain", &d, None);
-    b.connect(dry, "audio", &d, "audio");
-    put(targets, index(mix), t(&d, "amplitude", Curve::Points(SERUM_DRY)));
-    b.add("gain", &w, None);
-    b.connect(out, "audio", &w, "audio");
-    put(targets, index(mix), t(&w, "amplitude", Curve::Points(SERUM_WET)));
-    b.add("gain", &x, None);
-    b.connect(&d, "audio", &x, "audio");
-    b.connect(&w, "audio", &x, "audio");
+    // One dry wet, whose dry, the sound as it came, a bypass passes.
+    let x = format!("{name} mix");
+    b.add("dry wet", &x, None);
+    b.connect(dry, "audio", &x, "dry");
+    b.connect(out, "audio", &x, "wet");
+    put(targets, index(mix), t(&x, "dry level", Curve::Points(SERUM_DRY)));
+    put(targets, index(mix), t(&x, "wet level", Curve::Points(SERUM_WET)));
     x
 }
 

@@ -9,7 +9,7 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
 use crate::settings::{SettingChange, SettingValue};
-use crate::modules::{
+use crate::modules::{DryWet, 
     Alternator, AlternatorOrder, ChamberlinFilter, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, MidiController, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Supertap, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, SpreadPhaserEffect, Flanger, Reverb, HallReverb, PlateReverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, ThreeBandCompressor, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, DigitalLadderFilter, SaturatingLadderFilter, RingModulator, LoopedLowPassFilter, DistortedCombFilter, ScreamFilter, FeedbackCombFilter, CombReverbFilter, StagePhaserFilter, VowelFilter, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
@@ -160,6 +160,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: MIXING,
             make: || Arc::new(Gain { amplitude: 1.0 }),
+        },
+        Kind {
+            key: "dry wet",
+            name: "dry wet",
+            title: "dry wet",
+            insertable: true,
+            category: MIXING,
+            make: || Arc::new(DryWet { dry: 1.0, wet: 1.0 }),
         },
         Kind {
             key: "pan",

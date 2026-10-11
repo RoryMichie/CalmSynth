@@ -121,6 +121,18 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "dry wet",
+        text: "Mixes a dry sound and a wet one, each at its own level. Put the sound before an effect into dry and the effect's sound into wet, and set how much of each you hear. Bypassed, the dry sound goes straight through, so an effect made of several modules that ends here is switched off with one bypass.",
+        inputs: &[
+            ("dry", "The sound before the effect. A bypass lets this through unchanged."),
+            ("wet", "The sound after the effect."),
+            ("dry level", "What the dry sound is multiplied by: 1 as it is, 0 none of it."),
+            ("wet level", "What the wet sound is multiplied by: 1 as it is, 0 none of it."),
+        ],
+        outputs: &[("audio", "The two mixed.")],
+        settings: &[],
+    },
+    About {
         name: "pan",
         text: "A pan, which places a sound between the left and right. You can use it to position a sound in the stereo field, or to make it move from side to side with an LFO.",
         inputs: &[
