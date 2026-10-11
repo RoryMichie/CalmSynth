@@ -5,7 +5,7 @@ What the next session is to do. Read it first; rewrite it when a session ends. W
 ## 1. Where things stand
 
 * **The Serum import** (docs/cli/import.md; reference/serum-*.md) is at a median of 3.0 dB heard from Serum and a mean of 3.7 over 800 presets drawn at random (3.9 and 5.2 at the start of 11 October). Every one of the stash's 8,254 presets imports and renders with no panic and nothing that is not a number (checked before the filter work of 11 October's evening; sweep again).
-* **The workspace suite** passed on the workstation on 11 October, 1,017 tests, before the core filter's one-pole responses (run it again). The clap in build/ wants rebuilding for those; the controller is rebuilt.
+* **The workspace suite** passed on the workstation on 11 October, 1,017 tests, with the core filter's one-pole responses. The clap in build/ wants rebuilding for those; the controller is rebuilt.
 * **Old presets:** 690 of the 800 were saved by Serum 1.60 or before, and Serum keeps some older laws for them (the filter mix's dry, at least; docs/cli/import.md). Every law measured on the init patch is the current Serum's; where an old preset parts from it, try the preset's version first.
 * The workstation's disk filled twice from scratch output. An import now deletes its scratch tables; the harness's renders in the session's scratchpad still gather (several GB a day) and are safe to delete.
 
