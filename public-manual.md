@@ -1,7 +1,7 @@
 CalmSynth Alpha
 User Manual
 
-Last updated 2026-10-12 by Rory A. Michie
+Last updated 2026-10-12 by Claude, from Rory A. Michie's manual
 
 # 1. Introduction
 Note to sighted users: unfortunately, it is not usable from a GUI. I am blind and unable to add this functionality, and I figure you have other similar options if you want a plugin like this anyway. For free alternatives, you can try Surge XT, VCV Rack (likely the closest relative to CalmSynth) and Vital for a modern Serum-like.
