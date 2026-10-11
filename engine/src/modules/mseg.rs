@@ -129,6 +129,236 @@ pub enum MsegRange {
 pub const FEWEST_POINTS: usize = 2;
 pub const MOST_POINTS: usize = 1024;
 
+/// How a run of points' inputs are made: their starts' range and the depths and nudges of their
+/// starts and lengths, and the lengths' unit.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PointShape {
+    pub start_range: (f32, f32),
+    pub start_depth: (f32, f32),
+    pub start_nudge: f32,
+    pub length_unit: &'static str,
+    pub length_depth: (f32, f32),
+    pub length_nudge: f32,
+}
+
+/// A run of MSEG points made as ports and settings named under a prefix, each point a category
+/// of its own: "point 3 start" for an MSEG's, "remap point 3 start" for a wavetable's remap
+/// curve, so that whatever edits one edits the other.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PointSet {
+    pub prefix: &'static str,
+    pub shape: PointShape,
+}
+
+impl PointSet {
+    pub(crate) fn category(&self, k: usize) -> &'static str {
+        lasting(&format!("{} {}", self.prefix, k + 1))
+    }
+
+    pub(crate) fn part_name(&self, k: usize, part: &str) -> &'static str {
+        lasting(&format!("{} {} {part}", self.prefix, k + 1))
+    }
+
+    /// The point and the part a point's setting names: "point 3 curve" is 2 and "curve".
+    pub(crate) fn parse<'a>(&self, name: &'a str) -> Option<(usize, &'a str)> {
+        let rest = name.strip_prefix(self.prefix)?.strip_prefix(' ')?;
+        let (number, part) = rest.split_once(' ')?;
+        let point = number.parse::<usize>().ok()?.checked_sub(1)?;
+        Some((point, part))
+    }
+
+    /// Each point's curve, and its treads or formula where its curve has them.
+    pub(crate) fn settings(&self, points: &[MsegPoint]) -> Vec<Setting> {
+        let mut settings = Vec::new();
+        for (k, point) in points.iter().enumerate() {
+            let category = self.category(k);
+            settings.push(Setting {
+                category,
+                name: self.part_name(k, "curve"),
+                value: SettingValue::Choice {
+                    chosen: CURVES.iter().position(|&c| c == point.curve).unwrap_or(0),
+                    options: options::MSEG_CURVES,
+                },
+            });
+            // The treads are a staircase's alone and the formula a formula's, and each is
+            // offered only then; both are kept, and may be set, whatever the curve, so that a
+            // saved patch loads in any order.
+            match point.curve {
+                MsegCurve::Steps => settings.push(Setting {
+                    category,
+                    name: self.part_name(k, "steps"),
+                    value: SettingValue::Whole {
+                        value: i64::from(point.steps),
+                        least: i64::from(mseg::FEWEST_STEPS),
+                        most: i64::from(mseg::MOST_STEPS),
+                    },
+                }),
+                MsegCurve::Formula => settings.push(Setting {
+                    category,
+                    name: self.part_name(k, "formula"),
+                    value: SettingValue::Formula {
+                        text: point
+                            .formula
+                            .as_ref()
+                            .map_or_else(|| "t".to_string(), |(text, _)| text.to_string()),
+                        about: FormulaAbout::Curve,
+                    },
+                }),
+                _ => {}
+            }
+        }
+        settings
+    }
+
+    /// Sets a point's setting, named as [`PointSet::settings`] names it.
+    pub(crate) fn set(&self, points: &mut [MsegPoint], name: &str, change: &SettingChange) -> Result<(), EditError> {
+        let (k, part) = self.parse(name).ok_or(EditError::NoSuchSetting)?;
+        let point = points.get_mut(k).ok_or(EditError::NoSuchSetting)?;
+        match part {
+            "curve" => point.curve = CURVES[change.choice(options::MSEG_CURVES)?],
+            "steps" => {
+                point.steps = change
+                    .whole(i64::from(mseg::FEWEST_STEPS), i64::from(mseg::MOST_STEPS))?
+                    as u32
+            }
+            "formula" => match change {
+                SettingChange::Formula(table, text) if table.len() == mseg::TABLE + 1 => {
+                    point.formula = Some((Arc::from(text.as_str()), Arc::clone(table)))
+                }
+                SettingChange::Formula(..) => return Err(EditError::OutOfRange),
+                _ => return Err(EditError::WrongKindOfValue),
+            },
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(())
+    }
+
+    /// Three inputs a point, its start, length, and halfway, in its category; `used`, whether
+    /// the module listens to them as it is set now.
+    pub(crate) fn inputs(&self, points: &[MsegPoint], used: bool) -> Vec<Input> {
+        let shape = self.shape;
+        let mut inputs = Vec::with_capacity(3 * points.len());
+        for (k, point) in points.iter().enumerate() {
+            let category = self.category(k);
+            inputs.extend([
+                Input::parameter(self.part_name(k, "start"), point.start, Combines::Adds)
+                    .depth(shape.start_depth.0, shape.start_depth.1)
+                    .nudged_by(shape.start_nudge)
+                    .range(shape.start_range.0, shape.start_range.1)
+                    .in_category(category)
+                    .used(used),
+                Input::parameter(self.part_name(k, "length"), point.length, Combines::Adds)
+                    .unit(shape.length_unit)
+                    .depth(shape.length_depth.0, shape.length_depth.1)
+                    .nudged_by(shape.length_nudge)
+                    .in_category(category)
+                    .used(used),
+                Input::parameter(self.part_name(k, "halfway"), point.halfway, Combines::Adds)
+                    .depth(0.0, 0.25)
+                    .nudged_by(0.05)
+                    .in_category(category)
+                    .used(used && point.curve == MsegCurve::Curved),
+            ]);
+        }
+        inputs
+    }
+
+    /// The points as they rest in the patch, `first` the input of the first point's start.
+    pub(crate) fn resting(points: &[MsegPoint], rests: &[f32], first: usize) -> Vec<MsegPoint> {
+        let rest = |port: usize, otherwise: f32| rests.get(port).copied().unwrap_or(otherwise);
+        points
+            .iter()
+            .enumerate()
+            .map(|(k, point)| MsegPoint {
+                start: rest(first + 3 * k, point.start),
+                length: rest(first + 3 * k + 1, point.length),
+                halfway: rest(first + 3 * k + 2, point.halfway),
+                ..point.clone()
+            })
+            .collect()
+    }
+
+    /// A point split in two or removed: the points after, and for each point before, the point
+    /// it is after, or none for the one removed.
+    pub(crate) fn reshape(
+        mut points: Vec<MsegPoint>,
+        change: Reshape,
+        looping: bool,
+        most: usize,
+    ) -> Result<(Vec<MsegPoint>, Vec<Option<usize>>), EditError> {
+        let count = points.len();
+        let mut moved = Vec::with_capacity(count);
+        match change {
+            Reshape::Split(k) => {
+                if k >= count {
+                    return Err(EditError::NoSuchPoint);
+                }
+                if count >= most {
+                    return Err(EditError::MostPoints);
+                }
+                // The new point is halfway along the segment, at the level the curve has
+                // there; each half is half as long, by the same curve. A oneshot's last point
+                // has no segment, and its half starts where it does.
+                let towards = if looping || k + 1 < count {
+                    points[(k + 1) % count].start
+                } else {
+                    points[k].start
+                };
+                let was = points[k].clone();
+                let share = curve_of(&was, Bend::new(f64::from(was.halfway))).at(0.5) as f32;
+                let half = MsegPoint {
+                    start: was.start + share * (towards - was.start),
+                    length: was.length / 2.0,
+                    ..was.clone()
+                };
+                points[k].length = was.length / 2.0;
+                points.insert(k + 1, half);
+                moved.extend((0..count).map(|from| Some(if from > k { from + 1 } else { from })));
+            }
+            Reshape::Remove(k) => {
+                if k >= count {
+                    return Err(EditError::NoSuchPoint);
+                }
+                if count <= FEWEST_POINTS {
+                    return Err(EditError::FewestPoints);
+                }
+                // Its length goes to the segment before it, so that everything after keeps
+                // its time: the last point's, for the first of a loop. A oneshot's first has
+                // none before it, and its last has no length that is played.
+                let removed = points.remove(k);
+                let before = match (looping, k) {
+                    (true, 0) => Some(count - 2),
+                    (_, 0) => None,
+                    (false, k) if k == count - 1 => None,
+                    (_, k) => Some(k - 1),
+                };
+                if let Some(before) = before {
+                    points[before].length += removed.length;
+                }
+                moved.extend((0..count).map(|from| match from.cmp(&k) {
+                    std::cmp::Ordering::Less => Some(from),
+                    std::cmp::Ordering::Equal => None,
+                    std::cmp::Ordering::Greater => Some(from - 1),
+                }));
+            }
+        }
+        Ok((points, moved))
+    }
+}
+
+/// The MSEG's own points: levels from -1 to 1 and lengths in seconds.
+pub(crate) const MSEG_POINTS: PointSet = PointSet {
+    prefix: "point",
+    shape: PointShape {
+        start_range: (-1.0, 1.0),
+        start_depth: (0.0, 0.5),
+        start_nudge: 0.1,
+        length_unit: "seconds",
+        length_depth: (0.0, 0.1),
+        length_nudge: 0.01,
+    },
+};
+
 impl Mseg {
     /// The speed.
     pub const SPEED: usize = 0;
@@ -170,21 +400,6 @@ impl Mseg {
         }
     }
 
-    fn category(point: usize) -> &'static str {
-        lasting(&format!("point {}", point + 1))
-    }
-
-    fn part_name(point: usize, part: &str) -> &'static str {
-        lasting(&format!("point {} {part}", point + 1))
-    }
-
-    /// The point and the part a point's setting names: "point 3 curve" is 2 and "curve".
-    fn point_setting(name: &str) -> Option<(usize, &str)> {
-        let rest = name.strip_prefix("point ")?;
-        let (number, part) = rest.split_once(' ')?;
-        let point = number.parse::<usize>().ok()?.checked_sub(1)?;
-        Some((point, part))
-    }
 }
 
 impl ModuleSpec for Mseg {
@@ -266,43 +481,7 @@ impl ModuleSpec for Mseg {
                 ),
             },
         ];
-        for (k, point) in self.points.iter().enumerate() {
-            let category = Self::category(k);
-            settings.push(Setting {
-                category,
-                name: Self::part_name(k, "curve"),
-                value: choice(
-                    CURVES.iter().position(|&c| c == point.curve).unwrap_or(0),
-                    options::MSEG_CURVES,
-                ),
-            });
-            // The treads are a staircase's alone and the formula a formula's, and each is
-            // offered only then; both are kept, and may be set, whatever the curve, so that a
-            // saved patch loads in any order.
-            match point.curve {
-                MsegCurve::Steps => settings.push(Setting {
-                    category,
-                    name: Self::part_name(k, "steps"),
-                    value: SettingValue::Whole {
-                        value: i64::from(point.steps),
-                        least: i64::from(mseg::FEWEST_STEPS),
-                        most: i64::from(mseg::MOST_STEPS),
-                    },
-                }),
-                MsegCurve::Formula => settings.push(Setting {
-                    category,
-                    name: Self::part_name(k, "formula"),
-                    value: SettingValue::Formula {
-                        text: point
-                            .formula
-                            .as_ref()
-                            .map_or_else(|| "t".to_string(), |(text, _)| text.to_string()),
-                        about: FormulaAbout::Curve,
-                    },
-                }),
-                _ => {}
-            }
-        }
+        settings.extend(MSEG_POINTS.settings(&self.points));
         settings
     }
 
@@ -339,26 +518,7 @@ impl ModuleSpec for Mseg {
             "edge smoothing" => {
                 changed.smoothing = SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?]
             }
-            _ => {
-                let (k, part) = Self::point_setting(name).ok_or(EditError::NoSuchSetting)?;
-                let point = points.get_mut(k).ok_or(EditError::NoSuchSetting)?;
-                match part {
-                    "curve" => point.curve = CURVES[change.choice(options::MSEG_CURVES)?],
-                    "steps" => {
-                        point.steps = change
-                            .whole(i64::from(mseg::FEWEST_STEPS), i64::from(mseg::MOST_STEPS))?
-                            as u32
-                    }
-                    "formula" => match change {
-                        SettingChange::Formula(table, text) if table.len() == mseg::TABLE + 1 => {
-                            point.formula = Some((Arc::from(text.as_str()), Arc::clone(table)))
-                        }
-                        SettingChange::Formula(..) => return Err(EditError::OutOfRange),
-                        _ => return Err(EditError::WrongKindOfValue),
-                    },
-                    _ => return Err(EditError::NoSuchSetting),
-                }
-            }
+            _ => MSEG_POINTS.set(&mut points, name, change)?,
         }
         changed.points = Arc::from(points);
         Ok(Arc::new(changed))
@@ -369,88 +529,14 @@ impl ModuleSpec for Mseg {
         change: Reshape,
         rests: &[f32],
     ) -> Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError> {
-        let count = self.points.len();
-        // The points as they rest in the patch.
-        let rest = |port: usize, otherwise: f32| rests.get(port).copied().unwrap_or(otherwise);
-        let mut points: Vec<MsegPoint> = self
-            .points
-            .iter()
-            .enumerate()
-            .map(|(k, point)| MsegPoint {
-                start: rest(Self::start(k), point.start),
-                length: rest(Self::length(k), point.length),
-                halfway: rest(Self::halfway(k), point.halfway),
-                ..point.clone()
-            })
-            .collect();
-        let speed = rest(Self::SPEED, self.speed);
+        let points = PointSet::resting(&self.points, rests, Self::start(0));
+        let speed = rests.get(Self::SPEED).copied().unwrap_or(self.speed);
         let looping = self.mode == MsegMode::Loop;
+        let (points, after) = PointSet::reshape(points, change, looping, MOST_POINTS)?;
         // Where each input goes: the speed stays, and a point's three go with their point.
         let mut moved: Vec<Option<usize>> = vec![Some(Self::SPEED)];
-        let mut keep = |from: usize, to: Option<usize>| {
-            debug_assert_eq!(moved.len(), Self::start(from));
+        for to in after {
             moved.extend([Self::start, Self::length, Self::halfway].map(|port| to.map(port)));
-        };
-        match change {
-            Reshape::Split(k) => {
-                if k >= count {
-                    return Err(EditError::NoSuchPoint);
-                }
-                if count >= MOST_POINTS {
-                    return Err(EditError::MostPoints);
-                }
-                // The new point is halfway along the segment, at the level the curve has
-                // there; each half is half as long, by the same curve. A oneshot's last point
-                // has no segment, and its half starts where it does.
-                let towards = if looping || k + 1 < count {
-                    points[(k + 1) % count].start
-                } else {
-                    points[k].start
-                };
-                let was = points[k].clone();
-                let share = curve_of(&was, Bend::new(f64::from(was.halfway))).at(0.5) as f32;
-                let half = MsegPoint {
-                    start: was.start + share * (towards - was.start),
-                    length: was.length / 2.0,
-                    ..was.clone()
-                };
-                points[k].length = was.length / 2.0;
-                points.insert(k + 1, half);
-                for from in 0..count {
-                    keep(from, Some(if from > k { from + 1 } else { from }));
-                }
-            }
-            Reshape::Remove(k) => {
-                if k >= count {
-                    return Err(EditError::NoSuchPoint);
-                }
-                if count <= FEWEST_POINTS {
-                    return Err(EditError::FewestPoints);
-                }
-                // Its length goes to the segment before it, so that everything after keeps
-                // its time: the last point's, for the first of a loop. A oneshot's first has
-                // none before it, and its last has no length that is played.
-                let removed = points.remove(k);
-                let before = match (looping, k) {
-                    (true, 0) => Some(count - 2),
-                    (_, 0) => None,
-                    (false, k) if k == count - 1 => None,
-                    (_, k) => Some(k - 1),
-                };
-                if let Some(before) = before {
-                    points[before].length += removed.length;
-                }
-                for from in 0..count {
-                    keep(
-                        from,
-                        match from.cmp(&k) {
-                            std::cmp::Ordering::Less => Some(from),
-                            std::cmp::Ordering::Equal => None,
-                            std::cmp::Ordering::Greater => Some(from - 1),
-                        },
-                    );
-                }
-            }
         }
         let reshaped = Self {
             points: Arc::from(points),
@@ -466,26 +552,7 @@ impl ModuleSpec for Mseg {
                 .unit("times")
                 .range(0.0, 4.0),
         ];
-        for (k, point) in self.points.iter().enumerate() {
-            let category = Self::category(k);
-            inputs.extend([
-                Input::parameter(Self::part_name(k, "start"), point.start, Combines::Adds)
-                    .depth(0.0, 0.5)
-                    .nudged_by(0.1)
-                    .range(-1.0, 1.0)
-                    .in_category(category),
-                Input::parameter(Self::part_name(k, "length"), point.length, Combines::Adds)
-                    .unit("seconds")
-                    .depth(0.0, 0.1)
-                    .nudged_by(0.01)
-                    .in_category(category),
-                Input::parameter(Self::part_name(k, "halfway"), point.halfway, Combines::Adds)
-                    .depth(0.0, 0.25)
-                    .nudged_by(0.05)
-                    .in_category(category)
-                    .used(point.curve == MsegCurve::Curved),
-            ]);
-        }
+        inputs.extend(MSEG_POINTS.inputs(&self.points, true));
         inputs
     }
 
@@ -531,7 +598,7 @@ impl ModuleSpec for Mseg {
 }
 
 /// A point's curve, bent as given where it is curved.
-fn curve_of(point: &MsegPoint, bend: Bend) -> Curve<'_> {
+pub(crate) fn curve_of(point: &MsegPoint, bend: Bend) -> Curve<'_> {
     match point.curve {
         MsegCurve::Linear => Curve::Linear,
         MsegCurve::Square => Curve::Square,
