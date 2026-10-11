@@ -9,7 +9,7 @@ use std::sync::Arc;
 use calmsynth_engine::kinds::{CATEGORIES, Entry, by_key, by_name, catalogue, entry, kinds, shortcuts};
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::modules::{Gain, Oscillator};
-use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, Signal};
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -44,18 +44,25 @@ fn played() -> Vec<Event> {
     ]
 }
 
+/// Whether a port carries so many channels, an oscillator's copies, which join only another
+/// such port (wavetable.rs tests them).
+fn many(signal: Signal) -> bool {
+    matches!(signal, Signal::Many(_))
+}
+
 /// The kind in a patch, every input moved by a slow oscillator, every output heard.
 fn patched(make: fn() -> Arc<dyn ModuleSpec>) -> (Document, ModuleId) {
     let mut patch = Document::new();
     let spec = make();
-    let (inputs, outputs) = (spec.inputs().len(), spec.outputs().len());
+    let (inputs, outputs) = (spec.inputs(), spec.outputs());
     let module = patch.add_named(spec, "under test".into());
     let mover = patch.add(Oscillator::hertz(3.0));
-    for port in 0..inputs {
+    for (port, input) in inputs.iter().enumerate().filter(|(_, input)| !many(input.signal)) {
+        let _ = input;
         patch.connect(mover.port(0), module.port(port)).unwrap();
     }
     let output = patch.output();
-    for port in 0..outputs {
+    for (port, _) in outputs.iter().enumerate().filter(|(_, output)| !many(output.signal)) {
         patch.connect(module.port(port), output.port(0)).unwrap();
     }
     (patch, module)
@@ -207,21 +214,30 @@ fn every_kind_is_as_the_reference_scheduler_has_it() {
 fn every_kind_s_outputs_are_the_same_whether_its_others_are_heard_or_not() {
     for kind in kinds() {
         let spec = (kind.make)();
-        let (inputs, outputs) = (spec.inputs().len(), spec.outputs().len());
-        for alone in 0..outputs {
+        let (inputs, outputs) = (spec.inputs(), spec.outputs());
+        for alone in (0..outputs.len()).filter(|&port| !many(outputs[port].signal)) {
             let make = |others_heard: bool| {
                 let mut patch = Document::new();
                 let module = patch.add_named((kind.make)(), "under test".into());
                 let mover = patch.add(Oscillator::hertz(3.0));
-                for port in 0..inputs {
+                for port in (0..inputs.len()).filter(|&port| !many(inputs[port].signal)) {
                     patch.connect(mover.port(0), module.port(port)).unwrap();
                 }
                 let output = patch.output();
                 patch.connect(module.port(alone), output.port(0)).unwrap();
                 if others_heard {
+                    // Copies are heard by an input that takes them: the module's own, delayed.
                     let nowhere = patch.add(Gain { amplitude: 1.0 });
-                    for port in (0..outputs).filter(|&port| port != alone) {
-                        patch.connect(module.port(port), nowhere.port(Gain::AUDIO)).unwrap();
+                    for port in (0..outputs.len()).filter(|&port| port != alone) {
+                        let to = match outputs[port].signal {
+                            Signal::Many(_) => {
+                                let Some(at) = inputs.iter().position(|input| input.signal == outputs[port].signal) else { continue };
+                                let taker = patch.add_named((kind.make)(), "taker".into());
+                                taker.port(at)
+                            }
+                            _ => nowhere.port(Gain::AUDIO),
+                        };
+                        patch.connect(module.port(port), to).unwrap();
                     }
                 }
                 render(&patch, CONFIG, &[SAMPLES], &played()).both()

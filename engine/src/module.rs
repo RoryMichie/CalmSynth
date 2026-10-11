@@ -984,6 +984,11 @@ impl<'a> Inputs<'a> {
         })
     }
 
+    /// What one channel of an input hears, of however many it has.
+    pub fn channel(&self, port: usize, channel: usize, voice: usize) -> &'a [f32] {
+        &self.buffers[self.layout.buffer(port, channel, voice)][self.from..self.to]
+    }
+
     /// The ports of one voice.
     pub fn voice(&self, voice: usize) -> VoiceInputs<'a> {
         VoiceInputs {
@@ -1141,6 +1146,11 @@ impl VoiceOutputs<'_> {
     /// Where a mono output is written.
     pub fn mono(&mut self, port: usize) -> &mut [f32] {
         &mut self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
+    }
+
+    /// Where one channel of an output is written, of however many it has.
+    pub fn channel(&mut self, port: usize, channel: usize) -> &mut [f32] {
+        &mut self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
     }
 
     /// Where three mono outputs are written, at once.

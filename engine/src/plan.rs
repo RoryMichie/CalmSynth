@@ -1301,6 +1301,12 @@ impl Tap {
                     take(heard, brought);
                 }
             }
+            // Channel for channel, as Tap::voice: an oscillator's copies into copy FM.
+            (from, (channel, to)) if from == to => {
+                for (heard, &brought) in heard.iter_mut().zip(of(channel)) {
+                    take(heard, brought);
+                }
+            }
             _ => {
                 let both = of(0).iter().zip(of(1));
                 for (heard, (&left, &right)) in heard.iter_mut().zip(both) {

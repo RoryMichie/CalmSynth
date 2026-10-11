@@ -10,7 +10,7 @@ use calmsynth_engine::modules::{
     ALIASED, FrameInterpolation, Oscillator, Shape, SpreadMode, SyncMode, SyncSmoothing,
     WavetableOscillator,
 };
-use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
+use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
 use calmsynth_testing::test_table;
 
@@ -1326,4 +1326,91 @@ fn a_newly_chosen_spectral_warp_starts_at_its_neutral_amount_whatever_rest_the_p
     patch.set_rest(warp, 0.8).unwrap();
     choose(&mut patch, 1);
     assert_eq!(patch.rest(warp), Some(0.8));
+}
+
+/// A carrier and a source, the source's copies into the carrier's copy FM at `depth`, the
+/// carrier heard; or, `by_phase`, the source's sound into the carrier's phase instead.
+fn copy_fm(carrier: WavetableOscillator, source: WavetableOscillator, depth: f32, by_phase: bool) -> (Vec<f32>, Vec<f32>) {
+    let mut patch = Document::new();
+    let source = patch.add(source);
+    let carrier = patch.add(carrier);
+    let output = patch.output();
+    if by_phase {
+        patch.connect(source.port(WavetableOscillator::AUDIO_OUT), carrier.port(WavetableOscillator::PHASE)).unwrap();
+    } else {
+        patch.connect(source.port(WavetableOscillator::COPIES_OUT), carrier.port(WavetableOscillator::COPY_FM)).unwrap();
+    }
+    patch.set_rest(carrier.port(WavetableOscillator::COPY_FM_DEPTH), depth).unwrap();
+    patch.connect(carrier.port(0), output.port(0)).unwrap();
+    let rendered = render(&patch, CONFIG, &[9600], &A_HELD);
+    (rendered.left, rendered.right)
+}
+
+#[test]
+fn copy_fm_from_one_copy_is_the_phase_moved_by_its_sound_on_every_copy() {
+    // A lone source copy at unit level is its sound, so at a depth of 1 every carrier copy, one
+    // or four, hears what the phase input would: the same bits.
+    let source = WavetableOscillator::ratio(one_sine(), 1.5);
+    for copies in [1, 4] {
+        let carrier = WavetableOscillator { detune: 0.5, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(copies) };
+        let (left, right) = copy_fm(carrier.clone(), source.clone(), 1.0, false);
+        let (phase_left, phase_right) = copy_fm(carrier, source.clone(), 1.0, true);
+        calmsynth_testing::assert_same_bits(&left, &phase_left);
+        calmsynth_testing::assert_same_bits(&right, &phase_right);
+    }
+}
+
+#[test]
+fn copy_fm_pairs_each_copy_with_the_source_s_of_the_same_rank() {
+    // Two copies a semitone either way, both sides: the flat carrier hears the flat source and
+    // the sharp the sharp, so the first upper sidebands are at twice each copy's pitch, and
+    // nothing at twice the note, where a flat copy heard by a sharp one would be.
+    let pair = || WavetableOscillator { detune: 1.0, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(2) };
+    let (left, right) = copy_fm(pair(), pair(), 0.05, false);
+    let both: Vec<f32> = left.iter().zip(&right).map(|(l, r)| l + r).collect();
+    let r = 2f64.powf(1.0 / 12.0);
+    let (flat, sharp, note) = (level_at(&both, 880.0 / r), level_at(&both, 880.0 * r), level_at(&both, 880.0));
+    assert!(flat > 0.05 && sharp > 0.05, "{flat} {sharp}");
+    assert!(note < 0.1 * flat.min(sharp), "{note} against {flat} {sharp}");
+    // A lone carrier copy hears the source's flattest copy alone.
+    let lone = WavetableOscillator::ratio(one_sine(), 1.0);
+    let (left, _) = copy_fm(lone, pair(), 0.05, false);
+    let (with_flat, with_sharp) = (level_at(&left, 440.0 + 440.0 / r), level_at(&left, 440.0 + 440.0 * r));
+    assert!(with_flat > 0.05 && with_sharp < 0.1 * with_flat, "{with_flat} {with_sharp}");
+}
+
+#[test]
+fn an_oscillator_s_copies_join_only_copy_fm() {
+    let mut patch = Document::new();
+    let source = patch.add(WavetableOscillator::ratio(one_sine(), 1.0));
+    let carrier = patch.add(WavetableOscillator::ratio(one_sine(), 1.0));
+    let output = patch.output();
+    let copies = source.port(WavetableOscillator::COPIES_OUT);
+    assert_eq!(patch.connect(copies, output.port(0)).err(), Some(EditError::Copies));
+    assert_eq!(patch.connect(copies, carrier.port(WavetableOscillator::PHASE)).err(), Some(EditError::Copies));
+    assert_eq!(patch.connect(source.port(0), carrier.port(WavetableOscillator::COPY_FM)).err(), Some(EditError::Copies));
+    assert_eq!(patch.modulate(copies, carrier.port(WavetableOscillator::FRAME), 0.0, 1.0).err(), Some(EditError::Copies));
+    assert!(patch.connect(copies, carrier.port(WavetableOscillator::COPY_FM)).is_ok());
+    // Its own copies into itself close a cycle, made delayed.
+    assert!(patch.connect(copies, source.port(WavetableOscillator::COPY_FM)).unwrap().delayed);
+}
+
+#[test]
+fn copy_fm_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
+    // Copies carried channel for channel, each copy its own: a source of three copies into a
+    // carrier of five, and the carrier's copies back into the source, delayed.
+    let mut patch = Document::new();
+    let source = patch.add(WavetableOscillator { detune: 0.7, ..WavetableOscillator::ratio(one_sine(), 1.5).copies(3) });
+    let carrier = patch.add(WavetableOscillator { detune: 0.4, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(5) });
+    let output = patch.output();
+    patch.connect(source.port(WavetableOscillator::COPIES_OUT), carrier.port(WavetableOscillator::COPY_FM)).unwrap();
+    patch.connect(carrier.port(WavetableOscillator::COPIES_OUT), source.port(WavetableOscillator::COPY_FM)).unwrap();
+    patch.set_rest(source.port(WavetableOscillator::COPY_FM_DEPTH), 0.1).unwrap();
+    patch.connect(carrier.port(0), output.port(0)).unwrap();
+    patch.connect(source.port(0), output.port(0)).unwrap();
+    let whole = render(&patch, CONFIG, &[4800], &A_HELD).both();
+    let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &A_HELD).both();
+    calmsynth_testing::assert_same_bits(&whole, &cut);
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &A_HELD).concat();
+    calmsynth_testing::assert_same_bits(&whole, &reference);
 }

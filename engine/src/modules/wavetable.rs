@@ -130,7 +130,8 @@ const SPECTRAL_WARPS_IN_ORDER: [SpectralWarp; 11] = [
     SpectralWarp::Skew,
 ];
 use crate::module::{
-    Combines, EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices,
+    CHUNK, Combines, EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Signal, Voices,
+    steady,
     Voicing,
 };
 
@@ -319,11 +320,21 @@ impl WavetableOscillator {
     pub const SYNC: usize = 11;
     /// How near its cycle's end the wave must be to be sent back, in the window mode.
     pub const SYNC_WINDOW: usize = 12;
+    /// Another's copies, each moving the phase of this one's copy of the same rank.
+    pub const COPY_FM: usize = 13;
+    /// How far, in cycles, a copy's phase moves for a copy at 1.
+    pub const COPY_FM_DEPTH: usize = 14;
 
     /// The sound.
     pub const AUDIO_OUT: usize = 0;
     /// Where the note is in its cycle.
     pub const PHASE_OUT: usize = 1;
+    /// Each copy's wave alone, before its level and pan: a channel a copy, ranked from the
+    /// flattest up, wrapping round to fill [`MOST_COPIES`].
+    pub const COPIES_OUT: usize = 2;
+
+    /// Where the copy FM depth rests, in cycles.
+    pub const COPY_FM_DEPTH_REST: f32 = 0.25;
 
     /// The rebuild time a new oscillator has, in milliseconds.
     pub const REBUILD_MILLISECONDS: f64 = 7.0;
@@ -529,6 +540,11 @@ struct Wavetables {
     table: Arc<Wavetable>,
     copies: usize,
     pairs: usize,
+    /// Each lane's copy's rank in pitch, the flattest 0; and the first lane of each rank.
+    ranks: [u8; MOST_COPIES],
+    of_rank: [u8; MOST_COPIES],
+    /// Each lane's wave over the span, before its level and pan, for the copies output.
+    copy_waves: Box<[[f32; CHUNK]]>,
     /// Each pair's share of the way out, bent by the curve.
     outward: [f64; MOST_COPIES / 2],
     /// Whether the copies are spaced, and each pair's place, as a share of the spread.
@@ -873,6 +889,15 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("sync window", self.sync_window, Combines::Adds)
                 .range(0.0, 1.0)
                 .used(self.sync == SyncMode::Window),
+            Input {
+                straight: true,
+                signal: Signal::Many(MOST_COPIES),
+                ..Input::audio("copy FM")
+            }
+            .in_category("FM"),
+            Input::parameter("copy FM depth", Self::COPY_FM_DEPTH_REST, Combines::Adds)
+                .unit("cycles")
+                .in_category("FM"),
         ]
     }
 
@@ -880,6 +905,10 @@ impl ModuleSpec for WavetableOscillator {
         vec![
             Output::audio("audio"),
             Output::stereo("phase", -0.5, 0.5).sound(),
+            Output {
+                signal: Signal::Many(MOST_COPIES),
+                ..Output::audio("copies")
+            },
         ]
     }
 
@@ -897,6 +926,7 @@ impl ModuleSpec for WavetableOscillator {
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         size_of::<Wavetables>()
+            + MOST_COPIES * CHUNK * size_of::<f32>()
             + voices * (size_of::<WaveVoice>() + 2 * Wave::MEMORY)
             + BINS * size_of::<Complex>()
             + SpectralScratch::MEMORY
@@ -971,15 +1001,50 @@ impl ModuleSpec for WavetableOscillator {
         for (k, step) in steps.iter_mut().take(counts).enumerate() {
             *step = pitch::semitones_from(1.0, 12.0 * k as f64 / n as f64).floor() as u16;
         }
+        // Each lane's place in pitch, signed: its copy's rank among the copies, the flattest
+        // first, an odd number's middle copy one copy in its two lanes.
+        let lanes_out = serum_lanes(self.detune_law, copies);
+        let from_outside = self.serum_blend || self.detune_law != 0;
+        let place = |lane: usize| match &lanes_out {
+            Some(out) => out[lane],
+            None => {
+                let pair = lane / 2;
+                let sharp = (lane % 2 == 0) == sharp_left(pair, pairs, from_outside);
+                if sharp { outward[pair] } else { -outward[pair] }
+            }
+        };
+        // In an array, as a module's build takes only the memory it declares.
+        let mut lanes = [0usize; MOST_COPIES];
+        let mut count = 0;
+        for lane in (0..2 * pairs).filter(|&lane| !(copies % 2 == 1 && lane == 1)) {
+            lanes[count] = lane;
+            count += 1;
+        }
+        let ranked = &mut lanes[..count];
+        ranked.sort_unstable_by(|&a, &b| place(a).total_cmp(&place(b)).then(a.cmp(&b)));
+        let mut ranks = [0u8; MOST_COPIES];
+        for (rank, &lane) in ranked.iter().enumerate() {
+            ranks[lane] = rank as u8;
+        }
+        if copies % 2 == 1 {
+            ranks[1] = ranks[0];
+        }
+        let mut of_rank = [0u8; MOST_COPIES];
+        for (rank, &lane) in ranked.iter().enumerate() {
+            of_rank[rank] = lane as u8;
+        }
         Box::new(Wavetables {
             table: Arc::clone(&self.table),
             copies,
             pairs,
+            ranks,
+            of_rank,
+            copy_waves: vec![[0.0; CHUNK]; MOST_COPIES].into_boxed_slice(),
             outward,
             spaced: self.spread_mode.spaces(copies),
             serum_blend: self.serum_blend,
-            lanes_out: serum_lanes(self.detune_law, copies),
-            from_outside: self.serum_blend || self.detune_law != 0,
+            lanes_out,
+            from_outside,
             places: places(copies),
             random_phase: self.random_phase,
             seed_by_time: self.seed_by_time,
@@ -1435,6 +1500,8 @@ impl Wavetables {
     ) {
         let syncing = SYNCING;
         let instant = self.interpolation == FrameInterpolation::InstantStep;
+        let copies_heard = outputs.heard(WavetableOscillator::COPIES_OUT);
+        let (ranks, of_rank, copies) = (self.ranks, self.of_rank, self.copies);
         for &voice in voices.sounding() {
             let pitch = inputs.stereo(self.by, voice);
             let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
@@ -1448,6 +1515,11 @@ impl Wavetables {
             let sweep = inputs.mono(WavetableOscillator::SWEEP, voice);
             let sync = inputs.mono(WavetableOscillator::SYNC, voice);
             let window = inputs.mono(WavetableOscillator::SYNC_WINDOW, voice);
+            let copy_fm: [&[f32]; MOST_COPIES] =
+                std::array::from_fn(|c| inputs.channel(WavetableOscillator::COPY_FM, c, voice));
+            let fm_depth = inputs.mono(WavetableOscillator::COPY_FM_DEPTH, voice);
+            // Nothing is added where every copy that arrives holds 0, as with nothing connected.
+            let fm = copy_fm.iter().any(|c| steady(c) != Some(0.0));
             let mut ports = outputs.voice(voice);
             let [[left, right], [phase_left, phase_right]] = ports.stereo_pair(
                 WavetableOscillator::AUDIO_OUT,
@@ -1459,7 +1531,14 @@ impl Wavetables {
                 && same(phase[0], phase[1])
                 && self.voices[voice].phases[0] == self.voices[voice].phases[1];
             let lanes = if alike { 1 } else { 2 * self.pairs };
-            for n in 0..left.len() {
+            let span = left.len();
+            for n in 0..span {
+                // Each lane's phase moved by the copy of its rank that arrives, times the depth.
+                let fm_offsets: [Phase; MOST_COPIES] = if fm {
+                    std::array::from_fn(|lane| offset_of(fm_depth[n] * copy_fm[usize::from(ranks[lane])][n]))
+                } else {
+                    [0; MOST_COPIES]
+                };
                 let hertz = [pitch[0][n], pitch[1][n]];
                 self.keep_up(voice, detune[n], hertz, blend[n], spread[n], warp[n]);
                 // An instant step looks again at once when the nearest frame changes.
@@ -1635,7 +1714,9 @@ impl Wavetables {
                     let crossing = playing.crossing;
                     for start in (0..lanes).step_by(GROUP) {
                         let mut at: [Phase; GROUP] = std::array::from_fn(|k| {
-                            playing.phases[start + k].wrapping_add(offsets[k % 2])
+                            playing.phases[start + k]
+                                .wrapping_add(offsets[k % 2])
+                                .wrapping_add(fm_offsets[start + k])
                         });
                         let mut loud = [1.0f32; GROUP];
                         if warping {
@@ -1644,6 +1725,11 @@ impl Wavetables {
                             }
                         }
                         let samples = source.read_many(&at);
+                        if copies_heard {
+                            for k in 0..GROUP.min(lanes - start) {
+                                self.copy_waves[start + k][n] = samples[k] * loud[k];
+                            }
+                        }
                         let gains = &playing.lane_gains[start..start + GROUP];
                         for k in 0..GROUP {
                             sums[k] += gains[k] * (samples[k] * loud[k]);
@@ -1673,7 +1759,10 @@ impl Wavetables {
                 }
                 // One copy or two, which are never spaced.
                 for lane in (0..lanes).take_while(|_| lanes < 4) {
-                    let sample = lane_at(playing.phases[lane], lane % 2);
+                    let sample = lane_at(playing.phases[lane].wrapping_add(fm_offsets[lane]), lane % 2);
+                    if copies_heard {
+                        self.copy_waves[lane][n] = sample;
+                    }
                     sides[lane % 2] += playing.lane_gains[lane] * sample;
                     playing.phases[lane] = playing.phases[lane].wrapping_add(playing.steps[lane]);
                 }
@@ -1719,6 +1808,14 @@ impl Wavetables {
                     }
                 }
                 [left[n], right[n]] = made;
+            }
+            if copies_heard {
+                for rank in 0..MOST_COPIES {
+                    let lane = usize::from(of_rank[rank % copies]);
+                    ports
+                        .channel(WavetableOscillator::COPIES_OUT, rank)
+                        .copy_from_slice(&self.copy_waves[lane][..span]);
+                }
             }
         }
     }

@@ -60,7 +60,7 @@ An event timed past the end of its block is the caller's mistake; it is played a
 
 The signal a connection brings to one channel of its input is made in three steps, in this order, and the order is part of what a patch means:
 
-1. **Channels,** for each voice of the module it starts from: the same channel of the output where both ends have as many; its one channel where the output has one; the mean of the two where the input has one. A connection to one side brings this to that channel and nothing to the other.
+1. **Channels,** for each voice of the module it starts from: the same channel of the output where both ends have as many; its one channel where the output has one; the mean of the two where the input has one. Ports of more than two channels, an oscillator's copies (docs/modules/oscillators/wavetable.md, section 3.9) and the hidden link of a module of two halves, join only ports of as many, which the document holds to (`EditError::Copies`). A connection to one side brings this to that channel and nothing to the other.
 2. **Voices.** From a signal for every voice to a module with one (`Across::Summed`), the sounding voices are added in the order of their numbers, starting from nothing, each fading voice first brought down its line (docs/engine/voices.md, section 3). From one signal to a per-voice module (`Across::Spread`), every voice hears the same. From the voice sum to a per-voice module (`Across::SummedAndSpread`), every voice hears the sum. Otherwise (`Across::Level`) each voice hears its own.
 3. **Delay,** where the connection has one.
 

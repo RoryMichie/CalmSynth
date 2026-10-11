@@ -51,10 +51,18 @@ Inputs, mono: detune (semitones from the note to the outermost copies, 0 to 12, 
 * Input sync: mono, taken straight (never through a modulation's mapping), used only with the sync on. A rise through 0 resets the wave.
 * Input sync window: 0 to 1, resting at 0.5, used only in window mode.
 
-### 2.6. Outputs
+### 2.6. Copy FM
+
+In the category "FM":
+
+* Input copy FM: 16 channels, another wavetable oscillator's copies output and nothing else (section 3.9). Heard as it comes, never through a modulation.
+* Input copy FM depth: cycles, resting at 0.25, adds. How far a copy at 1 moves its copy's phase.
+
+### 2.7. Outputs
 
 * audio: stereo.
 * phase: stereo, -0.5 to 0.5, rising through 0 at the start of each cycle. The note's own phase, without the unison's detune, with the phase input's offset added, and not delayed. Fed into another's sync input it hard-syncs it.
+* copies: 16 channels, each copy's wave alone, before its level and pan (section 3.9). It joins only a copy FM input, and is worked out only where something hears it.
 
 Voicing, by default: per voice with key tracking, global without.
 
@@ -287,6 +295,20 @@ A look chooses the level, from the same limit as a built wave (section 3.1), rou
 
 Moving the frame with a sine at f between a frame and silence makes sidebands at f either side of each harmonic, each a quarter of it, with nothing folded back; a crossfade with any rebuild time folds a movement above half its look rate (section 3.1).
 
+### 3.9. Copy FM
+
+Each copy has a rank, its place in pitch among the copies, the flattest 0: the lanes' signed places out (section 3.4), sorted, an odd number's middle copy one copy in its two lanes, ties by lane. It is fixed when the oscillator is built, as the laws place the lanes the same way at any detune. The copies output carries the copy of rank r mod the count in channel r, for r from 0 to 15, so that it is always 16 channels whatever the count; each copy is its wave as read, warped, before its level and pan, at unit amplitude.
+
+Copy FM moves each lane's phase by what arrives in the channel of its copy's rank:
+
+```
+phase[lane] += offset(depth * copy_fm[rank(lane)])      cycles, beside the phase input's offset
+```
+
+So copy i of the carrier hears copy i mod n of a source of n copies: one source copy moves every copy alike, which with a depth of 1 is the phase input fed the source's sound, to the bit; equal counts pair each copy with the one of the same place, the flattest with the flattest. This is Serum's FM from the other oscillator with unison, measured from the sidebands of sines (docs/cli/import.md, section 2): each detuned copy carries sidebands of its own, at its pitch and its pair's, where every copy heard by the summed copies would carry every pair's.
+
+Where every channel that arrives holds 0 for the span, as with nothing connected, nothing is added; the sync's smoothing estimates its jumps without the copy FM. A connection between two copies ports is carried channel for channel (docs/engine/planning.md, section 5.1); an oscillator's copies into its own copy FM close a cycle, a sample late, and it runs a sample at a time.
+
 ## 4. Differences from Vital
 
 * The wave is built on a grid of samples counted from the note, from the inputs at that sample, where Vital takes the pitch at the end of whatever block the host gave; and staggered by voice (section 3.1).
@@ -309,7 +331,7 @@ Moving the frame with a sine at f between a frame and silence makes sidebands at
 
 ## 6. Tests
 
-testing/tests/wavetable.rs: a table of one sine plays as the VA sine does; a saw near half the sample rate folds back almost nothing; sweeping the frame never jumps more than the frames do; a jump in the frame is faded over from the next wave, to the bit; random phases by note are the same whenever the note, by time not; copies not detuned add up by the blend, and by Serum's blend law and pan as read from Serum, its middle copy whole and a lone copy as it is at any spread; detuned copies sound where they should (three copies: the middle in both channels, sharp on the left, flat on the right); no spread makes the channels the same to the bit; spaced copies at their places, the modes the same up to three copies and at no spread, and a synced spaced unison at no spread the synced sides; random phases take copies apart; the sharpest copy folds nothing back; sync at twice plays a sine an octave up and builds its wave for the speed it reads at; pulse width silent between pulses; vocode keeps a formant in hertz; a jump in the spectral warp is heard; eighth-octave quality keeps 98 harmonics where exact keeps 101; smoothed step, instant step, spectral interpolation of a harmonic whose phase turns over (1 halfway, where the crossfade is silent), and the sweep at 1, -1, and 0; aliased keeps a saw's fifth harmonic folded to 23 kHz; the phase output is the ramp to a millionth; hard sync repeats at the leader's 160 samples to 1e-5 and reverse at 320; a window of 0 never syncs and of 1 always does, to the bit; smoothing folds back less, is on time, and changes nothing without a reset; reverse sync is smoothed where it turns; the unison and warps are in their categories; the audio-rate crossfade follows a frame moved at 150 Hz, on a still frame plays as the crossfade does (within 1e-5 at 110 Hz, 2e-4 at 2 kHz), folds back almost nothing at 5 kHz, and does no spectral warp; a frame moved past half the rebuild rate folds back as predicted; a rebuild time of 1 ms follows 200 Hz; and the rebuild time takes any finite time above 0.
+testing/tests/wavetable.rs: a table of one sine plays as the VA sine does; a saw near half the sample rate folds back almost nothing; sweeping the frame never jumps more than the frames do; a jump in the frame is faded over from the next wave, to the bit; random phases by note are the same whenever the note, by time not; copies not detuned add up by the blend, and by Serum's blend law and pan as read from Serum, its middle copy whole and a lone copy as it is at any spread; detuned copies sound where they should (three copies: the middle in both channels, sharp on the left, flat on the right); no spread makes the channels the same to the bit; spaced copies at their places, the modes the same up to three copies and at no spread, and a synced spaced unison at no spread the synced sides; random phases take copies apart; the sharpest copy folds nothing back; sync at twice plays a sine an octave up and builds its wave for the speed it reads at; pulse width silent between pulses; vocode keeps a formant in hertz; a jump in the spectral warp is heard; eighth-octave quality keeps 98 harmonics where exact keeps 101; smoothed step, instant step, spectral interpolation of a harmonic whose phase turns over (1 halfway, where the crossfade is silent), and the sweep at 1, -1, and 0; aliased keeps a saw's fifth harmonic folded to 23 kHz; the phase output is the ramp to a millionth; hard sync repeats at the leader's 160 samples to 1e-5 and reverse at 320; a window of 0 never syncs and of 1 always does, to the bit; smoothing folds back less, is on time, and changes nothing without a reset; reverse sync is smoothed where it turns; the unison and warps are in their categories; the audio-rate crossfade follows a frame moved at 150 Hz, on a still frame plays as the crossfade does (within 1e-5 at 110 Hz, 2e-4 at 2 kHz), folds back almost nothing at 5 kHz, and does no spectral warp; a frame moved past half the rebuild rate folds back as predicted; a rebuild time of 1 ms follows 200 Hz; and the rebuild time takes any finite time above 0; copy FM from one copy is the phase input fed its sound, to the bit, on one copy or four; equal counts pair the copies, the first sidebands at twice each copy's pitch and nothing at twice the note, and a lone copy hears the flattest; copies join only copy FM, and into themselves are delayed; copy FM is the same in any blocks and as the reference has it (which caught the straight take-up averaging two channels).
 
 dsp: wavetable.rs (one sine plays a sine, harmonics above the limit left out, between two frames their mix, the read wraps, a saved table reads back to the bit; the top mipmap reads as the built wave to the bit, each level is the saw to its harmonics within the cubic's error, read and read_many the same and between two frames their mix, and the levels are the eighth-octave steps at 314 KB a frame); warp.rs (each warp straight at its neutral amount, sync reaching sixteen times, formant silent at the restart, quantize to two steps, bend and squeeze on their curves, pulse width silent outside its pulse, the offset moving the warp); spectral.rs (each neutral, nothing above the limit at any amount, low pass cutting where it says, harmonic stretch at twice to the odd bins, smear at 1 silent, phase disperse keeping levels, skew, random amplitudes keeping fewer as the amount grows). It is in the random patches with every warp, the audio-rate crossfade, and rebuild times from 0.2 to 20 ms.
 

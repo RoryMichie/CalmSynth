@@ -145,6 +145,8 @@ pub enum EditError {
     OutOfRange,
     /// A connection to one side was asked of an input with one channel.
     OneChannel,
+    /// An oscillator's copies were to join an input that does not take them, or the other way.
+    Copies,
     /// A point was to be split or removed in a module that has no points.
     NoPoints,
     /// The module has no point of that number.
@@ -174,6 +176,7 @@ impl fmt::Display for EditError {
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
             Self::OneChannel => "that input has one channel, and no left or right",
+            Self::Copies => "an oscillator's copies join only an input that takes copies",
             Self::NoPoints => "that module has no points",
             Self::NoSuchPoint => "the module has no such point",
             Self::FewestPoints => "an MSEG has at least two points",
@@ -1031,8 +1034,15 @@ impl Document {
             .ok_or(EditError::NoSuchModule)?;
         let inputs = destination.spec.inputs();
         let input = inputs.get(to.port).ok_or(EditError::NoSuchPort)?;
-        if from.port >= source.spec.outputs().len() {
+        let Some(output) = source.spec.outputs().get(from.port).copied() else {
             return Err(EditError::NoSuchPort);
+        };
+        // An oscillator's copies, so many channels, join only an input of as many: what they
+        // would be on one or two channels is not defined, and a modulation's input has two.
+        if matches!(output.signal, Signal::Many(_)) != matches!(input.signal, Signal::Many(_))
+            || (matches!(output.signal, Signal::Many(_)) && output.signal != input.signal)
+        {
+            return Err(EditError::Copies);
         }
         if side != Side::Both && input.signal != Signal::Stereo {
             return Err(EditError::OneChannel);
