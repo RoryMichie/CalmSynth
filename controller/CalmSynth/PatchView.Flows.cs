@@ -292,6 +292,10 @@ internal sealed partial class PatchView
     /// Undo randomize: the last one alone.</summary>
     private List<ControlValue>? _beforeRandom;
 
+    /// <summary>A pin sent, until the patch with it: the line it changes is
+    /// not read again, "Pinned." saying it.</summary>
+    private bool _pinning;
+
     private double RandomAmount => Math.Clamp(settings.RandomizeAmount ?? 0.3, 0, 1);
 
     /// <summary>Where the cursor's randomize acts: the flow, and the path of
@@ -398,7 +402,10 @@ internal sealed partial class PatchView
                     return;
                 }
                 if (Send(new SetSetting(control.Id, "pinned", new SwitchChange(!pinned.On))))
+                {
                     _toSay = pinned.On ? "Unpinned." : "Pinned.";
+                    _pinning = true;
+                }
             },
         });
         commands.Add(new Lightspeed.Core.Command

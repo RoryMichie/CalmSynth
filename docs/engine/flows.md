@@ -45,9 +45,9 @@ Within a flow nothing takes a host slot but the controls of a flow that no flow 
 
 ## 6. Descriptions
 
-A control's description is said on Alt+Space outside its flow. Each formula in braces in it is worked out whenever the patch is sent (`flows::worked`), in the formula language of the wavetables (docs/files/wavetables.md, section 2.1), of `value`, the control's own rest (an exposed input's rest for an exposed control), and of every other control of its flow by its label, lower case, each run of anything but letters and digits made one underscore ("Filter cutoff" is `filter_cutoff`). A name followed by a bracket is the language's function, whatever a control is called. The number is said to three significant figures, whole from 100 up, with no exponent. A formula that cannot be worked out is said as it was written, braces and all. So a panel's knob from 0 to 10 says what it is in hertz:
+A control's description is said on Alt+Space outside its flow. Each formula in braces in it is worked out whenever the patch is sent (`flows::worked`), in the formula language of the wavetables (docs/files/wavetables.md, section 2.1), of `value`, the control's own rest (an exposed input's rest for an exposed control), and of every other control of its flow by its label, lower case, each run of anything but letters and digits made one underscore ("Filter cutoff" is `filter_cutoff`). A name followed by a bracket is the language's function, whatever a control is called. The number is said to three significant figures, whole from 100 up, with no exponent. A formula that cannot be worked out is said as it was written, braces and all. So a panel's knob from 0 to 10 says what it is in hertz; its name is not said again, as the line has just said it:
 
-    Cutoff, from 0 to 10. {value} is {100 * 2 ^ value} Hz.
+    From 0 to 10, each step an octave: at {value}, {100 * 2 ^ value} Hz.
 
 This is the one place a number a player meets may be in units other than natural ones (docs/principles.md): the control's own number may be a panel's, and the description gives the natural value beside it.
 

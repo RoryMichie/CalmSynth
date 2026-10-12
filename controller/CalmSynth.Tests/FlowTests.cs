@@ -346,6 +346,12 @@ public sealed partial class PatchTreeTests
             ui.Press("right");
             ui.Press("alt+p");
             Assert.Equal(new SetSetting(21, "pinned", new SwitchChange(true)), link.Sent[^1]);
+            // Said as what it did, the line not read again with ", pinned" on it.
+            var pinnedNow = pinnable.Select(m => m.Id == 21 ? m with { Settings = [new Setting("pinned", new SwitchValue(true))] } : m).ToArray();
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(5, 1, null, null)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(pinnedNow))));
+            ui.Wait(50);
+            ui.Expect("Pinned.");
         }
         finally
         {

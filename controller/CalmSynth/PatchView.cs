@@ -316,6 +316,11 @@ internal sealed partial class PatchView(
         else if ((_fresh || first) && SilencingOnOpening(patch) is { } opening)
             _toSay = _toSay is null ? opening : $"{_toSay} {opening}";
         Build();
+        if (_pinning)
+        {
+            _pinning = false;
+            _tree?.Suppress();
+        }
         if (silencing is not null)
             app.Announce(silencing);
         if (nudged && cursor!.Value != before && cursor.Said is { } said && _tree is { } nudging)

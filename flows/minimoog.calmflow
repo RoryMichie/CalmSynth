@@ -404,10 +404,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Controllers",
-        "description": "Tune: the whole instrument up or down, in semitones, for every oscillator.",
+        "description": "The whole instrument up or down, in semitones, for every oscillator.",
+        "distribution": "uniform",
         "highest": 2.0,
         "label": "tune",
         "lowest": -2.0,
+        "pinned": false,
+        "random highest": 2.0,
+        "random lowest": -2.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "semitones"
       },
@@ -422,10 +429,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Controllers",
-        "description": "Modulation mix: what the modulation wheel sends, from oscillator 3 alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent oscillator 3 and {10 * value} percent noise. The modulation switches say where it goes.",
+        "description": "What the modulation wheel sends, from oscillator 3 alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent oscillator 3 and {10 * value} percent noise. The modulation switches say where it goes.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "modulation mix",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -440,10 +454,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank",
-        "description": "Oscillator modulation: on, the modulation wheel bends oscillators 1 and 2 by the modulation mix, up to 7 semitones either way at the wheel's top: vibrato from oscillator 3 in its LO range, or a rough warble from noise.",
+        "description": "On, the modulation wheel bends oscillators 1 and 2 by the modulation mix, up to 7 semitones either way at the wheel's top: vibrato from oscillator 3 in its LO range, or a rough warble from noise.",
         "label": "oscillator modulation",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 1.0
@@ -456,10 +475,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 1",
-        "description": "Range: the octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, a slow wobble rather than a note.",
+        "description": "The octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, a slow wobble rather than a note.",
         "label": "oscillator 1 range",
         "options": "LO, 32', 16', 8', 4', 2'",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 4.0
@@ -539,10 +563,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 1",
-        "description": "Waveform: the shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.",
+        "description": "The shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.",
         "label": "oscillator 1 waveform",
         "options": "triangle, tri-saw, reverse saw, square, wide pulse, narrow pulse",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 3.0
@@ -569,10 +598,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 2",
-        "description": "Range: the octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, a slow wobble rather than a note.",
+        "description": "The octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, a slow wobble rather than a note.",
         "label": "oscillator 2 range",
         "options": "LO, 32', 16', 8', 4', 2'",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 4.0
@@ -652,10 +686,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 2",
-        "description": "Frequency: the oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.",
+        "description": "The oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.",
+        "distribution": "uniform",
         "highest": 7.0,
         "label": "oscillator 2 frequency",
         "lowest": -7.0,
+        "pinned": false,
+        "random highest": 7.0,
+        "random lowest": -7.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "semitones"
       },
@@ -684,10 +725,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 2",
-        "description": "Waveform: the shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.",
+        "description": "The shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.",
         "label": "oscillator 2 waveform",
         "options": "triangle, tri-saw, reverse saw, square, wide pulse, narrow pulse",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 3.0
@@ -714,10 +760,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 3",
-        "description": "Range: the octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, for oscillator 3 an LFO of about 7 hertz.",
+        "description": "The octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, for oscillator 3 an LFO of about 7 hertz.",
         "label": "oscillator 3 range",
         "options": "LO, 32', 16', 8', 4', 2'",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 3.0
@@ -797,10 +848,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 3",
-        "description": "Frequency: the oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.",
+        "description": "The oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.",
+        "distribution": "uniform",
         "highest": 7.0,
         "label": "oscillator 3 frequency",
         "lowest": -7.0,
+        "pinned": false,
+        "random highest": 7.0,
+        "random lowest": -7.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "semitones"
       },
@@ -829,10 +887,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 3",
-        "description": "Waveform: the shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.",
+        "description": "The shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.",
         "label": "oscillator 3 waveform",
         "options": "triangle, reverse saw, saw, square, wide pulse, narrow pulse",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 4.0
@@ -859,10 +922,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Oscillator Bank, Oscillator 3",
-        "description": "Oscillator 3 control: on, oscillator 3 follows the keyboard as the others do; off, it stays where its range and frequency put it whatever the key, as a drone, or in LO as an LFO for the modulation wheel.",
+        "description": "On, oscillator 3 follows the keyboard as the others do; off, it stays where its range and frequency put it whatever the key, as a drone, or in LO as an LFO for the modulation wheel.",
         "label": "oscillator 3 control",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 2.0
@@ -1017,10 +1085,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Volume of oscillator 1 into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
+        "description": "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "oscillator 1 volume",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1035,10 +1110,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Oscillator 1 on or off into the mixer.",
+        "description": "On or off into the mixer.",
         "label": "oscillator 1 on",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 2.0
@@ -1079,10 +1159,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Volume of oscillator 2 into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
+        "description": "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "oscillator 2 volume",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1097,10 +1184,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Oscillator 2 on or off into the mixer.",
+        "description": "On or off into the mixer.",
         "label": "oscillator 2 on",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 2.0
@@ -1141,10 +1233,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Volume of oscillator 3 into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
+        "description": "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "oscillator 3 volume",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1159,10 +1258,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Oscillator 3 on or off into the mixer.",
+        "description": "On or off into the mixer.",
         "label": "oscillator 3 on",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 1.0
@@ -1203,10 +1307,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Volume of the noise into the filter, from 0 to 10.",
+        "description": "Into the filter, from 0 to 10.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "noise volume",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1221,10 +1332,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Mixer",
-        "description": "Noise on or off into the mixer.",
+        "description": "On or off into the mixer.",
         "label": "noise on",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 1.0
@@ -1240,7 +1356,12 @@
         "description": "White noise is even over every frequency and hisses; pink falls 3 dB an octave and rushes.",
         "label": "noise colour",
         "options": "white, pink",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 1.0
@@ -1338,10 +1459,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter",
-        "description": "Cutoff frequency, from -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it.",
+        "description": "From -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it.",
+        "distribution": "uniform",
         "highest": 5.0,
         "label": "filter cutoff",
         "lowest": -5.0,
+        "pinned": false,
+        "random highest": 5.0,
+        "random lowest": -5.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1385,10 +1513,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter",
-        "description": "Emphasis, from 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}.",
+        "description": "From 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "filter emphasis",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1431,10 +1566,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter",
-        "description": "Amount of contour, from 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top.",
+        "description": "From 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "filter amount of contour",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1488,10 +1630,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter",
-        "description": "Keyboard control 1: on, the cutoff follows the keyboard by a third, an octave up the keys moving it a third of an octave. With control 2 too, it follows the keyboard fully.",
+        "description": "On, the cutoff follows the keyboard by a third, an octave up the keys moving it a third of an octave. With control 2 too, it follows the keyboard fully.",
         "label": "filter keyboard control 1",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 2.0
@@ -1504,10 +1651,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter",
-        "description": "Keyboard control 2: on, the cutoff follows the keyboard by two thirds. With control 1 too, it follows fully, so the emphasis whistles in tune.",
+        "description": "On, the cutoff follows the keyboard by two thirds. With control 1 too, it follows fully, so the emphasis whistles in tune.",
         "label": "filter keyboard control 2",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 1.0
@@ -1573,10 +1725,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter",
-        "description": "Filter modulation: on, the modulation wheel moves the cutoff by the modulation mix, up to 2 octaves either way at the wheel's top.",
+        "description": "On, the modulation wheel moves the cutoff by the modulation mix, up to 2 octaves either way at the wheel's top.",
         "label": "filter modulation",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 1.0
@@ -1628,10 +1785,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter contour",
-        "description": "Attack time, from a millisecond to 10 seconds: how long the contour takes to rise at a key.",
+        "description": "From a millisecond to 10 seconds: how long the contour takes to rise at a key.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "filter contour attack",
         "lowest": 0.001,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.001,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "seconds"
       },
@@ -1646,10 +1810,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter contour",
-        "description": "Decay time, from 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.",
+        "description": "From 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.",
+        "distribution": "uniform",
         "highest": 35.0,
         "label": "filter contour decay",
         "lowest": 0.004,
+        "pinned": false,
+        "random highest": 35.0,
+        "random lowest": 0.004,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "seconds"
       },
@@ -1664,10 +1835,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Filter contour",
-        "description": "Sustain level, from 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.",
+        "description": "From 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "filter contour sustain",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1735,10 +1913,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Loudness contour",
-        "description": "Attack time, from a millisecond to 10 seconds: how long the contour takes to rise at a key.",
+        "description": "From a millisecond to 10 seconds: how long the contour takes to rise at a key.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "loudness contour attack",
         "lowest": 0.001,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.001,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "seconds"
       },
@@ -1753,10 +1938,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Loudness contour",
-        "description": "Decay time, from 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.",
+        "description": "From 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.",
+        "distribution": "uniform",
         "highest": 35.0,
         "label": "loudness contour decay",
         "lowest": 0.004,
+        "pinned": false,
+        "random highest": 35.0,
+        "random lowest": 0.004,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "seconds"
       },
@@ -1771,10 +1963,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers, Loudness contour",
-        "description": "Sustain level, from 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.",
+        "description": "From 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "loudness contour sustain",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },
@@ -1842,10 +2041,15 @@
       "voicing": "follow",
       "settings": {
         "category": "Modifiers",
-        "description": "Decay switch: on, both contours fall after the key is let go as their decays say; off, the sound stops almost at once.",
+        "description": "On, both contours fall after the key is let go as their decays say; off, the sound stops almost at once.",
         "label": "decay",
         "options": "off, on",
-        "type": "choice"
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
       },
       "rests": {
         "choice": 1.0
@@ -1914,10 +2118,17 @@
       "voicing": "follow",
       "settings": {
         "category": "Output",
-        "description": "Volume, from 0 to 10, of what the Minimoog gives out.",
+        "description": "From 0 to 10, of what the Minimoog gives out.",
+        "distribution": "uniform",
         "highest": 10.0,
         "label": "volume",
         "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
         "type": "number",
         "unit": "none"
       },

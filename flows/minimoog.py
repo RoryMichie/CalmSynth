@@ -92,18 +92,18 @@ mod("moog loudness contour", "level", "moog vca", "amplitude", 0, 1, "moog vca b
 
 # ---- Controllers ----
 CTRL = "Controllers"
-control("moog tune", CTRL, "tune", "Tune: the whole instrument up or down, in semitones, for every oscillator.", unit="semitones", low=-2, high=2, rest=0)
-control("moog modulation mix", CTRL, "modulation mix", "Modulation mix: what the modulation wheel sends, from oscillator 3 alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent oscillator 3 and {10 * value} percent noise. The modulation switches say where it goes.", low=0, high=10, rest=0)
+control("moog tune", CTRL, "tune", "The whole instrument up or down, in semitones, for every oscillator.", unit="semitones", low=-2, high=2, rest=0)
+control("moog modulation mix", CTRL, "modulation mix", "What the modulation wheel sends, from oscillator 3 alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent oscillator 3 and {10 * value} percent noise. The modulation switches say where it goes.", low=0, high=10, rest=0)
 
 # ---- Oscillator bank ----
 OB = "Oscillator Bank"
-control("moog osc mod", OB, "oscillator modulation", "Oscillator modulation: on, the modulation wheel bends oscillators 1 and 2 by the modulation mix, up to 7 semitones either way at the wheel's top: vibrato from oscillator 3 in its LO range, or a rough warble from noise.", kind="choice", options="off, on", rest=1)
+control("moog osc mod", OB, "oscillator modulation", "On, the modulation wheel bends oscillators 1 and 2 by the modulation mix, up to 7 semitones either way at the wheel's top: vibrato from oscillator 3 in its LO range, or a rough warble from noise.", kind="choice", options="off, on", rest=1)
 ranges = "LO, 32', 16', 8', 4', 2'"
 for n in (1, 2, 3):
     cat = f"{OB}, Oscillator {n}"
     lower = f"oscillator {n}"
     rng = f"moog range {n}"
-    control(rng, cat, f"{lower} range", "Range: the octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, " + ("for oscillator 3 an LFO of about 7 hertz." if n == 3 else "a slow wobble rather than a note."), kind="choice", options=ranges, rest=4 if n != 3 else 3)
+    control(rng, cat, f"{lower} range", "The octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, " + ("for oscillator 3 an LFO of about 7 hertz." if n == 3 else "a slow wobble rather than a note."), kind="choice", options=ranges, rest=4 if n != 3 else 3)
     rmap = f"moog range map {n}"
     module("map", rmap)
     say("setting", q(rmap), "entries 6")
@@ -115,14 +115,14 @@ for n in (1, 2, 3):
     mod("moog tune", "value", f"moog osc {n}", "pitch", -2, 2, f"moog tune pitch {n}")
     if n != 1:
         freq = f"moog frequency {n}"
-        control(freq, cat, f"{lower} frequency", "Frequency: the oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.", unit="semitones", low=-7, high=7, rest=0.08 if n == 2 else 0)
+        control(freq, cat, f"{lower} frequency", "The oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.", unit="semitones", low=-7, high=7, rest=0.08 if n == 2 else 0)
         mod(freq, "value", f"moog osc {n}", "pitch", -7, 7, f"moog frequency pitch {n}")
     wave = f"moog waveform {n}"
     names = "triangle, tri-saw, reverse saw, square, wide pulse, narrow pulse" if n != 3 else "triangle, reverse saw, saw, square, wide pulse, narrow pulse"
-    control(wave, cat, f"{lower} waveform", "Waveform: the shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.", kind="choice", options=names, rest=3 if n != 3 else 4)
+    control(wave, cat, f"{lower} waveform", "The shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal.", kind="choice", options=names, rest=3 if n != 3 else 4)
     mod(wave, "choice", f"moog osc {n}", "frame", 0, 1, f"moog waveform frame {n}")
 cat3 = f"{OB}, Oscillator 3"
-control("moog osc 3 control", cat3, "oscillator 3 control", "Oscillator 3 control: on, oscillator 3 follows the keyboard as the others do; off, it stays where its range and frequency put it whatever the key, as a drone, or in LO as an LFO for the modulation wheel.", kind="choice", options="off, on", rest=2)
+control("moog osc 3 control", cat3, "oscillator 3 control", "On, oscillator 3 follows the keyboard as the others do; off, it stays where its range and frequency put it whatever the key, as a drone, or in LO as an LFO for the modulation wheel.", kind="choice", options="off, on", rest=2)
 module("gain", "moog osc 3 keyboard")
 say("connect note pitch", q("moog osc 3 keyboard"), "audio")
 mod("moog osc 3 control", "option 1", "moog osc 3 keyboard", "amplitude", 0, 1, "moog osc 3 keyboard off")
@@ -150,12 +150,12 @@ MX = "Mixer"
 for n in (1, 2, 3):
     vol = f"moog volume {n}"
     sw = f"moog switch {n}"
-    control(vol, MX, f"oscillator {n} volume", "Volume of oscillator {n} into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.".replace("{n}", str(n)), low=0, high=10, rest={1: 8, 2: 6, 3: 0}[n])
-    control(sw, MX, f"oscillator {n} on", f"Oscillator {n} on or off into the mixer.", kind="choice", options="off, on", rest=2 if n != 3 else 1)
+    control(vol, MX, f"oscillator {n} volume", "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.".replace("{n}", str(n)), low=0, high=10, rest={1: 8, 2: 6, 3: 0}[n])
+    control(sw, MX, f"oscillator {n} on", "On or off into the mixer.", kind="choice", options="off, on", rest=2 if n != 3 else 1)
     mod(vol, "value", f"moog mix {n}", "amplitude", 0, 1.2, f"moog mix level {n}")
     mod(sw, "option 2", f"moog mix {n}", "amplitude", 0, 1, f"moog mix on {n}")
-control("moog noise volume", MX, "noise volume", "Volume of the noise into the filter, from 0 to 10.", low=0, high=10, rest=0)
-control("moog noise on", MX, "noise on", "Noise on or off into the mixer.", kind="choice", options="off, on", rest=1)
+control("moog noise volume", MX, "noise volume", "Into the filter, from 0 to 10.", low=0, high=10, rest=0)
+control("moog noise on", MX, "noise on", "On or off into the mixer.", kind="choice", options="off, on", rest=1)
 control("moog noise colour", MX, "noise colour", "White noise is even over every frequency and hisses; pink falls 3 dB an octave and rushes.", kind="choice", options="white, pink", rest=1)
 mod("moog noise volume", "value", "moog mix noise", "amplitude", 0, 1.2, "moog noise level")
 mod("moog noise on", "option 2", "moog mix noise", "amplitude", 0, 1, "moog noise switch")
@@ -169,30 +169,30 @@ say("setting", q("moog cutoff octaves"), "range any")
 say("setting", q("moog cutoff octaves"), "formula", q("2 ^ x"))
 say("set", q("moog filter"), "cutoff 1000")
 mod("moog cutoff octaves", "out", "moog filter", "cutoff", 0.5, 2, "moog cutoff from octaves", "multiplies")
-control("moog cutoff", FL, "filter cutoff", "Cutoff frequency, from -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it.", low=-5, high=5, rest=0)
+control("moog cutoff", FL, "filter cutoff", "From -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it.", low=-5, high=5, rest=0)
 mod("moog cutoff", "value", "moog cutoff octaves", "x", -5, 5, "moog cutoff knob")
 module("function", "moog emphasis curve")
 say("setting", q("moog emphasis curve"), "range any")
 say("setting", q("moog emphasis curve"), "formula", q("0.5 * 60 ^ (x / 10)"))
 say("set", q("moog filter"), "Q 0")
-control("moog emphasis", FL, "filter emphasis", "Emphasis, from 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}.", low=0, high=10, rest=3)
+control("moog emphasis", FL, "filter emphasis", "From 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}.", low=0, high=10, rest=3)
 mod("moog emphasis", "value", "moog emphasis curve", "x", 0, 10, "moog emphasis knob")
 # Out into the Q unchanged: a modulation maps the curve's own ends onto themselves.
 mod("moog emphasis curve", "out", "moog filter", "Q", 0.5 * 60 ** -0.1, 0.5 * 60 ** 0.1, "moog emphasis Q", "adds")
-control("moog contour amount", FL, "filter amount of contour", "Amount of contour, from 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top.", low=0, high=10, rest=6)
+control("moog contour amount", FL, "filter amount of contour", "From 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top.", low=0, high=10, rest=6)
 module("gain", "moog contour depth")
 say("connect", q("moog filter contour"), "level", q("moog contour depth"), "audio")
 mod("moog contour amount", "value", "moog contour depth", "amplitude", 0, 1, "moog contour amount knob")
 mod("moog contour depth", "audio", "moog cutoff octaves", "x", -5, 5, "moog contour octaves")
-control("moog keyboard 1", FL, "filter keyboard control 1", "Keyboard control 1: on, the cutoff follows the keyboard by a third, an octave up the keys moving it a third of an octave. With control 2 too, it follows the keyboard fully.", kind="choice", options="off, on", rest=2)
-control("moog keyboard 2", FL, "filter keyboard control 2", "Keyboard control 2: on, the cutoff follows the keyboard by two thirds. With control 1 too, it follows fully, so the emphasis whistles in tune.", kind="choice", options="off, on", rest=1)
+control("moog keyboard 1", FL, "filter keyboard control 1", "On, the cutoff follows the keyboard by a third, an octave up the keys moving it a third of an octave. With control 2 too, it follows the keyboard fully.", kind="choice", options="off, on", rest=2)
+control("moog keyboard 2", FL, "filter keyboard control 2", "On, the cutoff follows the keyboard by two thirds. With control 1 too, it follows fully, so the emphasis whistles in tune.", kind="choice", options="off, on", rest=1)
 module("gain", "moog keyboard tracking")
 say("set", q("moog keyboard tracking"), "amplitude 0")
 say("connect note pitch", q("moog keyboard tracking"), "audio")
 mod("moog keyboard 1", "option 2", "moog keyboard tracking", "amplitude", 0, 1 / 3, "moog keyboard third", "adds")
 mod("moog keyboard 2", "option 2", "moog keyboard tracking", "amplitude", 0, 2 / 3, "moog keyboard two thirds", "adds")
 mod("moog keyboard tracking", "audio", "moog cutoff octaves", "x", -1 / 12, 1 / 12, "moog keyboard octaves")
-control("moog filter mod", FL, "filter modulation", "Filter modulation: on, the modulation wheel moves the cutoff by the modulation mix, up to 2 octaves either way at the wheel's top.", kind="choice", options="off, on", rest=1)
+control("moog filter mod", FL, "filter modulation", "On, the modulation wheel moves the cutoff by the modulation mix, up to 2 octaves either way at the wheel's top.", kind="choice", options="off, on", rest=1)
 module("gain", "moog filter mod amount")
 say("connect", q("moog wheel"), "audio", q("moog filter mod amount"), "audio")
 mod("moog filter mod", "option 2", "moog filter mod amount", "amplitude", 0, 1, "moog filter mod on")
@@ -202,23 +202,23 @@ mod("moog filter mod amount", "audio", "moog cutoff octaves", "x", -2, 2, "moog 
 for which, env, defaults in (("filter", "moog filter contour", (0.005, 0.4, 3)), ("loudness", "moog loudness contour", (0.002, 0.5, 8))):
     cat = f"Modifiers, {which.capitalize()} contour"
     a, d, s = defaults
-    control(f"moog {which} attack", cat, f"{which} contour attack", "Attack time, from a millisecond to 10 seconds: how long the contour takes to rise at a key.", unit="seconds", low=0.001, high=10, rest=a)
-    control(f"moog {which} decay", cat, f"{which} contour decay", "Decay time, from 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.", unit="seconds", low=0.004, high=35, rest=d)
-    control(f"moog {which} sustain", cat, f"{which} contour sustain", "Sustain level, from 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.", low=0, high=10, rest=s)
+    control(f"moog {which} attack", cat, f"{which} contour attack", "From a millisecond to 10 seconds: how long the contour takes to rise at a key.", unit="seconds", low=0.001, high=10, rest=a)
+    control(f"moog {which} decay", cat, f"{which} contour decay", "From 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.", unit="seconds", low=0.004, high=35, rest=d)
+    control(f"moog {which} sustain", cat, f"{which} contour sustain", "From 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.", low=0, high=10, rest=s)
     mod(f"moog {which} attack", "value", env, "attack", 0.001, 10, f"moog {which} attack time")
     mod(f"moog {which} decay", "value", env, "decay", 0.004, 35, f"moog {which} decay time")
     mod(f"moog {which} sustain", "value", env, "sustain", 0, 1, f"moog {which} sustain level")
     rel = f"moog {which} release"
     module("gain", rel)
     say("connect", q(f"moog {which} decay"), "value", q(rel), "audio")
-control("moog decay switch", "Modifiers", "decay", "Decay switch: on, both contours fall after the key is let go as their decays say; off, the sound stops almost at once.", kind="choice", options="off, on", rest=1)
+control("moog decay switch", "Modifiers", "decay", "On, both contours fall after the key is let go as their decays say; off, the sound stops almost at once.", kind="choice", options="off, on", rest=1)
 for which, env in (("filter", "moog filter contour"), ("loudness", "moog loudness contour")):
     rel = f"moog {which} release"
     mod("moog decay switch", "option 2", rel, "amplitude", 0, 1, f"moog {which} release on")
     mod(rel, "audio", env, "release", -1, 1, f"moog {which} release time", "adds")
 
 # ---- Output ----
-control("moog output volume", "Output", "volume", "Volume, from 0 to 10, of what the Minimoog gives out.", low=0, high=10, rest=7)
+control("moog output volume", "Output", "volume", "From 0 to 10, of what the Minimoog gives out.", low=0, high=10, rest=7)
 mod("moog output volume", "value", "moog volume", "amplitude", 0, 1, "moog output level")
 
 open("flows/minimoog.batch.txt", "w", encoding="utf-8").write("\n".join(lines) + "\n")
