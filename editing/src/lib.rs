@@ -549,6 +549,19 @@ pub fn edit_with(
             *document = trial;
             Ok(Some(made))
         }
+        Command::Randomize { module: id, category, amount, seed } => {
+            let mut trial = document.clone();
+            flows::randomize(&mut trial, module(id), &category, f64::from(amount), seed)?;
+            *document = trial;
+            Ok(None)
+        }
+        Command::SetControls { values } => {
+            let values: Vec<(ModuleId, f32)> = values.iter().map(|v| (module(v.module), v.value)).collect();
+            let mut trial = document.clone();
+            flows::set_controls(&mut trial, &values)?;
+            *document = trial;
+            Ok(None)
+        }
         Command::DissolveFlow { module: id } => {
             let mut trial = document.clone();
             flows::dissolve_flow(&mut trial, module(id))?;

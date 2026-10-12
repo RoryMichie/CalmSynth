@@ -312,3 +312,44 @@ public sealed partial class PatchTreeTests
         ui.Expect("shape triangle");
     }
 }
+
+public sealed partial class PatchTreeTests
+{
+    [Fact]
+    public void RandomizeRollsTheFlowOrTheCategoryAndIsUndoneAndAControlIsPinned()
+    {
+        PatchView.TestSeed = 7;
+        try
+        {
+            Module[] pinnable =
+            [
+                .. Mini()[..1],
+                Mini()[1] with { Settings = [new Setting("pinned", new SwitchValue(false))] },
+                .. Mini()[2..],
+            ];
+            var (ui, link) = Start(pinnable);
+            using var _ui = ui;
+            ui.Press("end");
+            ui.Press("up");
+            ui.Press("alt+shift+r");
+            Assert.Equal(new Randomize(20, null, 1, 7), link.Sent[^1]);
+            ui.Press("right");
+            ui.Press("alt+r");
+            Assert.Equal(new Randomize(20, ["Filter"], 0.3f, 7), link.Sent[^1]);
+            ui.Press("ctrl+alt+r");
+            Assert.Equal(new Randomize(20, null, 0.3f, 7), link.Sent[^1]);
+            ui.Press("ctrl+shift+p");
+            ui.Type("undo randomize");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new SetControls([new ControlValue(21, 5), new ControlValue(22, 2)]), link.Sent[^1]);
+            ui.Press("right");
+            ui.Press("alt+p");
+            Assert.Equal(new SetSetting(21, "pinned", new SwitchChange(true)), link.Sent[^1]);
+        }
+        finally
+        {
+            PatchView.TestSeed = null;
+        }
+    }
+}

@@ -211,6 +211,8 @@ A flow is inserted by the Flow button of every insert's dialog, beside From a pa
 
 Inside a flow opened, a choice control's line is said as the option it rests on, "choice saw", as its line outside is.
 
+Randomize (docs/engine/flows.md, section 7): Alt+R rolls the category under the cursor, a flow's category, or the one a control's line is in, by the randomize amount (Set randomize amount, from 0 to 1, 0.3 until set, remembered); on a flow's own line, the whole flow; in a flow opened, the flow. Ctrl+Alt+R rolls the whole flow from anywhere in it. Shift with either rolls fully, an amount of 1. What is said, once the patch has come: "Randomized Filter." or "Randomized Mini." Undo randomize sets back the controls the last one moved, the last alone. Alt+P pins or unpins the control on the line, said "Pinned." and "Unpinned.", and its line ends ", pinned".
+
 A setting of words (a control's label, category, description, or options) is said as it is, "none" where it is empty, and Enter asks for it in a box.
 
 ## 13. Open

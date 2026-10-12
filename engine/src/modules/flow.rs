@@ -234,7 +234,32 @@ pub struct Control {
     /// always shown.
     pub shown_by: String,
     pub shown_on: String,
+    /// How Randomize rolls it (docs/engine/flows.md, section 7): whether at all, as its maker
+    /// says, and whether the player has pinned it, which keeps it as it is whatever the maker
+    /// says.
+    pub randomized: bool,
+    pub pinned: bool,
+    /// A number's distribution, and its range, the control's own where none is set; the
+    /// normal's mean and sigma as shares of that range, in the unit's space.
+    pub distribution: Distribution,
+    pub random_lowest: Option<f64>,
+    pub random_highest: Option<f64>,
+    pub mean: f64,
+    pub sigma: f64,
+    /// A choice's or a wavetable control's weight for each option, separated by commas; one
+    /// left out is 1, and a wavetable control's custom 0.
+    pub weights: String,
 }
+
+/// How Randomize draws a number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Distribution {
+    Uniform,
+    Normal,
+}
+
+const DISTRIBUTIONS: [Distribution; 2] = [Distribution::Uniform, Distribution::Normal];
+const DISTRIBUTION_WORDS: &[&str] = &["uniform", "normal"];
 
 impl Default for Control {
     fn default() -> Self {
@@ -253,6 +278,14 @@ impl Default for Control {
             chosen: 0,
             shown_by: String::new(),
             shown_on: String::new(),
+            randomized: true,
+            pinned: false,
+            distribution: Distribution::Uniform,
+            random_lowest: None,
+            random_highest: None,
+            mean: 0.5,
+            sigma: 0.25,
+            weights: String::new(),
         }
     }
 }
@@ -305,6 +338,40 @@ impl Control {
         names
     }
 
+    /// The range Randomize draws a number from: its own where its maker set one, and otherwise
+    /// the control's, lowest first.
+    pub fn random_range(&self) -> (f64, f64) {
+        let (low, high) = (self.lowest.min(self.highest), self.lowest.max(self.highest));
+        let (a, b) = (self.random_lowest.unwrap_or(low), self.random_highest.unwrap_or(high));
+        (a.min(b), a.max(b))
+    }
+
+    /// Whether Randomize draws this number in equal ratios, as a frequency or a time is heard:
+    /// in such a unit and above 0 all through its range.
+    pub fn random_in_ratios(&self) -> bool {
+        let (low, high) = self.random_range();
+        unit_is_exponential(unit_words(self.unit)) && low > 0.0 && high > 0.0
+    }
+
+    /// A choice's or a wavetable control's weights, one for each of `count` options.
+    pub fn option_weights(&self, count: usize) -> Vec<f64> {
+        let given: Vec<f64> = self
+            .weights
+            .split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(|w| w.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).unwrap_or(1.0))
+            .collect();
+        (0..count)
+            .map(|k| match given.get(k) {
+                Some(&weight) => weight,
+                // A wavetable control's custom is the player's own, never rolled to.
+                None if self.kind == ControlType::Wavetable && k + 1 == count => 0.0,
+                None => 1.0,
+            })
+            .collect()
+    }
+
     /// A wavetable control's options: its tables' names, then custom.
     pub fn table_options(&self) -> Vec<String> {
         self.tables.0.iter().map(|(name, _)| name.clone()).chain(std::iter::once("custom".to_string())).collect()
@@ -332,6 +399,10 @@ impl ModuleSpec for Control {
 
     fn short_name(&self) -> &'static str {
         "control"
+    }
+
+    fn as_control(&self) -> Option<&Control> {
+        Some(self)
     }
 
     fn settings(&self) -> Vec<Setting> {
@@ -402,6 +473,33 @@ impl ModuleSpec for Control {
             }
             ControlType::SoundIn | ControlType::Out | ControlType::Section => {}
         }
+        if matches!(self.kind, ControlType::Number | ControlType::Choice | ControlType::Wavetable) {
+            let switch = |name, on| Setting { category: "", name, value: SettingValue::Switch(on) };
+            settings.push(switch("randomized", self.randomized));
+            settings.push(switch("pinned", self.pinned));
+            if self.randomized && self.kind == ControlType::Number {
+                let unit = unit_words(self.unit);
+                let number = |name, value| Setting { category: "", name, value: SettingValue::Number { value, unit } };
+                let plain = |name, value| Setting { category: "", name, value: SettingValue::Number { value, unit: "" } };
+                settings.push(Setting {
+                    category: "",
+                    name: "distribution",
+                    value: SettingValue::Choice {
+                        chosen: DISTRIBUTIONS.iter().position(|&d| d == self.distribution).unwrap_or(0),
+                        options: DISTRIBUTION_WORDS,
+                    },
+                });
+                let (lowest, highest) = self.random_range();
+                settings.push(number("random lowest", lowest));
+                settings.push(number("random highest", highest));
+                if self.distribution == Distribution::Normal {
+                    settings.push(plain("mean", self.mean));
+                    settings.push(plain("sigma", self.sigma));
+                }
+            } else if self.randomized {
+                settings.push(text("weights", &self.weights));
+            }
+        }
         settings
     }
 
@@ -410,9 +508,11 @@ impl ModuleSpec for Control {
         match name {
             "type" => {
                 changed.kind = CONTROL_TYPES[change.choice(CONTROL_TYPE_WORDS)?];
-                // A wavetable control starts with one table, a sine, as a new oscillator does.
+                // A wavetable control starts with one table, a sine, as a new oscillator does, and
+                // is not randomized unless its maker says, as a table swapped can click.
                 if changed.kind == ControlType::Wavetable && changed.tables.0.is_empty() {
                     changed.tables.0.push(("sine".to_string(), crate::kinds::sine_table()));
+                    changed.randomized = false;
                 }
             }
             "label" => changed.label = change.text()?.trim().to_string(),
@@ -421,6 +521,22 @@ impl ModuleSpec for Control {
             "options" => changed.options = change.text()?.to_string(),
             "exposes" => changed.exposes = change.text()?.trim().to_string(),
             "shown by" => changed.shown_by = change.text()?.trim().to_string(),
+            "randomized" => changed.randomized = change.switch()?,
+            "pinned" => changed.pinned = change.switch()?,
+            "distribution" => changed.distribution = DISTRIBUTIONS[change.choice(DISTRIBUTION_WORDS)?],
+            "weights" => changed.weights = change.text()?.to_string(),
+            "random lowest" | "random highest" | "mean" | "sigma" => {
+                let value = change.number()?;
+                if !value.is_finite() || (name == "sigma" && value < 0.0) {
+                    return Err(EditError::OutOfRange);
+                }
+                match name {
+                    "random lowest" => changed.random_lowest = Some(value),
+                    "random highest" => changed.random_highest = Some(value),
+                    "mean" => changed.mean = value,
+                    _ => changed.sigma = value,
+                }
+            }
             "shown on" => changed.shown_on = change.text()?.to_string(),
             "tables" => {
                 let count = change.whole(1, MOST_TABLES as i64)? as usize;

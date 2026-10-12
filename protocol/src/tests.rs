@@ -1038,6 +1038,14 @@ fn requests() {
     );
     check("request-update-flow", request(31, Command::UpdateFlow { module: 3 }));
     check(
+        "request-randomize",
+        request(35, Command::Randomize { module: 3, category: vec!["Filter".into()], amount: 0.25, seed: 7 }),
+    );
+    check(
+        "request-set-controls",
+        request(36, Command::SetControls { values: vec![ControlValue { module: 4, value: 2.0 }] }),
+    );
+    check(
         "request-load-table-into",
         request(34, Command::LoadTableInto { module: 4, setting: "table 2".into(), path: r"C:\Tables\square.wav".into() }),
     );

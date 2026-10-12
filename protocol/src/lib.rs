@@ -781,6 +781,13 @@ pub enum Place {
     Free,
 }
 
+/// A control and what it is set to, for [`Command::SetControls`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ControlValue {
+    pub module: u32,
+    pub value: f32,
+}
+
 /// A change to the patch, most of them the controller's gestures.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -847,6 +854,22 @@ pub enum Command {
     /// reply's `made` is the flow.
     MakeFlow {
         modules: Vec<u32>,
+    },
+    /// Rolls the controls of a flow, or of one category of it, `category` its path outermost
+    /// first, empty for the whole flow: each the maker lets be randomized and the player has
+    /// not pinned is moved `amount` of the way, from 0 to 1, towards a value drawn as its maker
+    /// says, hidden ones too. `seed` draws the same values again.
+    Randomize {
+        module: u32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        category: Vec<String>,
+        amount: f32,
+        seed: u64,
+    },
+    /// Sets controls of flows where a randomize left them before, each `module` to its `value`:
+    /// a number's or a choice's rest, or a wavetable control's table chosen, from 0.
+    SetControls {
+        values: Vec<ControlValue>,
     },
     /// Takes everything out of a flow into the flow around it, and deletes the flow.
     DissolveFlow {

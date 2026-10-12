@@ -393,6 +393,10 @@ public sealed class CalmSynthSettings
 
     /// <summary>Where a patch was last saved or opened.</summary>
     public string? PatchFolder { get; set; }
+    /// <summary>How far Randomize moves each control towards what it draws,
+    /// from 0 to 1, as the player last set it.</summary>
+    public double? RandomizeAmount { get; set; }
+
     /// <summary>Where flow files were last saved or inserted from.</summary>
     public string? FlowFolder { get; set; }
 

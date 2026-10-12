@@ -348,6 +348,12 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
             .collect();
         kept.insert(face.label.clone(), (face.kind, rest, joined));
     }
+    // The player's pins, which an update keeps by label.
+    let pinned: Vec<String> = faces
+        .iter()
+        .filter(|face| document.module(face.control).and_then(|spec| spec.as_control()).is_some_and(|c| c.pinned))
+        .map(|face| face.label.clone())
+        .collect();
     // Read before anything is removed, so that a file that cannot be read leaves the flow.
     crate::read_patch(&path)?;
     let mut trial = document.clone();
@@ -371,6 +377,12 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
         }
         if faces_in(kind) && kind != ControlType::SoundIn {
             trial.set_rest(face.control.port(0), rest).map_err(|e| e.to_string())?;
+        }
+        if pinned.contains(&face.label)
+            && let Some(spec) = trial.spec(face.control)
+            && let Ok(changed) = spec.with_setting("pinned", &SettingChange::Switch(true))
+        {
+            trial.replace(face.control, changed).map_err(|e| e.to_string())?;
         }
         // An exposed input keeps where it was set.
         if kind == ControlType::Exposed
@@ -732,4 +744,146 @@ mod tests {
         assert_eq!(work_out("exp(0) + exp", &values), Some(101.0));
         assert_eq!(work_out("2 +", &values), None);
     }
+}
+
+/// A stream of numbers drawn from a seed: splitmix64, whose every seed gives a sequence of its
+/// own, so a randomize given the same seed draws the same values.
+struct Draws(u64);
+
+impl Draws {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// From 0 up to 1.
+    fn uniform(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// From the normal distribution of mean 0 and deviation 1, by Box and Muller.
+    fn normal(&mut self) -> f64 {
+        let u = 1.0 - self.uniform();
+        let v = self.uniform();
+        (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
+    }
+
+    /// One of the options by their weights; none where they are all 0.
+    fn weighted(&mut self, weights: &[f64]) -> Option<usize> {
+        let total: f64 = weights.iter().sum();
+        let mut at = self.uniform() * total;
+        if total <= 0.0 {
+            return None;
+        }
+        for (k, &weight) in weights.iter().enumerate() {
+            if at < weight {
+                return Some(k);
+            }
+            at -= weight;
+        }
+        weights.iter().rposition(|&w| w > 0.0)
+    }
+}
+
+/// Rolls the controls of a flow, or of one category of it, `category` its path outermost
+/// first, empty for the whole flow (docs/engine/flows.md, section 7). Each control its maker
+/// lets be randomized and the player has not pinned, hidden or not, is moved `amount` of the
+/// way, from 0 to 1, towards a value drawn as its maker says: a number uniformly or by a normal
+/// truncated to its range (drawn again until it falls inside, not held to the ends, which would
+/// heap the ends), in equal ratios for hertz, times, and multipliers; a choice by its weights,
+/// taken with a chance of `amount`. How many were moved.
+pub fn randomize(document: &mut Document, flow: ModuleId, category: &[String], amount: f64, seed: u64) -> Result<usize, String> {
+    if !document.is_flow(flow) {
+        return Err("that module is not a flow".into());
+    }
+    let amount = amount.clamp(0.0, 1.0);
+    let mut draws = Draws(seed);
+    let mut moved = 0;
+    let within = |path: &[String]| {
+        path.len() >= category.len() && path.iter().zip(category).all(|(a, b)| a.eq_ignore_ascii_case(b.trim()))
+    };
+    for face in flows::interface(document, flow) {
+        if !within(&face.category) {
+            continue;
+        }
+        let Some(control) = document.module(face.control).and_then(|spec| spec.as_control()).cloned() else {
+            continue;
+        };
+        if !control.randomized || control.pinned {
+            continue;
+        }
+        match control.kind {
+            ControlType::Number => {
+                let (low, high) = control.random_range();
+                let ratios = control.random_in_ratios();
+                let into = |x: f64| if ratios { x.ln() } else { x };
+                let out = |y: f64| if ratios { y.exp() } else { y };
+                let (a, b) = (into(low), into(high));
+                let drawn = match control.distribution {
+                    calmsynth_engine::modules::Distribution::Uniform => a + draws.uniform() * (b - a),
+                    calmsynth_engine::modules::Distribution::Normal => {
+                        let (mean, sigma) = (a + control.mean * (b - a), control.sigma * (b - a));
+                        let mut drawn = None;
+                        for _ in 0..64 {
+                            let y = mean + sigma * draws.normal();
+                            if (a..=b).contains(&y) {
+                                drawn = Some(y);
+                                break;
+                            }
+                        }
+                        // A mean far outside the range, or no sigma: as near as the range lets.
+                        drawn.unwrap_or(mean.clamp(a, b))
+                    }
+                };
+                let rest = f64::from(document.rest(face.control.port(0)).unwrap_or(low as f32));
+                let was = if ratios && rest <= 0.0 { a } else { into(rest) };
+                let value = out(was + amount * (drawn - was));
+                document.set_rest(face.control.port(0), value as f32).map_err(|e| e.to_string())?;
+                moved += 1;
+            }
+            ControlType::Choice => {
+                let weights = control.option_weights(control.option_names().len());
+                let (take, pick) = (draws.uniform(), draws.weighted(&weights));
+                if let Some(pick) = pick.filter(|_| take < amount) {
+                    document.set_rest(face.control.port(0), (pick + 1) as f32).map_err(|e| e.to_string())?;
+                    moved += 1;
+                }
+            }
+            ControlType::Wavetable => {
+                let weights = control.option_weights(control.table_options().len());
+                let (take, pick) = (draws.uniform(), draws.weighted(&weights));
+                if let Some(pick) = pick.filter(|_| take < amount) {
+                    set_chosen(document, face.control, pick)?;
+                    moved += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(moved)
+}
+
+/// A wavetable control's table chosen, put into its oscillator.
+fn set_chosen(document: &mut Document, control: ModuleId, chosen: usize) -> Result<(), String> {
+    let spec = document.spec(control).ok_or("there is no such module")?;
+    let changed = spec.with_setting("chosen", &SettingChange::Choice(chosen)).map_err(|e| e.to_string())?;
+    document.replace(control, changed).map_err(|e| e.to_string())?;
+    apply_wavetable_choice(document, control)
+}
+
+/// Sets controls where a randomize found them: a number's or a choice's rest, or a wavetable
+/// control's table chosen.
+pub fn set_controls(document: &mut Document, values: &[(ModuleId, f32)]) -> Result<(), String> {
+    for &(control, value) in values {
+        let kind = document.module(control).and_then(|spec| spec.as_control()).map(|c| c.kind);
+        match kind {
+            Some(ControlType::Wavetable) => set_chosen(document, control, value.max(0.0) as usize)?,
+            Some(_) => document.set_rest(control.port(0), value).map_err(|e| e.to_string())?,
+            None => return Err("that module is not a control".into()),
+        }
+    }
+    Ok(())
 }

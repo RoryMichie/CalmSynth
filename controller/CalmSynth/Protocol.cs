@@ -365,6 +365,8 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(UpdateFlow), "update_flow")]
 [JsonDerivedType(typeof(MakeFlow), "make_flow")]
 [JsonDerivedType(typeof(DissolveFlow), "dissolve_flow")]
+[JsonDerivedType(typeof(Randomize), "randomize")]
+[JsonDerivedType(typeof(SetControls), "set_controls")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetAuthor), "set_author")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
@@ -435,6 +437,28 @@ public sealed record MakeFlow(IReadOnlyList<uint> Modules) : Command
 {
     public bool Equals(MakeFlow? other) => other is not null && Modules.SequenceEqual(other.Modules);
     public override int GetHashCode() => Modules.Count;
+}
+/// <summary>A flow's controls rolled, or one category's, each the maker
+/// lets be randomized and the player has not pinned moved Amount of the way
+/// towards what is drawn from Seed.</summary>
+public sealed record Randomize(
+    uint Module,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Category,
+    float Amount, ulong Seed) : Command
+{
+    public bool Equals(Randomize? other) =>
+        other is not null && Module == other.Module && Amount == other.Amount && Seed == other.Seed
+        && (Category ?? []).SequenceEqual(other.Category ?? []);
+    public override int GetHashCode() => HashCode.Combine(Module, Amount, Seed);
+}
+/// <summary>A control and what it is set to: a rest, or a wavetable
+/// control's table chosen.</summary>
+public sealed record ControlValue(uint Module, float Value);
+/// <summary>Controls set back where a randomize found them.</summary>
+public sealed record SetControls(IReadOnlyList<ControlValue> Values) : Command
+{
+    public bool Equals(SetControls? other) => other is not null && Values.SequenceEqual(other.Values);
+    public override int GetHashCode() => Values.Count;
 }
 /// <summary>Everything a flow holds out into the flow around it, and the
 /// flow deleted.</summary>

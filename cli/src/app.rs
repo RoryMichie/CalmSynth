@@ -202,6 +202,18 @@ enum Action {
     },
     /// Replaces what a flow holds with what its file holds now, each control kept by its label.
     UpdateFlow { flow: String },
+    /// Rolls a flow's controls as its maker says, or one category's: "Oscillators, Oscillator 2".
+    Randomize {
+        flow: String,
+        #[arg(long)]
+        category: Option<String>,
+        /// How far each moves towards what is drawn, from 0 to 1.
+        #[arg(long, default_value_t = 1.0)]
+        amount: f32,
+        /// Draws the same again; otherwise drawn from the clock.
+        #[arg(long)]
+        seed: Option<u64>,
+    },
     /// Adds modules of a patch in a file, by their names there, with the connections among
     /// them and to the note, the voice sum, and the output, joined where the place says; every
     /// one that feeds nothing chosen is joined there. `--replace <module>` puts them in that
@@ -2164,6 +2176,18 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             replace: replace.map(|name| module(&name).map(|m| m.id)).transpose()?,
         },
         Action::UpdateFlow { flow } => Command::UpdateFlow { module: module(&flow)?.id },
+        Action::Randomize { flow, category, amount, seed } => {
+            let seed = seed.unwrap_or_else(|| {
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
+            });
+            println!("Seed {seed}.");
+            Command::Randomize {
+                module: module(&flow)?.id,
+                category: category.map(|c| c.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()).unwrap_or_default(),
+                amount,
+                seed,
+            }
+        }
         Action::Replace { module: name, kind } => Command::Replace {
             module: module(&name)?.id,
             module_kind: kind_key(&kind)?,

@@ -1,0 +1,13 @@
+{
+  "type": "request",
+  "id": 36,
+  "command": {
+    "kind": "set_controls",
+    "values": [
+      {
+        "module": 4,
+        "value": 2.0
+      }
+    ]
+  }
+}

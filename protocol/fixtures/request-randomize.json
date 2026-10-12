@@ -1,0 +1,13 @@
+{
+  "type": "request",
+  "id": 35,
+  "command": {
+    "kind": "randomize",
+    "module": 3,
+    "category": [
+      "Filter"
+    ],
+    "amount": 0.25,
+    "seed": 7
+  }
+}

@@ -35,6 +35,8 @@ Settings, in this order, which is the order a patch file sets them in:
 * For an exposed control: exposes, text, the name of a module within the flow (or a flow within it); part, text, the name of one of its inputs or settings, or empty for the whole module. One that names no module within the flow shows nothing.
 * For a wavetable control: exposes, the wavetable oscillator it chooses for; tables, 1 to 16, how many it holds, a new one a sine; table 1 to table n, each a wavetable with its name, loaded from a file (`load_table_into`) and saved in the patch and the flow file as any table is; chosen, the tables' names and then custom.
 
+* For a number, a choice, or a wavetable control, how Randomize rolls it (docs/engine/flows.md, section 7): randomized, a switch, on for a new number or choice and off for a new wavetable control; pinned, the player's, which keeps it through every Randomize. Where randomized, for a number: distribution, uniform or normal; random lowest and random highest, the control's own until set; and for a normal, mean (0.5) and sigma (0.25), shares of the random range in its space. For a choice or a wavetable control: weights, one an option separated by commas, 1 where left out and a wavetable control's custom 0.
+
 Changing the type or the count of options changes the ports; one with something connected to a port it would lose is refused, as any setting is.
 
 ## 3. How it works

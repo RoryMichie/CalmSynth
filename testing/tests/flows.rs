@@ -618,3 +618,109 @@ fn a_control_s_condition_is_on_its_face() {
     let face = calmsynth_editing::flows::face(&synth.document, flow, control).unwrap();
     assert_eq!((face.shown_by.as_str(), face.shown_on.clone()), ("shape", vec!["saw".to_string(), "square".to_string()]));
 }
+
+/// A flow of a cutoff from 20 Hz to 20 kHz, a choice of three, and a drive in a category of its
+/// own, for randomizing.
+fn rollable() -> (Document, ModuleId, ModuleId, ModuleId, ModuleId) {
+    let mut document = Document::new();
+    let flow = document.add(calmsynth_engine::modules::Flow::default());
+    let cutoff = document.add(Control::number("cutoff", 20.0, 20_000.0, "Hz"));
+    let shape = document.add(Control::choice("shape", "sine, saw, square"));
+    let drive = document.add(Control { category: "Drive".into(), ..Control::number("drive", 0.0, 10.0, "") });
+    for control in [cutoff, shape, drive] {
+        document.set_flow(control, Some(flow)).unwrap();
+    }
+    (document, flow, cutoff, shape, drive)
+}
+
+fn set(document: &mut Document, module: ModuleId, name: &str, change: SettingChange) {
+    let spec = document.spec(module).unwrap().with_setting(name, &change).unwrap();
+    document.replace(module, spec).unwrap();
+}
+
+use calmsynth_editing::flows::randomize;
+
+#[test]
+fn a_randomize_draws_hertz_in_equal_ratios_and_the_same_seed_draws_the_same() {
+    let (document, flow, cutoff, _, _) = rollable();
+    let mut below = 0;
+    for seed in 0..2000 {
+        let mut rolled = document.clone();
+        randomize(&mut rolled, flow, &[], 1.0, seed).unwrap();
+        let value = rolled.rest(cutoff.port(0)).unwrap();
+        assert!((20.0..=20_000.0).contains(&value));
+        // Half below the geometric middle, 632 Hz, where a draw in hertz would put a thousandth.
+        below += usize::from(value < 632.0);
+        let mut again = document.clone();
+        randomize(&mut again, flow, &[], 1.0, seed).unwrap();
+        assert_eq!(again.rest(cutoff.port(0)), Some(value));
+    }
+    assert!((900..1100).contains(&below), "{below}");
+}
+
+#[test]
+fn a_normal_is_drawn_within_its_range_about_its_mean() {
+    let (mut document, flow, _, _, drive) = rollable();
+    set(&mut document, drive, "distribution", SettingChange::Choice(1));
+    set(&mut document, drive, "mean", SettingChange::Number(0.8));
+    set(&mut document, drive, "sigma", SettingChange::Number(0.1));
+    let values: Vec<f32> = (0..2000)
+        .map(|seed| {
+            let mut rolled = document.clone();
+            randomize(&mut rolled, flow, &[], 1.0, seed).unwrap();
+            rolled.rest(drive.port(0)).unwrap()
+        })
+        .collect();
+    assert!(values.iter().all(|v| (0.0..=10.0).contains(v)));
+    let mean = values.iter().sum::<f32>() / values.len() as f32;
+    // Truncated at 10, a tenth of the range above a mean of 8 at two sigmas: a little below 8.
+    assert!((7.6..8.0).contains(&mean), "{mean}");
+    // Not heaped at the top, as holding to the range would.
+    assert!(values.iter().filter(|&&v| v >= 9.99).count() < 20);
+}
+
+#[test]
+fn a_randomize_leaves_what_is_pinned_or_not_randomized_or_outside_its_category_and_moves_by_its_amount() {
+    let (mut document, flow, cutoff, shape, drive) = rollable();
+    set(&mut document, cutoff, "pinned", SettingChange::Switch(true));
+    set(&mut document, shape, "randomized", SettingChange::Switch(false));
+    let before = |document: &Document| (document.rest(cutoff.port(0)), document.rest(shape.port(0)), document.rest(drive.port(0)));
+    let was = before(&document);
+    let mut rolled = document.clone();
+    randomize(&mut rolled, flow, &[], 1.0, 7).unwrap();
+    assert_eq!(before(&rolled).0, was.0);
+    assert_eq!(before(&rolled).1, was.1);
+    assert_ne!(before(&rolled).2, was.2);
+    // A category alone.
+    set(&mut document, cutoff, "pinned", SettingChange::Switch(false));
+    let mut drive_only = document.clone();
+    randomize(&mut drive_only, flow, &["drive".into()], 1.0, 7).unwrap();
+    assert_eq!(before(&drive_only).0, was.0);
+    // An amount of 0 moves nothing; of a half, halfway in the unit's space.
+    let mut none = document.clone();
+    randomize(&mut none, flow, &[], 0.0, 7).unwrap();
+    assert_eq!(before(&none), was);
+    let mut full = document.clone();
+    randomize(&mut full, flow, &[], 1.0, 9).unwrap();
+    let mut half = document.clone();
+    randomize(&mut half, flow, &[], 0.5, 9).unwrap();
+    let (rest, drawn) = (f64::from(was.2.unwrap()), f64::from(before(&full).2.unwrap()));
+    assert!((f64::from(before(&half).2.unwrap()) - (rest + 0.5 * (drawn - rest))).abs() < 1e-5);
+    // Undone by setting the controls back.
+    calmsynth_editing::flows::set_controls(&mut full, &[(drive, was.2.unwrap())]).unwrap();
+    assert_eq!(full.rest(drive.port(0)), was.2);
+}
+
+#[test]
+fn a_choice_is_drawn_by_its_weights() {
+    let (mut document, flow, _, shape, _) = rollable();
+    set(&mut document, shape, "weights", SettingChange::Text("0, 1, 3".into()));
+    let mut counts = [0; 3];
+    for seed in 0..4000 {
+        let mut rolled = document.clone();
+        randomize(&mut rolled, flow, &[], 1.0, seed).unwrap();
+        counts[rolled.rest(shape.port(0)).unwrap() as usize - 1] += 1;
+    }
+    assert_eq!(counts[0], 0);
+    assert!((850..1150).contains(&counts[1]) && (2850..3150).contains(&counts[2]), "{counts:?}");
+}

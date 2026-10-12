@@ -128,7 +128,7 @@ internal sealed partial class PatchView
             {
                 var chosen = control.Settings.FirstOrDefault(s => s.Name == "chosen")?.Value as ChoiceValue;
                 var option = chosen is not null && chosen.Chosen < chosen.Options.Count ? chosen.Options[(int)chosen.Chosen] : "";
-                var choice = node($"m{control.Id}schosen", Part.Setting, control.Id, $"{label} {option}");
+                var choice = node($"m{control.Id}schosen", Part.Setting, control.Id, $"{label} {option}" + Pinned(control));
                 choice.Setting = "chosen";
                 Under(face.Category).Add(choice);
                 continue;
@@ -157,7 +157,7 @@ internal sealed partial class PatchView
                         options[Math.Clamp((int)Math.Round(choice.Rest) - 1, 0, options.Count - 1)],
                     _ => null,
                 };
-                line = node(key, Part.Input, control.Id, said is null ? $"{label} in" : $"{label} {said}");
+                line = node(key, Part.Input, control.Id, (said is null ? $"{label} in" : $"{label} {said}") + Pinned(control));
                 line.Said = said;
                 if (input is not null)
                     Arrived(key, input.Rest);
@@ -256,6 +256,11 @@ internal sealed partial class PatchView
         });
     }
 
+    /// <summary>", pinned" for a control the player has pinned against
+    /// Randomize.</summary>
+    private static string Pinned(Module control) =>
+        control.Settings.FirstOrDefault(s => s.Name == "pinned")?.Value is SwitchValue { On: true } ? ", pinned" : "";
+
     /// <summary>A label without the name of the category it is in, where it
     /// begins with it and has more, case aside.</summary>
     internal static string Within(string category, string label) =>
@@ -280,8 +285,122 @@ internal sealed partial class PatchView
         return null;
     }
 
+    /// <summary>For the tests: what Randomize draws from, in place of the clock.</summary>
+    internal static ulong? TestSeed;
+
+    /// <summary>The controls a randomize moved and where they were, for
+    /// Undo randomize: the last one alone.</summary>
+    private List<ControlValue>? _beforeRandom;
+
+    private double RandomAmount => Math.Clamp(settings.RandomizeAmount ?? 0.3, 0, 1);
+
+    /// <summary>Where the cursor's randomize acts: the flow, and the path of
+    /// the category, empty for the whole flow. On a flow's line, the whole
+    /// flow; on a category of one, that category; on a control's line, the
+    /// category it is in; in a flow opened, the flow.</summary>
+    private (Module Flow, IReadOnlyList<string> Category)? RandomTarget(bool whole)
+    {
+        if (Cursor is not { } node || _patch is not { } patch)
+            return null;
+        Module? FlowOf(uint id) => patch.Modules.FirstOrDefault(m => m.Id == id && m.Kind == "flow");
+        var module = ModuleOf(node);
+        if (module is { Kind: "flow" } && FlowOf(module.Id) is { } flow)
+        {
+            if (whole || node.Part != Part.Category)
+                return (flow, []);
+            var key = $"m{flow.Id}g/";
+            return (flow, node.Key.StartsWith(key, StringComparison.Ordinal) ? node.Key[key.Length..].Split('/') : []);
+        }
+        if (module?.Flow is { } holder && holder != InFlow && FlowOf(holder) is { } outer)
+            return (outer, whole ? [] : module.Face?.Category ?? []);
+        if (InFlow is { } inFlow && FlowOf(inFlow) is { } opened)
+            return (opened, []);
+        return null;
+    }
+
+    private void RandomizeHere(bool whole, bool full)
+    {
+        if (RandomTarget(whole) is not var (flow, category) || _patch is not { } patch)
+        {
+            app.Announce("Can only randomize a flow.");
+            return;
+        }
+        // Where its controls are now, for Undo randomize.
+        _beforeRandom = [.. patch.Modules
+            .Where(m => m.Flow == flow.Id && m.Face is { Kind: FaceKind.Number or FaceKind.Choice or FaceKind.Wavetable })
+            .Select(m => new ControlValue(m.Id, m.Face!.Kind == FaceKind.Wavetable
+                ? (m.Settings.FirstOrDefault(s => s.Name == "chosen")?.Value as ChoiceValue)?.Chosen ?? 0
+                : m.Inputs.Count > 0 ? m.Inputs[0].Rest : 0))];
+        var seed = TestSeed ?? (ulong)DateTime.UtcNow.Ticks;
+        var amount = full ? 1 : (float)RandomAmount;
+        if (Send(new Randomize(flow.Id, category.Count == 0 ? null : category, amount, seed)))
+            _toSay = category.Count == 0 ? $"Randomized {flow.Name}." : $"Randomized {category[^1]}.";
+    }
+
     private void AddFlowCommands(CommandSet commands)
     {
+        foreach (var (name, combo, whole, full) in new[]
+                 {
+                     ("Randomize", KeyCombo.WithAlt(Key.Char('r')), false, false),
+                     ("Randomize fully", KeyCombo.AltShift(Key.Char('r')), false, true),
+                     ("Randomize whole flow", new KeyCombo(Key.Char('r'), true, true, false), true, false),
+                     ("Randomize whole flow fully", new KeyCombo(Key.Char('r'), true, true, true), true, true),
+                 })
+            commands.Add(new Lightspeed.Core.Command
+            {
+                Name = name,
+                Category = "Flows",
+                Binding = combo,
+                Execute = () => RandomizeHere(whole, full),
+            });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Undo randomize",
+            Category = "Flows",
+            Execute = () =>
+            {
+                if (_beforeRandom is not { } before)
+                {
+                    app.Announce("Nothing has been randomized.");
+                    return;
+                }
+                _beforeRandom = null;
+                if (Send(new SetControls(before)))
+                    _toSay = "Randomize undone.";
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Set randomize amount",
+            Category = "Flows",
+            Execute = () => AskNumber(RandomAmount, value =>
+            {
+                if (value < 0 || value > 1)
+                {
+                    app.Announce("From 0 to 1.");
+                    return false;
+                }
+                settings.RandomizeAmount = value;
+                return true;
+            }),
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Pin",
+            Category = "Flows",
+            Binding = KeyCombo.WithAlt(Key.Char('p')),
+            Execute = () =>
+            {
+                if (Cursor is not { } node || ModuleOf(node) is not { Face.Kind: FaceKind.Number or FaceKind.Choice or FaceKind.Wavetable } control
+                    || control.Settings.FirstOrDefault(s => s.Name == "pinned")?.Value is not SwitchValue pinned)
+                {
+                    app.Announce("Can only pin a control of a flow.");
+                    return;
+                }
+                if (Send(new SetSetting(control.Id, "pinned", new SwitchChange(!pinned.On))))
+                    _toSay = pinned.On ? "Unpinned." : "Pinned.";
+            },
+        });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Open flow",

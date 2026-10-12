@@ -1468,6 +1468,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
+    /// The control it is, where it is a flow's control (docs/modules/flows/control.md), for the
+    /// editing side to read whole.
+    fn as_control(&self) -> Option<&crate::modules::Control> {
+        None
+    }
+
     /// Whether it is an oscillator, whose voicing a new one inserted beside it takes.
     fn is_oscillator(&self) -> bool {
         false
