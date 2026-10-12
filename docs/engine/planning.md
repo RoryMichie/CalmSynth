@@ -113,7 +113,37 @@ Voices are added in the order of their numbers whatever the shards, and a module
 
 A module is handed all its sounding voices at once so it may compute several together; one with no use for that is written as a `Voice` and wrapped in `Each`. A global module is a module with one voice. Voices a per-voice module is not asked to advance stand still. A module may keep its own time where working every sample would cost too much, provided it is counted so as to fall at the same samples however the stream is cut: the resonator looks at its inputs every 16 samples, counted from when the voice was built, and at once at a note's start and a key let go, both of which fall where spans are cut anyway.
 
-## 9. Tests
+## 9. Standing still
+
+What nothing hears for a whole chunk is not run: an option of a flow's choice not chosen, which is the case it was made for (docs/modules/flows/control.md), so a choice of ten filters costs one.
+
+### 9.1. Gates
+
+A module whose spec says so silences a sound with a level (`ModuleSpec::silences`): while the level hears exactly 0, every output is 0 whatever the sound. A gain's amplitude silences its audio. A gate is a level that is known before a chunk to be 0 throughout it. The plan finds them, a connection at a time:
+
+* a connection that multiplies, with no delay, into a level that silences a sound of the same body;
+* from a modulation whose lowest is 0, whose minimum and maximum nothing is connected to, and whose signal is one connection, adding with no delay;
+* from an option of a choice control that plays for all voices.
+
+Where such an option's level is 0 for the chunk and the modulation's minimum rests at exactly 0 and is not moving, the modulation gives exactly 0 (its minimum, the option being at its lowest), and the level hears 0 times whatever else it hears: the gate is closed for the chunk. A choice's levels turn towards the option chosen only where a chunk begins (docs/modules/flows/control.md, section 3), so the choice knows, as the chunk begins, which options are 0 throughout it (`Module::quiet`): those at 0 that it is not turning to.
+
+### 9.2. What stands still
+
+A slot may stand still where it is on no cycle, is not the output, and something is connected to it; the plan lists those whose every connection goes into a sound a gate silences or into another that may, last in the run order first, each with where its connections go. Where a chunk begins, before the voices are let go (`Handover::begin_chunk`):
+
+1. The modules that ask are told the chunk begins (`ModuleSpec::chunked`, `Module::chunk_begins`): the choices turn.
+2. Each gate is closed or open.
+3. Each slot that may, last in the run order first, stands still for the chunk where every connection from it goes into a sound a closed gate silences or into a slot standing still. Later slots are settled first, so one pass settles all.
+
+A slot standing still takes its inputs as ever, so that the rings it reads stay in step, and is not run: its outputs are 0, which its rings carry on. It holds no voice (`Handover::holds`). A module standing still is told of notes, voices ended, and rests as any is; it does not move otherwise. When it is heard again it forgets what it held (`Module::forget`), which for a module of voices is what each voice forgets when it is let go (`Voice::ended`): a reverb chosen again starts from silence, as a pedal switched on does, and its tail from before is not heard. A new plan begins with nothing standing still, and a module carried into it that stood still forgets likewise.
+
+Standing still changes what a module holds, so the samples are not those of a patch run whole; they are the same whatever the blocks, among shards, and as the reference, which finds the gates and what stands still afresh (testing/src/reference.rs). What is heard is the same to the bit while nothing changes: an option standing still sounds as its modules muted.
+
+### 9.3. What it costs
+
+Nothing for a patch with no gates: no slot may stand still, and only the choices are told where chunks begin. With gates, a pass over the slots that may and the gates once a chunk. Whatever stands still costs the taking of its inputs.
+
+## 10. Tests
 
 * testing/tests/scheduler.rs: any random patch, whatever is played, gives the same bits in blocks of any size and the same bits as the reference; a patch with a cycle likewise.
 * testing/tests/taps.rs: a tapped output nothing is connected to is written, the same bits as connected (it fails with taps left unmarked).
@@ -121,8 +151,10 @@ A module is handed all its sounding voices at once so it may compute several tog
 * testing/tests/shards.rs: random patches and playing split among 2 to 8 shards on threads of their own, random edits while playing, and every stress patch split eight ways, all to the bit; the host's threads asked only where two shards have voices.
 * engine/src/plan.rs's own: Tarjan on a chain and a cycle, a chain of 200,000 not overflowing the stack, the order within a group.
 * The deliberate breakages each caught: cycles run a span at a time, no padding, sums made in the opposite order, voices added in the order of their shards, shards' modules built with their own numbers.
+* testing/tests/standing.rs: an option not chosen stands still, its filter alone as its gain is heard, and sounds to the bit as its modules muted; a modulation whose minimum rests anywhere but 0 silences nothing; a choice moved while notes play, inside chunks and across them, the same bits in blocks of 1 to 4096, among 2 and 5 shards, threaded and in turn, and as the reference; a delay's echo turned off as it plays and on again with nothing played since gives nothing of what its line held. The random patches have gains whose amplitude an option multiplies, often fed by an oscillator of their own, so that about an eighth of them have something standing still, held to the reference and the shards with everything else. Deliberate breakages caught: every gate taken as closed; a global module heard again not told to forget.
+* testing/tests/forgetting.rs: every kind that takes sound in, run on a rough noise, told to forget, and given silence, gives what one built afresh gives, to the bit.
 
-## 10. Open
+## 11. Open
 
 * A cycle through a delay could run a chunk at a time: a delay promising a chunk of latency could stand for the cycle's delayed connection, so that loops of one's own are cheap.
 * A per-sample way in for a module on a cycle, tighter than the general step, would take most of what a cycle still costs.

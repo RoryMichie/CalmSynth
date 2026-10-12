@@ -137,6 +137,17 @@ impl Reverb {
         }
     }
 
+    /// Silence, as when it was made: every line, allpass, and filter emptied.
+    pub fn clear(&mut self) {
+        for line in self.lines.iter_mut().chain(&mut self.pre) {
+            line.clear();
+        }
+        for allpass in self.diffusers.iter_mut().flatten() {
+            allpass.line.clear();
+        }
+        self.filters = [0.0; LINES];
+    }
+
     /// Works out each line's gain and pole again where the decays have changed.
     fn tune(&mut self, decay: f32, top_decay: f32) {
         if self.heard == Some((decay, top_decay)) {

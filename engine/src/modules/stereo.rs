@@ -186,6 +186,16 @@ impl Voice for BinauralVoice {
             }
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        for line in &mut self.lines {
+            line.clear();
+        }
+        self.shadows = [Shadow::default(); 2];
+        self.set_for = [[u32::MAX; 3]; 2];
+        self.delays = [0.0; 2];
+    }
 }
 
 // ── The imager ──
@@ -362,5 +372,10 @@ impl Voice for ImagerVoice {
                 self.imager
                     .next(l[at], r[at], width[at], g, drift[at], drift_rate[at]);
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.imager.clear();
     }
 }

@@ -203,6 +203,21 @@ impl Plate {
         }
     }
 
+    /// Silence, as when it was made: every line emptied and back at its start, the shelves still,
+    /// and the glides and the sweep where they began.
+    pub fn clear(&mut self) {
+        self.buffer.fill(0.0);
+        for line in self.allpasses.iter_mut().flatten().chain(&mut self.long) {
+            line.at = 0;
+            line.last = 0.0;
+        }
+        self.shelves = [[Shelf::default(); 2]; 2];
+        self.glides = [[Glide::default(); 4]; 2];
+        self.settled = false;
+        self.phase = 0.0;
+        self.back = [0.0; 2];
+    }
+
     #[inline(always)]
     fn allpass(buffer: &mut [f32], line: &mut Line, x: f32, samples: f32) -> f32 {
         let whole = samples.floor();

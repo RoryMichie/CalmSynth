@@ -688,4 +688,16 @@ impl Voice for SupertapVoice {
             }
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        for line in self.lines.iter_mut().chain(self.dry.iter_mut()) {
+            line.clear();
+        }
+        for tap in self.taps.iter_mut() {
+            tap.highs = [[0.0; 2]; 2];
+            tap.lows = [[0.0; 2]; 2];
+            tap.phase = [0.0; 2];
+        }
+    }
 }

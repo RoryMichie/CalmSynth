@@ -284,6 +284,24 @@ impl Reverb1 {
         }
     }
 
+    /// Silence, as when it was made: every line and filter emptied, and the controls worked
+    /// out afresh at the next sample.
+    pub fn clear(&mut self) {
+        for line in self.lines.iter_mut().chain([&mut self.pre]) {
+            line.clear();
+        }
+        self.taps = [0.0; TAPS];
+        self.low_cut = Biquad::default();
+        self.band = Biquad::default();
+        self.high_cut = Biquad::default();
+        self.cutting = (false, false);
+        self.countdown = 0;
+        self.heard_decay = f32::NAN;
+        self.pre_samples = 0;
+        self.damping = 0.5;
+        self.width = 1.0;
+    }
+
     fn control(&mut self, s: &Settings) {
         if s.decay != self.heard_decay {
             self.heard_decay = s.decay;

@@ -392,4 +392,13 @@ impl Voice for MultibandVoice {
             right[at] = sum[1] * out;
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.splitting.clear();
+        for follower in self.followers.iter_mut() {
+            follower.ended();
+        }
+        self.hilberts.fill([Hilbert::new(), Hilbert::new()]);
+    }
 }

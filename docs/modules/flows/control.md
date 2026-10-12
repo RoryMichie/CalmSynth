@@ -47,11 +47,10 @@ A choice, each sample, with `count` options and a fade of `F` samples (5 ms, `CH
 
     chosen = clamp(round(value), 1, count)            not a number chooses 1
     for each option k:
-        target = 1 if k = chosen, else 0
-        level[k] += clamp(target - level[k], -1/F, 1/F)
+        level[k] += clamp((1 if k = target else 0) - level[k], -1/F, 1/F)
     choice = chosen
 
-At a note's first sample each voice takes the choice at once, the chosen at 1 and the rest at 0, so a note never fades in from another option. A change while fading moves every level towards its new target from where it is, so the levels stay between 0 and 1 and a single change keeps them summing to 1. Linear and not equal-power, because two options of a flow are often much the same sound, where equal power would bump by 3 dB; over 5 ms the dip of two different ones is not heard.
+where `target` is the option chosen at the last sample before the chunk began: the levels turn only where a chunk of 32 samples begins, so a choice is heard to change up to 32 samples (0.7 ms at 48 kHz) after it is made, and its number at once. So whether an option is silent is known for the whole of a chunk before it is run, and what only a silent option hears stands still (docs/engine/planning.md, section 9). A voice takes the choice at once at its first sample, the chosen at 1 and the rest at 0, so a note never fades in from another option; at a later note in the same voice, or any note of a choice for all voices, the levels are set at once to the target. A change while fading moves every level towards its new target from where it is, so the levels stay between 0 and 1 and a single change keeps them summing to 1. Linear and not equal-power, because two options of a flow are often much the same sound, where equal power would bump by 3 dB; over 5 ms the dip of two different ones is not heard.
 
 ## 4. Measured
 
@@ -59,4 +58,4 @@ testing/tests/flows.rs: held to its range at 12 and at -1; a choice from 1 to 3 
 
 ## 5. Open
 
-* Every option's modules run, chosen or not (docs/engine/flows.md, section 8).
+* An option's modules stand still only where the choice plays for all voices (docs/engine/planning.md, section 9); a choice per voice, modulated by a voice's own modulator, runs every option.

@@ -72,6 +72,11 @@ impl SpreadPhaser {
         Self { chains: [Chain::default(); 2], phase: 0.0, rate: sample_rate, frequency: f32::NAN, c: [0.0; 4] }
     }
 
+    /// Silence, as when it was made; the phase carries on where it was.
+    pub fn clear(&mut self) {
+        self.chains = [Chain::default(); 2];
+    }
+
     pub fn next(&mut self, x: [f32; 2], s: &PhaserSettings) -> [f32; 2] {
         self.phase += s.rate.max(0.0) / self.rate;
         self.phase -= self.phase.floor();

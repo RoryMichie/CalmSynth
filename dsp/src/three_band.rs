@@ -108,6 +108,11 @@ impl ThreeBand {
         }
     }
 
+    /// Forgets the sound it holds, as when it was made.
+    pub fn clear(&mut self) {
+        *self = Self::new(self.rate);
+    }
+
     /// The compressed sound of a sample, held to 2 either way.
     pub fn next(&mut self, x: [f32; 2], s: &ThreeBandSettings) -> [f32; 2] {
         // Split each side: the low, and above it the mid and the high.

@@ -142,6 +142,18 @@ impl Splitting {
         }
     }
 
+    /// Forgets the sound it holds, as when it was made.
+    pub(crate) fn clear(&mut self) {
+        for channel in &mut self.channels {
+            channel.clear();
+        }
+        if let Some(linear) = &mut self.linear {
+            for channel in linear {
+                channel.clear();
+            }
+        }
+    }
+
     /// Splits a sample `x` of `channel`, each band's top in hertz as `top` gives it, and gives
     /// every band's sample, lowest first.
     #[inline]
@@ -301,5 +313,10 @@ impl Voice for SplitterVoice {
             left.copy_from_slice(&split[l..l + span]);
             right.copy_from_slice(&split[r..r + span]);
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.splitting.clear();
     }
 }

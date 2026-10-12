@@ -1127,4 +1127,10 @@ impl Voice for PickupVoice {
             }
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.channels = [Shaper::new(); 2];
+        self.oversamplers = [Oversampler::new(); 2];
+    }
 }

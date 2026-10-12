@@ -3,7 +3,7 @@
 //! sounds the same as its modules muted; the same bits in any blocks, among shards, and as the
 //! reference; and an option heard again forgets what it held.
 
-use calmsynth_engine::modules::{Control, Filter, Gain, Oscillator, Shape, SummedVoices};
+use calmsynth_engine::modules::{Control, Delay, Filter, Gain, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, Serial};
 use calmsynth_render::{render, render_as_planned, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -115,4 +115,32 @@ fn a_choice_moved_while_playing_gives_the_same_bits_in_any_blocks_among_shards_a
     let [left, right] = render_one_sample_at_a_time(&options.document, CONFIG, samples, &played);
     let reference: Vec<f32> = left.into_iter().chain(right).collect();
     assert_same_bits(&whole, &reference);
+}
+
+#[test]
+fn an_option_heard_again_brings_back_nothing_it_held() {
+    // A saw into a delay of a quarter of a second, heard through the first option.
+    let mut document = Document::new();
+    let output = document.output();
+    let saw = document.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let delay = document.add(Delay { time: 0.25, longest: 1.0 });
+    document.set_voicing(delay, calmsynth_engine::Voicing::Global).unwrap();
+    let choice = document.add(Control::choice("echo", "on, off"));
+    let gain = document.add(Gain { amplitude: 1.0 });
+    document.connect(saw.port(0), delay.port(Delay::AUDIO)).unwrap();
+    document.connect(delay.port(0), gain.port(Gain::AUDIO)).unwrap();
+    document.connect(gain.port(0), output.port(0)).unwrap();
+    document.modulate(choice.port(1), gain.port(Gain::AMPLITUDE), 0.0, 1.0).unwrap();
+    // A note for a fifth of a second; the echo turned off at a quarter, as it plays, and on
+    // again at half a second, with nothing played since.
+    let played = [
+        pressed(0, 48),
+        Event { at: 9600, played: Played::Released { key: 48 } },
+        chosen(12_000, choice, 2.0),
+        chosen(24_000, choice, 1.0),
+    ];
+    let heard = render(&document, CONFIG, &[36_000], &played).left;
+    assert!(heard[12_000..12_100].iter().any(|&x| x != 0.0), "the echo is heard before it is turned off");
+    // What the line held when it stood still is not heard again.
+    assert!(heard[24_000..].iter().all(|&x| x == 0.0));
 }

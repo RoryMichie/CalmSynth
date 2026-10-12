@@ -140,6 +140,11 @@ impl Splitter {
         Self { crossovers, storage }
     }
 
+    /// Forgets the sound it holds, as when it was made.
+    pub fn clear(&mut self) {
+        self.storage.fill(Section::default());
+    }
+
     /// Splits one sample into `bands.len()` bands, lowest first, at the crossovers whose warped
     /// frequencies are `g`, one fewer than the bands, exact or Linkwitz-Riley; linear phase is
     /// [`LinearPhase`]'s.
@@ -245,6 +250,15 @@ impl LinearPhase {
     /// How late every band is, in samples.
     pub fn latency(&self) -> usize {
         self.m
+    }
+
+    /// Forgets the sound it holds: the history is silence, and its count starts again, as when
+    /// it was made. The kernels stay as they were built.
+    pub fn clear(&mut self) {
+        let taps = 2 * self.m + 1;
+        self.storage[self.m + 1..self.m + 1 + 2 * taps].fill(0.0);
+        self.write = 0;
+        self.count = 0;
     }
 
     /// Builds crossover `j`'s kernel, a windowed sinc low pass at `hertz`. Its sine is turned

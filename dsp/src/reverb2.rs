@@ -194,6 +194,39 @@ impl Reverb2 {
         }
     }
 
+    /// Silence, as when it was made: every line and filter emptied, the controls worked out
+    /// afresh at the next sample, and the swing back at its start.
+    pub fn clear(&mut self) {
+        self.pre.clear();
+        for allpass in self.input.iter_mut().chain(self.allpasses.iter_mut().flatten()) {
+            allpass.line.clear();
+        }
+        for line in &mut self.delays {
+            line.clear();
+        }
+        self.low = [0.0; BLOCKS];
+        self.high = [0.0; BLOCKS];
+        self.state = 0.0;
+        self.countdown = 0;
+        self.input_lengths = [1; 4];
+        self.block_lengths = [[1; 2]; BLOCKS];
+        self.delay_lengths = [1; BLOCKS];
+        self.taps = [[1; BLOCKS]; 2];
+        self.pre_samples = 1;
+        for ramp in [
+            &mut self.decay,
+            &mut self.diffusion,
+            &mut self.buildup,
+            &mut self.damping,
+            &mut self.low_damping,
+            &mut self.modulation,
+            &mut self.width,
+        ] {
+            *ramp = Ramp::default();
+        }
+        self.phase = 0.0;
+    }
+
     fn control(&mut self, s: &Settings) {
         let finite = |x: f32, or: f32| if x.is_finite() { x } else { or };
         let scale = f64::from(finite(s.size, 1.0).clamp(LEAST_SIZE, MOST_SIZE));

@@ -162,6 +162,11 @@ impl ModuleSpec for Filter {
 }
 
 impl Voice for FilterVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [Svf::new(); 2];
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(Filter::AUDIO);
         let cutoff = inputs.stereo(Filter::CUTOFF);
@@ -338,6 +343,11 @@ impl ModuleSpec for ChamberlinFilter {
 }
 
 impl Voice for ChamberlinVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [Chamberlin::new(); 2];
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(ChamberlinFilter::AUDIO);
         let cutoff = inputs.stereo(ChamberlinFilter::CUTOFF);
@@ -469,6 +479,11 @@ impl ModuleSpec for VowelFilter {
 }
 
 impl Voice for VowelVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [Vowels::new(); 2];
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(VowelFilter::AUDIO);
         let [frequency, voice, resonance, gain, dry, wet] = [
@@ -608,6 +623,11 @@ impl ModuleSpec for StagePhaserFilter {
 }
 
 impl Voice for StagePhaserVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [StagePhaser::new(); 2];
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(StagePhaserFilter::AUDIO);
         let [frequency, feedback, filter, drive, dry, wet] = [
@@ -752,6 +772,11 @@ impl ModuleSpec for DigitalLadderFilter {
 }
 
 impl Voice for DigitalLadderVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [DigitalLadder::new(); 2];
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(DigitalLadderFilter::AUDIO);
         let cutoff = inputs.stereo(DigitalLadderFilter::CUTOFF);
@@ -866,6 +891,11 @@ impl ModuleSpec for SaturatingLadderFilter {
 }
 
 impl Voice for SaturatingLadderVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [SaturatingLadder::new(); 2];
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(SaturatingLadderFilter::AUDIO);
         let cutoff = inputs.stereo(SaturatingLadderFilter::CUTOFF);
@@ -998,6 +1028,14 @@ impl ModuleSpec for RingModulator {
 }
 
 impl Voice for RingVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.rings = [[Ringing::new(); 2]; 2];
+        self.first.fill(0.0);
+        self.second.fill(0.0);
+        self.above.fill(0.0);
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(RingModulator::AUDIO);
         let frequency = inputs.stereo(RingModulator::FREQUENCY);
@@ -1126,6 +1164,13 @@ impl ModuleSpec for LoopedLowPassFilter {
 }
 
 impl Voice for LoopedLowPassVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        for channel in &mut self.channels {
+            channel.clear();
+        }
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(LoopedLowPassFilter::AUDIO);
         let cutoff = inputs.stereo(LoopedLowPassFilter::CUTOFF);
@@ -1250,6 +1295,13 @@ impl ModuleSpec for DistortedCombFilter {
 }
 
 impl Voice for DistortedCombVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        for channel in &mut self.channels {
+            channel.clear();
+        }
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(DistortedCombFilter::AUDIO);
         let [cutoff, q, frequency, gain, feedback, damping, dry, wet] = [
@@ -1369,6 +1421,11 @@ impl ModuleSpec for ScreamFilter {
 }
 
 impl Voice for ScreamVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [Scream::new(); 2];
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(ScreamFilter::AUDIO);
         let [cutoff, q, frequency, feedback, dry, wet] = [
@@ -1532,6 +1589,11 @@ impl ModuleSpec for Ladder {
 }
 
 impl Voice for LadderVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [LadderStages::new(); 2];
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(Ladder::AUDIO);
         let cutoff = inputs.stereo(Ladder::CUTOFF);
@@ -1694,6 +1756,11 @@ impl ModuleSpec for Korg35 {
 }
 
 impl Voice for Korg35Voice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [calmsynth_dsp::analog::Korg35::new(); 2];
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(Korg35::AUDIO);
         let cutoff = inputs.stereo(Korg35::CUTOFF);
@@ -1810,6 +1877,11 @@ impl ModuleSpec for DiodeLadder {
 }
 
 impl Voice for DiodeVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.channels = [calmsynth_dsp::analog::DiodeLadder::new(); 2];
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let audio = inputs.stereo(DiodeLadder::AUDIO);
         let cutoff = inputs.stereo(DiodeLadder::CUTOFF);
@@ -1944,6 +2016,11 @@ impl ModuleSpec for Disperser {
 }
 
 impl Voice for DisperserVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.stages.fill([Svf::new(); 2]);
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Disperser::AUDIO);
         let [frequency, q, mix] =
@@ -2102,6 +2179,11 @@ impl ModuleSpec for StaticPhaser {
 }
 
 impl Voice for StaticPhaserVoice {
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.states = [[0.0; StaticPhaser::MOST_STAGES]; 2];
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(StaticPhaser::AUDIO);
         // In hertz, the map having taken the pitch from semitones.

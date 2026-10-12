@@ -161,6 +161,11 @@ impl Voice for DelayVoice {
             }
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what its lines hold.
+    fn ended(&mut self) {
+        self.lines.iter_mut().for_each(Line::clear);
+    }
 }
 
 // ── The echo ──
@@ -355,6 +360,13 @@ impl Voice for EchoVoice {
             right[at] = sound[1][at] * (1.0 - m) + wet[1] * m;
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets its echoes and its cuts.
+    fn ended(&mut self) {
+        self.lines.iter_mut().for_each(Line::clear);
+        self.highs = [0.0; 2];
+        self.lows = [0.0; 2];
+    }
 }
 
 // ── The chorus and the flanger ──
@@ -478,6 +490,12 @@ impl SwingVoice {
 
     fn memory(longest_ms: f32, config: &EngineConfig) -> usize {
         lines_memory(f64::from(longest_ms) / 1000.0, config)
+    }
+
+    /// Silence in its lines and nothing fed back; the swing carries on where it was.
+    fn clear(&mut self) {
+        self.lines.iter_mut().for_each(Line::clear);
+        self.back = [0.0; 2];
     }
 
     /// One sample of both channels: `rate` in hertz, `delay` and `depth` in milliseconds, and
@@ -622,6 +640,11 @@ impl Voice for ChorusVoice {
             right[at] = x[1] * (1.0 - m) + wet[1] * m;
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what its lines hold.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
 }
 
 /// Serum's Hyper and Dimension, as its code builds them (dsp/src/hyper.rs): up to seven copies of
@@ -764,6 +787,12 @@ impl Voice for UnisonVoice {
             right[at] = r;
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what its copies hold.
+    fn ended(&mut self) {
+        self.hyper.clear();
+        self.gate = false;
+    }
 }
 
 /// Serum's chorus, as its code builds it (dsp/src/quad_chorus.rs): each channel into two delay
@@ -878,6 +907,11 @@ impl Voice for QuadVoice {
             right[at] = r;
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what its lines hold.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
 }
 
 /// Serum's flanger, as its code builds it (dsp/src/sweep_flanger.rs): each channel through a soft
@@ -980,6 +1014,11 @@ impl Voice for SweepVoice {
             left[at] = l;
             right[at] = r;
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what its line holds.
+    fn ended(&mut self) {
+        self.0.clear();
     }
 }
 
@@ -1358,6 +1397,11 @@ impl Voice for SpreadVoice {
             right[at] = r;
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what its stages hold.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
 }
 
 impl ModuleSpec for Flanger {
@@ -1416,6 +1460,11 @@ impl Voice for FlangerVoice {
             left[at] = x[0] * (1.0 - m) + wet[0] * m;
             right[at] = x[1] * (1.0 - m) + wet[1] * m;
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what its lines hold.
+    fn ended(&mut self) {
+        self.0.clear();
     }
 }
 
@@ -1599,6 +1648,11 @@ impl Voice for CombVoice {
             }
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what its lines hold.
+    fn ended(&mut self) {
+        self.lines.iter_mut().for_each(Line::clear);
+    }
 }
 
 // ── The pitch shifter ──
@@ -1706,5 +1760,11 @@ impl Voice for PitchShifterVoice {
                 *out = x * (1.0 - m) + wet * m;
             }
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what its lines hold.
+    fn ended(&mut self) {
+        self.lines.iter_mut().for_each(Line::clear);
+        self.places = [0.0; 2];
     }
 }

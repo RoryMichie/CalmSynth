@@ -87,7 +87,7 @@ A voice is let go only where a chunk begins, so the moment does not depend on th
 * A part may hold its voice by its sound, never by its note. The gate closes with the key, envelopes release, dampers come down; only the engine's decision to free the voice is held off. The string holds by a count of samples since it was last heard, the resonator by its modes as they stand at the chunk's start; each rule falls the same however the stream is cut. So a patch of a mallet and a part needs no envelope. A voice that only rings is not a held note to the notes-held limit or to smart glide, and is still a sounding voice when a new note must take one.
 * A global module is never asked.
 
-A voice let go is told to each per-voice module (`voice_ended`), where the chunk begins and before anything played then. What still rings in it is stilled, as a string and a resonator hold sound for seconds, and the voice's next note would otherwise begin with the last one's ringing at the new pitch. A voice's delay rings start afresh with its next note.
+A voice let go is told to each per-voice module (`voice_ended`), where the chunk begins and before anything played then. What still rings in it is stilled, as a string and a resonator hold sound for seconds, and the voice's next note would otherwise begin with the last one's ringing at the new pitch; so is every module that takes sound in: a delay's line, a reverb's tail, a filter's state, a compressor's gain reduction, so a delay per voice does not bring the last note's echoes back with the next. Each, given silence afterwards, gives what one built afresh gives (testing/tests/forgetting.rs). A voice's delay rings start afresh with its next note.
 
 ## 5. Where the voices are summed
 

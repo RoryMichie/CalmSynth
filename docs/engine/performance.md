@@ -95,7 +95,7 @@ After all of it, 28.7 percent on one thread, 250 ns a sample a voice; on eight t
 
 ## 10. Open
 
-* A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 10).
+* A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 11).
 * A modulation fused into the input it feeds, saving a module and a buffer.
 * Several voices of one module computed together where their work is alike, such as the strings of several voices, which would hide the chain's wait across voices.
 * An engine that told a module which of its inputs are at rest, so `steady` need not compare.

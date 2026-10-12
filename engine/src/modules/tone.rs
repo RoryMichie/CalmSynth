@@ -136,6 +136,11 @@ impl Voice for EqVoice {
             }
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.channels = [Equalizer::new(); 2];
+    }
 }
 
 // ── The formant filter ──
@@ -254,6 +259,11 @@ impl Voice for FormantVoice {
             right[at] = out[1];
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.bands = [[Svf::new(); 5]; 2];
+    }
 }
 
 // ── The frequency shifter ──
@@ -339,6 +349,11 @@ impl Voice for ShifterVoice {
                 *out = x * (1.0 - m) + wet * m;
             }
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.channels = [Shifter::new(); 2];
     }
 }
 
@@ -515,5 +530,10 @@ impl Voice for VocoderVoice {
             left[at] = out[0] * scale;
             right[at] = out[1] * scale;
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.each.fill(VocoderBand::default());
     }
 }

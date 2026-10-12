@@ -125,6 +125,11 @@ impl ModuleSpec for Reverb {
 }
 
 impl Voice for ReverbVoice {
+    /// A voice let go, or heard again after standing still, forgets its tail.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Reverb::AUDIO);
         let [decay, top, pre, motion, mix] = [
@@ -243,6 +248,11 @@ impl ModuleSpec for HallReverb {
 }
 
 impl Voice for HallVoice {
+    /// A voice let go, or heard again after standing still, forgets its tail.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(HallReverb::AUDIO);
         let [size, pre, damping, low, high, width, dry, wet] = [
@@ -373,6 +383,11 @@ impl ModuleSpec for PlateReverb {
 }
 
 impl Voice for PlateVoice {
+    /// A voice let go, or heard again after standing still, forgets its tail.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(PlateReverb::AUDIO);
         let [size, decay, low, low_gain, high, high_gain, rate, depth, dry, wet] = [

@@ -132,6 +132,11 @@ impl Voice for FollowerVoice {
             level[at] = self.follow(size, attack[at], release[at]);
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.level = 0.0;
+    }
 }
 
 // ── The compressor ──
@@ -365,5 +370,10 @@ impl Voice for CompressorVoice {
         }
         let span = sound[0].len();
         outputs.mono(Compressor::REDUCTION).copy_from_slice(&reduction[..span]);
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.follower.ended();
     }
 }

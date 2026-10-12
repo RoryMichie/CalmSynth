@@ -79,6 +79,15 @@ impl SweepFlanger {
         2 * Line::storage_len((LONGEST_MS * sample_rate / 1000.0).ceil() as usize + 4) * size_of::<f32>()
     }
 
+    /// Silence, as when it was made; the phase carries on where it was.
+    pub fn clear(&mut self) {
+        self.lines.iter_mut().for_each(Line::clear);
+        self.filters = [Lowpass::default(); 2];
+        self.triangles = [0.0; 2];
+        self.times = [0.0; 2];
+        self.started = false;
+    }
+
     pub fn next(&mut self, x: [f32; 2], s: &FlangerSettings) -> [f32; 2] {
         self.phase += s.rate.max(0.0) / self.rate;
         self.phase -= self.phase.floor();

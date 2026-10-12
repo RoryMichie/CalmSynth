@@ -623,6 +623,12 @@ impl Voice for PhaserVoice {
             self.phase -= self.phase.floor();
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.states = [[0.0; Phaser::MOST_STAGES]; 2];
+        self.back = [0.0; 2];
+    }
 }
 
 // ── Width ──
@@ -703,6 +709,11 @@ impl Voice for WidthVoice {
             left[at] = mid + side;
             right[at] = mid - side;
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.section = Section::default();
     }
 }
 
@@ -1176,6 +1187,12 @@ impl Voice for DistortionVoice {
                 });
             }
         }
+    }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.channels = [Shaper::new(); 2];
+        self.oversamplers = [Oversampler::new(); 2];
     }
 }
 

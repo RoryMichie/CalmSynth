@@ -157,6 +157,21 @@ impl Imager {
         }
     }
 
+    /// Forgets the sound it holds; the corners' wanders go on where they were.
+    pub fn clear(&mut self) {
+        self.mid_pair = Quadrature::default();
+        self.side_pair = Quadrature::default();
+        self.mid_pass = Section::default();
+        self.side_pass = Section::default();
+        self.low = [Section::default(); 2];
+        self.high = [Section::default(); 2];
+        self.mono = Section::default();
+        for corner in &mut self.corners[..self.count] {
+            corner.x1 = 0.0;
+            corner.y1 = 0.0;
+        }
+    }
+
     /// How many corners the chain has.
     pub fn corners(&self) -> usize {
         self.count

@@ -347,6 +347,16 @@ impl LoopedLowPass {
         2 * LOOP_LINE * size_of::<f32>()
     }
 
+    /// Forgets everything heard, as [`LoopedLowPass::new`] made it, without allocating.
+    pub fn clear(&mut self) {
+        self.first = Chamberlin::new();
+        self.lines.fill(0.0);
+        self.place = 0;
+        self.lows = [0.0; 2];
+        self.offsets = [0.0; 2];
+        self.back = 0.0;
+    }
+
     /// Filters `input` into `output`: each sample through the drive and clip, plus the loop's
     /// return times `feedback`, through the drive and clip again, into the stage at the cutoff in
     /// hertz times `scale` and the Q; out a quarter of its low, held to 1, times `wet`,
@@ -473,6 +483,18 @@ impl DistortedComb {
             level: 0.0,
             back: 0.0,
         }
+    }
+
+    /// Forgets everything heard, as [`DistortedComb::new`] made it, without allocating.
+    pub fn clear(&mut self) {
+        self.stage = Chamberlin::new();
+        self.lines.fill(0.0);
+        self.place = 0;
+        self.lows = [0.0; 2];
+        self.offsets = [0.0; 2];
+        self.blocker = 0.0;
+        self.level = 0.0;
+        self.back = 0.0;
     }
 
     /// The comb's sound of a sample `x`, at `period` one over the sample rate.

@@ -121,4 +121,9 @@ impl Voice for ThreeBandVoice {
             right[at] = dry[at] * x[1] + wet[at] * out[1];
         }
     }
+
+    /// A voice let go, or heard again after standing still, forgets what it holds.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
 }

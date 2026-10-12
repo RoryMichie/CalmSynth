@@ -78,5 +78,5 @@ testing/tests/flows.rs: a flow made of a patch's modules plays as they did, to t
 ## 9. Open
 
 * **Exposed parts, limited.** An exposed module (docs/modules/flows/control.md) shows all of itself; its maker cannot yet hold it to a count of points or to some fields of each.
-* **What a choice's options cost.** Every option's modules run whether chosen or not, faded to nothing. A planner that skips a module whose every output is heard only through a level of 0 would make a choice of ten filters cost one; it would have to resume the skipped module's state sensibly when chosen again.
+* **A choice per voice.** An option not chosen stands still where its level silences a gain and the choice plays for all voices (docs/engine/planning.md, section 9); a choice per voice runs every option.
 * **More flows.** flows/README.md has the first, a Minimoog Model D.

@@ -181,6 +181,11 @@ impl ModuleSpec for Reverb1 {
 }
 
 impl Voice for Reverb1Voice {
+    /// A voice let go, or heard again after standing still, forgets its tail.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type R = Reverb1;
         let sound = inputs.stereo(R::AUDIO);
@@ -322,6 +327,11 @@ impl ModuleSpec for Reverb2 {
 }
 
 impl Voice for Reverb2Voice {
+    /// A voice let go, or heard again after standing still, forgets its tail.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type R = Reverb2;
         let sound = inputs.stereo(R::AUDIO);
@@ -458,6 +468,12 @@ impl ModuleSpec for SpringReverb {
 }
 
 impl Voice for SpringVoice {
+    /// A voice let go, or heard again after standing still, forgets its tail.
+    fn ended(&mut self) {
+        self.spring.clear();
+        self.knock = Gate::default();
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type S = SpringReverb;
         let sound = inputs.stereo(S::AUDIO);

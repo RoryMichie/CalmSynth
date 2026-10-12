@@ -290,6 +290,42 @@ impl Spring {
         }
     }
 
+    /// Silence, as when it was made: every line and filter emptied, no knock, the wander and the
+    /// controls begun afresh. The random stream goes on where it was, as it holds no sound.
+    pub fn clear(&mut self) {
+        for line in &mut self.delay {
+            line.clear();
+        }
+        self.loop_delay = 1000.0;
+        self.feedback = 0.0;
+        self.high_pass = [Svf::new(); 2];
+        self.low_pass = [Svf::new(); 2];
+        self.low_g = 0.5;
+        for stage in &mut self.stages {
+            for line in stage.outer.lines.iter_mut().chain(&mut stage.inner.lines) {
+                line.clear();
+            }
+            stage.outer_state = [0.0; 4];
+            stage.inner_state = [0.0; 4];
+        }
+        self.thiran = Thiran::new(1.0);
+        self.g = [0.0; 4];
+        self.lanes = [0.0; 4];
+        for side in &mut self.reflections {
+            for line in &mut side.lines {
+                line.clear();
+            }
+            side.delays = [2.0; 4];
+            side.gains = [0.0; 4];
+            side.shelf = [1.0, 0.0, 0.0];
+            side.held = 0.0;
+        }
+        self.countdown = 0;
+        self.chaos = Wander::default();
+        self.knocking = None;
+        self.knock_open = false;
+    }
+
     /// A draw from 0 up to 1, by xorshift.
     fn uniform(&mut self) -> f32 {
         self.random ^= self.random << 13;

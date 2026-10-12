@@ -147,6 +147,18 @@ impl Hall {
         }
     }
 
+    /// Silence, as when it was made: every line emptied and back at its start, every filter still.
+    pub fn clear(&mut self) {
+        self.buffer.fill(0.0);
+        let lines = [&mut self.pre, &mut self.diffuser].into_iter();
+        for line in lines.chain(self.combs.iter_mut().flatten()).chain(self.allpasses.iter_mut().flatten()) {
+            line.at = 0;
+        }
+        self.lows = [[0.0; 5]; 2];
+        self.high = TwoPoles::new();
+        self.low = TwoPoles::new();
+    }
+
     /// Reads `back` samples behind the line's place, writes `x` there, and moves it on.
     #[inline(always)]
     fn delay(buffer: &mut [f32], line: &mut Line, back: usize, x: f32) -> f32 {
