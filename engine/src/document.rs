@@ -163,6 +163,11 @@ pub enum EditError {
     FlowInItself,
     /// A flow is neither replaced by another kind nor made by replacing.
     FlowReplaced,
+    /// A flow for all voices cannot hold a module that is per voice by its nature, such as an
+    /// instrument kit.
+    PerVoiceInFlowForAllVoices,
+    /// The module is within a flow for all voices, which says its voicing.
+    VoicingByFlow,
 }
 
 impl fmt::Display for EditError {
@@ -184,6 +189,8 @@ impl fmt::Display for EditError {
             Self::NotAFlow => "that module is not a flow",
             Self::FlowInItself => "a flow cannot hold itself",
             Self::FlowReplaced => "a flow cannot be replaced, nor replace another module",
+            Self::PerVoiceInFlowForAllVoices => "a flow for all voices cannot hold a module that is per voice by its nature",
+            Self::VoicingByFlow => "its flow plays it for all voices",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
@@ -262,6 +269,12 @@ struct Placed {
     synced: bool,
     /// The flow that holds it, or none for a module of the patch itself (docs/engine/flows.md).
     flow: Option<ModuleId>,
+}
+
+/// Whether a module is per voice by its nature, as an instrument kit is, and so cannot be within a
+/// flow for all voices.
+fn fixed_per_voice(spec: &dyn ModuleSpec) -> bool {
+    spec.voicing_is_fixed() && spec.voicing() == Voicing::PerVoice
 }
 
 /// Where a bypassed module's sound goes past it: its first sound input and its first sound output,
@@ -513,12 +526,20 @@ impl Document {
     /// signal for every voice; and a module brings one if it is per voice and is not where the
     /// voices are summed. Settling starts with every follower global and makes per voice, over
     /// and over, each that hears one, until none is left to change; so followers that feed only
-    /// one another in a ring are global.
+    /// one another in a ring are global. A module within a flow for all voices is global, and
+    /// neither starts per voice nor is made so.
     pub fn per_voice(&self) -> BTreeSet<ModuleId> {
+        // Everything within a flow for all voices is global, whatever it says itself.
+        let for_all_voices: BTreeSet<ModuleId> = self
+            .modules
+            .keys()
+            .copied()
+            .filter(|&id| self.for_all_voices(id))
+            .collect();
         let mut per_voice: BTreeSet<ModuleId> = self
             .modules
             .iter()
-            .filter(|(_, placed)| placed.voicing == Voicing::PerVoice)
+            .filter(|(id, placed)| placed.voicing == Voicing::PerVoice && !for_all_voices.contains(id))
             .map(|(&id, _)| id)
             .collect();
         loop {
@@ -530,6 +551,7 @@ impl Document {
                     let to = &self.modules[&connection.to.module];
                     to.voicing == Voicing::Follow
                         && !per_voice.contains(&connection.to.module)
+                        && !for_all_voices.contains(&connection.to.module)
                         && per_voice.contains(&connection.from.module)
                         && !from.spec.sums_voices()
                         // The whole half of a module of two halves gives one signal, as the
@@ -859,9 +881,35 @@ impl Document {
             if self.flows_around(flow).contains(&id) || flow == id {
                 return Err(EditError::FlowInItself);
             }
+            let for_all_voices = std::iter::once(flow)
+                .chain(self.flows_around(flow))
+                .any(|each| self.plays_for_all_voices(each));
+            if for_all_voices
+                && (self.module(id).is_some_and(fixed_per_voice) || self.holds_fixed_per_voice(id))
+            {
+                return Err(EditError::PerVoiceInFlowForAllVoices);
+            }
         }
         self.modules.get_mut(&id).expect("looked for above").flow = flow;
         Ok(())
+    }
+
+    /// Whether a module is a flow set to play everything within it for all voices.
+    fn plays_for_all_voices(&self, flow: ModuleId) -> bool {
+        self.module(flow).is_some_and(|spec| spec.plays_within_for_all_voices())
+    }
+
+    /// Whether a module is within a flow for all voices, which makes it global whatever its own
+    /// voicing says; the voicing is kept for when the flow is no longer for all voices.
+    pub fn for_all_voices(&self, id: ModuleId) -> bool {
+        self.flows_around(id).into_iter().any(|flow| self.plays_for_all_voices(flow))
+    }
+
+    /// Whether anything within a flow is per voice by its nature; false for a module that is
+    /// not a flow, which holds nothing.
+    fn holds_fixed_per_voice(&self, flow: ModuleId) -> bool {
+        self.is_flow(flow)
+            && self.within(flow).into_iter().any(|id| self.module(id).is_some_and(fixed_per_voice))
     }
 
     /// The flows a module is within, the nearest first.
@@ -947,6 +995,11 @@ impl Document {
         let before: Vec<(f32, f32)> = (0..outputs)
             .map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0)))
             .collect();
+        if (fixed_per_voice(&*spec) && self.for_all_voices(id))
+            || (spec.plays_within_for_all_voices() && self.holds_fixed_per_voice(id))
+        {
+            return Err(EditError::PerVoiceInFlowForAllVoices);
+        }
         let placed = self.modules.get_mut(&id).expect("looked for above");
         if spec.voicing_is_fixed() {
             placed.voicing = spec.voicing();

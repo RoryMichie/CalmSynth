@@ -35,6 +35,8 @@ There is one graph, and whether a module has a voice for every note is a setting
 
 A module starts as its kind usually is: an oscillator following the keyboard and an envelope per voice; an oscillator with no key tracking global; the echo, the reverbs, and the other heavy effects (convolver, spectral compressor, granulator, Nimbus) global, so a patch does not quietly make a reverb for every voice; a gain, a pan, a modulation, and anything else with no nature of its own follow. Some are fixed: the output and macros are global; the summed voices, the note, and a module of two halves are per voice.
 
+A flow set to all voices makes everything within it global, whatever its own voicing says (docs/engine/flows.md, section 1).
+
 Followers are settled when a plan is made (`Document::per_voice`): starting with every follower global, each that hears a signal for every voice by any connection, delayed or not, is made per voice, over and over until none changes. A connection brings a signal for every voice if its module is per voice, is not the summed voices, and the output it starts from is not in a whole half. So followers that feed only one another in a ring are global.
 
 The default of follow exists because a gain that was global by default, placed between a per-voice oscillator and a per-voice envelope, heard every voice's oscillator summed and gave that sum to every voice: each new chord began with the last one in it.

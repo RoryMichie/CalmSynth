@@ -58,7 +58,13 @@ pub struct Flow {
     pub file: String,
     /// Its version, counted up by its author each time it is saved as a new one.
     pub version: i64,
+    /// Whether everything within it plays for all voices, global whatever its own voicing says,
+    /// as an effect does; otherwise each module plays as its own voicing says.
+    pub for_all_voices: bool,
 }
+
+/// A flow's voicing, as its "voicing" setting offers it.
+const FLOW_VOICINGS: &[&str] = &["as its modules", "all voices"];
 
 /// The most a flow's version may be.
 pub const MOST_VERSION: i64 = 1_000_000;
@@ -95,6 +101,11 @@ impl ModuleSpec for Flow {
                 name: "file",
                 value: SettingValue::Text { text: self.file.clone() },
             },
+            Setting {
+                category: "",
+                name: "voicing",
+                value: SettingValue::Choice { chosen: usize::from(self.for_all_voices), options: FLOW_VOICINGS },
+            },
         ]
     }
 
@@ -104,6 +115,7 @@ impl ModuleSpec for Flow {
             "description" => changed.description = change.text()?.to_string(),
             "file" => changed.file = change.text()?.to_string(),
             "version" => changed.version = change.whole(0, MOST_VERSION)?,
+            "voicing" => changed.for_all_voices = change.choice(FLOW_VOICINGS)? == 1,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -123,6 +135,10 @@ impl ModuleSpec for Flow {
 
     fn voicing_is_fixed(&self) -> bool {
         true
+    }
+
+    fn plays_within_for_all_voices(&self) -> bool {
+        self.for_all_voices
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {

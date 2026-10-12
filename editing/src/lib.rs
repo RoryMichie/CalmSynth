@@ -171,13 +171,15 @@ fn message(
                 }
                 face
             }),
-            voicing_fixed: spec.voicing_is_fixed(),
+            // Within a flow for all voices, the flow says the voicing, and the module cannot.
+            voicing_fixed: spec.voicing_is_fixed() || document.for_all_voices(id),
             settings: document
                 .settings(id)
                 .into_iter()
                 .map(|each| setting(spec.name(), each, described))
                 .collect(),
             voicing: match document.voicing(id).expect("the document's own module") {
+                _ if document.for_all_voices(id) => protocol::Voicing::Global,
                 Voicing::PerVoice => protocol::Voicing::PerVoice,
                 Voicing::Global => protocol::Voicing::Global,
                 Voicing::Follow => protocol::Voicing::Follow,
@@ -810,6 +812,11 @@ pub fn edit_with(
             connection,
             delayed,
         } => done(document.set_delayed(ConnectionId::from_number(connection), delayed)),
+        // Within a flow for all voices, the flow says the voicing; the module keeps its own for
+        // when the flow is no longer for all voices, but it is not changed meanwhile.
+        Command::SetVoicing { module: id, .. } if document.for_all_voices(module(id)) => {
+            done(Err(calmsynth_engine::EditError::VoicingByFlow))
+        }
         Command::SetVoicing {
             module: id,
             voicing,

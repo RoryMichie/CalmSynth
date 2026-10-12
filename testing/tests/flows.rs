@@ -419,6 +419,75 @@ fn a_flow_cannot_hold_itself_nor_be_replaced() {
     assert!(gestures::replace(&mut synth.document, flow, std::sync::Arc::new(Filter::low_pass(100.0))).is_err());
 }
 
+fn voicing(document: &mut Document, flow: ModuleId, for_all_voices: bool) -> Result<(), String> {
+    calmsynth_editing::edit(document, calmsynth_protocol::Command::SetSetting {
+        module: flow.number(),
+        setting: "voicing".into(),
+        value: calmsynth_protocol::SettingChange::Choice { chosen: u32::from(for_all_voices) },
+    })
+    .map(|_| ())
+}
+
+#[test]
+fn a_flow_for_all_voices_plays_everything_within_it_global_and_gives_back_their_own_voicings() {
+    let (mut synth, flow, control) = synth_flow();
+    let as_made = played(&synth.document);
+    let (saw, filter, envelope) = (synth.saw, synth.filter, synth.envelope);
+    let own: Vec<_> = [saw, filter, envelope].iter().map(|&id| synth.document.voicing(id)).collect();
+    voicing(&mut synth.document, flow, true).unwrap();
+    let settled = synth.document.per_voice();
+    for id in [saw, filter, envelope, control] {
+        assert!(!settled.contains(&id), "{:?}", synth.document.name(id));
+    }
+    // As though each had been made global itself, to the bit; and a chord is one voice's worth.
+    let mut global = synth_flow().0;
+    for id in [saw, filter, envelope] {
+        global.document.set_voicing(id, calmsynth_engine::Voicing::Global).unwrap();
+    }
+    assert_same_bits(&played(&synth.document), &played(&global.document));
+    assert_ne!(played(&synth.document), as_made);
+    // The flow says the voicing: a module within cannot change it, and keeps its own.
+    let refused = calmsynth_editing::edit(&mut synth.document, calmsynth_protocol::Command::SetVoicing {
+        module: envelope.number(),
+        voicing: calmsynth_protocol::Voicing::PerVoice,
+    });
+    assert_eq!(refused.unwrap_err(), "its flow plays it for all voices");
+    // Saved and loaded, still for all voices.
+    let saved = calmsynth_patchfile::save(&synth.document, None);
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&calmsynth_patchfile::to_text(&saved)).unwrap()).unwrap();
+    assert_same_bits(&played(&loaded), &played(&global.document));
+    // Back to its modules' own voicings, as it was made.
+    voicing(&mut synth.document, flow, false).unwrap();
+    let back: Vec<_> = [saw, filter, envelope].iter().map(|&id| synth.document.voicing(id)).collect();
+    assert_eq!(back, own);
+    assert_same_bits(&played(&synth.document), &as_made);
+}
+
+#[test]
+fn a_flow_for_all_voices_cannot_hold_a_module_per_voice_by_its_nature() {
+    let (mut synth, flow, _) = synth_flow();
+    let piano = synth.document.add_named(calmsynth_engine::kinds::entry("piano").unwrap().make(), "piano".into());
+    let inner = make_flow(&mut synth.document, &[piano]).unwrap();
+    // Not into it, whole or within a flow of its own, nor made one while it holds one.
+    voicing(&mut synth.document, flow, true).unwrap();
+    assert!(synth.document.set_flow(piano, Some(flow)).is_err());
+    assert!(synth.document.set_flow(inner, Some(flow)).is_err());
+    voicing(&mut synth.document, flow, false).unwrap();
+    synth.document.set_flow(inner, Some(flow)).unwrap();
+    let refused = voicing(&mut synth.document, flow, true).unwrap_err();
+    assert_eq!(refused, "a flow for all voices cannot hold a module that is per voice by its nature");
+    // Nor can a module within it be replaced by one.
+    synth.document.set_flow(inner, None).unwrap();
+    voicing(&mut synth.document, flow, true).unwrap();
+    let lone = synth.document.add(Filter::low_pass(800.0));
+    synth.document.set_flow(lone, Some(flow)).unwrap();
+    let piano_spec = calmsynth_engine::kinds::entry("piano").unwrap().make();
+    assert_eq!(
+        synth.document.replace(lone, piano_spec),
+        Err(calmsynth_engine::EditError::PerVoiceInFlowForAllVoices)
+    );
+}
+
 /// The synth's flow with an exposed control showing the filter's Q, labelled "resonance".
 fn exposing(part: &str) -> (Synth, ModuleId, ModuleId) {
     let (mut synth, flow, _) = synth_flow();

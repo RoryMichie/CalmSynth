@@ -18,7 +18,8 @@ public sealed partial class PatchTreeTests
     private static Module[] Mini() =>
     [
         new Module(20, "Mini", "flow", "A flow.", false, false, Voicing.Global, true, [], [],
-            [new Setting("description", new TextValue("A small synthesizer."), "What the flow is.")]),
+            [new Setting("description", new TextValue("A small synthesizer."), "What the flow is."),
+                new Setting("voicing", new ChoiceValue(1, ["as its modules", "all voices"]), "Who plays it.")]),
         new Module(21, "control1", "control", "A control.", false, false, Voicing.Follow, false,
             [Parameter("value", 5)], [Out("value", audio: false)], [],
             Flow: 20, Face: new Face("filter cutoff", FaceKind.Number, "Cutoff. 5 is 3200 Hz.", ["Filter"])),
@@ -376,6 +377,10 @@ public sealed partial class PatchTreeTests
         ui.Expect("Flow information list Mini");
         ui.Press("down");
         ui.Expect("description A small synthesizer.");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("voicing all voices");
         ui.Press("escape");
         // Opened, the flow's settings are lines after what it holds, and the command finds it.
         ui.Press("ctrl+shift+p");
@@ -383,6 +388,8 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Wait(50);
         ui.Press("end");
+        ui.Expect("voicing all voices");
+        ui.Press("up");
         ui.Expect("description A small synthesizer.");
         ui.Press("ctrl+shift+p");
         ui.Type("flow information");

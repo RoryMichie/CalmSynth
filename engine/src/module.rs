@@ -1579,6 +1579,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
+    /// Whether this is a flow that plays everything within it for all voices, whatever each
+    /// module's own voicing says (docs/engine/flows.md, section 1).
+    fn plays_within_for_all_voices(&self) -> bool {
+        false
+    }
+
     /// Whether this is where the voices are summed: a module that is per voice within, and
     /// whose outputs give the sum of its sounding voices, added in the order of their numbers.
     fn sums_voices(&self) -> bool {
