@@ -1032,7 +1032,7 @@ fn requests() {
     );
     check(
         "request-insert-flow",
-        request(30, Command::InsertFlow { path: r"C:\Flows\mini.calmflow".into(), flow: None }),
+        request(30, Command::InsertFlow { path: r"C:\Flows\mini.calmflow".into(), flow: None, place: Some(Place::Before { module: 0, port: 0 }) }),
     );
     check("request-update-flow", request(31, Command::UpdateFlow { module: 3 }));
     check("request-make-flow", request(32, Command::MakeFlow { modules: vec![1, 2] }));

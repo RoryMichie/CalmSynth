@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use calmsynth_engine::flows::{self, Face, faces_in};
+use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{ControlType, Flow};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Connection, Document, End, ModuleId};
@@ -83,10 +84,123 @@ fn outermost_flows(document: &Document) -> Vec<ModuleId> {
         .collect()
 }
 
-/// Adds the flow a flow file holds into `into`, or into the patch itself, and has it remember
-/// the file. Its connections to the note, the voice sum, and the output are made to this
-/// patch's own.
+/// Adds the flow a flow file holds into `into`, or into the patch itself, free, and has it
+/// remember the file. Its connections to the note, the voice sum, and the output are made to
+/// this patch's own.
 pub fn insert_flow(document: &mut Document, path: &str, into: Option<ModuleId>) -> Result<Grafted, String> {
+    insert_flow_at(document, path, Some(into), Insert::Free)
+}
+
+/// As [`insert_flow`], joined where `place` says, into the flow `into` says (its inner `None`
+/// the patch itself) or, where it says none, the flow the place is in. Sound comes into the
+/// flow through its sound in controls and leaves through its out controls: between two modules
+/// the sound goes through them; before an input for sound the out controls go to it and what
+/// came there goes to the sound in controls, and before a parameter they modulate it; beside a
+/// module the out controls go wherever it goes. In a place, the out controls' connections to
+/// the voice sum and the output as the file has them, and the sound in controls' from the note
+/// or the voice sum, are not made, the place standing for them. A flow with no out control
+/// joins nothing beside, its sound going where it was saved to go, and is refused between and
+/// before.
+pub fn insert_flow_at(
+    document: &mut Document,
+    path: &str,
+    into: Option<Option<ModuleId>>,
+    place: Insert,
+) -> Result<Grafted, String> {
+    let into = into.unwrap_or_else(|| gestures::flow_for(document, place));
+    let mut grafted = insert_free(document, path, into)?;
+    join_flow(document, grafted.made[0], place)?;
+    grafted.made.dedup();
+    Ok(grafted)
+}
+
+/// Joins a flow just inserted free where `place` says, by its sound in and out controls.
+fn join_flow(document: &mut Document, flow: ModuleId, place: Insert) -> Result<(), String> {
+    if place == Insert::Free {
+        return Ok(());
+    }
+    let word = |e: calmsynth_engine::EditError| e.to_string();
+    let faces = flows::interface(document, flow);
+    let starts: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::SoundIn).map(Face::outside).collect();
+    let ends: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::Out).map(Face::outside).collect();
+    let is_core = |document: &Document, module: ModuleId| document.module(module).is_some_and(|s| s.is_core());
+    let standing: Vec<calmsynth_engine::ConnectionId> = document
+        .connections()
+        .filter(|(_, c)| {
+            (ends.contains(&c.from) && is_core(document, c.to.module))
+                || (starts.contains(&c.to) && is_core(document, c.from.module))
+        })
+        .map(|(id, _)| id)
+        .collect();
+    for id in standing {
+        document.disconnect(id).map_err(word)?;
+    }
+    let nothing_out = "the flow has no out control, so nothing comes out of it to go there; insert it beside or free";
+    match place {
+        Insert::Free => {}
+        Insert::Beside(module) => {
+            let leaving: Vec<Connection> =
+                document.connections().map(|(_, c)| c).filter(|c| c.from.module == module).collect();
+            for &end in &ends {
+                for went in &leaving {
+                    if let Ok(made) = document.connect_side(end, went.to, went.side) {
+                        document.set_combines(made.id, went.combines).map_err(word)?;
+                    }
+                }
+            }
+        }
+        Insert::Between(connection) => {
+            if ends.is_empty() {
+                return Err(nothing_out.into());
+            }
+            if starts.is_empty() {
+                return Err("the flow has no sound in control, so nothing goes into it; insert it before, beside, or free".into());
+            }
+            let was = document.connection(connection).ok_or("there is no such connection")?;
+            document.disconnect(connection).map_err(word)?;
+            for &start in &starts {
+                document.connect(was.from, start).map_err(word)?;
+            }
+            for &end in &ends {
+                let made = document.connect_side(end, was.to, was.side).map_err(word)?;
+                document.set_combines(made.id, was.combines).map_err(word)?;
+            }
+        }
+        Insert::Before(input) => {
+            if ends.is_empty() {
+                return Err(nothing_out.into());
+            }
+            let audio = document
+                .module(input.module)
+                .and_then(|spec| spec.inputs().get(input.port).copied())
+                .ok_or("there is no such input")?
+                .audio;
+            if audio {
+                if !starts.is_empty() {
+                    let arriving: Vec<(calmsynth_engine::ConnectionId, Connection)> =
+                        document.connections().filter(|(_, c)| c.to == input).collect();
+                    for (id, came) in arriving {
+                        document.disconnect(id).map_err(word)?;
+                        for &start in &starts {
+                            document.connect(came.from, start).map_err(word)?;
+                        }
+                    }
+                }
+                for &end in &ends {
+                    document.connect(end, input).map_err(word)?;
+                }
+            } else {
+                for &end in &ends {
+                    gestures::connect(document, end, input).map_err(word)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// [`insert_flow`] itself: the flow free in `into`.
+fn insert_free(document: &mut Document, path: &str, into: Option<ModuleId>) -> Result<Grafted, String> {
     if let Some(into) = into
         && !document.is_flow(into)
     {
@@ -102,7 +216,7 @@ pub fn insert_flow(document: &mut Document, path: &str, into: Option<ModuleId>) 
         .filter(|(_, spec)| !spec.is_core() && !spec.is_modulation())
         .map(|(id, _)| id)
         .collect();
-    let mut grafted = graft_into(document, &from, &chosen, Graft::Insert(calmsynth_engine::gestures::Insert::Free), Some(into))?;
+    let mut grafted = graft_into(document, &from, &chosen, Graft::Insert(Insert::Free), Some(into))?;
     let made = grafted
         .made
         .iter()

@@ -2273,7 +2273,7 @@ internal sealed partial class PatchView(
                             if (parameter is { } to)
                                 _askingAll = (to, [.. _links.Select(l => l.Connection)]);
                             return true;
-                        }, where is Free ? SendInsertFlow : null);
+                        }, path => SendInsertFlow(path, where));
                     }
                 },
             });

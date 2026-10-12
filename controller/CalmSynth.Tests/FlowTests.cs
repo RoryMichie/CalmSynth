@@ -197,6 +197,18 @@ public sealed partial class PatchTreeTests
             ui.Expect($"calmsynth-mini-{Environment.ProcessId}");
             ui.Press("enter");
             Assert.Equal(new InsertFlow(path), link.Sent[^1]);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, 2)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch())));
+            ui.Wait(50);
+
+            // Beside a module, it goes there, into the flow the place is in.
+            ui.Press("home");
+            ui.Press("down");
+            ui.Press("ctrl+e");
+            ui.Press("end");
+            ui.Press("right");
+            ui.Press("enter");
+            Assert.Equal(new InsertFlow(path, null, new Beside(2)), link.Sent[^1]);
         }
         finally
         {

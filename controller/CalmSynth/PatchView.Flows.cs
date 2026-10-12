@@ -330,11 +330,13 @@ internal sealed partial class PatchView
     /// forgotten where an insert finds it gone.</summary>
     private (ulong Request, string Path)? _flowFile;
 
-    /// <summary>The flow a file holds now, inserted into this view's flow
-    /// or the patch.</summary>
-    private void SendInsertFlow(string path)
+    /// <summary>The flow a file holds now, joined where the place says, its
+    /// sound through its sound in and out controls: free, into this view's
+    /// flow or the patch; elsewhere, into the flow its place is in.</summary>
+    private void SendInsertFlow(string path, Place? place = null)
     {
-        if (SendAndGo(new InsertFlow(path, InFlow)))
+        var free = place is null or Free;
+        if (SendAndGo(new InsertFlow(path, free ? InFlow : null, free ? null : place)))
             _flowFile = (_requests, path);
     }
 

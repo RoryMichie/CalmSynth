@@ -818,6 +818,9 @@ pub enum Command {
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         flow: Option<u32>,
+        /// Where it is joined, as an insert's place; free where it is left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<Place>,
     },
     /// Replaces what a flow holds with what its file holds now, keeping its name, where each
     /// control is set, and what is connected to each, by label; `said` says what changed.

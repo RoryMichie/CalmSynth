@@ -468,3 +468,55 @@ fn an_exposed_input_keeps_where_it_was_set_through_an_update() {
         .0;
     assert_eq!(synth.document.rest(filter.port(Filter::Q)), Some(6.0));
 }
+
+/// A pedal: sound in through a gain at half to out, saved as a flow file.
+fn pedal() -> String {
+    let mut document = Document::new();
+    let input = document.add(Control::sound("in", ControlType::SoundIn));
+    let gain = document.add(calmsynth_engine::modules::Gain { amplitude: 0.5 });
+    let out = document.add(Control::sound("out", ControlType::Out));
+    document.connect(input.port(0), gain.port(0)).unwrap();
+    document.connect(gain.port(0), out.port(0)).unwrap();
+    // As its maker had it, the out to the output, which a place stands for.
+    let output = document.output();
+    document.connect(out.port(0), output.port(0)).unwrap();
+    let flow = make_flow(&mut document, &[input, gain, out]).unwrap();
+    document.rename(flow, "Pedal").unwrap();
+    let path = scratch("pedal.calmflow");
+    save_flow(&mut document, flow, &path).unwrap();
+    path
+}
+
+#[test]
+fn a_flow_inserted_before_the_output_takes_the_sound_through_its_controls() {
+    let path = pedal();
+    let mut patch = calmsynth_editing::saw_patch();
+    let before = played(&patch);
+    let output = patch.output();
+    let flow = calmsynth_editing::flows::insert_flow_at(&mut patch, &path, None, Insert::Before(output.port(0))).unwrap().made[0];
+    let faces = calmsynth_engine::flows::interface(&patch, flow);
+    let (input, out) = (faces[0].control, faces[1].control);
+    let sum = named(&patch, "voice sum");
+    let into_output: Vec<_> = patch.connections().filter(|(_, c)| c.to == output.port(0)).map(|(_, c)| c.from.module).collect();
+    assert_eq!(into_output, vec![out], "the out alone reaches the output");
+    assert!(patch.connections().any(|(_, c)| c.from.module == sum && c.to == input.port(0)));
+    let after = played(&patch);
+    for (a, b) in after.iter().zip(&before) {
+        assert!((a - 0.5 * b).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn a_flow_with_no_out_goes_beside_where_it_was_saved_to_go_and_is_refused_between() {
+    let (mut synth, flow, _) = synth_flow();
+    let path = scratch("beside.calmflow");
+    save_flow(&mut synth.document, flow, &path).unwrap();
+    let mut patch = calmsynth_editing::saw_patch();
+    let saw = named(&patch, "VA1");
+    let made = calmsynth_editing::flows::insert_flow_at(&mut patch, &path, None, Insert::Beside(saw)).unwrap().made[0];
+    let sum = named(&patch, "voice sum");
+    assert!(patch.connections().any(|(_, c)| patch.flow(c.from.module) == Some(made) && c.to.module == sum));
+    let into_sum = patch.connections().find(|(_, c)| c.from.module == saw).unwrap().0;
+    let refused = calmsynth_editing::flows::insert_flow_at(&mut patch, &path, None, Insert::Between(into_sum));
+    assert!(refused.unwrap_err().contains("no out control"));
+}

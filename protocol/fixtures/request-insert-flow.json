@@ -3,6 +3,11 @@
   "id": 30,
   "command": {
     "kind": "insert_flow",
-    "path": "C:\\Flows\\mini.calmflow"
+    "path": "C:\\Flows\\mini.calmflow",
+    "place": {
+      "kind": "before",
+      "module": 0,
+      "port": 0
+    }
   }
 }
