@@ -136,6 +136,9 @@ internal sealed class KindNode : TreeNode<KindNode>
     /// patches", in place of a kind.</summary>
     public RecentGraft? Recent { get; init; }
 
+    /// <summary>A flow file once saved or inserted, under "My flows", in
+    /// place of a kind.</summary>
+    public string? FlowPath { get; init; }
 }
 
 /// <summary>A connection as the tree shows it: a plain connection, or a

@@ -1957,6 +1957,11 @@ internal sealed partial class PatchView(
         if (fromPatch is not null && RecentFromPatches.Load() is { Count: > 0 } recents)
             roots.Add(new KindNode("From patches", null,
                 [.. recents.Select(r => new KindNode(r.Title, null, []) { Recent = r })]));
+        // Last of all, the flows saved or inserted before, each by its file's name, read afresh
+        // when chosen.
+        if (flow is not null && RecentFlows.Load() is { Count: > 0 } flows)
+            roots.Add(new KindNode("My flows", null,
+                [.. flows.Select(path => new KindNode(RecentFlows.Title(path), null, []) { FlowPath = path })]));
         var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
         // Tab reaches modules of another patch instead (docs/controller/dialogs.md, sections 1 and 4).
         if (fromPatch is not null)
@@ -1975,7 +1980,7 @@ internal sealed partial class PatchView(
             button.Activated += () =>
             {
                 dialog.Close();
-                ChooseFlow(flow);
+                PickFlowFile(saving: false, "", path => AfterClosing(() => flow(path)));
             };
         }
         // Shift+Enter on a recent entry chooses again, with its modules checked.
@@ -1996,6 +2001,10 @@ internal sealed partial class PatchView(
                     dialog.Close();
                     Graft(recent.Path, recent.Modules, recent);
                     break;
+                case { FlowPath: { } path }:
+                    dialog.Close();
+                    flow!(path);
+                    break;
                 case { Kind: { } kind }:
                     dialog.Close();
                     done(kind);
@@ -2009,9 +2018,12 @@ internal sealed partial class PatchView(
         // Delete takes an entry out of the recent, for good.
         tree.BindKey(KeyCombo.Plain(Key.Delete), KeyPhase.Press, () =>
         {
-            if (tree.SelectedNode is not { Recent: { } recent, Parent: { } category } node)
+            if (tree.SelectedNode is not { Parent: { } category } node || (node.Recent is null && node.FlowPath is null))
                 return;
-            RecentFromPatches.Forget(recent);
+            if (node.Recent is { } recent)
+                RecentFromPatches.Forget(recent);
+            else
+                RecentFlows.Forget(node.FlowPath!);
             var at = category.Children.IndexOf(node);
             category.Children.RemoveAt(at);
             app.Announce("Removed.");
@@ -2033,6 +2045,8 @@ internal sealed partial class PatchView(
                 app.Announce(kind.Description);
             else if (tree.SelectedNode?.Recent is { } recent)
                 app.Announce(recent.Path);
+            else if (tree.SelectedNode?.FlowPath is { } path)
+                app.Announce(path);
         });
         tree.Focus();
         dialog.AnnounceOpened();

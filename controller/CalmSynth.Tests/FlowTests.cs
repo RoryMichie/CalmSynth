@@ -171,7 +171,7 @@ public sealed partial class PatchTreeTests
 public sealed partial class PatchTreeTests
 {
     [Fact]
-    public void TheFlowButtonInsertsAndReplacesWithAFlowAndKeepsItAmongTheRecent()
+    public void TheFlowButtonBrowsesAndMyFlowsListsThoseInsertedForInsertAndReplace()
     {
         var path = Path.Combine(Path.GetTempPath(), $"calmsynth-mini-{Environment.ProcessId}.calmflow");
         PatchView.TestFlowPath = path;
@@ -179,7 +179,7 @@ public sealed partial class PatchTreeTests
         {
             var (ui, link) = Start();
             using var _ui = ui;
-            // With none recent, the Flow button goes to the file at once.
+            // The Flow button goes to the file.
             ui.Press("ctrl+f");
             ui.Press("tab");
             ui.Press("tab");
@@ -192,18 +192,16 @@ public sealed partial class PatchTreeTests
             ui.Wait(50);
             Assert.Equal([path], RecentFlows.Load());
 
-            // Then it lists the recent by their files' names: beside a module, it goes there.
+            // Then the tree lists it last, under My flows, by its file's name: beside a module,
+            // it goes there.
             ui.Press("home");
             ui.Press("down");
             ui.Press("ctrl+e");
-            ui.Press("tab");
-            ui.Press("tab");
+            ui.Press("end");
+            ui.Expect("My flows (1)");
+            ui.Press("right");
+            ui.Expect($"calmsynth-mini-{Environment.ProcessId}");
             ui.Press("enter");
-            ui.Expect($"Flows list calmsynth-mini-{Environment.ProcessId}");
-            var sent = link.Sent.Count;
-            ui.Press("enter");
-            ui.Wait(50);
-            Assert.Equal(sent + 1, link.Sent.Count);
             Assert.Equal(new InsertFlow(path, null, new Beside(2)), link.Sent[^1]);
             link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, 2)));
             link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch())));
@@ -211,11 +209,9 @@ public sealed partial class PatchTreeTests
 
             // And in place of a module.
             ui.Press("ctrl+r");
-            ui.Press("tab");
-            ui.Press("tab");
+            ui.Press("end");
+            ui.Press("right");
             ui.Press("enter");
-            ui.Press("enter");
-            ui.Wait(50);
             Assert.Equal(new InsertFlow(path, Replace: 2), link.Sent[^1]);
         }
         finally
