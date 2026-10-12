@@ -11,7 +11,7 @@ mod compare;
 mod fit;
 mod fitjob;
 mod knob;
-mod loudness;
+use calmsynth_render::loudness;
 mod movement;
 mod partials;
 mod regions;

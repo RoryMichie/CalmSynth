@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod loudness;
 pub mod notes;
 pub mod wav;
 

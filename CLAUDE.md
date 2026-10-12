@@ -33,7 +33,7 @@ These hold across the code; docs/principles.md has each with its reason.
 
 * docs/next.md - what the next session is to do. Read it first when a session begins; rewrite it when one ends.
 * docs/principles.md - the rules that hold across the code, each with its reason.
-* docs/engine/ - how the engine works: the graph, planning, state, voices, modulation, tempo sync, reports, performance.
+* docs/engine/ - how the engine works: the graph, planning, state, voices, modulation, tempo sync, randomize, reports, performance.
 * docs/modules/<category>/ - one file for each module, in the categories of engine/src/kinds.rs: what it is, its ports, how it works, what it was measured against, and what is open.
 * docs/plugin/, docs/controller/, docs/files/, docs/cli/ - the CLAP plugin, the controller, the file formats, and the command line.
 * docs/testing.md - the testing crate and what each test file holds.

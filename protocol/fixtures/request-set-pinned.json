@@ -1,0 +1,10 @@
+{
+  "type": "request",
+  "id": 40,
+  "command": {
+    "kind": "set_pinned",
+    "module": 1,
+    "part": "cutoff",
+    "pinned": true
+  }
+}

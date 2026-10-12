@@ -748,10 +748,10 @@ mod tests {
 
 /// A stream of numbers drawn from a seed: splitmix64, whose every seed gives a sequence of its
 /// own, so a randomize given the same seed draws the same values.
-struct Draws(u64);
+pub(crate) struct Draws(pub(crate) u64);
 
 impl Draws {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -760,7 +760,7 @@ impl Draws {
     }
 
     /// From 0 up to 1.
-    fn uniform(&mut self) -> f64 {
+    pub(crate) fn uniform(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }
 
@@ -796,11 +796,23 @@ impl Draws {
 /// heap the ends), in equal ratios for hertz, times, and multipliers; a choice by its weights,
 /// taken with a chance of `amount`. How many were moved.
 pub fn randomize(document: &mut Document, flow: ModuleId, category: &[String], amount: f64, seed: u64) -> Result<usize, String> {
+    roll(document, flow, category, amount, &mut Draws(seed), &mut Vec::new())
+}
+
+/// As [`randomize`], drawing from `draws`, and adding what it moved to `changes`.
+pub(crate) fn roll(
+    document: &mut Document,
+    flow: ModuleId,
+    category: &[String],
+    amount: f64,
+    draws: &mut Draws,
+    changes: &mut Vec<crate::randomize::Change>,
+) -> Result<usize, String> {
+    use crate::randomize::Change;
     if !document.is_flow(flow) {
         return Err("that module is not a flow".into());
     }
     let amount = amount.clamp(0.0, 1.0);
-    let mut draws = Draws(seed);
     let mut moved = 0;
     let within = |path: &[String]| {
         path.len() >= category.len() && path.iter().zip(category).all(|(a, b)| a.eq_ignore_ascii_case(b.trim()))
@@ -840,15 +852,19 @@ pub fn randomize(document: &mut Document, flow: ModuleId, category: &[String], a
                 };
                 let rest = f64::from(document.rest(face.control.port(0)).unwrap_or(low as f32));
                 let was = if ratios && rest <= 0.0 { a } else { into(rest) };
-                let value = out(was + amount * (drawn - was));
-                document.set_rest(face.control.port(0), value as f32).map_err(|e| e.to_string())?;
+                let value = out(was + amount * (drawn - was)) as f32;
+                let before = document.rest_set(face.control.port(0));
+                document.set_rest(face.control.port(0), value).map_err(|e| e.to_string())?;
+                changes.push(Change::Rest { input: face.control.port(0), before, after: value });
                 moved += 1;
             }
             ControlType::Choice => {
                 let weights = control.option_weights(control.option_names().len());
                 let (take, pick) = (draws.uniform(), draws.weighted(&weights));
                 if let Some(pick) = pick.filter(|_| take < amount) {
+                    let before = document.rest_set(face.control.port(0));
                     document.set_rest(face.control.port(0), (pick + 1) as f32).map_err(|e| e.to_string())?;
+                    changes.push(Change::Rest { input: face.control.port(0), before, after: (pick + 1) as f32 });
                     moved += 1;
                 }
             }
@@ -857,6 +873,7 @@ pub fn randomize(document: &mut Document, flow: ModuleId, category: &[String], a
                 let (take, pick) = (draws.uniform(), draws.weighted(&weights));
                 if let Some(pick) = pick.filter(|_| take < amount) {
                     set_chosen(document, face.control, pick)?;
+                    changes.push(Change::Chosen { control: face.control, before: control.chosen, after: pick });
                     moved += 1;
                 }
             }
@@ -867,7 +884,7 @@ pub fn randomize(document: &mut Document, flow: ModuleId, category: &[String], a
 }
 
 /// A wavetable control's table chosen, put into its oscillator.
-fn set_chosen(document: &mut Document, control: ModuleId, chosen: usize) -> Result<(), String> {
+pub(crate) fn set_chosen(document: &mut Document, control: ModuleId, chosen: usize) -> Result<(), String> {
     let spec = document.spec(control).ok_or("there is no such module")?;
     let changed = spec.with_setting("chosen", &SettingChange::Choice(chosen)).map_err(|e| e.to_string())?;
     document.replace(control, changed).map_err(|e| e.to_string())?;

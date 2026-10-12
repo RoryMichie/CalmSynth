@@ -9,6 +9,7 @@ mod tables;
 
 pub use graft::{Graft, Grafted, graft, graft_into};
 pub mod flows;
+pub mod randomize;
 
 pub use tables::{Surroundings, is_slow, made_table, read_table, save_table, set_table, table_of};
 
@@ -149,7 +150,12 @@ fn message(
     };
     let modules = document
         .modules()
-        .map(|(id, spec)| protocol::Module {
+        .map(|(id, spec)| {
+        // What Randomize rolls of it outside a flow (docs/engine/randomize.md): a modulation its
+        // minimum and maximum.
+        let rolls = calmsynth_engine::rolling::module_rolls(spec);
+        protocol::Module {
+            pinned: document.pinned(id, &calmsynth_engine::PinPart::Module),
             muted: document.muted(id),
             soloed: document.soloed(id),
             silenced: silenced.contains(&id),
@@ -176,7 +182,11 @@ fn message(
             settings: document
                 .settings(id)
                 .into_iter()
-                .map(|each| setting(spec.name(), each, described))
+                .map(|each| {
+                    let randomized = rolls && calmsynth_engine::rolling::setting_rolls(&each);
+                    let pinned = document.pinned(id, &calmsynth_engine::PinPart::Setting(each.name.to_string()));
+                    protocol::Setting { randomized, pinned, ..setting(spec.name(), each, described) }
+                })
                 .collect(),
             voicing: match document.voicing(id).expect("the document's own module") {
                 _ if document.for_all_voices(id) => protocol::Voicing::Global,
@@ -199,6 +209,8 @@ fn message(
                     usually: combines(input.usually),
                     description: about(spec.name(), Part::Input, input.name),
                     category: input.category.to_string(),
+                    randomized: (rolls && input.rolls()) || (spec.is_modulation() && !input.audio && port > 0),
+                    pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
                 })
                 .collect(),
             outputs: spec
@@ -219,7 +231,7 @@ fn message(
                     category: output.category.to_string(),
                 }})
                 .collect(),
-        })
+        }})
         .collect();
     let connections = document
         .connections()
@@ -332,6 +344,8 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
         name: setting.name.to_string(),
         description: if described { about(kind, Part::Setting, setting.name) } else { String::new() },
         category: setting.category.to_string(),
+        randomized: false,
+        pinned: false,
         value: match setting.value {
             SettingValue::Number { value, unit } => protocol::SettingValue::Number {
                 value,
@@ -551,11 +565,24 @@ pub fn edit_with(
             *document = trial;
             Ok(Some(made))
         }
-        Command::Randomize { module: id, category, amount, seed } => {
+        command @ (Command::Randomize { .. } | Command::RandomizePatch { .. }) => {
+            let changes = randomize::requested(document, &command, surroundings).expect("a roll is asked for")?;
             let mut trial = document.clone();
-            flows::randomize(&mut trial, module(id), &category, f64::from(amount), seed)?;
+            randomize::apply(&mut trial, &changes)?;
             *document = trial;
             Ok(None)
+        }
+        Command::UndoRandomize => Err("only an instance remembers its last randomize".into()),
+        Command::SetPinned { module: id, part, pinned } => {
+            let id = module(id);
+            let part = match part {
+                None => calmsynth_engine::PinPart::Module,
+                Some(name) if document.module(id).is_some_and(|spec| spec.inputs().iter().any(|i| i.name == name)) => {
+                    calmsynth_engine::PinPart::Input(name)
+                }
+                Some(name) => calmsynth_engine::PinPart::Setting(name),
+            };
+            document.set_pinned(id, part, pinned).map(|()| None).map_err(|e| e.to_string())
         }
         Command::SetControls { values } => {
             let values: Vec<(ModuleId, f32)> = values.iter().map(|v| (module(v.module), v.value)).collect();
@@ -870,7 +897,7 @@ fn point_named(point: u32) -> Result<usize, String> {
         .ok_or_else(|| calmsynth_engine::EditError::NoSuchPoint.to_string())
 }
 
-fn change_setting(
+pub(crate) fn change_setting(
     document: &mut Document,
     module: ModuleId,
     name: &str,

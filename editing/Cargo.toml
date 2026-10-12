@@ -11,6 +11,7 @@ calmsynth-dsp.workspace = true
 calmsynth-engine.workspace = true
 calmsynth-patchfile.workspace = true
 calmsynth-protocol.workspace = true
+calmsynth-render.workspace = true
 calmsynth-wavetables.workspace = true
 base64 = "0.22"
 libm.workspace = true

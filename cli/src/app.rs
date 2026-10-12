@@ -202,9 +202,11 @@ enum Action {
     },
     /// Replaces what a flow holds with what its file holds now, each control kept by its label.
     UpdateFlow { flow: String },
-    /// Rolls a flow's controls as its maker says, or one category's: "Oscillators, Oscillator 2".
+    /// Rolls a module, or the whole patch where none is named (docs/engine/randomize.md): a
+    /// flow's controls as its maker says, or one category's, "Oscillators, Oscillator 2"; any
+    /// other module's inputs, settings, and modulations, but what is pinned.
     Randomize {
-        flow: String,
+        module: Option<String>,
         #[arg(long)]
         category: Option<String>,
         /// How far each moves towards what is drawn, from 0 to 1.
@@ -213,7 +215,14 @@ enum Action {
         /// Draws the same again; otherwise drawn from the clock.
         #[arg(long)]
         seed: Option<u64>,
+        /// Keeps a roll that is silent where the patch was heard.
+        #[arg(long)]
+        may_be_silent: bool,
     },
+    /// Pins a module against Randomize, or one of its inputs or settings by name.
+    Pin { module: String, part: Option<String> },
+    /// Unpins a module, or one of its inputs or settings by name.
+    Unpin { module: String, part: Option<String> },
     /// Adds modules of a patch in a file, by their names there, with the connections among
     /// them and to the note, the voice sum, and the output, joined where the place says; every
     /// one that feeds nothing chosen is joined there. `--replace <module>` puts them in that
@@ -2176,18 +2185,24 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             replace: replace.map(|name| module(&name).map(|m| m.id)).transpose()?,
         },
         Action::UpdateFlow { flow } => Command::UpdateFlow { module: module(&flow)?.id },
-        Action::Randomize { flow, category, amount, seed } => {
+        Action::Randomize { module: name, category, amount, seed, may_be_silent } => {
             let seed = seed.unwrap_or_else(|| {
                 std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
             });
             println!("Seed {seed}.");
-            Command::Randomize {
-                module: module(&flow)?.id,
-                category: category.map(|c| c.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()).unwrap_or_default(),
-                amount,
-                seed,
+            match name {
+                Some(name) => Command::Randomize {
+                    module: module(&name)?.id,
+                    category: category.map(|c| c.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()).unwrap_or_default(),
+                    amount,
+                    seed,
+                    may_be_silent,
+                },
+                None => Command::RandomizePatch { amount, seed, may_be_silent },
             }
         }
+        Action::Pin { module: name, part } => Command::SetPinned { module: module(&name)?.id, part, pinned: true },
+        Action::Unpin { module: name, part } => Command::SetPinned { module: module(&name)?.id, part, pinned: false },
         Action::Replace { module: name, kind } => Command::Replace {
             module: module(&name)?.id,
             module_kind: kind_key(&kind)?,

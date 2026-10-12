@@ -251,6 +251,19 @@ pub struct Input {
     /// Whether a rest set while playing is heard at once, rather than in a straight line over
     /// [`REST_GLIDE_SECONDS`]: a choice, whose line would pass through the options between.
     pub steps: bool,
+    /// The lowest and highest Randomize draws the rest from, in the input's units, where the
+    /// input says; otherwise [`Input::random_range`] works it out from the automation range.
+    pub random: Option<(f32, f32)>,
+}
+
+/// Where Randomize draws an input's rest from (docs/engine/randomize.md, section 3): from
+/// `lowest` to `highest` in the input's units, evenly in their logarithms where `ratios`, as a
+/// frequency or a time is heard, and evenly in the numbers themselves otherwise.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RandomRange {
+    pub lowest: f32,
+    pub highest: f32,
+    pub ratios: bool,
 }
 
 impl Input {
@@ -280,6 +293,7 @@ impl Input {
             category: "",
             half: Half::Voice,
             steps: false,
+            random: None,
         }
     }
 
@@ -315,6 +329,7 @@ impl Input {
             category: "",
             half: Half::Voice,
             steps: false,
+            random: None,
         }
     }
 
@@ -376,6 +391,46 @@ impl Input {
                 Combines::Adds => (0.0, 1.0),
             },
         }
+    }
+
+    /// Whether Randomize rolls the rest: a parameter the module listens to, and not one taken
+    /// straight, as a gate or a comparison's input is, whose rest is a signal rather than a
+    /// setting.
+    pub fn rolls(&self) -> bool {
+        !self.audio && !self.straight && self.used
+    }
+
+    /// The same input, its rest drawn by Randomize from `lowest` to `highest`.
+    pub const fn random(self, lowest: f32, highest: f32) -> Self {
+        Self {
+            random: Some((lowest, highest)),
+            ..self
+        }
+    }
+
+    /// Where Randomize draws the rest from: as the input says, or else its automation range,
+    /// with a frequency or a time drawn in equal ratios from a thousandth of its highest, a
+    /// level in dB from -36 to 12 at most, and a Q in equal ratios from 0.5 to 12, as the whole
+    /// of their automation ranges are mostly silent, harsh, or whistling.
+    pub fn random_range(&self) -> RandomRange {
+        let in_ratios = matches!(self.unit, "Hz" | "seconds" | "milliseconds");
+        if let Some((lowest, highest)) = self.random {
+            let (lowest, highest) = (lowest.min(highest), lowest.max(highest));
+            return RandomRange { lowest, highest, ratios: in_ratios && lowest > 0.0 };
+        }
+        let (lowest, highest) = self.automation_range();
+        let whole = RandomRange { lowest: lowest.min(highest), highest: lowest.max(highest), ratios: false };
+        let narrowed = if in_ratios && whole.highest > 0.0 {
+            RandomRange { lowest: whole.lowest.max(whole.highest / 1000.0), ratios: true, ..whole }
+        } else if self.unit == "dB" || self.name.ends_with("dB") {
+            RandomRange { lowest: whole.lowest.max(-36.0), highest: whole.highest.min(12.0), ratios: false }
+        } else if self.name == "Q" {
+            RandomRange { lowest: whole.lowest.max(0.5), highest: whole.highest.min(12.0), ratios: true }
+        } else {
+            whole
+        };
+        // A range narrowed to nothing, as a level whose whole range is below -36 dB, is drawn whole.
+        if narrowed.lowest < narrowed.highest { narrowed } else { whole }
     }
 
     /// How far the controller moves the rest in one nudge, in the input's units, or nothing for

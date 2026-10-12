@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 calmsynth-dsp.workspace = true
 calmsynth-engine.workspace = true
+serde = { version = "1", features = ["derive"] }
 
 [[bench]]
 name = "block_time"

@@ -134,6 +134,7 @@ dependencies = [
  "calmsynth-engine",
  "calmsynth-patchfile",
  "calmsynth-protocol",
+ "calmsynth-render",
  "calmsynth-wavetables",
  "libm",
 ]
@@ -194,6 +195,7 @@ dependencies = [
  "calmsynth-dsp",
  "calmsynth-engine",
  "calmsynth-patchfile",
+ "serde",
 ]
 
 [[package]]

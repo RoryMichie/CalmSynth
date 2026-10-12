@@ -451,13 +451,17 @@ impl ModuleSpec for FmKit {
                     .depth(-1.0, 1.0)
                     .used(operator.fixed)
                     .in_category(category),
+                // Randomize draws an index to 4, as one into the output is its gain, and
+                // feedback to 1.5, past which it is mostly noise.
                 Input::parameter(Self::part_name(k, "index"), operator.index, Combines::Adds)
                     .depth(0.0, 1.0)
                     .range(0.0, 20.0)
+                    .random(0.0, 4.0)
                     .in_category(category),
                 Input::parameter(Self::part_name(k, "feedback"), operator.feedback, Combines::Adds)
                     .depth(0.0, 1.0)
                     .range(0.0, 10.0)
+                    .random(0.0, 1.5)
                     .in_category(category),
                 Input::stereo_parameter(Self::part_name(k, "phase"), 0.0, Combines::Adds)
                     .unit("cycles")

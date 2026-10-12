@@ -771,6 +771,8 @@ internal sealed partial class PatchView(
             }
             if (link.Delayed)
                 text += ", delayed";
+            if (link.Modulation is { } modulation && modules.TryGetValue(modulation, out var pinned) && pinned.Pinned)
+                text += ", pinned";
             // Into an input its module is not listening to, as it is set.
             if (modules.TryGetValue(link.To.Module, out var into) && link.To.Port < into.Inputs.Count
                 && !into.Inputs[(int)link.To.Port].Used)
@@ -848,7 +850,7 @@ internal sealed partial class PatchView(
         // A module's line and everything inside it.
         PatchNode ModuleNode(Module module)
         {
-            var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Silencing(module));
+            var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Silencing(module) + (module.Pinned ? ", pinned" : ""));
             if (module.Kind == "flow")
             {
                 FlowLines(root, module, patch, Node, Connections, ModuleNode);
@@ -941,7 +943,7 @@ internal sealed partial class PatchView(
                 var value = i == 0 && module.Face is { Kind: FaceKind.Choice, Options: { Count: > 0 } options }
                     ? options[Math.Clamp((int)Math.Round(input.Rest) - 1, 0, options.Count - 1)]
                     : WithUnit(input.Rest, input.Unit);
-                var text = input.Audio ? $"{shown} in" : $"{shown} {value}";
+                var text = (input.Audio ? $"{shown} in" : $"{shown} {value}") + (input.Pinned ? ", pinned" : "");
                 var node = Node(key, Part.Input, module.Id, text);
                 node.Port = (uint)i;
                 node.Said = input.Audio ? null : value;
@@ -969,7 +971,7 @@ internal sealed partial class PatchView(
             foreach (var setting in module.Settings)
             {
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
-                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}");
+                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
                 node.Setting = setting.Name;
                 node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
                 if (setting.Value is WholeValue whole)

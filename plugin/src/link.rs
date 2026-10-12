@@ -423,6 +423,37 @@ fn rendered(
     }
 }
 
+/// A roll is heard before it is kept, a note played for each roll drawn: it is rolled on a copy
+/// of the patch with the lock let go, as a rendering is, with the macros where the host has
+/// them, and what it moved is then put on the patch as it stands, edits made meanwhile kept.
+fn randomized(shared: &Shared, id: u64, command: &protocol::Command) -> protocol::Reply {
+    let macros = shared
+        .macros_set()
+        .into_iter()
+        .map(|set| (set.number as usize, set.value))
+        .collect();
+    let copied = shared
+        .editing
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|editing| (editing.document.clone(), editing.surroundings(macros)));
+    let Some((document, surroundings)) = copied else {
+        return not_running(id);
+    };
+    let rolled = calmsynth_editing::randomize::requested(&document, command, &surroundings)
+        .expect("a roll is asked for");
+    let mut editing = shared.editing.lock().expect("never poisoned");
+    match editing.as_mut() {
+        Some(editing) => {
+            let reply = editing.install_roll(id, rolled);
+            shared.restart_if_later(editing);
+            reply
+        }
+        None => not_running(id),
+    }
+}
+
 /// Talks to one connected controller until it goes or the plugin stops.
 fn converse(shared: &Shared, mut stream: UnixStream) {
     if stream.set_read_timeout(Some(LOOK)).is_err() {
@@ -553,6 +584,9 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                     velocity,
                     path,
                 } => rendered(shared, request.id, *key, *seconds, *velocity, path),
+                command @ (protocol::Command::Randomize { .. } | protocol::Command::RandomizePatch { .. }) => {
+                    randomized(shared, request.id, command)
+                }
                 _ => {
                     let mut editing = shared.editing.lock().expect("never poisoned");
                     match editing.as_mut() {
@@ -636,6 +670,7 @@ mod tests {
                 params: Arc::new(Params::default()),
                 moved: Vec::new(),
                 tables_before: Default::default(),
+                last_roll: Vec::new(),
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),

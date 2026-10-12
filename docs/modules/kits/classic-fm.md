@@ -23,8 +23,8 @@ All parameters add.
 
 * **operator N ratio**, in times the pitch's frequency, range 0 to 16, rest 1. Used unless the operator is fixed.
 * **operator N frequency**, in hertz, rest 440. Used when the operator is fixed.
-* **operator N index**, range 0 to 20, rest 1. The amplitude of the operator's output: where it feeds another operator, the peak phase deviation in radians (the modulation index of the literature, so 1 gives about two significant sidebands either side; 2 pi is one whole cycle of deviation); where it feeds the output, the gain, 1 being full scale. "Index" rather than "level" because a level reads as decibels and shares typeahead letters with other ports. For patches, the convention is an index resting at 0 and an envelope adding to it (docs/principles.md).
-* **operator N feedback**, in radians, range 0 to 10, rest 0: how much of the feedback source's signal goes into this operator's phase.
+* **operator N index**, range 0 to 20, rest 1. The amplitude of the operator's output: where it feeds another operator, the peak phase deviation in radians (the modulation index of the literature, so 1 gives about two significant sidebands either side; 2 pi is one whole cycle of deviation); where it feeds the output, the gain, 1 being full scale. "Index" rather than "level" because a level reads as decibels and shares typeahead letters with other ports. For patches, the convention is an index resting at 0 and an envelope adding to it (docs/principles.md). Randomize draws it from 0 to 4 (docs/engine/randomize.md, section 3).
+* **operator N feedback**, in radians, range 0 to 10, rest 0: how much of the feedback source's signal goes into this operator's phase. Randomize draws it from 0 to 1.5.
 * **operator N phase**, in cycles, two channels, rest 0: anything connected here is phase modulation from outside the kit.
 * **operator N** (output): the operator's output after its index, whatever its destination.
 

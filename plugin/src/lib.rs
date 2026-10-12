@@ -506,6 +506,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             params: Arc::clone(&shared.params),
             moved: Vec::new(),
             tables_before,
+            last_roll: Vec::new(),
         });
         drop(editing);
         shared.tell_host_of_params();

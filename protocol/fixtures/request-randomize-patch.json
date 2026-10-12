@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 38,
+  "command": {
+    "kind": "randomize_patch",
+    "amount": 1.0,
+    "seed": 11
+  }
+}

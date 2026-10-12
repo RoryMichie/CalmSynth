@@ -396,6 +396,9 @@ public sealed class CalmSynthSettings
     /// <summary>How far Randomize moves each control towards what it draws,
     /// from 0 to 1, as the player last set it.</summary>
     public double? RandomizeAmount { get; set; }
+    /// <summary>Whether Randomize keeps a roll that is silent where the
+    /// patch was heard; never one far louder.</summary>
+    public bool RandomizeMayBeSilent { get; set; }
 
     /// <summary>Where flow files were last saved or inserted from.</summary>
     public string? FlowFolder { get; set; }

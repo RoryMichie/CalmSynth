@@ -269,6 +269,19 @@ struct Placed {
     synced: bool,
     /// The flow that holds it, or none for a module of the patch itself (docs/engine/flows.md).
     flow: Option<ModuleId>,
+    /// The pins the player has set against Randomize where they differ from
+    /// [`rolling::pinned_by_default`](crate::rolling::pinned_by_default), saved with the patch.
+    pins: BTreeMap<PinPart, bool>,
+}
+
+/// What a pin keeps where it is through Randomize (docs/engine/randomize.md, section 2): a whole
+/// module, or one of its inputs or settings, by name, so that a pin follows its port where a
+/// setting renumbers the ports.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PinPart {
+    Module,
+    Input(String),
+    Setting(String),
 }
 
 /// Whether a module is per voice by its nature, as an instrument kit is, and so cannot be within a
@@ -735,6 +748,7 @@ impl Document {
             bypassed: false,
             synced: false,
             flow: None,
+            pins: BTreeMap::new(),
         };
         self.modules.insert(id, placed);
         id
@@ -856,6 +870,48 @@ impl Document {
             });
         }
         settings
+    }
+
+    /// Whether a module, or one of its inputs or settings, is pinned against Randomize: as the
+    /// player set it, or else as [`rolling::pinned_by_default`](crate::rolling::pinned_by_default)
+    /// says. A part the module does not have is not pinned.
+    pub fn pinned(&self, id: ModuleId, part: &PinPart) -> bool {
+        let Some(placed) = self.modules.get(&id) else {
+            return false;
+        };
+        placed
+            .pins
+            .get(part)
+            .copied()
+            .unwrap_or_else(|| crate::rolling::pinned_by_default(&*placed.spec, part))
+    }
+
+    /// Pins a module, or one of its inputs or settings by name, or unpins it.
+    pub fn set_pinned(&mut self, id: ModuleId, part: PinPart, pinned: bool) -> Result<(), EditError> {
+        let has = match &part {
+            PinPart::Module => self.modules.contains_key(&id),
+            PinPart::Input(name) => self.module(id).is_some_and(|spec| spec.inputs().iter().any(|i| i.name == name)),
+            PinPart::Setting(name) => self.settings(id).iter().any(|s| s.name == name),
+        };
+        if !has {
+            return Err(if self.modules.contains_key(&id) { EditError::NoSuchPort } else { EditError::NoSuchModule });
+        }
+        let placed = self.modules.get_mut(&id).expect("looked for above");
+        // Only a pin unlike the default is kept, so that a default changed reaches old patches.
+        if pinned == crate::rolling::pinned_by_default(&*placed.spec, &part) {
+            placed.pins.remove(&part);
+        } else {
+            placed.pins.insert(part, pinned);
+        }
+        Ok(())
+    }
+
+    /// The pins the player has set on a module that differ from its defaults, for saving.
+    pub fn pins_set(&self, id: ModuleId) -> Vec<(PinPart, bool)> {
+        self.modules
+            .get(&id)
+            .map(|placed| placed.pins.iter().map(|(part, &pinned)| (part.clone(), pinned)).collect())
+            .unwrap_or_default()
     }
 
     /// The flow that holds a module, or none for one of the patch itself.

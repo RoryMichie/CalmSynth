@@ -85,7 +85,9 @@
               "used": true,
               "usually": "adds",
               "description": "What the pitch is.",
-              "category": ""
+              "category": "",
+              "randomized": true,
+              "pinned": true
             },
             {
               "name": "phase",
@@ -97,7 +99,8 @@
               "used": true,
               "usually": "adds",
               "description": "What the phase is.",
-              "category": ""
+              "category": "",
+              "randomized": true
             },
             {
               "name": "unison detune",
@@ -109,7 +112,8 @@
               "used": true,
               "usually": "adds",
               "description": "What the unison detune is.",
-              "category": "unison"
+              "category": "unison",
+              "randomized": true
             }
           ],
           "outputs": [
@@ -137,7 +141,8 @@
                 ]
               },
               "description": "Which wave it plays.",
-              "category": ""
+              "category": "",
+              "randomized": true
             },
             {
               "name": "key tracking",
@@ -147,7 +152,9 @@
                 "unit": ""
               },
               "description": "How far the pitch follows the keyboard.",
-              "category": ""
+              "category": "",
+              "randomized": true,
+              "pinned": true
             },
             {
               "name": "runs free",
@@ -195,7 +202,9 @@
               "used": true,
               "usually": "adds",
               "description": "What the pitch is.",
-              "category": ""
+              "category": "",
+              "randomized": true,
+              "pinned": true
             }
           ],
           "outputs": [],
@@ -283,7 +292,8 @@
               "used": true,
               "usually": "adds",
               "description": "What the choice is.",
-              "category": ""
+              "category": "",
+              "randomized": true
             }
           ],
           "outputs": [],

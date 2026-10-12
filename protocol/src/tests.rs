@@ -45,6 +45,8 @@ fn sample_patch() -> Patch {
         usually,
         description: format!("What the {name} is."),
         category: String::new(),
+        randomized: !audio,
+        pinned: name == "pitch",
     };
     Patch {
         name: Some("Bass".into()),
@@ -81,6 +83,7 @@ fn sample_patch() -> Patch {
                 soloed: false,
                 silenced: false,
                 bypassed: false,
+                pinned: false,
                 flow: None,
                 face: None,
                 inputs: vec![input("audio", true, Combines::Adds)],
@@ -100,6 +103,7 @@ fn sample_patch() -> Patch {
                 soloed: false,
                 silenced: false,
                 bypassed: false,
+                pinned: false,
                 flow: None,
                 face: None,
                 inputs: vec![
@@ -130,6 +134,8 @@ fn sample_patch() -> Patch {
                         },
                         description: "Which wave it plays.".into(),
                         category: String::new(),
+                        randomized: true,
+                        pinned: false,
                     },
                     Setting {
                         name: "key tracking".into(),
@@ -139,18 +145,24 @@ fn sample_patch() -> Patch {
                         },
                         description: "How far the pitch follows the keyboard.".into(),
                         category: String::new(),
+                        randomized: true,
+                        pinned: true,
                     },
                     Setting {
                         name: "runs free".into(),
                         value: SettingValue::Switch { on: false },
                         description: String::new(),
                         category: String::new(),
+                        randomized: false,
+                        pinned: false,
                     },
                     Setting {
                         name: "unison copies".into(),
                         value: SettingValue::Whole { value: 1, least: 1, most: 16 },
                         description: String::new(),
                         category: "unison".into(),
+                        randomized: false,
+                        pinned: false,
                     },
                 ],
             },
@@ -167,6 +179,7 @@ fn sample_patch() -> Patch {
                 soloed: true,
                 silenced: false,
                 bypassed: false,
+                pinned: false,
                 flow: None,
                 face: None,
                 inputs: vec![input("pitch", false, Combines::Adds)],
@@ -182,16 +195,22 @@ fn sample_patch() -> Patch {
                         relative: Some(r"Drums\kick.wav".into()),
                     },
                     description: "The recording.".into(),
+                    randomized: false,
+                    pinned: false,
                 }, Setting {
                     category: String::new(),
                     name: "root key".into(),
                     value: SettingValue::Key { value: 36 },
                     description: "The key it plays as recorded.".into(),
+                    randomized: false,
+                    pinned: false,
                 }, Setting {
                     category: "point 1".into(),
                     name: "point 1 formula".into(),
                     value: SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve },
                     description: "The curve, as a formula of t.".into(),
+                    randomized: false,
+                    pinned: false,
                 }],
             },
             Module {
@@ -207,6 +226,7 @@ fn sample_patch() -> Patch {
                 soloed: false,
                 silenced: false,
                 bypassed: false,
+                pinned: false,
                 flow: None,
                 face: None,
                 inputs: vec![],
@@ -216,6 +236,8 @@ fn sample_patch() -> Patch {
                     name: "description".into(),
                     value: SettingValue::Text { text: "A small synthesizer.".into() },
                     description: "What the flow is.".into(),
+                    randomized: false,
+                    pinned: false,
                 }],
             },
             Module {
@@ -231,6 +253,7 @@ fn sample_patch() -> Patch {
                 soloed: false,
                 silenced: false,
                 bypassed: false,
+                pinned: false,
                 flow: Some(3),
                 face: Some(Face {
                     label: "shape".into(),
@@ -1039,7 +1062,24 @@ fn requests() {
     check("request-update-flow", request(31, Command::UpdateFlow { module: 3 }));
     check(
         "request-randomize",
-        request(35, Command::Randomize { module: 3, category: vec!["Filter".into()], amount: 0.25, seed: 7 }),
+        request(35, Command::Randomize { module: 3, category: vec!["Filter".into()], amount: 0.25, seed: 7, may_be_silent: false }),
+    );
+    check(
+        "request-randomize-module",
+        request(37, Command::Randomize { module: 1, category: Vec::new(), amount: 0.3, seed: 9, may_be_silent: true }),
+    );
+    check(
+        "request-randomize-patch",
+        request(38, Command::RandomizePatch { amount: 1.0, seed: 11, may_be_silent: false }),
+    );
+    check("request-undo-randomize", request(39, Command::UndoRandomize));
+    check(
+        "request-set-pinned",
+        request(40, Command::SetPinned { module: 1, part: Some("cutoff".into()), pinned: true }),
+    );
+    check(
+        "request-set-pinned-module",
+        request(41, Command::SetPinned { module: 1, part: None, pinned: false }),
     );
     check(
         "request-set-controls",

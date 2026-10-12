@@ -1,0 +1,7 @@
+{
+  "type": "request",
+  "id": 39,
+  "command": {
+    "kind": "undo_randomize"
+  }
+}

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 35;
+pub const PROTOCOL: u32 = 36;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -333,6 +333,9 @@ pub struct Module {
     /// Bypassed by the player: its sound goes straight past it.
     #[serde(default)]
     pub bypassed: bool,
+    /// Pinned whole against Randomize.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
     pub settings: Vec<Setting>,
@@ -424,6 +427,11 @@ pub struct Input {
     /// port whose name begins with its category is spoken without it inside the category.
     #[serde(default)]
     pub category: String,
+    /// Whether Randomize rolls it, outside a flow, and whether it is pinned against that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub randomized: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -454,6 +462,11 @@ pub struct Setting {
     /// The category the controller's tree shows it under, or empty for none, as an input's.
     #[serde(default)]
     pub category: String,
+    /// Whether Randomize rolls it, outside a flow, and whether it is pinned against that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub randomized: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -855,16 +868,41 @@ pub enum Command {
     MakeFlow {
         modules: Vec<u32>,
     },
-    /// Rolls the controls of a flow, or of one category of it, `category` its path outermost
-    /// first, empty for the whole flow: each the maker lets be randomized and the player has
-    /// not pinned is moved `amount` of the way, from 0 to 1, towards a value drawn as its maker
-    /// says, hidden ones too. `seed` draws the same values again.
+    /// Rolls a module (docs/engine/randomize.md). A flow rolls its controls, or one category of
+    /// them, `category` its path outermost first, empty for the whole flow: each the maker lets
+    /// be randomized and the player has not pinned is moved `amount` of the way, from 0 to 1,
+    /// towards a value drawn as its maker says, hidden ones too. Any other module rolls its
+    /// inputs, its settings, and the modulations into it, but what is pinned. `seed` draws the
+    /// same values again. The roll is heard first and drawn again, up to 12 times, where it is
+    /// far louder than the patch was, or silent where the patch was heard and
+    /// `may_be_silent` is not set; where none is kept, it is refused and nothing changes.
     Randomize {
         module: u32,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         category: Vec<String>,
         amount: f32,
         seed: u64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        may_be_silent: bool,
+    },
+    /// Rolls every module of the patch itself as [`Command::Randomize`] rolls one, each flow
+    /// by its controls, and every modulation of the patch itself.
+    RandomizePatch {
+        amount: f32,
+        seed: u64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        may_be_silent: bool,
+    },
+    /// Sets back what the last randomize moved, of a module or the patch, keeping every edit
+    /// since; refused where there is none, or after a patch is loaded.
+    UndoRandomize,
+    /// Pins a module against Randomize, or one of its inputs or settings, `part` by its name, or
+    /// unpins it. A flow's control is pinned by its own setting, "pinned".
+    SetPinned {
+        module: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part: Option<String>,
+        pinned: bool,
     },
     /// Sets controls of flows where a randomize left them before, each `module` to its `value`:
     /// a number's or a choice's rest, or a wavetable control's table chosen, from 0.

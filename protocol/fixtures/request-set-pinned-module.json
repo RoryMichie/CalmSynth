@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 41,
+  "command": {
+    "kind": "set_pinned",
+    "module": 1,
+    "pinned": false
+  }
+}

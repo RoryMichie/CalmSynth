@@ -66,6 +66,8 @@ pub struct Editing {
     /// What each wavetable oscillator's table was before each change an editor made to it, the
     /// latest last, for undoing.
     pub tables_before: TablesBefore,
+    /// What the last randomize moved, for Undo randomize; empty where there is nothing to undo.
+    pub last_roll: Vec<calmsynth_editing::randomize::Change>,
 }
 
 /// A module's tables before their changes, each with its name, the latest last.
@@ -159,6 +161,65 @@ impl Editing {
             }
             Err(error) => Some(error),
         };
+        protocol::Reply {
+            id,
+            revision: self.revision,
+            error,
+            made: None,
+            table: None,
+            said: Vec::new(),
+            read: None,
+        }
+    }
+
+    /// Puts a roll on the patch, heard already off the lock (link::randomized), or says why
+    /// there is none; what it moved is kept for Undo randomize.
+    pub fn install_roll(
+        &mut self,
+        id: u64,
+        rolled: Result<Vec<calmsynth_editing::randomize::Change>, String>,
+    ) -> protocol::Reply {
+        let done = rolled.and_then(|changes| {
+            let mut edited = self.document.clone();
+            calmsynth_editing::randomize::apply(&mut edited, &changes)?;
+            Ok((edited, changes))
+        });
+        let error = match done {
+            Ok((edited, changes)) => self.commit(edited).map(|()| self.last_roll = changes).err(),
+            Err(error) => Some(error),
+        };
+        self.reply(id, error)
+    }
+
+    /// Takes the last roll off the patch, keeping every edit since.
+    fn undo_roll(&mut self, id: u64) -> protocol::Reply {
+        if self.last_roll.is_empty() {
+            return self.reply(id, Some("nothing has been randomized".into()));
+        }
+        let mut edited = self.document.clone();
+        let error = match calmsynth_editing::randomize::undo(&mut edited, &self.last_roll) {
+            Ok(()) => self.commit(edited).map(|()| self.last_roll.clear()).err(),
+            Err(error) => Some(error),
+        };
+        self.reply(id, error)
+    }
+
+    /// Plays an edited patch in place of this one: a new revision and a new plan.
+    fn commit(&mut self, edited: Document) -> Result<(), String> {
+        if self.to_audio.slots() == 0 {
+            return Err("the synthesizer is busy; try again".to_string());
+        }
+        self.document = edited;
+        self.revision += 1;
+        let handover = self.planner.plan(&self.document);
+        self.latency = handover.plan().latency();
+        self.send(ToAudio::Plan(handover));
+        self.params.reconcile(&self.document);
+        Ok(())
+    }
+
+    /// A reply that says only whether the request was carried out.
+    fn reply(&self, id: u64, error: Option<String>) -> protocol::Reply {
         protocol::Reply {
             id,
             revision: self.revision,
@@ -344,6 +405,16 @@ impl Editing {
                 said: Vec::new(),
                 read: None,
             };
+        }
+        // A roll is heard here as the patch stands, with every macro at 0; the link hears it from
+        // a copy with the lock let go (link::randomized).
+        if let Some(rolled) =
+            calmsynth_editing::randomize::requested(&self.document, &request.command, &self.surroundings(Vec::new()))
+        {
+            return self.install_roll(request.id, rolled);
+        }
+        if let protocol::Command::UndoRandomize = &request.command {
+            return self.undo_roll(request.id);
         }
         // Rendering changes nothing. The link renders from a copy with the lock let go
         // (link::rendered); here it is done as the patch stands, with every macro at 0.
@@ -595,6 +666,7 @@ impl Editing {
                     if loads_patch {
                         self.saved_revision = self.revision;
                         self.tables_before.clear();
+                        self.last_roll.clear();
                         // The host's macros go where the file had them, and the host is told.
                         for (number, value) in macros {
                             if (1..=calmsynth_engine::MACROS).contains(&number) && value.is_finite() {
@@ -661,6 +733,7 @@ impl Editing {
         }
         self.document = calmsynth_patchfile::load(saved)?;
         self.tables_before.clear();
+        self.last_roll.clear();
         self.name = saved.name.clone();
         self.author = saved.author();
         self.revision += 1;
@@ -824,6 +897,7 @@ mod tests {
             params: Arc::new(Params::default()),
             moved: Vec::new(),
             tables_before: TablesBefore::new(),
+            last_roll: Vec::new(),
         };
         editing.params.reconcile(&editing.document);
         (editing, plans)
@@ -952,6 +1026,28 @@ mod tests {
         );
         assert_eq!(reply.error, None);
         assert_eq!(editing.latency, 960, "a free splitter is not on the way to the output");
+    }
+
+    #[test]
+    fn a_randomize_is_undone_keeping_an_edit_since_and_only_once() {
+        let (mut editing, _plans) = editing();
+        let patch = editing.patch();
+        let saw = module_called(&patch, "VA1").id;
+        let phase = |editing: &Editing| editing.document.rest(ModuleId::from_number(saw).port(1));
+        let was = phase(&editing);
+        let reply = ask(
+            &mut editing,
+            protocol::Command::Randomize { module: saw, category: Vec::new(), amount: 1.0, seed: 4, may_be_silent: true },
+        );
+        assert_eq!(reply.error, None);
+        assert_ne!(phase(&editing), was);
+        assert!(module_called(&editing.patch(), "VA1").inputs.iter().any(|i| i.name == "pitch" && i.pinned && i.randomized));
+        // An edit since is kept.
+        ask(&mut editing, protocol::Command::Rename { module: saw, name: "lead".into() });
+        assert_eq!(ask(&mut editing, protocol::Command::UndoRandomize).error, None);
+        assert_eq!(phase(&editing), was);
+        assert_eq!(editing.document.name(ModuleId::from_number(saw)), Some("lead"));
+        assert!(ask(&mut editing, protocol::Command::UndoRandomize).error.is_some());
     }
 
     #[test]

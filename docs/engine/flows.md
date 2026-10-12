@@ -69,7 +69,7 @@ Randomize (`flows::randomize`, `Command::Randomize`) rolls a flow's controls, or
 
 Equal ratios because a cutoff drawn evenly in hertz from 20 Hz to 20 kHz lies below 632 Hz, the geometric middle, a thousandth of the time; in octaves, half. A truncated normal, drawn again rather than held to the range, because holding heaps the overflow on the ends. The amount moves a sound a little where 1 rolls it afresh.
 
-The controller's last randomize is undone by `SetControls`, the controls' values from before it, a rest each or a wavetable control's table chosen.
+A flow's roll is heard before it is kept, and undone by the instance, as any roll is (docs/engine/randomize.md, sections 6 and 7); `SetControls` still sets controls to given values, a rest each or a wavetable control's table chosen.
 
 ## 8. Tests
 

@@ -22,7 +22,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::samples::{CarriedSample, SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{FormulaAbout, SettingChange, SettingValue};
-use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, Side, Voicing};
+use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, PinPart, Side, Voicing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -253,6 +253,13 @@ pub struct SavedModule {
     /// Bypassed by the player, written only where it is.
     #[serde(default, skip_serializing_if = "is_false")]
     pub bypassed: bool,
+    /// Pinned whole against Randomize, written only where it is; and each input or setting by
+    /// its name the player has pinned or unpinned unlike its default (docs/engine/randomize.md,
+    /// section 2), written only where there are any.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub pins: Map<String, Value>,
     /// Whether it follows the host's tempo, written only where it does, so a patch from before
     /// tempo sync reads as it did.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -438,6 +445,15 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 muted: document.muted(id),
                 soloed: document.soloed(id),
                 bypassed: document.bypassed(id),
+                pinned: document.pinned(id, &PinPart::Module),
+                pins: document
+                    .pins_set(id)
+                    .into_iter()
+                    .filter_map(|(part, pinned)| match part {
+                        PinPart::Input(name) | PinPart::Setting(name) => Some((name, Value::from(pinned))),
+                        PinPart::Module => None,
+                    })
+                    .collect(),
                 tempo_sync: document.tempo_synced(id) == Some(true),
                 flow: document.flow(id).map(module_name),
             }
@@ -799,6 +815,15 @@ pub fn load_finding(
         document.set_muted(id, module.muted).map_err(|e| what(&e))?;
         document.set_soloed(id, module.soloed).map_err(|e| what(&e))?;
         document.set_bypassed(id, module.bypassed).map_err(|e| what(&e))?;
+        if module.pinned {
+            document.set_pinned(id, PinPart::Module, true).map_err(|e| what(&e))?;
+        }
+        // A pin on a part the module no longer has is let go.
+        for (name, pinned) in &module.pins {
+            let is_input = document.module(id).is_some_and(|spec| spec.inputs().iter().any(|i| &i.name == name));
+            let part = if is_input { PinPart::Input(name.clone()) } else { PinPart::Setting(name.clone()) };
+            let _ = document.set_pinned(id, part, pinned.as_bool().unwrap_or(false));
+        }
         if module.tempo_sync {
             document
                 .set_tempo_synced(id, true)

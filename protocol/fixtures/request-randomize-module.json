@@ -1,0 +1,11 @@
+{
+  "type": "request",
+  "id": 37,
+  "command": {
+    "kind": "randomize",
+    "module": 1,
+    "amount": 0.3,
+    "seed": 9,
+    "may_be_silent": true
+  }
+}

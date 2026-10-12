@@ -178,7 +178,8 @@ public sealed record Module(
     IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs, IReadOnlyList<Setting> Settings,
     bool Muted = false, bool Soloed = false, bool Silenced = false, bool Bypassed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Flow = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Face? Face = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Face? Face = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false);
 
 /// <summary>A control as its flow shows it outside (docs/engine/flows.md):
 /// its label, its categories outermost first, what it carries, its
@@ -215,12 +216,18 @@ public enum Voicing
 // Each part's description is what it is, for a player who asks; empty where
 // it is not yet written. Its category is what the tree groups it under,
 // "operator 3", or empty for none; a name that begins with its category is
-// spoken without it inside the category.
-public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "", string Category = "");
+// spoken without it inside the category. Randomized is whether Randomize
+// rolls it outside a flow, and pinned whether the player keeps it from that
+// (docs/engine/randomize.md).
+public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "", string Category = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false);
 
 public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "");
 
-public sealed record Setting(string Name, SettingValue Value, string Description = "", string Category = "");
+public sealed record Setting(string Name, SettingValue Value, string Description = "", string Category = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false);
 
 /// <summary>A setting's value, and what else it can be.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
@@ -367,6 +374,9 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(DissolveFlow), "dissolve_flow")]
 [JsonDerivedType(typeof(Randomize), "randomize")]
 [JsonDerivedType(typeof(SetControls), "set_controls")]
+[JsonDerivedType(typeof(RandomizePatch), "randomize_patch")]
+[JsonDerivedType(typeof(UndoRandomize), "undo_randomize")]
+[JsonDerivedType(typeof(SetPinned), "set_pinned")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetAuthor), "set_author")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
@@ -438,19 +448,34 @@ public sealed record MakeFlow(IReadOnlyList<uint> Modules) : Command
     public bool Equals(MakeFlow? other) => other is not null && Modules.SequenceEqual(other.Modules);
     public override int GetHashCode() => Modules.Count;
 }
-/// <summary>A flow's controls rolled, or one category's, each the maker
-/// lets be randomized and the player has not pinned moved Amount of the way
-/// towards what is drawn from Seed.</summary>
+/// <summary>A module rolled (docs/engine/randomize.md): a flow's controls,
+/// or one category's, each the maker lets be randomized and the player has
+/// not pinned; any other module's inputs, settings, and modulations, but
+/// what is pinned. Each is moved Amount of the way towards what is drawn
+/// from Seed. The roll is heard first, and drawn again where it is far
+/// louder, or silent unless MayBeSilent.</summary>
 public sealed record Randomize(
     uint Module,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Category,
-    float Amount, ulong Seed) : Command
+    float Amount, ulong Seed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool MayBeSilent = false) : Command
 {
     public bool Equals(Randomize? other) =>
         other is not null && Module == other.Module && Amount == other.Amount && Seed == other.Seed
-        && (Category ?? []).SequenceEqual(other.Category ?? []);
+        && MayBeSilent == other.MayBeSilent && (Category ?? []).SequenceEqual(other.Category ?? []);
     public override int GetHashCode() => HashCode.Combine(Module, Amount, Seed);
 }
+/// <summary>Every module of the patch itself rolled as Randomize rolls one.</summary>
+public sealed record RandomizePatch(float Amount, ulong Seed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool MayBeSilent = false) : Command;
+/// <summary>What the last randomize moved, set back, edits since kept.</summary>
+public sealed record UndoRandomize : Command;
+/// <summary>A module pinned against Randomize, or unpinned, or one of its
+/// inputs or settings by name.</summary>
+public sealed record SetPinned(
+    uint Module,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Part,
+    bool Pinned) : Command;
 /// <summary>A control and what it is set to: a rest, or a wavetable
 /// control's table chosen.</summary>
 public sealed record ControlValue(uint Module, float Value);
@@ -706,7 +731,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 35;
+    public const uint Version = 36;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -339,7 +339,7 @@ public sealed partial class PatchTreeTests
             ui.Type("undo randomize");
             ui.Press("enter");
             ui.Wait(50);
-            Assert.Equal(new SetControls([new ControlValue(21, 5), new ControlValue(22, 2)]), link.Sent[^1]);
+            Assert.Equal(new UndoRandomize(), link.Sent[^1]);
             ui.Press("right");
             ui.Press("alt+p");
             Assert.Equal(new SetSetting(21, "pinned", new SwitchChange(true)), link.Sent[^1]);
@@ -395,5 +395,63 @@ public sealed partial class PatchTreeTests
         ui.Type("flow information");
         ui.Press("enter");
         ui.Expect("Flow information list Mini");
+    }
+}
+
+public sealed partial class PatchTreeTests
+{
+    [Fact]
+    public void RandomizeRollsAModuleOrThePatchAndAnyPartItRollsIsPinned()
+    {
+        PatchView.TestSeed = 7;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            var osc = ThePatch().Modules[0] with
+            {
+                Inputs = [Parameter("pitch", 0, "semitones", 1) with { Randomized = true, Pinned = true }, Parameter("phase", 0, "cycles") with { Randomized = true }],
+                Settings = [new Setting("shape", new ChoiceValue(0, ["sine", "saw"]), Randomized: true)],
+            };
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Modules = [osc, .. ThePatch().Modules.Skip(1)] })));
+            ui.Wait(50);
+            ui.Press("alt+r");
+            Assert.Equal(new Randomize(1, null, 0.3f, 7), link.Sent[^1]);
+            // Outside a flow, the whole is the patch.
+            ui.Press("ctrl+alt+r");
+            Assert.Equal(new RandomizePatch(0.3f, 7), link.Sent[^1]);
+            ui.Press("ctrl+shift+p");
+            ui.Type("allow silent randomize");
+            ui.Press("enter");
+            ui.Expect("Silent rolls allowed.", "Bass tree view osc 1 (5)");
+            ui.Press("alt+shift+r");
+            Assert.Equal(new Randomize(1, null, 1, 7, MayBeSilent: true), link.Sent[^1]);
+            ui.Press("ctrl+shift+p");
+            ui.Type("allow silent randomize");
+            ui.Press("enter");
+            ui.Expect("Silent rolls refused.", "Bass tree view osc 1 (5)");
+            // A pinned part says so, and is unpinned; one not pinned is pinned.
+            ui.Press("right");
+            ui.Press("down");
+            ui.Expect("pitch 0 semitones, pinned (1)");
+            ui.Press("alt+p");
+            Assert.Equal(new SetPinned(1, "pitch", false), link.Sent[^1]);
+            ui.Press("down");
+            ui.Press("alt+p");
+            Assert.Equal(new SetPinned(1, "phase", true), link.Sent[^1]);
+            // The module itself.
+            ui.Press("left");
+            ui.Press("alt+p");
+            Assert.Equal(new SetPinned(1, null, true), link.Sent[^1]);
+            ui.Press("ctrl+shift+p");
+            ui.Type("undo randomize");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new UndoRandomize(), link.Sent[^1]);
+        }
+        finally
+        {
+            PatchView.TestSeed = null;
+        }
     }
 }
