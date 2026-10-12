@@ -238,6 +238,8 @@ fn sample_patch() -> Patch {
                     kind: FaceKind::Choice,
                     description: "The wave. At 2, a saw.".into(),
                     options: vec!["triangle".into(), "saw".into(), "square".into()],
+                    exposes: None,
+                    part: String::new(),
                 }),
                 inputs: vec![input("choice", false, Combines::Adds)],
                 outputs: vec![],

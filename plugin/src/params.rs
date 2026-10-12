@@ -54,7 +54,7 @@ pub fn slot_of_id(id: u32) -> Option<usize> {
 }
 
 /// What a slot is given to: a module's rest, by its port's name, or a setting, by its name.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
     Rest(String),
     Setting(String),
@@ -755,113 +755,136 @@ fn wanted(document: &Document, folders: &Folders) -> Vec<Wanted> {
         if let Some(flow) = document.flow(id) {
             if document.flow(flow).is_none() {
                 wanted.extend(control_slot(document, flow, id));
+                wanted.extend(exposed_slots(document, folders, flow, id));
             }
             continue;
         }
         if matches!(spec.name(), "flow" | "control") {
             continue;
         }
-        let is_modulation = spec.name() == "modulation";
-        for (port, input) in spec.inputs().into_iter().enumerate() {
-            if input.audio || !input.used {
-                continue;
-            }
-            let (lowest, highest) = if is_modulation {
-                modulation_range(document, id).unwrap_or_else(|| input.automation_range())
-            } else {
-                input.automation_range()
-            };
-            let mut slot = Slot {
-                module: id,
-                part: Part::Rest(input.name.to_string()),
-                name: format!("{module_name} {}", input.name),
-                lowest,
-                highest,
-                text: Text::Number { unit: input.unit },
-                port: Some(port),
-                default: 0.0,
-            };
-            slot.default = slot.along(input.rest);
-            let value = slot.along(document.rest_set(id.port(port)).unwrap_or(input.rest));
-            wanted.push(Wanted {
-                module: id,
-                part: slot.part.clone(),
-                slot,
-                value,
-            });
-        }
-        for setting in spec.settings() {
-            let (lowest, highest, text, value) = match setting.value {
-                SettingValue::Number { value, unit } => {
-                    let (lowest, highest) = match unit {
-                        "Hz" => (0.0, 20_000.0),
-                        "seconds" => (0.0, 10.0),
-                        "semitones" => (-48.0, 48.0),
-                        _ => (0.0, 2.0),
-                    };
-                    (lowest, highest, Text::Number { unit }, value as f32)
-                }
-                SettingValue::Whole { value, least, most } => {
-                    (least as f32, most as f32, Text::Whole, value as f32)
-                }
-                SettingValue::Choice { chosen, options } => (
-                    0.0,
-                    options.len().saturating_sub(1) as f32,
-                    Text::Choice(options),
-                    chosen as f32,
-                ),
-                SettingValue::Switch(on) => (0.0, 1.0, Text::Switch, if on { 1.0 } else { 0.0 }),
-                SettingValue::Key { value } => (0.0, 127.0, Text::Key, f32::from(value)),
-                SettingValue::Table { ref name } if folders.wavetable_folder.is_some() => {
-                    let files = Arc::clone(&folders.wavetables);
-                    let chosen = files
-                        .iter()
-                        .position(|file| stem(file).eq_ignore_ascii_case(name))
-                        .map_or(0.0, |k| (k + 1) as f32);
-                    let text = Text::Files {
-                        kind: FileKind::Wavetable,
-                        files: Arc::clone(&files),
-                        current: name.clone(),
-                    };
-                    (0.0, files.len() as f32, text, chosen)
-                }
-                SettingValue::Sample { ref name, .. } if folders.sample_folder.is_some() => {
-                    let files = Arc::clone(&folders.samples);
-                    let chosen = files
-                        .iter()
-                        .position(|file| {
-                            file.eq_ignore_ascii_case(name) || stem(file).eq_ignore_ascii_case(name)
-                        })
-                        .map_or(0.0, |k| (k + 1) as f32);
-                    let text = Text::Files {
-                        kind: FileKind::Sample,
-                        files: Arc::clone(&files),
-                        current: name.clone(),
-                    };
-                    (0.0, files.len() as f32, text, chosen)
-                }
-                _ => continue,
-            };
-            let slot = Slot {
-                module: id,
-                part: Part::Setting(setting.name.to_string()),
-                name: format!("{module_name} {}", setting.name),
-                lowest,
-                highest,
-                text,
-                port: None,
-                default: 0.0,
-            };
-            let value = slot.along(value);
-            wanted.push(Wanted {
-                module: id,
-                part: slot.part.clone(),
-                slot,
-                value,
-            });
-        }
+        wanted.extend(module_slots(document, folders, id, spec, &|part| format!("{module_name} {part}"), None));
     }
+    // A part exposed twice, by itself and with its whole module, keeps the first slot it was
+    // given a name for.
+    let mut seen = std::collections::HashSet::new();
+    wanted.retain(|want| seen.insert((want.module, want.part.clone())));
     wanted
+}
+
+/// The slots of one module's rests and settings, named by `named` from each part's name, or of
+/// the one part `only` names.
+fn module_slots(
+    document: &Document,
+    folders: &Folders,
+    id: ModuleId,
+    spec: &dyn calmsynth_engine::ModuleSpec,
+    named: &dyn Fn(&str) -> String,
+    only: Option<&str>,
+) -> Vec<Wanted> {
+    let mut slots = Vec::new();
+    let is_modulation = spec.name() == "modulation";
+    for (port, input) in spec.inputs().into_iter().enumerate() {
+        if input.audio || !input.used || only.is_some_and(|only| only != input.name) {
+            continue;
+        }
+        let (lowest, highest) = if is_modulation {
+            modulation_range(document, id).unwrap_or_else(|| input.automation_range())
+        } else {
+            input.automation_range()
+        };
+        let mut slot = Slot {
+            module: id,
+            part: Part::Rest(input.name.to_string()),
+            name: named(input.name),
+            lowest,
+            highest,
+            text: Text::Number { unit: input.unit },
+            port: Some(port),
+            default: 0.0,
+        };
+        slot.default = slot.along(input.rest);
+        let value = slot.along(document.rest_set(id.port(port)).unwrap_or(input.rest));
+        slots.push(Wanted {
+            module: id,
+            part: slot.part.clone(),
+            slot,
+            value,
+        });
+    }
+    for setting in spec.settings() {
+        if only.is_some_and(|only| only != setting.name) {
+            continue;
+        }
+        let (lowest, highest, text, value) = match setting.value {
+            SettingValue::Number { value, unit } => {
+                let (lowest, highest) = match unit {
+                    "Hz" => (0.0, 20_000.0),
+                    "seconds" => (0.0, 10.0),
+                    "semitones" => (-48.0, 48.0),
+                    _ => (0.0, 2.0),
+                };
+                (lowest, highest, Text::Number { unit }, value as f32)
+            }
+            SettingValue::Whole { value, least, most } => {
+                (least as f32, most as f32, Text::Whole, value as f32)
+            }
+            SettingValue::Choice { chosen, options } => (
+                0.0,
+                options.len().saturating_sub(1) as f32,
+                Text::Choice(options),
+                chosen as f32,
+            ),
+            SettingValue::Switch(on) => (0.0, 1.0, Text::Switch, if on { 1.0 } else { 0.0 }),
+            SettingValue::Key { value } => (0.0, 127.0, Text::Key, f32::from(value)),
+            SettingValue::Table { ref name } if folders.wavetable_folder.is_some() => {
+                let files = Arc::clone(&folders.wavetables);
+                let chosen = files
+                    .iter()
+                    .position(|file| stem(file).eq_ignore_ascii_case(name))
+                    .map_or(0.0, |k| (k + 1) as f32);
+                let text = Text::Files {
+                    kind: FileKind::Wavetable,
+                    files: Arc::clone(&files),
+                    current: name.clone(),
+                };
+                (0.0, files.len() as f32, text, chosen)
+            }
+            SettingValue::Sample { ref name, .. } if folders.sample_folder.is_some() => {
+                let files = Arc::clone(&folders.samples);
+                let chosen = files
+                    .iter()
+                    .position(|file| {
+                        file.eq_ignore_ascii_case(name) || stem(file).eq_ignore_ascii_case(name)
+                    })
+                    .map_or(0.0, |k| (k + 1) as f32);
+                let text = Text::Files {
+                    kind: FileKind::Sample,
+                    files: Arc::clone(&files),
+                    current: name.clone(),
+                };
+                (0.0, files.len() as f32, text, chosen)
+            }
+            _ => continue,
+        };
+        let slot = Slot {
+            module: id,
+            part: Part::Setting(setting.name.to_string()),
+            name: named(setting.name),
+            lowest,
+            highest,
+            text,
+            port: None,
+            default: 0.0,
+        };
+        let value = slot.along(value);
+        slots.push(Wanted {
+            module: id,
+            part: slot.part.clone(),
+            slot,
+            value,
+        });
+    }
+    slots
 }
 
 /// The slot of a flow's control that takes a number or a choice from outside, named "<flow>
@@ -901,6 +924,25 @@ fn control_slot(document: &Document, flow: ModuleId, control: ModuleId) -> Optio
     slot.default = slot.along(input.rest);
     let value = slot.along(document.rest_set(control.port(0)).unwrap_or(input.rest));
     Some(Wanted { module: control, part: slot.part.clone(), slot, value })
+}
+
+/// The slots of what an exposed control of a flow that no flow holds shows: the part it names,
+/// "<flow> <label>", or every part of the whole module, "<flow> <label> <part>".
+fn exposed_slots(document: &Document, folders: &Folders, flow: ModuleId, control: ModuleId) -> Vec<Wanted> {
+    let Some((target, part)) = calmsynth_engine::flows::exposed(document, flow, control) else {
+        return Vec::new();
+    };
+    let Some(face) = calmsynth_engine::flows::interface(document, flow).into_iter().find(|face| face.control == control) else {
+        return Vec::new();
+    };
+    let (Some(flow_name), Some(spec)) = (document.name(flow), document.module(target)) else {
+        return Vec::new();
+    };
+    if part.is_empty() {
+        module_slots(document, folders, target, spec, &|each| format!("{flow_name} {} {each}", face.label), None)
+    } else {
+        module_slots(document, folders, target, spec, &|_| format!("{flow_name} {}", face.label), Some(&part))
+    }
 }
 
 /// The automation range of what a modulation module moves: its output's connection's input's,
@@ -961,6 +1003,35 @@ mod tests {
         let (_, choice) = named(&table, "Mini shape");
         assert_eq!(choice.text(choice.along(2.0)), "saw");
         assert_eq!(choice.from_text("square"), Some(choice.along(3.0)));
+    }
+
+    #[test]
+    fn an_exposed_part_takes_the_slot_of_the_part_and_a_whole_module_one_for_each() {
+        use calmsynth_engine::modules::{Control, ControlType, Flow};
+        use calmsynth_engine::settings::SettingChange;
+        let (mut document, saw, ladder) = patch();
+        let flow = document.add(Flow::default());
+        document.rename(flow, "Mini").unwrap();
+        for module in [saw, ladder] {
+            document.set_flow(module, Some(flow)).unwrap();
+        }
+        let expose = |document: &mut Document, label: &str, part: &str| {
+            let control = document.add(Control { kind: ControlType::Exposed, ..Control::default() });
+            document.set_flow(control, Some(flow)).unwrap();
+            for (setting, text) in [("label", label), ("exposes", "ladder1"), ("part", part)] {
+                let spec = document.spec(control).unwrap().with_setting(setting, &SettingChange::Text(text.into())).unwrap();
+                document.replace(control, spec).unwrap();
+            }
+        };
+        expose(&mut document, "tone", "cutoff");
+        expose(&mut document, "filter", "");
+        let params = Params::default();
+        assert!(params.reconcile(&document));
+        let table = params.table.lock().unwrap();
+        let (_, tone) = named(&table, "Mini tone");
+        assert_eq!((tone.module, tone.part.clone()), (ladder, Part::Rest("cutoff".into())));
+        named(&table, "Mini filter Q");
+        named(&table, "Mini filter response");
     }
 
     #[test]

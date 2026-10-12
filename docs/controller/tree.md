@@ -198,6 +198,7 @@ A flow (docs/engine/flows.md) is a root, named as a module is, in the order of t
 * a choice: "shape saw", the option it rests on; Enter offers the options, and sends the one chosen as the rest, its number from 1; a nudge steps an option;
 * sound in: "audio in" by its label, "osc in";
 * out: an output by its label, "bass out", with its connections.
+* exposed: the input or setting it shows, by its label, as that line is, "pitch 0 semitones"; or the whole module, by its label, with everything inside it as the module's own. Alt+Space gives the control's description where its maker wrote one.
 
 A connection to or from a control, seen from outside its flow, names the flow and the label, "Mini cutoff". Alt+Space on a control says its description as the plugin worked it out; on the flow, its description where it has one, and otherwise what a flow is.
 

@@ -772,6 +772,7 @@ internal sealed partial class PatchView(
         }
 
         var kept = new Dictionary<string, PatchNode>();
+        _exposedDescriptions.Clear();
         PatchNode Node(string key, Part part, uint module, string text)
         {
             if (!_nodes.TryGetValue(key, out var node))
@@ -837,15 +838,14 @@ internal sealed partial class PatchView(
             Arrived(add.Key, patch.VelocityAdd);
             _roots.Add(add);
         }
-        foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id) && m.Flow == InFlow).ToList(),
-                     ShownLinks(links, modules), through))
+        // A module's line and everything inside it.
+        PatchNode ModuleNode(Module module)
         {
             var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Silencing(module));
             if (module.Kind == "flow")
             {
-                FlowLines(root, module, patch, Node, Connections);
-                _roots.Add(root);
-                continue;
+                FlowLines(root, module, patch, Node, Connections, ModuleNode);
+                return root;
             }
             // Ports and settings in a category go under a node of it, after
             // the module's own, in the order the categories first appear
@@ -966,8 +966,11 @@ internal sealed partial class PatchView(
                 Under(setting.Category).Add(node);
             }
             root.Children.AddRange(categories);
-            _roots.Add(root);
+            return root;
         }
+        foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id) && m.Flow == InFlow).ToList(),
+                     ShownLinks(links, modules), through))
+            _roots.Add(ModuleNode(module));
         // The polyphony, after the modules, and belonging to none of them; a flow opened
         // has none of its own.
         if (InFlow is not null)
@@ -1182,6 +1185,8 @@ internal sealed partial class PatchView(
     {
         if (ModuleOf(node) is not { } module)
             return "";
+        if (_exposedDescriptions.TryGetValue(node.Key, out var exposedAbout))
+            return exposedAbout;
         // A flow's own description, where its maker wrote one.
         if (module.Kind == "flow" && node.Part == Part.Module
             && module.Settings.FirstOrDefault(s => s.Name == "description")?.Value is TextValue { Text.Length: > 0 } about)

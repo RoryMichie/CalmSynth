@@ -158,7 +158,7 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
     let faces = flows::interface(document, flow);
     let mut kept: BTreeMap<String, (ControlType, f32, Vec<Joined>)> = BTreeMap::new();
     for face in &faces {
-        let rest = document.rest(face.control.port(0)).unwrap_or(0.0);
+        let rest = value_of(document, face.control);
         let joined = document
             .connections()
             .filter_map(|(_, c)| {
@@ -198,6 +198,13 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
         }
         if faces_in(kind) && kind != ControlType::SoundIn {
             trial.set_rest(face.control.port(0), rest).map_err(|e| e.to_string())?;
+        }
+        // An exposed input keeps where it was set.
+        if kind == ControlType::Exposed
+            && let Some((target, part)) = flows::exposed(&trial, made, face.control)
+            && let Some(port) = trial.module(target).and_then(|spec| spec.inputs().iter().position(|input| input.name == part))
+        {
+            trial.set_rest(target.port(port), rest).map_err(|e| e.to_string())?;
         }
         for joined in joined {
             // A modulation into the control was left when the old control went; it is joined
@@ -330,9 +337,12 @@ pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<pr
             ControlType::Choice => protocol::FaceKind::Choice,
             ControlType::SoundIn => protocol::FaceKind::SoundIn,
             ControlType::Out => protocol::FaceKind::Out,
+            ControlType::Exposed => protocol::FaceKind::Exposed,
         },
         description: worked(&face.description, document, &faces, control),
         options,
+        exposes: flows::exposed(document, flow, control).map(|(target, _)| target.number()),
+        part: flows::exposed(document, flow, control).map(|(_, part)| part).unwrap_or_default(),
     })
 }
 
@@ -359,10 +369,11 @@ pub fn formula_name(label: &str) -> String {
 /// it rests, and of every other control of the flow by its label made a name ([`formula_name`]).
 /// A formula that cannot be worked out is left as it was written, in braces.
 pub fn worked(text: &str, document: &Document, faces: &[Face], control: ModuleId) -> String {
+    let value = |control: ModuleId| f64::from(value_of(document, control));
     let values: Vec<(String, f64)> = faces
         .iter()
-        .map(|face| (formula_name(&face.label), f64::from(document.rest(face.control.port(0)).unwrap_or(0.0))))
-        .chain(std::iter::once(("value".to_string(), f64::from(document.rest(control.port(0)).unwrap_or(0.0)))))
+        .map(|face| (formula_name(&face.label), value(face.control)))
+        .chain(std::iter::once(("value".to_string(), value(control))))
         .collect();
     let mut out = String::new();
     let mut rest = text;
@@ -386,6 +397,19 @@ pub fn worked(text: &str, document: &Document, faces: &[Face], control: ModuleId
     }
     out.push_str(rest);
     out
+}
+
+/// What a control is set to, for its description: its own rest, or for one that exposes an input,
+/// that input's rest.
+fn value_of(document: &Document, control: ModuleId) -> f32 {
+    let exposed = document.flow(control).and_then(|flow| flows::exposed(document, flow, control));
+    if let Some((target, part)) = exposed {
+        let port = document
+            .module(target)
+            .and_then(|spec| spec.inputs().iter().position(|input| input.name == part));
+        return port.and_then(|port| document.rest(target.port(port))).unwrap_or(0.0);
+    }
+    document.rest(control.port(0)).unwrap_or(0.0)
 }
 
 /// A formula worked out, each name in `values` standing for its number; none where it cannot be

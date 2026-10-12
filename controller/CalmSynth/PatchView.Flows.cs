@@ -30,6 +30,10 @@ internal sealed partial class PatchView
 
     private readonly ulong _requestBase;
 
+    /// <summary>What each line an exposed control shows says on Alt+Space, by
+    /// its key, where the control's maker described it.</summary>
+    private readonly Dictionary<string, string> _exposedDescriptions = [];
+
     /// <summary>The tree over this view, while it has one.</summary>
     public PatchTree? Tree => _tree;
 
@@ -70,7 +74,8 @@ internal sealed partial class PatchView
     private void FlowLines(
         PatchNode root, Module flow, Patch patch,
         Func<string, Part, uint, string, PatchNode> node,
-        Func<string, Module, uint, bool, Side, List<PatchNode>> connections)
+        Func<string, Module, uint, bool, Side, List<PatchNode>> connections,
+        Func<Module, PatchNode> moduleNode)
     {
         var branches = new Dictionary<string, PatchNode>();
         List<PatchNode> Under(IReadOnlyList<string>? path)
@@ -97,6 +102,13 @@ internal sealed partial class PatchView
             // it, as a port's is: "oscillator 1 range" under Oscillator 1 is "range".
             var label = face.Category is { Count: > 0 } path ? Within(path[^1], face.Label) : face.Label;
             PatchNode line;
+            if (face.Kind == FaceKind.Exposed)
+            {
+                if (Exposed(face, label, patch, moduleNode) is not { } shown)
+                    continue;
+                Under(face.Category).Add(shown);
+                continue;
+            }
             if (face.Kind == FaceKind.Out)
             {
                 var key = $"m{control.Id}o0";
@@ -129,6 +141,45 @@ internal sealed partial class PatchView
             line.Setting = setting.Name;
             root.Children.Add(line);
         }
+    }
+
+    /// <summary>What an exposed control shows, by its label: the whole module
+    /// it names, its lines inside as the module's own; or the one input or
+    /// setting of it, as that line is. Null where it names nothing there.</summary>
+    private PatchNode? Exposed(Face face, string label, Patch patch, Func<Module, PatchNode> moduleNode)
+    {
+        if (face.Exposes is not { } id || patch.Modules.FirstOrDefault(m => m.Id == id) is not { } target)
+            return null;
+        var whole = moduleNode(target);
+        if (string.IsNullOrEmpty(face.Part))
+        {
+            whole.Value = label;
+            if (face.Description.Length > 0)
+                _exposedDescriptions[whole.Key] = face.Description;
+            return whole;
+        }
+        var input = target.Inputs.Select((each, port) => (each, port)).FirstOrDefault(p => p.each.Name == face.Part);
+        var key = input.each is not null ? $"m{id}i{input.port}" : $"m{id}s{face.Part}";
+        var line = Find(whole, key);
+        if (line is null)
+            return null;
+        var said = line.Said ?? (line.Part == Part.Setting && target.Settings.FirstOrDefault(s => s.Name == face.Part) is { } setting
+            ? Spoken(setting.Value)
+            : null);
+        line.Value = said is null ? $"{label} in" : $"{label} {said}";
+        if (face.Description.Length > 0)
+            _exposedDescriptions[line.Key] = face.Description;
+        return line;
+    }
+
+    private static PatchNode? Find(PatchNode node, string key)
+    {
+        if (node.Key == key)
+            return node;
+        foreach (var child in node.Children)
+            if (Find(child, key) is { } found)
+                return found;
+        return null;
     }
 
     /// <summary>A label without the name of the category it is in, where it

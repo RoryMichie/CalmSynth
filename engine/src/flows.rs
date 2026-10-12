@@ -16,6 +16,7 @@ pub fn control_type(spec: &dyn ModuleSpec) -> Option<ControlType> {
             "choice" => ControlType::Choice,
             "sound in" => ControlType::SoundIn,
             "out" => ControlType::Out,
+            "exposed" => ControlType::Exposed,
             _ => ControlType::Number,
         }),
         _ => None,
@@ -33,10 +34,25 @@ pub fn text_setting(spec: &dyn ModuleSpec, name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Whether a control takes what it carries from outside its flow: a number, a choice, or sound
-/// in. Out is the one that gives outside.
+/// Whether a control takes what it carries from outside its flow through its own input: a number,
+/// a choice, or sound in.
 pub fn faces_in(kind: ControlType) -> bool {
-    kind != ControlType::Out
+    matches!(kind, ControlType::Number | ControlType::Choice | ControlType::SoundIn)
+}
+
+/// What an exposed control shows: the module of its flow it names, and the part, empty for the
+/// whole module; none where it names no module the flow holds.
+pub fn exposed(document: &Document, flow: ModuleId, control: ModuleId) -> Option<(ModuleId, String)> {
+    let spec = document.module(control)?;
+    if control_type(spec) != Some(ControlType::Exposed) {
+        return None;
+    }
+    let name = text_setting(spec, "exposes");
+    let target = document
+        .within(flow)
+        .into_iter()
+        .find(|&id| id != control && document.name(id) == Some(name.trim()))?;
+    Some((target, text_setting(spec, "part").trim().to_string()))
 }
 
 /// One of a flow's controls as the flow shows it outside.

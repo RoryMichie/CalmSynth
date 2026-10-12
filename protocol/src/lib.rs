@@ -359,6 +359,12 @@ pub struct Face {
     /// A choice's options, in order; its input is the option's number from 1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<String>,
+    /// For `exposed`, the module it shows, by its id, and the part, an input's or a setting's
+    /// name, empty for the whole module; the module is left out where the control names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposes: Option<u32>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub part: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -368,6 +374,7 @@ pub enum FaceKind {
     Choice,
     SoundIn,
     Out,
+    Exposed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -418,3 +418,53 @@ fn a_flow_cannot_hold_itself_nor_be_replaced() {
     assert!(synth.document.set_flow(synth.saw, Some(synth.filter)).is_err());
     assert!(gestures::replace(&mut synth.document, flow, std::sync::Arc::new(Filter::low_pass(100.0))).is_err());
 }
+
+/// The synth's flow with an exposed control showing the filter's Q, labelled "resonance".
+fn exposing(part: &str) -> (Synth, ModuleId, ModuleId) {
+    let (mut synth, flow, _) = synth_flow();
+    let control = synth.document.add(Control { kind: ControlType::Exposed, ..Control::default() });
+    synth.document.set_flow(control, Some(flow)).unwrap();
+    let filter_name = synth.document.name(synth.filter).unwrap().to_string();
+    for (setting, text) in [("label", "resonance"), ("exposes", filter_name.as_str()), ("part", part), ("description", "Q {value}.")] {
+        let spec = synth.document.spec(control).unwrap().with_setting(setting, &SettingChange::Text(text.into())).unwrap();
+        synth.document.replace(control, spec).unwrap();
+    }
+    (synth, flow, control)
+}
+
+#[test]
+fn an_exposed_control_names_the_part_it_shows_and_says_its_value() {
+    let (mut synth, flow, control) = exposing("Q");
+    synth.document.set_rest(synth.filter.port(Filter::Q), 4.0).unwrap();
+    let face = calmsynth_editing::flows::face(&synth.document, flow, control).unwrap();
+    assert_eq!(face.kind, calmsynth_protocol::FaceKind::Exposed);
+    assert_eq!((face.exposes, face.part.as_str()), (Some(synth.filter.number()), "Q"));
+    assert_eq!(face.description, "Q 4.");
+    // A module outside the flow is not exposed, nor one that is not there.
+    let outside = synth.document.add(Filter::low_pass(300.0));
+    let name = synth.document.name(outside).unwrap().to_string();
+    let spec = synth.document.spec(control).unwrap().with_setting("exposes", &SettingChange::Text(name)).unwrap();
+    synth.document.replace(control, spec).unwrap();
+    assert_eq!(calmsynth_editing::flows::face(&synth.document, flow, control).unwrap().exposes, None);
+    // An exposed control plays nothing: the patch is as without it.
+    let (alone, _, _) = synth_flow();
+    let (with, _, _) = exposing("Q");
+    assert_same_bits(&played(&with.document), &played(&alone.document));
+}
+
+#[test]
+fn an_exposed_input_keeps_where_it_was_set_through_an_update() {
+    let (mut synth, flow, _) = exposing("Q");
+    let path = scratch("exposed.calmflow");
+    save_flow(&mut synth.document, flow, &path).unwrap();
+    synth.document.set_rest(synth.filter.port(Filter::Q), 6.0).unwrap();
+    update_flow(&mut synth.document, flow).unwrap();
+    let made = named(&synth.document, synth.document.name(flow).unwrap_or("flow1"));
+    let filter = calmsynth_engine::flows::interface(&synth.document, made)
+        .into_iter()
+        .find(|face| face.label == "resonance")
+        .and_then(|face| calmsynth_engine::flows::exposed(&synth.document, made, face.control))
+        .unwrap()
+        .0;
+    assert_eq!(synth.document.rest(filter.port(Filter::Q)), Some(6.0));
+}

@@ -192,7 +192,7 @@ static ABOUT: &[About] = &[
             ("audio", "What came in, as it came."),
         ],
         settings: &[
-            ("type", "What the control carries: a number, a choice, sound into the flow, or anything out of it."),
+            ("type", "What the control carries: a number, a choice, sound into the flow, or anything out of it; or exposed, a part of a module within the flow shown outside as it is."),
             ("label", "What the control is called outside the flow; the module's own name where it is empty."),
             ("category", "Where the flow shows it, as a category, or categories within categories separated by commas: Oscillators, Oscillator 2."),
             ("description", "What Alt+Space says of it outside the flow. A formula in braces is worked out each time it is said, of the control's value and of any other control by its label: {2 ^ value * 20} Hz."),
@@ -200,6 +200,8 @@ static ABOUT: &[About] = &[
             ("lowest", "The lowest the number goes. Everything modulated from it takes this as its bottom."),
             ("highest", "The highest the number goes."),
             ("options", "The choice's options, separated by commas, at most 16."),
+            ("exposes", "For an exposed control, the module within the flow it shows, by its name."),
+            ("part", "For an exposed control, the input or setting of that module it shows, by its name; empty, the whole module, its points and all for an MSEG."),
         ],
     },
     About {

@@ -10,6 +10,7 @@ Its type says what it carries and which way it faces:
 * **choice:** one of a list of options, set from outside. Within, the option's number, and for each option a level, 1 while it is chosen and 0 otherwise, so that each option's modules are multiplied by its level: a variant, an arrangement of modules chosen whole.
 * **sound in:** sound from outside into the flow.
 * **out:** sound, or any signal, from within out of the flow.
+* **exposed:** a part of a module within the flow shown outside as it is, by the control's label: an input, with its own unit and range, nudges and connections; a setting, a wavetable oscillator's table or an oscillator's shape; or with no part named, the whole module, an MSEG's points and all, with the module's own gestures. It has no ports and passes nothing; what is set on its line is set on the module.
 
 ## 2. Ports and settings
 
@@ -18,15 +19,17 @@ By type:
 * number: input value, mono, in the control's unit, resting at its lowest, the host's lane over its range, a new modulation a tenth of the range either way; output value, mono, sound, its range the control's.
 * choice: input choice, mono, the option's number from 1, resting at 1, nudged by 1, the host's lane over 1 to the count, a new modulation over all of them; set while playing, it is heard at once (`Input::steps`), not in a line through the options between. Outputs choice, the option's number, then option 1 to option n, each 0 to 1, all mono and sound.
 * sound in and out: input audio, stereo; output audio, stereo.
+* exposed: no ports.
 
 Settings, in this order, which is the order a patch file sets them in:
 
-* type: number, choice, sound in, out.
+* type: number, choice, sound in, out, exposed.
 * label: text, what the control is called outside; the module's own name where empty.
 * category: text; categories within categories separated by commas, "Oscillators, Oscillator 2".
 * description: text, with formulas in braces (docs/engine/flows.md, section 6).
 * For a number: unit, of none, Hz, seconds, milliseconds, semitones, dB, cycles, octaves, times; lowest, default 0; highest, default 1, in the unit. A lowest above the highest is taken as the range between them.
 * For a choice: options, text, separated by commas, at most 16; empty ones are passed over; none is one option, "option 1". Default "off, on".
+* For an exposed control: exposes, text, the name of a module within the flow (or a flow within it); part, text, the name of one of its inputs or settings, or empty for the whole module. One that names no module within the flow shows nothing.
 
 Changing the type or the count of options changes the ports; one with something connected to a port it would lose is refused, as any setting is.
 

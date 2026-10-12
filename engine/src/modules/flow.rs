@@ -151,11 +151,15 @@ pub enum ControlType {
     SoundIn,
     /// Sound, or any signal, from within the flow out of it.
     Out,
+    /// A part of a module within the flow shown outside as it is, by the control's label: an
+    /// input, a setting, or with no part named the whole module, an MSEG's points and all. It
+    /// has no ports, and passes nothing.
+    Exposed,
 }
 
-const CONTROL_TYPES: [ControlType; 4] =
-    [ControlType::Number, ControlType::Choice, ControlType::SoundIn, ControlType::Out];
-const CONTROL_TYPE_WORDS: &[&str] = &["number", "choice", "sound in", "out"];
+const CONTROL_TYPES: [ControlType; 5] =
+    [ControlType::Number, ControlType::Choice, ControlType::SoundIn, ControlType::Out, ControlType::Exposed];
+const CONTROL_TYPE_WORDS: &[&str] = &["number", "choice", "sound in", "out", "exposed"];
 
 /// The most options a choice has.
 pub const MOST_OPTIONS: usize = 16;
@@ -184,6 +188,10 @@ pub struct Control {
     pub highest: f64,
     /// A choice's options, separated by commas.
     pub options: String,
+    /// What an exposed control shows: a module of the flow, by its name, and its part, an input
+    /// or a setting by its name, or empty for the whole module.
+    pub exposes: String,
+    pub part: String,
 }
 
 impl Default for Control {
@@ -197,6 +205,8 @@ impl Default for Control {
             lowest: 0.0,
             highest: 1.0,
             options: "off, on".to_string(),
+            exposes: String::new(),
+            part: String::new(),
         }
     }
 }
@@ -307,6 +317,10 @@ impl ModuleSpec for Control {
                 });
             }
             ControlType::Choice => settings.push(text("options", &self.options)),
+            ControlType::Exposed => {
+                settings.push(text("exposes", &self.exposes));
+                settings.push(text("part", &self.part));
+            }
             ControlType::SoundIn | ControlType::Out => {}
         }
         settings
@@ -320,6 +334,8 @@ impl ModuleSpec for Control {
             "category" => changed.category = change.text()?.trim().to_string(),
             "description" => changed.description = change.text()?.to_string(),
             "options" => changed.options = change.text()?.to_string(),
+            "exposes" => changed.exposes = change.text()?.trim().to_string(),
+            "part" => changed.part = change.text()?.trim().to_string(),
             "unit" => changed.unit = change.choice(UNITS)?,
             "lowest" | "highest" => {
                 let value = change.number()?;
@@ -362,6 +378,7 @@ impl ModuleSpec for Control {
                 ]
             }
             ControlType::SoundIn | ControlType::Out => vec![Input::audio("audio")],
+            ControlType::Exposed => Vec::new(),
         }
     }
 
@@ -378,6 +395,7 @@ impl ModuleSpec for Control {
                 outputs
             }
             ControlType::SoundIn | ControlType::Out => vec![Output::audio("audio")],
+            ControlType::Exposed => Vec::new(),
         }
     }
 
@@ -439,6 +457,7 @@ impl Voice for ControlVoice {
                     *sample = if value.is_nan() { value } else { value.clamp(lowest, highest) };
                 }
             }
+            ControlType::Exposed => {}
             ControlType::SoundIn | ControlType::Out => {
                 let heard = inputs.stereo(Control::VALUE);
                 for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {

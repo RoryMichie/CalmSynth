@@ -186,7 +186,9 @@ public sealed record Module(
 /// port outside is its first: its input, or its output for Out.</summary>
 public sealed record Face(
     string Label, FaceKind Kind, string Description,
-    IReadOnlyList<string>? Category = null, IReadOnlyList<string>? Options = null);
+    IReadOnlyList<string>? Category = null, IReadOnlyList<string>? Options = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Exposes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Part = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<FaceKind>))]
 public enum FaceKind
@@ -195,6 +197,7 @@ public enum FaceKind
     [JsonStringEnumMemberName("choice")] Choice,
     [JsonStringEnumMemberName("sound_in")] SoundIn,
     [JsonStringEnumMemberName("out")] Out,
+    [JsonStringEnumMemberName("exposed")] Exposed,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]

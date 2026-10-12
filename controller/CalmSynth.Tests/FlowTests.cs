@@ -133,3 +133,37 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new MakeFlow([1]), link.Sent[^1]);
     }
 }
+
+public sealed partial class PatchTreeTests
+{
+    [Fact]
+    public void AnExposedControlShowsThePartOrTheWholeModuleByItsLabel()
+    {
+        Module[] exposing =
+        [
+            .. Mini(),
+            new Module(24, "control3", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+                Flow: 20, Face: new Face("pitch", FaceKind.Exposed, "Osc 2's pitch, as it is.", null, null, 23, "pitch")),
+            new Module(25, "control4", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+                Flow: 20, Face: new Face("second oscillator", FaceKind.Exposed, "", null, null, 23)),
+        ];
+        var (ui, link) = Start(exposing);
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("Mini (5)");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("pitch 0 semitones");
+        ui.Press("alt+space");
+        ui.Expect("Osc 2's pitch, as it is.");
+        ui.Press("down");
+        ui.Expect("second oscillator (5)");
+        ui.Press("up");
+        ui.Press("enter");
+        ui.Type("3");
+        ui.Press("enter");
+        Assert.Equal(new SetRest(23, 0, 3), link.Sent[^1]);
+    }
+}
