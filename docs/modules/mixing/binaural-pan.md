@@ -2,9 +2,9 @@
 
 ## 1. What it is
 
-Places a sound at an angle around a head as each ear hears it, by time and tone rather than by level: the far ear hears it later, by the time round the head, and duller, in the head's shadow, and the near ear brighter. Brown and Duda's structural model in the horizontal plane. Each ear's delay drifts slowly, by a wander of its own, so the placing meanders a little as it would through analog gear.
+Places a sound at an angle around a head as each ear hears it, by time and tone rather than by level: the far ear hears it later, by the time round the head, and duller, in the head's shadow, and the near ear brighter. Brown and Duda's structural model in the horizontal plane. Each ear's delay may drift slowly, by a wander of its own, so the placing meanders a little as it would through analog gear.
 
-A new binaural pan is in front, with an average head, the full shadow, and a drift of 0.1 ms at 0.3 Hz.
+A new binaural pan is in front, with an average head, the full shadow, and no drift; a drift set wanders at 0.3 Hz until its rate is changed.
 
 Code: engine/src/modules/stereo.rs (`BinauralPan`), over dsp/src/binaural.rs and dsp/src/drift.rs.
 
@@ -16,7 +16,7 @@ Inputs:
 * angle: degrees, two channels, rests at 0, what is connected adds; -90 fully left, 0 in front, 90 fully right, held within those. Each ear follows its own channel. A new modulation runs -30 to 30, a nudge is 5.
 * head: the head's radius in centimetres, rests at 8.75, what is connected multiplies; held from 1 to 50.
 * shadow: a multiplier of the model's shadow, rests at 1, what is connected multiplies; 0 for none, the placing by time alone. Held from 0 to 1.
-* drift: milliseconds, rests at 0.1, what is connected adds; how far each ear's delay wanders, held from 0 to 1. A new modulation reaches 0 to 0.2, a nudge is 0.05.
+* drift: milliseconds, rests at 0, what is connected adds; how far each ear's delay wanders, held from 0 to 1. A new modulation reaches 0 to 0.2, a nudge is 0.05.
 * drift rate: hertz, rests at 0.3, what is connected adds; about how often the wander turns. A new modulation reaches 0 to 1, a nudge is 0.1.
 
 No settings. Output: audio. Voicing: follows its inputs. It offers tempo sync, by its drift and drift rate.
@@ -38,7 +38,7 @@ The ears differ by (a / c)(phi + sin phi), Woodworth's time: 0.656 ms at the sid
 
 The delay is read from a line by the Catmull-Rom cubic (dsp/src/line.rs), a sample later than the delay as the cubic reads one ahead. The line keeps the longest: the far ear round a 50 cm head, 3.75 ms, and 1 ms of drift.
 
-The drift is a wander from -1 to 1 (dsp/src/drift.rs): smoothstep from one random point to the next, each stretch from half to one and a half periods of the drift rate, so it has no beat; its slope is never broken, so the pitch it bends never jumps. Each ear wanders from 0 to the drift, apart from the other, so a sound in front moves about the middle by up to the drift in time between the ears. Its pitch bends by at most 3 times the drift times the rate: 0.16 cents at the rest's 0.1 ms and 0.3 Hz, too little to hear as pitch; what is heard is the place swimming. Each voice wanders apart, from its number (engine/src/modules/random.rs).
+The drift is a wander from -1 to 1 (dsp/src/drift.rs): smoothstep from one random point to the next, each stretch from half to one and a half periods of the drift rate, so it has no beat; its slope is never broken, so the pitch it bends never jumps. Each ear wanders from 0 to the drift, apart from the other, so a sound in front moves about the middle by up to the drift in time between the ears. Its pitch bends by at most 3 times the drift times the rate: 0.16 cents at 0.1 ms and 0.3 Hz, too little to hear as pitch; what is heard is the place swimming. Each voice wanders apart, from its number (engine/src/modules/random.rs).
 
 Without the pinna, a sound in front and its mirror behind reach the ears alike, so the angle stops at the sides.
 

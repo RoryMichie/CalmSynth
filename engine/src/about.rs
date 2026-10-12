@@ -147,7 +147,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "binaural pan",
-        text: "A pan that places a sound as a head hears it, rather than by turning one side down. Moved to one side, the sound reaches the far ear a little later, up to two thirds of a millisecond, and duller, in the head's shadow, while the near ear hears it brighter. On headphones it sounds placed outside the head; on speakers it sounds wider and more natural than a level pan. Each ear's delay drifts slowly by a fraction of a millisecond, so the sound meanders a little, as it would through analog gear. Summed to mono it combs a little, as any delay between the sides does.",
+        text: "A pan that places a sound as a head hears it, rather than by turning one side down. Moved to one side, the sound reaches the far ear a little later, up to two thirds of a millisecond, and duller, in the head's shadow, while the near ear hears it brighter. On headphones it sounds placed outside the head; on speakers it sounds wider and more natural than a level pan. Each ear's delay can drift slowly by a fraction of a millisecond, so the sound meanders a little, as it would through analog gear. Summed to mono it combs a little, as any delay between the sides does.",
         inputs: &[
             ("audio", "The sound to place. A stereo sound keeps its sides: the left is heard by the left ear and the right by the right."),
             ("angle", "Where the sound is, in degrees: -90 fully left, 0 in front, 90 fully right. Each ear follows its own channel of it."),

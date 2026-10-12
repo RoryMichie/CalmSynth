@@ -54,7 +54,7 @@ impl Default for BinauralPan {
             angle: 0.0,
             head: 8.75,
             shadow: 1.0,
-            drift: 0.1,
+            drift: 0.0,
             drift_rate: 0.3,
         }
     }
