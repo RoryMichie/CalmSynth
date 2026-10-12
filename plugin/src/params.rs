@@ -938,6 +938,14 @@ fn exposed_slots(document: &Document, folders: &Folders, flow: ModuleId, control
     let (Some(flow_name), Some(spec)) = (document.name(flow), document.module(target)) else {
         return Vec::new();
     };
+    // A wavetable control's slot is its own choice of table, which puts the table into its
+    // oscillator.
+    if face.kind == calmsynth_engine::modules::ControlType::Wavetable {
+        let Some(own) = document.module(control) else {
+            return Vec::new();
+        };
+        return module_slots(document, folders, control, own, &|_| format!("{flow_name} {}", face.label), Some("chosen"));
+    }
     if part.is_empty() {
         module_slots(document, folders, target, spec, &|each| format!("{flow_name} {} {each}", face.label), None)
     } else {

@@ -727,7 +727,7 @@ pub fn load_finding(
             // latency is linear phase's alone, or that the kind does not list yet, is put off
             // until the others are set, and only then is one the module does not offer an error.
             let listed: Vec<&'static str> = spec.settings().iter().map(|s| s.name).collect();
-            let mut waiting = Vec::new();
+            let mut waiting: Vec<(String, Value)> = Vec::new();
             for pass in 0..2 {
                 let settings: Vec<(String, Value)> = if pass == 0 {
                     let mut settings: Vec<(String, Value)> =
@@ -742,7 +742,17 @@ pub fn load_finding(
                     });
                     settings
                 } else {
-                    std::mem::take(&mut waiting)
+                    // In the order the module lists them now that the first pass has set it up,
+                    // as a flow's wavetable control lists how many tables before each table;
+                    // choices last, as their options may be named by what comes before, and
+                    // a numbered part the module does not list yet ("table 2") after its count.
+                    let listed: Vec<&'static str> = spec.settings().iter().map(|s| s.name).collect();
+                    let mut settings = std::mem::take(&mut waiting);
+                    settings.sort_by_key(|(name, value)| {
+                        let place = listed.iter().position(|&l| l == name).unwrap_or(usize::MAX - 1);
+                        (value.is_string() && !name.starts_with("table "), place)
+                    });
+                    settings
                 };
                 for (name, value) in &settings {
                     if SETTINGS_NOW_INPUTS.contains(&(module.kind.as_str(), name.as_str())) {

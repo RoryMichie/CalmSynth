@@ -17,6 +17,7 @@ pub fn control_type(spec: &dyn ModuleSpec) -> Option<ControlType> {
             "sound in" => ControlType::SoundIn,
             "out" => ControlType::Out,
             "exposed" => ControlType::Exposed,
+            "wavetable" => ControlType::Wavetable,
             _ => ControlType::Number,
         }),
         _ => None,
@@ -44,7 +45,7 @@ pub fn faces_in(kind: ControlType) -> bool {
 /// whole module; none where it names no module the flow holds.
 pub fn exposed(document: &Document, flow: ModuleId, control: ModuleId) -> Option<(ModuleId, String)> {
     let spec = document.module(control)?;
-    if control_type(spec) != Some(ControlType::Exposed) {
+    if !matches!(control_type(spec), Some(ControlType::Exposed | ControlType::Wavetable)) {
         return None;
     }
     let name = text_setting(spec, "exposes");

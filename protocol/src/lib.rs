@@ -375,6 +375,9 @@ pub enum FaceKind {
     SoundIn,
     Out,
     Exposed,
+    /// A choice of wavetables for an oscillator of the flow, `exposes`, its `options` the
+    /// tables' names and then "custom".
+    Wavetable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -978,6 +981,13 @@ pub enum Command {
     /// Reads a wavetable from a file, as Serum or Surge writes it, into a module's table.
     LoadWavetable {
         module: u32,
+        path: String,
+    },
+    /// Reads a wavetable from a file into one of a module's table settings by its name: a flow's
+    /// wavetable control's "table 2".
+    LoadTableInto {
+        module: u32,
+        setting: String,
         path: String,
     },
     /// Changes a wavetable oscillator's table.

@@ -246,14 +246,16 @@ internal sealed partial class PatchView(
 
     /// <summary>Whether the node is in a module that has a wavetable.</summary>
     private bool HasTable(PatchNode node) =>
-        ModuleOf(node) is { } module && module.Settings.Any(setting => setting.Value is TableValue);
+        _patch?.Modules.FirstOrDefault(m => m.Id == TableModule(node)) is { } module
+        && module.Settings.Any(setting => setting.Value is TableValue);
 
     private void EditWavetable()
     {
         if (Cursor is not { } node || !HasTable(node))
             return;
-        if (Send(new ReadTable(node.Module, 1)))
-            _opening = (_requests, node.Module);
+        var module = TableModule(node);
+        if (Send(new ReadTable(module, 1)))
+            _opening = (_requests, module);
     }
 
     private void OpenEditor(uint module, TableReading table)
@@ -1543,6 +1545,10 @@ internal sealed partial class PatchView(
                     return true;
                 });
                 break;
+            case Part.Setting when module.Face is { Kind: FaceKind.Wavetable } && node.Setting == "chosen"
+                                   && module.Settings.FirstOrDefault(s => s.Name == "chosen")?.Value is ChoiceValue table:
+                ChooseTable(module, table);
+                break;
             case Part.Setting when module.Settings.FirstOrDefault(s => s.Name == node.Setting) is { } setting:
                 EditSetting(module, setting);
                 break;
@@ -1633,7 +1639,11 @@ internal sealed partial class PatchView(
                         return;
                     settings.WavetableFolder = Path.GetDirectoryName(path);
                     SendFolders();
-                    AfterClosing(() => SendAndGo(new LoadWavetable(module.Id, path)));
+                    // A table setting of its own name, a flow's wavetable control's "table 2",
+                    // is loaded by that name.
+                    AfterClosing(() => SendAndGo(setting.Name == "table"
+                        ? new LoadWavetable(module.Id, path)
+                        : new LoadTableInto(module.Id, setting.Name, path)));
                 });
                 break;
             case SampleValue sample:

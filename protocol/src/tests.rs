@@ -1035,6 +1035,10 @@ fn requests() {
         request(30, Command::InsertFlow { path: r"C:\Flows\mini.calmflow".into(), flow: None, place: Some(Place::Before { module: 0, port: 0 }), replace: None }),
     );
     check("request-update-flow", request(31, Command::UpdateFlow { module: 3 }));
+    check(
+        "request-load-table-into",
+        request(34, Command::LoadTableInto { module: 4, setting: "table 2".into(), path: r"C:\Tables\square.wav".into() }),
+    );
     check("request-make-flow", request(32, Command::MakeFlow { modules: vec![1, 2] }));
     check("request-dissolve-flow", request(33, Command::DissolveFlow { module: 3 }));
     check(

@@ -248,3 +248,30 @@ public sealed partial class PatchTreeTests
         ui.Expect("Bass tree view Mini (3)");
     }
 }
+
+public sealed partial class PatchTreeTests
+{
+    [Fact]
+    public void AWavetableControlChoosesAmongItsTablesByName()
+    {
+        Module[] tables =
+        [
+            .. Mini(),
+            new Module(26, "control5", "control", "A control.", false, false, Voicing.Follow, false, [], [],
+                [new Setting("chosen", new ChoiceValue(0, ["saw", "square", "custom"]))],
+                Flow: 20, Face: new Face("wave", FaceKind.Wavetable, "", null, ["saw", "square", "custom"], 23)),
+        ];
+        var (ui, link) = Start(tables);
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("wave saw");
+        ui.Press("enter");
+        ui.Press("down");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(26, "chosen", new ChoiceChange(1)), link.Sent[^1]);
+    }
+}

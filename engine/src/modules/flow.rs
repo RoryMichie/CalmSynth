@@ -155,11 +155,41 @@ pub enum ControlType {
     /// input, a setting, or with no part named the whole module, an MSEG's points and all. It
     /// has no ports, and passes nothing.
     Exposed,
+    /// A choice of whole wavetables its maker gave it, with custom last, for a wavetable
+    /// oscillator within the flow: choosing one puts that table into the oscillator, and custom
+    /// leaves it the player's own. It has no ports.
+    Wavetable,
 }
 
-const CONTROL_TYPES: [ControlType; 5] =
-    [ControlType::Number, ControlType::Choice, ControlType::SoundIn, ControlType::Out, ControlType::Exposed];
-const CONTROL_TYPE_WORDS: &[&str] = &["number", "choice", "sound in", "out", "exposed"];
+/// The most tables a wavetable control holds.
+pub const MOST_TABLES: usize = 16;
+
+/// A wavetable control's tables, each with the name it was given.
+#[derive(Clone, Default)]
+pub struct ControlTables(pub Vec<(String, Arc<calmsynth_dsp::wavetable::Wavetable>)>);
+
+impl std::fmt::Debug for ControlTables {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.iter().map(|(name, _)| name)).finish()
+    }
+}
+
+impl PartialEq for ControlTables {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len()
+            && self.0.iter().zip(&other.0).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y))
+    }
+}
+
+const CONTROL_TYPES: [ControlType; 6] = [
+    ControlType::Number,
+    ControlType::Choice,
+    ControlType::SoundIn,
+    ControlType::Out,
+    ControlType::Exposed,
+    ControlType::Wavetable,
+];
+const CONTROL_TYPE_WORDS: &[&str] = &["number", "choice", "sound in", "out", "exposed", "wavetable"];
 
 /// The most options a choice has.
 pub const MOST_OPTIONS: usize = 16;
@@ -192,6 +222,9 @@ pub struct Control {
     /// or a setting by its name, or empty for the whole module.
     pub exposes: String,
     pub part: String,
+    /// A wavetable control's tables, and which is chosen: one of them, or past them, custom.
+    pub tables: ControlTables,
+    pub chosen: usize,
 }
 
 impl Default for Control {
@@ -207,6 +240,8 @@ impl Default for Control {
             options: "off, on".to_string(),
             exposes: String::new(),
             part: String::new(),
+            tables: ControlTables::default(),
+            chosen: 0,
         }
     }
 }
@@ -257,6 +292,16 @@ impl Control {
             names.push("option 1".to_string());
         }
         names
+    }
+
+    /// A wavetable control's options: its tables' names, then custom.
+    pub fn table_options(&self) -> Vec<String> {
+        self.tables.0.iter().map(|(name, _)| name.clone()).chain(std::iter::once("custom".to_string())).collect()
+    }
+
+    /// The setting that holds a wavetable control's table `k`, from 0.
+    fn table_setting(k: usize) -> &'static str {
+        lasting(&format!("table {}", k + 1))
     }
 
     /// How many options, counted without allocating, as a module is built.
@@ -321,6 +366,27 @@ impl ModuleSpec for Control {
                 settings.push(text("exposes", &self.exposes));
                 settings.push(text("part", &self.part));
             }
+            ControlType::Wavetable => {
+                settings.push(text("exposes", &self.exposes));
+                settings.push(Setting {
+                    category: "",
+                    name: "tables",
+                    value: SettingValue::Whole { value: self.tables.0.len() as i64, least: 1, most: MOST_TABLES as i64 },
+                });
+                for (k, (name, _)) in self.tables.0.iter().enumerate() {
+                    settings.push(Setting {
+                        category: "",
+                        name: Self::table_setting(k),
+                        value: SettingValue::Table { name: name.clone() },
+                    });
+                }
+                let options = crate::module::lasting_options(self.table_options());
+                settings.push(Setting {
+                    category: "",
+                    name: "chosen",
+                    value: SettingValue::Choice { chosen: self.chosen.min(options.len() - 1), options },
+                });
+            }
             ControlType::SoundIn | ControlType::Out => {}
         }
         settings
@@ -329,12 +395,25 @@ impl ModuleSpec for Control {
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
-            "type" => changed.kind = CONTROL_TYPES[change.choice(CONTROL_TYPE_WORDS)?],
+            "type" => {
+                changed.kind = CONTROL_TYPES[change.choice(CONTROL_TYPE_WORDS)?];
+                // A wavetable control starts with one table, a sine, as a new oscillator does.
+                if changed.kind == ControlType::Wavetable && changed.tables.0.is_empty() {
+                    changed.tables.0.push(("sine".to_string(), crate::kinds::sine_table()));
+                }
+            }
             "label" => changed.label = change.text()?.trim().to_string(),
             "category" => changed.category = change.text()?.trim().to_string(),
             "description" => changed.description = change.text()?.to_string(),
             "options" => changed.options = change.text()?.to_string(),
             "exposes" => changed.exposes = change.text()?.trim().to_string(),
+            "tables" => {
+                let count = change.whole(1, MOST_TABLES as i64)? as usize;
+                let sine = crate::kinds::sine_table();
+                changed.tables.0.resize_with(count, || ("sine".to_string(), Arc::clone(&sine)));
+                changed.chosen = changed.chosen.min(count);
+            }
+            "chosen" => changed.chosen = change.choice(crate::module::lasting_options(self.table_options()))?,
             "part" => changed.part = change.text()?.trim().to_string(),
             "unit" => changed.unit = change.choice(UNITS)?,
             "lowest" | "highest" => {
@@ -348,9 +427,24 @@ impl ModuleSpec for Control {
                     changed.highest = value;
                 }
             }
-            _ => return Err(EditError::NoSuchSetting),
+            _ => {
+                let k = name
+                    .strip_prefix("table ")
+                    .and_then(|number| number.parse::<usize>().ok())
+                    .and_then(|number| number.checked_sub(1))
+                    .filter(|&k| k < changed.tables.0.len())
+                    .ok_or(EditError::NoSuchSetting)?;
+                let SettingChange::Table(table, called) = change else {
+                    return Err(EditError::WrongKindOfValue);
+                };
+                changed.tables.0[k] = (called.clone(), Arc::clone(table));
+            }
         }
         Ok(Arc::new(changed))
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Arc<calmsynth_dsp::wavetable::Wavetable>)> {
+        self.tables.0.iter().enumerate().map(|(k, (_, table))| (Self::table_setting(k), Arc::clone(table))).collect()
     }
 
     fn inputs(&self) -> Vec<Input> {
@@ -378,7 +472,7 @@ impl ModuleSpec for Control {
                 ]
             }
             ControlType::SoundIn | ControlType::Out => vec![Input::audio("audio")],
-            ControlType::Exposed => Vec::new(),
+            ControlType::Exposed | ControlType::Wavetable => Vec::new(),
         }
     }
 
@@ -395,7 +489,7 @@ impl ModuleSpec for Control {
                 outputs
             }
             ControlType::SoundIn | ControlType::Out => vec![Output::audio("audio")],
-            ControlType::Exposed => Vec::new(),
+            ControlType::Exposed | ControlType::Wavetable => Vec::new(),
         }
     }
 
@@ -457,7 +551,7 @@ impl Voice for ControlVoice {
                     *sample = if value.is_nan() { value } else { value.clamp(lowest, highest) };
                 }
             }
-            ControlType::Exposed => {}
+            ControlType::Exposed | ControlType::Wavetable => {}
             ControlType::SoundIn | ControlType::Out => {
                 let heard = inputs.stereo(Control::VALUE);
                 for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {

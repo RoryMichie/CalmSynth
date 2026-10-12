@@ -1,0 +1,10 @@
+{
+  "type": "request",
+  "id": 34,
+  "command": {
+    "kind": "load_table_into",
+    "module": 4,
+    "setting": "table 2",
+    "path": "C:\\Tables\\square.wav"
+  }
+}

@@ -106,6 +106,15 @@ internal sealed partial class PatchView
             // it, as a port's is: "oscillator 1 range" under Oscillator 1 is "range".
             var label = face.Category is { Count: > 0 } path ? Within(path[^1], face.Label) : face.Label;
             PatchNode line;
+            if (face.Kind == FaceKind.Wavetable)
+            {
+                var chosen = control.Settings.FirstOrDefault(s => s.Name == "chosen")?.Value as ChoiceValue;
+                var option = chosen is not null && chosen.Chosen < chosen.Options.Count ? chosen.Options[(int)chosen.Chosen] : "";
+                var choice = node($"m{control.Id}schosen", Part.Setting, control.Id, $"{label} {option}");
+                choice.Setting = "chosen";
+                Under(face.Category).Add(choice);
+                continue;
+            }
             if (face.Kind == FaceKind.Exposed)
             {
                 if (Exposed(face, label, patch, moduleNode) is not { } shown)
@@ -184,6 +193,46 @@ internal sealed partial class PatchView
             if (Find(child, key) is { } found)
                 return found;
         return null;
+    }
+
+    /// <summary>The module whose wavetable a line's Ctrl+W edits: a flow's
+    /// wavetable control's oscillator, for its line; otherwise the line's
+    /// own module.</summary>
+    private uint TableModule(PatchNode node) =>
+        ModuleOf(node) is { Face: { Kind: FaceKind.Wavetable, Exposes: { } target } } ? target : node.Module;
+
+    /// <summary>A flow's wavetable control chosen: custom leaves the
+    /// oscillator's own table and asks for a file to load into it; anything
+    /// else is sent as the choice, which puts that table in.</summary>
+    private void ChooseTable(Module control, ChoiceValue choice)
+    {
+        var custom = choice.Options.Count - 1;
+        AskChoice("", choice.Options, (int)choice.Chosen, picked =>
+        {
+            if (picked != custom)
+            {
+                SendAndGo(new SetSetting(control.Id, "chosen", new ChoiceChange((uint)picked)));
+                return;
+            }
+            if (control.Face?.Exposes is not { } target)
+                return;
+            if (files is null)
+            {
+                app.Announce("Files cannot be browsed here.");
+                return;
+            }
+            files.PushOpenFile(Folder(settings.WavetableFolder), path =>
+            {
+                if (path is null)
+                    return;
+                settings.WavetableFolder = Path.GetDirectoryName(path);
+                AfterClosing(() =>
+                {
+                    Send(new SetSetting(control.Id, "chosen", new ChoiceChange((uint)custom)));
+                    SendAndGo(new LoadWavetable(target, path));
+                });
+            });
+        });
     }
 
     /// <summary>A label without the name of the category it is in, where it

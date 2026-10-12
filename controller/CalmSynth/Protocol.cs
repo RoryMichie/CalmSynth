@@ -198,6 +198,7 @@ public enum FaceKind
     [JsonStringEnumMemberName("sound_in")] SoundIn,
     [JsonStringEnumMemberName("out")] Out,
     [JsonStringEnumMemberName("exposed")] Exposed,
+    [JsonStringEnumMemberName("wavetable")] Wavetable,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]
@@ -379,6 +380,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetFolders), "set_folders")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
 [JsonDerivedType(typeof(LoadWavetable), "load_wavetable")]
+[JsonDerivedType(typeof(LoadTableInto), "load_table_into")]
 [JsonDerivedType(typeof(EditTable), "edit_table")]
 [JsonDerivedType(typeof(ReadTable), "read_table")]
 [JsonDerivedType(typeof(SaveTable), "save_table")]
@@ -506,6 +508,9 @@ public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 public sealed record SetFolders(string? Wavetables, string? Samples) : Command;
 public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
 public sealed record LoadWavetable(uint Module, string Path) : Command;
+/// <summary>A wavetable read from a file into one of a module's table
+/// settings by name: a flow's wavetable control's "table 2".</summary>
+public sealed record LoadTableInto(uint Module, string Setting, string Path) : Command;
 
 /// <summary>A change to a wavetable oscillator's table.</summary>
 public sealed record EditTable(uint Module, TableEdit Edit) : Command;

@@ -534,3 +534,76 @@ fn a_flow_in_place_of_a_module_takes_its_sound_in_and_gives_it_out() {
     // The pedal halves as the gain did.
     assert_same_bits(&played(&patch), &halved);
 }
+
+/// The synth's flow with a wavetable oscillator and a wavetable control choosing its table from
+/// two: a saw and a square, made by formula.
+fn with_tables() -> (Synth, ModuleId, ModuleId, ModuleId) {
+    let (mut synth, flow, _) = synth_flow();
+    let wt = synth.document.add_named(calmsynth_engine::kinds::entry("wavetable").unwrap().make(), "wt".into());
+    synth.document.set_flow(wt, Some(flow)).unwrap();
+    let control = synth.document.add(Control { kind: ControlType::Wavetable, ..Control::default() });
+    synth.document.set_flow(control, Some(flow)).unwrap();
+    let set = |document: &mut Document, name: &str, change: SettingChange| {
+        let spec = document.spec(control).unwrap().with_setting(name, &change).unwrap();
+        document.replace(control, spec).unwrap();
+    };
+    set(&mut synth.document, "type", SettingChange::Choice(5));
+    set(&mut synth.document, "label", SettingChange::Text("wave".into()));
+    set(&mut synth.document, "exposes", SettingChange::Text("wt".into()));
+    set(&mut synth.document, "tables", SettingChange::Whole(2));
+    let table = |harmonic: usize| {
+        let mut table = calmsynth_wavetables::Table::silent(1);
+        table.set_harmonic(0, harmonic, 1.0, 0.0);
+        std::sync::Arc::new(table.to_wavetable())
+    };
+    set(&mut synth.document, "table 1", SettingChange::Table(table(1), "saw".into()));
+    set(&mut synth.document, "table 2", SettingChange::Table(table(3), "square".into()));
+    (synth, flow, control, wt)
+}
+
+fn table_name(document: &Document, module: ModuleId) -> String {
+    document
+        .settings(module)
+        .into_iter()
+        .find_map(|s| match s.value {
+            SettingValue::Table { name } if s.name == "table" => Some(name),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_wavetable_control_puts_the_table_chosen_into_its_oscillator_and_custom_leaves_it() {
+    let (mut synth, flow, control, wt) = with_tables();
+    let face = calmsynth_editing::flows::face(&synth.document, flow, control).unwrap();
+    assert_eq!(face.kind, calmsynth_protocol::FaceKind::Wavetable);
+    assert_eq!(face.options, vec!["saw", "square", "custom"]);
+    assert_eq!(face.exposes, Some(wt.number()));
+    let choose = |document: &mut Document, chosen: u32| {
+        calmsynth_editing::edit(document, calmsynth_protocol::Command::SetSetting {
+            module: control.number(),
+            setting: "chosen".into(),
+            value: calmsynth_protocol::SettingChange::Choice { chosen },
+        })
+        .unwrap();
+    };
+    choose(&mut synth.document, 1);
+    assert_eq!(table_name(&synth.document, wt), "square");
+    choose(&mut synth.document, 0);
+    assert_eq!(table_name(&synth.document, wt), "saw");
+    // Custom keeps what the oscillator has, the player's own.
+    choose(&mut synth.document, 2);
+    assert_eq!(table_name(&synth.document, wt), "saw");
+}
+
+#[test]
+fn a_wavetable_control_keeps_its_tables_through_a_flow_file() {
+    let (mut synth, flow, _, _) = with_tables();
+    let path = scratch("tables.calmflow");
+    save_flow(&mut synth.document, flow, &path).unwrap();
+    let mut other = calmsynth_editing::saw_patch();
+    let made = insert_flow(&mut other, &path, None).unwrap().made[0];
+    let face = calmsynth_engine::flows::interface(&other, made).into_iter().find(|f| f.label == "wave").unwrap();
+    let options = calmsynth_editing::flows::face(&other, made, face.control).unwrap().options;
+    assert_eq!(options, vec!["saw", "square", "custom"]);
+}

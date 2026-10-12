@@ -679,6 +679,17 @@ pub fn edit_with(
                 &SettingChange::Table(Arc::new(table), name),
             )
         }
+        Command::LoadTableInto { module: id, setting, path } => {
+            let bytes = std::fs::read(&path)
+                .map_err(|error| format!("could not read the file: {error}"))?;
+            let table =
+                Wavetable::from_file_bytes(&bytes, None).map_err(|error| error.to_string())?;
+            let name = std::path::Path::new(&path).file_stem().map_or_else(
+                || "wavetable".to_string(),
+                |stem| stem.to_string_lossy().into_owned(),
+            );
+            change_setting(document, module(id), &setting, &SettingChange::Table(Arc::new(table), name))
+        }
         Command::EditTable { module: id, edit } => {
             tables::edit(document, module(id), &edit, surroundings).map(|()| None)
         }
@@ -862,5 +873,7 @@ fn change_setting(
     for port in forgotten {
         document.forget_rest(module.port(port));
     }
+    // A flow's wavetable control puts what it chooses into its oscillator.
+    flows::apply_wavetable_choice(document, module)?;
     Ok(None)
 }

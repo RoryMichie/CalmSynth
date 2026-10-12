@@ -491,6 +491,45 @@ fn settle_modulations(document: &mut Document) {
     }
 }
 
+/// Puts a wavetable control's chosen table into the oscillator it names, where one of its tables
+/// is chosen and the oscillator has a table setting; custom leaves the oscillator's own.
+pub fn apply_wavetable_choice(document: &mut Document, control: ModuleId) -> Result<(), String> {
+    let Some(flow) = document.flow(control) else {
+        return Ok(());
+    };
+    let Some((target, _)) = flows::exposed(document, flow, control) else {
+        return Ok(());
+    };
+    let spec = document.module(control).ok_or("there is no such module")?;
+    if flows::control_type(spec) != Some(ControlType::Wavetable) {
+        return Ok(());
+    }
+    let chosen = spec.settings().into_iter().find_map(|s| match s.value {
+        SettingValue::Choice { chosen, .. } if s.name == "chosen" => Some(chosen),
+        _ => None,
+    });
+    let tables = spec.tables();
+    let Some((setting, table)) = chosen.and_then(|chosen| tables.get(chosen).cloned()) else {
+        return Ok(());
+    };
+    let name = spec
+        .settings()
+        .into_iter()
+        .find_map(|s| match s.value {
+            SettingValue::Table { name } if s.name == setting => Some(name),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let target_spec = document.module(target).ok_or("there is no such module")?;
+    if !target_spec.settings().iter().any(|s| s.name == "table") {
+        return Ok(());
+    }
+    let changed = target_spec
+        .with_setting("table", &calmsynth_engine::settings::SettingChange::Table(table, name))
+        .map_err(|e| e.to_string())?;
+    document.replace(target, changed).map_err(|e| e.to_string())
+}
+
 /// A control's face, as the protocol has it, its description worked out.
 pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<protocol::Face> {
     let faces = flows::interface(document, flow);
@@ -499,7 +538,16 @@ pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<pr
         .module(control)
         .map(|spec| match spec.settings().into_iter().find(|s| s.name == "options").map(|s| s.value) {
             Some(SettingValue::Text { text }) if face.kind == ControlType::Choice => options_of(&text),
-            _ => Vec::new(),
+            _ => spec
+                .settings()
+                .into_iter()
+                .find_map(|s| match s.value {
+                    SettingValue::Choice { options, .. } if s.name == "chosen" && face.kind == ControlType::Wavetable => {
+                        Some(options.iter().map(|o| o.to_string()).collect())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default(),
         })
         .unwrap_or_default();
     Some(protocol::Face {
@@ -511,6 +559,7 @@ pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<pr
             ControlType::SoundIn => protocol::FaceKind::SoundIn,
             ControlType::Out => protocol::FaceKind::Out,
             ControlType::Exposed => protocol::FaceKind::Exposed,
+            ControlType::Wavetable => protocol::FaceKind::Wavetable,
         },
         description: worked(&face.description, document, &faces, control),
         options,
