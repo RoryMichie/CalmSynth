@@ -459,7 +459,7 @@ internal sealed partial class PatchView(
             return;
         }
         // A recent entry whose file or modules have gone is forgotten, and that is said.
-        var forgotten = false;
+        var forgotten = FlowReplied(reply);
         if (_grafting is var (grafting, from, names, recent) && reply.Id == grafting)
         {
             _grafting = null;
@@ -1923,7 +1923,8 @@ internal sealed partial class PatchView(
     /// <summary>A kind of module, from a tree of the catalogue's categories
     /// and the kinds in each. Enter on a kind takes it, and on a category
     /// opens it; Alt+Space says what the kind under the cursor is.</summary>
-    private void AskKind(Action<Kind> done, Func<string, IReadOnlyList<string>, bool>? fromPatch = null)
+    private void AskKind(Action<Kind> done, Func<string, IReadOnlyList<string>, bool>? fromPatch = null,
+        Action<string>? flow = null)
     {
         var dialog = app.OpenDialog();
         var roots = KindTree(catalogue);
@@ -1937,6 +1938,11 @@ internal sealed partial class PatchView(
         if (fromPatch is not null && RecentFromPatches.Load() is { Count: > 0 } recents)
             roots.Add(new KindNode("From patches", null,
                 [.. recents.Select(r => new KindNode(r.Title, null, []) { Recent = r })]));
+        // And the flows inserted or saved before, each by its file's name, read afresh when
+        // chosen.
+        if (flow is not null && RecentFlows.Load() is { Count: > 0 } flows)
+            roots.Add(new KindNode("Flows", null,
+                [.. flows.Select(path => new KindNode(RecentFlows.Title(path), null, []) { FlowPath = path })]));
         var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
         // Tab reaches modules of another patch instead (docs/controller/dialogs.md, sections 1 and 4).
         if (fromPatch is not null)
@@ -1966,6 +1972,10 @@ internal sealed partial class PatchView(
                     dialog.Close();
                     Graft(recent.Path, recent.Modules, recent);
                     break;
+                case { FlowPath: { } path }:
+                    dialog.Close();
+                    flow!(path);
+                    break;
                 case { Kind: { } kind }:
                     dialog.Close();
                     done(kind);
@@ -1979,9 +1989,12 @@ internal sealed partial class PatchView(
         // Delete takes an entry out of the recent, for good.
         tree.BindKey(KeyCombo.Plain(Key.Delete), KeyPhase.Press, () =>
         {
-            if (tree.SelectedNode is not { Recent: { } recent, Parent: { } category } node)
+            if (tree.SelectedNode is not { Parent: { } category } node || (node.Recent is null && node.FlowPath is null))
                 return;
-            RecentFromPatches.Forget(recent);
+            if (node.Recent is { } recent)
+                RecentFromPatches.Forget(recent);
+            else
+                RecentFlows.Forget(node.FlowPath!);
             var at = category.Children.IndexOf(node);
             category.Children.RemoveAt(at);
             app.Announce("Removed.");
@@ -2003,6 +2016,8 @@ internal sealed partial class PatchView(
                 app.Announce(kind.Description);
             else if (tree.SelectedNode?.Recent is { } recent)
                 app.Announce(recent.Path);
+            else if (tree.SelectedNode?.FlowPath is { } path)
+                app.Announce(path);
         });
         tree.Focus();
         dialog.AnnounceOpened();
@@ -2258,7 +2273,7 @@ internal sealed partial class PatchView(
                             if (parameter is { } to)
                                 _askingAll = (to, [.. _links.Select(l => l.Connection)]);
                             return true;
-                        });
+                        }, where is Free ? SendInsertFlow : null);
                     }
                 },
             });

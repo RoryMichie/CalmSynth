@@ -96,3 +96,81 @@ internal static class RecentFromPatches
         }
     }
 }
+
+public sealed class RecentFlowsDocument
+{
+    public List<string> Flows { get; set; } = [];
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSerializable(typeof(RecentFlowsDocument))]
+internal sealed partial class RecentFlowsJsonContext : JsonSerializerContext
+{
+}
+
+/// <summary>Flow files once inserted or saved, newest first, by their
+/// paths, kept beside the recent from patches. Each is read afresh when it
+/// is chosen, so the flow inserted is the file as it is now.</summary>
+internal static class RecentFlows
+{
+    /// <summary>For the tests: the file, in place of the one in
+    /// %LOCALAPPDATA%\CalmSynth.</summary>
+    internal static string? TestPath;
+
+    private static string FilePath => TestPath ?? System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "CalmSynth", "recent-flows.json");
+
+    /// <summary>What a flow is called in the list: its file's name without
+    /// the extension.</summary>
+    public static string Title(string path) => System.IO.Path.GetFileNameWithoutExtension(path);
+
+    public static List<string> Load()
+    {
+        try
+        {
+            var json = File.ReadAllBytes(FilePath);
+            return JsonSerializer.Deserialize(json, RecentFlowsJsonContext.Default.RecentFlowsDocument)?.Flows ?? [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static bool Same(string a, string b) =>
+        string.Equals(System.IO.Path.GetFullPath(a), System.IO.Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Puts this first, taking it out where it was already.</summary>
+    public static void Record(string path)
+    {
+        var recent = Load();
+        recent.RemoveAll(other => Same(other, path));
+        recent.Insert(0, path);
+        Save(recent);
+    }
+
+    public static void Forget(string path)
+    {
+        var recent = Load();
+        if (recent.RemoveAll(other => Same(other, path)) > 0)
+            Save(recent);
+    }
+
+    private static void Save(List<string> recent)
+    {
+        try
+        {
+            var path = FilePath;
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            var writing = path + ".writing";
+            File.WriteAllBytes(writing, JsonSerializer.SerializeToUtf8Bytes(
+                new RecentFlowsDocument { Flows = recent }, RecentFlowsJsonContext.Default.RecentFlowsDocument));
+            File.Move(writing, path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A list of conveniences: not kept is not worth interrupting the player for.
+        }
+    }
+}

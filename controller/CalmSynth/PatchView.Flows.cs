@@ -317,9 +317,77 @@ internal sealed partial class PatchView
     {
         if (FlowAtCursor("save") is not { } flow)
             return;
-        PickFlowFile(saving: true, flow.Name, path => _saving = Send(new SaveFlow(flow.Id, path)) ? _requests : null);
+        PickFlowFile(saving: true, flow.Name, path =>
+        {
+            _saving = Send(new SaveFlow(flow.Id, path)) ? _requests : null;
+            if (_saving is { } request)
+                _flowFile = (request, path);
+        });
     }
 
-    private void InsertFlowFile() =>
-        PickFlowFile(saving: false, "", path => AfterClosing(() => SendAndGo(new InsertFlow(path, InFlow))));
+    /// <summary>A flow saved or inserted, until its reply: the request and
+    /// the file, kept among the recent flows where it succeeds, and
+    /// forgotten where an insert finds it gone.</summary>
+    private (ulong Request, string Path)? _flowFile;
+
+    /// <summary>The flow a file holds now, inserted into this view's flow
+    /// or the patch.</summary>
+    private void SendInsertFlow(string path)
+    {
+        if (SendAndGo(new InsertFlow(path, InFlow)))
+            _flowFile = (_requests, path);
+    }
+
+    /// <summary>The recent flows kept by a reply: one saved or inserted put
+    /// first, and one whose file has gone forgotten, which is said.</summary>
+    private bool FlowReplied(Reply reply)
+    {
+        if (_flowFile is not var (request, path) || reply.Id != request)
+            return false;
+        _flowFile = null;
+        if (reply.Error is null)
+        {
+            RecentFlows.Record(path);
+            return false;
+        }
+        if (File.Exists(path))
+            return false;
+        RecentFlows.Forget(path);
+        return true;
+    }
+
+    /// <summary>Insert flow: the recent flows to choose from, newest first,
+    /// with a button to browse for another; the browser at once where there
+    /// are none.</summary>
+    private void InsertFlowFile()
+    {
+        var recent = RecentFlows.Load();
+        if (recent.Count == 0 || TestFlowPath is not null)
+        {
+            PickFlowFile(saving: false, "", path => AfterClosing(() => SendInsertFlow(path)));
+            return;
+        }
+        var dialog = app.OpenDialog();
+        var list = new ListBox(dialog, "Flows", [.. recent.Select(RecentFlows.Title)]);
+        var browse = new Button(dialog, "Browse");
+        browse.Activated += () =>
+        {
+            dialog.Close();
+            PickFlowFile(saving: false, "", path => AfterClosing(() => SendInsertFlow(path)));
+        };
+        list.Activated += () =>
+        {
+            if (list.SelectedIndex is not (>= 0 and var chosen) || chosen >= recent.Count)
+                return;
+            dialog.Close();
+            SendInsertFlow(recent[chosen]);
+        };
+        list.BindKey(KeyCombo.WithAlt(Key.Space), KeyPhase.Press, () =>
+        {
+            if (list.SelectedIndex is >= 0 and var at && at < recent.Count)
+                app.Announce(recent[at]);
+        });
+        list.Focus();
+        dialog.AnnounceOpened();
+    }
 }

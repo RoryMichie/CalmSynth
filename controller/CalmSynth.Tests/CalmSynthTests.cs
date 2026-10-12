@@ -425,7 +425,11 @@ public sealed class ControllerTests
 public sealed partial class PatchTreeTests
 {
     /// <summary>Each test begins with nothing from patches.</summary>
-    public PatchTreeTests() => File.Delete(RecentFromPatches.TestPath!);
+    public PatchTreeTests()
+    {
+        File.Delete(RecentFromPatches.TestPath!);
+        File.Delete(RecentFlows.TestPath!);
+    }
 
     private sealed class FakeLink : ILink
     {

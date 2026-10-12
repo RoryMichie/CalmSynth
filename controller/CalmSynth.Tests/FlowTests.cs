@@ -167,3 +167,40 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SetRest(23, 0, 3), link.Sent[^1]);
     }
 }
+
+public sealed partial class PatchTreeTests
+{
+    [Fact]
+    public void AFlowInsertedIsKeptAmongTheRecentAndInsertedAgainFromTheFileByItsName()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"calmsynth-mini-{Environment.ProcessId}.calmflow");
+        PatchView.TestFlowPath = path;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("ctrl+shift+p");
+            ui.Type("insert flow");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new InsertFlow(path), link.Sent[^1]);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, 2)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
+            ui.Wait(50);
+            Assert.Equal([path], RecentFlows.Load());
+
+            // Insert free offers it under Flows, by its file's name, and reads the file again.
+            ui.Press("ctrl+f");
+            ui.Press("end");
+            ui.Expect("Flows (1)");
+            ui.Press("right");
+            ui.Expect($"calmsynth-mini-{Environment.ProcessId}");
+            ui.Press("enter");
+            Assert.Equal(new InsertFlow(path), link.Sent[^1]);
+        }
+        finally
+        {
+            PatchView.TestFlowPath = null;
+        }
+    }
+}
