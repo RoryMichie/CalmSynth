@@ -986,6 +986,7 @@ internal sealed partial class PatchView(
         // has none of its own.
         if (InFlow is not null)
         {
+            FlowSettingLines(patch, Node);
             _nodes = kept;
             _tree?.Refresh();
             return;

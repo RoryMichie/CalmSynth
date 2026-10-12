@@ -35,7 +35,7 @@ public sealed partial class PatchTreeTests
         using var _ui = ui;
         ui.Press("end");
         ui.Press("up");
-        ui.Expect("Mini (3)");
+        ui.Expect("Mini (2)");
         ui.Press("up");
         ui.Expect("output (1)");
         ui.Press("down");
@@ -151,7 +151,7 @@ public sealed partial class PatchTreeTests
         using var _ui = ui;
         ui.Press("end");
         ui.Press("up");
-        ui.Expect("Mini (5)");
+        ui.Expect("Mini (4)");
         ui.Press("right");
         ui.Press("down");
         ui.Press("down");
@@ -241,7 +241,7 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.ExpectNoSpeech();
         ui.Wait(50);
-        ui.Expect("Bass tree view Mini (3)");
+        ui.Expect("Bass tree view Mini (2)");
     }
 }
 
@@ -292,7 +292,7 @@ public sealed partial class PatchTreeTests
         using var _ui = ui;
         ui.Press("end");
         ui.Press("up");
-        ui.Expect("Mini (3)");
+        ui.Expect("Mini (2)");
         ui.Press("right");
         ui.Expect("Filter (1)");
         ui.Press("alt+space");
@@ -301,7 +301,7 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.RestsMoved(1, [new RestMoved(22, 0, 3)]));
         ui.Wait(50);
         ui.Press("left");
-        ui.Expect("Mini (4)");
+        ui.Expect("Mini (3)");
         link.Heard.Enqueue(new LinkEvent.RestsMoved(1, [new RestMoved(22, 0, 1)]));
         ui.Wait(50);
         ui.Press("right");
@@ -353,5 +353,40 @@ public sealed partial class PatchTreeTests
         {
             PatchView.TestSeed = null;
         }
+    }
+}
+
+public sealed partial class PatchTreeTests
+{
+    [Fact]
+    public void FlowInformationSaysTheFlowUnderTheCursorOrTheFlowOpened()
+    {
+        var (ui, _) = Start(Mini());
+        using var _ui = ui;
+        // Off a flow, outside one, it says why.
+        ui.Press("ctrl+shift+p");
+        ui.Type("flow information");
+        ui.Press("enter");
+        ui.Expect("Can only show a flow's information.", "Bass tree view osc 1 (5)");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Press("ctrl+shift+p");
+        ui.Type("flow information");
+        ui.Press("enter");
+        ui.Expect("Flow information list Mini");
+        ui.Press("down");
+        ui.Expect("description A small synthesizer.");
+        ui.Press("escape");
+        // Opened, the flow's settings are lines after what it holds, and the command finds it.
+        ui.Press("ctrl+shift+p");
+        ui.Type("open flow");
+        ui.Press("enter");
+        ui.Wait(50);
+        ui.Press("end");
+        ui.Expect("description A small synthesizer.");
+        ui.Press("ctrl+shift+p");
+        ui.Type("flow information");
+        ui.Press("enter");
+        ui.Expect("Flow information list Mini");
     }
 }

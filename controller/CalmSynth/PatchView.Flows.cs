@@ -169,12 +169,63 @@ internal sealed partial class PatchView
         foreach (var section in sections.Where(s => s.Description.Length > 0))
             if (branches.TryGetValue("/" + PathOf(section.Category), out var branch))
                 _exposedDescriptions[branch.Key] = section.Description;
+    }
+
+    /// <summary>A flow opened: its own settings, its description, version,
+    /// and file, as lines after what it holds, to be changed there.</summary>
+    private void FlowSettingLines(Patch patch, Func<string, Part, uint, string, PatchNode> node)
+    {
+        if (InFlow is not { } id || patch.Modules.FirstOrDefault(m => m.Id == id) is not { } flow)
+            return;
         foreach (var setting in flow.Settings)
         {
             var line = node($"m{flow.Id}s{setting.Name}", Part.Setting, flow.Id, $"{setting.Name} {Spoken(setting.Value)}");
             line.Setting = setting.Name;
-            root.Children.Add(line);
+            _roots.Add(line);
         }
+    }
+
+    /// <summary>What Flow information says of a flow, a line to a fact: its
+    /// name, description, version, file, and how many controls it shows.</summary>
+    internal static IReadOnlyList<string> FlowInformation(Module flow, Patch patch)
+    {
+        string Setting(string name) => flow.Settings.FirstOrDefault(s => s.Name == name)?.Value switch
+        {
+            TextValue { Text.Length: > 0 } text => text.Text,
+            WholeValue whole => whole.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => "none",
+        };
+        var controls = patch.Modules.Count(m => m.Flow == flow.Id && m.Face is { Kind: not FaceKind.Section });
+        return
+        [
+            flow.Name,
+            $"description {Setting("description")}",
+            $"version {Setting("version")}",
+            $"file {Setting("file")}",
+            controls == 1 ? "1 control" : $"{controls} controls",
+        ];
+    }
+
+    /// <summary>Flow information: the flow under the cursor, or else the
+    /// flow opened, in a list.</summary>
+    private void ShowFlowInformation()
+    {
+        if (_patch is not { } patch)
+            return;
+        var flow = Cursor is { } node && ModuleOf(node) is { } module
+            ? module.Kind == "flow" ? module
+            : module.Flow is { } holder && holder != InFlow ? patch.Modules.FirstOrDefault(m => m.Id == holder) : null
+            : null;
+        flow ??= InFlow is { } opened ? patch.Modules.FirstOrDefault(m => m.Id == opened) : null;
+        if (flow is not { Kind: "flow" })
+        {
+            app.Announce("Can only show a flow's information.");
+            return;
+        }
+        var dialog = app.OpenDialog();
+        var list = new ListBox(dialog, "Flow information", FlowInformation(flow, patch));
+        list.Focus();
+        dialog.AnnounceOpened();
     }
 
     /// <summary>What an exposed control shows, by its label: the whole module
@@ -421,6 +472,12 @@ internal sealed partial class PatchView
                     open(flow.Id);
                 }
             },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Flow information",
+            Category = "Flows",
+            Execute = ShowFlowInformation,
         });
         commands.Add(new Lightspeed.Core.Command
         {
