@@ -520,3 +520,17 @@ fn a_flow_with_no_out_goes_beside_where_it_was_saved_to_go_and_is_refused_betwee
     let refused = calmsynth_editing::flows::insert_flow_at(&mut patch, &path, None, Insert::Between(into_sum));
     assert!(refused.unwrap_err().contains("no out control"));
 }
+
+#[test]
+fn a_flow_in_place_of_a_module_takes_its_sound_in_and_gives_it_out() {
+    let path = pedal();
+    let mut patch = calmsynth_editing::saw_patch();
+    let sum = named(&patch, "voice sum");
+    let gain = gestures::insert(&mut patch, Insert::Before(sum.port(0)), std::sync::Arc::new(calmsynth_engine::modules::Gain { amplitude: 0.5 })).unwrap();
+    let halved = played(&patch);
+    let flow = calmsynth_editing::flows::replace_with_flow(&mut patch, &path, gain).unwrap().made[0];
+    assert!(patch.module(gain).is_none());
+    assert_eq!(patch.flow(flow), None);
+    // The pedal halves as the gain did.
+    assert_same_bits(&played(&patch), &halved);
+}

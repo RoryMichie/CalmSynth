@@ -171,7 +171,7 @@ public sealed partial class PatchTreeTests
 public sealed partial class PatchTreeTests
 {
     [Fact]
-    public void AFlowInsertedIsKeptAmongTheRecentAndInsertedAgainFromTheFileByItsName()
+    public void TheFlowButtonInsertsAndReplacesWithAFlowAndKeepsItAmongTheRecent()
     {
         var path = Path.Combine(Path.GetTempPath(), $"calmsynth-mini-{Environment.ProcessId}.calmflow");
         PatchView.TestFlowPath = path;
@@ -179,8 +179,11 @@ public sealed partial class PatchTreeTests
         {
             var (ui, link) = Start();
             using var _ui = ui;
-            ui.Press("ctrl+shift+p");
-            ui.Type("insert flow");
+            // With none recent, the Flow button goes to the file at once.
+            ui.Press("ctrl+f");
+            ui.Press("tab");
+            ui.Press("tab");
+            ui.Expect("Flow button");
             ui.Press("enter");
             ui.Wait(50);
             Assert.Equal(new InsertFlow(path), link.Sent[^1]);
@@ -189,30 +192,59 @@ public sealed partial class PatchTreeTests
             ui.Wait(50);
             Assert.Equal([path], RecentFlows.Load());
 
-            // Insert free offers it under Flows, by its file's name, and reads the file again.
-            ui.Press("ctrl+f");
-            ui.Press("end");
-            ui.Expect("Flows (1)");
-            ui.Press("right");
-            ui.Expect($"calmsynth-mini-{Environment.ProcessId}");
+            // Then it lists the recent by their files' names: beside a module, it goes there.
+            ui.Press("home");
+            ui.Press("down");
+            ui.Press("ctrl+e");
+            ui.Press("tab");
+            ui.Press("tab");
             ui.Press("enter");
-            Assert.Equal(new InsertFlow(path), link.Sent[^1]);
+            ui.Expect($"Flows list calmsynth-mini-{Environment.ProcessId}");
+            var sent = link.Sent.Count;
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(sent + 1, link.Sent.Count);
+            Assert.Equal(new InsertFlow(path, null, new Beside(2)), link.Sent[^1]);
             link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, 2)));
             link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch())));
             ui.Wait(50);
 
-            // Beside a module, it goes there, into the flow the place is in.
-            ui.Press("home");
-            ui.Press("down");
-            ui.Press("ctrl+e");
-            ui.Press("end");
-            ui.Press("right");
+            // And in place of a module.
+            ui.Press("ctrl+r");
+            ui.Press("tab");
+            ui.Press("tab");
             ui.Press("enter");
-            Assert.Equal(new InsertFlow(path, null, new Beside(2)), link.Sent[^1]);
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new InsertFlow(path, Replace: 2), link.Sent[^1]);
         }
         finally
         {
             PatchView.TestFlowPath = null;
         }
+    }
+
+    [Fact]
+    public void AFlowOpenedIsClosedAndAChoiceInsideItIsSaidAsItsOption()
+    {
+        var (ui, _) = Start(Mini());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Press("ctrl+shift+p");
+        ui.Type("open flow");
+        ui.Press("enter");
+        ui.Wait(50);
+        ui.Expect("Mini in Bass tree view control1 (3)");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("choice saw");
+        ui.Press("ctrl+shift+p");
+        ui.Type("close flow");
+        ui.Press("enter");
+        ui.ExpectNoSpeech();
+        ui.Wait(50);
+        ui.Expect("Bass tree view Mini (3)");
     }
 }

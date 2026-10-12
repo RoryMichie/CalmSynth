@@ -20,6 +20,10 @@ internal sealed partial class PatchView
     /// <summary>Asks the program to open a flow as a tree of its own.</summary>
     public Action<uint>? OpenFlow { get; set; }
 
+    /// <summary>Asks the program to close this view, a flow opened, and go
+    /// back to its instance's tree.</summary>
+    public Action? CloseFlow { get; set; }
+
     /// <summary>Where this view's requests are numbered from, so that the
     /// replies to an instance's views can be told apart.</summary>
     public ulong RequestBase
@@ -224,6 +228,21 @@ internal sealed partial class PatchView
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Close flow",
+            Category = "Flows",
+            Execute = () =>
+            {
+                if (InFlow is null || CloseFlow is not { } close)
+                {
+                    app.Announce("Only a flow opened can be closed.");
+                    return;
+                }
+                app.Quiet();
+                close();
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Make flow",
             Category = "Flows",
             Execute = MakeFlowOf,
@@ -243,12 +262,6 @@ internal sealed partial class PatchView
             Name = "Save flow",
             Category = "Flows",
             Execute = SaveFlowFile,
-        });
-        commands.Add(new Lightspeed.Core.Command
-        {
-            Name = "Insert flow",
-            Category = "Flows",
-            Execute = InsertFlowFile,
         });
         commands.Add(new Lightspeed.Core.Command
         {
@@ -336,7 +349,14 @@ internal sealed partial class PatchView
     private void SendInsertFlow(string path, Place? place = null)
     {
         var free = place is null or Free;
-        if (SendAndGo(new InsertFlow(path, free ? InFlow : null, free ? null : place)))
+        SendFlow(new InsertFlow(path, free ? InFlow : null, free ? null : place), path);
+    }
+
+    /// <summary>A flow's insert or replace sent, its file kept among the
+    /// recent once it is done.</summary>
+    private void SendFlow(InsertFlow command, string path)
+    {
+        if (SendAndGo(command))
             _flowFile = (_requests, path);
     }
 
@@ -358,36 +378,52 @@ internal sealed partial class PatchView
         return true;
     }
 
-    /// <summary>Insert flow: the recent flows to choose from, newest first,
-    /// with a button to browse for another; the browser at once where there
-    /// are none.</summary>
-    private void InsertFlowFile()
+    /// <summary>The Flow button of an insert or a replace: the recent flows
+    /// to choose from, newest first, by their files' names, with a button to
+    /// browse for another; the browser at once where there are none. Delete
+    /// takes one out of the recent.</summary>
+    private void ChooseFlow(Action<string> chosen)
     {
         var recent = RecentFlows.Load();
-        if (recent.Count == 0 || TestFlowPath is not null)
+        if (recent.Count == 0)
         {
-            PickFlowFile(saving: false, "", path => AfterClosing(() => SendInsertFlow(path)));
+            PickFlowFile(saving: false, "", path => AfterClosing(() => chosen(path)));
             return;
         }
         var dialog = app.OpenDialog();
-        var list = new ListBox(dialog, "Flows", [.. recent.Select(RecentFlows.Title)]);
+        var list = new ListBox(dialog, "Flows", [.. recent.Select(RecentFlows.Title)], activateItems: true);
         var browse = new Button(dialog, "Browse");
         browse.Activated += () =>
         {
             dialog.Close();
-            PickFlowFile(saving: false, "", path => AfterClosing(() => SendInsertFlow(path)));
+            PickFlowFile(saving: false, "", path => AfterClosing(() => chosen(path)));
         };
         list.Activated += () =>
         {
-            if (list.SelectedIndex is not (>= 0 and var chosen) || chosen >= recent.Count)
+            if (list.SelectedIndex is not (>= 0 and var at) || at >= recent.Count)
                 return;
             dialog.Close();
-            SendInsertFlow(recent[chosen]);
+            chosen(recent[at]);
         };
         list.BindKey(KeyCombo.WithAlt(Key.Space), KeyPhase.Press, () =>
         {
             if (list.SelectedIndex is >= 0 and var at && at < recent.Count)
                 app.Announce(recent[at]);
+        });
+        list.BindKey(KeyCombo.Plain(Key.Delete), KeyPhase.Press, () =>
+        {
+            if (list.SelectedIndex is not (>= 0 and var at) || at >= recent.Count)
+                return;
+            RecentFlows.Forget(recent[at]);
+            recent.RemoveAt(at);
+            app.Announce("Removed.");
+            if (recent.Count == 0)
+            {
+                dialog.Close();
+                return;
+            }
+            list.Items = [.. recent.Select(RecentFlows.Title)];
+            list.SelectedIndex = Math.Min(at, recent.Count - 1);
         });
         list.Focus();
         dialog.AnnounceOpened();

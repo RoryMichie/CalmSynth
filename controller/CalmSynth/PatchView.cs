@@ -930,10 +930,14 @@ internal sealed partial class PatchView(
                 var pair = PairOf(input, shown, out var end);
                 if (pair is not null)
                     shown = end;
-                var text = input.Audio ? $"{shown} in" : $"{shown} {WithUnit(input.Rest, input.Unit)}";
+                // A choice control's input is said as the option it rests on, wherever it is shown.
+                var value = i == 0 && module.Face is { Kind: FaceKind.Choice, Options: { Count: > 0 } options }
+                    ? options[Math.Clamp((int)Math.Round(input.Rest) - 1, 0, options.Count - 1)]
+                    : WithUnit(input.Rest, input.Unit);
+                var text = input.Audio ? $"{shown} in" : $"{shown} {value}";
                 var node = Node(key, Part.Input, module.Id, text);
                 node.Port = (uint)i;
-                node.Said = input.Audio ? null : WithUnit(input.Rest, input.Unit);
+                node.Said = input.Audio ? null : value;
                 Arrived(key, input.Rest);
                 node.Children.AddRange(Connections(key, module, (uint)i, output: false));
                 // A parameter with two channels has its left and right inside
@@ -1938,11 +1942,6 @@ internal sealed partial class PatchView(
         if (fromPatch is not null && RecentFromPatches.Load() is { Count: > 0 } recents)
             roots.Add(new KindNode("From patches", null,
                 [.. recents.Select(r => new KindNode(r.Title, null, []) { Recent = r })]));
-        // And the flows inserted or saved before, each by its file's name, read afresh when
-        // chosen.
-        if (flow is not null && RecentFlows.Load() is { Count: > 0 } flows)
-            roots.Add(new KindNode("Flows", null,
-                [.. flows.Select(path => new KindNode(RecentFlows.Title(path), null, []) { FlowPath = path })]));
         var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
         // Tab reaches modules of another patch instead (docs/controller/dialogs.md, sections 1 and 4).
         if (fromPatch is not null)
@@ -1952,6 +1951,16 @@ internal sealed partial class PatchView(
             {
                 dialog.Close();
                 PickPatch(path => ReadForChoosing(path, names => Graft(path, names, null)));
+            };
+        }
+        // And a flow, from the recent flows or a file, in the same place.
+        if (flow is not null)
+        {
+            var button = new Button(dialog, "Flow");
+            button.Activated += () =>
+            {
+                dialog.Close();
+                ChooseFlow(flow);
             };
         }
         // Shift+Enter on a recent entry chooses again, with its modules checked.
@@ -1972,10 +1981,6 @@ internal sealed partial class PatchView(
                     dialog.Close();
                     Graft(recent.Path, recent.Modules, recent);
                     break;
-                case { FlowPath: { } path }:
-                    dialog.Close();
-                    flow!(path);
-                    break;
                 case { Kind: { } kind }:
                     dialog.Close();
                     done(kind);
@@ -1989,12 +1994,9 @@ internal sealed partial class PatchView(
         // Delete takes an entry out of the recent, for good.
         tree.BindKey(KeyCombo.Plain(Key.Delete), KeyPhase.Press, () =>
         {
-            if (tree.SelectedNode is not { Parent: { } category } node || (node.Recent is null && node.FlowPath is null))
+            if (tree.SelectedNode is not { Recent: { } recent, Parent: { } category } node)
                 return;
-            if (node.Recent is { } recent)
-                RecentFromPatches.Forget(recent);
-            else
-                RecentFlows.Forget(node.FlowPath!);
+            RecentFromPatches.Forget(recent);
             var at = category.Children.IndexOf(node);
             category.Children.RemoveAt(at);
             app.Announce("Removed.");
@@ -2016,8 +2018,6 @@ internal sealed partial class PatchView(
                 app.Announce(kind.Description);
             else if (tree.SelectedNode?.Recent is { } recent)
                 app.Announce(recent.Path);
-            else if (tree.SelectedNode?.FlowPath is { } path)
-                app.Announce(path);
         });
         tree.Focus();
         dialog.AnnounceOpened();
@@ -2375,7 +2375,8 @@ internal sealed partial class PatchView(
                     app.Announce($"The {module.Name} can't be replaced.");
                 else
                     AskKind(kind => SendAndGo(new Replace(module.Id, kind.Key)),
-                        (path, names) => SendAndGo(new ReplaceFrom(path, names, module.Id)));
+                        (path, names) => SendAndGo(new ReplaceFrom(path, names, module.Id)),
+                        path => SendFlow(new InsertFlow(path, Replace: module.Id), path));
             },
         });
         // A copy with its settings and connections, each to the same module as the

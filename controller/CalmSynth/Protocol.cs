@@ -420,7 +420,8 @@ public sealed record SaveFlow(uint Module, string Path) : Command;
 public sealed record InsertFlow(
     string Path,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Flow = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Place? Place = null) : Command;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Place? Place = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Replace = null) : Command;
 /// <summary>What a flow holds, replaced by what its file holds now, each
 /// control kept by its label; the reply's said says what changed.</summary>
 public sealed record UpdateFlow(uint Module) : Command;

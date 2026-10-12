@@ -114,6 +114,65 @@ pub fn insert_flow_at(
     Ok(grafted)
 }
 
+/// The flow a flow file holds in place of `module`, in its flow: what came into the module's
+/// first input for sound goes to the flow's sound in controls, and where each of its outputs
+/// went goes from the flow's out controls, the first output's from the first, and so on, the
+/// last taking the rest; the module is then deleted, with the modulations it alone took part
+/// in. A flow with no out control keeps its sound where it was saved to go. What is said: what
+/// came in and is left unconnected, for a flow with no sound in.
+pub fn replace_with_flow(document: &mut Document, path: &str, module: ModuleId) -> Result<Grafted, String> {
+    let spec = document.module(module).ok_or("there is no such module")?;
+    if spec.is_core() {
+        return Err("a module every patch has is not replaced".into());
+    }
+    let word = |e: calmsynth_engine::EditError| e.to_string();
+    let sound_in = spec.inputs().iter().position(|input| input.audio);
+    let arriving: Vec<(calmsynth_engine::ConnectionId, Connection)> = document
+        .connections()
+        .filter(|(_, c)| Some(c.to) == sound_in.map(|port| module.port(port)))
+        .collect();
+    let leaving: Vec<(calmsynth_engine::ConnectionId, Connection)> =
+        document.connections().filter(|(_, c)| c.from.module == module).collect();
+    let name = document.name(module).unwrap_or_default().to_string();
+    let mut grafted = insert_free(document, path, document.flow(module))?;
+    let flow = grafted.made[0];
+    let faces = flows::interface(document, flow);
+    let starts: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::SoundIn).map(Face::outside).collect();
+    let ends: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::Out).map(Face::outside).collect();
+    let is_core = |document: &Document, module: ModuleId| document.module(module).is_some_and(|s| s.is_core());
+    let standing: Vec<calmsynth_engine::ConnectionId> = document
+        .connections()
+        .filter(|(_, c)| {
+            (!leaving.is_empty() && ends.contains(&c.from) && is_core(document, c.to.module))
+                || (!arriving.is_empty() && starts.contains(&c.to) && is_core(document, c.from.module))
+        })
+        .map(|(id, _)| id)
+        .collect();
+    for id in standing {
+        document.disconnect(id).map_err(word)?;
+    }
+    for &(id, came) in &arriving {
+        document.disconnect(id).map_err(word)?;
+        for &start in &starts {
+            document.connect(came.from, start).map_err(word)?;
+        }
+    }
+    if !arriving.is_empty() && starts.is_empty() {
+        grafted.said.push(format!("what came into {name} is left unconnected."));
+    }
+    if !ends.is_empty() {
+        for &(id, went) in &leaving {
+            document.disconnect(id).map_err(word)?;
+            let end = ends[(went.from.port).min(ends.len() - 1)];
+            if let Ok(made) = document.connect_side(end, went.to, went.side) {
+                document.set_combines(made.id, went.combines).map_err(word)?;
+            }
+        }
+    }
+    gestures::remove_module(document, module).map_err(word)?;
+    Ok(grafted)
+}
+
 /// Joins a flow just inserted free where `place` says, by its sound in and out controls.
 fn join_flow(document: &mut Document, flow: ModuleId, place: Insert) -> Result<(), String> {
     if place == Insert::Free {

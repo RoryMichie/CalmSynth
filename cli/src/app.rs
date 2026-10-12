@@ -193,6 +193,9 @@ enum Action {
         /// Where it is joined, as `insert` places a module; free where it is left out.
         #[command(subcommand)]
         place: Option<PlaceArg>,
+        /// A module the flow goes in place of, instead of a place.
+        #[arg(long)]
+        replace: Option<String>,
         /// The new flow's name, in place of the one it was saved with.
         #[arg(long)]
         name: Option<String>,
@@ -2154,10 +2157,11 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         },
         Action::DissolveFlow { flow } => Command::DissolveFlow { module: module(&flow)?.id },
         Action::SaveFlow { flow, file } => Command::SaveFlow { module: module(&flow)?.id, path: absolute(&file) },
-        Action::InsertFlow { file, into, place, .. } => Command::InsertFlow {
+        Action::InsertFlow { file, into, place, replace, .. } => Command::InsertFlow {
             path: absolute(&file),
             flow: into.map(|name| module(&name).map(|m| m.id)).transpose()?,
             place: place.map(|place| place_of(&patch, place)).transpose()?,
+            replace: replace.map(|name| module(&name).map(|m| m.id)).transpose()?,
         },
         Action::UpdateFlow { flow } => Command::UpdateFlow { module: module(&flow)?.id },
         Action::Replace { module: name, kind } => Command::Replace {

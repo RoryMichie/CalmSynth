@@ -114,6 +114,9 @@ public static class CalmSynthProgram
         /// <summary>Flows asked to be opened, opened at the next tick.</summary>
         private readonly Queue<(Connected Instance, uint Flow, IReadOnlyList<Kind> Catalogue)> _toOpen = new();
 
+        /// <summary>Flows asked to be closed, closed at the next tick.</summary>
+        private readonly Queue<(Connected Instance, PatchView View)> _toClose = new();
+
         /// <summary>A channel for a fit's best to be heard on.</summary>
         private IAudioChannel? OpenAudio()
         {
@@ -154,6 +157,14 @@ public static class CalmSynthProgram
             // put the focus back where it was.
             while (_toOpen.TryDequeue(out var opening))
                 OpenFlowNow(opening.Instance, opening.Flow, opening.Catalogue);
+            // A flow closed, and the cursor back on its instance's tree, likewise here.
+            while (_toClose.TryDequeue(out var closing))
+            {
+                if (!closing.Instance.Flows.Remove(closing.View))
+                    continue;
+                closing.View.RemoveTree();
+                closing.Instance.View.Tree?.Focus();
+            }
             var readings = new List<(Connected Instance, Reading Reading)>();
             for (var i = 0; i < 32 && _link.TryRead(out var heard); i++)
             {
@@ -356,6 +367,7 @@ public static class CalmSynthProgram
             view.FitRunner = TestFitRunner;
             view.CommandLine = TestCommandLine;
             view.OpenFlow = inner => OpenFlow(instance, inner, catalogue);
+            view.CloseFlow = () => _toClose.Enqueue((instance, view));
             view.FlowGone = () =>
             {
                 view.RemoveTree();

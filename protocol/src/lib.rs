@@ -821,6 +821,10 @@ pub enum Command {
         /// Where it is joined, as an insert's place; free where it is left out.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         place: Option<Place>,
+        /// A module the flow goes in place of, over `place`: its sound in takes what came into
+        /// the module's sound, its out gives where the module's sound went, and the module goes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replace: Option<u32>,
     },
     /// Replaces what a flow holds with what its file holds now, keeping its name, where each
     /// control is set, and what is connected to each, by label; `said` says what changed.

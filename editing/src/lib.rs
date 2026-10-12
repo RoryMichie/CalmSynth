@@ -429,7 +429,13 @@ pub fn edit_saying(
                 ..Edited::default()
             })
         }
-        Command::InsertFlow { path, flow, place } => {
+        Command::InsertFlow { path, replace: Some(module), .. } => {
+            let mut trial = document.clone();
+            let grafted = flows::replace_with_flow(&mut trial, &path, ModuleId::from_number(module))?;
+            *document = trial;
+            Ok(Edited { made: grafted.made.first().copied(), said: grafted.said, ..Edited::default() })
+        }
+        Command::InsertFlow { path, flow, place, .. } => {
             let mut trial = document.clone();
             // A flow named is where it goes; otherwise the flow its place is in.
             let into = flow.map(|flow| Some(ModuleId::from_number(flow)));
