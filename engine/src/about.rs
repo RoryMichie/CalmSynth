@@ -189,6 +189,7 @@ static ABOUT: &[About] = &[
             ("description", "What the flow is, as its maker describes it."),
             ("version", "The flow's version, which its maker counts up when it changes. Update flow says the version it came from and the one it goes to."),
             ("file", "The flow file it was saved to or inserted from, which Update flow reads again."),
+            ("voicing", "As its modules, each module within plays per voice or for all voices as its own voicing says. All voices, everything within plays once for all the voices, as an effect does, whatever its own voicing says, and a module that can only be per voice cannot be within it."),
         ],
     },
     About {
