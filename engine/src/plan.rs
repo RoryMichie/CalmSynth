@@ -60,6 +60,7 @@ use std::ops::Range;
 use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Document, End, ModuleId, Side};
+use crate::modules::Modulation;
 use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, Map,
     Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
@@ -262,6 +263,30 @@ struct Feed {
     across: Across,
 }
 
+/// A level that may silence sound for a whole chunk (docs/engine/planning.md, section 9): an
+/// option of a choice that plays for all voices, through a modulation from 0 that multiplies the
+/// level input of a module that silences a sound with it, a gain's amplitude.
+struct Gate {
+    /// The choice's slot, and the option's output port.
+    choice: usize,
+    port: usize,
+    /// The modulation's minimum, among the ports: it must rest at exactly 0.
+    minimum: usize,
+}
+
+/// A slot that may stand still while what hears it does not, and where its outputs go.
+struct Still {
+    slot: usize,
+    onward: Range<usize>,
+}
+
+/// Where a connection from a slot that may stand still arrives: a slot, and the gates that
+/// silence the input it arrives at, any one of which, closed, leaves it unheard.
+struct Onward {
+    to: usize,
+    gates: Range<usize>,
+}
+
 /// The rings of a connection that has one for every voice, in each shard.
 struct VoicedRings {
     first: usize,
@@ -289,6 +314,14 @@ pub struct Plan {
     voiced_rings: Vec<VoicedRings>,
     /// The slots of the modules that report, asked after every span.
     reporters: Vec<usize>,
+    /// The slots told where every chunk begins.
+    chunked: Vec<usize>,
+    /// The gates, the slots that may stand still, the last in the run order first, where each
+    /// one's outputs go, and the gates of each of those, by their places among `gates`.
+    gates: Vec<Gate>,
+    stills: Vec<Still>,
+    onward: Vec<Onward>,
+    gated: Vec<usize>,
     /// The first input buffer of the output module: its left channel, and its right is next.
     heard: usize,
     /// The patch's voices, and those the engine runs, with the spares for fading notes.
@@ -407,6 +440,10 @@ struct Main {
     /// For each slot, whether a global module there gave out a sample that is not finite this
     /// span (section [`Handover::unsound`]).
     unsound: Vec<bool>,
+    /// For each slot, whether it stands still this chunk; and for each gate, whether it is
+    /// closed (docs/engine/planning.md, section 9).
+    still: Vec<bool>,
+    closed: Vec<bool>,
 }
 
 /// Every so many voices of the patch, with the per-voice modules for them, their buffers, and
@@ -535,8 +572,13 @@ impl Handover {
             let per_voice = self.plan.slots[place].per_voice;
             let wherever = std::iter::once(&mut before.main.modules[from])
                 .chain(before.shards.iter_mut().map(|was| &mut was.modules[from]));
+            let was_still = before.main.still[from];
             for (index, module) in wherever.enumerate() {
-                let Some(module) = module.take() else { continue };
+                let Some(mut module) = module.take() else { continue };
+                // A new plan begins with nothing standing still: what stood still is heard again.
+                if was_still {
+                    module.forget();
+                }
                 let shard = index.saturating_sub(1);
                 if per_voice {
                     self.shards[shard].modules[place] = Some(module);
@@ -818,14 +860,68 @@ impl Handover {
     pub(crate) fn holds(&self, voice: usize) -> bool {
         let shards = self.plan.shards;
         let (shard, own) = (&self.shards[voice % shards], voice / shards);
-        let modules = self.plan.slots.iter().zip(&shard.modules);
-        modules.into_iter().any(|(slot, module)| {
+        let modules = self.plan.slots.iter().zip(&shard.modules).zip(&self.main.still);
+        // A module standing still holds no voice: nothing hears it.
+        modules.into_iter().any(|((slot, module), &still)| {
             slot.per_voice
+                && !still
                 && module
                     .as_ref()
                     .expect("a handover is run only once it is installed")
                     .holds(own)
         })
+    }
+
+    /// A chunk begins (docs/engine/planning.md, section 9): the modules that ask are told, and
+    /// what stands still for the chunk is settled, the last in the run order first; a module
+    /// heard again forgets what it held.
+    pub(crate) fn begin_chunk(&mut self) {
+        let Self {
+            plan,
+            main,
+            shards,
+            rests,
+            ..
+        } = self;
+        for &slot in &plan.chunked {
+            if plan.slots[slot].per_voice {
+                for shard in shards.iter_mut() {
+                    installed(&mut shard.modules[slot]).chunk_begins();
+                }
+            } else {
+                installed(&mut main.modules[slot]).chunk_begins();
+            }
+        }
+        if plan.stills.is_empty() {
+            return;
+        }
+        for (closed, gate) in main.closed.iter_mut().zip(&plan.gates) {
+            let minimum = &rests[gate.minimum];
+            *closed = !minimum.moving()
+                && minimum.target() == 0.0
+                && installed(&mut main.modules[gate.choice]).quiet(gate.port);
+        }
+        for still in &plan.stills {
+            let now = plan.onward[still.onward.clone()].iter().all(|onward| {
+                main.still[onward.to]
+                    || plan.gated[onward.gates.clone()].iter().any(|&gate| main.closed[gate])
+            });
+            if std::mem::replace(&mut main.still[still.slot], now) && !now {
+                if plan.slots[still.slot].per_voice {
+                    for shard in shards.iter_mut() {
+                        installed(&mut shard.modules[still.slot]).forget();
+                    }
+                } else {
+                    installed(&mut main.modules[still.slot]).forget();
+                }
+            }
+        }
+    }
+
+    /// How many modules stand still this chunk, for tests.
+    #[doc(hidden)]
+    pub fn standing_still(&self) -> usize {
+        self.main.still.iter().filter(|&&still| still).count()
     }
 
     /// Advances every module by one span of between 1 and [`CHUNK`] samples, the phases that
@@ -868,7 +964,7 @@ impl Handover {
             for slot in slots.clone() {
                 prepare(plan, slot, 0, span, main, shards, playing, Step::Whole);
             }
-            let (prepared, given) =(&main.prepared[..], Given::of(playing));
+            let (prepared, given, still) = (&main.prepared[..], Given::of(playing), &main.still[..]);
             // Shards are worked side by side only where more than one has a voice sounding:
             // asking the host's threads costs their waking, which in silence was the whole of
             // a block and more, four times over now and then (docs/engine/performance.md, section 5). Each shard is
@@ -879,16 +975,16 @@ impl Handover {
                 for group in groups {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::FromOutside);
+                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::FromOutside, still[slot]);
                         }
                         for sample in 0..span {
                             for slot in group.slots.clone() {
-                                step_voices(plan, slot, sample, sample + 1, shard, prepared, given, rests, Step::WithinCycle);
+                                step_voices(plan, slot, sample, sample + 1, shard, prepared, given, rests, Step::WithinCycle, still[slot]);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::Whole);
+                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::Whole, still[slot]);
                         }
                     }
                 }
@@ -938,8 +1034,9 @@ fn step_here(
 ) {
     if plan.slots[slot].per_voice {
         prepare(plan, slot, from, to, main, shards, playing, step);
+        let still = main.still[slot];
         for shard in shards.iter_mut() {
-            step_voices(plan, slot, from, to, shard, &main.prepared, Given::of(playing), rests, step);
+            step_voices(plan, slot, from, to, shard, &main.prepared, Given::of(playing), rests, step, still);
         }
         if step.advances() {
             finish(plan, slot, from, to, main, shards, playing);
@@ -1050,6 +1147,7 @@ fn step_voices(
     given: Given<'_>,
     rests: &[Rest],
     step: Step,
+    still: bool,
 ) {
     let Shard {
         modules,
@@ -1123,31 +1221,38 @@ fn step_voices(
         return;
     }
 
-    installed(&mut modules[slot]).process(
-        &Voices::new(sounding, &notes[..], given.macros).with_midi(given.midi),
-        Inputs::new(
-            &inputs[place.inputs.clone()],
-            Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
-            from,
-            to,
-        ),
-        Outputs::new(
-            &mut outputs[place.outputs.clone()],
-            Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
-            from,
-            to,
-        )
-        .hearing(&plan.listened[place.heard.clone()]),
-    );
-    if !sound_at(
-        &outputs[place.outputs.clone()],
-        &plan.firsts[place.output_firsts.clone()],
-        &plan.listened[place.heard.clone()],
-        place.voices,
-        sounding,
-        to - 1,
-    ) {
-        unsound[slot] = true;
+    // Standing still, it gives out nothing, which its feeds carry on.
+    if still {
+        for buffer in &mut outputs[place.outputs.clone()] {
+            buffer[from..to].fill(0.0);
+        }
+    } else {
+        installed(&mut modules[slot]).process(
+            &Voices::new(sounding, &notes[..], given.macros).with_midi(given.midi),
+            Inputs::new(
+                &inputs[place.inputs.clone()],
+                Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
+                from,
+                to,
+            ),
+            Outputs::new(
+                &mut outputs[place.outputs.clone()],
+                Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
+                from,
+                to,
+            )
+            .hearing(&plan.listened[place.heard.clone()]),
+        );
+        if !sound_at(
+            &outputs[place.outputs.clone()],
+            &plan.firsts[place.output_firsts.clone()],
+            &plan.listened[place.heard.clone()],
+            place.voices,
+            sounding,
+            to - 1,
+        ) {
+            unsound[slot] = true;
+        }
     }
 
     for feed in &plan.feeds[place.feeds.clone()] {
@@ -1185,6 +1290,7 @@ fn step_global(
         brought,
         one,
         unsound,
+        still,
         ..
     } = main;
     let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
@@ -1233,32 +1339,39 @@ fn step_global(
         return;
     }
 
-    installed(&mut modules[slot]).process(
-        &Voices::of_patch(sounding, notes, playing.macros, playing.sounding, playing.notes)
-            .with_midi(playing.midi),
-        Inputs::new(
-            &inputs[place.inputs.clone()],
-            Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
-            from,
-            to,
-        ),
-        Outputs::new(
-            &mut outputs[place.outputs.clone()],
-            Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
-            from,
-            to,
-        )
-        .hearing(&plan.listened[place.heard.clone()]),
-    );
-    if !sound_at(
-        &outputs[place.outputs.clone()],
-        &plan.firsts[place.output_firsts.clone()],
-        &plan.listened[place.heard.clone()],
-        place.voices,
-        sounding,
-        to - 1,
-    ) {
-        unsound[slot] = true;
+    // Standing still, it gives out nothing, which its feeds carry on.
+    if still[slot] {
+        for buffer in &mut outputs[place.outputs.clone()] {
+            buffer[from..to].fill(0.0);
+        }
+    } else {
+        installed(&mut modules[slot]).process(
+            &Voices::of_patch(sounding, notes, playing.macros, playing.sounding, playing.notes)
+                .with_midi(playing.midi),
+            Inputs::new(
+                &inputs[place.inputs.clone()],
+                Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
+                from,
+                to,
+            ),
+            Outputs::new(
+                &mut outputs[place.outputs.clone()],
+                Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
+                from,
+                to,
+            )
+            .hearing(&plan.listened[place.heard.clone()]),
+        );
+        if !sound_at(
+            &outputs[place.outputs.clone()],
+            &plan.firsts[place.output_firsts.clone()],
+            &plan.listened[place.heard.clone()],
+            place.voices,
+            sounding,
+            to - 1,
+        ) {
+            unsound[slot] = true;
+        }
     }
 
     for feed in &plan.feeds[place.feeds.clone()] {
@@ -2055,6 +2168,109 @@ impl Planner {
             feeds.extend(fed);
         }
 
+        // What may stand still (docs/engine/planning.md, section 9). A gate is an option of a
+        // choice that plays for all voices, into a modulation of nothing else whose lowest is 0,
+        // whose minimum and maximum nothing moves, and which multiplies, with no delay, a level
+        // that silences a sound in the same body.
+        let output_body = body_of[index_of[&document.output()]][0].expect("the output has a body");
+        let late = |connection: &Joined| {
+            connection.delayed || arrival[connection.to.0] != departure[connection.from.0]
+        };
+        let mut arriving: HashMap<(usize, usize), Vec<&Joined>> = HashMap::new();
+        for connection in &joined {
+            arriving.entry(connection.to).or_default().push(connection);
+        }
+        let mut gates: Vec<Gate> = Vec::new();
+        let mut gate_of: HashMap<(usize, usize, usize), usize> = HashMap::new();
+        let mut silenced: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+        for connection in &joined {
+            let ((modulation, out), (body, level)) = (connection.from, connection.to);
+            if connection.combines != Combines::Multiplies || late(connection) || out != 0 {
+                continue;
+            }
+            let placed = &bodies[body];
+            let Some(own) = placed.ports.input_index[level] else { continue };
+            let sound = specs[placed.module]
+                .silences()
+                .into_iter()
+                .find_map(|(level, sound)| (level == own).then_some(sound));
+            let Some(&(sound_body, sound)) = sound.and_then(|sound| input_body[placed.module].get(sound)) else {
+                continue;
+            };
+            let from = specs[bodies[modulation].module];
+            if sound_body != body || from.as_modulation().is_none_or(|made| made.lowest != 0.0) {
+                continue;
+            }
+            let into = |port: usize| arriving.get(&(modulation, port)).map_or(&[][..], Vec::as_slice);
+            if !into(Modulation::MINIMUM).is_empty() || !into(Modulation::MAXIMUM).is_empty() {
+                continue;
+            }
+            let [signal] = into(Modulation::SIGNAL) else { continue };
+            let (choice, option) = signal.from;
+            if signal.combines != Combines::Adds
+                || late(signal)
+                || option == 0
+                || bodies[choice].per_voice
+                || !specs[bodies[choice].module].chunked()
+            {
+                continue;
+            }
+            let minimum = slots[slot_of[modulation]].ports.start + Modulation::MINIMUM;
+            let key = (slot_of[choice], option, minimum);
+            let gate = *gate_of.entry(key).or_insert_with(|| {
+                gates.push(Gate { choice: key.0, port: option, minimum });
+                gates.len() - 1
+            });
+            let list = silenced.entry((body, sound)).or_default();
+            if !list.contains(&gate) {
+                list.push(gate);
+            }
+        }
+        // A slot may stand still where every connection from it goes into a sound a gate
+        // silences or into a slot that may stand still; none on a cycle, nor the output.
+        let mut leaving: Vec<Vec<(usize, Option<&Vec<usize>>)>> = vec![Vec::new(); slots.len()];
+        for connection in &joined {
+            leaving[slot_of[connection.from.0]]
+                .push((slot_of[connection.to.0], silenced.get(&connection.to)));
+        }
+        let mut may = vec![false; slots.len()];
+        if !gates.is_empty() {
+            for group in groups.iter().filter(|group| !group.one_sample_at_a_time) {
+                for slot in group.slots.clone() {
+                    may[slot] = slot != slot_of[output_body] && !leaving[slot].is_empty();
+                }
+            }
+            loop {
+                let cannot: Vec<usize> = (0..slots.len())
+                    .filter(|&slot| {
+                        may[slot] && leaving[slot].iter().any(|&(to, gated)| gated.is_none() && !may[to])
+                    })
+                    .collect();
+                if cannot.is_empty() {
+                    break;
+                }
+                for slot in cannot {
+                    may[slot] = false;
+                }
+            }
+        }
+        let (mut stills, mut onward, mut gated) = (Vec::new(), Vec::new(), Vec::new());
+        for slot in (0..slots.len()).rev().filter(|&slot| may[slot]) {
+            let first = onward.len();
+            for &(to, gates_here) in &leaving[slot] {
+                let start = gated.len();
+                gated.extend(gates_here.into_iter().flatten().copied());
+                onward.push(Onward { to, gates: start..gated.len() });
+            }
+            stills.push(Still { slot, onward: first..onward.len() });
+        }
+        let chunked: Vec<usize> = order
+            .iter()
+            .enumerate()
+            .filter(|&(_, &body)| specs[bodies[body].module].chunked())
+            .map(|(slot, _)| slot)
+            .collect();
+
         // A group runs within the shards if its members are all per voice and none hears
         // another across voices; phases are runs of such groups, cut where a member hears across
         // voices from a module earlier in the same run, which has to be finished first.
@@ -2138,8 +2354,8 @@ impl Planner {
             .collect();
 
         let rests: Vec<Rest> = ports.iter().map(|port| Rest::at(port.rest)).collect();
-        let output_body = body_of[index_of[&document.output()]][0].expect("the output has a body");
         let output = &slots[slot_of[output_body]];
+        let gate_count = gates.len();
         Box::new(Handover {
             plan: Plan {
                 heard: output.inputs.start,
@@ -2170,6 +2386,11 @@ impl Planner {
                 firsts,
                 voiced_rings,
                 reporters,
+                chunked,
+                gates,
+                stills,
+                onward,
+                gated,
                 memory,
             },
             main: Main {
@@ -2181,6 +2402,8 @@ impl Planner {
                 one: [0.0; CHUNK],
                 prepared: vec![[0.0; CHUNK]; prepared],
                 unsound: vec![false; slot_count],
+                still: vec![false; slot_count],
+                closed: vec![false; gate_count],
             },
             shards: shard_state,
             carried: Carried {

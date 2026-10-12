@@ -381,6 +381,10 @@ impl ModuleSpec for Modulation {
         true
     }
 
+    fn as_modulation(&self) -> Option<&Modulation> {
+        Some(self)
+    }
+
     /// Where the modulator usually lies: what it was made with, and what a saved patch keeps.
     fn settings(&self) -> Vec<Setting> {
         let number = |value| SettingValue::Number {
@@ -533,6 +537,11 @@ impl ModuleSpec for Gain {
 
     fn outputs(&self) -> Vec<OutputPort> {
         vec![OutputPort::audio("audio")]
+    }
+
+    /// The sound times an amplitude of exactly 0 is 0, whatever the sound.
+    fn silences(&self) -> Vec<(usize, usize)> {
+        vec![(Gain::AMPLITUDE, Gain::AUDIO)]
     }
 
     fn voicing(&self) -> Voicing {

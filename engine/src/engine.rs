@@ -699,6 +699,12 @@ impl Engine {
         })
     }
 
+    /// How many modules stand still this chunk (docs/engine/planning.md, section 9), for tests.
+    #[doc(hidden)]
+    pub fn standing_still(&self) -> usize {
+        self.running.as_ref().map_or(0, |running| running.standing_still())
+    }
+
     /// How many voices are sounding.
     pub fn sounding(&self) -> usize {
         self.voices.count
@@ -766,6 +772,8 @@ impl Engine {
         let mut done = 0;
         while done < block {
             if self.into_chunk == 0 {
+                // What stands still is settled first, as it holds no voice.
+                running.begin_chunk();
                 self.voices
                     .let_go(|voice, note| !note.gate && !running.holds(voice));
                 for &voice in self.voices.gone() {

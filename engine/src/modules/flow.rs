@@ -664,8 +664,14 @@ impl ModuleSpec for Control {
             options,
             step: 1.0 / fade,
             levels: [0.0; MOST_OPTIONS],
-            chosen: usize::MAX,
+            target: usize::MAX,
+            latest: usize::MAX,
+            snap: true,
         })
+    }
+
+    fn chunked(&self) -> bool {
+        self.kind == ControlType::Choice
     }
 }
 
@@ -676,16 +682,49 @@ struct ControlVoice {
     options: usize,
     /// How far an option's level moves in a sample while the choice fades.
     step: f32,
-    /// Each option's level, moving towards 1 for the chosen and 0 for the rest.
+    /// Each option's level, moving towards 1 for the target and 0 for the rest.
     levels: [f32; MOST_OPTIONS],
-    /// The option chosen, from 0, or `usize::MAX` before the first sample of a note, which takes
-    /// the choice at once with no fade.
-    chosen: usize,
+    /// The option the levels move towards, from 0: the one chosen where the chunk began, or
+    /// `usize::MAX` before a voice's first sample, which takes the choice at once.
+    target: usize,
+    /// The option chosen at the latest sample, from 0, which becomes the target where the next
+    /// chunk begins; `usize::MAX` before the first.
+    latest: usize,
+    /// Whether the levels are to be set to the target at once, at a note's first sample, so that
+    /// a note never fades in from another option.
+    snap: bool,
 }
 
 impl Voice for ControlVoice {
     fn note_on(&mut self, _: bool) {
-        self.chosen = usize::MAX;
+        self.snap = true;
+    }
+
+    /// A voice let go forgets its choice, so its next note takes the choice at its first sample.
+    fn ended(&mut self) {
+        self.target = usize::MAX;
+        self.latest = usize::MAX;
+        self.snap = true;
+    }
+
+    /// Forgetting what rings keeps the choice: a choice that stood still turns where a chunk
+    /// begins, as ever.
+    fn forget(&mut self) {}
+
+    fn chunk_begins(&mut self) {
+        if self.latest != usize::MAX {
+            self.target = self.latest;
+        }
+    }
+
+    /// An option's level is 0 throughout a chunk where it is 0 as the chunk begins and the
+    /// option is not the target, which changes only where a chunk begins.
+    fn quiet(&self, port: usize) -> bool {
+        self.kind == ControlType::Choice
+            && port >= 1
+            && self.target != usize::MAX
+            && self.target != port - 1
+            && self.levels.get(port - 1).is_some_and(|&level| level == 0.0)
     }
 
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
@@ -717,13 +756,17 @@ impl Voice for ControlVoice {
                     } else {
                         0
                     };
-                    if self.chosen == usize::MAX {
-                        self.levels = [0.0; MOST_OPTIONS];
-                        self.levels[chosen] = 1.0;
+                    if self.target == usize::MAX {
+                        self.target = chosen;
                     }
-                    self.chosen = chosen;
+                    if self.snap {
+                        self.levels = [0.0; MOST_OPTIONS];
+                        self.levels[self.target] = 1.0;
+                        self.snap = false;
+                    }
+                    self.latest = chosen;
                     for (option, level) in self.levels[..count].iter_mut().enumerate() {
-                        let target = if option == chosen { 1.0 } else { 0.0 };
+                        let target = if option == self.target { 1.0 } else { 0.0 };
                         *level += (target - *level).clamp(-self.step, self.step);
                         levels[option][at] = *level;
                     }

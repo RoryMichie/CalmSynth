@@ -155,14 +155,16 @@ fn a_choice_fades_from_the_option_before_to_the_one_chosen_and_passes_none_betwe
     let choice = || Control::choice("shape", "one, two, three");
     let at = 1000;
     let set = |value| vec![Event { at, played: Played::Rest { input: ModuleId::from_number(1).port(0), value } }];
-    // The options' levels: one to the left, three to the right.
+    // The options' levels: one to the left, three to the right. They turn where the next chunk
+    // begins, so that whether an option is silent is known for a whole chunk.
+    let turns = at.next_multiple_of(calmsynth_engine::CHUNK);
     let (one, three) = control_heard(choice(), 1.0, 1, 3, &set(3.0), 2000);
-    assert!(one[..at].iter().all(|&x| x == 1.0) && three[..at].iter().all(|&x| x == 0.0));
-    assert!(one[at + fade..].iter().all(|&x| x == 0.0) && three[at + fade..].iter().all(|&x| x == 1.0));
+    assert!(one[..turns].iter().all(|&x| x == 1.0) && three[..turns].iter().all(|&x| x == 0.0));
+    assert!(one[turns + fade..].iter().all(|&x| x == 0.0) && three[turns + fade..].iter().all(|&x| x == 1.0));
     for k in 0..fade {
         let along = (k + 1) as f32 / fade as f32;
-        assert!((three[at + k] - along).abs() < 1e-5, "three at {k}: {}", three[at + k]);
-        assert!((one[at + k] + three[at + k] - 1.0).abs() < 1e-5);
+        assert!((three[turns + k] - along).abs() < 1e-5, "three at {k}: {}", three[turns + k]);
+        assert!((one[turns + k] + three[turns + k] - 1.0).abs() < 1e-5);
     }
     // Option two is never heard on the way, and the choice is three at once.
     let (two, chosen) = control_heard(choice(), 1.0, 2, 0, &set(3.0), 2000);

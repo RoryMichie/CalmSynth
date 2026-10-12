@@ -1333,6 +1333,24 @@ pub trait Module: Send {
     fn rest_moved(&mut self, port: usize, value: f32) {
         let _ = (port, value);
     }
+
+    /// A chunk of the stream begins: told, before anything played then, to a module whose spec
+    /// asks ([`ModuleSpec::chunked`]), where every chunk begins. A choice's levels turn towards
+    /// the option chosen only here, so that whether an option is silent is known for the whole
+    /// chunk before it is run (docs/engine/planning.md, section 9).
+    fn chunk_begins(&mut self) {}
+
+    /// Whether output `port` gives exactly 0 for every voice throughout the chunk now beginning,
+    /// asked once the module has been told it begins. Nothing is allocated.
+    fn quiet(&self, port: usize) -> bool {
+        let _ = port;
+        false
+    }
+
+    /// The module stood still while nothing heard it, and is heard again (docs/engine/planning.md,
+    /// section 9): whatever still rings in it is to be forgotten, as a voice ended forgets, so that
+    /// what it held before it stood still is not heard again. Nothing is allocated.
+    fn forget(&mut self) {}
 }
 
 /// One voice of a module, for modules that compute their voices one at a time.
@@ -1359,6 +1377,20 @@ pub trait Voice: Send {
     /// As [`Module::report`].
     fn report(&mut self, out: &mut dyn FnMut(Report)) {
         let _ = out;
+    }
+
+    /// As [`Module::chunk_begins`].
+    fn chunk_begins(&mut self) {}
+
+    /// As [`Module::quiet`], for the one voice.
+    fn quiet(&self, port: usize) -> bool {
+        let _ = port;
+        false
+    }
+
+    /// As [`Module::forget`]: what a voice ended forgets, unless the voice says otherwise.
+    fn forget(&mut self) {
+        self.ended();
     }
 }
 
@@ -1410,6 +1442,22 @@ impl<V: Voice> Module for Each<V> {
     fn report(&mut self, out: &mut dyn FnMut(Report)) {
         for voice in &mut self.voices {
             voice.report(out);
+        }
+    }
+
+    fn chunk_begins(&mut self) {
+        for voice in &mut self.voices {
+            voice.chunk_begins();
+        }
+    }
+
+    fn quiet(&self, port: usize) -> bool {
+        self.voices.iter().all(|voice| voice.quiet(port))
+    }
+
+    fn forget(&mut self) {
+        for voice in &mut self.voices {
+            voice.forget();
         }
     }
 }
@@ -1577,6 +1625,24 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// Whether the patch may say otherwise. The output is global and that is that.
     fn voicing_is_fixed(&self) -> bool {
         false
+    }
+
+    /// Whether a module of this kind is told where every chunk begins ([`Module::chunk_begins`]).
+    fn chunked(&self) -> bool {
+        false
+    }
+
+    /// Pairs of inputs, a level and a sound, each by the module's own number: while the level
+    /// hears exactly 0, every output is 0 whatever the sound, as a gain's amplitude silences its
+    /// audio. What feeds only such a sound may stand still while its level is 0
+    /// (docs/engine/planning.md, section 9).
+    fn silences(&self) -> Vec<(usize, usize)> {
+        Vec::new()
+    }
+
+    /// The modulation it is, where it is one, for the planner to read its lowest.
+    fn as_modulation(&self) -> Option<&crate::modules::Modulation> {
+        None
     }
 
     /// Whether this is a flow that plays everything within it for all voices, whatever each

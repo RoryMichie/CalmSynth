@@ -2,7 +2,7 @@
 
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
-use calmsynth_engine::modules::{FmKit, FrameInterpolation, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
+use calmsynth_engine::modules::{Control, FmKit, FrameInterpolation, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
     Pickup, Resonator, ResonatorKind, Retrigger, Shape, SpreadMode, StageShape, StringResonator, SummedVoices, WavetableOscillator,
     BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth, InstrumentKit, Exciter, KitBody,
 };
@@ -114,6 +114,17 @@ pub enum Edit {
     },
     AddGain {
         gain: f32,
+    },
+    /// A gain whose amplitude an option of a choice multiplies through a modulation from 0, so
+    /// that what feeds only it may stand still (docs/engine/planning.md, section 9): of the
+    /// latest choice where `again` and there is one, or else of a new one of so many options,
+    /// resting on `chosen`; and where `fed`, an oscillator of that frequency into its sound.
+    AddGatedGain {
+        options: usize,
+        chosen: f32,
+        option: usize,
+        again: bool,
+        fed: Option<f64>,
     },
     AddPan {
         pan: f32,
@@ -428,6 +439,29 @@ impl Edit {
             }
             Self::AddGain { gain } => {
                 document.add(Gain { amplitude: gain });
+            }
+            Self::AddGatedGain { options, chosen, option, again, fed } => {
+                let latest = document
+                    .modules()
+                    .filter(|&(_, spec)| spec.chunked())
+                    .map(|(id, _)| id)
+                    .last();
+                let choice = match latest {
+                    Some(choice) if again => choice,
+                    _ => {
+                        let words: Vec<String> = (1..=options).map(|n| format!("o{n}")).collect();
+                        let choice = document.add(Control::choice("choice", &words.join(", ")));
+                        let _ = document.set_rest(choice.port(0), chosen);
+                        choice
+                    }
+                };
+                let count = document.module(choice).map_or(1, |spec| spec.outputs().len() - 1);
+                let gain = document.add(Gain { amplitude: 1.0 });
+                let _ = document.modulate(choice.port(1 + option % count), gain.port(Gain::AMPLITUDE), 0.0, 1.0);
+                if let Some(frequency) = fed {
+                    let oscillator = document.add(Oscillator::hertz(frequency));
+                    let _ = document.connect(oscillator.port(0), gain.port(Gain::AUDIO));
+                }
             }
             Self::AddPan { pan } => {
                 document.add(Pan { pan });
@@ -799,6 +833,9 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             pick,
         }),
         3 => (-0.9f32..0.9).prop_map(|gain| Edit::AddGain { gain }),
+        4 => (2usize..4, 0.5f32..3.5, 0usize..3, any::<bool>(), prop::option::of(50.0f64..2000.0)).prop_map(
+            |(options, chosen, option, again, fed)| Edit::AddGatedGain { options, chosen, option, again, fed }
+        ),
         2 => (-1.5f32..1.5).prop_map(|pan| Edit::AddPan { pan }),
         2 => (0.0f32..0.9).prop_map(|gain| Edit::AddSummedVoices { gain }),
         3 => envelope().prop_map(|envelope| Edit::AddEnvelope { envelope }),

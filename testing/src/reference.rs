@@ -280,6 +280,106 @@ pub fn render_one_sample_at_a_time(
         .expect("the output has an input")
         .0;
 
+    // What may stand still (docs/engine/planning.md, section 9), found afresh here. A gate: a
+    // choice for all voices, an option of it into a modulation of nothing else, from 0, whose
+    // minimum and maximum nothing moves, multiplying with no delay a level that silences a sound.
+    struct Gate {
+        choice: usize,
+        port: usize,
+        minimum: (usize, usize),
+    }
+    let mut gates: Vec<Gate> = Vec::new();
+    // For each sound input, by its body and port, the gates that silence it.
+    let mut silenced: Vec<((usize, usize), usize)> = Vec::new();
+    for wire in &wires {
+        let ((modulation, out), (body, level)) = (wire.from, wire.to);
+        if wire.combines != Combines::Multiplies || wire.delay != 0 || out != 0 {
+            continue;
+        }
+        let Some(own) = placed[body].document_ports[level] else { continue };
+        let Some(sound) = specs[placed[body].module]
+            .silences()
+            .into_iter()
+            .find(|&(level, _)| level == own)
+            .and_then(|(_, sound)| input_at(&placed, placed[body].module, sound))
+        else {
+            continue;
+        };
+        if sound.0 != body
+            || specs[placed[modulation].module].as_modulation().is_none_or(|made| made.lowest != 0.0)
+        {
+            continue;
+        }
+        let into: Vec<&Wire> = wires.iter().filter(|other| other.to.0 == modulation).collect();
+        if into.len() != 1 || into[0].to.1 != 0 {
+            continue;
+        }
+        let signal = into[0];
+        let (choice, port) = signal.from;
+        if signal.combines != Combines::Adds
+            || signal.delay != 0
+            || port == 0
+            || placed[choice].per_voice
+            || !specs[placed[choice].module].chunked()
+        {
+            continue;
+        }
+        let gate = gates
+            .iter()
+            .position(|gate| (gate.choice, gate.port, gate.minimum) == (choice, port, (modulation, 1)))
+            .unwrap_or_else(|| {
+                gates.push(Gate { choice, port, minimum: (modulation, 1) });
+                gates.len() - 1
+            });
+        silenced.push((sound, gate));
+    }
+    // A body may stand still where none is on a cycle, it is not the output, and something hears
+    // it; and every wire from it goes into a sound a gate silences or into a body that may.
+    let reaches = |from: usize, to: usize| {
+        let mut seen = vec![false; placed.len()];
+        let mut stack = vec![from];
+        while let Some(body) = stack.pop() {
+            for wire in wires.iter().filter(|wire| wire.from.0 == body) {
+                if wire.to.0 == to {
+                    return true;
+                }
+                if !std::mem::replace(&mut seen[wire.to.0], true) {
+                    stack.push(wire.to.0);
+                }
+            }
+        }
+        false
+    };
+    let gated = |to: (usize, usize)| -> Vec<usize> {
+        silenced.iter().filter(|&&(sound, _)| sound == to).map(|&(_, gate)| gate).collect()
+    };
+    let mut may: Vec<bool> = (0..placed.len())
+        .map(|body| {
+            !gates.is_empty()
+                && body != output
+                && wires.iter().any(|wire| wire.from.0 == body)
+                && !reaches(body, body)
+        })
+        .collect();
+    loop {
+        let cannot: Vec<usize> = (0..placed.len())
+            .filter(|&body| {
+                may[body]
+                    && wires
+                        .iter()
+                        .any(|wire| wire.from.0 == body && gated(wire.to).is_empty() && !may[wire.to.0])
+            })
+            .collect();
+        if cannot.is_empty() {
+            break;
+        }
+        for body in cannot {
+            may[body] = false;
+        }
+    }
+    let chunked: Vec<usize> = (0..placed.len()).filter(|&body| specs[placed[body].module].chunked()).collect();
+    let mut still = vec![false; placed.len()];
+
     // What is being played.
     let mut sounding: Vec<usize> = Vec::new();
     let mut notes = vec![Note::NONE; running];
@@ -312,14 +412,53 @@ pub fn render_one_sample_at_a_time(
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
         if time % CHUNK == 0 {
+            // Where a chunk begins, choices turn, and what nothing hears stands still: the
+            // greatest set of bodies that may whose every wire goes into a sound a closed gate
+            // silences or into another of the set. One heard again forgets what it held.
+            for &body in &chunked {
+                modules[body].chunk_begins();
+            }
+            let closed: Vec<bool> = gates
+                .iter()
+                .map(|gate| {
+                    let minimum = &placed[gate.minimum.0].rests[gate.minimum.1];
+                    !minimum.moving() && minimum.target() == 0.0 && modules[gate.choice].quiet(gate.port)
+                })
+                .collect();
+            let mut now = may.clone();
+            loop {
+                let heard: Vec<usize> = (0..placed.len())
+                    .filter(|&body| {
+                        now[body]
+                            && wires.iter().any(|wire| {
+                                wire.from.0 == body
+                                    && !now[wire.to.0]
+                                    && !gated(wire.to).iter().any(|&gate| closed[gate])
+                            })
+                    })
+                    .collect();
+                if heard.is_empty() {
+                    break;
+                }
+                for body in heard {
+                    now[body] = false;
+                }
+            }
+            for body in 0..placed.len() {
+                if still[body] && !now[body] {
+                    modules[body].forget();
+                }
+            }
+            still = now;
             let before = sounding.clone();
             sounding.retain(|&voice| {
                 if let Some(done) = fades[voice] {
                     return done < fade_length;
                 }
                 notes[voice].gate
-                    || (0..placed.len())
-                        .any(|module| placed[module].per_voice && modules[module].holds(voice))
+                    || (0..placed.len()).any(|module| {
+                        placed[module].per_voice && !still[module] && modules[module].holds(voice)
+                    })
             });
             // A voice let go has its modules told, so that what rings in them is stilled.
             for voice in before.into_iter().filter(|voice| !sounding.contains(voice)) {
@@ -680,7 +819,13 @@ pub fn render_one_sample_at_a_time(
                 }
             }
 
-            for &voice in advancing {
+            // Standing still, a body gives out nothing.
+            if still[module] {
+                for buffer in &mut outputs[module] {
+                    buffer[0] = 0.0;
+                }
+            }
+            for &voice in advancing.iter().filter(|_| !still[module]) {
                 modules[module].process(
                     &Voices::of_patch(&[voice], heard, &macros, &sounding, &notes),
                     Inputs::new(
