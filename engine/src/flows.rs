@@ -18,6 +18,7 @@ pub fn control_type(spec: &dyn ModuleSpec) -> Option<ControlType> {
             "out" => ControlType::Out,
             "exposed" => ControlType::Exposed,
             "wavetable" => ControlType::Wavetable,
+            "section" => ControlType::Section,
             _ => ControlType::Number,
         }),
         _ => None,

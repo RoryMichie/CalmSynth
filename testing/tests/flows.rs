@@ -607,3 +607,14 @@ fn a_wavetable_control_keeps_its_tables_through_a_flow_file() {
     let options = calmsynth_editing::flows::face(&other, made, face.control).unwrap().options;
     assert_eq!(options, vec!["saw", "square", "custom"]);
 }
+
+#[test]
+fn a_control_s_condition_is_on_its_face() {
+    let (mut synth, flow, control) = synth_flow();
+    for (setting, text) in [("shown by", " shape "), ("shown on", "saw, square")] {
+        let spec = synth.document.spec(control).unwrap().with_setting(setting, &SettingChange::Text(text.into())).unwrap();
+        synth.document.replace(control, spec).unwrap();
+    }
+    let face = calmsynth_editing::flows::face(&synth.document, flow, control).unwrap();
+    assert_eq!((face.shown_by.as_str(), face.shown_on.clone()), ("shape", vec!["saw".to_string(), "square".to_string()]));
+}

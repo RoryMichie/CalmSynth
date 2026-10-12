@@ -192,7 +192,7 @@ static ABOUT: &[About] = &[
             ("audio", "What came in, as it came."),
         ],
         settings: &[
-            ("type", "What the control carries: a number, a choice, sound into the flow, or anything out of it; exposed, a part of a module within the flow shown outside as it is; or wavetable, a choice of whole wavetables for an oscillator within the flow, with custom last."),
+            ("type", "What the control carries: a number, a choice, sound into the flow, or anything out of it; exposed, a part of a module within the flow shown outside as it is; wavetable, a choice of whole wavetables for an oscillator within the flow, with custom last; or section, a category of the flow, by its own category setting, with a description and a condition for everything in it."),
             ("label", "What the control is called outside the flow; the module's own name where it is empty."),
             ("category", "Where the flow shows it, as a category, or categories within categories separated by commas: Oscillators, Oscillator 2."),
             ("description", "What Alt+Space says of it outside the flow. A formula in braces is worked out each time it is said, of the control's value and of any other control by its label: {2 ^ value * 20} Hz."),
@@ -203,6 +203,8 @@ static ABOUT: &[About] = &[
             ("exposes", "For an exposed control, the module within the flow it shows, by its name; for a wavetable control, the wavetable oscillator it chooses a table for."),
             ("tables", "For a wavetable control, how many tables it holds, from 1 to 16; a new one is a sine."),
             ("table #", "One of a wavetable control's tables, by its name: load a wavetable into it from a file."),
+            ("shown by", "The label of a choice control of the same flow that shows this control, or for a section everything in its category, only while it is on one of the options shown on says. Empty, it is always shown."),
+            ("shown on", "The options of the choice named by shown by, separated by commas, on which this is shown; on any other it is hidden from the tree, keeping its value, its connections, and its host parameter."),
             ("chosen", "Which of a wavetable control's tables its oscillator plays, or custom, a table of the player's own. Choosing a table puts it into the oscillator whole, replacing what it had."),
             ("part", "For an exposed control, the input or setting of that module it shows, by its name; empty, the whole module, its points and all for an MSEG."),
         ],

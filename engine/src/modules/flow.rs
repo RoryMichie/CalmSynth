@@ -159,6 +159,9 @@ pub enum ControlType {
     /// oscillator within the flow: choosing one puts that table into the oscillator, and custom
     /// leaves it the player's own. It has no ports.
     Wavetable,
+    /// A category of the flow's controls, named by its own category setting: its description,
+    /// and the condition that shows or hides everything in it. It has no ports.
+    Section,
 }
 
 /// The most tables a wavetable control holds.
@@ -181,15 +184,16 @@ impl PartialEq for ControlTables {
     }
 }
 
-const CONTROL_TYPES: [ControlType; 6] = [
+const CONTROL_TYPES: [ControlType; 7] = [
     ControlType::Number,
     ControlType::Choice,
     ControlType::SoundIn,
     ControlType::Out,
     ControlType::Exposed,
     ControlType::Wavetable,
+    ControlType::Section,
 ];
-const CONTROL_TYPE_WORDS: &[&str] = &["number", "choice", "sound in", "out", "exposed", "wavetable"];
+const CONTROL_TYPE_WORDS: &[&str] = &["number", "choice", "sound in", "out", "exposed", "wavetable", "section"];
 
 /// The most options a choice has.
 pub const MOST_OPTIONS: usize = 16;
@@ -225,6 +229,11 @@ pub struct Control {
     /// A wavetable control's tables, and which is chosen: one of them, or past them, custom.
     pub tables: ControlTables,
     pub chosen: usize,
+    /// The label of a choice control of the same flow that shows this one, or a section's
+    /// category, only while it is on one of `shown_on`, options separated by commas; empty,
+    /// always shown.
+    pub shown_by: String,
+    pub shown_on: String,
 }
 
 impl Default for Control {
@@ -242,6 +251,8 @@ impl Default for Control {
             part: String::new(),
             tables: ControlTables::default(),
             chosen: 0,
+            shown_by: String::new(),
+            shown_on: String::new(),
         }
     }
 }
@@ -341,6 +352,8 @@ impl ModuleSpec for Control {
             text("label", &self.label),
             text("category", &self.category),
             text("description", &self.description),
+            text("shown by", &self.shown_by),
+            text("shown on", &self.shown_on),
         ];
         match self.kind {
             ControlType::Number => {
@@ -387,7 +400,7 @@ impl ModuleSpec for Control {
                     value: SettingValue::Choice { chosen: self.chosen.min(options.len() - 1), options },
                 });
             }
-            ControlType::SoundIn | ControlType::Out => {}
+            ControlType::SoundIn | ControlType::Out | ControlType::Section => {}
         }
         settings
     }
@@ -407,6 +420,8 @@ impl ModuleSpec for Control {
             "description" => changed.description = change.text()?.to_string(),
             "options" => changed.options = change.text()?.to_string(),
             "exposes" => changed.exposes = change.text()?.trim().to_string(),
+            "shown by" => changed.shown_by = change.text()?.trim().to_string(),
+            "shown on" => changed.shown_on = change.text()?.to_string(),
             "tables" => {
                 let count = change.whole(1, MOST_TABLES as i64)? as usize;
                 let sine = crate::kinds::sine_table();
@@ -472,7 +487,7 @@ impl ModuleSpec for Control {
                 ]
             }
             ControlType::SoundIn | ControlType::Out => vec![Input::audio("audio")],
-            ControlType::Exposed | ControlType::Wavetable => Vec::new(),
+            ControlType::Exposed | ControlType::Wavetable | ControlType::Section => Vec::new(),
         }
     }
 
@@ -489,7 +504,7 @@ impl ModuleSpec for Control {
                 outputs
             }
             ControlType::SoundIn | ControlType::Out => vec![Output::audio("audio")],
-            ControlType::Exposed | ControlType::Wavetable => Vec::new(),
+            ControlType::Exposed | ControlType::Wavetable | ControlType::Section => Vec::new(),
         }
     }
 
@@ -551,7 +566,7 @@ impl Voice for ControlVoice {
                     *sample = if value.is_nan() { value } else { value.clamp(lowest, highest) };
                 }
             }
-            ControlType::Exposed | ControlType::Wavetable => {}
+            ControlType::Exposed | ControlType::Wavetable | ControlType::Section => {}
             ControlType::SoundIn | ControlType::Out => {
                 let heard = inputs.stereo(Control::VALUE);
                 for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {

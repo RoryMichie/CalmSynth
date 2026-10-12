@@ -365,6 +365,13 @@ pub struct Face {
     pub exposes: Option<u32>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub part: String,
+    /// The label of a choice control of the flow that shows this one, or for a section
+    /// everything in its category, only while it rests on one of `shown_on`; left out where it
+    /// is always shown.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub shown_by: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown_on: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -378,6 +385,8 @@ pub enum FaceKind {
     /// A choice of wavetables for an oscillator of the flow, `exposes`, its `options` the
     /// tables' names and then "custom".
     Wavetable,
+    /// A category of the flow, its `category`: its description, and its condition.
+    Section,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

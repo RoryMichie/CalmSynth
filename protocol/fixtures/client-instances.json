@@ -298,6 +298,10 @@
                   "triangle",
                   "saw",
                   "square"
+                ],
+                "shown_by": "oscillator 2 on",
+                "shown_on": [
+                  "on"
                 ]
               }
             }

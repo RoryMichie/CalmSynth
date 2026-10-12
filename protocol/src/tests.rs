@@ -240,6 +240,8 @@ fn sample_patch() -> Patch {
                     options: vec!["triangle".into(), "saw".into(), "square".into()],
                     exposes: None,
                     part: String::new(),
+                    shown_by: "oscillator 2 on".into(),
+                    shown_on: vec!["on".into()],
                 }),
                 inputs: vec![input("choice", false, Combines::Adds)],
                 outputs: vec![],

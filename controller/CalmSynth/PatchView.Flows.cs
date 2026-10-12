@@ -99,9 +99,27 @@ internal sealed partial class PatchView
             }
             return children;
         }
-        foreach (var control in patch.Modules.Where(m => m.Flow == flow.Id && m.Face is not null))
+        var controls = patch.Modules.Where(m => m.Flow == flow.Id && m.Face is not null).ToList();
+        // What each choice of the flow rests on, by its label: what shows and hides the rest.
+        var resting = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var choice in controls.Where(c => c.Face!.Kind == FaceKind.Choice && c.Inputs.Count > 0))
+            if (choice.Face!.Options is { Count: > 0 } options)
+                resting[choice.Face.Label] = options[Math.Clamp((int)Math.Round(choice.Inputs[0].Rest) - 1, 0, options.Count - 1)];
+        bool Shown(Face face) =>
+            string.IsNullOrWhiteSpace(face.ShownBy) || !resting.TryGetValue(face.ShownBy.Trim(), out var on)
+            || (face.ShownOn ?? []).Contains(on, StringComparer.OrdinalIgnoreCase);
+        static string PathOf(IReadOnlyList<string>? path) => string.Join("/", path ?? []);
+        // A section names a category: its description is said on the category, and while its
+        // condition does not hold, everything in the category is hidden.
+        var sections = controls.Where(c => c.Face!.Kind == FaceKind.Section).Select(c => c.Face!).ToList();
+        var hidden = sections.Where(s => !Shown(s)).Select(s => PathOf(s.Category)).Where(p => p.Length > 0).ToList();
+        bool InHidden(IReadOnlyList<string>? path) =>
+            PathOf(path) is var at && hidden.Any(h => at == h || at.StartsWith(h + "/", StringComparison.OrdinalIgnoreCase));
+        foreach (var control in controls)
         {
             var face = control.Face!;
+            if (face.Kind == FaceKind.Section || !Shown(face) || InHidden(face.Category))
+                continue;
             // Inside its category, a label that begins with the category's name is said without
             // it, as a port's is: "oscillator 1 range" under Oscillator 1 is "range".
             var label = face.Category is { Count: > 0 } path ? Within(path[^1], face.Label) : face.Label;
@@ -148,6 +166,9 @@ internal sealed partial class PatchView
             line.Port = 0;
             Under(face.Category).Add(line);
         }
+        foreach (var section in sections.Where(s => s.Description.Length > 0))
+            if (branches.TryGetValue("/" + PathOf(section.Category), out var branch))
+                _exposedDescriptions[branch.Key] = section.Description;
         foreach (var setting in flow.Settings)
         {
             var line = node($"m{flow.Id}s{setting.Name}", Part.Setting, flow.Id, $"{setting.Name} {Spoken(setting.Value)}");

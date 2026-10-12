@@ -188,7 +188,9 @@ public sealed record Face(
     string Label, FaceKind Kind, string Description,
     IReadOnlyList<string>? Category = null, IReadOnlyList<string>? Options = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Exposes = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Part = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Part = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ShownOn = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<FaceKind>))]
 public enum FaceKind
@@ -199,6 +201,7 @@ public enum FaceKind
     [JsonStringEnumMemberName("out")] Out,
     [JsonStringEnumMemberName("exposed")] Exposed,
     [JsonStringEnumMemberName("wavetable")] Wavetable,
+    [JsonStringEnumMemberName("section")] Section,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]

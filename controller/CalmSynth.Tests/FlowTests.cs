@@ -275,3 +275,40 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SetSetting(26, "chosen", new ChoiceChange(1)), link.Sent[^1]);
     }
 }
+
+public sealed partial class PatchTreeTests
+{
+    [Fact]
+    public void AControlOrASectionIsShownOnlyWhileItsChoiceIsOnAnOptionThatShowsIt()
+    {
+        Module[] shown =
+        [
+            .. Mini(),
+            // Shown by the shape, on square alone: the shape rests on saw.
+            new Module(27, "control6", "control", "A control.", false, false, Voicing.Follow, false,
+                [Parameter("value", 0.5f)], [Out("value", audio: false)], [],
+                Flow: 20, Face: new Face("pulse width", FaceKind.Number, "", null, null, ShownBy: "shape", ShownOn: ["square"])),
+            // The Filter category, hidden on triangle, and described.
+            new Module(28, "control7", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+                Flow: 20, Face: new Face("filter", FaceKind.Section, "The filter, a ladder.", ["Filter"], ShownBy: "shape", ShownOn: ["saw", "square"])),
+        ];
+        var (ui, link) = Start(shown);
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("Mini (3)");
+        ui.Press("right");
+        ui.Expect("Filter (1)");
+        ui.Press("alt+space");
+        ui.Expect("The filter, a ladder.");
+        // On square, the pulse width shows; on triangle, the filter goes.
+        link.Heard.Enqueue(new LinkEvent.RestsMoved(1, [new RestMoved(22, 0, 3)]));
+        ui.Wait(50);
+        ui.Press("left");
+        ui.Expect("Mini (4)");
+        link.Heard.Enqueue(new LinkEvent.RestsMoved(1, [new RestMoved(22, 0, 1)]));
+        ui.Wait(50);
+        ui.Press("right");
+        ui.Expect("shape triangle");
+    }
+}

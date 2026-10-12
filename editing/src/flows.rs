@@ -560,11 +560,17 @@ pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<pr
             ControlType::Out => protocol::FaceKind::Out,
             ControlType::Exposed => protocol::FaceKind::Exposed,
             ControlType::Wavetable => protocol::FaceKind::Wavetable,
+            ControlType::Section => protocol::FaceKind::Section,
         },
         description: worked(&face.description, document, &faces, control),
         options,
         exposes: flows::exposed(document, flow, control).map(|(target, _)| target.number()),
         part: flows::exposed(document, flow, control).map(|(_, part)| part).unwrap_or_default(),
+        shown_by: document.module(control).map(|spec| flows::text_setting(spec, "shown by").trim().to_string()).unwrap_or_default(),
+        shown_on: document
+            .module(control)
+            .map(|spec| flows::categories(&flows::text_setting(spec, "shown on")))
+            .unwrap_or_default(),
     })
 }
 
