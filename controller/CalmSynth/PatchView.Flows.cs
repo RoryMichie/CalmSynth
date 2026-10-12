@@ -1,0 +1,264 @@
+using Lightspeed.Core;
+using Srui;
+
+namespace Lightspeed.CalmSynth;
+
+/// <summary>Flows (CalmSynth's docs/engine/flows.md, docs/controller/tree.md,
+/// section 12): a flow is shown as its controls, by their labels, under
+/// their categories; opened, it is a tree of its own beside its instance's,
+/// whose roots are what it holds.</summary>
+internal sealed partial class PatchView
+{
+    /// <summary>The flow this view shows the inside of, or null for the
+    /// instance's own tree.</summary>
+    public uint? InFlow { get; init; }
+
+    /// <summary>Called when the flow this view shows is gone from the
+    /// patch, for the program to take its tree away.</summary>
+    public Action? FlowGone { get; set; }
+
+    /// <summary>Asks the program to open a flow as a tree of its own.</summary>
+    public Action<uint>? OpenFlow { get; set; }
+
+    /// <summary>Where this view's requests are numbered from, so that the
+    /// replies to an instance's views can be told apart.</summary>
+    public ulong RequestBase
+    {
+        get => _requestBase;
+        init => _requests = _requestBase = value;
+    }
+
+    private readonly ulong _requestBase;
+
+    /// <summary>The tree over this view, while it has one.</summary>
+    public PatchTree? Tree => _tree;
+
+    /// <summary>The root the cursor lands on first: the note, below the
+    /// velocity add, in an instance's tree; the first module in a flow's.</summary>
+    private int FirstLanding => InFlow is null ? 1 : 0;
+
+    public const string FlowExtension = ".calmflow";
+
+    /// <summary>The links as the roots of this view are ordered by: a
+    /// module within a flow shown here stands for that flow.</summary>
+    private List<PatchLink> ShownLinks(List<PatchLink> links, Dictionary<uint, Module> modules)
+    {
+        uint Shown(uint id)
+        {
+            var at = id;
+            for (var steps = 0; steps < modules.Count && modules.TryGetValue(at, out var module); steps++)
+            {
+                if (module.Flow == InFlow)
+                    return at;
+                if (module.Flow is not { } around)
+                    return id;
+                at = around;
+            }
+            return id;
+        }
+        return [.. links.Select(link => link with
+        {
+            From = link.From with { Module = Shown(link.From.Module) },
+            To = link.To with { Module = Shown(link.To.Module) },
+        })];
+    }
+
+    /// <summary>A flow's lines: each of its controls, by its label and
+    /// value, under its categories, categories within categories; then the
+    /// flow's own settings. A control's line is its port outside, keyed as
+    /// that port, so that every gesture on a port works on it.</summary>
+    private void FlowLines(
+        PatchNode root, Module flow, Patch patch,
+        Func<string, Part, uint, string, PatchNode> node,
+        Func<string, Module, uint, bool, Side, List<PatchNode>> connections)
+    {
+        var branches = new Dictionary<string, PatchNode>();
+        List<PatchNode> Under(IReadOnlyList<string>? path)
+        {
+            var children = root.Children;
+            var key = "";
+            foreach (var category in path ?? [])
+            {
+                key += "/" + category;
+                if (!branches.TryGetValue(key, out var branch))
+                {
+                    branch = node($"m{flow.Id}g{key}", Part.Category, flow.Id, category);
+                    branches[key] = branch;
+                    children.Add(branch);
+                }
+                children = branch.Children;
+            }
+            return children;
+        }
+        foreach (var control in patch.Modules.Where(m => m.Flow == flow.Id && m.Face is not null))
+        {
+            var face = control.Face!;
+            PatchNode line;
+            if (face.Kind == FaceKind.Out)
+            {
+                var key = $"m{control.Id}o0";
+                line = node(key, Part.Output, control.Id, $"{face.Label} out");
+                line.Children.AddRange(connections(key, control, 0, true, Side.Both));
+            }
+            else
+            {
+                var key = $"m{control.Id}i0";
+                var input = control.Inputs.Count > 0 ? control.Inputs[0] : null;
+                var said = (face.Kind, input) switch
+                {
+                    (FaceKind.Number, { } number) => WithUnit(number.Rest, number.Unit),
+                    (FaceKind.Choice, { } choice) when face.Options is { Count: > 0 } options =>
+                        options[Math.Clamp((int)Math.Round(choice.Rest) - 1, 0, options.Count - 1)],
+                    _ => null,
+                };
+                line = node(key, Part.Input, control.Id, said is null ? $"{face.Label} in" : $"{face.Label} {said}");
+                line.Said = said;
+                if (input is not null)
+                    Arrived(key, input.Rest);
+                line.Children.AddRange(connections(key, control, 0, false, Side.Both));
+            }
+            line.Port = 0;
+            Under(face.Category).Add(line);
+        }
+        foreach (var setting in flow.Settings)
+        {
+            var line = node($"m{flow.Id}s{setting.Name}", Part.Setting, flow.Id, $"{setting.Name} {Spoken(setting.Value)}");
+            line.Setting = setting.Name;
+            root.Children.Add(line);
+        }
+    }
+
+    /// <summary>The flow the cursor is on or in: a flow's line, or a line
+    /// of one; null, said why, where it is on none.</summary>
+    private Module? FlowAtCursor(string verb)
+    {
+        if (Cursor is not { } node || _patch is not { } patch)
+            return null;
+        var module = ModuleOf(node);
+        if (module is { Kind: "flow" })
+            return module;
+        // A control's line belongs to the flow it is shown in.
+        if (module?.Flow is { } flow && module.Flow != InFlow
+            && patch.Modules.FirstOrDefault(m => m.Id == flow) is { Kind: "flow" } holder)
+            return holder;
+        app.Announce($"Can only {verb} a flow.");
+        return null;
+    }
+
+    private void AddFlowCommands(CommandSet commands)
+    {
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Open flow",
+            Category = "Flows",
+            Execute = () =>
+            {
+                // The tree it was opened from is not read again on the way to the flow's.
+                if (FlowAtCursor("open") is { } flow && OpenFlow is { } open)
+                {
+                    app.Quiet();
+                    open(flow.Id);
+                }
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Make flow",
+            Category = "Flows",
+            Execute = MakeFlowOf,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Dissolve flow",
+            Category = "Flows",
+            Execute = () =>
+            {
+                if (FlowAtCursor("dissolve") is { } flow)
+                    SendAndGo(new DissolveFlow(flow.Id));
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Save flow",
+            Category = "Flows",
+            Execute = SaveFlowFile,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Insert flow",
+            Category = "Flows",
+            Execute = InsertFlowFile,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Update flow",
+            Category = "Flows",
+            Execute = () =>
+            {
+                if (FlowAtCursor("update") is { } flow)
+                    SendAndGo(new UpdateFlow(flow.Id));
+            },
+        });
+    }
+
+    /// <summary>The modules of this view to choose from, as an insert from
+    /// a patch chooses; those chosen are made a flow, and the cursor goes
+    /// to it.</summary>
+    private void MakeFlowOf()
+    {
+        if (_patch is not { } patch)
+            return;
+        var shown = patch with { Modules = [.. patch.Modules.Where(m => m.Flow == InFlow)] };
+        ChooseModules(shown, "this patch", names =>
+        {
+            var ids = names
+                .Select(name => patch.Modules.FirstOrDefault(m => m.Name == name && m.Flow == InFlow)?.Id)
+                .OfType<uint>()
+                .ToList();
+            SendAndGo(new MakeFlow(ids));
+        }, Cursor is { } node && ModuleOf(node) is { Core: false, Modulation: false } under ? [under.Name] : []);
+    }
+
+    private string FlowFolder => Folder(settings.FlowFolder ?? settings.PatchFolder);
+
+    /// <summary>For the tests, which have no file browser: the flow file
+    /// that Save flow and Insert flow take, without asking.</summary>
+    internal static string? TestFlowPath;
+
+    private void PickFlowFile(bool saving, string suggested, Action<string> then)
+    {
+        if (TestFlowPath is { } path)
+        {
+            then(path);
+            return;
+        }
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        void Picked(string? picked)
+        {
+            if (picked is null)
+                return;
+            if (saving && !picked.EndsWith(FlowExtension, StringComparison.OrdinalIgnoreCase))
+                picked += FlowExtension;
+            settings.FlowFolder = Path.GetDirectoryName(picked);
+            then(picked);
+        }
+        if (saving)
+            files.PushSaveFile(FlowFolder, suggested + FlowExtension, Picked);
+        else
+            files.PushOpenFile(FlowFolder, Picked);
+    }
+
+    private void SaveFlowFile()
+    {
+        if (FlowAtCursor("save") is not { } flow)
+            return;
+        PickFlowFile(saving: true, flow.Name, path => _saving = Send(new SaveFlow(flow.Id, path)) ? _requests : null);
+    }
+
+    private void InsertFlowFile() =>
+        PickFlowFile(saving: false, "", path => AfterClosing(() => SendAndGo(new InsertFlow(path, InFlow))));
+}

@@ -188,10 +188,28 @@ A file chosen in Lightspeed's file dialogs is sent once the dialog has closed (`
 
 ## 11. Tests
 
-controller/CalmSynth.Tests, xUnit through Lightspeed's headless harness, each asserting what a reader hears; `dotnet test` in controller/ runs them in a second or so. CalmSynthTests.cs walks the tree through every gesture against a plugin played by the test over a real socket: instances coming and going, every fixture read and written back, the order of the roots (a patch made out of order read down its roots; a module that moves above what it is connected to with the cursor on it and nothing said), categories, pairs (`ABassAndATrebleAreOneLineSayingMiddleCWithTheEndsInside`), sides, modulations of a modulation's ends, ending a connection on a module (`FromAnOutputAModuleWithOneAudioInputTakesItThere`), the velocity add, a macro's value set and nudged in its range with the host's moves unsaid (`AMacroIsSetOnItsModuleInItsRangeAndTheHostsMovesAreNotSaid`), mutes and solos, falling behind (`FallingBehindIsSaidOnceUntilASecondWithoutIt`), and a multiplying modulation said without its unit. FitTests.cs, RenderTests.cs, SaveTests.cs, and WavetableEditorTests.cs hold the dialogs and the editor. Scenario files under CalmSynth.Tests are recorded speech; `SRUI_RECORD=1 dotnet test` records them afresh.
+controller/CalmSynth.Tests, xUnit through Lightspeed's headless harness, each asserting what a reader hears; `dotnet test` in controller/ runs them in a second or so. CalmSynthTests.cs walks the tree through every gesture against a plugin played by the test over a real socket: instances coming and going, every fixture read and written back, the order of the roots (a patch made out of order read down its roots; a module that moves above what it is connected to with the cursor on it and nothing said), categories, pairs (`ABassAndATrebleAreOneLineSayingMiddleCWithTheEndsInside`), sides, modulations of a modulation's ends, ending a connection on a module (`FromAnOutputAModuleWithOneAudioInputTakesItThere`), the velocity add, a macro's value set and nudged in its range with the host's moves unsaid (`AMacroIsSetOnItsModuleInItsRangeAndTheHostsMovesAreNotSaid`), mutes and solos, falling behind (`FallingBehindIsSaidOnceUntilASecondWithoutIt`), and a multiplying modulation said without its unit. FitTests.cs, RenderTests.cs, SaveTests.cs, and WavetableEditorTests.cs hold the dialogs and the editor. FlowTests.cs holds flows: a flow a root of its controls under their categories and its members not roots, a choice chosen by its options, a control's description, a connection to a control named for the flow and label, a flow opened as its own tree with nothing read between and Insert free going into it, and the flow commands sent or refused in words. Scenario files under CalmSynth.Tests are recorded speech; `SRUI_RECORD=1 dotnet test` records them afresh.
 
-## 12. Open
+## 12. Flows
 
+A flow (docs/engine/flows.md) is a root, named as a module is, in the order of the sound, a module within it standing for it when the roots are ordered; what it holds is not a root. Inside it, its controls, each by its label under its categories, categories within categories as the commas in its category say, in the order they were added; then the flow's own settings, its description, version, and file. A control's line is its port outside, keyed as that port is, so that Shift, Enter, the nudges, Delete on its connections, and Right through them work on it as on any port:
+
+* a number: "cutoff 5", its rest and unit; Enter asks the number;
+* a choice: "shape saw", the option it rests on; Enter offers the options, and sends the one chosen as the rest, its number from 1; a nudge steps an option;
+* sound in: "audio in" by its label, "osc in";
+* out: an output by its label, "bass out", with its connections.
+
+A connection to or from a control, seen from outside its flow, names the flow and the label, "Mini cutoff". Alt+Space on a control says its description as the plugin worked it out; on the flow, its description where it has one, and otherwise what a flow is.
+
+Opened (Open flow), a flow is a tree of its own, after the instances', named "Mini in Bass", whose roots are what it holds itself, a flow within it a root as above; it has no velocity add or polyphony, and the cursor starts on its first root. The tree is made at the next tick of the program's ticker, not inside the palette's command, because a tree made while the palette is open is taken into the palette's layer, and the palette closing puts the focus back; the tree it was opened from is not read on the way. Opening a flow already open goes to its tree. An edit there is the instance's like any other, and every tree of the instance shows it; Insert free there puts the new module into the flow. Each view numbers its requests from its own base (the instance's from 0, each flow's from the next multiple of 2^40), so a reply goes to the view that asked. The tree goes when its flow does, or its instance.
+
+The palette's Flows commands: Open flow; Make flow, choosing among the roots of the tree, the module under the cursor checked, as an insert from a patch chooses; Dissolve flow; Save flow and Insert flow, by Lightspeed's file dialogs, .calmflow, the folder remembered apart from patches'; and Update flow, whose report is said once the patch has come. Each acts on the flow under the cursor, or the flow a control's line belongs to, and says "Can only update a flow." and the like elsewhere.
+
+A setting of words (a control's label, category, description, or options) is said as it is, "none" where it is empty, and Enter asks for it in a box.
+
+## 13. Open
+
+* Insert from a patch in a flow opened puts what it inserts free into the patch, not the flow.
 * Within a category, inputs are listed before settings, so a unison's count comes after its detune, blend, and spread. Whether to change that for every module is open.
 * Nudging a pair's own line to move both its ends is not built.
 * No history of probe readings to arrow through, and the readings the engine drops when its room is full do not reach the controller.

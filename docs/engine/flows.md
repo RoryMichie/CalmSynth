@@ -1,6 +1,6 @@
 # Flows
 
-A flow is a patch within the patch, played as one module: its modules are inside it, and outside it shows only its controls, each named, ranged, and described by its maker, in categories of its own. A whole synthesizer behind its own panel (a Minimoog, laid out as its panel is), or one knob that does the work of many (a growl), is a flow. The kinds are docs/modules/flows/flow.md, control.md, and morph.md; this file is how the patch holds them.
+A flow is a patch within the patch, played as one module: its modules are inside it, and outside it shows only its controls, each named, ranged, and described by its maker, in categories of its own. A whole synthesizer behind its own panel (a Minimoog, laid out as its panel is), or one knob that does the work of many (a growl), is a flow. The kinds are docs/modules/flows/flow.md, control.md, and morph.md; the controller's side is docs/controller/tree.md, section 12; this file is how the patch holds them.
 
 ## 1. Membership
 
@@ -58,5 +58,4 @@ testing/tests/flows.rs: a flow made of a patch's modules plays as they did, to t
 
 * **Exposed parts.** A control that shows outside a part of a module inside, as it is: an input with its own unit and range, a setting (a wavetable oscillator's table with the player's own as the last choice, an oscillator's shape), or a whole module's list of grouped parts (an MSEG's points, a wavetable's remap points, a map's entries, a supertap's taps), with the module's own gestures, limited by the maker to a count or to some fields of each. Each exposed field takes a slot while it exists.
 * **What a choice's options cost.** Every option's modules run whether chosen or not, faded to nothing. A planner that skips a module whose every output is heard only through a level of 0 would make a choice of ten filters cost one; it would have to resume the skipped module's state sensibly when chosen again.
-* **The controller:** a flow shown as its controls, opened as an instance of its own beside the one that holds it, and the palette's flow commands (docs/controller/tree.md).
 * **A first real flow:** a Minimoog, its panel's sections as categories, left to right.

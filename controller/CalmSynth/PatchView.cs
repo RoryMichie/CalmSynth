@@ -124,9 +124,10 @@ internal sealed partial class PatchView(
         _unnamed = name;
         _tree = new PatchTree(parent, _patch?.Name ?? name, this, bindings);
         // On the note, the first module, and not the velocity add above it.
-        if (_roots.Count > 1)
-            _tree.SelectNode(_roots[1]);
+        if (_roots.Count > FirstLanding)
+            _tree.SelectNode(_roots[FirstLanding]);
         AddCommands(_tree.Commands);
+        AddFlowCommands(_tree.Commands);
         SendFolders();
         return _tree;
     }
@@ -288,7 +289,17 @@ internal sealed partial class PatchView(
             // A patch loaded is numbered afresh: nothing chosen for fitting is kept.
             _picks.Clear();
         }
-        if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
+        if (InFlow is { } inFlow)
+        {
+            if (patch.Modules.FirstOrDefault(m => m.Id == inFlow && m.Kind == "flow") is not { } flow)
+            {
+                FlowGone?.Invoke();
+                return;
+            }
+            if (_tree is { } flowTree && $"{flow.Name} in {patch.Name ?? _unnamed}" is var flowName && flowTree.Name != flowName)
+                flowTree.Name = flowName;
+        }
+        else if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
             tree.Name = name;
         // A mute or a solo is said as what it did, not as the line it changed.
         string? silencing = null;
@@ -312,14 +323,14 @@ internal sealed partial class PatchView(
         }
         // On the note, the first module, and not the velocity add above it:
         // for the first patch and for one loaded.
-        if ((_fresh || first) && _roots.Count > 1)
-            _tree?.SelectNode(_roots[1]);
+        if ((_fresh || first) && _roots.Count > FirstLanding)
+            _tree?.SelectNode(_roots[FirstLanding]);
         else if (_landing is { } key && _nodes.TryGetValue(key, out var node))
             _tree?.SelectNode(node);
         // A cursor whose node has gone would be re-seated on the first root,
         // the velocity add: on the note instead.
-        else if (cursor is not null && !_nodes.ContainsKey(cursor.Key) && _roots.Count > 1)
-            _tree?.SelectNode(_roots[1]);
+        else if (cursor is not null && !_nodes.ContainsKey(cursor.Key) && _roots.Count > FirstLanding)
+            _tree?.SelectNode(_roots[FirstLanding]);
         _landing = null;
         if (_fresh)
             _stepped = false;
@@ -681,6 +692,10 @@ internal sealed partial class PatchView(
         {
             if (!modules.TryGetValue(end.Module, out var module))
                 return $"module {end.Module}";
+            // A control seen from outside its flow is the flow's, by its label.
+            if (module.Face is { } face && module.Flow != InFlow && end.Port == 0
+                && modules.TryGetValue(module.Flow!.Value, out var flow))
+                return $"{flow.Name} {face.Label}";
             var ports = input ? module.Inputs.Select(i => i.Name).ToList() : module.Outputs.Select(o => o.Name).ToList();
             return ports.Count > 1 && end.Port < ports.Count ? $"{module.Name} {ports[(int)end.Port]}" : module.Name;
         }
@@ -815,15 +830,23 @@ internal sealed partial class PatchView(
         // First, and belonging to no module: what the instance adds to the
         // velocity of every note the host plays (Rory, 3 October 2026, for
         // testing from a keyboard whose velocity cannot be set).
+        if (InFlow is null)
         {
             var add = Node("velocity-add", Part.VelocityAdd, NoModule, $"MIDI velocity add {patch.VelocityAdd}");
             add.Said = patch.VelocityAdd.ToString(CultureInfo.InvariantCulture);
             Arrived(add.Key, patch.VelocityAdd);
             _roots.Add(add);
         }
-        foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id)).ToList(), links, through))
+        foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id) && m.Flow == InFlow).ToList(),
+                     ShownLinks(links, modules), through))
         {
             var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Silencing(module));
+            if (module.Kind == "flow")
+            {
+                FlowLines(root, module, patch, Node, Connections);
+                _roots.Add(root);
+                continue;
+            }
             // Ports and settings in a category go under a node of it, after
             // the module's own, in the order the categories first appear
             // (Rory, 1 October 2026, for kits with many ports); inside it, a
@@ -945,7 +968,14 @@ internal sealed partial class PatchView(
             root.Children.AddRange(categories);
             _roots.Add(root);
         }
-        // The polyphony, after the modules, and belonging to none of them.
+        // The polyphony, after the modules, and belonging to none of them; a flow opened
+        // has none of its own.
+        if (InFlow is not null)
+        {
+            _nodes = kept;
+            _tree?.Refresh();
+            return;
+        }
         var polyphony = Node("poly", Part.Polyphony, NoModule, $"polyphony {Spoken(patch)}");
         var smart = patch.Mono is null && patch.PolyGlide.Mode != SmartGlide.Off;
         if (patch.Mono is null)
@@ -1139,6 +1169,7 @@ internal sealed partial class PatchView(
         SampleValue sample => sample.Missing ? $"{sample.Name}, missing" : sample.Name,
         KeyValue key => KeyNames.Name(key.Value),
         FormulaValue formula => formula.Text,
+        TextValue text => text.Text.Length == 0 ? "none" : text.Text,
         _ => "",
     };
 
@@ -1151,6 +1182,13 @@ internal sealed partial class PatchView(
     {
         if (ModuleOf(node) is not { } module)
             return "";
+        // A flow's own description, where its maker wrote one.
+        if (module.Kind == "flow" && node.Part == Part.Module
+            && module.Settings.FirstOrDefault(s => s.Name == "description")?.Value is TextValue { Text.Length: > 0 } about)
+            return about.Text;
+        if (module.Face is { Description.Length: > 0 } face && node.Port == 0
+            && node.Part is Part.Input or Part.Output && node.Key.StartsWith($"m{module.Id}", StringComparison.Ordinal))
+            return face.Description;
         var part = node.Part switch
         {
             Part.Input or Part.Side when node.Port < module.Inputs.Count => module.Inputs[(int)node.Port].Description,
@@ -1485,6 +1523,10 @@ internal sealed partial class PatchView(
             return;
         switch (node.Part)
         {
+            case Part.Input when node.Port == 0 && module.Face is { Kind: FaceKind.Choice, Options: { Count: > 0 } options }:
+                AskChoice("", options, Math.Clamp((int)Math.Round(module.Inputs[0].Rest) - 1, 0, options.Count - 1),
+                    picked => SendAndGo(new SetRest(module.Id, 0, picked + 1)));
+                break;
             case Part.Input when module.Inputs[(int)node.Port] is { Audio: false } input:
                 AskNumber(input.Rest, value =>
                 {
@@ -1558,6 +1600,9 @@ internal sealed partial class PatchView(
                     else
                         app.Announce("Not a key. Type a note and octave, such as C 4, C sharp 4, or D flat 4, or a MIDI number.");
                 });
+                break;
+            case TextValue text:
+                AskText(setting.Name, text.Text, typed => Change(new TextChange(typed)));
                 break;
             case FormulaValue formula:
                 // One that cannot be read is refused in the plugin's words, back in the tree.
@@ -2198,7 +2243,7 @@ internal sealed partial class PatchView(
                             : null;
                         AskKind(kind =>
                         {
-                            if (SendAndGo(new Insert(where, kind.Key)) && parameter is { } to)
+                            if (SendAndGo(new Insert(where, kind.Key, where is Free ? InFlow : null)) && parameter is { } to)
                                 _asking = (null, to, Side.Both, [.. _links.Select(l => l.Connection)]);
                         }, (path, names) =>
                         {

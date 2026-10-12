@@ -60,7 +60,22 @@ public static class CalmSynthProgram
         /// said it was running, for clients.</summary>
         public PatchMessage? Latest { get; set; }
         public Info? Info { get; set; }
+        /// <summary>The flows opened from it, each a tree of its own beside
+        /// it, numbering its requests from its own base.</summary>
+        public List<PatchView> Flows { get; } = [];
+        public ulong NextFlowBase { get; set; } = FlowRequests;
+        public IEnumerable<PatchView> Views => Flows.Prepend(View);
+
+        /// <summary>The view a reply is for, by the number its request was
+        /// sent under.</summary>
+        public PatchView? ViewFor(ulong id) =>
+            id < FlowRequests ? View : Flows.FirstOrDefault(flow => flow.RequestBase == id / FlowRequests * FlowRequests);
     }
+
+    /// <summary>How far apart the numbers of an instance's views' requests
+    /// start: the instance's own from 0, each flow opened from the next
+    /// multiple, all below a client's.</summary>
+    private const ulong FlowRequests = 1UL << 40;
 
     /// <summary>A client's request passed on to an instance: whose it was,
     /// its number there, and the reply once it has come, held until the
@@ -95,6 +110,9 @@ public static class CalmSynthProgram
         private ulong _nextRelayed = 1UL << 48;
 
         private readonly Func<string, Srui.Audio.DecodedAudio> _decode;
+
+        /// <summary>Flows asked to be opened, opened at the next tick.</summary>
+        private readonly Queue<(Connected Instance, uint Flow, IReadOnlyList<Kind> Catalogue)> _toOpen = new();
 
         /// <summary>A channel for a fit's best to be heard on.</summary>
         private IAudioChannel? OpenAudio()
@@ -131,6 +149,11 @@ public static class CalmSynthProgram
         /// that a busy plugin still yields to the keyboard.</summary>
         private void Drain()
         {
+            // A flow asked to be opened, opened here and not where it was asked: a palette or
+            // dialog open then would take the new tree into its layer, and its closing would
+            // put the focus back where it was.
+            while (_toOpen.TryDequeue(out var opening))
+                OpenFlowNow(opening.Instance, opening.Flow, opening.Catalogue);
             var readings = new List<(Connected Instance, Reading Reading)>();
             for (var i = 0; i < 32 && _link.TryRead(out var heard); i++)
             {
@@ -150,30 +173,35 @@ public static class CalmSynthProgram
                         view.OpenAudio = OpenAudio;
                         view.FitRunner = TestFitRunner;
                         view.CommandLine = TestCommandLine;
-                        _instances.Add(new Connected(connection, arrived.Hello.Instance, name, view));
+                        var connected = new Connected(connection, arrived.Hello.Instance, name, view);
+                        _instances.Add(connected);
+                        view.OpenFlow = flow => OpenFlow(connected, flow, arrived.Hello.Catalogue);
                         view.MakeTree(_app, name);
                         _status.Hidden = true;
                         _status.Name = "No instances connected";
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.Latest = patched.Patch;
-                        instance.View.Apply(patched.Patch.Patch, patched.Patch.Unsaved);
+                        foreach (var each in instance.Views.ToList())
+                            each.Apply(patched.Patch.Patch, patched.Patch.Unsaved);
                         AnswerClients(instance);
                         break;
                     case LinkEvent.RestsMoved moved when Find(moved.Connection) is { } instance:
-                        instance.View.MoveRests(moved.Rests);
+                        foreach (var each in instance.Views)
+                            each.MoveRests(moved.Rests);
                         if (instance.Latest is { } latest && instance.View.Patch is { } patch)
                             instance.Latest = latest with { Patch = patch };
                         break;
                     case LinkEvent.MacrosMoved macros when Find(macros.Connection) is { } instance:
-                        instance.View.MoveMacros(macros.Macros);
+                        foreach (var each in instance.Views)
+                            each.MoveMacros(macros.Macros);
                         break;
                     case LinkEvent.Replied replied when _relayed.TryGetValue(replied.Reply.Id, out var relayed):
                         relayed.Reply = replied.Reply;
                         AnswerClients(relayed.Instance);
                         break;
                     case LinkEvent.Replied replied when Find(replied.Connection) is { } instance:
-                        instance.View.Replied(replied.Reply);
+                        instance.ViewFor(replied.Reply.Id)?.Replied(replied.Reply);
                         break;
                     case LinkEvent.Informed informed when Find(informed.Connection) is { } instance:
                         instance.Info = informed.Info;
@@ -186,6 +214,8 @@ public static class CalmSynthProgram
                             _clients?.Send(relayed.Client, new ClientRefused($"{gone.Name} went before it replied"));
                         }
                         _instances.Remove(gone);
+                        foreach (var flow in gone.Flows)
+                            flow.RemoveTree();
                         gone.View.RemoveTree();
                         _status.Hidden = _instances.Count > 0;
                         break;
@@ -200,7 +230,8 @@ public static class CalmSynthProgram
             }
             Say(readings);
             foreach (var instance in _instances)
-                instance.View.TakeDecoded();
+                foreach (var each in instance.Views)
+                    each.TakeDecoded();
             for (var i = 0; _clients is not null && i < 32 && _clients.TryRead(out var asked); i++)
                 Serve(asked!);
         }
@@ -296,6 +327,47 @@ public static class CalmSynthProgram
             }
         }
 
+        private void OpenFlow(Connected instance, uint flow, IReadOnlyList<Kind> catalogue) =>
+            _toOpen.Enqueue((instance, flow, catalogue));
+
+        /// <summary>A flow of an instance opened as a tree of its own, or
+        /// the cursor taken to it where it is open already. It goes when the
+        /// flow does, or the instance.</summary>
+        private void OpenFlowNow(Connected instance, uint flow, IReadOnlyList<Kind> catalogue)
+        {
+            if (!_instances.Contains(instance))
+                return;
+            if (instance.Flows.FirstOrDefault(view => view.InFlow == flow) is { Tree: { } open })
+            {
+                open.Focus();
+                return;
+            }
+            var view = new PatchView(
+                _app, message => _link.Send(instance.Connection, message), catalogue,
+                _files, _context.Shell.Bindings,
+                _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings), _decode)
+            {
+                InFlow = flow,
+                RequestBase = instance.NextFlowBase,
+            };
+            instance.NextFlowBase += FlowRequests;
+            view.InstanceName = instance.Instance;
+            view.OpenAudio = OpenAudio;
+            view.FitRunner = TestFitRunner;
+            view.CommandLine = TestCommandLine;
+            view.OpenFlow = inner => OpenFlow(instance, inner, catalogue);
+            view.FlowGone = () =>
+            {
+                view.RemoveTree();
+                instance.Flows.Remove(view);
+            };
+            instance.Flows.Add(view);
+            var tree = view.MakeTree(_app, instance.Name);
+            if (instance.Latest is { } latest)
+                view.Apply(latest.Patch, latest.Unsaved);
+            tree.Focus();
+        }
+
         private Connected? Find(int connection) =>
             _instances.FirstOrDefault(instance => instance.Connection == connection);
     }
@@ -309,6 +381,8 @@ public sealed class CalmSynthSettings
 
     /// <summary>Where a patch was last saved or opened.</summary>
     public string? PatchFolder { get; set; }
+    /// <summary>Where flow files were last saved or inserted from.</summary>
+    public string? FlowFolder { get; set; }
 
     /// <summary>Where a Serum preset was last imported from.</summary>
     public string? SerumFolder { get; set; }

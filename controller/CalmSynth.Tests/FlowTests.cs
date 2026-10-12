@@ -1,0 +1,135 @@
+using Lightspeed.CalmSynth;
+using Srui;
+using Xunit;
+
+namespace CalmSynth.Tests;
+
+/// <summary>Flows in the tree (CalmSynth's docs/controller/tree.md, section
+/// 12): a flow is a root showing its controls by their labels under their
+/// categories, and what it holds is not; a choice is chosen by its options;
+/// a control says its description; a connection to a control from outside
+/// names the flow and the label; a flow opens as a tree of its own, whose
+/// inserts go into it; and the flow commands are sent.</summary>
+public sealed partial class PatchTreeTests
+{
+    /// <summary>Mini, a flow, holding a number control, "cutoff", under
+    /// Filter, resting at 5; a choice control, "shape", on saw; and an
+    /// oscillator, osc 2.</summary>
+    private static Module[] Mini() =>
+    [
+        new Module(20, "Mini", "flow", "A flow.", false, false, Voicing.Global, true, [], [],
+            [new Setting("description", new TextValue("A small synthesizer."), "What the flow is.")]),
+        new Module(21, "control1", "control", "A control.", false, false, Voicing.Follow, false,
+            [Parameter("value", 5)], [Out("value", audio: false)], [],
+            Flow: 20, Face: new Face("cutoff", FaceKind.Number, "Cutoff. 5 is 3200 Hz.", ["Filter"])),
+        new Module(22, "control2", "control", "A control.", false, false, Voicing.Follow, false,
+            [Parameter("choice", 2, nudge: 1)], [Out("choice", audio: false)], [],
+            Flow: 20, Face: new Face("shape", FaceKind.Choice, "", null, ["triangle", "saw", "square"])),
+        Osc(23, "osc 2") with { Flow = 20 },
+    ];
+
+    [Fact]
+    public void AFlowIsARootOfItsControlsAndWhatItHoldsIsNot()
+    {
+        var (ui, link) = Start(Mini());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("Mini (3)");
+        ui.Press("up");
+        ui.Expect("output (1)");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Expect("Filter (1)");
+        ui.Press("right");
+        ui.Expect("cutoff 5");
+        ui.Press("alt+space");
+        ui.Expect("Cutoff. 5 is 3200 Hz.");
+        ui.Press("left");
+        ui.Press("down");
+        ui.Expect("shape saw");
+        ui.Press("enter");
+        ui.Press("down");
+        ui.Press("enter");
+        Assert.Equal(new SetRest(22, 0, 3), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void AConnectionToAControlFromOutsideNamesTheFlowAndTheLabel()
+    {
+        var link = new FakeLink();
+        var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        using var _ui = ui;
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        var patch = ThePatch(Mini());
+        patch = patch with { Connections = [.. patch.Connections, new Connection(30, new End(2, 0), new End(21, 0), false, Combines.Adds)] };
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, patch)));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("right");
+        ui.Press("right");
+        ui.Expect("Mini cutoff");
+    }
+
+    [Fact]
+    public void AFlowOpensAsATreeOfItsOwnWhoseInsertsGoIntoIt()
+    {
+        var (ui, link) = Start(Mini());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("up");
+        ui.Press("ctrl+shift+p");
+        ui.Type("open flow");
+        ui.Press("enter");
+        ui.ExpectNoSpeech();
+        ui.Wait(50);
+        ui.Expect("Mini in Bass tree view control1 (3)");
+        ui.Press("ctrl+shift+p");
+        ui.Type("insert free");
+        ui.Press("enter");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Free(), "lfo", 20), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void TheFlowCommandsAreSentForTheFlowUnderTheCursor()
+    {
+        var (ui, link) = Start(Mini());
+        using var _ui = ui;
+        // Off a flow, each says why.
+        ui.Press("ctrl+shift+p");
+        ui.Type("update flow");
+        ui.Press("enter");
+        ui.Expect("Can only update a flow.", "Bass tree view osc 1 (5)");
+        ui.Press("end");
+        ui.Press("up");
+        foreach (var (typed, sent) in new (string, Command)[]
+                 {
+                     ("update flow", new UpdateFlow(20)),
+                     ("dissolve flow", new DissolveFlow(20)),
+                 })
+        {
+            ui.Press("ctrl+shift+p");
+            ui.Type(typed);
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(sent, link.Sent[^1]);
+        }
+    }
+
+    [Fact]
+    public void MakeFlowChoosesFromTheModulesShownAndSendsThem()
+    {
+        var (ui, link) = Start(Mini());
+        using var _ui = ui;
+        // On osc 1, which is checked to begin with.
+        ui.Press("ctrl+shift+p");
+        ui.Type("make flow");
+        ui.Press("enter");
+        ui.Wait(50);
+        ui.Press("enter");
+        Assert.Equal(new MakeFlow([1]), link.Sent[^1]);
+    }
+}

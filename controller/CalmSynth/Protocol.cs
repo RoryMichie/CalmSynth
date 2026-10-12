@@ -176,7 +176,26 @@ public sealed record Glide(GlideBy By, double Time, double Rate);
 public sealed record Module(
     uint Id, string Name, string Kind, string Description, bool Core, bool Modulation, Voicing Voicing, bool VoicingFixed,
     IReadOnlyList<Input> Inputs, IReadOnlyList<Output> Outputs, IReadOnlyList<Setting> Settings,
-    bool Muted = false, bool Soloed = false, bool Silenced = false, bool Bypassed = false);
+    bool Muted = false, bool Soloed = false, bool Silenced = false, bool Bypassed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Flow = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Face? Face = null);
+
+/// <summary>A control as its flow shows it outside (docs/engine/flows.md):
+/// its label, its categories outermost first, what it carries, its
+/// description with its formulas worked out, and a choice's options. Its
+/// port outside is its first: its input, or its output for Out.</summary>
+public sealed record Face(
+    string Label, FaceKind Kind, string Description,
+    IReadOnlyList<string>? Category = null, IReadOnlyList<string>? Options = null);
+
+[JsonConverter(typeof(JsonStringEnumConverter<FaceKind>))]
+public enum FaceKind
+{
+    [JsonStringEnumMemberName("number")] Number,
+    [JsonStringEnumMemberName("choice")] Choice,
+    [JsonStringEnumMemberName("sound_in")] SoundIn,
+    [JsonStringEnumMemberName("out")] Out,
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter<Voicing>))]
 public enum Voicing
@@ -206,7 +225,12 @@ public sealed record Setting(string Name, SettingValue Value, string Description
 [JsonDerivedType(typeof(SampleValue), "sample")]
 [JsonDerivedType(typeof(KeyValue), "key")]
 [JsonDerivedType(typeof(FormulaValue), "formula")]
+[JsonDerivedType(typeof(TextValue), "text")]
 public abstract record SettingValue;
+
+/// <summary>Words of the player's: a control's label, category, or
+/// description; set by a TextChange.</summary>
+public sealed record TextValue(string Text) : SettingValue;
 
 /// <summary>A formula as the player typed it, and what it is a formula of,
 /// left out where it is a curve; set by a FormulaChange.</summary>
@@ -255,7 +279,10 @@ public sealed record SampleValue(
 [JsonDerivedType(typeof(ChoiceChange), "choice")]
 [JsonDerivedType(typeof(SwitchChange), "switch")]
 [JsonDerivedType(typeof(FormulaChange), "formula")]
+[JsonDerivedType(typeof(TextChange), "text")]
 public abstract record SettingChange;
+
+public sealed record TextChange(string Text) : SettingChange;
 
 public sealed record FormulaChange(string Text) : SettingChange;
 
@@ -326,6 +353,11 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(ClearBypasses), "clear_bypasses")]
 [JsonDerivedType(typeof(Replace), "replace")]
 [JsonDerivedType(typeof(Duplicate), "duplicate")]
+[JsonDerivedType(typeof(SaveFlow), "save_flow")]
+[JsonDerivedType(typeof(InsertFlow), "insert_flow")]
+[JsonDerivedType(typeof(UpdateFlow), "update_flow")]
+[JsonDerivedType(typeof(MakeFlow), "make_flow")]
+[JsonDerivedType(typeof(DissolveFlow), "dissolve_flow")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetAuthor), "set_author")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
@@ -373,7 +405,30 @@ public sealed record Modulate(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Side Side = Side.Both) : Command;
 public sealed record RemoveConnection(uint Connection) : Command;
 public sealed record RemoveModule(uint Module) : Command;
-public sealed record Insert(Place Place, string ModuleKind) : Command;
+/// <summary>A new module of a kind, where the place says, into Flow where
+/// it is given and otherwise into the flow its place is in.</summary>
+public sealed record Insert(
+    Place Place, string ModuleKind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Flow = null) : Command;
+/// <summary>A flow and everything within it written to a flow file.</summary>
+public sealed record SaveFlow(uint Module, string Path) : Command;
+/// <summary>The flow a flow file holds, added into Flow or the patch; the
+/// reply's made is the flow.</summary>
+public sealed record InsertFlow(
+    string Path,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Flow = null) : Command;
+/// <summary>What a flow holds, replaced by what its file holds now, each
+/// control kept by its label; the reply's said says what changed.</summary>
+public sealed record UpdateFlow(uint Module) : Command;
+/// <summary>A new flow holding these modules; the reply's made is it.</summary>
+public sealed record MakeFlow(IReadOnlyList<uint> Modules) : Command
+{
+    public bool Equals(MakeFlow? other) => other is not null && Modules.SequenceEqual(other.Modules);
+    public override int GetHashCode() => Modules.Count;
+}
+/// <summary>Everything a flow holds out into the flow around it, and the
+/// flow deleted.</summary>
+public sealed record DissolveFlow(uint Module) : Command;
 /// <summary>Splits a point of an MSEG in two, by its number as its ports
 /// name it, from 1; the new point is the next number.</summary>
 public sealed record SplitPoint(uint Module, uint Point) : Command;
@@ -614,7 +669,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 34;
+    public const uint Version = 35;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>
