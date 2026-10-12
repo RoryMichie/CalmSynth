@@ -169,7 +169,33 @@ enum Action {
         /// which "WT3" comes next.
         #[arg(long, global = true)]
         name: Option<String>,
+        /// The flow the new module goes into, by its name; otherwise the flow its place is in
+        /// (docs/engine/flows.md, section 3).
+        #[arg(long, global = true)]
+        flow: Option<String>,
     },
+    /// Makes a new flow holding these modules, comma-separated, all in the same flow or none.
+    MakeFlow {
+        modules: String,
+        /// The new flow's name, in place of the next free "flowN".
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Takes everything out of a flow into the flow around it, and deletes the flow.
+    DissolveFlow { flow: String },
+    /// Writes a flow, with everything within it, to a flow file.
+    SaveFlow { flow: String, file: PathBuf },
+    /// Adds the flow a flow file holds, into the patch or into `--into`, a flow.
+    InsertFlow {
+        file: PathBuf,
+        #[arg(long)]
+        into: Option<String>,
+        /// The new flow's name, in place of the one it was saved with.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Replaces what a flow holds with what its file holds now, each control kept by its label.
+    UpdateFlow { flow: String },
     /// Adds modules of a patch in a file, by their names there, with the connections among
     /// them and to the note, the voice sum, and the output, joined where the place says; every
     /// one that feeds nothing chosen is joined there. `--replace <module>` puts them in that
@@ -2016,7 +2042,10 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
     let mut naming = None;
     // The name for a module an insert makes.
     let mut calling = None;
-    if let Action::Insert { name: Some(name), .. } = &action {
+    if let Action::Insert { name: Some(name), .. }
+    | Action::MakeFlow { name: Some(name), .. }
+    | Action::InsertFlow { name: Some(name), .. } = &action
+    {
         if show::find_module(&patch, name).is_ok() {
             return Err(format!("there is already a module called \"{name}\""));
         }
@@ -2109,10 +2138,24 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 _ => return Err("give a place, or --replace and a module, but not both".into()),
             }
         }
-        Action::Insert { kind, place, .. } => Command::Insert { flow: None,
+        Action::Insert { kind, place, flow, .. } => Command::Insert {
+            flow: flow.map(|name| module(&name).map(|m| m.id)).transpose()?,
             module_kind: kind_key(&kind)?,
             place: place_of(&patch, place)?,
         },
+        Action::MakeFlow { modules, .. } => Command::MakeFlow {
+            modules: modules
+                .split(',')
+                .map(|name| module(name.trim()).map(|m| m.id))
+                .collect::<Result<_, _>>()?,
+        },
+        Action::DissolveFlow { flow } => Command::DissolveFlow { module: module(&flow)?.id },
+        Action::SaveFlow { flow, file } => Command::SaveFlow { module: module(&flow)?.id, path: absolute(&file) },
+        Action::InsertFlow { file, into, .. } => Command::InsertFlow {
+            path: absolute(&file),
+            flow: into.map(|name| module(&name).map(|m| m.id)).transpose()?,
+        },
+        Action::UpdateFlow { flow } => Command::UpdateFlow { module: module(&flow)?.id },
         Action::Replace { module: name, kind } => Command::Replace {
             module: module(&name)?.id,
             module_kind: kind_key(&kind)?,

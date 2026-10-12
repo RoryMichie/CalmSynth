@@ -93,11 +93,14 @@ internal sealed partial class PatchView
         foreach (var control in patch.Modules.Where(m => m.Flow == flow.Id && m.Face is not null))
         {
             var face = control.Face!;
+            // Inside its category, a label that begins with the category's name is said without
+            // it, as a port's is: "oscillator 1 range" under Oscillator 1 is "range".
+            var label = face.Category is { Count: > 0 } path ? Within(path[^1], face.Label) : face.Label;
             PatchNode line;
             if (face.Kind == FaceKind.Out)
             {
                 var key = $"m{control.Id}o0";
-                line = node(key, Part.Output, control.Id, $"{face.Label} out");
+                line = node(key, Part.Output, control.Id, $"{label} out");
                 line.Children.AddRange(connections(key, control, 0, true, Side.Both));
             }
             else
@@ -111,7 +114,7 @@ internal sealed partial class PatchView
                         options[Math.Clamp((int)Math.Round(choice.Rest) - 1, 0, options.Count - 1)],
                     _ => null,
                 };
-                line = node(key, Part.Input, control.Id, said is null ? $"{face.Label} in" : $"{face.Label} {said}");
+                line = node(key, Part.Input, control.Id, said is null ? $"{label} in" : $"{label} {said}");
                 line.Said = said;
                 if (input is not null)
                     Arrived(key, input.Rest);
@@ -127,6 +130,13 @@ internal sealed partial class PatchView
             root.Children.Add(line);
         }
     }
+
+    /// <summary>A label without the name of the category it is in, where it
+    /// begins with it and has more, case aside.</summary>
+    internal static string Within(string category, string label) =>
+        label.Length > category.Length + 1 && label.StartsWith(category + " ", StringComparison.OrdinalIgnoreCase)
+            ? label[(category.Length + 1)..]
+            : label;
 
     /// <summary>The flow the cursor is on or in: a flow's line, or a line
     /// of one; null, said why, where it is on none.</summary>

@@ -58,4 +58,4 @@ testing/tests/flows.rs: a flow made of a patch's modules plays as they did, to t
 
 * **Exposed parts.** A control that shows outside a part of a module inside, as it is: an input with its own unit and range, a setting (a wavetable oscillator's table with the player's own as the last choice, an oscillator's shape), or a whole module's list of grouped parts (an MSEG's points, a wavetable's remap points, a map's entries, a supertap's taps), with the module's own gestures, limited by the maker to a count or to some fields of each. Each exposed field takes a slot while it exists.
 * **What a choice's options cost.** Every option's modules run whether chosen or not, faded to nothing. A planner that skips a module whose every output is heard only through a level of 0 would make a choice of ten filters cost one; it would have to resume the skipped module's state sensibly when chosen again.
-* **A first real flow:** a Minimoog, its panel's sections as categories, left to right.
+* **More flows.** flows/README.md has the first, a Minimoog Model D.

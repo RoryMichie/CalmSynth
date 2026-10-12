@@ -1,0 +1,483 @@
+# The Minimoog Model D as a flow, its panel's sections as categories, left to right.
+insert flow free --name Minimoog
+setting Minimoog description "A Minimoog Model D: three oscillators, a mixer with noise, the 24 dB ladder filter, and two contours, laid out as its panel is, left to right: Controllers, Oscillator Bank, Mixer, Modifiers, Output. It was a monophonic instrument with glide: set the patch to mono with glide to play it as one."
+setting Minimoog version 1
+insert "wavetable" free --name "moog osc 1" --flow Minimoog
+voicing "moog osc 1" per-voice
+setting "moog osc 1" "key tracking" 1
+setting "moog osc 1" retrigger "free running"
+setting "moog osc 1" interpolation "instant step"
+table wave "moog osc 1" "1 - 4 * abs(x - 0.5)" --frames 1
+table wave "moog osc 1" "0.5 * (1 - 4 * abs(x - 0.5)) + 0.5 * (2 * x - 1)" --frames 2
+table wave "moog osc 1" "2 * x - 1" --frames 3
+table wave "moog osc 1" "if(x < 0.5, 1, -1)" --frames 4
+table wave "moog osc 1" "if(x < 0.3, 1, -1) + 0.4" --frames 5
+table wave "moog osc 1" "if(x < 0.1, 1, -1) + 0.8" --frames 6
+insert "gain" free --name "moog mix 1" --flow Minimoog
+connect "moog osc 1" audio "moog mix 1" audio
+insert "wavetable" free --name "moog osc 2" --flow Minimoog
+voicing "moog osc 2" per-voice
+setting "moog osc 2" "key tracking" 1
+setting "moog osc 2" retrigger "free running"
+setting "moog osc 2" interpolation "instant step"
+table wave "moog osc 2" "1 - 4 * abs(x - 0.5)" --frames 1
+table wave "moog osc 2" "0.5 * (1 - 4 * abs(x - 0.5)) + 0.5 * (2 * x - 1)" --frames 2
+table wave "moog osc 2" "2 * x - 1" --frames 3
+table wave "moog osc 2" "if(x < 0.5, 1, -1)" --frames 4
+table wave "moog osc 2" "if(x < 0.3, 1, -1) + 0.4" --frames 5
+table wave "moog osc 2" "if(x < 0.1, 1, -1) + 0.8" --frames 6
+insert "gain" free --name "moog mix 2" --flow Minimoog
+connect "moog osc 2" audio "moog mix 2" audio
+insert "wavetable" free --name "moog osc 3" --flow Minimoog
+voicing "moog osc 3" per-voice
+setting "moog osc 3" "key tracking" 1
+setting "moog osc 3" retrigger "free running"
+setting "moog osc 3" interpolation "instant step"
+table wave "moog osc 3" "1 - 4 * abs(x - 0.5)" --frames 1
+table wave "moog osc 3" "2 * x - 1" --frames 2
+table wave "moog osc 3" "1 - 2 * x" --frames 3
+table wave "moog osc 3" "if(x < 0.5, 1, -1)" --frames 4
+table wave "moog osc 3" "if(x < 0.3, 1, -1) + 0.4" --frames 5
+table wave "moog osc 3" "if(x < 0.1, 1, -1) + 0.8" --frames 6
+insert "gain" free --name "moog mix 3" --flow Minimoog
+connect "moog osc 3" audio "moog mix 3" audio
+insert "white noise" free --name "moog white" --flow Minimoog
+insert "pink noise" free --name "moog pink" --flow Minimoog
+voicing "moog white" per-voice
+insert "gain" free --name "moog white level" --flow Minimoog
+connect "moog white" audio "moog white level" audio
+voicing "moog pink" per-voice
+insert "gain" free --name "moog pink level" --flow Minimoog
+connect "moog pink" audio "moog pink level" audio
+insert "gain" free --name "moog mix noise" --flow Minimoog
+connect "moog white level" audio "moog mix noise" audio
+connect "moog pink level" audio "moog mix noise" audio
+insert "ladder low pass 24 dB" free --name "moog filter" --flow Minimoog
+connect "moog mix 1" audio "moog filter" audio
+connect "moog mix 2" audio "moog filter" audio
+connect "moog mix 3" audio "moog filter" audio
+connect "moog mix noise" audio "moog filter" audio
+insert "gain" free --name "moog vca" --flow Minimoog
+connect "moog filter" audio "moog vca" audio
+insert "gain" free --name "moog volume" --flow Minimoog
+connect "moog vca" audio "moog volume" audio
+connect "moog volume" audio "voice sum" audio
+insert "envelope" free --name "moog filter contour" --flow Minimoog
+insert "envelope" free --name "moog loudness contour" --flow Minimoog
+set "moog filter contour" attack 0
+set "moog filter contour" decay 0
+set "moog filter contour" sustain 0
+set "moog filter contour" release 0.01
+setting "moog filter contour" "decay shape" exponential
+setting "moog filter contour" "release shape" exponential
+set "moog loudness contour" attack 0
+set "moog loudness contour" decay 0
+set "moog loudness contour" sustain 0
+set "moog loudness contour" release 0.01
+setting "moog loudness contour" "decay shape" exponential
+setting "moog loudness contour" "release shape" exponential
+modulate --name "moog vca by contour" "moog loudness contour" "level" "moog vca" "amplitude" -- 0 1
+insert "control" free --name "moog tune" --flow Minimoog
+setting "moog tune" type "number"
+setting "moog tune" label "tune"
+setting "moog tune" category "Controllers"
+setting "moog tune" description "Tune: the whole instrument up or down, in semitones, for every oscillator."
+setting "moog tune" unit semitones
+setting "moog tune" lowest -- -2
+setting "moog tune" highest -- 2
+set "moog tune" value -- 0
+insert "control" free --name "moog modulation mix" --flow Minimoog
+setting "moog modulation mix" type "number"
+setting "moog modulation mix" label "modulation mix"
+setting "moog modulation mix" category "Controllers"
+setting "moog modulation mix" description "Modulation mix: what the modulation wheel sends, from oscillator 3 alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent oscillator 3 and {10 * value} percent noise. The modulation switches say where it goes."
+setting "moog modulation mix" lowest -- 0
+setting "moog modulation mix" highest -- 10
+set "moog modulation mix" value -- 0
+insert "control" free --name "moog osc mod" --flow Minimoog
+setting "moog osc mod" type "choice"
+setting "moog osc mod" label "oscillator modulation"
+setting "moog osc mod" category "Oscillator Bank"
+setting "moog osc mod" description "Oscillator modulation: on, the modulation wheel bends oscillators 1 and 2 by the modulation mix, up to 7 semitones either way at the wheel's top: vibrato from oscillator 3 in its LO range, or a rough warble from noise."
+setting "moog osc mod" options "off, on"
+set "moog osc mod" choice 1
+insert "control" free --name "moog range 1" --flow Minimoog
+setting "moog range 1" type "choice"
+setting "moog range 1" label "oscillator 1 range"
+setting "moog range 1" category "Oscillator Bank, Oscillator 1"
+setting "moog range 1" description "Range: the octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, a slow wobble rather than a note."
+setting "moog range 1" options "LO, 32', 16', 8', 4', 2'"
+set "moog range 1" choice 4
+insert "map" free --name "moog range map 1" --flow Minimoog
+setting "moog range map 1" entries 6
+set "moog range map 1" "entry 1 in" 1
+set "moog range map 1" "entry 1 out" -- -72
+set "moog range map 1" "entry 2 in" 2
+set "moog range map 1" "entry 2 out" -- -24
+set "moog range map 1" "entry 3 in" 3
+set "moog range map 1" "entry 3 out" -- -12
+set "moog range map 1" "entry 4 in" 4
+set "moog range map 1" "entry 4 out" -- 0
+set "moog range map 1" "entry 5 in" 5
+set "moog range map 1" "entry 5 out" -- 12
+set "moog range map 1" "entry 6 in" 6
+set "moog range map 1" "entry 6 out" -- 24
+modulate --name "moog range in 1" "moog range 1" "choice" "moog range map 1" "in" -- 1 6
+modulate --name "moog range pitch 1" "moog range map 1" "out" "moog osc 1" "pitch" -- -72 24
+modulate --name "moog tune pitch 1" "moog tune" "value" "moog osc 1" "pitch" -- -2 2
+insert "control" free --name "moog waveform 1" --flow Minimoog
+setting "moog waveform 1" type "choice"
+setting "moog waveform 1" label "oscillator 1 waveform"
+setting "moog waveform 1" category "Oscillator Bank, Oscillator 1"
+setting "moog waveform 1" description "Waveform: the shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal."
+setting "moog waveform 1" options "triangle, tri-saw, reverse saw, square, wide pulse, narrow pulse"
+set "moog waveform 1" choice 3
+modulate --name "moog waveform frame 1" "moog waveform 1" "choice" "moog osc 1" "frame" -- 0 1
+insert "control" free --name "moog range 2" --flow Minimoog
+setting "moog range 2" type "choice"
+setting "moog range 2" label "oscillator 2 range"
+setting "moog range 2" category "Oscillator Bank, Oscillator 2"
+setting "moog range 2" description "Range: the octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, a slow wobble rather than a note."
+setting "moog range 2" options "LO, 32', 16', 8', 4', 2'"
+set "moog range 2" choice 4
+insert "map" free --name "moog range map 2" --flow Minimoog
+setting "moog range map 2" entries 6
+set "moog range map 2" "entry 1 in" 1
+set "moog range map 2" "entry 1 out" -- -72
+set "moog range map 2" "entry 2 in" 2
+set "moog range map 2" "entry 2 out" -- -24
+set "moog range map 2" "entry 3 in" 3
+set "moog range map 2" "entry 3 out" -- -12
+set "moog range map 2" "entry 4 in" 4
+set "moog range map 2" "entry 4 out" -- 0
+set "moog range map 2" "entry 5 in" 5
+set "moog range map 2" "entry 5 out" -- 12
+set "moog range map 2" "entry 6 in" 6
+set "moog range map 2" "entry 6 out" -- 24
+modulate --name "moog range in 2" "moog range 2" "choice" "moog range map 2" "in" -- 1 6
+modulate --name "moog range pitch 2" "moog range map 2" "out" "moog osc 2" "pitch" -- -72 24
+modulate --name "moog tune pitch 2" "moog tune" "value" "moog osc 2" "pitch" -- -2 2
+insert "control" free --name "moog frequency 2" --flow Minimoog
+setting "moog frequency 2" type "number"
+setting "moog frequency 2" label "oscillator 2 frequency"
+setting "moog frequency 2" category "Oscillator Bank, Oscillator 2"
+setting "moog frequency 2" description "Frequency: the oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth."
+setting "moog frequency 2" unit semitones
+setting "moog frequency 2" lowest -- -7
+setting "moog frequency 2" highest -- 7
+set "moog frequency 2" value -- 0.08
+modulate --name "moog frequency pitch 2" "moog frequency 2" "value" "moog osc 2" "pitch" -- -7 7
+insert "control" free --name "moog waveform 2" --flow Minimoog
+setting "moog waveform 2" type "choice"
+setting "moog waveform 2" label "oscillator 2 waveform"
+setting "moog waveform 2" category "Oscillator Bank, Oscillator 2"
+setting "moog waveform 2" description "Waveform: the shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal."
+setting "moog waveform 2" options "triangle, tri-saw, reverse saw, square, wide pulse, narrow pulse"
+set "moog waveform 2" choice 3
+modulate --name "moog waveform frame 2" "moog waveform 2" "choice" "moog osc 2" "frame" -- 0 1
+insert "control" free --name "moog range 3" --flow Minimoog
+setting "moog range 3" type "choice"
+setting "moog range 3" label "oscillator 3 range"
+setting "moog range 3" category "Oscillator Bank, Oscillator 3"
+setting "moog range 3" description "Range: the octave, in feet as organ stops are: 32' two octaves below 8', which plays the key as written, 2' two octaves above; LO is far below hearing, for oscillator 3 an LFO of about 7 hertz."
+setting "moog range 3" options "LO, 32', 16', 8', 4', 2'"
+set "moog range 3" choice 3
+insert "map" free --name "moog range map 3" --flow Minimoog
+setting "moog range map 3" entries 6
+set "moog range map 3" "entry 1 in" 1
+set "moog range map 3" "entry 1 out" -- -72
+set "moog range map 3" "entry 2 in" 2
+set "moog range map 3" "entry 2 out" -- -24
+set "moog range map 3" "entry 3 in" 3
+set "moog range map 3" "entry 3 out" -- -12
+set "moog range map 3" "entry 4 in" 4
+set "moog range map 3" "entry 4 out" -- 0
+set "moog range map 3" "entry 5 in" 5
+set "moog range map 3" "entry 5 out" -- 12
+set "moog range map 3" "entry 6 in" 6
+set "moog range map 3" "entry 6 out" -- 24
+modulate --name "moog range in 3" "moog range 3" "choice" "moog range map 3" "in" -- 1 6
+modulate --name "moog range pitch 3" "moog range map 3" "out" "moog osc 3" "pitch" -- -72 24
+modulate --name "moog tune pitch 3" "moog tune" "value" "moog osc 3" "pitch" -- -2 2
+insert "control" free --name "moog frequency 3" --flow Minimoog
+setting "moog frequency 3" type "number"
+setting "moog frequency 3" label "oscillator 3 frequency"
+setting "moog frequency 3" category "Oscillator Bank, Oscillator 3"
+setting "moog frequency 3" description "Frequency: the oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth."
+setting "moog frequency 3" unit semitones
+setting "moog frequency 3" lowest -- -7
+setting "moog frequency 3" highest -- 7
+set "moog frequency 3" value -- 0
+modulate --name "moog frequency pitch 3" "moog frequency 3" "value" "moog osc 3" "pitch" -- -7 7
+insert "control" free --name "moog waveform 3" --flow Minimoog
+setting "moog waveform 3" type "choice"
+setting "moog waveform 3" label "oscillator 3 waveform"
+setting "moog waveform 3" category "Oscillator Bank, Oscillator 3"
+setting "moog waveform 3" description "Waveform: the shape the oscillator plays. The saws are the brightest, the triangle the softest, the narrow pulse thin and nasal."
+setting "moog waveform 3" options "triangle, reverse saw, saw, square, wide pulse, narrow pulse"
+set "moog waveform 3" choice 4
+modulate --name "moog waveform frame 3" "moog waveform 3" "choice" "moog osc 3" "frame" -- 0 1
+insert "control" free --name "moog osc 3 control" --flow Minimoog
+setting "moog osc 3 control" type "choice"
+setting "moog osc 3 control" label "oscillator 3 control"
+setting "moog osc 3 control" category "Oscillator Bank, Oscillator 3"
+setting "moog osc 3 control" description "Oscillator 3 control: on, oscillator 3 follows the keyboard as the others do; off, it stays where its range and frequency put it whatever the key, as a drone, or in LO as an LFO for the modulation wheel."
+setting "moog osc 3 control" options "off, on"
+set "moog osc 3 control" choice 2
+insert "gain" free --name "moog osc 3 keyboard" --flow Minimoog
+connect note pitch "moog osc 3 keyboard" audio
+modulate --name "moog osc 3 keyboard off" "moog osc 3 control" "option 1" "moog osc 3 keyboard" "amplitude" -- 0 1
+modulate --name "moog osc 3 unkeyed" "moog osc 3 keyboard" "audio" "moog osc 3" "pitch" -- 1 -1
+insert "dry wet" free --name "moog mod mix" --flow Minimoog
+connect "moog osc 3" audio "moog mod mix" dry
+connect "moog white" audio "moog mod mix" wet
+set "moog mod mix" "dry level" 0
+set "moog mod mix" "wet level" 0
+modulate --name "moog mod dry" "moog modulation mix" "value" "moog mod mix" "dry level" -- 1 0
+combines "moog mod dry" adds
+modulate --name "moog mod wet" "moog modulation mix" "value" "moog mod mix" "wet level" -- 0 1
+combines "moog mod wet" adds
+insert "gain" free --name "moog wheel" --flow Minimoog
+connect "moog mod mix" audio "moog wheel" audio
+modulate --name "moog wheel amount" "note" "mod wheel" "moog wheel" "amplitude" -- 0 1
+insert "gain" free --name "moog osc mod amount" --flow Minimoog
+connect "moog wheel" audio "moog osc mod amount" audio
+modulate --name "moog osc mod on" "moog osc mod" "option 2" "moog osc mod amount" "amplitude" -- 0 1
+modulate --name "moog osc mod pitch 1" "moog osc mod amount" "audio" "moog osc 1" "pitch" -- -7 7
+modulate --name "moog osc mod pitch 2" "moog osc mod amount" "audio" "moog osc 2" "pitch" -- -7 7
+insert "control" free --name "moog volume 1" --flow Minimoog
+setting "moog volume 1" type "number"
+setting "moog volume 1" label "oscillator 1 volume"
+setting "moog volume 1" category "Mixer"
+setting "moog volume 1" description "Volume of oscillator 1 into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D."
+setting "moog volume 1" lowest -- 0
+setting "moog volume 1" highest -- 10
+set "moog volume 1" value -- 8
+insert "control" free --name "moog switch 1" --flow Minimoog
+setting "moog switch 1" type "choice"
+setting "moog switch 1" label "oscillator 1 on"
+setting "moog switch 1" category "Mixer"
+setting "moog switch 1" description "Oscillator 1 on or off into the mixer."
+setting "moog switch 1" options "off, on"
+set "moog switch 1" choice 2
+modulate --name "moog mix level 1" "moog volume 1" "value" "moog mix 1" "amplitude" -- 0 1.2
+modulate --name "moog mix on 1" "moog switch 1" "option 2" "moog mix 1" "amplitude" -- 0 1
+insert "control" free --name "moog volume 2" --flow Minimoog
+setting "moog volume 2" type "number"
+setting "moog volume 2" label "oscillator 2 volume"
+setting "moog volume 2" category "Mixer"
+setting "moog volume 2" description "Volume of oscillator 2 into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D."
+setting "moog volume 2" lowest -- 0
+setting "moog volume 2" highest -- 10
+set "moog volume 2" value -- 6
+insert "control" free --name "moog switch 2" --flow Minimoog
+setting "moog switch 2" type "choice"
+setting "moog switch 2" label "oscillator 2 on"
+setting "moog switch 2" category "Mixer"
+setting "moog switch 2" description "Oscillator 2 on or off into the mixer."
+setting "moog switch 2" options "off, on"
+set "moog switch 2" choice 2
+modulate --name "moog mix level 2" "moog volume 2" "value" "moog mix 2" "amplitude" -- 0 1.2
+modulate --name "moog mix on 2" "moog switch 2" "option 2" "moog mix 2" "amplitude" -- 0 1
+insert "control" free --name "moog volume 3" --flow Minimoog
+setting "moog volume 3" type "number"
+setting "moog volume 3" label "oscillator 3 volume"
+setting "moog volume 3" category "Mixer"
+setting "moog volume 3" description "Volume of oscillator 3 into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D."
+setting "moog volume 3" lowest -- 0
+setting "moog volume 3" highest -- 10
+set "moog volume 3" value -- 0
+insert "control" free --name "moog switch 3" --flow Minimoog
+setting "moog switch 3" type "choice"
+setting "moog switch 3" label "oscillator 3 on"
+setting "moog switch 3" category "Mixer"
+setting "moog switch 3" description "Oscillator 3 on or off into the mixer."
+setting "moog switch 3" options "off, on"
+set "moog switch 3" choice 1
+modulate --name "moog mix level 3" "moog volume 3" "value" "moog mix 3" "amplitude" -- 0 1.2
+modulate --name "moog mix on 3" "moog switch 3" "option 2" "moog mix 3" "amplitude" -- 0 1
+insert "control" free --name "moog noise volume" --flow Minimoog
+setting "moog noise volume" type "number"
+setting "moog noise volume" label "noise volume"
+setting "moog noise volume" category "Mixer"
+setting "moog noise volume" description "Volume of the noise into the filter, from 0 to 10."
+setting "moog noise volume" lowest -- 0
+setting "moog noise volume" highest -- 10
+set "moog noise volume" value -- 0
+insert "control" free --name "moog noise on" --flow Minimoog
+setting "moog noise on" type "choice"
+setting "moog noise on" label "noise on"
+setting "moog noise on" category "Mixer"
+setting "moog noise on" description "Noise on or off into the mixer."
+setting "moog noise on" options "off, on"
+set "moog noise on" choice 1
+insert "control" free --name "moog noise colour" --flow Minimoog
+setting "moog noise colour" type "choice"
+setting "moog noise colour" label "noise colour"
+setting "moog noise colour" category "Mixer"
+setting "moog noise colour" description "White noise is even over every frequency and hisses; pink falls 3 dB an octave and rushes."
+setting "moog noise colour" options "white, pink"
+set "moog noise colour" choice 1
+modulate --name "moog noise level" "moog noise volume" "value" "moog mix noise" "amplitude" -- 0 1.2
+modulate --name "moog noise switch" "moog noise on" "option 2" "moog mix noise" "amplitude" -- 0 1
+modulate --name "moog noise white" "moog noise colour" "option 1" "moog white level" "amplitude" -- 0 1
+modulate --name "moog noise pink" "moog noise colour" "option 2" "moog pink level" "amplitude" -- 0 1
+insert "function" free --name "moog cutoff octaves" --flow Minimoog
+setting "moog cutoff octaves" range any
+setting "moog cutoff octaves" formula "2 ^ x"
+set "moog filter" cutoff 1000
+modulate --name "moog cutoff from octaves" "moog cutoff octaves" "out" "moog filter" "cutoff" -- 0.5 2
+combines "moog cutoff from octaves" multiplies
+insert "control" free --name "moog cutoff" --flow Minimoog
+setting "moog cutoff" type "number"
+setting "moog cutoff" label "filter cutoff"
+setting "moog cutoff" category "Modifiers, Filter"
+setting "moog cutoff" description "Cutoff frequency, from -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it."
+setting "moog cutoff" lowest -- -5
+setting "moog cutoff" highest -- 5
+set "moog cutoff" value -- 0
+modulate --name "moog cutoff knob" "moog cutoff" "value" "moog cutoff octaves" "x" -- -5 5
+insert "function" free --name "moog emphasis curve" --flow Minimoog
+setting "moog emphasis curve" range any
+setting "moog emphasis curve" formula "0.5 * 60 ^ (x / 10)"
+set "moog filter" Q 0
+insert "control" free --name "moog emphasis" --flow Minimoog
+setting "moog emphasis" type "number"
+setting "moog emphasis" label "filter emphasis"
+setting "moog emphasis" category "Modifiers, Filter"
+setting "moog emphasis" description "Emphasis, from 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}."
+setting "moog emphasis" lowest -- 0
+setting "moog emphasis" highest -- 10
+set "moog emphasis" value -- 3
+modulate --name "moog emphasis knob" "moog emphasis" "value" "moog emphasis curve" "x" -- 0 10
+modulate --name "moog emphasis Q" "moog emphasis curve" "out" "moog filter" "Q" -- 0.3320128397783963 0.7529829273074613
+combines "moog emphasis Q" adds
+insert "control" free --name "moog contour amount" --flow Minimoog
+setting "moog contour amount" type "number"
+setting "moog contour amount" label "filter amount of contour"
+setting "moog contour amount" category "Modifiers, Filter"
+setting "moog contour amount" description "Amount of contour, from 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top."
+setting "moog contour amount" lowest -- 0
+setting "moog contour amount" highest -- 10
+set "moog contour amount" value -- 6
+insert "gain" free --name "moog contour depth" --flow Minimoog
+connect "moog filter contour" level "moog contour depth" audio
+modulate --name "moog contour amount knob" "moog contour amount" "value" "moog contour depth" "amplitude" -- 0 1
+modulate --name "moog contour octaves" "moog contour depth" "audio" "moog cutoff octaves" "x" -- -5 5
+insert "control" free --name "moog keyboard 1" --flow Minimoog
+setting "moog keyboard 1" type "choice"
+setting "moog keyboard 1" label "filter keyboard control 1"
+setting "moog keyboard 1" category "Modifiers, Filter"
+setting "moog keyboard 1" description "Keyboard control 1: on, the cutoff follows the keyboard by a third, an octave up the keys moving it a third of an octave. With control 2 too, it follows the keyboard fully."
+setting "moog keyboard 1" options "off, on"
+set "moog keyboard 1" choice 2
+insert "control" free --name "moog keyboard 2" --flow Minimoog
+setting "moog keyboard 2" type "choice"
+setting "moog keyboard 2" label "filter keyboard control 2"
+setting "moog keyboard 2" category "Modifiers, Filter"
+setting "moog keyboard 2" description "Keyboard control 2: on, the cutoff follows the keyboard by two thirds. With control 1 too, it follows fully, so the emphasis whistles in tune."
+setting "moog keyboard 2" options "off, on"
+set "moog keyboard 2" choice 1
+insert "gain" free --name "moog keyboard tracking" --flow Minimoog
+set "moog keyboard tracking" amplitude 0
+connect note pitch "moog keyboard tracking" audio
+modulate --name "moog keyboard third" "moog keyboard 1" "option 2" "moog keyboard tracking" "amplitude" -- 0 0.3333333333333333
+combines "moog keyboard third" adds
+modulate --name "moog keyboard two thirds" "moog keyboard 2" "option 2" "moog keyboard tracking" "amplitude" -- 0 0.6666666666666666
+combines "moog keyboard two thirds" adds
+modulate --name "moog keyboard octaves" "moog keyboard tracking" "audio" "moog cutoff octaves" "x" -- -0.08333333333333333 0.08333333333333333
+insert "control" free --name "moog filter mod" --flow Minimoog
+setting "moog filter mod" type "choice"
+setting "moog filter mod" label "filter modulation"
+setting "moog filter mod" category "Modifiers, Filter"
+setting "moog filter mod" description "Filter modulation: on, the modulation wheel moves the cutoff by the modulation mix, up to 2 octaves either way at the wheel's top."
+setting "moog filter mod" options "off, on"
+set "moog filter mod" choice 1
+insert "gain" free --name "moog filter mod amount" --flow Minimoog
+connect "moog wheel" audio "moog filter mod amount" audio
+modulate --name "moog filter mod on" "moog filter mod" "option 2" "moog filter mod amount" "amplitude" -- 0 1
+modulate --name "moog filter mod octaves" "moog filter mod amount" "audio" "moog cutoff octaves" "x" -- -2 2
+insert "control" free --name "moog filter attack" --flow Minimoog
+setting "moog filter attack" type "number"
+setting "moog filter attack" label "filter contour attack"
+setting "moog filter attack" category "Modifiers, Filter contour"
+setting "moog filter attack" description "Attack time, from a millisecond to 10 seconds: how long the contour takes to rise at a key."
+setting "moog filter attack" unit seconds
+setting "moog filter attack" lowest -- 0.001
+setting "moog filter attack" highest -- 10
+set "moog filter attack" value -- 0.005
+insert "control" free --name "moog filter decay" --flow Minimoog
+setting "moog filter decay" type "number"
+setting "moog filter decay" label "filter contour decay"
+setting "moog filter decay" category "Modifiers, Filter contour"
+setting "moog filter decay" description "Decay time, from 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go."
+setting "moog filter decay" unit seconds
+setting "moog filter decay" lowest -- 0.004
+setting "moog filter decay" highest -- 35
+set "moog filter decay" value -- 0.4
+insert "control" free --name "moog filter sustain" --flow Minimoog
+setting "moog filter sustain" type "number"
+setting "moog filter sustain" label "filter contour sustain"
+setting "moog filter sustain" category "Modifiers, Filter contour"
+setting "moog filter sustain" description "Sustain level, from 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent."
+setting "moog filter sustain" lowest -- 0
+setting "moog filter sustain" highest -- 10
+set "moog filter sustain" value -- 3
+modulate --name "moog filter attack time" "moog filter attack" "value" "moog filter contour" "attack" -- 0.001 10
+modulate --name "moog filter decay time" "moog filter decay" "value" "moog filter contour" "decay" -- 0.004 35
+modulate --name "moog filter sustain level" "moog filter sustain" "value" "moog filter contour" "sustain" -- 0 1
+insert "gain" free --name "moog filter release" --flow Minimoog
+connect "moog filter decay" value "moog filter release" audio
+insert "control" free --name "moog loudness attack" --flow Minimoog
+setting "moog loudness attack" type "number"
+setting "moog loudness attack" label "loudness contour attack"
+setting "moog loudness attack" category "Modifiers, Loudness contour"
+setting "moog loudness attack" description "Attack time, from a millisecond to 10 seconds: how long the contour takes to rise at a key."
+setting "moog loudness attack" unit seconds
+setting "moog loudness attack" lowest -- 0.001
+setting "moog loudness attack" highest -- 10
+set "moog loudness attack" value -- 0.002
+insert "control" free --name "moog loudness decay" --flow Minimoog
+setting "moog loudness decay" type "number"
+setting "moog loudness decay" label "loudness contour decay"
+setting "moog loudness decay" category "Modifiers, Loudness contour"
+setting "moog loudness decay" description "Decay time, from 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go."
+setting "moog loudness decay" unit seconds
+setting "moog loudness decay" lowest -- 0.004
+setting "moog loudness decay" highest -- 35
+set "moog loudness decay" value -- 0.5
+insert "control" free --name "moog loudness sustain" --flow Minimoog
+setting "moog loudness sustain" type "number"
+setting "moog loudness sustain" label "loudness contour sustain"
+setting "moog loudness sustain" category "Modifiers, Loudness contour"
+setting "moog loudness sustain" description "Sustain level, from 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent."
+setting "moog loudness sustain" lowest -- 0
+setting "moog loudness sustain" highest -- 10
+set "moog loudness sustain" value -- 8
+modulate --name "moog loudness attack time" "moog loudness attack" "value" "moog loudness contour" "attack" -- 0.001 10
+modulate --name "moog loudness decay time" "moog loudness decay" "value" "moog loudness contour" "decay" -- 0.004 35
+modulate --name "moog loudness sustain level" "moog loudness sustain" "value" "moog loudness contour" "sustain" -- 0 1
+insert "gain" free --name "moog loudness release" --flow Minimoog
+connect "moog loudness decay" value "moog loudness release" audio
+insert "control" free --name "moog decay switch" --flow Minimoog
+setting "moog decay switch" type "choice"
+setting "moog decay switch" label "decay"
+setting "moog decay switch" category "Modifiers"
+setting "moog decay switch" description "Decay switch: on, both contours fall after the key is let go as their decays say; off, the sound stops almost at once."
+setting "moog decay switch" options "off, on"
+set "moog decay switch" choice 1
+modulate --name "moog filter release on" "moog decay switch" "option 2" "moog filter release" "amplitude" -- 0 1
+modulate --name "moog filter release time" "moog filter release" "audio" "moog filter contour" "release" -- -1 1
+combines "moog filter release time" adds
+modulate --name "moog loudness release on" "moog decay switch" "option 2" "moog loudness release" "amplitude" -- 0 1
+modulate --name "moog loudness release time" "moog loudness release" "audio" "moog loudness contour" "release" -- -1 1
+combines "moog loudness release time" adds
+insert "control" free --name "moog output volume" --flow Minimoog
+setting "moog output volume" type "number"
+setting "moog output volume" label "volume"
+setting "moog output volume" category "Output"
+setting "moog output volume" description "Volume, from 0 to 10, of what the Minimoog gives out."
+setting "moog output volume" lowest -- 0
+setting "moog output volume" highest -- 10
+set "moog output volume" value -- 7
+modulate --name "moog output level" "moog output volume" "value" "moog volume" "amplitude" -- 0 1

@@ -232,6 +232,13 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         if module.silenced {
             line += ", silenced";
         }
+        if let Some(flow) = module.flow {
+            line += &format!(", in flow \"{}\"", name_of(patch, flow));
+        }
+        if let Some(face) = &module.face {
+            let category = if face.category.is_empty() { String::new() } else { format!(" under {}", face.category.join(", ")) };
+            line += &format!(", shown as \"{}\"{category}", face.label);
+        }
         lines.push(line);
         for output in &module.outputs {
             lines.push(format!(

@@ -192,7 +192,7 @@ controller/CalmSynth.Tests, xUnit through Lightspeed's headless harness, each as
 
 ## 12. Flows
 
-A flow (docs/engine/flows.md) is a root, named as a module is, in the order of the sound, a module within it standing for it when the roots are ordered; what it holds is not a root. Inside it, its controls, each by its label under its categories, categories within categories as the commas in its category say, in the order they were added; then the flow's own settings, its description, version, and file. A control's line is its port outside, keyed as that port is, so that Shift, Enter, the nudges, Delete on its connections, and Right through them work on it as on any port:
+A flow (docs/engine/flows.md) is a root, named as a module is, in the order of the sound, a module within it standing for it when the roots are ordered; what it holds is not a root. Inside it, its controls, each by its label under its categories, categories within categories as the commas in its category say, in the order they were added; then the flow's own settings, its description, version, and file. Inside its category, a label that begins with the category's name is said without it, as a port's is: "oscillator 1 range" under Oscillator 1 is "range". A control's line is its port outside, keyed as that port is, so that Shift, Enter, the nudges, Delete on its connections, and Right through them work on it as on any port:
 
 * a number: "cutoff 5", its rest and unit; Enter asks the number;
 * a choice: "shape saw", the option it rests on; Enter offers the options, and sends the one chosen as the rest, its number from 1; a nudge steps an option;

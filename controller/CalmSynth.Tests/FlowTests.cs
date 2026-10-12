@@ -21,7 +21,7 @@ public sealed partial class PatchTreeTests
             [new Setting("description", new TextValue("A small synthesizer."), "What the flow is.")]),
         new Module(21, "control1", "control", "A control.", false, false, Voicing.Follow, false,
             [Parameter("value", 5)], [Out("value", audio: false)], [],
-            Flow: 20, Face: new Face("cutoff", FaceKind.Number, "Cutoff. 5 is 3200 Hz.", ["Filter"])),
+            Flow: 20, Face: new Face("filter cutoff", FaceKind.Number, "Cutoff. 5 is 3200 Hz.", ["Filter"])),
         new Module(22, "control2", "control", "A control.", false, false, Voicing.Follow, false,
             [Parameter("choice", 2, nudge: 1)], [Out("choice", audio: false)], [],
             Flow: 20, Face: new Face("shape", FaceKind.Choice, "", null, ["triangle", "saw", "square"])),
@@ -69,7 +69,7 @@ public sealed partial class PatchTreeTests
         ui.Press("tab");
         ui.Press("right");
         ui.Press("right");
-        ui.Expect("Mini cutoff");
+        ui.Expect("Mini filter cutoff");
     }
 
     [Fact]
