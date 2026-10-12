@@ -39,13 +39,40 @@ impl Chain {
     }
 }
 
-/// One channel of a frequency shifter.
+/// The two chains of one channel: two allpasses of the sound whose outputs are a quarter of a
+/// cycle apart across the band. Each output alone is the sound turned in phase, its level the same
+/// at every frequency.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Shifter {
+pub struct Quadrature {
     i: Chain,
     q: Chain,
     /// The first chain's output a sample before.
     i_before: f64,
+}
+
+impl Quadrature {
+    /// The two outputs a quarter of a cycle apart, for one sample of `x`.
+    #[inline]
+    pub fn next(&mut self, x: f32) -> (f64, f64) {
+        let i = self.first(x);
+        let q = self.q.next(&B, f64::from(x));
+        (i, q)
+    }
+
+    /// The first output alone, the second chain left still: what [`Quadrature::next`] gives
+    /// first, for a sound that is to line up with another's first output.
+    #[inline]
+    pub fn first(&mut self, x: f32) -> f64 {
+        let i = self.i_before;
+        self.i_before = self.i.next(&A, f64::from(x));
+        i
+    }
+}
+
+/// One channel of a frequency shifter.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shifter {
+    pair: Quadrature,
     /// The turning phase, in cycles.
     phase: f64,
 }
@@ -58,10 +85,7 @@ impl Shifter {
     /// The two outputs a quarter of a cycle apart, for one sample of `x`.
     #[inline]
     pub fn quadrature(&mut self, x: f32) -> (f64, f64) {
-        let i = self.i_before;
-        self.i_before = self.i.next(&A, f64::from(x));
-        let q = self.q.next(&B, f64::from(x));
-        (i, q)
+        self.pair.next(x)
     }
 
     /// The next sample of `x` moved up by `hertz`, `period` one over the rate.

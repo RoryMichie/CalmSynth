@@ -9,7 +9,7 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
 use crate::settings::{SettingChange, SettingValue};
-use crate::modules::{DryWet, 
+use crate::modules::{DryWet, BinauralPan, Imager, 
     Alternator, AlternatorOrder, ChamberlinFilter, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, MidiController, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Supertap, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, SpreadPhaserEffect, Flanger, Reverb, HallReverb, PlateReverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, ThreeBandCompressor, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, DigitalLadderFilter, SaturatingLadderFilter, RingModulator, LoopedLowPassFilter, DistortedCombFilter, ScreamFilter, FeedbackCombFilter, CombReverbFilter, StagePhaserFilter, VowelFilter, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
@@ -178,6 +178,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: MIXING,
             make: || Arc::new(Pan { pan: 0.0 }),
+        },
+        Kind {
+            key: "binaural pan",
+            name: "binaural pan",
+            title: "binaural pan",
+            insertable: true,
+            category: MIXING,
+            make: || Arc::new(BinauralPan::default()),
         },
         Kind {
             key: "filter",
@@ -466,6 +474,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: MIXING,
             make: || Arc::new(Width { width: 1.0, mono_below: 0.0 }),
+        },
+        Kind {
+            key: "imager",
+            name: "imager",
+            title: "imager",
+            insertable: true,
+            category: MIXING,
+            make: || Arc::new(Imager::default()),
         },
         Kind {
             key: "dc blocker",

@@ -15,6 +15,7 @@
 #![deny(unsafe_code)]
 
 pub mod analog;
+pub mod binaural;
 pub mod convolve;
 pub mod crossover;
 pub mod decibels;
@@ -23,6 +24,7 @@ pub mod feedback_comb;
 pub mod formant;
 pub mod digital_ladder;
 pub mod denormals;
+pub mod drift;
 pub mod envelope;
 pub mod eq;
 pub mod fft;
@@ -30,6 +32,7 @@ pub mod grains;
 pub mod hall;
 pub mod hilbert;
 pub mod hyper;
+pub mod imager;
 pub mod files;
 pub mod ladder;
 pub mod line;

@@ -36,4 +36,4 @@ testing/tests/effects.rs: a width of 0 gives two identical sides; a width of 1 g
 
 ## 5. Open
 
-* A widener that survives being summed to mono (the sides a quarter cycle apart at every frequency) is a design, not built.
+* A widener whose mono sum is the sound is the imager (imager.md); this one scales the side there is.

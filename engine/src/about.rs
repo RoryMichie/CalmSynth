@@ -146,6 +146,20 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "binaural pan",
+        text: "A pan that places a sound as a head hears it, rather than by turning one side down. Moved to one side, the sound reaches the far ear a little later, up to two thirds of a millisecond, and duller, in the head's shadow, while the near ear hears it brighter. On headphones it sounds placed outside the head; on speakers it sounds wider and more natural than a level pan. Each ear's delay drifts slowly by a fraction of a millisecond, so the sound meanders a little, as it would through analog gear. Summed to mono it combs a little, as any delay between the sides does.",
+        inputs: &[
+            ("audio", "The sound to place. A stereo sound keeps its sides: the left is heard by the left ear and the right by the right."),
+            ("angle", "Where the sound is, in degrees: -90 fully left, 0 in front, 90 fully right. Each ear follows its own channel of it."),
+            ("head", "The head's radius, in centimetres, 8.75 an average head's. A larger head parts the ears further in time, for an exaggerated, wider placing."),
+            ("shadow", "How much of the head's shadow is heard: 1 as a head has it, the far ear dull and the near ear bright, and 0 for none, the placing by time alone."),
+            ("drift", "How far, in milliseconds, each ear's delay wanders. At 0 the sound is still; around 0.1 it meanders gently; near 1 it swims."),
+            ("drift rate", "About how often the drift changes direction, in hertz."),
+        ],
+        outputs: &[("audio", "The placed sound.")],
+        settings: &[],
+    },
+    About {
         name: "level follower",
         text: "A peak envelope follower. It measures how loud a sound is and gives that out as a value from 0 to 1. It follows the peaks of the sound rather than its average loudness, so with fast settings it traces the waveform itself. You can use it to duck one sound under another, open a filter on each drum hit, make an auto-wah, or turn the dynamics of any sound into a modulator.",
         inputs: &[
@@ -641,6 +655,22 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[],
+    },
+    About {
+        name: "imager",
+        text: "A stereo widener that leaves the mono sum exactly as it was. It makes a side from the middle of the sound and adds it, so summed to mono the side cancels and nothing is lost, combed, or quieter. Below the spread frequency the new side is a quarter of a cycle from the middle, so both sides stay as bright and as loud as each other at every frequency; above it, where the ear hears level rather than phase, the highs lean left and right in turn, a few times an octave. Its drift lets which highs lean which way wander slowly. You can use it to widen pads, leads, and mono synths with no worry about mono, on a club system or a phone.",
+        inputs: &[
+            ("audio", "The sound to widen. A stereo sound keeps its own width, and the imager's is added to it."),
+            ("width", "How much side is made, against the middle: 0 for none, 1 for as much side as middle. Wider is louder in stereo, by 1 dB at 0.5 and 3 dB at 1, and never louder in mono."),
+            ("mono below", "Below this frequency, in hertz, the sound is made mono, so bass stays in the centre. At 0 nothing is made mono."),
+            ("drift", "How far, in octaves, the frequencies where the highs lean wander either way. At 0 they stay still."),
+            ("drift rate", "About how often the drift changes direction, in hertz."),
+        ],
+        outputs: &[("audio", "The widened sound.")],
+        settings: &[
+            ("spread above", "The frequency, in hertz, above which the highs lean left and right in turn; below it both sides stay even. At the top, 20 kHz, the whole sound stays even and only its phase is spread. 1 kHz to begin with."),
+            ("density", "How many times an octave the highs turn between the sides, from 1 to 8: low for a broad spread, where whole ranges sit left or right, and high for a fine, diffuse one."),
+        ],
     },
     About {
         name: "DC blocker",

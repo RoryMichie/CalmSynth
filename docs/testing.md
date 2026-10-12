@@ -68,6 +68,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * settings.rs: what each module lists as settings, and what it refuses.
 * shards.rs: voices split among shards sound the same, through edits, and every stress patch eight ways; the host's threads asked only where two shards have voices.
 * signals.rs: what an input hears (docs/engine/modulation.md).
+* stereo.rs: the binaural pan's time and shadow between the ears and its drift, and the imager's mono sum.
 * silence.rs: muting and soloing.
 * snippets.rs: the controller's formula snippets, read from controller/CalmSynth/snippets.json.
 * spectral.rs: the spectral compressor.

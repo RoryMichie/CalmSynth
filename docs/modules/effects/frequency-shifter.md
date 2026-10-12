@@ -33,12 +33,8 @@ out = i cos(2 pi phase) + q sin(2 pi phase),   phase += shift / rate
 
 moves every component up by the shift (single-sideband modulation), and the mix mixes it with the sound.
 
-The same quadrature pair reads each band's amplitude in the multiband compressor.
+The same quadrature pair reads each band's amplitude in the multiband compressor, and makes the imager's side a quarter of a cycle from its mid (docs/modules/mixing/imager.md).
 
 ## 4. Tests
 
 dsp/src/hilbert.rs: `the_two_are_a_quarter_of_a_cycle_apart_across_the_band`, within a degree at 30 Hz, 200 Hz, 1, 5, 15, and 20 kHz at 48 kHz; `a_sine_moves_by_the_shift_and_its_mirror_is_gone`, a 1 kHz sine moved up 100 Hz and down 250 within 0.1 dB, its mirror 40 dB down or more.
-
-## 5. Open
-
-* A widener that survives mono, by the same Hilbert pair: one side cos(theta) x + sin(theta) H(x), so that the sides are a quarter cycle apart at every frequency and the mono sum's size, |1 + e^(-i pi/2)| = sqrt(2), is the same at every frequency, where a Haas delay combs, |1 + e^(-i w tau)|.

@@ -4,7 +4,7 @@
 
 Moves sound to the left or the right by turning the other side down: a balance, not an equal-power pan. At 0 both sides are as they are; at -1 the left alone is heard; at 1 the right alone. Its parameter has two channels: the left of the sound is turned down by the left of the pan, and the right by the right, so a stereo modulation may move the sides apart.
 
-A new pan is at 0.
+A new pan is at 0. To place a sound by time and tone, as a head hears it, there is the binaural pan (binaural-pan.md).
 
 Code: engine/src/modules.rs (`Pan`).
 
