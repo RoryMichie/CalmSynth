@@ -63,6 +63,7 @@ A Cargo workspace.
 * wavetables - making and changing wavetables: formulas, frames, sorting, measuring, and sound cut into frames.
 * cli - the `calmsynth` command line, for building and measuring sounds with Claude; the calmsynth skill in .claude/skills teaches it.
 * serum - reading Serum 1 presets, and serum-host, which hosts Serum's VST2 to measure it; reference/serum-preset.md says what is read.
+* dx7 - reading DX7 sysex, single voices and 32-voice banks, for the import onto the DX7 flow; dexed-host, in the serum crate, hosts Dexed's VST2 to measure it.
 * testing - for tests only: the reference scheduler, random patches, a counting allocator. Tests are in testing/tests.
 * controller - the C# controller, outside the workspace.
 
