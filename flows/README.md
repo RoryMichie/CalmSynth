@@ -6,6 +6,17 @@ Flow files (docs/engine/flows.md): each is inserted with Insert flow in the cont
     calmsynth batch flows/<name>.batch.txt --patch x.calmsynth
     calmsynth save-flow <Flow> flows/<name>.calmflow --patch x.calmsynth
 
+The analog flows from section 3 on share analog.py, the pieces an analog panel is made of, and are built in one step: `python flows/build.py juno106` writes the batch and the flow. Each is in CalmSynth-Factory's flows folder as "<name> CL.calmflow"; a change is made in its script and the file copied there.
+
+What they share:
+
+* **Knobs in the panel's numbers.** A knob is a number control from the panel's lowest to highest, 0 to 10 for most; a function of x, the knob brought to 0 to 1, works it into the input's natural units, and its description says the natural value. Where the instrument's maker published a range (an envelope's 1.5 ms to 12 s), the law runs between its ends in equal ratios; where not, the law is chosen and said to be.
+* **Switches** are choices: each option's level opens a gain, so an option not chosen is silent and, for all voices, stands still.
+* **The pulse** is two reads of one saw a width apart in phase, one taken from the other (analog.py, `pulse_pair`): band-limited at every width, moved at audio rate by the phase input, with no offset; a square's even harmonics measure 60 dB and more below its first.
+* **The cutoff is summed in octaves,** as analog synthesizers sum control voltages: a function `2 ^ x` multiplies a cutoff resting at its lowest, and the knob, the envelope by its amount, the keyboard, and the LFO are added into x.
+* **An effect after the voices** (a chorus) is in the flow between the voice sum and the output; inserted, the flow is put between the voice sum and what it fed (docs/engine/flows.md, section 4).
+* **Polyphony and glide are the patch's,** each flow's description saying how many voices its instrument had.
+
 ## 1. Minimoog
 
 minimoog.py, minimoog.calmflow: the Minimoog Model D, its panel's sections as categories, left to right. Its knobs keep the panel's numbers, 0 to 10 or -5 to 5, and each description works out what the number is in natural units; switches are choices of off and on.
@@ -69,3 +80,39 @@ At its defaults, the DX7's initial voice, A4 at velocity 100 plays 440.02 Hz at 
 * Whether the categories, labels, and choices read well: each operator is one category of 21 lines; the panel's sections (oscillator, EG, keyboard scaling) could be categories within it.
 * The exposed numbers are said as numbers; a curve, a mode, and the switches are choices by name, as the panel shows them.
 * The pitch wheel's range and step, portamento, and mono or poly are the patch's, not the flow's.
+
+## 3. Juno-106
+
+juno106.py, juno106.calmflow: the Roland Juno-106, its panel's sections as categories, left to right. Sliders are 0 to 10.
+
+### 3.1. The panel
+
+* **LFO:** rate, 0.1 to 20 Hz in equal ratios, a triangle shared by every voice; delay time, up to 3 s for the LFO to come in after a key.
+* **DCO:** range, 16', 8', 4'; LFO, the pitch bent up to 12 semitones either way, by the square of the slider so vibrato sits low on it; PWM, the pulse from a square at 0 to 5 percent at 10, by hand or swung that far by the LFO, as PWM mode says; pulse and saw, each on or off; sub osc, a square an octave down; noise, white.
+* **HPF:** four places: 0 lifts the bass below 100 Hz by 6 dB, 1 is flat, 2 and 3 cut below 240 and 720 Hz by a one-pole high pass.
+* **VCF:** frequency, 20 Hz at 0 and an octave a step; resonance, a Q from 0.5 to 400, by `0.5 * 800 ^ (x ^ 1.5)`; envelope polarity, normal or inverted; envelope, up to 10 octaves; LFO, up to 4 octaves either way; keyboard, the cutoff following the keys fully at 10.
+* **VCA:** mode, envelope or gate; level, as it comes at 5, twice at 10.
+* **ENV:** attack 1.5 ms to 3 s, decay and release 1.5 ms to 12 s (the times Roland gave), each in equal ratios, the decay and release as falls of 60 dB; sustain.
+* **Chorus:** off, I, II, or I and II.
+
+### 3.2. How it is made
+
+* The DCO is a saw and a pulse from analog.py's pulse pair, the sub a one-frame square table 12 semitones down, all running free. The mixer sums the saw and pulse, each at full when on, the sub at up to the saw's level, and the noise at up to 0.6 of it.
+* The HPF's places are a map to the cutoff of a one-pole high pass (10, 10, 240, 720 Hz) and the first place's level into a low shelf at 100 Hz.
+* The VCF is the ladder's 24 dB low pass (docs/modules/filters/ladder.md), clean at no drive, as the Juno's OTA filter is; its cutoff summed in octaves from 20 Hz. The envelope's depth is a gain, the polarity giving it 1 or -1 and the slider multiplying.
+* The LFO reaches each voice through a gain its own envelope opens, attack the delay time, so each voice brings it in from its own key.
+* The VCA's two shapes are a dry wet of the envelope and a gate (2 ms in, 5 ms out), the mode opening one.
+* The chorus is three choruses of one copy each between the voice sum and the output, the mode opening one, as a BBD chorus measured from the Juno-60 sets them: I, a 0.513 Hz swing of 1.65 to 5.35 ms; II, 0.863 Hz over the same; I and II, 9.75 Hz over 3.3 to 3.7 ms. Each is half the sound and half the delayed copy, then brought up 1.5 times, so turning it on is no quieter.
+
+### 3.3. Measured
+
+At its defaults (saw, VCF 6 with envelope 4 and keyboard 5, ENV 0, 5, 6, 4, chorus I), C3 for 1.5 s: -21.5 LUFS integrated, true peak -11.8 dBTP; the cutoff 3.7 kHz held, 9.3 kHz at the envelope's top. Chorus off -19.8 LUFS and mono, I -21.5 and II -20.9 with the sides 2 dB below the middle, I and II -22.1 with them 12.5 dB below. A chord of four notes reads -13.9 LUFS, peak -4.3 dB. The pulse at PWM 0, a square, has every even harmonic 59 dB or more below the first; at 8, 14 percent, the 7th falls into the notch at 1 / 0.14.
+
+### 3.4. Not yet heard, and open
+
+* Not heard by Rory.
+* The laws of the sliders without a published range (the LFO's rate and depths, the VCF's frequency, resonance, and envelope amounts, the HPF's places) are chosen, not measured from a Juno.
+* The Juno-60 is the same voice with an HPF slider in place of four places, an envelope as a PWM source, and an arpeggiator; the 106's flow plays its sounds.
+* The chorus's swing is a sine, the Juno's a triangle; no BBD hiss or its high cut.
+* Not made: the bender's DCO and VCF amounts (the patch's bend range bends the pitch), the LFO trigger, and the key transpose.
+

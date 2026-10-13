@@ -1,0 +1,453 @@
+# Juno-106 as a flow (flows/README.md).
+insert flow free --name "Juno-106"
+setting "Juno-106" description "A Roland Juno-106: one oscillator a voice giving a saw, a pulse with its width moved by hand or by the LFO, a square an octave down, and noise; a high pass, the four-pole low pass, an envelope, a VCA, and the chorus, laid out as its panel is, left to right: LFO, DCO, HPF, VCF, VCA, ENV, Chorus. It had six voices: set the patch to six to play it as one."
+setting "Juno-106" version 1
+insert "triangle" free --name "juno lfo" --flow "Juno-106"
+set "juno lfo" "frequency" -- 0
+insert "control" free --name "juno lfo rate control" --flow "Juno-106"
+setting "juno lfo rate control" type "number"
+setting "juno lfo rate control" label "LFO rate"
+setting "juno lfo rate control" category "LFO"
+setting "juno lfo rate control" description "From 0 to 10: at {value}, {0.1 * 200 ^ (value / 10)} Hz, a triangle shared by every voice."
+setting "juno lfo rate control" lowest -- 0
+setting "juno lfo rate control" highest -- 10
+set "juno lfo rate control" "value" -- 3
+insert "function" free --name "juno lfo rate control law" --flow "Juno-106"
+setting "juno lfo rate control law" formula "0.1 * 200 ^ x"
+modulate --name "juno lfo rate control value to juno lfo rate control law x" "juno lfo rate control" "value" "juno lfo rate control law" "x" -- 0 1
+modulate --name "juno lfo rate control law out to juno lfo frequency" "juno lfo rate control law" "out" "juno lfo" "frequency" -- 0.1 20.0
+combines "juno lfo rate control law out to juno lfo frequency" adds
+insert "control" free --name "juno lfo delay control" --flow "Juno-106"
+setting "juno lfo delay control" type "number"
+setting "juno lfo delay control" label "LFO delay time"
+setting "juno lfo delay control" category "LFO"
+setting "juno lfo delay control" description "From 0 to 10: how long the LFO takes to come in after a key, up to 3 seconds. At {value}, {3 * (value / 10) ^ 2} seconds."
+setting "juno lfo delay control" lowest -- 0
+setting "juno lfo delay control" highest -- 10
+set "juno lfo delay control" "value" -- 0
+insert "envelope" free --name "juno lfo delay env" --flow "Juno-106"
+set "juno lfo delay env" "attack" -- 0
+set "juno lfo delay env" "decay" -- 0
+set "juno lfo delay env" "sustain" -- 1
+set "juno lfo delay env" "release" -- 0.2
+insert "function" free --name "juno lfo delay control law" --flow "Juno-106"
+setting "juno lfo delay control law" formula "0.001 + 3 * x ^ 2"
+modulate --name "juno lfo delay control value to juno lfo delay control law x" "juno lfo delay control" "value" "juno lfo delay control law" "x" -- 0 1
+modulate --name "juno lfo delay control law out to juno lfo delay env attack" "juno lfo delay control law" "out" "juno lfo delay env" "attack" -- 0.001 3.001
+combines "juno lfo delay control law out to juno lfo delay env attack" adds
+insert "gain" free --name "juno lfo voice" --flow "Juno-106"
+voicing "juno lfo voice" per-voice
+connect "juno lfo" "audio" "juno lfo voice" "audio"
+modulate --name "juno lfo delay env level to juno lfo voice amplitude" "juno lfo delay env" "level" "juno lfo voice" "amplitude" -- 0 1
+insert "wavetable" free --name "juno dco saw" --flow "Juno-106"
+voicing "juno dco saw" per-voice
+setting "juno dco saw" "key tracking" 1
+setting "juno dco saw" retrigger "free running"
+table wave "juno dco saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "juno dco saw b" --flow "Juno-106"
+voicing "juno dco saw b" per-voice
+setting "juno dco saw b" "key tracking" 1
+setting "juno dco saw b" retrigger "free running"
+table wave "juno dco saw b" "2 * x - 1" --frames 1
+set "juno dco saw b" "phase" -- 0.5
+insert "gain" free --name "juno dco saw b flipped" --flow "Juno-106"
+connect "juno dco saw b" "audio" "juno dco saw b flipped" "audio"
+set "juno dco saw b flipped" "amplitude" -- -1
+insert "gain" free --name "juno dco pulse" --flow "Juno-106"
+connect "juno dco saw" "audio" "juno dco pulse" "audio"
+connect "juno dco saw b flipped" "audio" "juno dco pulse" "audio"
+insert "wavetable" free --name "juno sub" --flow "Juno-106"
+voicing "juno sub" per-voice
+setting "juno sub" "key tracking" 1
+setting "juno sub" retrigger "free running"
+table wave "juno sub" "if(x < 0.5, 1, -1)" --frames 1
+set "juno sub" "pitch" -- -12
+insert "white noise" free --name "juno noise" --flow "Juno-106"
+voicing "juno noise" per-voice
+insert "control" free --name "juno range control" --flow "Juno-106"
+setting "juno range control" type "choice"
+setting "juno range control" label "DCO range"
+setting "juno range control" category "DCO"
+setting "juno range control" description "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' an octave above."
+setting "juno range control" options "16', 8', 4'"
+set "juno range control" "choice" -- 2
+modulate --name "juno range control choice to juno dco saw pitch" "juno range control" "choice" "juno dco saw" "pitch" -- -12 12
+modulate --name "juno range control choice to juno dco saw b pitch" "juno range control" "choice" "juno dco saw b" "pitch" -- -12 12
+modulate --name "juno range control choice to juno sub pitch" "juno range control" "choice" "juno sub" "pitch" -- -12 12
+insert "control" free --name "juno dco lfo control" --flow "Juno-106"
+setting "juno dco lfo control" type "number"
+setting "juno dco lfo control" label "DCO LFO"
+setting "juno dco lfo control" category "DCO"
+setting "juno dco lfo control" description "From 0 to 10: how far the LFO bends the pitch, a vibrato at 1 or 2 and a siren at 10. At {value}, {12 * (value / 10) ^ 2} semitones either way."
+setting "juno dco lfo control" lowest -- 0
+setting "juno dco lfo control" highest -- 10
+set "juno dco lfo control" "value" -- 0
+insert "gain" free --name "juno dco lfo depth" --flow "Juno-106"
+connect "juno lfo voice" "audio" "juno dco lfo depth" "audio"
+set "juno dco lfo depth" "amplitude" -- 0
+insert "function" free --name "juno dco lfo control law" --flow "Juno-106"
+setting "juno dco lfo control law" formula "x ^ 2"
+modulate --name "juno dco lfo control value to juno dco lfo control law x" "juno dco lfo control" "value" "juno dco lfo control law" "x" -- 0 1
+modulate --name "juno dco lfo control law out to juno dco lfo depth amplitude" "juno dco lfo control law" "out" "juno dco lfo depth" "amplitude" -- 0.0 1.0
+combines "juno dco lfo control law out to juno dco lfo depth amplitude" adds
+modulate --name "juno dco lfo depth audio to juno dco saw pitch" "juno dco lfo depth" "audio" "juno dco saw" "pitch" -- -12 12
+modulate --name "juno dco lfo depth audio to juno dco saw b pitch" "juno dco lfo depth" "audio" "juno dco saw b" "pitch" -- -12 12
+modulate --name "juno dco lfo depth audio to juno sub pitch" "juno dco lfo depth" "audio" "juno sub" "pitch" -- -12 12
+insert "control" free --name "juno pwm control" --flow "Juno-106"
+setting "juno pwm control" type "number"
+setting "juno pwm control" label "DCO PWM"
+setting "juno pwm control" category "DCO"
+setting "juno pwm control" description "From 0 to 10: the pulse's width, from a square at 0 to 5 percent at 10 by hand, or swung that far and back by the LFO. At {value}, by hand, {50 - 4.5 * value} percent."
+setting "juno pwm control" lowest -- 0
+setting "juno pwm control" highest -- 10
+set "juno pwm control" "value" -- 0
+insert "control" free --name "juno pwm mode control" --flow "Juno-106"
+setting "juno pwm mode control" type "choice"
+setting "juno pwm mode control" label "DCO PWM mode"
+setting "juno pwm mode control" category "DCO"
+setting "juno pwm mode control" description "Whether the PWM slider sets the width by hand or how far the LFO swings it."
+setting "juno pwm mode control" options "LFO, manual"
+set "juno pwm mode control" "choice" -- 2
+insert "constant" free --name "juno pwm swing" --flow "Juno-106"
+set "juno pwm swing" "value" -- 0
+modulate --name "juno lfo audio to juno pwm swing value" "juno lfo" "audio" "juno pwm swing" "value" -- 0 1
+insert "gain" free --name "juno pwm by lfo" --flow "Juno-106"
+connect "juno pwm swing" "out" "juno pwm by lfo" "audio"
+modulate --name "juno pwm mode control option 1 to juno pwm by lfo amplitude" "juno pwm mode control" "option 1" "juno pwm by lfo" "amplitude" -- 0 1
+insert "constant" free --name "juno pwm by hand" --flow "Juno-106"
+set "juno pwm by hand" "value" -- 0
+modulate --name "juno pwm mode control option 2 to juno pwm by hand value" "juno pwm mode control" "option 2" "juno pwm by hand" "value" -- 0 1
+insert "gain" free --name "juno pwm narrowing" --flow "Juno-106"
+connect "juno pwm by lfo" "audio" "juno pwm narrowing" "audio"
+connect "juno pwm by hand" "out" "juno pwm narrowing" "audio"
+set "juno pwm narrowing" "amplitude" -- 0
+insert "function" free --name "juno pwm control law" --flow "Juno-106"
+setting "juno pwm control law" formula "x"
+modulate --name "juno pwm control value to juno pwm control law x" "juno pwm control" "value" "juno pwm control law" "x" -- 0 1
+modulate --name "juno pwm control law out to juno pwm narrowing amplitude" "juno pwm control law" "out" "juno pwm narrowing" "amplitude" -- 0.0 1.0
+combines "juno pwm control law out to juno pwm narrowing amplitude" adds
+modulate --name "juno pwm narrowing audio to juno dco saw b phase" "juno pwm narrowing" "audio" "juno dco saw b" "phase" -- 0.45 -0.45
+insert "control" free --name "juno saw on control" --flow "Juno-106"
+setting "juno saw on control" type "choice"
+setting "juno saw on control" label "DCO saw"
+setting "juno saw on control" category "DCO"
+setting "juno saw on control" description "The saw, on or off."
+setting "juno saw on control" options "off, on"
+set "juno saw on control" "choice" -- 2
+insert "control" free --name "juno pulse on control" --flow "Juno-106"
+setting "juno pulse on control" type "choice"
+setting "juno pulse on control" label "DCO pulse"
+setting "juno pulse on control" category "DCO"
+setting "juno pulse on control" description "The pulse, on or off; its width is the PWM's."
+setting "juno pulse on control" options "off, on"
+set "juno pulse on control" "choice" -- 1
+insert "control" free --name "juno sub level control" --flow "Juno-106"
+setting "juno sub level control" type "number"
+setting "juno sub level control" label "DCO sub osc"
+setting "juno sub level control" category "DCO"
+setting "juno sub level control" description "From 0 to 10: a square an octave below, as loud as the saw at 10."
+setting "juno sub level control" lowest -- 0
+setting "juno sub level control" highest -- 10
+set "juno sub level control" "value" -- 0
+insert "control" free --name "juno noise level control" --flow "Juno-106"
+setting "juno noise level control" type "number"
+setting "juno noise level control" label "DCO noise"
+setting "juno noise level control" category "DCO"
+setting "juno noise level control" description "From 0 to 10: white noise, beside the oscillator."
+setting "juno noise level control" lowest -- 0
+setting "juno noise level control" highest -- 10
+set "juno noise level control" "value" -- 0
+insert "gain" free --name "juno mixer" --flow "Juno-106"
+insert "gain" free --name "juno mix dco saw" --flow "Juno-106"
+connect "juno dco saw" "audio" "juno mix dco saw" "audio"
+modulate --name "juno saw on control option 2 to juno mix dco saw amplitude" "juno saw on control" "option 2" "juno mix dco saw" "amplitude" -- 0 1
+connect "juno mix dco saw" "audio" "juno mixer" "audio"
+insert "gain" free --name "juno mix dco pulse" --flow "Juno-106"
+connect "juno dco pulse" "audio" "juno mix dco pulse" "audio"
+modulate --name "juno pulse on control option 2 to juno mix dco pulse amplitude" "juno pulse on control" "option 2" "juno mix dco pulse" "amplitude" -- 0 1
+connect "juno mix dco pulse" "audio" "juno mixer" "audio"
+insert "gain" free --name "juno mix sub" --flow "Juno-106"
+connect "juno sub" "audio" "juno mix sub" "audio"
+set "juno mix sub" "amplitude" -- 0
+insert "function" free --name "juno sub level control law" --flow "Juno-106"
+setting "juno sub level control law" formula "1 * x"
+modulate --name "juno sub level control value to juno sub level control law x" "juno sub level control" "value" "juno sub level control law" "x" -- 0 1
+modulate --name "juno sub level control law out to juno mix sub amplitude" "juno sub level control law" "out" "juno mix sub" "amplitude" -- 0.0 1.0
+combines "juno sub level control law out to juno mix sub amplitude" adds
+connect "juno mix sub" "audio" "juno mixer" "audio"
+insert "gain" free --name "juno mix noise" --flow "Juno-106"
+connect "juno noise" "audio" "juno mix noise" "audio"
+set "juno mix noise" "amplitude" -- 0
+insert "function" free --name "juno noise level control law" --flow "Juno-106"
+setting "juno noise level control law" formula "0.6 * x"
+modulate --name "juno noise level control value to juno noise level control law x" "juno noise level control" "value" "juno noise level control law" "x" -- 0 1
+modulate --name "juno noise level control law out to juno mix noise amplitude" "juno noise level control law" "out" "juno mix noise" "amplitude" -- 0.0 0.6
+combines "juno noise level control law out to juno mix noise amplitude" adds
+connect "juno mix noise" "audio" "juno mixer" "audio"
+set "juno mixer" "amplitude" -- 1
+insert "control" free --name "juno hpf control" --flow "Juno-106"
+setting "juno hpf control" type "choice"
+setting "juno hpf control" label "HPF frequency"
+setting "juno hpf control" category "HPF"
+setting "juno hpf control" description "The high pass, in four places: 0 lifts the bass below about 100 hertz, 1 is flat, 2 cuts below about 240 hertz, and 3 below about 720."
+setting "juno hpf control" options "0, 1, 2, 3"
+set "juno hpf control" "choice" -- 2
+insert "high pass 6 dB" free --name "juno hpf" --flow "Juno-106"
+connect "juno mixer" "audio" "juno hpf" "audio"
+insert "map" free --name "juno hpf cutoffs" --flow "Juno-106"
+setting "juno hpf cutoffs" entries 4
+set "juno hpf cutoffs" "entry 1 in" -- 1
+set "juno hpf cutoffs" "entry 1 out" -- 10
+set "juno hpf cutoffs" "entry 2 in" -- 2
+set "juno hpf cutoffs" "entry 2 out" -- 10
+set "juno hpf cutoffs" "entry 3 in" -- 3
+set "juno hpf cutoffs" "entry 3 out" -- 240
+set "juno hpf cutoffs" "entry 4 in" -- 4
+set "juno hpf cutoffs" "entry 4 out" -- 720
+modulate --name "juno hpf control choice to juno hpf cutoffs in" "juno hpf control" "choice" "juno hpf cutoffs" "in" -- 1 4
+set "juno hpf" "cutoff" -- 0
+modulate --name "juno hpf cutoffs out to juno hpf cutoff" "juno hpf cutoffs" "out" "juno hpf" "cutoff" -- 10 720
+insert "low shelf" free --name "juno bass boost" --flow "Juno-106"
+connect "juno hpf" "audio" "juno bass boost" "audio"
+set "juno bass boost" "frequency" -- 100
+set "juno bass boost" "gain" -- 0
+modulate --name "juno hpf control option 1 to juno bass boost gain" "juno hpf control" "option 1" "juno bass boost" "gain" -- 0 6
+insert "ladder low pass 24 dB" free --name "juno vcf" --flow "Juno-106"
+connect "juno bass boost" "audio" "juno vcf" "audio"
+insert "function" free --name "juno cutoff octaves" --flow "Juno-106"
+setting "juno cutoff octaves" range any
+setting "juno cutoff octaves" formula "2 ^ x"
+set "juno vcf" "cutoff" -- 20
+modulate --name "juno cutoff octaves out to juno vcf cutoff" "juno cutoff octaves" "out" "juno vcf" "cutoff" -- 0.5 2
+combines "juno cutoff octaves out to juno vcf cutoff" multiplies
+insert "control" free --name "juno vcf freq control" --flow "Juno-106"
+setting "juno vcf freq control" type "number"
+setting "juno vcf freq control" label "VCF frequency"
+setting "juno vcf freq control" category "VCF"
+setting "juno vcf freq control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz before the envelope, LFO, and keyboard move it."
+setting "juno vcf freq control" lowest -- 0
+setting "juno vcf freq control" highest -- 10
+set "juno vcf freq control" "value" -- 6
+modulate --name "juno vcf freq control value to juno cutoff octaves x" "juno vcf freq control" "value" "juno cutoff octaves" "x" -- 0 10
+insert "control" free --name "juno vcf res control" --flow "Juno-106"
+setting "juno vcf res control" type "number"
+setting "juno vcf res control" label "VCF resonance"
+setting "juno vcf res control" category "VCF"
+setting "juno vcf res control" description "From 0 to 10: a peak at the cutoff, ringing on its own near 10. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}."
+setting "juno vcf res control" lowest -- 0
+setting "juno vcf res control" highest -- 10
+set "juno vcf res control" "value" -- 0
+set "juno vcf" "Q" -- 0
+insert "function" free --name "juno vcf res control law" --flow "Juno-106"
+setting "juno vcf res control law" formula "0.5 * 800 ^ (x ^ 1.5)"
+modulate --name "juno vcf res control value to juno vcf res control law x" "juno vcf res control" "value" "juno vcf res control law" "x" -- 0 1
+modulate --name "juno vcf res control law out to juno vcf Q" "juno vcf res control law" "out" "juno vcf" "Q" -- 0.5 400.0
+combines "juno vcf res control law out to juno vcf Q" adds
+insert "envelope" free --name "juno env" --flow "Juno-106"
+set "juno env" "attack" -- 0
+set "juno env" "decay" -- 0
+set "juno env" "sustain" -- 0
+set "juno env" "release" -- 0
+setting "juno env" "decay shape" exponential
+setting "juno env" "release shape" exponential
+insert "control" free --name "juno vcf env polarity control" --flow "Juno-106"
+setting "juno vcf env polarity control" type "choice"
+setting "juno vcf env polarity control" label "VCF envelope polarity"
+setting "juno vcf env polarity control" category "VCF"
+setting "juno vcf env polarity control" description "Whether the envelope opens the filter, normal, or closes it, inverted."
+setting "juno vcf env polarity control" options "normal, inverted"
+set "juno vcf env polarity control" "choice" -- 1
+insert "control" free --name "juno vcf env control" --flow "Juno-106"
+setting "juno vcf env control" type "number"
+setting "juno vcf env control" label "VCF envelope"
+setting "juno vcf env control" category "VCF"
+setting "juno vcf env control" description "From 0 to 10: how far the envelope moves the cutoff, up to 10 octaves at 10. At {value}, {value} octaves at the envelope's top."
+setting "juno vcf env control" lowest -- 0
+setting "juno vcf env control" highest -- 10
+set "juno vcf env control" "value" -- 4
+insert "gain" free --name "juno vcf env depth" --flow "Juno-106"
+connect "juno env" "level" "juno vcf env depth" "audio"
+set "juno vcf env depth" "amplitude" -- 0
+modulate --name "juno vcf env polarity control option 1 to juno vcf env depth amplitude" "juno vcf env polarity control" "option 1" "juno vcf env depth" "amplitude" -- 0 1
+combines "juno vcf env polarity control option 1 to juno vcf env depth amplitude" adds
+modulate --name "juno vcf env polarity control option 2 to juno vcf env depth amplitude" "juno vcf env polarity control" "option 2" "juno vcf env depth" "amplitude" -- 0 -1
+combines "juno vcf env polarity control option 2 to juno vcf env depth amplitude" adds
+insert "function" free --name "juno vcf env control law" --flow "Juno-106"
+setting "juno vcf env control law" formula "x"
+modulate --name "juno vcf env control value to juno vcf env control law x" "juno vcf env control" "value" "juno vcf env control law" "x" -- 0 1
+modulate --name "juno vcf env control law out to juno vcf env depth amplitude" "juno vcf env control law" "out" "juno vcf env depth" "amplitude" -- 0.0 1.0
+combines "juno vcf env control law out to juno vcf env depth amplitude" multiplies
+modulate --name "juno vcf env depth audio to juno cutoff octaves x" "juno vcf env depth" "audio" "juno cutoff octaves" "x" -- -10 10
+insert "control" free --name "juno vcf lfo control" --flow "Juno-106"
+setting "juno vcf lfo control" type "number"
+setting "juno vcf lfo control" label "VCF LFO"
+setting "juno vcf lfo control" category "VCF"
+setting "juno vcf lfo control" description "From 0 to 10: how far the LFO moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves."
+setting "juno vcf lfo control" lowest -- 0
+setting "juno vcf lfo control" highest -- 10
+set "juno vcf lfo control" "value" -- 0
+insert "gain" free --name "juno vcf lfo depth" --flow "Juno-106"
+connect "juno lfo voice" "audio" "juno vcf lfo depth" "audio"
+set "juno vcf lfo depth" "amplitude" -- 0
+insert "function" free --name "juno vcf lfo control law" --flow "Juno-106"
+setting "juno vcf lfo control law" formula "x"
+modulate --name "juno vcf lfo control value to juno vcf lfo control law x" "juno vcf lfo control" "value" "juno vcf lfo control law" "x" -- 0 1
+modulate --name "juno vcf lfo control law out to juno vcf lfo depth amplitude" "juno vcf lfo control law" "out" "juno vcf lfo depth" "amplitude" -- 0.0 1.0
+combines "juno vcf lfo control law out to juno vcf lfo depth amplitude" adds
+modulate --name "juno vcf lfo depth audio to juno cutoff octaves x" "juno vcf lfo depth" "audio" "juno cutoff octaves" "x" -- -4 4
+insert "control" free --name "juno vcf kybd control" --flow "Juno-106"
+setting "juno vcf kybd control" type "number"
+setting "juno vcf kybd control" label "VCF keyboard"
+setting "juno vcf kybd control" category "VCF"
+setting "juno vcf kybd control" description "From 0 to 10: how far the cutoff follows the keys, fully at 10, so the resonance whistles in tune. At {value}, {10 * value} percent."
+setting "juno vcf kybd control" lowest -- 0
+setting "juno vcf kybd control" highest -- 10
+set "juno vcf kybd control" "value" -- 5
+insert "gain" free --name "juno vcf tracking" --flow "Juno-106"
+connect "note" "pitch" "juno vcf tracking" "audio"
+set "juno vcf tracking" "amplitude" -- 0
+insert "function" free --name "juno vcf kybd control law" --flow "Juno-106"
+setting "juno vcf kybd control law" formula "x"
+modulate --name "juno vcf kybd control value to juno vcf kybd control law x" "juno vcf kybd control" "value" "juno vcf kybd control law" "x" -- 0 1
+modulate --name "juno vcf kybd control law out to juno vcf tracking amplitude" "juno vcf kybd control law" "out" "juno vcf tracking" "amplitude" -- 0.0 1.0
+combines "juno vcf kybd control law out to juno vcf tracking amplitude" adds
+modulate --name "juno vcf tracking audio to juno cutoff octaves x" "juno vcf tracking" "audio" "juno cutoff octaves" "x" -- -0.08333333333333333 0.08333333333333333
+insert "control" free --name "juno vca mode control" --flow "Juno-106"
+setting "juno vca mode control" type "choice"
+setting "juno vca mode control" label "VCA mode"
+setting "juno vca mode control" category "VCA"
+setting "juno vca mode control" description "Whether the envelope shapes the loudness, or the key alone opens and closes it, gate, as an organ's."
+setting "juno vca mode control" options "envelope, gate"
+set "juno vca mode control" "choice" -- 1
+insert "envelope" free --name "juno gate" --flow "Juno-106"
+set "juno gate" "attack" -- 0.002
+set "juno gate" "decay" -- 0
+set "juno gate" "sustain" -- 1
+set "juno gate" "release" -- 0.005
+insert "dry wet" free --name "juno vca shape" --flow "Juno-106"
+connect "juno env" "level" "juno vca shape" "dry"
+connect "juno gate" "level" "juno vca shape" "wet"
+set "juno vca shape" "dry level" -- 0
+set "juno vca shape" "wet level" -- 0
+modulate --name "juno vca mode control option 1 to juno vca shape dry level" "juno vca mode control" "option 1" "juno vca shape" "dry level" -- 0 1
+combines "juno vca mode control option 1 to juno vca shape dry level" adds
+modulate --name "juno vca mode control option 2 to juno vca shape wet level" "juno vca mode control" "option 2" "juno vca shape" "wet level" -- 0 1
+combines "juno vca mode control option 2 to juno vca shape wet level" adds
+insert "gain" free --name "juno vca" --flow "Juno-106"
+connect "juno vcf" "audio" "juno vca" "audio"
+modulate --name "juno vca shape audio to juno vca amplitude" "juno vca shape" "audio" "juno vca" "amplitude" -- -1 1
+insert "control" free --name "juno vca level control" --flow "Juno-106"
+setting "juno vca level control" type "number"
+setting "juno vca level control" label "VCA level"
+setting "juno vca level control" category "VCA"
+setting "juno vca level control" description "From 0 to 10: how loud, as it comes at 5. At {value}, {20 * log10(value / 5 + 0.000001)} dB."
+setting "juno vca level control" lowest -- 0
+setting "juno vca level control" highest -- 10
+set "juno vca level control" "value" -- 5
+insert "function" free --name "juno vca level control law" --flow "Juno-106"
+setting "juno vca level control law" formula "2 * x"
+modulate --name "juno vca level control value to juno vca level control law x" "juno vca level control" "value" "juno vca level control law" "x" -- 0 1
+modulate --name "juno vca level control law out to juno vca amplitude" "juno vca level control law" "out" "juno vca" "amplitude" -- 0.0 2.0
+combines "juno vca level control law out to juno vca amplitude" multiplies
+insert "control" free --name "juno env attack control" --flow "Juno-106"
+setting "juno env attack control" type "number"
+setting "juno env attack control" label "ENV attack"
+setting "juno env attack control" category "ENV"
+setting "juno env attack control" description "From 0 to 10: from 1.5 milliseconds to 3 seconds. At {value}, {0.0015 * 2000 ^ (value / 10)} seconds."
+setting "juno env attack control" lowest -- 0
+setting "juno env attack control" highest -- 10
+set "juno env attack control" "value" -- 0
+insert "function" free --name "juno env attack control law" --flow "Juno-106"
+setting "juno env attack control law" formula "0.0015 * 2000 ^ x"
+modulate --name "juno env attack control value to juno env attack control law x" "juno env attack control" "value" "juno env attack control law" "x" -- 0 1
+modulate --name "juno env attack control law out to juno env attack" "juno env attack control law" "out" "juno env" "attack" -- 0.0015 3.0
+combines "juno env attack control law out to juno env attack" adds
+insert "control" free --name "juno env decay control" --flow "Juno-106"
+setting "juno env decay control" type "number"
+setting "juno env decay control" label "ENV decay"
+setting "juno env decay control" category "ENV"
+setting "juno env decay control" description "From 0 to 10: from 1.5 milliseconds to 12 seconds to fall to the sustain. At {value}, {0.0015 * 8000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "juno env decay control" lowest -- 0
+setting "juno env decay control" highest -- 10
+set "juno env decay control" "value" -- 5
+insert "function" free --name "juno env decay control law" --flow "Juno-106"
+setting "juno env decay control law" formula "0.0015 * 8000 ^ x"
+modulate --name "juno env decay control value to juno env decay control law x" "juno env decay control" "value" "juno env decay control law" "x" -- 0 1
+modulate --name "juno env decay control law out to juno env decay" "juno env decay control law" "out" "juno env" "decay" -- 0.0015 12.0
+combines "juno env decay control law out to juno env decay" adds
+insert "control" free --name "juno env sustain control" --flow "Juno-106"
+setting "juno env sustain control" type "number"
+setting "juno env sustain control" label "ENV sustain"
+setting "juno env sustain control" category "ENV"
+setting "juno env sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "juno env sustain control" lowest -- 0
+setting "juno env sustain control" highest -- 10
+set "juno env sustain control" "value" -- 6
+insert "function" free --name "juno env sustain control law" --flow "Juno-106"
+setting "juno env sustain control law" formula "x"
+modulate --name "juno env sustain control value to juno env sustain control law x" "juno env sustain control" "value" "juno env sustain control law" "x" -- 0 1
+modulate --name "juno env sustain control law out to juno env sustain" "juno env sustain control law" "out" "juno env" "sustain" -- 0.0 1.0
+combines "juno env sustain control law out to juno env sustain" adds
+insert "control" free --name "juno env release control" --flow "Juno-106"
+setting "juno env release control" type "number"
+setting "juno env release control" label "ENV release"
+setting "juno env release control" category "ENV"
+setting "juno env release control" description "From 0 to 10: from 1.5 milliseconds to 12 seconds after the key. At {value}, {0.0015 * 8000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "juno env release control" lowest -- 0
+setting "juno env release control" highest -- 10
+set "juno env release control" "value" -- 4
+insert "function" free --name "juno env release control law" --flow "Juno-106"
+setting "juno env release control law" formula "0.0015 * 8000 ^ x"
+modulate --name "juno env release control value to juno env release control law x" "juno env release control" "value" "juno env release control law" "x" -- 0 1
+modulate --name "juno env release control law out to juno env release" "juno env release control law" "out" "juno env" "release" -- 0.0015 12.0
+combines "juno env release control law out to juno env release" adds
+connect "juno vca" "audio" "voice sum" "audio"
+insert "control" free --name "juno chorus control" --flow "Juno-106"
+setting "juno chorus control" type "choice"
+setting "juno chorus control" label "chorus"
+setting "juno chorus control" category "Chorus"
+setting "juno chorus control" description "The Juno's chorus: off; I, slow and wide; II, quicker and deeper; or I and II together, a fast shimmer."
+setting "juno chorus control" options "off, I, II, I and II"
+set "juno chorus control" "choice" -- 2
+insert "gain" free --name "juno out" --flow "Juno-106"
+insert "gain" free --name "juno chorus off" --flow "Juno-106"
+connect "voice sum" "audio" "juno chorus off" "audio"
+modulate --name "juno chorus control option 1 to juno chorus off amplitude" "juno chorus control" "option 1" "juno chorus off" "amplitude" -- 0 1
+connect "juno chorus off" "audio" "juno out" "audio"
+insert "chorus" free --name "juno chorus I" --flow "Juno-106"
+connect "voice sum" "audio" "juno chorus I" "audio"
+set "juno chorus I" "rate" -- 0.513
+set "juno chorus I" "delay" -- 3.5
+set "juno chorus I" "depth" -- 1.85
+set "juno chorus I" "mix" -- 0.5
+setting "juno chorus I" copies 1
+insert "gain" free --name "juno chorus I level" --flow "Juno-106"
+connect "juno chorus I" "audio" "juno chorus I level" "audio"
+set "juno chorus I level" "amplitude" -- 1.5
+modulate --name "juno chorus control option 2 to juno chorus I level amplitude" "juno chorus control" "option 2" "juno chorus I level" "amplitude" -- 0 1
+connect "juno chorus I level" "audio" "juno out" "audio"
+insert "chorus" free --name "juno chorus II" --flow "Juno-106"
+connect "voice sum" "audio" "juno chorus II" "audio"
+set "juno chorus II" "rate" -- 0.863
+set "juno chorus II" "delay" -- 3.5
+set "juno chorus II" "depth" -- 1.85
+set "juno chorus II" "mix" -- 0.5
+setting "juno chorus II" copies 1
+insert "gain" free --name "juno chorus II level" --flow "Juno-106"
+connect "juno chorus II" "audio" "juno chorus II level" "audio"
+set "juno chorus II level" "amplitude" -- 1.5
+modulate --name "juno chorus control option 3 to juno chorus II level amplitude" "juno chorus control" "option 3" "juno chorus II level" "amplitude" -- 0 1
+connect "juno chorus II level" "audio" "juno out" "audio"
+insert "chorus" free --name "juno chorus I and II" --flow "Juno-106"
+connect "voice sum" "audio" "juno chorus I and II" "audio"
+set "juno chorus I and II" "rate" -- 9.75
+set "juno chorus I and II" "delay" -- 3.5
+set "juno chorus I and II" "depth" -- 0.2
+set "juno chorus I and II" "mix" -- 0.5
+setting "juno chorus I and II" copies 1
+insert "gain" free --name "juno chorus I and II level" --flow "Juno-106"
+connect "juno chorus I and II" "audio" "juno chorus I and II level" "audio"
+set "juno chorus I and II level" "amplitude" -- 1.5
+modulate --name "juno chorus control option 4 to juno chorus I and II level amplitude" "juno chorus control" "option 4" "juno chorus I and II level" "amplitude" -- 0 1
+connect "juno chorus I and II level" "audio" "juno out" "audio"
+connect "juno out" "audio" "master" "audio"

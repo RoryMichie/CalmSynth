@@ -1,0 +1,4250 @@
+{
+  "calmsynth": 6,
+  "name": "Juno-106",
+  "voices": 16,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "master",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {
+        "bend range": 2.0,
+        "mod wheel at start": 0.0,
+        "order counts": "held keys",
+        "random seed": "by time",
+        "seed": 0.0
+      },
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.25,
+        "dB": 0.0
+      }
+    },
+    {
+      "kind": "flow",
+      "name": "Juno-106",
+      "voicing": "global",
+      "settings": {
+        "description": "A Roland Juno-106: one oscillator a voice giving a saw, a pulse with its width moved by hand or by the LFO, a square an octave down, and noise; a high pass, the four-pole low pass, an envelope, a VCA, and the chorus, laid out as its panel is, left to right: LFO, DCO, HPF, VCF, VCA, ENV, Chorus. It had six voices: set the patch to six to play it as one.",
+        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\juno106.calmflow",
+        "version": 1,
+        "voicing": "as its modules"
+      },
+      "rests": {}
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "juno lfo",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "triangle"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno lfo rate control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "From 0 to 10: at {value}, {0.1 * 200 ^ (value / 10)} Hz, a triangle shared by every voice.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO rate",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 3.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno lfo rate control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.1 * 200 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno lfo rate control value to juno lfo rate control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno lfo rate control law out to juno lfo frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 20.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 20.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno lfo delay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "From 0 to 10: how long the LFO takes to come in after a key, up to 3 seconds. At {value}, {3 * (value / 10) ^ 2} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO delay time",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "envelope",
+      "name": "juno lfo delay env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "timed",
+        "mode": "gated",
+        "release shape": "timed",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.20000000298023224,
+        "release halfway": 0.5,
+        "sustain": 1.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno lfo delay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 + 3 * x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno lfo delay control value to juno lfo delay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno lfo delay control law out to juno lfo delay env attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 3.000999927520752,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 3.000999927520752,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno lfo voice",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno lfo delay env level to juno lfo voice amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "juno dco saw",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 0
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "juno dco saw b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 1
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.5,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno dco saw b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno dco pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "juno sub",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 2
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": -12.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "noise",
+      "name": "juno noise",
+      "voicing": "per_voice",
+      "settings": {
+        "colour": "white",
+        "stereo": true
+      },
+      "rests": {},
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno range control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' an octave above.",
+        "label": "DCO range",
+        "options": "16', 8', 4'",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno range control choice to juno dco saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 3.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno range control choice to juno dco saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 3.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno range control choice to juno sub pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 3.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno dco lfo control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "From 0 to 10: how far the LFO bends the pitch, a vibrato at 1 or 2 and a siren at 10. At {value}, {12 * (value / 10) ^ 2} semitones either way.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "DCO LFO",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno dco lfo depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno dco lfo control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno dco lfo control value to juno dco lfo control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno dco lfo control law out to juno dco lfo depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno dco lfo depth audio to juno dco saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno dco lfo depth audio to juno dco saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno dco lfo depth audio to juno sub pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno pwm control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "From 0 to 10: the pulse's width, from a square at 0 to 5 percent at 10 by hand, or swung that far and back by the LFO. At {value}, by hand, {50 - 4.5 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "DCO PWM",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno pwm mode control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "Whether the PWM slider sets the width by hand or how far the LFO swings it.",
+        "label": "DCO PWM mode",
+        "options": "LFO, manual",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "constant",
+      "name": "juno pwm swing",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno lfo audio to juno pwm swing value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno pwm by lfo",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno pwm mode control option 1 to juno pwm by lfo amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "constant",
+      "name": "juno pwm by hand",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno pwm mode control option 2 to juno pwm by hand value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno pwm narrowing",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno pwm control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno pwm control value to juno pwm control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno pwm control law out to juno pwm narrowing amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno pwm narrowing audio to juno dco saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": -0.44999998807907104,
+        "minimum": 0.44999998807907104
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno saw on control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "The saw, on or off.",
+        "label": "DCO saw",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno pulse on control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "The pulse, on or off; its width is the PWM's.",
+        "label": "DCO pulse",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno sub level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "From 0 to 10: a square an octave below, as loud as the saw at 10.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "DCO sub osc",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno noise level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "DCO",
+        "description": "From 0 to 10: white noise, beside the oscillator.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "DCO noise",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno mixer",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno mix dco saw",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno saw on control option 2 to juno mix dco saw amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno mix dco pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno pulse on control option 2 to juno mix dco pulse amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno mix sub",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno sub level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno sub level control value to juno sub level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno sub level control law out to juno mix sub amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno mix noise",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno noise level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.6 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno noise level control value to juno noise level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno noise level control law out to juno mix noise amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.6000000238418579,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.6000000238418579,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno hpf control",
+      "voicing": "follow",
+      "settings": {
+        "category": "HPF",
+        "description": "The high pass, in four places: 0 lifts the bass below about 100 hertz, 1 is flat, 2 cuts below about 240 hertz, and 3 below about 720.",
+        "label": "HPF frequency",
+        "options": "0, 1, 2, 3",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "filter",
+      "name": "juno hpf",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "high pass 6 dB"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "map",
+      "name": "juno hpf cutoffs",
+      "voicing": "follow",
+      "settings": {
+        "entries": 4,
+        "lookup": "nearest"
+      },
+      "rests": {
+        "entry 1 in": 1.0,
+        "entry 1 out": 10.0,
+        "entry 2 in": 2.0,
+        "entry 2 out": 10.0,
+        "entry 3 in": 3.0,
+        "entry 3 out": 240.0,
+        "entry 4 in": 4.0,
+        "entry 4 out": 720.0,
+        "in": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno hpf control choice to juno hpf cutoffs in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 4.0,
+        "minimum": 1.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno hpf cutoffs out to juno hpf cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 720.0,
+        "lowest": 10.0
+      },
+      "rests": {
+        "maximum": 720.0,
+        "minimum": 10.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "EQ band",
+      "name": "juno bass boost",
+      "voicing": "follow",
+      "settings": {
+        "band": "low shelf"
+      },
+      "rests": {
+        "Q": 1.0,
+        "frequency": 100.0,
+        "gain": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno hpf control option 1 to juno bass boost gain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 6.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "ladder filter",
+      "name": "juno vcf",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 0.0,
+        "cutoff": 20.0,
+        "drive": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno cutoff octaves",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno cutoff octaves out to juno vcf cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vcf freq control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz before the envelope, LFO, and keyboard move it.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF frequency",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 6.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf freq control value to juno cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vcf res control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: a peak at the cutoff, ringing on its own near 10. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF resonance",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno vcf res control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * 800 ^ (x ^ 1.5)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf res control value to juno vcf res control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf res control law out to juno vcf Q",
+      "voicing": "follow",
+      "settings": {
+        "highest": 400.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 400.0,
+        "minimum": 0.5
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "envelope",
+      "name": "juno env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vcf env polarity control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "Whether the envelope opens the filter, normal, or closes it, inverted.",
+        "label": "VCF envelope polarity",
+        "options": "normal, inverted",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vcf env control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the envelope moves the cutoff, up to 10 octaves at 10. At {value}, {value} octaves at the envelope's top.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF envelope",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno vcf env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf env polarity control option 1 to juno vcf env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf env polarity control option 2 to juno vcf env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno vcf env control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf env control value to juno vcf env control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf env control law out to juno vcf env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf env depth audio to juno cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": -10.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vcf lfo control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the LFO moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF LFO",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno vcf lfo depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno vcf lfo control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf lfo control value to juno vcf lfo control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf lfo control law out to juno vcf lfo depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf lfo depth audio to juno cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 4.0,
+        "minimum": -4.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vcf kybd control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the cutoff follows the keys, fully at 10, so the resonance whistles in tune. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF keyboard",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno vcf tracking",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno vcf kybd control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf kybd control value to juno vcf kybd control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf kybd control law out to juno vcf tracking amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vcf tracking audio to juno cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.0833333358168602,
+        "minimum": -0.0833333358168602
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vca mode control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCA",
+        "description": "Whether the envelope shapes the loudness, or the key alone opens and closes it, gate, as an organ's.",
+        "label": "VCA mode",
+        "options": "envelope, gate",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "envelope",
+      "name": "juno gate",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "timed",
+        "mode": "gated",
+        "release shape": "timed",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0020000000949949026,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.004999999888241291,
+        "release halfway": 0.5,
+        "sustain": 1.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "dry wet",
+      "name": "juno vca shape",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "dry level": 0.0,
+        "wet level": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vca mode control option 1 to juno vca shape dry level",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vca mode control option 2 to juno vca shape wet level",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno vca",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vca shape audio to juno vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno vca level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCA",
+        "description": "From 0 to 10: how loud, as it comes at 5. At {value}, {20 * log10(value / 5 + 0.000001)} dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCA level",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno vca level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vca level control value to juno vca level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno vca level control law out to juno vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno env attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV",
+        "description": "From 0 to 10: from 1.5 milliseconds to 3 seconds. At {value}, {0.0015 * 2000 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV attack",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno env attack control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.0015 * 2000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env attack control value to juno env attack control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env attack control law out to juno env attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 3.0,
+        "lowest": 0.001500000013038516
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.001500000013038516
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno env decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV",
+        "description": "From 0 to 10: from 1.5 milliseconds to 12 seconds to fall to the sustain. At {value}, {0.0015 * 8000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno env decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.0015 * 8000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env decay control value to juno env decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env decay control law out to juno env decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 12.0,
+        "lowest": 0.001500000013038516
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": 0.001500000013038516
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno env sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV",
+        "description": "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV sustain",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 6.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno env sustain control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env sustain control value to juno env sustain control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env sustain control law out to juno env sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno env release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV",
+        "description": "From 0 to 10: from 1.5 milliseconds to 12 seconds after the key. At {value}, {0.0015 * 8000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV release",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "function",
+      "name": "juno env release control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.0015 * 8000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env release control value to juno env release control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno env release control law out to juno env release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 12.0,
+        "lowest": 0.001500000013038516
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": 0.001500000013038516
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "control",
+      "name": "juno chorus control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Chorus",
+        "description": "The Juno's chorus: off; I, slow and wide; II, quicker and deeper; or I and II together, a fast shimmer.",
+        "label": "chorus",
+        "options": "off, I, II, I and II",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno out",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno chorus off",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno chorus control option 1 to juno chorus off amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "chorus",
+      "name": "juno chorus I",
+      "voicing": "follow",
+      "settings": {
+        "copies": 1
+      },
+      "rests": {
+        "delay": 3.5,
+        "depth": 1.850000023841858,
+        "mix": 0.5,
+        "rate": 0.5130000114440918,
+        "rate spread": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno chorus I level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.5,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno chorus control option 2 to juno chorus I level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "chorus",
+      "name": "juno chorus II",
+      "voicing": "follow",
+      "settings": {
+        "copies": 1
+      },
+      "rests": {
+        "delay": 3.5,
+        "depth": 1.850000023841858,
+        "mix": 0.5,
+        "rate": 0.8629999756813049,
+        "rate spread": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno chorus II level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.5,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno chorus control option 3 to juno chorus II level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "chorus",
+      "name": "juno chorus I and II",
+      "voicing": "follow",
+      "settings": {
+        "copies": 1
+      },
+      "rests": {
+        "delay": 3.5,
+        "depth": 0.20000000298023224,
+        "mix": 0.5,
+        "rate": 9.75,
+        "rate spread": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "gain",
+      "name": "juno chorus I and II level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.5,
+        "dB": 0.0
+      },
+      "flow": "Juno-106"
+    },
+    {
+      "kind": "modulation",
+      "name": "juno chorus control option 4 to juno chorus I and II level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Juno-106"
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo rate control",
+        "value"
+      ],
+      "to": [
+        "juno lfo rate control value to juno lfo rate control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo rate control value to juno lfo rate control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno lfo rate control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "juno lfo rate control law out to juno lfo frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo rate control law out to juno lfo frequency",
+        "modulation"
+      ],
+      "to": [
+        "juno lfo",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo delay control",
+        "value"
+      ],
+      "to": [
+        "juno lfo delay control value to juno lfo delay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo delay control value to juno lfo delay control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno lfo delay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo delay control law",
+        "out"
+      ],
+      "to": [
+        "juno lfo delay control law out to juno lfo delay env attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo delay control law out to juno lfo delay env attack",
+        "modulation"
+      ],
+      "to": [
+        "juno lfo delay env",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo",
+        "audio"
+      ],
+      "to": [
+        "juno lfo voice",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo delay env",
+        "level"
+      ],
+      "to": [
+        "juno lfo delay env level to juno lfo voice amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo delay env level to juno lfo voice amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno lfo voice",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno dco saw b",
+        "audio"
+      ],
+      "to": [
+        "juno dco saw b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco saw",
+        "audio"
+      ],
+      "to": [
+        "juno dco pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco saw b flipped",
+        "audio"
+      ],
+      "to": [
+        "juno dco pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno range control",
+        "choice"
+      ],
+      "to": [
+        "juno range control choice to juno dco saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno range control choice to juno dco saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "juno dco saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno range control",
+        "choice"
+      ],
+      "to": [
+        "juno range control choice to juno dco saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno range control choice to juno dco saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "juno dco saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno range control",
+        "choice"
+      ],
+      "to": [
+        "juno range control choice to juno sub pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno range control choice to juno sub pitch",
+        "modulation"
+      ],
+      "to": [
+        "juno sub",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo voice",
+        "audio"
+      ],
+      "to": [
+        "juno dco lfo depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo control",
+        "value"
+      ],
+      "to": [
+        "juno dco lfo control value to juno dco lfo control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo control value to juno dco lfo control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno dco lfo control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo control law",
+        "out"
+      ],
+      "to": [
+        "juno dco lfo control law out to juno dco lfo depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo control law out to juno dco lfo depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno dco lfo depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo depth",
+        "audio"
+      ],
+      "to": [
+        "juno dco lfo depth audio to juno dco saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo depth audio to juno dco saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "juno dco saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo depth",
+        "audio"
+      ],
+      "to": [
+        "juno dco lfo depth audio to juno dco saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo depth audio to juno dco saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "juno dco saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo depth",
+        "audio"
+      ],
+      "to": [
+        "juno dco lfo depth audio to juno sub pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco lfo depth audio to juno sub pitch",
+        "modulation"
+      ],
+      "to": [
+        "juno sub",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo",
+        "audio"
+      ],
+      "to": [
+        "juno lfo audio to juno pwm swing value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo audio to juno pwm swing value",
+        "modulation"
+      ],
+      "to": [
+        "juno pwm swing",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm swing",
+        "out"
+      ],
+      "to": [
+        "juno pwm by lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm mode control",
+        "option 1"
+      ],
+      "to": [
+        "juno pwm mode control option 1 to juno pwm by lfo amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm mode control option 1 to juno pwm by lfo amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno pwm by lfo",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno pwm mode control",
+        "option 2"
+      ],
+      "to": [
+        "juno pwm mode control option 2 to juno pwm by hand value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm mode control option 2 to juno pwm by hand value",
+        "modulation"
+      ],
+      "to": [
+        "juno pwm by hand",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm by lfo",
+        "audio"
+      ],
+      "to": [
+        "juno pwm narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm by hand",
+        "out"
+      ],
+      "to": [
+        "juno pwm narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm control",
+        "value"
+      ],
+      "to": [
+        "juno pwm control value to juno pwm control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm control value to juno pwm control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno pwm control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm control law",
+        "out"
+      ],
+      "to": [
+        "juno pwm control law out to juno pwm narrowing amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm control law out to juno pwm narrowing amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno pwm narrowing",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm narrowing",
+        "audio"
+      ],
+      "to": [
+        "juno pwm narrowing audio to juno dco saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pwm narrowing audio to juno dco saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "juno dco saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco saw",
+        "audio"
+      ],
+      "to": [
+        "juno mix dco saw",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno saw on control",
+        "option 2"
+      ],
+      "to": [
+        "juno saw on control option 2 to juno mix dco saw amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno saw on control option 2 to juno mix dco saw amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno mix dco saw",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno mix dco saw",
+        "audio"
+      ],
+      "to": [
+        "juno mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno dco pulse",
+        "audio"
+      ],
+      "to": [
+        "juno mix dco pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pulse on control",
+        "option 2"
+      ],
+      "to": [
+        "juno pulse on control option 2 to juno mix dco pulse amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno pulse on control option 2 to juno mix dco pulse amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno mix dco pulse",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno mix dco pulse",
+        "audio"
+      ],
+      "to": [
+        "juno mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno sub",
+        "audio"
+      ],
+      "to": [
+        "juno mix sub",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno sub level control",
+        "value"
+      ],
+      "to": [
+        "juno sub level control value to juno sub level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno sub level control value to juno sub level control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno sub level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno sub level control law",
+        "out"
+      ],
+      "to": [
+        "juno sub level control law out to juno mix sub amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno sub level control law out to juno mix sub amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno mix sub",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno mix sub",
+        "audio"
+      ],
+      "to": [
+        "juno mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno noise",
+        "audio"
+      ],
+      "to": [
+        "juno mix noise",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno noise level control",
+        "value"
+      ],
+      "to": [
+        "juno noise level control value to juno noise level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno noise level control value to juno noise level control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno noise level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno noise level control law",
+        "out"
+      ],
+      "to": [
+        "juno noise level control law out to juno mix noise amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno noise level control law out to juno mix noise amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno mix noise",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno mix noise",
+        "audio"
+      ],
+      "to": [
+        "juno mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno mixer",
+        "audio"
+      ],
+      "to": [
+        "juno hpf",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno hpf control",
+        "choice"
+      ],
+      "to": [
+        "juno hpf control choice to juno hpf cutoffs in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno hpf control choice to juno hpf cutoffs in",
+        "modulation"
+      ],
+      "to": [
+        "juno hpf cutoffs",
+        "in"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno hpf cutoffs",
+        "out"
+      ],
+      "to": [
+        "juno hpf cutoffs out to juno hpf cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno hpf cutoffs out to juno hpf cutoff",
+        "modulation"
+      ],
+      "to": [
+        "juno hpf",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno hpf",
+        "audio"
+      ],
+      "to": [
+        "juno bass boost",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno hpf control",
+        "option 1"
+      ],
+      "to": [
+        "juno hpf control option 1 to juno bass boost gain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno hpf control option 1 to juno bass boost gain",
+        "modulation"
+      ],
+      "to": [
+        "juno bass boost",
+        "gain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno bass boost",
+        "audio"
+      ],
+      "to": [
+        "juno vcf",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "juno cutoff octaves out to juno vcf cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno cutoff octaves out to juno vcf cutoff",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno vcf freq control",
+        "value"
+      ],
+      "to": [
+        "juno vcf freq control value to juno cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf freq control value to juno cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "juno cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf res control",
+        "value"
+      ],
+      "to": [
+        "juno vcf res control value to juno vcf res control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf res control value to juno vcf res control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf res control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf res control law",
+        "out"
+      ],
+      "to": [
+        "juno vcf res control law out to juno vcf Q",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf res control law out to juno vcf Q",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf",
+        "Q"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env",
+        "level"
+      ],
+      "to": [
+        "juno vcf env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env polarity control",
+        "option 1"
+      ],
+      "to": [
+        "juno vcf env polarity control option 1 to juno vcf env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env polarity control option 1 to juno vcf env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env polarity control",
+        "option 2"
+      ],
+      "to": [
+        "juno vcf env polarity control option 2 to juno vcf env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env polarity control option 2 to juno vcf env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env control",
+        "value"
+      ],
+      "to": [
+        "juno vcf env control value to juno vcf env control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env control value to juno vcf env control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf env control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env control law",
+        "out"
+      ],
+      "to": [
+        "juno vcf env control law out to juno vcf env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env control law out to juno vcf env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno vcf env depth",
+        "audio"
+      ],
+      "to": [
+        "juno vcf env depth audio to juno cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf env depth audio to juno cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "juno cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno lfo voice",
+        "audio"
+      ],
+      "to": [
+        "juno vcf lfo depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf lfo control",
+        "value"
+      ],
+      "to": [
+        "juno vcf lfo control value to juno vcf lfo control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf lfo control value to juno vcf lfo control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf lfo control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf lfo control law",
+        "out"
+      ],
+      "to": [
+        "juno vcf lfo control law out to juno vcf lfo depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf lfo control law out to juno vcf lfo depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf lfo depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf lfo depth",
+        "audio"
+      ],
+      "to": [
+        "juno vcf lfo depth audio to juno cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf lfo depth audio to juno cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "juno cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "juno vcf tracking",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf kybd control",
+        "value"
+      ],
+      "to": [
+        "juno vcf kybd control value to juno vcf kybd control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf kybd control value to juno vcf kybd control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf kybd control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf kybd control law",
+        "out"
+      ],
+      "to": [
+        "juno vcf kybd control law out to juno vcf tracking amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf kybd control law out to juno vcf tracking amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno vcf tracking",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf tracking",
+        "audio"
+      ],
+      "to": [
+        "juno vcf tracking audio to juno cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf tracking audio to juno cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "juno cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env",
+        "level"
+      ],
+      "to": [
+        "juno vca shape",
+        "dry"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno gate",
+        "level"
+      ],
+      "to": [
+        "juno vca shape",
+        "wet"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca mode control",
+        "option 1"
+      ],
+      "to": [
+        "juno vca mode control option 1 to juno vca shape dry level",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca mode control option 1 to juno vca shape dry level",
+        "modulation"
+      ],
+      "to": [
+        "juno vca shape",
+        "dry level"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca mode control",
+        "option 2"
+      ],
+      "to": [
+        "juno vca mode control option 2 to juno vca shape wet level",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca mode control option 2 to juno vca shape wet level",
+        "modulation"
+      ],
+      "to": [
+        "juno vca shape",
+        "wet level"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vcf",
+        "audio"
+      ],
+      "to": [
+        "juno vca",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca shape",
+        "audio"
+      ],
+      "to": [
+        "juno vca shape audio to juno vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca shape audio to juno vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno vca level control",
+        "value"
+      ],
+      "to": [
+        "juno vca level control value to juno vca level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca level control value to juno vca level control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno vca level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca level control law",
+        "out"
+      ],
+      "to": [
+        "juno vca level control law out to juno vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca level control law out to juno vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno env attack control",
+        "value"
+      ],
+      "to": [
+        "juno env attack control value to juno env attack control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env attack control value to juno env attack control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno env attack control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env attack control law",
+        "out"
+      ],
+      "to": [
+        "juno env attack control law out to juno env attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env attack control law out to juno env attack",
+        "modulation"
+      ],
+      "to": [
+        "juno env",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env decay control",
+        "value"
+      ],
+      "to": [
+        "juno env decay control value to juno env decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env decay control value to juno env decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno env decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env decay control law",
+        "out"
+      ],
+      "to": [
+        "juno env decay control law out to juno env decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env decay control law out to juno env decay",
+        "modulation"
+      ],
+      "to": [
+        "juno env",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env sustain control",
+        "value"
+      ],
+      "to": [
+        "juno env sustain control value to juno env sustain control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env sustain control value to juno env sustain control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno env sustain control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env sustain control law",
+        "out"
+      ],
+      "to": [
+        "juno env sustain control law out to juno env sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env sustain control law out to juno env sustain",
+        "modulation"
+      ],
+      "to": [
+        "juno env",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env release control",
+        "value"
+      ],
+      "to": [
+        "juno env release control value to juno env release control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env release control value to juno env release control law x",
+        "modulation"
+      ],
+      "to": [
+        "juno env release control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env release control law",
+        "out"
+      ],
+      "to": [
+        "juno env release control law out to juno env release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno env release control law out to juno env release",
+        "modulation"
+      ],
+      "to": [
+        "juno env",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno vca",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "juno chorus off",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control",
+        "option 1"
+      ],
+      "to": [
+        "juno chorus control option 1 to juno chorus off amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control option 1 to juno chorus off amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno chorus off",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno chorus off",
+        "audio"
+      ],
+      "to": [
+        "juno out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "juno chorus I",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus I",
+        "audio"
+      ],
+      "to": [
+        "juno chorus I level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control",
+        "option 2"
+      ],
+      "to": [
+        "juno chorus control option 2 to juno chorus I level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control option 2 to juno chorus I level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno chorus I level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno chorus I level",
+        "audio"
+      ],
+      "to": [
+        "juno out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "juno chorus II",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus II",
+        "audio"
+      ],
+      "to": [
+        "juno chorus II level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control",
+        "option 3"
+      ],
+      "to": [
+        "juno chorus control option 3 to juno chorus II level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control option 3 to juno chorus II level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno chorus II level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno chorus II level",
+        "audio"
+      ],
+      "to": [
+        "juno out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "juno chorus I and II",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus I and II",
+        "audio"
+      ],
+      "to": [
+        "juno chorus I and II level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control",
+        "option 4"
+      ],
+      "to": [
+        "juno chorus control option 4 to juno chorus I and II level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno chorus control option 4 to juno chorus I and II level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "juno chorus I and II level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "juno chorus I and II level",
+        "audio"
+      ],
+      "to": [
+        "juno out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "juno out",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": [
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    }
+  ]
+}
