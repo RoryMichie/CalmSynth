@@ -180,7 +180,7 @@ use crate::module::{
 /// where the frame is, between two frames bin by bin in a straight line, with the harmonics that
 /// would pass half the sample rate at the voice's pitch left out, made into one cycle by the
 /// inverse Fourier transform. The wave is built at the note's first sample, and again every
-/// rebuild time, 7 ms to begin with, counted in samples from the note's start and staggered by
+/// rebuild time, 3 ms to begin with, counted in samples from the note's start and staggered by
 /// the voice's number, from the pitch and frame at that sample, so that when it is built does not
 /// depend on how the host cuts its blocks and the voices of a chord do not all build at once; and
 /// over the rebuild time after, the voice fades from the wave before to the new one. Where neither
@@ -386,8 +386,11 @@ impl WavetableOscillator {
     /// Where the copy FM depth rests, in cycles.
     pub const COPY_FM_DEPTH_REST: f32 = 0.25;
 
-    /// The rebuild time a new oscillator has, in milliseconds.
-    pub const REBUILD_MILLISECONDS: f64 = 7.0;
+    /// The rebuild time a new oscillator has, in milliseconds: 3, which follows a frame moved at
+    /// up to about 67 Hz cleanly (200 / T), for about twice the cost of 7.
+    pub const REBUILD_MILLISECONDS: f64 = 3.0;
+    /// The rebuild time an oscillator saved before 3 was the default had, which it keeps.
+    pub const OLD_REBUILD_MILLISECONDS: f64 = 7.0;
 
     /// A wavetable at a multiple of the note's frequency, which starts its wave with the note and
     /// rests at its first frame.

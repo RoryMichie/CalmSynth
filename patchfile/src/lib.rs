@@ -778,6 +778,11 @@ pub fn load_finding(
                     if module.kind == "wavetable oscillator" && !module.settings.contains_key("random seed") {
                         settings.push(("random seed".into(), Value::from("by note")));
                     }
+                    // And one saved before it had a rebuild time rebuilt every 7 ms, where a new
+                    // one rebuilds every 3.
+                    if module.kind == "wavetable oscillator" && !module.settings.contains_key("rebuild time") {
+                        settings.push(("rebuild time".into(), Value::from(calmsynth_engine::modules::WavetableOscillator::OLD_REBUILD_MILLISECONDS)));
+                    }
                     settings.sort_by_key(|(name, _)| {
                         listed.iter().position(|&l| l == name).unwrap_or(usize::MAX)
                     });

@@ -145,7 +145,8 @@ fn sweeping_the_frame_never_jumps_more_than_the_frames_themselves() {
 fn a_jump_in_the_frame_is_faded_over_from_the_next_wave() {
     // A square LFO at 1 Hz holds the frame at 0, a sine, for its first half second and at 1, a
     // square, for its second: from its highest to its lowest, the modulation runs from 0 to 1.
-    let every = 336; // 7 ms at 48 kHz.
+    // The rebuild time, 3 ms to begin with, at 48 kHz.
+    let every = (WavetableOscillator::REBUILD_MILLISECONDS * 48.0).round() as usize;
     let mut patch = Document::new();
     let table = patch.add(WavetableOscillator::hertz(test_table(), 110.0));
     let step = patch.add(Oscillator::hertz(1.0).shaped(Shape::Square));

@@ -112,6 +112,38 @@ fn a_wavetable_oscillator_saved_without_an_interpolation_or_seed_plays_as_it_did
     assert_eq!(choice(loaded.module(old).unwrap(), "random seed"), Some("by note"));
 }
 
+/// A new wavetable oscillator rebuilds its wave every 3 ms; one saved at 7 keeps 7, and one
+/// saved before the setting existed loads at 7, as it played.
+#[test]
+fn a_wavetable_oscillator_saved_without_a_rebuild_time_rebuilds_every_7_ms() {
+    use calmsynth_engine::settings::SettingValue;
+    let rebuild = |spec: &dyn ModuleSpec| {
+        spec.settings()
+            .into_iter()
+            .find(|setting| setting.name == "rebuild time")
+            .map(|setting| match setting.value {
+                SettingValue::Number { value, .. } => value,
+                _ => unreachable!(),
+            })
+    };
+    let made = calmsynth_patchfile::blank("wavetable oscillator").unwrap();
+    assert_eq!(rebuild(&*made), Some(3.0));
+    let mut patch = calmsynth_engine::Document::new();
+    let id = patch.add_named(made, "WT1".into());
+    let mut saved = save(&patch, None);
+    let module = saved.modules.iter_mut().find(|module| module.name == "WT1").unwrap();
+    assert_eq!(module.settings.get("rebuild time").and_then(|v| v.as_f64()), Some(3.0));
+    module.settings.insert("rebuild time".into(), 7.0.into());
+    let loaded = load_with(&saved, &blank).unwrap();
+    let (kept, _) = loaded.modules().find(|(other, _)| loaded.name(*other) == patch.name(id)).unwrap();
+    assert_eq!(rebuild(loaded.module(kept).unwrap()), Some(7.0));
+    let module = saved.modules.iter_mut().find(|module| module.name == "WT1").unwrap();
+    module.settings.remove("rebuild time");
+    let loaded = load_with(&saved, &blank).unwrap();
+    let (old, _) = loaded.modules().find(|(other, _)| loaded.name(*other) == patch.name(id)).unwrap();
+    assert_eq!(rebuild(loaded.module(old).unwrap()), Some(7.0));
+}
+
 /// A glide saved before it could bend or glide always loads straight and not always, and a file
 /// with neither changed says neither; one bent and always keeps both.
 #[test]
