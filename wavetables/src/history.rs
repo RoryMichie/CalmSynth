@@ -24,6 +24,29 @@ pub const DETUNE_HARMONICS: (usize, usize) = (12, 95);
 /// The bands coherence is measured in, by their first harmonics: 8 to 15, 16 to 31, and on.
 pub const COHERENCE_BANDS: [usize; 5] = [8, 16, 32, 64, 128];
 
+/// The bands the wobble is measured in, by their first harmonics: 2 to 3, 4 to 7, and on to 64
+/// to 127.
+pub const WOBBLE_BANDS: [usize; 6] = [2, 4, 8, 16, 32, 64];
+
+/// How each harmonic's level and phase wobble across the frames, in one band of
+/// [`WOBBLE_BANDS`], each harmonic counted by its share of the band's power.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wobble {
+    /// The depth: the standard deviation of a harmonic's level across the frames, in dB.
+    pub depth: f64,
+    /// A harmonic's level's change from one frame to the next, in dB, on average.
+    pub step: f64,
+    /// A harmonic's phase's change from one frame to the next, its steady drift taken out, in
+    /// radians, on average.
+    pub phase: f64,
+    /// How fast the level wobbles: the centroid of the spectrum of its movement across the
+    /// frames, in cycles per 256 frames (a whole table of Serum's).
+    pub rate: f64,
+    /// The mean correlation between the level series of neighbouring harmonics: near 1 where
+    /// they rise and fall together, near 0 where each moves alone.
+    pub neighbours: f64,
+}
+
 /// How many octave bands the slope is said in, from the fundamental: harmonic 1, 2 to 3, 4 to
 /// 7, and on to 512 to 1023.
 pub const OCTAVES: usize = 10;
@@ -58,6 +81,8 @@ pub struct History {
     /// Where the change from one frame to the next is far larger every so many frames than
     /// between: that many frames, and how many times the mean the larger change is.
     pub steps: Option<(usize, f64)>,
+    /// For each of [`WOBBLE_BANDS`], how its harmonics wobble across the frames.
+    pub wobble: Vec<Wobble>,
 }
 
 /// Lumpiness of a saw resampled with fresh random phases under a falling ramp of 2 bars, eight
@@ -74,6 +99,33 @@ impl History {
             .enumerate()
             .min_by(|a, b| (a.1 - self.lumpiness).abs().total_cmp(&(b.1 - self.lumpiness).abs()))
             .map_or(1, |(place, _)| place + 1)
+    }
+
+    /// How far this table's wobble stands from another's: the root mean square, over the bands
+    /// from harmonic 4 to 127, of the natural log of the ratio of each of the depth, step,
+    /// phase, and rate (each held to at least 0.001), and four times the difference of the
+    /// neighbours' correlation, summed in a band and averaged over the bands. 0 the same.
+    pub fn wobble_distance(&self, other: &History) -> f64 {
+        let (mut sum, mut bands) = (0.0, 0);
+        for (a, b) in self.wobble.iter().zip(&other.wobble).skip(1) {
+            let mut band = 0.0;
+            let mut any = false;
+            for (x, y) in [(a.depth, b.depth), (a.step, b.step), (a.phase, b.phase), (a.rate, b.rate)] {
+                if x.is_finite() && y.is_finite() {
+                    band += libm::log(x.max(1e-3) / y.max(1e-3)).powi(2);
+                    any = true;
+                }
+            }
+            if a.neighbours.is_finite() && b.neighbours.is_finite() {
+                band += 4.0 * (a.neighbours - b.neighbours).powi(2);
+                any = true;
+            }
+            if any {
+                sum += band;
+                bands += 1;
+            }
+        }
+        if bands == 0 { f64::NAN } else { libm::sqrt(sum / bands as f64) }
     }
 
     /// For `copies` copies spaced evenly at one level, how far the outermost would be, in cents,
@@ -206,7 +258,102 @@ pub fn history(frames: &[Vec<(f64, f64)>]) -> History {
         octaves,
         slope,
         steps: steps(count, width, &at),
+        wobble: wobble(count, width, &at),
     }
+}
+
+/// The wobble of each of [`WOBBLE_BANDS`]: for each harmonic, its level in dB frame by frame
+/// (held to 120 dB under the loudest harmonic of the table) and its phase, and from them the
+/// measures of [`Wobble`]; each band's harmonics within 80 dB of the loudest, weighted by their
+/// mean power. The rate is the centroid of the level's movement, its mean taken out and under a
+/// Hann window, transformed over the frames, in cycles per 256 frames. The neighbours'
+/// correlation is over each harmonic and the next one heard in the band, so that an odd-only
+/// table pairs its odd harmonics; a harmonic whose level does not move is left out of it.
+fn wobble(count: usize, width: usize, at: &dyn Fn(usize, usize) -> C) -> Vec<Wobble> {
+    let none = Wobble { depth: f64::NAN, step: f64::NAN, phase: f64::NAN, rate: f64::NAN, neighbours: f64::NAN };
+    if count < 8 {
+        return WOBBLE_BANDS.iter().map(|_| none.clone()).collect();
+    }
+    let mean_power: Vec<f64> = (1..=width).map(|h| (0..count).map(|k| at(k, h).norm()).sum::<f64>() / count as f64).collect();
+    let loudest_power = mean_power.iter().copied().fold(0.0, f64::max);
+    let loudest = (0..count)
+        .flat_map(|k| (1..=width).map(move |h| (k, h)))
+        .map(|(k, h)| at(k, h).norm())
+        .fold(0.0, f64::max);
+    let floor = loudest * 1e-12;
+    let window: Vec<f64> = (0..count)
+        .map(|k| 0.5 - 0.5 * libm::cos(TAU * k as f64 / (count - 1) as f64))
+        .collect();
+    WOBBLE_BANDS
+        .iter()
+        .map(|&first| {
+            let last = (2 * first - 1).min(width);
+            let heard: Vec<usize> = (first..=last).filter(|&h| loudest_power > 0.0 && mean_power[h - 1] > loudest_power * 1e-8).collect();
+            if heard.is_empty() {
+                return none.clone();
+            }
+            let total: f64 = heard.iter().map(|&h| mean_power[h - 1]).sum();
+            let (mut depth, mut step, mut phase) = (0.0, 0.0, 0.0);
+            let (mut rate, mut rate_weight) = (0.0, 0.0);
+            let mut moving: Vec<(usize, Vec<f64>)> = Vec::new();
+            for &h in &heard {
+                let share = mean_power[h - 1] / total;
+                let levels: Vec<f64> = (0..count).map(|k| 10.0 * libm::log10(at(k, h).norm().max(floor))).collect();
+                let mean = levels.iter().sum::<f64>() / count as f64;
+                let deviations: Vec<f64> = levels.iter().map(|l| l - mean).collect();
+                let spread = libm::sqrt(deviations.iter().map(|d| d * d).sum::<f64>() / count as f64);
+                depth += share * spread;
+                step += share * levels.windows(2).map(|pair| (pair[1] - pair[0]).abs()).sum::<f64>() / (count - 1) as f64;
+                // The phase's turn from each frame to the next, as the shortest way round.
+                let turns: Vec<f64> = (0..count - 1)
+                    .map(|k| {
+                        let (a, b) = (at(k, h), at(k + 1, h));
+                        // b times a's conjugate.
+                        libm::atan2(b.1 * a.0 - b.0 * a.1, b.0 * a.0 + b.1 * a.1)
+                    })
+                    .collect();
+                let drift = turns.iter().sum::<f64>() / turns.len() as f64;
+                phase += share * turns.iter().map(|t| (t - drift).abs()).sum::<f64>() / turns.len() as f64;
+                let (mut power, mut moment) = (0.0, 0.0);
+                for j in 0..=count / 2 {
+                    let mut sum = C(0.0, 0.0);
+                    for (k, d) in deviations.iter().enumerate() {
+                        let (s, c) = libm::sincos(-TAU * (j * k) as f64 / count as f64);
+                        sum.0 += d * window[k] * c;
+                        sum.1 += d * window[k] * s;
+                    }
+                    power += sum.norm();
+                    moment += sum.norm() * j as f64 * 256.0 / count as f64;
+                }
+                if spread > 1e-6 && power > 0.0 {
+                    rate += share * moment / power;
+                    rate_weight += share;
+                }
+                if spread > 1e-6 {
+                    moving.push((h, deviations.iter().map(|d| d / spread).collect()));
+                }
+            }
+            // Each heard harmonic with the next heard one, where both move.
+            let mut correlations = Vec::new();
+            for pair in heard.windows(2) {
+                let find = |h: usize| moving.iter().find(|(m, _)| *m == h).map(|(_, v)| v);
+                if let (Some(a), Some(b)) = (find(pair[0]), find(pair[1])) {
+                    correlations.push(a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>() / count as f64);
+                }
+            }
+            Wobble {
+                depth,
+                step,
+                phase,
+                rate: if rate_weight > 0.0 { rate / rate_weight } else { f64::NAN },
+                neighbours: if correlations.is_empty() {
+                    f64::NAN
+                } else {
+                    correlations.iter().sum::<f64>() / correlations.len() as f64
+                },
+            }
+        })
+        .collect()
 }
 
 /// The detune spectrum's root mean square and mean, in cents: each harmonic's movement across
@@ -347,6 +494,77 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    /// A table of `frames` frames of a saw through Serum's Hyper resampled, a period to a
+    /// frame: the saw at 4/9 and seven copies of it, each delayed by `depth` periods times
+    /// |p - 1/2| as its phase p turns at its own multiple of `rate` cycles per 256 frames, from
+    /// the phases Serum's begin at (docs/modules/effects/unison-effect.md, section 3).
+    fn chorus(frames: usize, depth: f64, rate: f64) -> Vec<Vec<(f64, f64)>> {
+        const RATES: [f64; 7] = [0.980476, 1.062165, 0.889977, 1.296840, 0.707107, 1.542211, 0.594604];
+        const PHASES: [f64; 7] = [0.995, 0.942, 0.827, 0.436, 0.391, 0.604, 0.902];
+        (0..frames)
+            .map(|k| {
+                (1..=256)
+                    .map(|h| {
+                        let (mut re, mut im) = (4.0 / 9.0 / h as f64, 0.0);
+                        for (multiple, start) in RATES.iter().zip(PHASES) {
+                            let p = (start + multiple * rate * k as f64 / 256.0) % 1.0;
+                            let delay = depth * (p - 0.5).abs();
+                            re += libm::cos(-TAU * h as f64 * delay) / h as f64;
+                            im += libm::sin(-TAU * h as f64 * delay) / h as f64;
+                        }
+                        (libm::sqrt(re * re + im * im), libm::atan2(im, re) / TAU)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Eight copies spaced evenly within 4 cents either way, their phases at random.
+    fn spread_unison(frames: usize, seed: u64) -> Vec<Vec<(f64, f64)>> {
+        let mut state = seed;
+        let cents: Vec<f64> = (0..8).map(|i| -4.0 + 8.0 * i as f64 / 7.0).collect();
+        let phases: Vec<f64> = (0..8)
+            .map(|_| {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                (state >> 11) as f64 / (1u64 << 53) as f64
+            })
+            .collect();
+        unison(frames, &cents, &phases, false)
+    }
+
+    #[test]
+    fn a_chorus_slides_broad_shapes_where_a_unison_flickers_harmonics_alone() {
+        // Hyper's seven copies 0.43 periods deep (20 ms at the resample's F0) at 0.09 Hz, about a
+        // cycle a table; eight unison copies 4 cents out at random phases.
+        let sliding = history(&chorus(248, 0.43, 1.0));
+        let flickering = history(&spread_unison(248, 7));
+        for band in 3..6 {
+            assert!(sliding.wobble[band].neighbours > 0.6, "{:?}", sliding.wobble);
+            assert!(flickering.wobble[band].neighbours.abs() < 0.2, "{:?}", flickering.wobble);
+        }
+        // Twice as fast, the top band's level and phase step further from frame to frame, and
+        // its wobble is quicker.
+        let faster = history(&chorus(248, 0.43, 2.0));
+        let (slow, fast) = (&sliding.wobble[5], &faster.wobble[5]);
+        assert!(fast.step > 1.1 * slow.step && fast.phase > 1.1 * slow.phase && fast.rate > 1.1 * slow.rate, "{slow:?} {fast:?}");
+        // A table stands nowhere from itself, near another unison like it, and far from a
+        // chorus.
+        assert_eq!(sliding.wobble_distance(&sliding), 0.0);
+        let near = flickering.wobble_distance(&history(&spread_unison(248, 99)));
+        let far = sliding.wobble_distance(&flickering);
+        assert!(near < 0.5 && far > 1.2 && far > 3.0 * near, "{near} {far}");
+        assert!(sliding.wobble_distance(&faster) > 0.8, "{}", sliding.wobble_distance(&faster));
+    }
+
+    #[test]
+    fn a_still_table_does_not_wobble() {
+        let still = history(&unison(64, &[0.0], &[0.0], false));
+        for band in &still.wobble {
+            assert!(band.depth < 1e-9 && band.step < 1e-9 && band.phase < 1e-9, "{band:?}");
+            assert!(band.rate.is_nan() && band.neighbours.is_nan(), "{band:?}");
+        }
     }
 
     fn close(a: f64, b: f64, within: f64) -> bool {

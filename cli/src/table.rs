@@ -46,6 +46,10 @@ pub enum TableArg {
         /// more, which hold a resample's onset.
         #[arg(long)]
         frames: Option<String>,
+        /// A table's file, .wav or .wt, whose wobble to measure this one's against: by default
+        /// all but its first 8 frames if it has 64 or more, whatever --frames says of this one.
+        #[arg(long)]
+        against: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -368,19 +372,11 @@ pub fn history(
     module: Option<&str>,
     file: Option<&std::path::Path>,
     range: Option<&str>,
+    against: Option<&std::path::Path>,
     json: bool,
 ) -> Result<(), String> {
     let (title, frames): (String, Vec<Vec<(f64, f64)>>) = match (file, module, session) {
-        (Some(file), _, _) => {
-            let bytes = std::fs::read(file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
-            let table = calmsynth_dsp::wavetable::Wavetable::from_file_bytes(&bytes, None)
-                .map_err(|error| format!("{} is not a table: {error}", file.display()))?;
-            let table = calmsynth_wavetables::Table::from_wavetable(&table);
-            let frames = (0..table.frames())
-                .map(|frame| (1..=calmsynth_dsp::wavetable::MOST_HARMONICS).map(|h| table.harmonic(frame, h)).collect())
-                .collect();
-            (format!("{}", file.display()), frames)
-        }
+        (Some(file), _, _) => (format!("{}", file.display()), file_frames(file)?),
         (None, Some(module), Some(session)) => {
             let patch = session.patch();
             let found = show::find_module(&patch, module)?;
@@ -410,6 +406,15 @@ pub fn history(
         return Err(format!("the table has {} frame{}", count, if count == 1 { "" } else { "s" }));
     }
     let measured = calmsynth_wavetables::history::history(&frames[first as usize - 1..last as usize]);
+    let distance = match against {
+        Some(other) => {
+            let theirs = file_frames(other)?;
+            let skip = if theirs.len() >= 64 { 8 } else { 0 };
+            let theirs = calmsynth_wavetables::history::history(&theirs[skip..]);
+            Some((other, measured.wobble_distance(&theirs)))
+        }
+        None => None,
+    };
     if json {
         let number = |v: f64| if v.is_finite() { serde_json::json!(v) } else { serde_json::Value::Null };
         let value = serde_json::json!({
@@ -427,6 +432,17 @@ pub fn history(
             "octaves_db": measured.octaves.iter().map(|&v| number(v)).collect::<Vec<_>>(),
             "slope_db_an_octave": number(measured.slope),
             "steps": measured.steps.map(|(m, times)| serde_json::json!({"frames": m, "times_the_mean": times})),
+            "wobble": calmsynth_wavetables::history::WOBBLE_BANDS.iter().zip(&measured.wobble)
+                .map(|(&band, w)| serde_json::json!({
+                    "harmonics": [band, 2 * band - 1],
+                    "depth_db": number(w.depth),
+                    "step_db": number(w.step),
+                    "phase_step_radians": number(w.phase),
+                    "rate_cycles_per_256_frames": number(w.rate),
+                    "neighbours": number(w.neighbours),
+                }))
+                .collect::<Vec<_>>(),
+            "against": distance.map(|(other, d)| serde_json::json!({"file": other.display().to_string(), "wobble_distance": number(d)})),
         });
         println!("{}", serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?);
         return Ok(());
@@ -434,7 +450,43 @@ pub fn history(
     for line in history_lines(&title, first, last, &measured) {
         println!("{line}");
     }
+    if let Some((other, d)) = distance {
+        println!("{}", against_line(other, d));
+    }
     Ok(())
+}
+
+/// A table's file read as its frames' harmonics, amplitude and phase in cycles.
+fn file_frames(file: &std::path::Path) -> Result<Vec<Vec<(f64, f64)>>, String> {
+    let bytes = std::fs::read(file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
+    let table = calmsynth_dsp::wavetable::Wavetable::from_file_bytes(&bytes, None)
+        .map_err(|error| format!("{} is not a table: {error}", file.display()))?;
+    let table = calmsynth_wavetables::Table::from_wavetable(&table);
+    Ok((0..table.frames())
+        .map(|frame| (1..=calmsynth_dsp::wavetable::MOST_HARMONICS).map(|h| table.harmonic(frame, h)).collect())
+        .collect())
+}
+
+/// What `table history --against` says of the distance between two tables' wobbles.
+pub fn against_line(other: &std::path::Path, distance: f64) -> String {
+    if !distance.is_finite() {
+        return format!("wobble against {}: nothing to compare, as neither moves", other.display());
+    }
+    format!(
+        "wobble distance from {}: {distance:.2} (0 the same; resampled growls of one pack stood 0.4 to 0.9 apart, a unison-made table 1.4 to 1.8 from them)",
+        other.display()
+    )
+}
+
+/// The neighbours' correlation in words.
+fn neighbours_in_words(correlation: f64) -> &'static str {
+    if correlation >= 0.5 {
+        "broad shapes sliding through the spectrum, as a chorus or comb makes"
+    } else if correlation <= 0.2 {
+        "harmonics flickering alone, as a unison makes"
+    } else {
+        "harmonics partly moving together"
+    }
 }
 
 /// What `table history` says, a line to a measure.
@@ -476,6 +528,45 @@ pub fn history_lines(title: &str, first: u32, last: u32, h: &calmsynth_wavetable
     lines.push(match h.steps {
         Some((frames, times)) => format!("steps every {frames} frames, the change there {} times the mean", figure(times, 1)),
         None => "no steps".into(),
+    });
+    let bands = calmsynth_wavetables::history::WOBBLE_BANDS;
+    lines.push(format!(
+        "wobble, each harmonic's level across the frames: {} dB deep",
+        bands
+            .iter()
+            .zip(&h.wobble)
+            .map(|(&band, w)| format!("harmonics {band} to {} {}", 2 * band - 1, figure(w.depth, 1)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ));
+    if let Some(top) = h.wobble.last() {
+        let band = bands[bands.len() - 1];
+        lines.push(format!(
+            "harmonics {band} to {} from frame to frame: the level {} dB, the phase {} radians, the wobble {} cycles per 256 frames",
+            2 * band - 1,
+            figure(top.step, 1),
+            figure(top.phase, 2),
+            figure(top.rate, 0)
+        ));
+    }
+    // Said of harmonics 32 to 63, where a chorus's notches and a unison's flicker part most.
+    let said = bands.iter().position(|&band| band == 32).expect("a band from 32");
+    let correlation = h.wobble[said].neighbours;
+    let by_band = bands
+        .iter()
+        .zip(&h.wobble)
+        .skip(1)
+        .map(|(&band, w)| format!("harmonics {band} to {} {}", 2 * band - 1, figure(w.neighbours, 2)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    lines.push(if correlation.is_finite() {
+        format!(
+            "neighbouring harmonics' wobbles at 32 to 63 correlate {}: {}; by band, {by_band}",
+            figure(correlation, 2),
+            neighbours_in_words(correlation)
+        )
+    } else {
+        format!("neighbouring harmonics' wobbles: nothing moves at 32 to 63; by band, {by_band}")
     });
     lines
 }
@@ -791,5 +882,18 @@ mod tests {
                 "frame 1 harmonics in order: 1 (100 Hz) at 0.25; 2 (200 Hz) at 0",
             ]
         );
+    }
+
+    #[test]
+    fn the_neighbours_are_worded_by_how_far_they_move_together() {
+        assert!(neighbours_in_words(0.7).starts_with("broad shapes sliding"));
+        assert!(neighbours_in_words(0.05).starts_with("harmonics flickering alone"));
+        assert!(neighbours_in_words(0.35).starts_with("harmonics partly"));
+        // A still saw: no wobble, and nothing to correlate.
+        let frames: Vec<Vec<(f64, f64)>> = (0..64).map(|_| (1..=256).map(|h| (1.0 / h as f64, 0.0)).collect()).collect();
+        let lines = history_lines("still", 1, 64, &calmsynth_wavetables::history::history(&frames));
+        assert!(lines.iter().any(|line| line.contains("nothing moves at 32 to 63")), "{lines:?}");
+        assert!(lines.iter().any(|line| line.contains("the level 0.0 dB, the phase 0.00 radians, the wobble nothing")), "{lines:?}");
+        assert!(against_line(std::path::Path::new("a.wav"), f64::NAN).contains("nothing to compare"));
     }
 }

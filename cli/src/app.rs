@@ -938,9 +938,10 @@ fn run(cli: Cli) -> Result<(), String> {
                     module: None,
                     file: Some(file),
                     frames,
+                    against,
                     json,
                 },
-        } => table::history(None, None, Some(&file), frames.as_deref(), json),
+        } => table::history(None, None, Some(&file), frames.as_deref(), against.as_deref(), json),
         Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
             let (_, _, instances) = session::LiveSession::instances()?;
@@ -1019,9 +1020,10 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     module,
                     file,
                     frames,
+                    against,
                     json,
                 },
-        } => table::history(Some(session), module.as_deref(), file.as_deref(), frames.as_deref(), json),
+        } => table::history(Some(session), module.as_deref(), file.as_deref(), frames.as_deref(), against.as_deref(), json),
         // A table's change says the table after it, as the patch's lines do not show it.
         Action::Table { what } => {
             table::edit(session, what)?;
