@@ -717,14 +717,15 @@ impl Voice for ControlVoice {
         }
     }
 
-    /// An option's level is 0 throughout a chunk where it is 0 as the chunk begins and the
-    /// option is not the target, which changes only where a chunk begins.
-    fn quiet(&self, port: usize) -> bool {
-        self.kind == ControlType::Choice
-            && port >= 1
-            && self.target != usize::MAX
-            && self.target != port - 1
-            && self.levels.get(port - 1).is_some_and(|&level| level == 0.0)
+    /// An option's level holds throughout a chunk where it is already where it turns to as the
+    /// chunk begins: 0 where the option is not the target, 1 where it is; the target changes
+    /// only where a chunk begins.
+    fn held(&self, port: usize) -> Option<f32> {
+        if self.kind != ControlType::Choice || port == 0 || self.target == usize::MAX {
+            return None;
+        }
+        let towards = if self.target == port - 1 { 1.0 } else { 0.0 };
+        self.levels.get(port - 1).is_some_and(|&level| level == towards).then_some(towards)
     }
 
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {

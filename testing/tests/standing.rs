@@ -1,10 +1,12 @@
 //! What nothing hears through a choice stands still (docs/engine/planning.md, section 9): an
 //! option not chosen, silenced by its level through a gain, is not run, gives out nothing, and
 //! sounds the same as its modules muted; the same bits in any blocks, among shards, and as the
-//! reference; and an option heard again forgets what it held.
+//! reference; and an option heard again forgets what it held. The level may be the option's,
+//! multiplying; another option's read from 1 to 0, multiplying; or the option's added to a
+//! level resting at 0.
 
 use calmsynth_engine::modules::{Control, Delay, Filter, Gain, Oscillator, Shape, SummedVoices};
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, Serial};
+use calmsynth_engine::{Combines, Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, Serial};
 use calmsynth_render::{render, render_as_planned, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{Threads, assert_same_bits};
@@ -19,7 +21,24 @@ struct Options {
     first: [ModuleId; 2],
 }
 
+/// How each option's gain hears the choice.
+#[derive(Clone, Copy, Debug)]
+enum Wiring {
+    /// Its own option, from 0 to 1, multiplying.
+    Multiplied,
+    /// The other option, from 1 to 0, multiplying: shut where the other is chosen.
+    Inverted,
+    /// Its own option, from 0 to 1, added to an amplitude resting at 0.
+    Added,
+}
+
+const WIRINGS: [Wiring; 3] = [Wiring::Multiplied, Wiring::Inverted, Wiring::Added];
+
 fn options() -> Options {
+    wired(Wiring::Multiplied)
+}
+
+fn wired(wiring: Wiring) -> Options {
     let mut document = Document::new();
     let sum = document.add(SummedVoices { amplitude: 0.3 });
     let output = document.output();
@@ -34,7 +53,19 @@ fn options() -> Options {
         document.connect(saw.port(0), filter.port(Filter::AUDIO)).unwrap();
         document.connect(filter.port(0), gain.port(Gain::AUDIO)).unwrap();
         document.connect(gain.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
-        document.modulate(choice.port(option), gain.port(Gain::AMPLITUDE), 0.0, 1.0).unwrap();
+        match wiring {
+            Wiring::Multiplied => {
+                document.modulate(choice.port(option), gain.port(Gain::AMPLITUDE), 0.0, 1.0).unwrap();
+            }
+            Wiring::Inverted => {
+                document.modulate(choice.port(3 - option), gain.port(Gain::AMPLITUDE), 1.0, 0.0).unwrap();
+            }
+            Wiring::Added => {
+                document.set_rest(gain.port(Gain::AMPLITUDE), 0.0).unwrap();
+                let made = document.modulate(choice.port(option), gain.port(Gain::AMPLITUDE), 0.0, 1.0).unwrap();
+                document.set_combines(made.to.id, Combines::Adds).unwrap();
+            }
+        }
         if option == 1 {
             first = vec![filter, gain];
         }
@@ -50,21 +81,43 @@ fn chosen(at: usize, choice: ModuleId, value: f32) -> Event {
     Event { at, played: Played::Rest { input: choice.port(0), value } }
 }
 
-#[test]
-fn an_option_not_chosen_stands_still_and_sounds_as_though_muted() {
-    let options = options();
+/// How many slots stand still once a note has played a block.
+fn standing(document: &Document) -> usize {
     let mut engine = Engine::new();
-    engine.install(Planner::new(CONFIG).plan(&options.document));
+    engine.install(Planner::new(CONFIG).plan(document));
     let (mut left, mut right) = (vec![0.0; 64], vec![0.0; 64]);
     engine.process(&[pressed(0, 48)], &mut left, &mut right);
-    // The first filter: its gain is heard, if as nothing, and the saw feeds the second too.
-    assert_eq!(engine.standing_still(), 1);
-    let played = [pressed(0, 48), pressed(3000, 55)];
-    let mut muted = options.document.clone();
-    for module in options.first {
-        muted.set_muted(module, true).unwrap();
+    engine.standing_still()
+}
+
+#[test]
+fn an_option_not_chosen_stands_still_and_sounds_as_though_muted() {
+    for wiring in WIRINGS {
+        let options = wired(wiring);
+        // The first filter: its gain is heard, if as nothing, and the saw feeds the second too.
+        assert_eq!(standing(&options.document), 1, "{wiring:?}");
+        let played = [pressed(0, 48), pressed(3000, 55)];
+        let mut muted = options.document.clone();
+        for module in options.first {
+            muted.set_muted(module, true).unwrap();
+        }
+        assert_same_bits(&render(&options.document, CONFIG, &[24_000], &played).both(), &render(&muted, CONFIG, &[24_000], &played).both());
     }
-    assert_same_bits(&render(&options.document, CONFIG, &[24_000], &played).both(), &render(&muted, CONFIG, &[24_000], &played).both());
+}
+
+/// Added to, a level silences only where it rests at 0 and nothing else adds to it.
+#[test]
+fn an_option_added_to_a_level_silences_only_where_it_alone_moves_it_from_nothing() {
+    let first_gain = |options: &Options| options.first[1];
+    let mut resting = wired(Wiring::Added);
+    resting.document.set_rest(first_gain(&resting).port(Gain::AMPLITUDE), 0.001).unwrap();
+    assert_eq!(standing(&resting.document), 0);
+    let mut joined = wired(Wiring::Added);
+    let gain = first_gain(&joined);
+    let wobble = joined.document.add(Oscillator::hertz(3.0));
+    let made = joined.document.modulate(wobble.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.1).unwrap();
+    joined.document.set_combines(made.to.id, Combines::Adds).unwrap();
+    assert_eq!(standing(&joined.document), 0);
 }
 
 #[test]
@@ -100,7 +153,12 @@ fn switching(choice: ModuleId) -> Vec<Event> {
 
 #[test]
 fn a_choice_moved_while_playing_gives_the_same_bits_in_any_blocks_among_shards_and_as_the_reference() {
-    let options = options();
+    for wiring in WIRINGS {
+        moved_while_playing(wired(wiring));
+    }
+}
+
+fn moved_while_playing(options: Options) {
     let played = switching(options.choice);
     let samples = 12_000;
     let whole = render_as_planned(&options.document, CONFIG, &[samples], &played).both();

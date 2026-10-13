@@ -22,6 +22,7 @@ use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::polyphony::{
     ChordMove, ChordRules, ChordVoices, OldNotes, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
 };
+use calmsynth_engine::modules::Modulation;
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
     Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of, random_of, random_place, SECOND_RANDOM, NoteSeed,
@@ -281,21 +282,37 @@ pub fn render_one_sample_at_a_time(
         .0;
 
     // What may stand still (docs/engine/planning.md, section 9), found afresh here. A gate: a
-    // choice for all voices, an option of it into a modulation of nothing else, from 0, whose
-    // minimum and maximum nothing moves, multiplying with no delay a level that silences a sound.
+    // choice for all voices, an option of it into a modulation of nothing else, whose minimum
+    // and maximum nothing moves, with no delay multiplying a level that silences a sound, or
+    // adding to one that nothing else adds to and nothing maps, which must rest at 0 as well.
     struct Gate {
         choice: usize,
         port: usize,
-        minimum: (usize, usize),
+        modulation: usize,
+        lowest: f32,
+        scale: f32,
+        level: Option<(usize, usize)>,
     }
     let mut gates: Vec<Gate> = Vec::new();
     // For each sound input, by its body and port, the gates that silence it.
     let mut silenced: Vec<((usize, usize), usize)> = Vec::new();
     for wire in &wires {
         let ((modulation, out), (body, level)) = (wire.from, wire.to);
-        if wire.combines != Combines::Multiplies || wire.delay != 0 || out != 0 {
+        if wire.delay != 0 || out != 0 {
             continue;
         }
+        let level_rest = match wire.combines {
+            Combines::Multiplies => None,
+            Combines::Adds => {
+                let others_add = wires.iter().any(|other| {
+                    other.to == wire.to && other.combines == Combines::Adds && other.from != wire.from
+                });
+                if others_add || placed[body].maps[level] != Map::Nothing {
+                    continue;
+                }
+                Some((body, level))
+            }
+        };
         let Some(own) = placed[body].document_ports[level] else { continue };
         let Some(sound) = specs[placed[body].module]
             .silences()
@@ -305,9 +322,8 @@ pub fn render_one_sample_at_a_time(
         else {
             continue;
         };
-        if sound.0 != body
-            || specs[placed[modulation].module].as_modulation().is_none_or(|made| made.lowest != 0.0)
-        {
+        let Some(made) = specs[placed[modulation].module].as_modulation() else { continue };
+        if sound.0 != body {
             continue;
         }
         let into: Vec<&Wire> = wires.iter().filter(|other| other.to.0 == modulation).collect();
@@ -326,9 +342,9 @@ pub fn render_one_sample_at_a_time(
         }
         let gate = gates
             .iter()
-            .position(|gate| (gate.choice, gate.port, gate.minimum) == (choice, port, (modulation, 1)))
+            .position(|gate| (gate.choice, gate.port, gate.modulation, gate.level) == (choice, port, modulation, level_rest))
             .unwrap_or_else(|| {
-                gates.push(Gate { choice, port, minimum: (modulation, 1) });
+                gates.push(Gate { choice, port, modulation, lowest: made.lowest, scale: made.scale(), level: level_rest });
                 gates.len() - 1
             });
         silenced.push((sound, gate));
@@ -426,8 +442,18 @@ pub fn render_one_sample_at_a_time(
             let closed: Vec<bool> = gates
                 .iter()
                 .map(|gate| {
-                    let minimum = &placed[gate.minimum.0].rests[gate.minimum.1];
-                    !minimum.moving() && minimum.target() == 0.0 && modules[gate.choice].quiet(gate.port)
+                    let rests = &placed[gate.modulation].rests;
+                    let (minimum, maximum) = (&rests[1], &rests[2]);
+                    let level_rests = gate.level.is_none_or(|(body, level)| {
+                        let rest = &placed[body].rests[level];
+                        !rest.moving() && rest.target() == 0.0
+                    });
+                    level_rests
+                        && !minimum.moving()
+                        && !maximum.moving()
+                        && modules[gate.choice].held(gate.port).is_some_and(|held| {
+                            Modulation::gives(gate.lowest, gate.scale, held, minimum.target(), maximum.target()) == 0.0
+                        })
                 })
                 .collect();
             let mut now = may.clone();

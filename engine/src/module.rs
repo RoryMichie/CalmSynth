@@ -1397,11 +1397,12 @@ pub trait Module: Send {
     /// chunk before it is run (docs/engine/planning.md, section 9).
     fn chunk_begins(&mut self) {}
 
-    /// Whether output `port` gives exactly 0 for every voice throughout the chunk now beginning,
-    /// asked once the module has been told it begins. Nothing is allocated.
-    fn quiet(&self, port: usize) -> bool {
+    /// The value output `port` gives exactly, for every voice, throughout the chunk now
+    /// beginning, where it holds one; asked once the module has been told it begins. Nothing is
+    /// allocated.
+    fn held(&self, port: usize) -> Option<f32> {
         let _ = port;
-        false
+        None
     }
 
     /// The module stood still while nothing heard it, and is heard again (docs/engine/planning.md,
@@ -1439,10 +1440,10 @@ pub trait Voice: Send {
     /// As [`Module::chunk_begins`].
     fn chunk_begins(&mut self) {}
 
-    /// As [`Module::quiet`], for the one voice.
-    fn quiet(&self, port: usize) -> bool {
+    /// As [`Module::held`], for the one voice.
+    fn held(&self, port: usize) -> Option<f32> {
         let _ = port;
-        false
+        None
     }
 
     /// As [`Module::forget`]: what a voice ended forgets, unless the voice says otherwise.
@@ -1508,8 +1509,12 @@ impl<V: Voice> Module for Each<V> {
         }
     }
 
-    fn quiet(&self, port: usize) -> bool {
-        self.voices.iter().all(|voice| voice.quiet(port))
+    fn held(&self, port: usize) -> Option<f32> {
+        let (first, rest) = self.voices.split_first()?;
+        let value = first.held(port)?;
+        rest.iter()
+            .all(|voice| voice.held(port).is_some_and(|other| other.to_bits() == value.to_bits()))
+            .then_some(value)
     }
 
     fn forget(&mut self) {

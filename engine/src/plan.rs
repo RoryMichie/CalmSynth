@@ -264,14 +264,36 @@ struct Feed {
 }
 
 /// A level that may silence sound for a whole chunk (docs/engine/planning.md, section 9): an
-/// option of a choice that plays for all voices, through a modulation from 0 that multiplies the
-/// level input of a module that silences a sound with it, a gain's amplitude.
+/// option of a choice that plays for all voices, through a modulation, into the level input of
+/// a module that silences a sound with it, a gain's amplitude; multiplying it, or adding to a
+/// level that rests at 0 where nothing else adds.
 struct Gate {
     /// The choice's slot, and the option's output port.
     choice: usize,
     port: usize,
-    /// The modulation's minimum, among the ports: it must rest at exactly 0.
+    /// The modulation's minimum and maximum, among the ports, and its lowest and scale: closed
+    /// where, at the level the option holds, it gives exactly 0.
     minimum: usize,
+    maximum: usize,
+    lowest: f32,
+    scale: f32,
+    /// The level's own rest, among the ports, where the modulation adds to it: it must rest at
+    /// exactly 0 too.
+    level: Option<usize>,
+}
+
+impl Gate {
+    /// Whether the gate is closed for the chunk beginning, the option holding `held`.
+    fn closed(&self, rests: &[Rest], held: Option<f32>) -> bool {
+        let (minimum, maximum) = (&rests[self.minimum], &rests[self.maximum]);
+        let level_rests = self.level.is_none_or(|level| !rests[level].moving() && rests[level].target() == 0.0);
+        level_rests
+            && !minimum.moving()
+            && !maximum.moving()
+            && held.is_some_and(|held| {
+                Modulation::gives(self.lowest, self.scale, held, minimum.target(), maximum.target()) == 0.0
+            })
+    }
 }
 
 /// A slot that may stand still while what hears it does not, and where its outputs go.
@@ -897,10 +919,7 @@ impl Handover {
             return;
         }
         for (closed, gate) in main.closed.iter_mut().zip(&plan.gates) {
-            let minimum = &rests[gate.minimum];
-            *closed = !minimum.moving()
-                && minimum.target() == 0.0
-                && installed(&mut main.modules[gate.choice]).quiet(gate.port);
+            *closed = gate.closed(rests, installed(&mut main.modules[gate.choice]).held(gate.port));
         }
         for still in &plan.stills {
             let now = plan.onward[still.onward.clone()].iter().all(|onward| {
@@ -2170,9 +2189,10 @@ impl Planner {
         }
 
         // What may stand still (docs/engine/planning.md, section 9). A gate is an option of a
-        // choice that plays for all voices, into a modulation of nothing else whose lowest is 0,
-        // whose minimum and maximum nothing moves, and which multiplies, with no delay, a level
-        // that silences a sound in the same body.
+        // choice that plays for all voices, into a modulation of nothing else whose minimum and
+        // maximum nothing moves, and which, with no delay, multiplies a level that silences a
+        // sound in the same body, or adds to such a level where nothing else adds and nothing
+        // maps it.
         let output_body = body_of[index_of[&document.output()]][0].expect("the output has a body");
         let late = |connection: &Joined| {
             connection.delayed || arrival[connection.to.0] != departure[connection.from.0]
@@ -2182,15 +2202,30 @@ impl Planner {
             arriving.entry(connection.to).or_default().push(connection);
         }
         let mut gates: Vec<Gate> = Vec::new();
-        let mut gate_of: HashMap<(usize, usize, usize), usize> = HashMap::new();
+        let mut gate_of: HashMap<(usize, usize, usize, Option<usize>), usize> = HashMap::new();
         let mut silenced: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
         for connection in &joined {
             let ((modulation, out), (body, level)) = (connection.from, connection.to);
-            if connection.combines != Combines::Multiplies || late(connection) || out != 0 {
+            if late(connection) || out != 0 {
                 continue;
             }
             let placed = &bodies[body];
             let Some(own) = placed.ports.input_index[level] else { continue };
+            // Adding, the level must have nothing else added to it and no map, so that the
+            // modulation's 0 is the level's.
+            let level_rest = match connection.combines {
+                Combines::Multiplies => None,
+                Combines::Adds => {
+                    let others_add = arriving[&(body, level)]
+                        .iter()
+                        .any(|other| other.combines == Combines::Adds && other.from != connection.from);
+                    let port = slots[slot_of[body]].ports.start + level;
+                    if others_add || ports[port].map != Map::Nothing {
+                        continue;
+                    }
+                    Some(port)
+                }
+            };
             let sound = specs[placed.module]
                 .silences()
                 .into_iter()
@@ -2198,8 +2233,8 @@ impl Planner {
             let Some(&(sound_body, sound)) = sound.and_then(|sound| input_body[placed.module].get(sound)) else {
                 continue;
             };
-            let from = specs[bodies[modulation].module];
-            if sound_body != body || from.as_modulation().is_none_or(|made| made.lowest != 0.0) {
+            let Some(made) = specs[bodies[modulation].module].as_modulation() else { continue };
+            if sound_body != body {
                 continue;
             }
             let into = |port: usize| arriving.get(&(modulation, port)).map_or(&[][..], Vec::as_slice);
@@ -2216,10 +2251,19 @@ impl Planner {
             {
                 continue;
             }
-            let minimum = slots[slot_of[modulation]].ports.start + Modulation::MINIMUM;
-            let key = (slot_of[choice], option, minimum);
+            let start = slots[slot_of[modulation]].ports.start;
+            let minimum = start + Modulation::MINIMUM;
+            let key = (slot_of[choice], option, minimum, level_rest);
             let gate = *gate_of.entry(key).or_insert_with(|| {
-                gates.push(Gate { choice: key.0, port: option, minimum });
+                gates.push(Gate {
+                    choice: key.0,
+                    port: option,
+                    minimum,
+                    maximum: start + Modulation::MAXIMUM,
+                    lowest: made.lowest,
+                    scale: made.scale(),
+                    level: level_rest,
+                });
                 gates.len() - 1
             });
             let list = silenced.entry((body, sound)).or_default();

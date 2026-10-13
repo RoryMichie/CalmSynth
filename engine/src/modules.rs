@@ -361,6 +361,21 @@ impl Modulation {
     /// The parameters.
     pub const MINIMUM: usize = 1;
     pub const MAXIMUM: usize = 2;
+
+    /// One over how far apart the modulator's lowest and highest are, or 0 where they meet.
+    pub fn scale(&self) -> f32 {
+        let apart = self.highest - self.lowest;
+        if apart == 0.0 { 0.0 } else { 1.0 / apart }
+    }
+
+    /// What a modulation of `lowest` and `scale` gives for `heard` between `minimum` and
+    /// `maximum`: what it gives as it runs, to the bit, and what the plan asks of a gate
+    /// (docs/engine/planning.md, section 9.1).
+    #[inline(always)]
+    pub fn gives(lowest: f32, scale: f32, heard: f32, minimum: f32, maximum: f32) -> f32 {
+        let along = (heard - lowest) * scale;
+        minimum + (maximum - minimum) * along
+    }
 }
 
 struct ModulationVoice {
@@ -454,8 +469,7 @@ impl ModuleSpec for Modulation {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        let apart = self.highest - self.lowest;
-        let scale = if apart == 0.0 { 0.0 } else { 1.0 / apart };
+        let scale = self.scale();
         Each::build(voices, || ModulationVoice {
             lowest: self.lowest,
             scale,
@@ -473,8 +487,7 @@ impl Voice for ModulationVoice {
         for (made, heard) in made.into_iter().zip(heard).take(channels) {
             let ends = minimum.iter().zip(maximum);
             for ((sample, &heard), (&minimum, &maximum)) in made.iter_mut().zip(heard).zip(ends) {
-                let along = (heard - self.lowest) * self.scale;
-                *sample = minimum + (maximum - minimum) * along;
+                *sample = Modulation::gives(self.lowest, self.scale, heard, minimum, maximum);
             }
         }
         if channels == 1 {
