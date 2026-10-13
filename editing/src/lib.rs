@@ -19,7 +19,6 @@ use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::about::Part;
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
-use calmsynth_engine::polyphony::{Glide, GlideBy, OldNotes, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
 use calmsynth_patchfile::formula_table;
@@ -179,15 +178,20 @@ fn message(
             }),
             // Within a flow for all voices, the flow says the voicing, and the module cannot.
             voicing_fixed: spec.voicing_is_fixed() || document.for_all_voices(id),
-            settings: document
-                .settings(id)
-                .into_iter()
-                .map(|each| {
-                    let randomized = rolls && calmsynth_engine::rolling::setting_rolls(&each);
-                    let pinned = document.pinned(id, &calmsynth_engine::PinPart::Setting(each.name.to_string()));
-                    protocol::Setting { randomized, pinned, ..setting(spec.name(), each, described) }
-                })
-                .collect(),
+            settings: {
+                let unused = spec.unused_settings();
+                document
+                    .settings(id)
+                    .into_iter()
+                    .map(|each| {
+                        let randomized = rolls && calmsynth_engine::rolling::setting_rolls(&each);
+                        let pinned = document.pinned(id, &calmsynth_engine::PinPart::Setting(each.name.to_string()));
+                        let nudge = spec.setting_nudge(each.name).unwrap_or(0.0);
+                        let unused = unused.contains(&each.name);
+                        protocol::Setting { randomized, pinned, unused, nudge, ..setting(spec.name(), each, described) }
+                    })
+                    .collect()
+            },
             voicing: match document.voicing(id).expect("the document's own module") {
                 _ if document.for_all_voices(id) => protocol::Voicing::Global,
                 Voicing::PerVoice => protocol::Voicing::PerVoice,
@@ -256,45 +260,6 @@ fn message(
             author_tag: None,
             description: None,
             velocity_add,
-            voices: document.voices() as u32,
-            mono: match document.polyphony() {
-                Polyphony::Poly(_) => None,
-                Polyphony::MonoGlide => Some(protocol::Mono::Glide),
-                Polyphony::MonoRetrigger => Some(protocol::Mono::Retrigger),
-            },
-            glide: {
-                let glide = document.glide();
-                protocol::Glide {
-                    by: match glide.by {
-                        GlideBy::Time => protocol::GlideBy::Time,
-                        GlideBy::Rate => protocol::GlideBy::Rate,
-                    },
-                    time: glide.time,
-                    rate: glide.rate,
-                    halfway: glide.halfway,
-                    always: glide.always,
-                }
-            },
-            held: document.held().map(|held| held as u32),
-            release_hold: document.release_hold(),
-            old_notes: match document.old_notes() {
-                OldNotes::RingOut => protocol::OldNotes::RingOut,
-                OldNotes::FadeOut => protocol::OldNotes::FadeOut,
-            },
-            spares: document.spares() as u32,
-            fade_time: document.fade_time(),
-            poly_glide: {
-                let glide = document.poly_glide();
-                protocol::PolyGlide {
-                    mode: match glide.mode {
-                        SmartGlide::Off => protocol::SmartGlide::Off,
-                        SmartGlide::Retarget => protocol::SmartGlide::Retarget,
-                        SmartGlide::Nearest => protocol::SmartGlide::Nearest,
-                        SmartGlide::FromLast => protocol::SmartGlide::FromLast,
-                    },
-                    window: glide.window,
-                }
-            },
             modules,
             connections,
         },
@@ -350,6 +315,8 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
         category: setting.category.to_string(),
         randomized: false,
         pinned: false,
+        unused: false,
+        nudge: 0.0,
         value: match setting.value {
             SettingValue::Number { value, unit } => protocol::SettingValue::Number {
                 value,
@@ -861,41 +828,6 @@ pub fn edit_with(
                 protocol::Voicing::Follow => Voicing::Follow,
             },
         )),
-        Command::SetVoices { voices } => done(document.set_voices(voices as usize)),
-        Command::SetMono { mono } => done(document.set_polyphony(match mono {
-            protocol::Mono::Glide => Polyphony::MonoGlide,
-            protocol::Mono::Retrigger => Polyphony::MonoRetrigger,
-        })),
-        Command::SetHeld { held } => done(document.set_held(held.map(|held| held as usize))),
-        Command::SetReleaseHold { seconds } => done(document.set_release_hold(seconds)),
-        Command::SetOldNotes { old_notes } => {
-            document.set_old_notes(Some(match old_notes {
-                protocol::OldNotes::RingOut => OldNotes::RingOut,
-                protocol::OldNotes::FadeOut => OldNotes::FadeOut,
-            }));
-            done(Ok(()))
-        }
-        Command::SetSpares { spares } => done(document.set_spares(spares as usize)),
-        Command::SetFadeTime { seconds } => done(document.set_fade_time(seconds)),
-        Command::SetPolyGlide { poly_glide } => done(document.set_poly_glide(PolyGlide {
-            mode: match poly_glide.mode {
-                protocol::SmartGlide::Off => SmartGlide::Off,
-                protocol::SmartGlide::Retarget => SmartGlide::Retarget,
-                protocol::SmartGlide::Nearest => SmartGlide::Nearest,
-                protocol::SmartGlide::FromLast => SmartGlide::FromLast,
-            },
-            window: poly_glide.window,
-        })),
-        Command::SetGlide { glide } => done(document.set_glide(Glide {
-            by: match glide.by {
-                protocol::GlideBy::Time => GlideBy::Time,
-                protocol::GlideBy::Rate => GlideBy::Rate,
-            },
-            time: glide.time,
-            rate: glide.rate,
-            halfway: glide.halfway,
-            always: glide.always,
-        })),
     }
 }
 

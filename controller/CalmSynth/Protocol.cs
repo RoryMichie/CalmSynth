@@ -113,42 +113,11 @@ public sealed record Reading(
 /// what it is, its lines parted by newlines, each null where the patch does
 /// not say.</summary>
 public sealed record Patch(
-    string? Name, int VelocityAdd, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, PolyGlide PolyGlide,
+    string? Name, int VelocityAdd,
     IReadOnlyList<Module> Modules,
     IReadOnlyList<Connection> Connections,
     string? Author = null, string? AuthorTag = null,
-    OldNotes OldNotes = OldNotes.RingOut, uint Spares = 8, double FadeTime = 0.003,
     string? Description = null);
-
-/// <summary>What becomes of the notes before when a note begins: those let
-/// go ring out through their release, or every note not held fades out in
-/// the fade time.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<OldNotes>))]
-public enum OldNotes
-{
-    [JsonStringEnumMemberName("ring_out")] RingOut,
-    [JsonStringEnumMemberName("fade_out")] FadeOut,
-}
-
-/// <summary>How a mono patch plays a key pressed while another is held:
-/// legato, gliding, or afresh. A patch with none is poly.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<Mono>))]
-public enum Mono
-{
-    [JsonStringEnumMemberName("glide")] Glide,
-    [JsonStringEnumMemberName("retrigger")] Retrigger,
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<GlideBy>))]
-public enum GlideBy
-{
-    [JsonStringEnumMemberName("time")] Time,
-    [JsonStringEnumMemberName("rate")] Rate,
-}
-
-/// <summary>Smart poly glide: how a poly patch's notes take the voices of
-/// the chord before, and how long a chord stays open, in seconds.</summary>
-public sealed record PolyGlide(SmartGlide Mode, double Window);
 
 /// <summary>How a resampled table is brought to full scale: each frame
 /// to its own peak, the whole table by one gain, or not at all.</summary>
@@ -159,21 +128,6 @@ public enum ResampleNormalize
     [JsonStringEnumMemberName("table")] Table,
     [JsonStringEnumMemberName("off")] Off,
 }
-
-[JsonConverter(typeof(JsonStringEnumConverter<SmartGlide>))]
-public enum SmartGlide
-{
-    [JsonStringEnumMemberName("off")] Off,
-    [JsonStringEnumMemberName("retarget")] Retarget,
-    [JsonStringEnumMemberName("nearest")] Nearest,
-    [JsonStringEnumMemberName("from_last")] FromLast,
-}
-
-/// <summary>How a patch glides: by a time in seconds, or a rate in
-/// semitones a second, both kept; how far of the way the pitch has gone
-/// halfway through, 0 to 1, a half a straight line; and, mono, whether a
-/// note after a gap glides from the last.</summary>
-public sealed record Glide(GlideBy By, double Time, double Rate, double Halfway = 0.5, bool Always = false);
 
 // Muted, soloed, and bypassed are the player's; silenced is a module not
 // muted itself whose every connection a solo or a mute elsewhere silences,
@@ -230,9 +184,14 @@ public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, str
 
 public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "");
 
+/// <summary>A module's setting. Unused, it is kept but not in use as the
+/// module's other settings stand, and is not shown; a number setting with
+/// a nudge is moved by Ctrl+Up and Ctrl+Down so far.</summary>
 public sealed record Setting(string Name, SettingValue Value, string Description = "", string Category = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Unused = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Nudge = 0);
 
 /// <summary>A setting's value, and what else it can be.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
@@ -411,15 +370,6 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetCombines), "set_combines")]
 [JsonDerivedType(typeof(SetDelayed), "set_delayed")]
 [JsonDerivedType(typeof(SetVoicing), "set_voicing")]
-[JsonDerivedType(typeof(SetVoices), "set_voices")]
-[JsonDerivedType(typeof(SetMono), "set_mono")]
-[JsonDerivedType(typeof(SetGlide), "set_glide")]
-[JsonDerivedType(typeof(SetHeld), "set_held")]
-[JsonDerivedType(typeof(SetReleaseHold), "set_release_hold")]
-[JsonDerivedType(typeof(SetOldNotes), "set_old_notes")]
-[JsonDerivedType(typeof(SetSpares), "set_spares")]
-[JsonDerivedType(typeof(SetFadeTime), "set_fade_time")]
-[JsonDerivedType(typeof(SetPolyGlide), "set_poly_glide")]
 [JsonDerivedType(typeof(Play), "play")]
 [JsonDerivedType(typeof(StopNotes), "stop_notes")]
 public abstract record Command;
@@ -672,21 +622,6 @@ public sealed record SupplySample(
 public sealed record SetCombines(uint Connection, Combines Combines) : Command;
 public sealed record SetDelayed(uint Connection, bool Delayed) : Command;
 public sealed record SetVoicing(uint Module, Voicing Voicing) : Command;
-public sealed record SetVoices(uint Voices) : Command;
-public sealed record SetMono(Mono Mono) : Command;
-public sealed record SetGlide(Glide Glide) : Command;
-/// <summary>The most notes of a poly patch held at once, or null for all:
-/// a note beyond them releases the one held longest.</summary>
-public sealed record SetHeld(uint? Held) : Command;
-/// <summary>Seconds a key's release is held back before the patch hears
-/// it.</summary>
-public sealed record SetReleaseHold(double Seconds) : Command;
-public sealed record SetOldNotes(OldNotes OldNotes) : Command;
-/// <summary>The voices beyond the patch's own, 1 to 32.</summary>
-public sealed record SetSpares(uint Spares) : Command;
-/// <summary>Seconds a note faded out takes, 0.0001 to 0.05.</summary>
-public sealed record SetFadeTime(double Seconds) : Command;
-public sealed record SetPolyGlide(PolyGlide PolyGlide) : Command;
 /// <summary>Keys played on the instance, each so many seconds after the
 /// audio thread takes the request up; a velocity of null releases.</summary>
 public sealed record Play(IReadOnlyList<PlayedNote> Notes) : Command;
@@ -745,7 +680,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 39;
+    public const uint Version = 40;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

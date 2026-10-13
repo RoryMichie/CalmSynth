@@ -122,13 +122,13 @@ public sealed class LinkTests
             catch (SocketException) when (DateTime.UtcNow < until) { Thread.Sleep(10); }
         }
         plugin.Send(Frame(JsonNode.Parse(ProtocolTests.HelloFixture())!.ToJsonString()));
-        plugin.Send(Frame("""{"type":"patch","revision":0,"patch":{"voices":16,"modules":[],"connections":[]}}"""));
+        plugin.Send(Frame("""{"type":"patch","revision":0,"patch":{"velocity_add":0,"modules":[],"connections":[]}}"""));
         var arrived = Assert.IsType<LinkEvent.Arrived>(Next(link));
         Assert.Equal("Bass", arrived.Hello.Name);
         var patched = Assert.IsType<LinkEvent.Patched>(Next(link));
-        Assert.Equal(16u, patched.Patch.Patch.Voices);
+        Assert.Empty(patched.Patch.Patch.Modules);
 
-        Assert.True(link.Send(arrived.Connection, new Request(1, new SetVoices(8))));
+        Assert.True(link.Send(arrived.Connection, new Request(1, new SetSetting(1, "polyphony", new ChoiceChange(9)))));
         var header = new byte[4];
         var got = 0;
         while (got < 4) got += plugin.Receive(header, got, 4 - got, SocketFlags.None);
@@ -137,8 +137,8 @@ public sealed class LinkTests
         while (got < body.Length) got += plugin.Receive(body, got, body.Length - got, SocketFlags.None);
         var json = JsonNode.Parse(body)!;
         Assert.Equal("request", (string?)json["type"]);
-        Assert.Equal("set_voices", (string?)json["command"]!["kind"]);
-        Assert.Equal(8, (int?)json["command"]!["voices"]);
+        Assert.Equal("set_setting", (string?)json["command"]!["kind"]);
+        Assert.Equal("polyphony", (string?)json["command"]!["setting"]);
 
         plugin.Close();
         Assert.IsType<LinkEvent.Left>(Next(link));
@@ -287,7 +287,7 @@ public sealed class ControllerTests
         Assert.IsType<ClientRefused>(clients.Sent[^1].Item2);
     }
 
-    private static PatchMessage OnePatch() => new(0, new Patch(null, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+    private static PatchMessage OnePatch() => new(0, new Patch(null, 0,
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
@@ -455,8 +455,6 @@ public sealed partial class PatchTreeTests
         public void Dispose() { }
     }
 
-    private static readonly Glide UsualGlide = new(GlideBy.Time, 0.1, 24);
-
     private static Input Sound(string name) => new(name, true, true, 0, "", 0, true, Combines.Adds);
     private static Input Parameter(string name, float rest, string unit = "", float nudge = 0.1f, bool used = true) =>
         new(name, false, false, rest, unit, nudge, used, Combines.Adds);
@@ -470,7 +468,7 @@ public sealed partial class PatchTreeTests
     /// lfo 1 moving osc 1's pitch through a modulation.</summary>
     private static Patch ThePatch(params Module[] more) => ThePatch(null, more);
 
-    private static Patch ThePatch(string? name, params Module[] more) => new(name, 0, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+    private static Patch ThePatch(string? name, params Module[] more) => new(name, 0,
         [
             Osc(1, "osc 1"),
             Osc(2, "lfo 1"),
@@ -555,7 +553,6 @@ public sealed partial class PatchTreeTests
         var (ui, _) = Start(Paired());
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Expect("kit 1 (4)");
         ui.Press("right");
         ui.Expect("audio out");
@@ -592,7 +589,6 @@ public sealed partial class PatchTreeTests
         var (ui, _) = Start(Kit());
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Expect("fm 1 (6)");
         ui.Press("right");
         ui.Expect("audio out");
@@ -626,7 +622,6 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(Kit());
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Press("right");
         ui.Press("down");
         ui.Press("down");
@@ -688,7 +683,6 @@ public sealed partial class PatchTreeTests
         ui.Press("delete");
         Assert.Equal(new RemoveModule(1), link.Sent[^1]);
         ui.Press("end");
-        ui.Press("up"); // past the polyphony, last of the roots
         ui.Press("delete");
         ui.Expect("output is always there; it cannot be deleted.");
         Assert.Equal(2, link.Sent.Count);
@@ -874,61 +868,6 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void ThePolyphonyIsLastAndItsListStartsWithMono()
-    {
-        var (ui, link) = Start();
-        using var _ui = ui;
-        ui.Press("end");
-        ui.Expect("polyphony 16 voices (6)");
-        // The list stands on the voices the patch has.
-        ui.Press("enter");
-        ui.Expect("list 16 voices");
-        ui.Press("home");
-        ui.Expect("mono with glide");
-        ui.Press("enter");
-        Assert.Equal(new SetMono(Mono.Glide), link.Sent[^1]);
-        ui.Press("enter");
-        ui.Press("home");
-        ui.Press("down");
-        ui.Expect("mono retriggering");
-        ui.Press("enter");
-        Assert.Equal(new SetMono(Mono.Retrigger), link.Sent[^1]);
-        ui.Press("enter");
-        ui.Press("end");
-        ui.Expect("64 voices");
-        ui.Press("enter");
-        Assert.Equal(new SetVoices(64), link.Sent[^1]);
-    }
-
-    [Fact]
-    public void APolyPatchSaysHowManyNotesItHolds()
-    {
-        var (ui, link) = Start();
-        using var _ui = ui;
-        ui.Press("end");
-        ui.Press("right");
-        ui.Expect("notes held all");
-        ui.Press("enter");
-        ui.Expect("list all");
-        ui.Press("down");
-        ui.Expect("1");
-        ui.Press("enter");
-        Assert.Equal(new SetHeld(1), link.Sent[^1]);
-        // Nothing until the plugin has done it: not the old count first.
-        ui.ExpectNoSpeech();
-        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
-        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Held = 1 })));
-        ui.Wait(50);
-        // Back on the tree once, as it has become.
-        ui.Expect("Bass tree view notes held 1");
-        ui.Press("enter");
-        ui.Expect("list 1");
-        ui.Press("home");
-        ui.Press("enter");
-        Assert.Equal(new SetHeld(null), link.Sent[^1]);
-    }
-
-    [Fact]
     public void TheVelocityAddIsFirstAndAWholeNumberFromMinus127To127()
     {
         var (ui, link) = StartOnTheFirst();
@@ -969,7 +908,6 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.MacrosMoved(1, [new MacroValue(1, 0.5f)]));
         ui.Wait(50);
         ui.Press("end");
-        ui.Press("up");
         ui.Expect("speed (4)");
         ui.Press("right");
         ui.Press("down");
@@ -997,153 +935,111 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SetMacro(1, 0f), link.Sent[^1]);
     }
 
-    [Fact]
-    public void TheReleaseHoldIsInMilliseconds()
+    /// <summary>A note as the plugin gives it: its bend range, and how its
+    /// notes become voices, in their category, poly with 16 voices, or mono
+    /// with glide, with the settings not in use as said.</summary>
+    private static Module Note(uint id, bool mono = false)
     {
-        var (ui, link) = Start();
-        using var _ui = ui;
-        ui.Press("end");
-        ui.Press("right");
-        ui.Press("down");
-        ui.Press("down");
-        // After the notes held and smart glide, last under the polyphony.
-        ui.Expect("release hold 0 milliseconds");
-        ui.Press("ctrl+up");
-        Assert.Equal(new SetReleaseHold(0.001), link.Sent[^1]);
-        ui.Press("enter");
-        ui.Press("ctrl+a");
-        ui.Type("50");
-        ui.Press("enter");
-        Assert.Equal(new SetReleaseHold(0.05), link.Sent[^1]);
+        string[] polyphonies = ["mono with glide", "mono retriggering", "1 voice", .. Enumerable.Range(2, 63).Select(n => $"{n} voices")];
+        string[] held = ["all", .. Enumerable.Range(1, 64).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        static Setting In(Setting setting, bool unused = false, double nudge = 0) =>
+            setting with { Category = "polyphony", Unused = unused, Nudge = nudge };
+        return new Module(id, "note", "note", "", true, false, Voicing.PerVoice, false, [], [Out("velocity", audio: false)],
+        [
+            new Setting("bend range", new NumberValue(2, "semitones")),
+            In(new Setting("polyphony", new ChoiceValue(mono ? 0u : 17u, polyphonies))),
+            In(new Setting("notes held", new ChoiceValue(0, held)), unused: mono),
+            In(new Setting("smart glide", new ChoiceValue(0, ["off", "retargeting", "nearest", "from the last note"])), unused: mono),
+            In(new Setting("chord window", new NumberValue(50, "milliseconds")), unused: true, nudge: 1),
+            In(new Setting("glide by", new ChoiceValue(0, ["time", "rate"])), unused: !mono),
+            In(new Setting("glide time", new NumberValue(0.1, "seconds")), unused: !mono, nudge: 0.01),
+            In(new Setting("glide rate", new NumberValue(24, "semitones per second")), unused: true, nudge: 1),
+            In(new Setting("glide halfway", new NumberValue(0.5, "")), unused: !mono, nudge: 0.05),
+            In(new Setting("glide always", new SwitchValue(false)), unused: !mono),
+            In(new Setting("release hold", new NumberValue(0, "milliseconds")), nudge: 1),
+            In(new Setting("old notes", new ChoiceValue(0, ["as the polyphony suits", "ring out", "fade out"]))),
+            In(new Setting("spares", new WholeValue(8, 1, 32))),
+            In(new Setting("fade time", new NumberValue(3, "milliseconds")), nudge: 0.5),
+        ]);
     }
 
+    /// <summary>How the notes become voices is the note's, its settings in
+    /// a category "polyphony" (docs/ideas.md, section 2.6), those not in use
+    /// as the others stand not shown: a poly note's glide, and a mono note's
+    /// notes held and smart glide.</summary>
     [Fact]
-    public void OldNotesSparesAndTheFadeTimeFollowTheReleaseHold()
+    public void ThePolyphonyIsTheNotesAndShowsWhatIsInUse()
     {
-        var (ui, link) = Start();
+        var (ui, link) = Start(Note(7));
         using var _ui = ui;
-        ui.Press("end");
-        ui.Press("right");
+        // The note is the first root, after the velocity add.
+        ui.Press("home");
         ui.Press("down");
+        ui.Expect("note (4)");
+        ui.Press("right");
+        ui.Expect("velocity out");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("bend range 2 semitones");
+        ui.Press("down");
+        ui.Expect("polyphony (7)");
+        ui.Press("right");
+        ui.Expect("polyphony 16 voices");
+        ui.Press("down");
+        ui.Expect("notes held all");
+        ui.Press("down");
+        ui.Expect("smart glide off");
+        // The chord window and the glide are not in use: on to the release hold.
         ui.Press("down");
         ui.Expect("release hold 0 milliseconds");
+        // A number nudged by what its setting says, to the note.
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetSetting(7, "release hold", new NumberChange(1)), link.Sent[^1]);
         ui.Press("down");
-        ui.Expect("old notes ring out");
-        ui.Press("enter");
-        Assert.Equal(new SetOldNotes(OldNotes.FadeOut), link.Sent[^1]);
+        ui.Expect("old notes as the polyphony suits");
         ui.Press("down");
         ui.Expect("spares 8");
         ui.Press("ctrl+up");
-        Assert.Equal(new SetSpares(9), link.Sent[^1]);
+        Assert.Equal(new SetSetting(7, "spares", new WholeChange(9)), link.Sent[^1]);
         ui.Press("down");
         ui.Expect("fade time 3 milliseconds");
         ui.Press("ctrl+up");
-        Assert.Equal(new SetFadeTime(0.0035), link.Sent[^1]);
-        ui.Press("up");
+        Assert.Equal(new SetSetting(7, "fade time", new NumberChange(3.5)), link.Sent[^1]);
+        // The list of polyphonies starts with mono.
+        ui.Press("home");
         ui.Press("enter");
-        ui.Press("ctrl+a");
-        ui.Type("40");
+        ui.Press("home");
+        ui.Expect("mono with glide");
         ui.Press("enter");
-        ui.Expect("A whole number from 1 to 32.");
-        ui.Press("ctrl+a");
-        ui.Type("12");
-        ui.Press("enter");
-        Assert.Equal(new SetSpares(12), link.Sent[^1]);
+        Assert.Equal(new SetSetting(7, "polyphony", new ChoiceChange(0)), link.Sent[^1]);
     }
 
     [Fact]
-    public void SmartGlideShowsItsWindowAndTheGlide()
+    public void AMonoNoteShowsItsGlide()
     {
-        var (ui, link) = Start();
+        var (ui, link) = Start(Note(7, mono: true));
         using var _ui = ui;
-        ui.Press("end");
+        ui.Press("home");
+        ui.Press("down");
         ui.Press("right");
-        ui.Press("down");
-        ui.Expect("smart glide off");
-        ui.Press("enter");
-        ui.Press("down");
-        ui.Expect("retargeting");
-        ui.Press("enter");
-        Assert.Equal(new SetPolyGlide(new PolyGlide(SmartGlide.Retarget, 0.05)), link.Sent[^1]);
-        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
-        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
-            ThePatch() with { PolyGlide = new PolyGlide(SmartGlide.Retarget, 0.05) })));
-        ui.Wait(50);
-        ui.Expect("Bass tree view smart glide retargeting");
-        ui.Press("down");
-        ui.Expect("chord window 50 milliseconds");
-        ui.Press("ctrl+up");
-        Assert.Equal(new SetPolyGlide(new PolyGlide(SmartGlide.Retarget, 0.051)), link.Sent[^1]);
+        ui.Press("end");
+        ui.Expect("polyphony (9)");
+        ui.Press("right");
+        ui.Expect("polyphony mono with glide");
         ui.Press("down");
         ui.Expect("glide by time");
         ui.Press("down");
         ui.Expect("glide time 0.1 seconds");
-        // The halfway, and always, which smart glide has as mono has.
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetSetting(7, "glide time", new NumberChange(0.11)), link.Sent[^1]);
         ui.Press("down");
         ui.Expect("glide halfway 0.5");
+        ui.Press("ctrl+down");
+        Assert.Equal(new SetSetting(7, "glide halfway", new NumberChange(0.45)), link.Sent[^1]);
         ui.Press("down");
         ui.Expect("glide always off");
         ui.Press("down");
         ui.Expect("release hold 0 milliseconds");
-    }
-
-    [Fact]
-    public void SmartGlideFromTheLastNoteHasNoChordWindow()
-    {
-        var (ui, link) = Start();
-        using var _ui = ui;
-        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
-            ThePatch() with { PolyGlide = new PolyGlide(SmartGlide.FromLast, 0.05) })));
-        ui.Wait(50);
-        ui.Press("end");
-        ui.Press("right");
-        ui.Press("down");
-        ui.Expect("smart glide from the last note");
-        ui.Press("down");
-        ui.Expect("glide by time");
-    }
-
-    [Fact]
-    public void MonoWithGlideShowsTheGlideUnderThePolyphony()
-    {
-        var (ui, link) = Start();
-        using var _ui = ui;
-        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Voices = 1, Mono = Mono.Glide })));
-        ui.Wait(50);
-        ui.Press("end");
-        ui.Expect("polyphony mono with glide (8)");
-        ui.Press("right");
-        ui.Expect("glide by time");
-        // Enter switches what it is by, at once.
-        ui.Press("enter");
-        Assert.Equal(new SetGlide(UsualGlide with { By = GlideBy.Rate }), link.Sent[^1]);
-        ui.Press("down");
-        ui.Expect("glide time 0.1 seconds");
-        ui.Press("ctrl+up");
-        Assert.Equal(new SetGlide(UsualGlide with { Time = 0.11 }), link.Sent[^1]);
-        ui.Press("ctrl+down");
-        ui.Press("ctrl+down");
-        Assert.Equal(new SetGlide(UsualGlide with { Time = 0.09 }), link.Sent[^1]);
-        ui.Press("enter");
-        ui.Press("ctrl+a");
-        ui.Type("0.25");
-        ui.Press("enter");
-        Assert.Equal(new SetGlide(UsualGlide with { Time = 0.25 }), link.Sent[^1]);
-        // The halfway: nudged by a twentieth, typed from 0 to 1.
-        ui.Press("down");
-        ui.Expect("Bass tree view glide halfway 0.5");
-        ui.Press("ctrl+down");
-        Assert.Equal(new SetGlide(UsualGlide with { Halfway = 0.45 }), link.Sent[^1]);
-        ui.Press("enter");
-        ui.Press("ctrl+a");
-        ui.Type("0.2");
-        ui.Press("enter");
-        Assert.Equal(new SetGlide(UsualGlide with { Halfway = 0.2 }), link.Sent[^1]);
-        // Always: Enter switches it, at once.
-        ui.Press("down");
-        ui.Expect("Bass tree view glide always off");
-        ui.Press("enter");
-        Assert.Equal(new SetGlide(UsualGlide with { Always = true }), link.Sent[^1]);
     }
 
     [Fact]
@@ -1247,7 +1143,6 @@ public sealed partial class PatchTreeTests
         // The output's voicing is its nature, and not shown.
         ui.Press("left");
         ui.Press("end");
-        ui.Press("up"); // past the polyphony, last of the roots
         ui.Expect("output (1)");
         ui.Press("right");
         ui.Expect("audio in (1)");
@@ -1318,7 +1213,6 @@ public sealed partial class PatchTreeTests
         ui.Press("left");
         ui.Press("left");
         ui.Press("end");
-        ui.Press("up"); // past the polyphony, last of the roots
         ui.Press("ctrl+e");
         ui.Expect("Can't insert beside the output.");
         ui.Press("ctrl+r");
@@ -2144,7 +2038,7 @@ public sealed partial class PatchTreeTests
     {
         Module Plain(uint id, string name, string kind, bool core = false) => new(id, name, kind, "", core, false,
             Voicing.Follow, true, [Sound("audio"), Parameter("amount", 0)], [Out("audio")], []);
-        return new(null, 0, 16, null, UsualGlide, null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        return new(null, 0,
         [
             Plain(0, "output", "output", core: true) with { Outputs = [] },
             Plain(1, "free lfo1", "oscillator"),
@@ -2189,12 +2083,12 @@ public sealed partial class PatchTreeTests
         ui.Press("tab");
         // The note first; then each module after what feeds it, its sound before its
         // modulators; the probe and the delay, which lead nowhere but back, below what feeds
-        // them; and the LFO nothing is connected to at the bottom, above the polyphony.
+        // them; and the LFO nothing is connected to at the bottom.
         ui.Expect("Bass tree view note (1)");
         foreach (var root in new[]
                  {
                      "VA1 (3)", "VA2 (3)", "env2 (3)", "filter1 (3)", "probe1 (2)", "env1 (3)", "gain1 (3)",
-                     "delay1 (3)", "voice sum (3)", "output (2)", "free lfo1 (3)", "polyphony 16 voices (6)",
+                     "delay1 (3)", "voice sum (3)", "output (2)", "free lfo1 (3)",
                  })
         {
             ui.Press("down");
@@ -2526,10 +2420,9 @@ public sealed partial class PatchTreeTests
         ui.Expect("voice sum (2)");
         ui.Up(KeyCombo.Plain(Key.Shift));
         Assert.Equal(new Connect(new End(1, 0), new End(5, 0)), Assert.Single(link.Sent));
-        // None, and two audio inputs: said, and nothing sent. The added modules are last but
-        // for the polyphony.
-        foreach (var (steps, said) in new[] { (1, "lfo 2 has no audio input; nothing connected."),
-            (2, "vocoder 1 has 2 audio inputs; end on one of them.") })
+        // None, and two audio inputs: said, and nothing sent. The added modules are last.
+        foreach (var (steps, said) in new[] { (0, "lfo 2 has no audio input; nothing connected."),
+            (1, "vocoder 1 has 2 audio inputs; end on one of them.") })
         {
             ui.Press("home");
             ui.Press("down");
@@ -2985,7 +2878,7 @@ public sealed class ReadingTests
             ]);
 
     private static PatchMessage Patched(string? name, params Module[] probes) =>
-        new(0, new Patch(name, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        new(0, new Patch(name, 0,
             [new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []), .. probes],
             []));
@@ -3102,7 +2995,7 @@ public sealed class SampleTests
     private static Hello Hello() =>
         new(Framing.Version, "CalmSynth", "0.1.0", "a", "Drums", [new Kind("sampler", "sampler", "oscillators", "A sampler.")]);
 
-    private static PatchMessage WithSample(SampleValue sample) => new(0, new Patch(null, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+    private static PatchMessage WithSample(SampleValue sample) => new(0, new Patch(null, 0,
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),

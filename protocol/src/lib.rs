@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 39;
+pub const PROTOCOL: u32 = 40;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,87 +236,8 @@ pub struct Patch {
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
     /// 0 for none, as MIDI counts velocity; the instance's, not the patch's, and not saved.
     pub velocity_add: i32,
-    pub voices: u32,
-    /// Mono, and how; null where the patch is poly, with its voices.
-    pub mono: Option<Mono>,
-    /// How a mono patch with glide glides.
-    pub glide: Glide,
-    /// The most notes of a poly patch held at once; null for all.
-    pub held: Option<u32>,
-    /// Seconds a key's release is held back before the patch hears it.
-    pub release_hold: f64,
-    /// What becomes of the notes before when one begins: as the patch has said, or as its
-    /// polyphony suits where it has not.
-    pub old_notes: OldNotes,
-    /// The voices beyond the patch's own, for notes ringing out and fading.
-    pub spares: u32,
-    /// Seconds a note faded out takes.
-    pub fade_time: f64,
-    /// Smart poly glide.
-    pub poly_glide: PolyGlide,
     pub modules: Vec<Module>,
     pub connections: Vec<Connection>,
-}
-
-/// Smart poly glide: how a poly patch's notes take the voices of the chord before, and how long
-/// a chord stays open, in seconds.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PolyGlide {
-    pub mode: SmartGlide,
-    pub window: f64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SmartGlide {
-    Off,
-    Retarget,
-    Nearest,
-    /// Each note a voice of its own, setting out from the note struck last.
-    FromLast,
-}
-
-/// How a mono patch plays a key pressed while another is held.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Mono {
-    /// Legato, gliding to it.
-    Glide,
-    /// Afresh, at once.
-    Retrigger,
-}
-
-/// What becomes of the notes before when a note begins.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum OldNotes {
-    /// Those let go ring out through their release.
-    RingOut,
-    /// Every note not held fades out in the fade time.
-    FadeOut,
-}
-
-/// How a glide is measured.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GlideBy {
-    Time,
-    Rate,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Glide {
-    pub by: GlideBy,
-    /// Seconds, by time.
-    pub time: f64,
-    /// Semitones a second, by rate.
-    pub rate: f64,
-    /// How far of the way the pitch has gone halfway through the glide's time, 0 to 1, 0.5 a
-    /// straight line. Since version 37.
-    pub halfway: f64,
-    /// A note begun with no key held glides: mono, from where the last note's pitch is, and by
-    /// smart glide, from the last chord's. Since version 37; smart glide's since 38.
-    pub always: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -481,6 +402,18 @@ pub struct Setting {
     pub randomized: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
+    /// Kept, but not in use as the module's other settings stand, and so not shown: the glide
+    /// of a note whose voices do not glide. Since version 40.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unused: bool,
+    /// How far Ctrl+Up and Ctrl+Down move a number setting; none, 0, where they do not. Since
+    /// version 40.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub nudge: f64,
+}
+
+fn is_nothing(value: &f64) -> bool {
+    *value == 0.0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1150,40 +1083,6 @@ pub enum Command {
     SetVoicing {
         module: u32,
         voicing: Voicing,
-    },
-    SetVoices {
-        voices: u32,
-    },
-    /// Makes the patch mono, with glide or retriggering.
-    SetMono {
-        mono: Mono,
-    },
-    SetGlide {
-        glide: Glide,
-    },
-    /// The most notes of a poly patch held at once, or null for all.
-    SetHeld {
-        held: Option<u32>,
-    },
-    /// Seconds a key's release is held back; below nothing is refused.
-    SetReleaseHold {
-        seconds: f64,
-    },
-    /// What becomes of the notes before when one begins.
-    SetOldNotes {
-        old_notes: OldNotes,
-    },
-    /// The voices beyond the patch's own, 1 to 32; outside them is refused.
-    SetSpares {
-        spares: u32,
-    },
-    /// Seconds a note faded out takes, 0.0001 to 0.05; outside them is refused.
-    SetFadeTime {
-        seconds: f64,
-    },
-    /// Smart poly glide; a window below nothing is refused.
-    SetPolyGlide {
-        poly_glide: PolyGlide,
     },
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127;
     /// outside them it is refused. Not an edit to the patch, and refused where there is no

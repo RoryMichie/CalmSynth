@@ -1498,6 +1498,20 @@ impl VoiceSettings {
         unused
     }
 
+    /// How far a nudge moves each of the numbers: a millisecond for the chord window and the
+    /// release hold, half a millisecond for the fade time, a hundredth of a second or a
+    /// semitone a second for the glide, and a twentieth for its halfway.
+    pub fn nudge(name: &str) -> Option<f64> {
+        match name {
+            "chord window" | "release hold" => Some(1.0),
+            "fade time" => Some(0.5),
+            "glide time" => Some(0.01),
+            "glide rate" => Some(1.0),
+            "glide halfway" => Some(0.05),
+            _ => None,
+        }
+    }
+
     /// The same settings with one changed by name, or none where `name` is not one of them.
     pub fn with_setting(
         &self,

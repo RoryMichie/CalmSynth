@@ -1752,6 +1752,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Vec::new()
     }
 
+    /// How far Ctrl+Up and Ctrl+Down move a number setting, by its name; none for one they do
+    /// not move.
+    fn setting_nudge(&self, name: &str) -> Option<f64> {
+        let _ = name;
+        None
+    }
+
     /// Whether a module of this kind has things to tell the player, which the engine asks for
     /// after every span; see [`Module::report`].
     fn reports(&self) -> bool {

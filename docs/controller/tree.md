@@ -22,7 +22,6 @@ A patch loaded from a file is numbered afresh, so after one the tree starts agai
 
 1. "MIDI velocity add 0" (docs/plugin/clap.md, section 7). Tab into a tree, the first patch, a patch loaded, and a cursor whose module has gone all land on the note below it, not on this, and typeahead skips it so that typing m finds an MSEG.
 2. The modules, in the order of the sound (section 3.1). A modulation shown as a connection is not a root.
-3. The polyphony (section 7).
 
 ### 3.1. The order of the modules
 
@@ -98,14 +97,7 @@ The tree is a staircase through the patch: modules at the root, ports inside, co
 
 ## 7. The polyphony
 
-The last root, "polyphony 16 voices". Enter offers mono with glide, mono retriggering, then 2 to 64 voices. Inside it:
-
-* poly: "notes held all" (Enter: all, or 1 to one fewer than the voices) and "smart glide off" (off, retargeting, nearest, from the last note);
-* with smart glide retargeting or nearest: "chord window N milliseconds";
-* mono with glide, or poly with smart glide: "glide by time" or "by rate" (Enter switches it at once, with no dialog), "glide time N seconds" or "glide rate N semitones per second", and "glide halfway N", from 0 to 1, 0.5 a straight line (Ctrl+Up and Ctrl+Down nudge it by 0.05; Enter types it), and "glide always on" or "off" (Enter switches it at once, with no dialog);
-* always: "release hold N milliseconds", then "old notes ring out" or "old notes fade out" (Enter switches it at once, with no dialog), "spares N" (1 to 32, "A whole number from 1 to 32."; Ctrl+Up and Ctrl+Down by one), and last "fade time N milliseconds" (0.1 to 50, "From 0.1 to 50."; Ctrl+Up and Ctrl+Down by half a millisecond, from 1 to 50).
-
-Times are shown and typed in milliseconds and sent in seconds. Numbers below 0 are refused, "Not below 0." docs/engine/voices.md has what each does.
+How the notes become voices is the note module's (docs/ideas.md, section 2.6): its settings in the category "polyphony", inside the note, which is the first root. They are settings like any other: "polyphony 16 voices" (Enter offers mono with glide, mono retriggering, then 1 to 64 voices), "notes held all", "smart glide off", "chord window N milliseconds", "glide by time", "glide time N seconds" or "glide rate N semitones per second", "glide halfway N", "glide always off", "release hold N milliseconds", "old notes as the polyphony suits", "spares N", and "fade time N milliseconds". A setting the others leave unused is not shown: a mono note's notes held and smart glide, the chord window but with smart glide retargeting or nearest, the glide where the voices do not glide, and whichever of the glide's time and rate it is not by. Ctrl+Up and Ctrl+Down nudge each number by what its setting says (protocol/PROTOCOL.md, a setting's `nudge`): a millisecond for the chord window and the release hold, half a millisecond for the fade time, a hundredth of a second or a semitone a second for the glide, and a twentieth for its halfway; the spares by one. docs/engine/voices.md has what each does.
 
 ## 8. Keys
 
@@ -129,7 +121,7 @@ SRUI reports Shift pressed and released as keys of their own. Shift pressed on a
 
 Refused: "Both are outputs; nothing connected.", "Both are inputs; nothing connected.", "Neither is an output; nothing connected.", "Not a port; nothing connected."
 
-Shift pressed where nothing can be connected says so at once: "Settings can't be modulated." on a setting, a voicing, or a part of the polyphony; "A plain connection can't be modulated."; "Not a port; the ports are inside." on a category. On a module nothing is said as Shift goes down, since Shift is pressed there for Shift+Tab and the like; if the player then goes elsewhere with it held, the release says "Can only connect from an input, an output, or a modulation."
+Shift pressed where nothing can be connected says so at once: "Settings can't be modulated." on a setting or a voicing; "A plain connection can't be modulated."; "Not a port; the ports are inside." on a category. On a module nothing is said as Shift goes down, since Shift is pressed there for Shift+Tab and the like; if the player then goes elsewhere with it held, the release says "Can only connect from an input, an output, or a modulation."
 
 ### 8.3. Enter
 
@@ -141,7 +133,6 @@ Shift pressed where nothing can be connected says so at once: "Settings can't be
 * a table: Lightspeed's file dialog in the wavetable folder last used; a sample: the file dialog in the folder a sample was last opened from, then, the first time in a session with no sample folder set, an offer to use that folder ("Use <folder>" or "Not now"; Escape is Not now);
 * the velocity add: a whole number from -127 to 127, "A whole number from -127 to 127." otherwise;
 * a macro's value: a number in its range, "From 0 to 1." or "From -1 to 1." otherwise, sent with `set_macro` and so to the host;
-* the polyphony and its parts: section 7.
 
 ### 8.4. Nudging
 
@@ -203,7 +194,7 @@ A flow (docs/engine/flows.md) is a root, named as a module is, in the order of t
 
 A connection to or from a control, seen from outside its flow, names the flow and the label, "Mini cutoff". Alt+Space on a control says its description as the plugin worked it out; on the flow, its description where it has one, and otherwise what a flow is.
 
-Opened (Open flow), a flow is a tree of its own, after the instances', named "Mini in Bass", whose roots are what it holds itself, a flow within it a root as above; it has no velocity add or polyphony; after its modules come the flow's own settings, its description, version, file, and voicing, to be changed there; and the cursor starts on its first root. The tree is made at the next tick of the program's ticker, not inside the palette's command, because a tree made while the palette is open is taken into the palette's layer, and the palette closing puts the focus back; the tree it was opened from is not read on the way. Opening a flow already open goes to its tree. An edit there is the instance's like any other, and every tree of the instance shows it; Insert free there puts the new module into the flow. Each view numbers its requests from its own base (the instance's from 0, each flow's from the next multiple of 2^40), so a reply goes to the view that asked. The tree goes when its flow does, or its instance.
+Opened (Open flow), a flow is a tree of its own, after the instances', named "Mini in Bass", whose roots are what it holds itself, a flow within it a root as above; it has no velocity add; after its modules come the flow's own settings, its description, version, file, and voicing, to be changed there; and the cursor starts on its first root. The tree is made at the next tick of the program's ticker, not inside the palette's command, because a tree made while the palette is open is taken into the palette's layer, and the palette closing puts the focus back; the tree it was opened from is not read on the way. Opening a flow already open goes to its tree. An edit there is the instance's like any other, and every tree of the instance shows it; Insert free there puts the new module into the flow. Each view numbers its requests from its own base (the instance's from 0, each flow's from the next multiple of 2^40), so a reply goes to the view that asked. The tree goes when its flow does, or its instance.
 
 The palette's Flows commands: Open flow; Close flow, in a flow opened, which takes its tree away and goes back to its instance's, made on the next tick as opening is; Make flow, choosing among the roots of the tree, the module under the cursor checked, as an insert from a patch chooses; Dissolve flow; Save flow, by Lightspeed's file dialog, .calmflow, the folder remembered apart from patches'; and Update flow, whose report is said once the patch has come. Each acts on the flow under the cursor, or the flow a control's line belongs to, and says "Can only update a flow." and the like elsewhere.
 

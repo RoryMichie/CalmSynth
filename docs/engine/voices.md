@@ -43,7 +43,7 @@ The default of follow exists because a gain that was global by default, placed b
 
 ## 3. Giving out voices
 
-A patch is poly with 1 to 64 voices (16 for a new patch), mono with glide, or mono retriggering (`Polyphony`).
+A patch is poly with 1 to 64 voices (16 for a new patch), mono with glide, or mono retriggering (`Polyphony`). This, and everything in sections 3 and 6.1, is the note module's settings, in its category "polyphony" (docs/modules/core/note.md), read through `Document`'s methods for each.
 
 ### 3.1. Taking voices
 

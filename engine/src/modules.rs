@@ -1425,6 +1425,10 @@ impl ModuleSpec for NoteSignals {
         self.voices.unused()
     }
 
+    fn setting_nudge(&self, name: &str) -> Option<f64> {
+        crate::polyphony::VoiceSettings::nudge(name)
+    }
+
     fn with_voice_settings(&self, voices: crate::polyphony::VoiceSettings) -> Option<Arc<dyn ModuleSpec>> {
         Some(Arc::new(Self { voices, ..*self }))
     }

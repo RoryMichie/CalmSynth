@@ -1,8 +1,0 @@
-{
-  "type": "request",
-  "id": 16,
-  "command": {
-    "kind": "set_held",
-    "held": 1
-  }
-}

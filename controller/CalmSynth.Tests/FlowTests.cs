@@ -35,7 +35,6 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(Mini());
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Expect("Mini (2)");
         ui.Press("up");
         ui.Expect("output (1)");
@@ -79,7 +78,6 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(Mini());
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Press("ctrl+shift+p");
         ui.Type("open flow");
         ui.Press("enter");
@@ -105,7 +103,6 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Expect("Can only update a flow.", "Bass tree view osc 1 (5)");
         ui.Press("end");
-        ui.Press("up");
         foreach (var (typed, sent) in new (string, Command)[]
                  {
                      ("update flow", new UpdateFlow(20)),
@@ -151,7 +148,6 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(exposing);
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Expect("Mini (4)");
         ui.Press("right");
         ui.Press("down");
@@ -227,7 +223,6 @@ public sealed partial class PatchTreeTests
         var (ui, _) = Start(Mini());
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Press("ctrl+shift+p");
         ui.Type("open flow");
         ui.Press("enter");
@@ -261,7 +256,6 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(tables);
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Press("right");
         ui.Press("down");
         ui.Press("down");
@@ -292,7 +286,6 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(shown);
         using var _ui = ui;
         ui.Press("end");
-        ui.Press("up");
         ui.Expect("Mini (2)");
         ui.Press("right");
         ui.Expect("Filter (1)");
@@ -327,7 +320,6 @@ public sealed partial class PatchTreeTests
             var (ui, link) = Start(pinnable);
             using var _ui = ui;
             ui.Press("end");
-            ui.Press("up");
             ui.Press("alt+shift+r");
             Assert.Equal(new Randomize(20, null, 1, 7), link.Sent[^1]);
             ui.Press("right");
@@ -370,7 +362,6 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Expect("Can only show a flow's information.", "Bass tree view osc 1 (5)");
         ui.Press("end");
-        ui.Press("up");
         ui.Press("ctrl+shift+p");
         ui.Type("flow information");
         ui.Press("enter");

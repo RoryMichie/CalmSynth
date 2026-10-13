@@ -2,7 +2,7 @@
 //! about; and finding modules, ports, and connections by the names the lines give them.
 
 use calmsynth_protocol::{
-    Combines, Connection, GlideBy, Input, Mono, Module, Patch, SettingValue, Side, SmartGlide,
+    Combines, Connection, Input, Module, Patch, SettingValue, Side,
     Voicing,
 };
 
@@ -113,11 +113,30 @@ pub fn voicing(voicing: Voicing) -> &'static str {
     }
 }
 
+/// What a setting is set to, alone.
+fn spoken(value: &SettingValue) -> String {
+    match value {
+        SettingValue::Number { value, unit } => amount(*value, unit),
+        SettingValue::Whole { value, .. } => value.to_string(),
+        SettingValue::Choice { chosen, options } => options.get(*chosen as usize).cloned().unwrap_or_default(),
+        SettingValue::Switch { on } => (if *on { "on" } else { "off" }).into(),
+        other => setting_value(other),
+    }
+}
+
 /// What a setting is set to, with what it could be.
 pub fn setting_value(value: &SettingValue) -> String {
     match value {
         SettingValue::Number { value, unit } => amount(*value, unit),
         SettingValue::Whole { value, least, most } => format!("{value} (from {least} to {most})"),
+        // A long list, such as the polyphony's 67, is said by its ends.
+        SettingValue::Choice { chosen, options } if options.len() > 16 => format!(
+            "{} (of {} to {}, {} in all)",
+            options.get(*chosen as usize).map_or("?", String::as_str),
+            options[0],
+            options[options.len() - 1],
+            options.len()
+        ),
         SettingValue::Choice { chosen, options } => format!(
             "{} (of {})",
             options.get(*chosen as usize).map_or("?", String::as_str),
@@ -152,51 +171,20 @@ fn patch_line(patch: &Patch) -> String {
         line += &format!(" tagged {tag}");
     }
     line += ": ";
-    match patch.mono {
-        Some(Mono::Glide) => line += "mono with glide",
-        Some(Mono::Retrigger) => line += "mono retriggering",
-        None => {
-            line += &format!("poly, {} voices", patch.voices);
-            match patch.held {
-                Some(held) => line += &format!(", notes held {held}"),
-                None => line += ", notes held all",
-            }
-            match patch.poly_glide.mode {
-                SmartGlide::Off => line += ", smart glide off",
-                SmartGlide::Retarget => line += ", smart glide retargeting",
-                SmartGlide::Nearest => line += ", smart glide nearest",
-                SmartGlide::FromLast => line += ", smart glide from the last note",
-            }
-            if matches!(patch.poly_glide.mode, SmartGlide::Retarget | SmartGlide::Nearest) {
-                line += &format!(
-                    ", chord window {}",
-                    amount(patch.poly_glide.window, "seconds")
-                );
-            }
-        }
-    }
-    let gliding = patch.mono == Some(Mono::Glide) || patch.poly_glide.mode != SmartGlide::Off;
-    if gliding {
-        line += &match patch.glide.by {
-            GlideBy::Time => format!(", glide by time {}", amount(patch.glide.time, "seconds")),
-            GlideBy::Rate => format!(
-                ", glide by rate {}",
-                amount(patch.glide.rate, "semitones per second")
-            ),
-        };
-        if patch.glide.halfway != 0.5 {
-            line += &format!(", glide halfway {}", patch.glide.halfway);
-        }
-    }
-    if gliding && patch.glide.always {
-        line += ", glide always";
-    }
-    line += &format!(", release hold {}", amount(patch.release_hold, "seconds"));
-    line += match patch.old_notes {
-        calmsynth_protocol::OldNotes::RingOut => ", old notes ring out",
-        calmsynth_protocol::OldNotes::FadeOut => ", old notes fade out",
-    };
-    line += &format!(", {} spares, fade time {}", patch.spares, amount(patch.fade_time, "seconds"));
+    // How the notes become voices, as the patch's note holds it, what is in use of it.
+    let voices: Vec<String> = patch
+        .modules
+        .iter()
+        .find(|module| module.kind == "note")
+        .map(|note| {
+            note.settings
+                .iter()
+                .filter(|setting| setting.category == "polyphony" && !setting.unused)
+                .map(|setting| format!("{} {}", setting.name, spoken(&setting.value)))
+                .collect()
+        })
+        .unwrap_or_default();
+    line += &if voices.is_empty() { "no note".to_string() } else { voices.join(", ") };
     // The instance's, not the patch's: said only where it does something.
     if patch.velocity_add != 0 {
         line += &format!(", MIDI velocity add {}", patch.velocity_add);
@@ -282,9 +270,10 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         }
         for setting in &module.settings {
             lines.push(format!(
-                "\"{name}\" setting {}: {}",
+                "\"{name}\" setting {}: {}{}",
                 setting.name,
-                setting_value(&setting.value)
+                setting_value(&setting.value),
+                if setting.unused { ", not used as set" } else { "" }
             ));
         }
     }
