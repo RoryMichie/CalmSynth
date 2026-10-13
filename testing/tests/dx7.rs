@@ -275,8 +275,13 @@ const LAW_TEST: [u8; 155] = [
 
 /// A kit under the DX7's laws, its inputs resting at a voice's numbers, alone into the output.
 fn dx7_patch(voice: &[u8; 155]) -> (Document, ModuleId) {
+    dx7_patch_with(voice, false)
+}
+
+/// The same, with the Mark I's grit or without.
+fn dx7_patch_with(voice: &[u8; 155], grit: bool) -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let kit = patch.add(FmKit::dx7());
+    let kit = patch.add(FmKit { grit, ..FmKit::dx7() });
     let output = patch.output();
     patch.connect(kit.port(FmKit::AUDIO), output.port(0)).unwrap();
     let parts = [
@@ -349,13 +354,76 @@ fn a_voice_plays_as_dexed_plays_it_to_a_tenth_of_a_decibel() {
             -27.94, -31.40, -34.56, -37.76, -41.47, -44.58, -48.11, -50.98,
         ]),
     ];
-    let (patch, _) = dx7_patch(&LAW_TEST);
-    for (key, velocity, expected) in dexed {
-        let played = render(&patch, CONFIG, &[48_000], &note(key, velocity, 24_000)).left;
-        for (window, (got, want)) in levels(&played).iter().zip(expected).enumerate() {
-            assert!((got - want).abs() < 0.1, "key {key}, window {window}: {got:.2} dB for Dexed's {want:.2}");
+    for grit in [false, true] {
+        let (patch, _) = dx7_patch_with(&LAW_TEST, grit);
+        for (key, velocity, expected) in dexed {
+            let played = render(&patch, CONFIG, &[48_000], &note(key, velocity, 24_000)).left;
+            for (window, (got, want)) in levels(&played).iter().zip(expected).enumerate() {
+                assert!((got - want).abs() < 0.1, "grit {grit}, key {key}, window {window}: {got:.2} dB for Dexed's {want:.2}");
+            }
         }
     }
+}
+
+/// The initial voice: operator 1 alone, a sine, at its top.
+fn initial_voice() -> [u8; 155] {
+    let mut init = [0u8; 155];
+    init[..126].copy_from_slice(&[[99, 99, 99, 99, 99, 99, 99, 0, 39, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 7]; 6].concat());
+    init[5 * 21 + 16] = 99;
+    init[126..134].copy_from_slice(&[99, 99, 99, 99, 50, 50, 50, 50]);
+    init[136] = 1;
+    init[144] = 24;
+    init
+}
+
+#[test]
+fn the_mark_i_sine_is_dexeds() {
+    // Dexed's EngineMkI's mkiSin, compiled, over phases right round the 32 bits and
+    // attenuations past silence: each value as an unsigned 32-bit number times its place from 1,
+    // added, wrapping, in 32 bits.
+    let (mut sum, mut place) = (0u32, 1u32);
+    let mut phase = -(1i64 << 31);
+    while phase < 1i64 << 31 {
+        for attenuation in (0..16_384 + 200).step_by(37) {
+            let y = dx7::mark_sine(phase as i32, attenuation as u16);
+            sum = sum.wrapping_add((y as u32).wrapping_mul(place));
+            place += 1;
+        }
+        phase += 104_729 * 7;
+    }
+    assert_eq!((sum, place - 1), (1_806_516_224, 2_630_691));
+    assert_eq!(
+        [dx7::mark_sine(0, 0), dx7::mark_sine(1 << 22, 0), dx7::mark_sine(3 << 22, 0), dx7::mark_sine(1 << 22, 1024)],
+        [49_152, 67_059_712, -67_067_904, 33_529_856]
+    );
+}
+
+#[test]
+fn dexeds_output_is_sixteen_bits() {
+    assert_eq!(dx7::dexed_output(0), 0.0);
+    // A carrier at the top of its envelope at output level 99 is an eighth.
+    assert_eq!(dx7::dexed_output(1 << 25), 0.125);
+    // Steps of 2^13 in 2^24ths, held to the 16 bits, and far below them the top, as Dexed's is.
+    assert_eq!(dx7::dexed_output(1 << 13), 1.0 / 32_768.0);
+    assert_eq!(dx7::dexed_output((1 << 13) - 1), 0.0);
+    assert_eq!(dx7::dexed_output(i32::MAX), 32_767.0 / 32_768.0);
+    assert_eq!(dx7::dexed_output(i32::MIN), 1.0);
+}
+
+#[test]
+fn grit_is_dexeds_sixteen_bits_and_a_floor_far_down() {
+    let (clean, _) = dx7_patch_with(&initial_voice(), false);
+    let (gritty, _) = dx7_patch_with(&initial_voice(), true);
+    let played = note(60, 100, 9600);
+    let clean = render(&clean, CONFIG, &[9600], &played).left;
+    let gritty = render(&gritty, CONFIG, &[9600], &played).left;
+    // Every sample a whole number of Dexed's 16-bit steps, eight times as loud.
+    assert!(gritty.iter().all(|&s| (s / 8.0 * 32_768.0).fract() == 0.0));
+    // What the grit adds to the sine, after its first block's attack, a floor 60 to 90 dB down.
+    let power = |x: &[f32]| x.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
+    let difference: Vec<f32> = clean[64..].iter().zip(&gritty[64..]).map(|(c, g)| g - c).collect();
+    let floor = 10.0 * (power(&difference) / power(&clean[64..])).log10();
+    assert!((-90.0..-60.0).contains(&floor), "{floor:.1} dB");
 }
 
 #[test]
@@ -402,7 +470,13 @@ fn an_output_level_step_is_three_quarters_of_a_decibel() {
 
 #[test]
 fn a_dx7_kit_is_the_same_in_any_blocks_and_ends_its_voices() {
-    let (patch, _) = dx7_patch(&LAW_TEST);
+    for grit in [false, true] {
+        a_dx7_kit_is_the_same_in_any_blocks_and_ends_its_voices_with(grit);
+    }
+}
+
+fn a_dx7_kit_is_the_same_in_any_blocks_and_ends_its_voices_with(grit: bool) {
+    let (patch, _) = dx7_patch_with(&LAW_TEST, grit);
     let played = [
         Event { at: 0, played: Played::Pressed { key: 48, velocity: 0.7 } },
         Event { at: 700, played: Played::Pressed { key: 64, velocity: 0.4 } },

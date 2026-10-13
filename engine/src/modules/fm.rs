@@ -269,6 +269,9 @@ pub struct FmKit {
     pub retrigger: Retrigger,
     pub operators: Vec<Operator>,
     pub laws: Laws,
+    /// Under the DX7's laws, the Mark I's grit: its sine and levels in whole numbers, as Dexed's
+    /// Mark I core works them, and Dexed's 16-bit output.
+    pub grit: bool,
 }
 
 impl FmKit {
@@ -334,6 +337,7 @@ impl FmKit {
             pitch: 0.0,
             retrigger: Retrigger::EveryNote,
             laws: Laws::Free,
+            grit: false,
             operators: (0..operators)
                 .map(|k| Operator {
                     destination: if k == 0 {
@@ -452,10 +456,31 @@ struct Dx7Voice {
     /// they are at the note's first sample.
     fresh: bool,
     down: bool,
+    /// The Mark I's grit, where the kit has it.
+    grit: Option<Grit>,
+}
+
+/// What a voice keeps for the Mark I's grit, as Dexed's EngineMkI keeps it: whole numbers, the
+/// phase and every output in 2^24ths of a cycle, the attenuation in 1024ths of a doubling.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Grit {
+    /// Each operator's attenuation now, and what is added to it before each sample of the block:
+    /// from the last block's to this one's in equal steps, (to - from + 32) >> 6.
+    attenuation: [i32; 6],
+    step: [i32; 6],
+    /// The operators the Mark I core plays at the block's attenuation all through it, heard or
+    /// not, a bit each: in algorithms 4 and 6 with feedback, those on the loop below operator 6
+    /// while operator 6 is heard, as its fb3 and fb2 run them.
+    steady: u8,
+    /// msfa's feedback shift, none for no feedback.
+    shift: Option<i32>,
+    /// For each channel, the feedback source's last two outputs, kept only while the operator
+    /// fed back is heard, as msfa's fb_buf is.
+    fed_back: [[i32; 2]; 2],
 }
 
 impl Dx7Voice {
-    fn new(sample_rate: f64) -> Self {
+    fn new(sample_rate: f64, grit: bool) -> Self {
         Self {
             sample_rate,
             envelopes: [Envelope::new(sample_rate); 6],
@@ -474,6 +499,7 @@ impl Dx7Voice {
             velocity: 100,
             fresh: false,
             down: false,
+            grit: grit.then(Grit::default),
         }
     }
 }
@@ -536,6 +562,13 @@ impl ModuleSpec for FmKit {
             },
         }];
         let free = self.laws == Laws::Free;
+        if !free {
+            settings.push(Setting {
+                category: "",
+                name: "grit",
+                value: SettingValue::Switch(self.grit),
+            });
+        }
         if free {
             settings.extend([
                 Setting {
@@ -621,6 +654,7 @@ impl ModuleSpec for FmKit {
                     changed.resize(6);
                 }
             }
+            "grit" if !free => changed.grit = change.switch()?,
             "operators" if free => changed.resize(change.whole(1, MOST_OPERATORS as i64)? as usize),
             "retrigger" if free => {
                 changed.retrigger =
@@ -768,7 +802,7 @@ impl ModuleSpec for FmKit {
             phases: vec![0; phases].into_boxed_slice(),
             history: vec![0.0; history].into_boxed_slice(),
             scratch: vec![0.0; scratch].into_boxed_slice(),
-            dx7: dx7.then(|| Box::new(Dx7Voice::new(config.sample_rate))),
+            dx7: dx7.then(|| Box::new(Dx7Voice::new(config.sample_rate, self.grit))),
         })
     }
 }
@@ -883,6 +917,64 @@ impl Kit {
         sum * 0.5
     }
 
+    /// One sample of one channel under the DX7's laws with the Mark I's grit: the same loop in
+    /// whole numbers, as Dexed's EngineMkI runs it. Each operator reads the Mark I's sine at its
+    /// phase's top 24 bits, plus what feeds it, at its attenuation; what goes to the output is
+    /// added, made 16-bit as Dexed makes it, and brought to the kit's level, eight times Dexed's.
+    #[inline(always)]
+    fn dx7_grit_sample(&mut self, d: &mut Dx7Voice, channel: usize, hertz: f32, at: usize, inputs: &VoiceInputs<'_>) -> f32 {
+        const N: usize = 6;
+        const UNIT: f32 = (1 << 24) as f32;
+        let Some(g) = &mut d.grit else { return 0.0 };
+        let (phases, _) = self.phases.split_at_mut(2 * N);
+        let phases = &mut phases[channel * N..(channel + 1) * N];
+        let (_, out) = self.scratch.split_at_mut(N);
+        let mut fed = [0i32; N];
+        let mut ys = [0i32; N];
+        let mut sum = 0i32;
+        let algorithm = &d.algorithm;
+        let [y0, y1] = g.fed_back[channel];
+        for k in (0..N).rev() {
+            let frequency = if d.fixed[k] { d.factor[k] } else { hertz * d.factor[k] };
+            let outside = (offset_of(inputs.channel(FmKit::phase(k), channel)[at]) >> 40) as i32;
+            let mut input = fed[k].wrapping_add(outside);
+            if k == algorithm.fed_back {
+                if let Some(shift) = g.shift {
+                    input = input.wrapping_add(y0.wrapping_add(y1) >> (shift + 1));
+                }
+            }
+            let phase = ((phases[k] >> 40) as i32).wrapping_add(input);
+            phases[k] = phases[k].wrapping_add(step_of(f64::from(frequency) * self.period));
+            let y = if d.sounding[k] || g.steady & (1 << k) != 0 {
+                let attenuation = g.attenuation[k] as u16;
+                match self.operators[k].wave {
+                    Wave::Sine => dx7::mark_sine(phase, attenuation),
+                    wave => {
+                        let level = dx7::amplitude(i32::from(attenuation)) * UNIT;
+                        (wave.at(u64::from(phase as u32) << 40) * level) as i32
+                    }
+                }
+            } else {
+                0
+            };
+            ys[k] = y;
+            out[k] = y as f32 / UNIT;
+            let mut into = algorithm.into[k];
+            while into != 0 {
+                let j = into.trailing_zeros() as usize;
+                fed[j] = fed[j].wrapping_add(y);
+                into &= into - 1;
+            }
+            if algorithm.carriers & (1 << k) != 0 {
+                sum = sum.wrapping_add(y);
+            }
+        }
+        if g.shift.is_some() && d.sounding[algorithm.fed_back] {
+            g.fed_back[channel] = [y1, ys[algorithm.fed_from]];
+        }
+        dx7::dexed_output(sum) * 8.0
+    }
+
     /// The note begins under the DX7's laws, with the inputs as they are at its first sample: its
     /// key, from the pitch, so that what moves the pitch moves the scaling as the DX7's transpose
     /// does; its velocity; the oscillators back to the start if they are synced to the key; and
@@ -894,6 +986,9 @@ impl Kit {
             self.phases.fill(0);
             self.history.fill(0.0);
             d.attenuation = [UNHEARD; 6];
+            if let Some(g) = &mut d.grit {
+                g.fed_back = [[0; 2]; 2];
+            }
         }
         for k in 0..6 {
             let (rates, levels, outlevel, scaling) = Self::dx7_envelope(d, k, 0, inputs);
@@ -939,7 +1034,8 @@ impl Kit {
             d.algorithm = dx7::algorithm(number);
             d.algorithm_number = number;
         }
-        d.feedback = dx7::feedback_scale(value(voice::FEEDBACK), &d.algorithm);
+        let feedback = value(voice::FEEDBACK);
+        d.feedback = dx7::feedback_scale(feedback, &d.algorithm);
         // The LFO, as the DX7 LFO gives it: its wave from 0 to 2^24, and its delay's fade.
         let wave = inputs.mono(FmKit::dx7_voice(voice::LFO))[at];
         let wave = if wave.is_finite() { ((wave.clamp(-1.0, 1.0) * (1 << 23) as f32).round() as i32) + (1 << 23) } else { 1 << 23 };
@@ -981,6 +1077,14 @@ impl Kit {
             d.sounding[k] = from <= dx7::SILENT || to <= dx7::SILENT;
             d.amplitude[k] = dx7::amplitude(from);
             d.step[k] = ((from - to) as f32 / (1024.0 * dx7::BLOCK as f32)).exp2();
+            if let Some(g) = &mut d.grit {
+                // As EngineMkI::render: an attenuation of nothing at the block's start is taken
+                // as silence, and the steps are whole.
+                let from = if from == 0 { UNHEARD } else { from };
+                d.sounding[k] = from <= dx7::SILENT || to <= dx7::SILENT;
+                g.attenuation[k] = from;
+                g.step[k] = (to - from + (dx7::BLOCK as i32 >> 1)) >> 6;
+            }
             d.attenuation[k] = to;
             let (coarse, fine, detune) = (part(op::COARSE), part(op::FINE), part(op::DETUNE).clamp(-7, 7));
             d.fixed[k] = part(op::MODE) >= 1;
@@ -991,6 +1095,23 @@ impl Kit {
                     + dx7::detune_octaves(octaves, detune);
                 octaves.exp2() as f32
             };
+        }
+        if let Some(g) = &mut d.grit {
+            g.shift = dx7::feedback_shift(feedback, &d.algorithm);
+            // EngineMkI's fb3 and fb2: with feedback in algorithms 4 and 6 and operator 6 heard,
+            // the operators on the loop below it play at the block's attenuation, unstepped.
+            g.steady = match (g.shift, d.sounding[5], d.algorithm_number) {
+                (Some(_), true, 4) => 0b1_1000,
+                (Some(_), true, 6) => 0b1_0000,
+                _ => 0,
+            };
+            for k in 0..6 {
+                if g.steady & (1 << k) != 0 {
+                    let to = d.attenuation[k];
+                    g.attenuation[k] = if to == 0 { UNHEARD } else { to };
+                    g.step[k] = 0;
+                }
+            }
         }
     }
 
@@ -1056,7 +1177,7 @@ impl Kit {
             }
             d.pitch.key(false);
         }
-        let alike = self.alike(inputs);
+        let alike = self.alike(inputs) && d.grit.is_none_or(|g| g.fed_back[0] == g.fed_back[1]);
         let channels = if alike { 1 } else { 2 };
         for at in 0..inputs.span() {
             if d.countdown == 0 {
@@ -1064,12 +1185,25 @@ impl Kit {
                 d.countdown = dx7::BLOCK;
             }
             d.countdown -= 1;
-            for k in 0..N {
-                d.amplitude[k] *= d.step[k];
+            match &mut d.grit {
+                Some(g) => {
+                    for k in 0..N {
+                        g.attenuation[k] = g.attenuation[k].wrapping_add(g.step[k]);
+                    }
+                }
+                None => {
+                    for k in 0..N {
+                        d.amplitude[k] *= d.step[k];
+                    }
+                }
             }
             for channel in 0..channels {
                 let hertz = inputs.channel(FmKit::PITCH, channel)[at];
-                let sum = self.dx7_sample(d, channel, hertz, at, inputs);
+                let sum = if d.grit.is_some() {
+                    self.dx7_grit_sample(d, channel, hertz, at, inputs)
+                } else {
+                    self.dx7_sample(d, channel, hertz, at, inputs)
+                };
                 outputs.stereo(FmKit::AUDIO)[channel][at] = sum;
                 // An operator's own output gives what it gives: a carrier as the kit's output
                 // does, a modulator in radians, as the kit's operators' outputs are.
@@ -1081,6 +1215,9 @@ impl Kit {
         }
         if alike {
             self.copy_left_to_right(outputs);
+            if let Some(g) = &mut d.grit {
+                g.fed_back[1] = g.fed_back[0];
+            }
         }
     }
 
@@ -1119,7 +1256,7 @@ impl Voice for Kit {
     /// Under the DX7's laws, the voice let go is stilled as one built afresh.
     fn ended(&mut self) {
         if let Some(d) = &mut self.dx7 {
-            **d = Dx7Voice::new(d.sample_rate);
+            **d = Dx7Voice::new(d.sample_rate, d.grit.is_some());
             self.phases.fill(0);
             self.history.fill(0.0);
         }

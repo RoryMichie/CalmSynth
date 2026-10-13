@@ -30,7 +30,8 @@ All parameters add.
 
 ### 2.3. Settings
 
-* **laws**: free (the default), everything below; or DX7, section 4. Choosing DX7 makes six operators, and leaves only each operator's wave among the settings below.
+* **laws**: free (the default), everything below; or DX7, section 4. Choosing DX7 makes six operators, and leaves only each operator's wave among the settings below, and grit.
+* **grit**, a switch, under the DX7's laws only: the Mark I's grit (section 4.6). Off for a new kit; on in the DX7 flow, and so in every voice imported.
 * **operators**, a whole number from 1; more than 1024 is refused, as a guard against a slip of the keyboard. Growing adds operators as a stack, each new one feeding the one below it at an index of 1. Shrinking moves any "feedback from" that named a lost operator back to the operator itself, and is refused while a port that would go is connected.
 * **retrigger**: free running, every note (the default), or first note, as the oscillators have it. Restarting zeroes every phase and the feedback history.
 * **operator N fixed**, a switch: ratio mode (off) or fixed frequency (on).
@@ -93,7 +94,7 @@ Connecting one of the kit's operator outputs into one of its own phase inputs is
 
 ## 4. The DX7's laws
 
-With laws DX7 the kit is a Yamaha DX7 voice: six operators in one of its 32 algorithms, each with the DX7's envelope, output level, keyboard scaling, velocity, and frequency, and its pitch envelope, every one in the DX7's own numbers, 0 to 99 and the like, as the DX7's panel and voice data have them. The laws are ported from Dexed's msfa engine and its Mark I core (engine/src/modules/dx7.rs; CREDITS.md, section 5), integer as they are there, so that a level or a time is the DX7's to the step; only the sine and the gain between two of the envelope's steps are floating point. The DX7's numbers are the inputs, not natural units (docs/principles.md), because each law is a table or a sum of whole numbers on them: a level in decibels would have to be rounded back to its step to give the same sound. The DX7 flow (flows/README.md, section 2) shows them as the panel does and says what each is in natural units.
+With laws DX7 the kit is a Yamaha DX7 voice: six operators in one of its 32 algorithms, each with the DX7's envelope, output level, keyboard scaling, velocity, and frequency, and its pitch envelope, every one in the DX7's own numbers, 0 to 99 and the like, as the DX7's panel and voice data have them. The laws are ported from Dexed's msfa engine and its Mark I core (engine/src/modules/dx7.rs; CREDITS.md, section 5), integer as they are there, so that a level or a time is the DX7's to the step; only the sine and the gain between two of the envelope's steps are floating point, and with grit (section 4.6) not even those. The DX7's numbers are the inputs, not natural units (docs/principles.md), because each law is a table or a sum of whole numbers on them: a level in decibels would have to be rounded back to its step to give the same sound. The DX7 flow (flows/README.md, section 2) shows them as the panel does and says what each is in natural units.
 
 The DX7's LFO is one for the whole instrument, so it is a module of its own, the DX7 LFO (docs/modules/modulators/dx7-lfo.md), global by its nature, whose wave and fade come into the kit.
 
@@ -144,13 +145,25 @@ An operator heard at neither end of a block (an attenuation above 16284) gives n
 
 ### 4.5. Measured
 
-Against Dexed's own code: the laws in testing/tests/dx7.rs (section 6) are Dexed's to the step over grids of their arguments; a voice made to reach most of them (three pairs, feedback, velocity, every curve of scaling, rate scaling, detune, a ratio of a half, a pitch envelope, a delayed sine LFO on pitch and amplitude) plays within 0.04 dB of Dexed in every 50 ms at three keys and velocities. Every voice of a DX7 factory bank and of Dexed's own first bank, played at C3 by Dexed's msfa engine with its Mark I core compiled from its source and by the kit, is a median of 0.7 dB heard apart (`differ`, docs/cli/analysis.md), the worst 5.2; every one levels within 0.1 LU, its partials within about 0.1 dB, and what is left is Dexed's floor 60 to 90 dB below, the noise of the Mark I core's 12-bit sine and exponential tables, which the kit's sine does not have.
+Against Dexed's own code: the laws in testing/tests/dx7.rs (section 6) are Dexed's to the step over grids of their arguments; a voice made to reach most of them (three pairs, feedback, velocity, every curve of scaling, rate scaling, detune, a ratio of a half, a pitch envelope, a delayed sine LFO on pitch and amplitude) plays within 0.04 dB of Dexed in every 50 ms at three keys and velocities, with grit and without. Every voice of a DX7 factory bank (ROM1A) and of Dexed's own first bank, played at C3 for 2 s of 3 by Dexed's msfa engine with its Mark I core compiled from its source and by the kit, is a median of 0.1 dB heard apart with grit (`differ`, docs/cli/analysis.md), the mean 0.3 and the worst 3.6 (SAW EM UP, 3.6 without it too), where the clean sine is a median of 0.7, the mean 1.2, and the worst 5.2; every one levels within 0.1 LU. Against Dexed's VST2 (0.9.4, by `dexed-host`, docs/cli/import-dx7.md, section 3), the factory bank's 32 voices at C3 are a median of 0.3 dB heard apart with grit and 0.8 without, all but TRAIN within 1.9 with it and 4.3 without; TRAIN's 9.5 is a tremolo whose speed law Dexed changed after 0.9.4. With grit the initial voice's harmonics above the first are 84.8 dB down, where Dexed's are 84.9 and the clean sine's 144.
+
+### 4.6. Grit
+
+The DX7 Mark I's chips work the sine as a logarithm and an exponential, in whole numbers, and Dexed's Mark I core (source/engine/EngineMkI.cpp) does the same; with grit the kit works it as that core does, every operator in 2^24ths of a cycle:
+
+    phase    the operator's phase's top 24 bits, plus what feeds it, whole
+    log      sinLog[top 12 bits of phase]          a quarter wave of 1024 points of -1024 log2(sin), the sign the fourth bit
+    e        log + attenuation                      attenuation in 1024ths of a doubling, 16 bits
+    y        (4096 + sinExp[(e & 1023) ^ 1023]) >> (e >> 10), times 2^13, negative (-y - 1) times 2^13
+    sinExp[i] = round((2^(i / 1024) - 1) 4096)
+
+So the phase is read to 12 bits, the sine to about 13, and the level to a 1024th of a doubling. The attenuation goes from one block's to the next in whole steps, (to - from + 32) >> 6 a sample, an attenuation of nothing at a block's start taken as silence; feedback is the source's last two outputs added and shifted down, kept only while the operator fed back is heard; in algorithms 4 and 6 with feedback and operator 6 heard, the operators on its loop play at the block's attenuation, unstepped, heard or not, as the core's fb3 and fb2 do. What the carriers add is made 16-bit as Dexed makes each voice, (sum >> 4) >> 9 over 32768, a sum far below the 16 bits giving the top as Dexed's does, and brought up eight times to the kit's level. A wave other than the sine is the wave times the attenuation's level, cut to a whole number toward nothing. The phases' steps are the kit's own, not Dexed's frequency table, so the kit and Dexed part in the last bits of a frequency and a sample is seldom the same; what is heard, the grit's floor 60 to 90 dB down and its aliasing, is Dexed's.
 
 ## 5. Cost
 
 About 3 ns an operator a sample: an eight-operator kit is near 0.1 percent of a core a voice, sixteen voices about 2 percent.
 
-Under the DX7's laws the block's work is once every 64 samples, and an operator heard at neither end of a block costs only its phase. Sixteen voices of six operators all sounding (algorithm 32), held, by the profile example (docs/cli/commands.md, section 12) on a machine busy with other builds: a median of 6 to 7 percent of a block's time, against 11 for a free kit of six; the DX7's initial voice, one operator sounding, 5. The figures are rough for the noise; they say the DX7's laws cost no more than the free kit's.
+Under the DX7's laws the block's work is once every 64 samples, and an operator heard at neither end of a block costs only its phase. Sixteen voices of six operators all sounding (algorithm 32), held, by the profile example (docs/cli/commands.md, section 12) on a machine busy with other builds: a median of 6 to 7 percent of a block's time, against 11 for a free kit of six; the DX7's initial voice, one operator sounding, 5. The figures are rough for the noise; they say the DX7's laws cost no more than the free kit's. Grit costs nothing more: ROM1A's E.ORGAN 1 imported (algorithm 32, the DX7 flow, sixteen voices held), three runs each, a median of 7.5 to 7.6 percent with grit and 8.1 to 8.3 without, the table and a shift being cheaper than the sine.
 
 ## 6. Tests
 
@@ -170,15 +183,15 @@ testing/tests/dx7.rs, the DX7's laws:
 
 * Velocity, rate, and level scaling, the output level table, the frequencies by ratio, fixed, and detune, the LFO's sine table, six envelopes, two pitch envelopes, the LFO's every wave at four speeds and five delays synced and not, and the pitch and amplitude modulations over grids, each to the checksum Dexed's own code gives over the same grid (made by compiling Dexed's msfa source with a harness that runs them).
 * Every algorithm routes as the DX7's diagrams: algorithm 1's two stacks, 4's loop, 19's and 22's operator feeding two and three, 32's six carriers; each feeds only downwards and has a carrier. Feedback halves a step, and is quieter in 4, 6, and 32.
-* The voice of section 4.5 within 0.1 dB of Dexed in every 50 ms, at C3 velocity 100, C5 velocity 40, and C1 velocity 127.
+* The voice of section 4.5 within 0.1 dB of Dexed in every 50 ms, at C3 velocity 100, C5 velocity 40, and C1 velocity 127, with grit and without.
+* The Mark I's sine is Dexed's to the bit over a grid of 2.6 million phases and attenuations, by the checksum Dexed's compiled mkiSin gives, and at four values; Dexed's 16-bit output at its steps, its top, and its overflow either way; with grit every sample a whole 16-bit step, and its floor on the initial voice 60 to 90 dB below the clean sine.
 * The initial voice is a sine at full scale and at 440 Hz; an output level step is three quarters of a decibel.
-* Three overlapping notes give the same bits in any blocks, and silence to the bit once every envelope has ended.
+* Three overlapping notes give the same bits in any blocks, and silence to the bit once every envelope has ended, with grit and without.
 
-The random patches add kits of one to three operators, and the DX7's initial voice with a modulator and a DX7 LFO on its pitch (docs/testing.md), and testing/tests/allocation.rs holds the kit, under both laws, to its declared memory.
+The random patches add kits of one to three operators, and the DX7's initial voice with a modulator and a DX7 LFO on its pitch, with grit or without (docs/testing.md), and testing/tests/allocation.rs holds the kit, under both laws, to its declared memory.
 
 ## 7. Open
 
 * The eight waves are as remembered, not checked against a TX81Z reference.
 * Whether a kit should hold its own envelopes, for the DX7's rate and level scaling, outside the DX7's laws.
-* Dexed's Mark I core computes the sine through a 12-bit log table and a 10-bit exponential, with the attenuation added between them, which gives the DX7's faint grit and aliasing, 60 to 90 dB down; the kit's sine is clean. A DX7 sine, the Mark I's tables, would close the last of the distance.
 * Under the DX7's laws a fixed operator ignores the pitch input, and so the pitch wheel, where the DX7 bends it.

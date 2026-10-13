@@ -45,7 +45,7 @@ dx7.py, dx7.calmflow: the Yamaha DX7, a classic FM kit under the DX7's laws (doc
 
 ### 2.1. The panel
 
-* **Voice:** algorithm, 1 to 32; feedback, 0 to 7; oscillator key sync, off or on; transpose, 24 semitones either way.
+* **Voice:** algorithm, 1 to 32; feedback, 0 to 7; grit, on or off, the kit's own switch shown as it is (docs/modules/kits/classic-fm.md, section 4.6), on; oscillator key sync, off or on; transpose, 24 semitones either way.
 * **Operator 1** to **Operator 6**, each: oscillator mode (ratio, fixed); frequency coarse, 0 to 31; frequency fine, 0 to 99; detune, -7 to 7; EG rate 1 to 4 and EG level 1 to 4, 0 to 99; break point, 0 to 99; left curve and right curve (-LIN, -EXP, +EXP, +LIN); left depth and right depth, 0 to 99; rate scaling, 0 to 7; output level, 0 to 99; velocity sensitivity, 0 to 7; amplitude modulation sensitivity, 0 to 3. Each label begins "operator N", said without it inside its category.
 * **Pitch EG:** rate 1 to 4 and level 1 to 4, 0 to 99.
 * **LFO:** wave (triangle, saw down, saw up, square, sine, sample and hold); speed and delay, 0 to 99; pitch modulation depth and amplitude modulation depth, 0 to 99; key sync, off or on; pitch modulation sensitivity, 0 to 7.

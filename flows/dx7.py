@@ -21,7 +21,7 @@ say("# The Yamaha DX7 as a flow: a classic FM kit under the DX7's laws and a DX7
 say("# number of a voice a control in the DX7's own numbers, in the order of its panel.")
 say("insert flow free --name", F)
 say("setting", F, "description", q("A Yamaha DX7: six operators in one of its 32 algorithms, each with its own envelope, output level, keyboard scaling, and frequency, a pitch envelope, and one LFO for every voice, every number as the DX7's panel shows it, 0 to 99 and the like, and what it is in hertz, seconds, or decibels said beside it. Its laws are the DX7's, as Dexed measured them: levels, times, and pitches to the step. calmsynth import makes a patch of it from a DX7 voice or bank."))
-say("setting", F, "version 1")
+say("setting", F, "version 2")
 
 def module(kind, name, place="free"):
     say("insert", q(kind), place, "--name", q(name), "--flow", F)
@@ -72,6 +72,7 @@ def choice(label, category, description, options, rest, port, to=KIT):
 # ---- The sound ----
 module("classic fm", KIT)
 say("setting", q(KIT), "laws", "DX7")
+say("setting", q(KIT), "grit", "on")
 module("dx7 lfo", LFO)
 say("connect", q(LFO), "LFO", q(KIT), q("LFO"))
 say("connect", q(LFO), "fade", q(KIT), q("LFO fade"))
@@ -90,6 +91,14 @@ FALL = "3824 * 65536 / ((4 + mod(floor({v} * 41 / 64), 4)) * 2 ^ (8 + floor(floo
 V = "Voice"
 number("algorithm", V, "Which of the DX7's 32 algorithms the six operators play in: which are carriers, heard, and which modulate which. 1 is two stacks, 2 into 1 and 6 into 5 into 4 into 3; 5 is three pairs, the electric piano's; 32 is six carriers alone, an organ. Each has one operator with feedback, the top of a stack.", 1, 32, 1, "algorithm")
 number("feedback", V, "0 to 7: how much of the feedback operator's own output goes back into it. At 6 a sine has turned to a bright saw; at 7 it is nearly noise. In algorithms 4 and 6 it comes round a loop from the operator below, and there and in 32 it is quieter.", 0, 7, 0, "feedback")
+# The Mark I's grit, the kit's own switch shown as it is.
+module("control", "dx7 grit")
+say("setting", q("dx7 grit"), "type", "exposed")
+say("setting", q("dx7 grit"), "label", q("grit"))
+say("setting", q("dx7 grit"), "category", q(V))
+say("setting", q("dx7 grit"), "description", "--", q("On, the sine and the levels are worked in whole numbers as the DX7 Mark I's chips and Dexed's Mark I engine work them, with Dexed's 16-bit output: a faint noise floor 60 to 90 dB down and a little aliasing, the DX7's own grit. Off, a clean sine."))
+say("setting", q("dx7 grit"), "exposes", q(KIT))
+say("setting", q("dx7 grit"), "part", q("grit"))
 choice("oscillator key sync", V, "On, every operator's wave starts at the beginning of its cycle at each note, so every note begins alike; off, they run on, and notes begin differently.", "off, on", 2, "oscillator key sync")
 number("transpose", V, "The whole voice up or down, in semitones, two octaves either way; its keyboard scaling moves with it, as the DX7's transpose moves the keyboard. The DX7 shows it as the key that plays middle C: C3 at 0, C2 at -12.", -24, 24, 0, "pitch", unit="semitones")
 

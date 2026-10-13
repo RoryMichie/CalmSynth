@@ -1,6 +1,7 @@
 //! Renders one voice of a sysex file through a classic FM kit under the DX7's laws, its inputs
 //! resting at the voice's numbers, for measuring the kit against Dexed:
 //! `cargo run --release -p calmsynth-dx7 --example kit_render -- <file.syx> <voice> <key> <velocity> <held seconds> <seconds> <out.wav>`.
+//! KIT_GRIT=1 plays it with the Mark I's grit.
 
 use calmsynth_dx7::{Voice, at, op, read};
 use calmsynth_engine::modules::FmKit;
@@ -18,7 +19,8 @@ fn main() {
     let held = (args[4].parse::<f64>().unwrap() * rate) as usize;
     let length = (args[5].parse::<f64>().unwrap() * rate) as usize;
     let mut patch = Document::new();
-    let kit = patch.add(FmKit::dx7());
+    let grit = std::env::var("KIT_GRIT").is_ok_and(|v| v == "1");
+    let kit = patch.add(FmKit { grit, ..FmKit::dx7() });
     let output = patch.output();
     patch.connect(kit.port(FmKit::AUDIO), output.port(0)).unwrap();
     let mut set = |port: Option<usize>, value: f32| {

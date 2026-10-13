@@ -114,11 +114,16 @@ pub fn algorithm(number: usize) -> Algorithm {
 /// into the kit's output): msfa's (y0 + y1) >> (shift + 1), its shift 8 less the feedback, 16 and
 /// so nothing at 0, held to 16 for the algorithms whose feedback is quieter.
 pub fn feedback_scale(feedback: i32, algorithm: &Algorithm) -> f32 {
-    if feedback <= 0 {
-        return 0.0;
+    match feedback_shift(feedback, algorithm) {
+        Some(shift) => (0.5f32).powi(shift + 1),
+        None => 0.0,
     }
-    let shift = (8 - feedback.min(7) + algorithm.quieter).min(16);
-    (0.5f32).powi(shift + 1)
+}
+
+/// msfa's feedback shift: the sum of the source's last two outputs is shifted down by it and one
+/// more. None for no feedback.
+pub fn feedback_shift(feedback: i32, algorithm: &Algorithm) -> Option<i32> {
+    (feedback > 0).then(|| (8 - feedback.min(7) + algorithm.quieter).min(16))
 }
 
 const LEVEL_TABLE: [i32; 20] = [0, 5, 9, 13, 17, 20, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 42, 43, 45, 46];
@@ -559,9 +564,71 @@ fn sine_table() -> &'static [i32; 2048] {
     })
 }
 
-/// Makes the LFO's sine table, so that it is not made on the audio thread.
+/// Makes the LFO's sine table and the Mark I core's, so that they are not made on the audio
+/// thread.
 pub fn prepare() {
     sine_table();
+    mark_tables();
+}
+
+/// The Mark I core's tables (Dexed's EngineMkI): the logarithm of a quarter of a sine at 1024
+/// points, -1024 log2(sin), and 2^x less 1 over an octave at 1024 points, times 4096, each
+/// rounded to a whole number. Worked in double precision here, which gives Dexed's every entry.
+fn mark_tables() -> &'static ([u16; 1024], [u16; 1024]) {
+    static TABLES: OnceLock<([u16; 1024], [u16; 1024])> = OnceLock::new();
+    TABLES.get_or_init(|| {
+        let mut log = [0u16; 1024];
+        let mut exp = [0u16; 1024];
+        for i in 0..1024 {
+            let x = libm::sin((0.5 + i as f64) / 1024.0 * std::f64::consts::FRAC_PI_2);
+            log[i] = libm::round(-1024.0 * libm::log2(x)) as u16;
+            exp[i] = libm::round((libm::exp2(i as f64 / 1024.0) - 1.0) * 4096.0) as u16;
+        }
+        (log, exp)
+    })
+}
+
+/// The sign bit of the Mark I core's logarithmic sine.
+const NEGATIVE: u16 = 0x8000;
+
+/// The Mark I core's sine of a phase in 2^24ths of a cycle at an attenuation in 1024ths of a
+/// doubling, in 2^24ths, as Dexed's EngineMkI works it: the phase's top 12 bits look up the
+/// sine's logarithm in a quarter wave, the attenuation is added to it, and the sum is taken back
+/// through the exponential table, its whole doublings a shift. A full sine at no attenuation
+/// peaks at 8191 times 2^13, four times 2^24, the negative half a step further, as the integers
+/// fall; every value is a multiple of 2^13. This is the Mark I's grit: a 12-bit phase, a 10-bit
+/// logarithm and exponential, and the attenuation in steps of a 1024th of a doubling.
+pub fn mark_sine(phase: i32, attenuation: u16) -> i32 {
+    let (log, exp) = mark_tables();
+    let phi = (phase >> 12) as u16;
+    let index = usize::from(phi & 1023);
+    let logarithm = match phi & 3072 {
+        0 => log[index],
+        1024 => log[index ^ 1023],
+        2048 => log[index] | NEGATIVE,
+        _ => log[index ^ 1023] | NEGATIVE,
+    };
+    let sum = logarithm.wrapping_add(attenuation);
+    let negative = sum & NEGATIVE != 0;
+    let sum = sum & !NEGATIVE;
+    let result = (4096 + u32::from(exp[usize::from((sum & 0x3FF) ^ 0x3FF)])) >> (sum >> 10);
+    let result = result as i32;
+    if negative { (-result - 1).wrapping_shl(13) } else { result << 13 }
+}
+
+/// What Dexed makes of a voice's carriers added in 2^24ths, as a float: down to 16 bits, held
+/// within them (a sum far below them gives the top, as Dexed's has it), over 32768, where a
+/// carrier at the top of its envelope at output level 99 is an eighth.
+pub fn dexed_output(sum: i32) -> f32 {
+    let value = sum >> 4;
+    let clipped = if value < -(1 << 24) {
+        0x8000
+    } else if value >= 1 << 24 {
+        0x7fff
+    } else {
+        value >> 9
+    };
+    (clipped as f32 / 32768.0).clamp(-1.0, 1.0)
 }
 
 /// The sine of a phase in 2^24ths of a cycle, in 2^24ths, as msfa looks it up.

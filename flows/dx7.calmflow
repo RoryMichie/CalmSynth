@@ -45,7 +45,7 @@
       "settings": {
         "description": "A Yamaha DX7: six operators in one of its 32 algorithms, each with its own envelope, output level, keyboard scaling, and frequency, a pitch envelope, and one LFO for every voice, every number as the DX7's panel shows it, 0 to 99 and the like, and what it is in hertz, seconds, or decibels said beside it. Its laws are the DX7's, as Dexed measured them: levels, times, and pitches to the step. calmsynth import makes a patch of it from a DX7 voice or bank.",
         "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\dx7.calmflow",
-        "version": 1,
+        "version": 2,
         "voicing": "as its modules"
       },
       "rests": {}
@@ -55,6 +55,7 @@
       "name": "dx7 kit",
       "voicing": "per_voice",
       "settings": {
+        "grit": true,
         "laws": "DX7",
         "operator 1 wave": "sine",
         "operator 2 wave": "sine",
@@ -299,6 +300,23 @@
         "exposes": "dx7 kit",
         "label": "feedback",
         "part": "feedback",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 grit",
+      "voicing": "follow",
+      "settings": {
+        "category": "Voice",
+        "description": "On, the sine and the levels are worked in whole numbers as the DX7 Mark I's chips and Dexed's Mark I engine work them, with Dexed's 16-bit output: a faint noise floor 60 to 90 dB down and a little aliasing, the DX7's own grit. Off, a clean sine.",
+        "exposes": "dx7 kit",
+        "label": "grit",
+        "part": "grit",
         "shown by": "",
         "shown on": "",
         "type": "exposed"

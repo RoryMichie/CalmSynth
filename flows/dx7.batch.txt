@@ -2,9 +2,10 @@
 # number of a voice a control in the DX7's own numbers, in the order of its panel.
 insert flow free --name DX7
 setting DX7 description "A Yamaha DX7: six operators in one of its 32 algorithms, each with its own envelope, output level, keyboard scaling, and frequency, a pitch envelope, and one LFO for every voice, every number as the DX7's panel shows it, 0 to 99 and the like, and what it is in hertz, seconds, or decibels said beside it. Its laws are the DX7's, as Dexed measured them: levels, times, and pitches to the step. calmsynth import makes a patch of it from a DX7 voice or bank."
-setting DX7 version 1
+setting DX7 version 2
 insert "classic fm" free --name "dx7 kit" --flow DX7
 setting "dx7 kit" laws DX7
+setting "dx7 kit" grit on
 insert "dx7 lfo" free --name "dx7 lfo" --flow DX7
 connect "dx7 lfo" LFO "dx7 kit" "LFO"
 connect "dx7 lfo" fade "dx7 kit" "LFO fade"
@@ -28,6 +29,13 @@ setting "dx7 feedback" description -- "0 to 7: how much of the feedback operator
 setting "dx7 feedback" exposes "dx7 kit"
 setting "dx7 feedback" part "feedback"
 set "dx7 kit" "feedback" -- 0
+insert "control" free --name "dx7 grit" --flow DX7
+setting "dx7 grit" type exposed
+setting "dx7 grit" label "grit"
+setting "dx7 grit" category "Voice"
+setting "dx7 grit" description -- "On, the sine and the levels are worked in whole numbers as the DX7 Mark I's chips and Dexed's Mark I engine work them, with Dexed's 16-bit output: a faint noise floor 60 to 90 dB down and a little aliasing, the DX7's own grit. Off, a clean sine."
+setting "dx7 grit" exposes "dx7 kit"
+setting "dx7 grit" part "grit"
 insert "control" free --name "dx7 oscillator key sync" --flow DX7
 setting "dx7 oscillator key sync" type "choice"
 setting "dx7 oscillator key sync" label "oscillator key sync"
