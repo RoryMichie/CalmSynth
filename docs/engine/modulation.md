@@ -91,4 +91,4 @@ Both only add: a connection has a depth, and none multiplies. Both add in a spac
 ## 9. Open
 
 * The range every input can reach could be worked out by interval arithmetic along the connections and said by the controller ("cutoff 800 Hz, the envelope adds up to 5000: from 800 to 5800 Hz"): sums of intervals for what adds, the bounds of products for what multiplies, the pitch map taken at its ends. Exact but for cycles, where it is a bound. Not built.
-* A modulation costs a module and a buffer where a connection alone would do; fusing it into the input it feeds is not done (docs/engine/performance.md, section 10).
+* A modulation costs a module and a buffer where a connection alone would do; fusing it into the input it feeds is not done (docs/engine/performance.md, section 11).

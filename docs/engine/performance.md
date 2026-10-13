@@ -85,7 +85,18 @@ patches/piano.calmsynth was at 62.8 percent of a block, 24 voices held, one thre
 
 After all of it, 28.7 percent on one thread, 250 ns a sample a voice; on eight tasks a median of 10.3. The floor by the arithmetic alone is about 500 floating-point operations a sample a voice, 30 to 60 ns.
 
-## 9. Tried, measured, and taken out
+## 9. The RMPx flow, as a case study
+
+CalmSynth-Factory's flows/RMPx CL.calmflow rebuilds a SynthEdit synthesizer of 2012 from its netlist: 1,416 modules, 422 of them per voice once followed, 564 modulations, 216 functions, 48 echoes making two Freeverbs, and each layer built three times, poly, arpeggiated, and mono, with switches choosing among them. Sixteen voices held, one thread, it was at 491 percent of a block; its converted Layer Harp + Pad, pruned of what its switches leave silent, at 185. The causes, in the order they were found:
+
+* **Functions working out every sample what stood still.** Pitches in volts become hertz, and SynthEdit's filter controls become cutoffs and Qs, through chains of functions whose inputs are controls and keys. A program ran every sample whatever its x; now a steady x settles (docs/modules/logic/function.md, section 3.2). With the next, 491 to 259, and the pad 185 to 123.
+* **Two to a power by libm's general power,** 28 ns where exp2f takes 2.3 (same section). It was a fifth of the flow's time on its own.
+* **The echo's dB and two tangents every sample** (docs/modules/effects/echo.md, section 3): kept until they move, 259 to 254.
+* **Switches the gates did not know.** The flow writes "every option but this one" as an option read from 1 to 0, and switches a path on by adding an option to an amplitude resting at 0; neither was a gate, so every path ran. Both are now (docs/engine/planning.md, section 9.1): the mono paths stand still, 254 to 231, and with the arpeggiators off the arpeggiated path's oscillators too, 257 to 208.
+
+What is left, on the pad at 114: the wavetable oscillators, nine single copies a voice, 26 points, about 30 ns a sample each with nothing modulating them, where a copy of a unison costs 3.3; the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; each envelope's release on a cycle through a gain, the level heard back so that the release lasts its share of a full swing, about 10 points on the whole flow and keeping the envelope from standing still; and the rest spread over modulations, functions, strings, and filters.
+
+## 10. Tried, measured, and taken out
 
 * **Remembering what a pitch at rest maps to** for each voice, so the exponential is taken once a note and not once a span. Tried twice; neither time did it show.
 * **Oscillators side by side,** four voices or sides at once: the same bits and slower, 90 microseconds a block against 82, as once the phase chain was one addition, carrying four together saved little and gathering the runs in and out cost more. Computing voices together will pay where the work for each sample is heavy and alike across voices, as unison copies reading one wavetable are.
@@ -93,9 +104,11 @@ After all of it, 28.7 percent on one thread, 250 ns a sample a voice; on eight t
 * **Working a gain's dB out once a span:** dearer than keeping the gain of the dB last heard; and that keeping, moved into the engine's map, cost nothing either way and is less code.
 * **The allpass chains as lanes through memory:** each stage waited on a store and a load as well, and the piano came out at 39.5 percent against 34.3 with the strings in turn. In registers they pay (section 6).
 
-## 10. Open
+## 11. Open
 
 * A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 11).
 * A modulation fused into the input it feeds, saving a module and a buffer.
 * Several voices of one module computed together where their work is alike, such as the strings of several voices, which would hide the chain's wait across voices.
+* The wavetable oscillator's plain case, one copy with no warp, sync, copy FM, or remap: about 30 ns a sample where the arithmetic is a few. Its loop asks every feature every sample.
+* A steady input known to the engine, as SynthEdit marks a stream static, so that a module whose inputs all stand still for a span may work out one sample; the function and the map ask `steady` themselves.
 * An engine that told a module which of its inputs are at rest, so `steady` need not compare.
