@@ -147,7 +147,7 @@ pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
             TrackEventKind::Meta(MetaMessage::Tempo(tempo)) => {
                 beat_seconds = f64::from(tempo.as_int()) / 1e6;
             }
-            TrackEventKind::Midi { message, .. } => match message {
+            TrackEventKind::Midi { channel, message } => match message {
                 MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => timed.push(Timed {
                     seconds,
                     played: Played::Pressed {
@@ -169,6 +169,28 @@ pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
                         },
                     })
                 }
+                MidiMessage::Controller { controller, value } => timed.push(Timed {
+                    seconds,
+                    played: Played::Controller {
+                        channel: channel.as_int() + 1,
+                        number: controller.as_int(),
+                        value: value.as_int(),
+                    },
+                }),
+                MidiMessage::PitchBend { bend } => timed.push(Timed {
+                    seconds,
+                    played: Played::Bend {
+                        value: ((f32::from(bend.0.as_int()) - 8192.0) / 8192.0).clamp(-1.0, 1.0),
+                    },
+                }),
+                MidiMessage::ChannelAftertouch { vel } => timed.push(Timed {
+                    seconds,
+                    played: Played::Aftertouch { value: f32::from(vel.as_int()) / 127.0 },
+                }),
+                MidiMessage::Aftertouch { key, vel } => timed.push(Timed {
+                    seconds,
+                    played: Played::KeyPressure { key: key.as_int(), value: f32::from(vel.as_int()) / 127.0 },
+                }),
                 _ => {}
             },
             _ => {}

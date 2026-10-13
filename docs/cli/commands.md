@@ -88,7 +88,7 @@ Each change says the table after it in a line.
 What is played, for `render`, `compare`, `play`, `sweep`:
 
 * `--notes "<steps>"` (`-n`): steps one after another, a chord's keys joined by `+`, `_` a rest, `:seconds` after a step to hold it longer or shorter than `--length`, and `*` after a step, or before its colon, for the sustain pedal, down from the first marked step until the step after the last of a run of them: "C3+E3+G3 F3+A3+C4:2 _ G2", "C3* E3* G3* C4". Notes as C3 or C sharp 3; middle C is C4, key 60.
-* `--midi <file>` (`-m`): a MIDI file instead, every track, by its tempo map (midly).
+* `--midi <file>` (`-m`): a MIDI file instead, every track, by its tempo map (midly): its notes, the sustain pedal, every other controller (the mod wheel among them), the pitch wheel, channel pressure, and each key's pressure; `play` on a live instance sends its notes and pedal alone.
 * `--length <seconds>` each step (1), `--gap <seconds>` between steps (0), `--velocity` of written notes, from 0 to 1 (0.8); any other is refused.
 * `--tail <seconds>` after the last release; by default until half a second of silence (below -100 dB), at most 30 seconds. A phrase that ends in a rest is played at least to the rest's end, so `C4:0.25 _:3` lasts 3.25 s however soon the note is silent.
 * `--rate <hz>`: by default a live instance's rate, or 48000; `compare` plays at its target's.
