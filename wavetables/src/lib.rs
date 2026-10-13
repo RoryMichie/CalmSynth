@@ -11,6 +11,7 @@
 
 pub mod curve;
 pub mod formula;
+pub mod history;
 pub mod sound;
 mod table;
 pub mod wav;

@@ -1,0 +1,418 @@
+//! What a table records of how it was made: read from how each harmonic moves across the
+//! frames, as a resampled table is one period of a sound to a frame (docs/files/wavetables.md,
+//! section 2.8).
+//!
+//! A unison of copies at pitch ratios 1 + d_i adds, at harmonic h of frame k, phasors that turn
+//! h d_i cycles a frame:
+//!
+//! ```text
+//! c_h(k) = sum over copies i of A_h exp(2 pi i (h d_i k + h phi_i))
+//! ```
+//!
+//! So the transform of c_h over the frames, its frequencies divided by h, is the copies' pitch
+//! offsets, whichever harmonic it is read at; and a harmonic decorrelates from frame to frame
+//! at a rate proportional to its number. Every pass of a resample multiplies each harmonic by
+//! the unison's sum there, a random factor that the upper harmonics average away over the
+//! frames and the lower do not, which leaves the mean spectrum lumpy.
+
+use std::f64::consts::TAU;
+
+/// The harmonics the detune spectrum is read from: high enough that a cent is a fair share of
+/// a cycle across the table, low enough to be loud in a table that falls with the harmonic.
+pub const DETUNE_HARMONICS: (usize, usize) = (12, 95);
+
+/// The bands coherence is measured in, by their first harmonics: 8 to 15, 16 to 31, and on.
+pub const COHERENCE_BANDS: [usize; 5] = [8, 16, 32, 64, 128];
+
+/// How many octave bands the slope is said in, from the fundamental: harmonic 1, 2 to 3, 4 to
+/// 7, and on to 512 to 1023.
+pub const OCTAVES: usize = 10;
+
+/// What a table's frames say of how it was made. dB are of power; a band or measure the table
+/// has nothing in is not a number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct History {
+    /// The frames measured.
+    pub frames: usize,
+    /// The root mean square of the copies' pitch offsets, in cents, read from the detune
+    /// spectrum of [`DETUNE_HARMONICS`], each harmonic counted alike.
+    pub detune: f64,
+    /// The detune spectrum's mean, in cents: a pitch offset of the whole, not a spread.
+    pub centre: f64,
+    /// For each of [`COHERENCE_BANDS`], how alike neighbouring frames are: 1 the same, 0
+    /// unrelated.
+    pub coherence: Vec<f64>,
+    /// The mean harmonic, counted by power, frame by frame and averaged.
+    pub brightness: f64,
+    /// The odd harmonics' share of the power, from 0 to 1.
+    pub odd: f64,
+    /// The fundamental's power against the frame's, in dB.
+    pub fundamental: f64,
+    /// How far each harmonic's mean power, from 2 to 128, stands from the mean of its neighbours
+    /// within half an octave, in dB, as a root mean square.
+    pub lumpiness: f64,
+    /// Each octave band's mean power a harmonic, against the fundamental's, in dB.
+    pub octaves: Vec<f64>,
+    /// The slope fitted through the octave bands after the first, in dB an octave.
+    pub slope: f64,
+    /// Where the change from one frame to the next is far larger every so many frames than
+    /// between: that many frames, and how many times the mean the larger change is.
+    pub steps: Option<(usize, f64)>,
+}
+
+/// Lumpiness of a saw resampled with fresh random phases under a falling ramp of 2 bars, eight
+/// copies 4 cents out (Vital's blend, the copies evenly spaced), measured by this module at
+/// passes 1 to 6, the mean of three sets of seeds (each within 0.4 dB of it): what a table's
+/// lumpiness is set against to say roughly how many passes made it.
+pub const PASSES: [f64; 6] = [0.2, 1.1, 1.5, 2.0, 2.6, 3.3];
+
+impl History {
+    /// The pass of [`PASSES`] whose lumpiness is nearest.
+    pub fn passes(&self) -> usize {
+        PASSES
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (a.1 - self.lumpiness).abs().total_cmp(&(b.1 - self.lumpiness).abs()))
+            .map_or(1, |(place, _)| place + 1)
+    }
+
+    /// For `copies` copies spaced evenly at one level, how far the outermost would be, in cents,
+    /// to give this detune: rms = outer sqrt((n + 1) / (3 (n - 1))).
+    pub fn outermost(&self, copies: usize) -> f64 {
+        let n = copies.max(2) as f64;
+        self.detune * libm::sqrt(3.0 * (n - 1.0) / (n + 1.0))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct C(f64, f64);
+
+impl C {
+    fn of(amplitude: f64, phase: f64) -> Self {
+        Self(amplitude * libm::cos(TAU * phase), amplitude * libm::sin(TAU * phase))
+    }
+    fn norm(self) -> f64 {
+        self.0 * self.0 + self.1 * self.1
+    }
+}
+
+/// Measures a table from its frames, each its harmonics from the first as amplitude and phase
+/// in cycles, as [`crate::Table::harmonic`] gives them; a harmonic past a frame's end is
+/// silent.
+pub fn history(frames: &[Vec<(f64, f64)>]) -> History {
+    let count = frames.len();
+    let width = frames.iter().map(Vec::len).max().unwrap_or(0);
+    let at = |k: usize, h: usize| -> C {
+        frames[k].get(h - 1).map_or(C(0.0, 0.0), |&(a, p)| C::of(a, p))
+    };
+    let power = |k: usize, h: usize| at(k, h).norm();
+    let (detune, centre) = detune_spectrum(count, width, &at);
+    let coherence = COHERENCE_BANDS
+        .iter()
+        .map(|&first| {
+            let last = (2 * first - 1).min(width);
+            let (mut sum, mut magnitudes) = (C(0.0, 0.0), 0.0);
+            for k in 0..count.saturating_sub(1) {
+                for h in first..=last {
+                    let (a, b) = (at(k, h), at(k + 1, h));
+                    // a times b's conjugate.
+                    sum.0 += a.0 * b.0 + a.1 * b.1;
+                    sum.1 += a.1 * b.0 - a.0 * b.1;
+                    magnitudes += libm::sqrt(a.norm() * b.norm());
+                }
+            }
+            libm::sqrt(sum.norm()) / magnitudes
+        })
+        .collect();
+    let (mut brightness, mut odd, mut fundamental, mut counted) = (0.0, 0.0, 0.0, 0);
+    let mut mean = vec![0.0; width + 1];
+    for k in 0..count {
+        let (mut total, mut weighted, mut odds) = (0.0, 0.0, 0.0);
+        for h in 1..=width {
+            let p = power(k, h);
+            mean[h] += p / count as f64;
+            total += p;
+            weighted += h as f64 * p;
+            if h % 2 == 1 {
+                odds += p;
+            }
+        }
+        if total > 0.0 {
+            brightness += weighted / total;
+            odd += odds / total;
+            fundamental += power(k, 1) / total;
+            counted += 1;
+        }
+    }
+    let counted = counted.max(1) as f64;
+    let loudest = mean.iter().copied().fold(0.0, f64::max);
+    // Within 80 dB of the loudest: what a transform's rounding or a slow drift leaves in a
+    // harmonic a wave has not (a square's even ones) is no lump.
+    let heard = |h: usize| h <= width && mean[h] > loudest * 1e-8;
+    let db = |p: f64| 10.0 * libm::log10(p);
+    let (mut squares, mut lumps) = (0.0, 0);
+    for h in 2..=128.min(width) {
+        if !heard(h) {
+            continue;
+        }
+        let neighbours: Vec<f64> = (1..=width)
+            .filter(|&j| j != h && heard(j) && libm::fabs(libm::log2(j as f64 / h as f64)) <= 0.25)
+            .map(|j| db(mean[j]))
+            .collect();
+        if neighbours.len() >= 2 {
+            let around = neighbours.iter().sum::<f64>() / neighbours.len() as f64;
+            squares += (db(mean[h]) - around).powi(2);
+            lumps += 1;
+        }
+    }
+    let lumpiness = if lumps == 0 { f64::NAN } else { libm::sqrt(squares / lumps as f64) };
+    let octaves: Vec<f64> = (0..OCTAVES)
+        .map(|j| {
+            let (first, last) = (1usize << j, ((1usize << (j + 1)) - 1).min(width));
+            if first > width {
+                return f64::NAN;
+            }
+            let band = mean[first..=last].iter().sum::<f64>() / (last - first + 1) as f64;
+            db(band) - db(mean[1])
+        })
+        .collect();
+    let fitted: Vec<(f64, f64)> = octaves
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(_, v)| v.is_finite())
+        .map(|(j, &v)| (j as f64, v))
+        .collect();
+    let slope = if fitted.len() < 2 {
+        f64::NAN
+    } else {
+        let n = fitted.len() as f64;
+        let (mx, my) = (
+            fitted.iter().map(|p| p.0).sum::<f64>() / n,
+            fitted.iter().map(|p| p.1).sum::<f64>() / n,
+        );
+        fitted.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum::<f64>()
+            / fitted.iter().map(|p| (p.0 - mx).powi(2)).sum::<f64>()
+    };
+    History {
+        frames: count,
+        detune,
+        centre,
+        coherence,
+        brightness: brightness / counted,
+        odd: odd / counted,
+        fundamental: db(fundamental / counted),
+        lumpiness,
+        octaves,
+        slope,
+        steps: steps(count, width, &at),
+    }
+}
+
+/// The detune spectrum's root mean square and mean, in cents: each harmonic's movement across
+/// the frames, under a Hann window, transformed at a quarter of a bin's spacing, its
+/// frequencies made cents by dividing by the harmonic, its power brought to one so that each
+/// harmonic counts alike. The window's own spread, which a still table would show (0.58 of a
+/// bin, 1.3 cents at harmonic 12 over 64 frames), is taken out of each harmonic's variance.
+fn detune_spectrum(count: usize, width: usize, at: &dyn Fn(usize, usize) -> C) -> (f64, f64) {
+    if count < 8 {
+        return (f64::NAN, f64::NAN);
+    }
+    let window: Vec<f64> = (0..count)
+        .map(|k| 0.5 - 0.5 * libm::cos(TAU * (k as f64 + 0.5) / count as f64))
+        .collect();
+    let steps = 4 * count;
+    let spectrum = |moved: &[C]| -> Vec<(f64, f64)> {
+        (0..steps)
+            .map(|m| {
+                // From -half a cycle a frame to just under half.
+                let f = m as f64 / steps as f64 - 0.5;
+                let mut sum = C(0.0, 0.0);
+                for (k, c) in moved.iter().enumerate() {
+                    let (s, co) = libm::sincos(-TAU * f * k as f64);
+                    sum.0 += c.0 * co - c.1 * s;
+                    sum.1 += c.0 * s + c.1 * co;
+                }
+                (f, sum.norm())
+            })
+            .collect()
+    };
+    // The window's variance, in cycles a frame squared.
+    let alone: Vec<C> = window.iter().map(|&w| C(w, 0.0)).collect();
+    let own = spectrum(&alone);
+    let own_total: f64 = own.iter().map(|p| p.1).sum();
+    let spread = own.iter().map(|&(f, p)| p * f * f).sum::<f64>() / own_total;
+    let (mut weight, mut first, mut second) = (0.0, 0.0, 0.0);
+    let (low, high) = DETUNE_HARMONICS;
+    for h in low..=high.min(width) {
+        let moved: Vec<C> = (0..count)
+            .map(|k| {
+                let c = at(k, h);
+                C(c.0 * window[k], c.1 * window[k])
+            })
+            .collect();
+        let powers = spectrum(&moved);
+        let total: f64 = powers.iter().map(|p| p.1).sum();
+        if total <= 0.0 {
+            continue;
+        }
+        let (mut mean, mut square) = (0.0, 0.0);
+        for (f, p) in powers {
+            let cents = 1200.0 * libm::log2(1.0 + f / h as f64);
+            let share = p / total;
+            mean += share * cents;
+            square += share * cents * cents;
+        }
+        let window_cents = 1200.0 / std::f64::consts::LN_2 / h as f64;
+        first += mean;
+        second += (square - spread * window_cents * window_cents).max(mean * mean);
+        weight += 1.0;
+    }
+    if weight == 0.0 {
+        return (f64::NAN, f64::NAN);
+    }
+    (libm::sqrt(second / weight), first / weight)
+}
+
+/// Steps: the change from frame k to k + 1, summed over the harmonics, for each period m of 2
+/// to 8, the largest of its m phases against the mean of the rest; the period whose ratio is
+/// largest, where it passes 2.
+fn steps(count: usize, width: usize, at: &dyn Fn(usize, usize) -> C) -> Option<(usize, f64)> {
+    if count < 16 {
+        return None;
+    }
+    let change: Vec<f64> = (0..count - 1)
+        .map(|k| {
+            (1..=width)
+                .map(|h| {
+                    let (a, b) = (at(k, h), at(k + 1, h));
+                    C(a.0 - b.0, a.1 - b.1).norm()
+                })
+                .sum()
+        })
+        .collect();
+    let mean = change.iter().sum::<f64>() / change.len() as f64;
+    if mean <= 0.0 {
+        return None;
+    }
+    // A step every m frames puts the change at one of m phases, m times the mean; every 2m,
+    // the same m times at one of 2m; every m / 2, half as much. So the period is the one whose
+    // largest phase is the most times the mean, the shortest where two are near.
+    let mut best: Option<(usize, f64)> = None;
+    for m in 2..=8 {
+        let phases: Vec<f64> = (0..m)
+            .map(|r| {
+                let picked: Vec<f64> = change.iter().skip(r).step_by(m).copied().collect();
+                picked.iter().sum::<f64>() / picked.len() as f64
+            })
+            .collect();
+        let (place, &top) = phases
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .expect("two phases at least");
+        let rest = phases.iter().enumerate().filter(|&(r, _)| r != place).map(|(_, v)| v).sum::<f64>() / (m - 1) as f64;
+        let times = top / mean;
+        if times > 2.0 && top > 2.0 * rest && best.is_none_or(|(_, was)| times > 1.1 * was) {
+            best = Some((m, times));
+        }
+    }
+    best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A table of `frames` frames of a saw (or only its odd harmonics), as copies at the given
+    /// cents with the given starting phases, each at the given level, harmonic h of frame k
+    /// the sum of the copies' phasors.
+    fn unison(frames: usize, cents: &[f64], phases: &[f64], odd_only: bool) -> Vec<Vec<(f64, f64)>> {
+        (0..frames)
+            .map(|k| {
+                (1..=256)
+                    .map(|h| {
+                        if odd_only && h % 2 == 0 {
+                            return (0.0, 0.0);
+                        }
+                        let (mut re, mut im) = (0.0, 0.0);
+                        for (c, phi) in cents.iter().zip(phases) {
+                            let d = libm::exp2(c / 1200.0) - 1.0;
+                            let turn = TAU * (h as f64 * d * k as f64 + h as f64 * phi);
+                            re += libm::cos(turn) / h as f64;
+                            im += libm::sin(turn) / h as f64;
+                        }
+                        (libm::sqrt(re * re + im * im), libm::atan2(im, re) / TAU)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn close(a: f64, b: f64, within: f64) -> bool {
+        (a - b).abs() <= within
+    }
+
+    #[test]
+    fn a_still_saw_has_no_detune_full_coherence_and_falls_six_db_an_octave() {
+        let h = history(&unison(64, &[0.0], &[0.0], false));
+        assert!(close(h.detune, 0.0, 0.05), "{h:?}");
+        assert!(h.coherence.iter().all(|&c| close(c, 1.0, 1e-9)), "{h:?}");
+        assert!(close(h.lumpiness, 0.0, 0.15), "{h:?}");
+        assert!(close(h.slope, -6.0, 0.4), "{h:?}");
+        // A saw's power 1 / h^2: the fundamental 10 log10(6 / pi^2) of it, its odd share 3/4.
+        assert!(close(h.fundamental, 10.0 * libm::log10(6.0 / (std::f64::consts::PI * std::f64::consts::PI)), 0.05), "{h:?}");
+        assert!(close(h.odd, 0.75, 0.01), "{h:?}");
+        assert_eq!(h.steps, None);
+    }
+
+    #[test]
+    fn two_copies_apart_read_as_their_detune_and_one_off_pitch_as_a_centre() {
+        // Two copies 5 cents either way: a root mean square of 5, centred.
+        let h = history(&unison(248, &[-5.0, 5.0], &[0.1, 0.6], false));
+        assert!(close(h.detune, 5.0, 0.25), "{h:?}");
+        assert!(close(h.centre, 0.0, 0.1), "{h:?}");
+        // Eight copies spaced evenly within 4 cents either way: sqrt(mean of squares).
+        let cents: Vec<f64> = (0..8).map(|i| -4.0 + 8.0 * i as f64 / 7.0).collect();
+        let phases: Vec<f64> = (0..8).map(|i| (i as f64 * 0.618_034) % 1.0).collect();
+        let expected = libm::sqrt(cents.iter().map(|c| c * c).sum::<f64>() / 8.0);
+        let h = history(&unison(248, &cents, &phases, false));
+        assert!(close(h.detune, expected, 0.3), "{} against {expected}", h.detune);
+        assert!(close(h.outermost(8), 4.0, 0.5), "{}", h.outermost(8));
+        // One copy 2 cents flat: all centre.
+        let h = history(&unison(248, &[-2.0], &[0.0], false));
+        assert!(close(h.centre, -2.0, 0.1), "{h:?}");
+        // The upper bands decorrelate faster than the lower.
+        let h = history(&unison(248, &[-5.0, 5.0], &[0.1, 0.6], false));
+        // (Past 128, 5 cents turns a harmonic most of a cycle a frame, and it comes round.)
+        assert!(h.coherence[..4].windows(2).all(|pair| pair[1] < pair[0]), "{h:?}");
+    }
+
+    #[test]
+    fn an_odd_table_is_all_odd_and_steps_are_found() {
+        let h = history(&unison(64, &[3.0, -3.0], &[0.0, 0.3], true));
+        assert!(close(h.odd, 1.0, 1e-9), "{h:?}");
+        // Each frame held for four: the change is all at every fourth.
+        let moving = unison(256, &[-20.0, 20.0], &[0.0, 0.5], false);
+        let held: Vec<_> = (0..256).map(|k| moving[k / 4 * 4].clone()).collect();
+        let h = history(&held);
+        assert_eq!(h.steps.map(|s| s.0), Some(4), "{h:?}");
+    }
+
+    #[test]
+    fn lumps_in_the_mean_spectrum_are_measured() {
+        // A saw with every harmonic from 2 to 128 3 dB up or down at random: lumpiness near the
+        // spread less what the neighbours' mean takes.
+        let mut table = unison(16, &[0.0], &[0.0], false);
+        let mut state = 12345u64;
+        for h in 2..=256 {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let up = if state >> 63 == 1 { 3.0 } else { -3.0 };
+            for frame in &mut table {
+                frame[h - 1].0 *= libm::exp10(up / 20.0);
+            }
+        }
+        let h = history(&table);
+        assert!(h.lumpiness > 2.0 && h.lumpiness < 3.6, "{h:?}");
+    }
+}

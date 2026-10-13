@@ -640,3 +640,67 @@ fn a_table_saved_to_a_file_is_cut_back_into_its_frames() {
             .starts_with("could not read the file")
     );
 }
+
+/// `table history` reads what a resample of a known unison records: two copies 5 cents either
+/// way, both in the left channel, read as 5 cents; a still saw as none; and a second pass,
+/// which multiplies each harmonic by the unison's sum again, leaves the mean spectrum lumpier
+/// than the first, whose saw had no lumps.
+#[test]
+fn a_tables_history_reads_its_unison_and_passes() {
+    use calmsynth_protocol::SettingChange;
+    use calmsynth_wavetables::history::history;
+    let (mut document, module) = patch();
+    for (setting, value) in [
+        ("unison", SettingChange::Whole { value: 2 }),
+        ("random phase", SettingChange::Number { value: 1.0 }),
+    ] {
+        edit(&mut document, Command::SetSetting { module: module.number(), setting: setting.into(), value }).unwrap();
+    }
+    let inputs = patch_message(&document, None, 0, 0)
+        .patch
+        .modules
+        .into_iter()
+        .find(|made| made.id == module.number())
+        .unwrap()
+        .inputs;
+    for (input, value) in [("detune", 0.05), ("spread", 0.0)] {
+        let port = inputs.iter().position(|port| port.name == input).unwrap() as u32;
+        edit(&mut document, Command::SetRest { module: module.number(), port, value }).unwrap();
+    }
+    change(&mut document, module, harmonics(1, 1, "2 / (pi * h)", Some("0"))).unwrap();
+    let measured = |document: &Document| {
+        let count = read(document, module, 1).frames.len() as u32;
+        let frames: Vec<Vec<(f64, f64)>> = (9..=count)
+            .map(|frame| {
+                let read = read(document, module, frame).frame.unwrap();
+                read.amplitudes.iter().zip(&read.phases).map(|(&a, &p)| (f64::from(a), f64::from(p))).collect()
+            })
+            .collect();
+        history(&frames)
+    };
+    let pass = |document: &mut Document, seed| {
+        change(
+            document,
+            module,
+            TableEdit::Resample {
+                length: 2.0,
+                tempo_sync: true,
+                frames: 64,
+                velocity: 0.8,
+                pre_roll: None,
+                normalize: ResampleNormalize::Table,
+                seed: Some(seed),
+            },
+        )
+        .unwrap();
+    };
+    pass(&mut document, 3);
+    let first = measured(&document);
+    assert!((first.detune - 5.0).abs() < 0.3, "{first:?}");
+    assert!(first.lumpiness < 0.3, "{first:?}");
+    // Played again as it is, one copy, with no ramp: the table's frames turned through once more
+    // by the same detune, and lumped.
+    pass(&mut document, 4);
+    let second = measured(&document);
+    assert!(second.lumpiness > first.lumpiness + 0.4, "{} then {}", first.lumpiness, second.lumpiness);
+}

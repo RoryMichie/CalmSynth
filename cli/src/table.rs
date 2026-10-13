@@ -33,6 +33,22 @@ pub enum TableArg {
         #[arg(long)]
         hertz: Option<f64>,
     },
+    /// Reads how a table was made from how its harmonics move across its frames: a unison's
+    /// equivalent detune, coherence by band, odd share, lumpiness (roughly how many passes of a
+    /// resample), the slope by octave, and steps; of a module's table, or a table's file.
+    History {
+        /// The module whose table is read; leave it out with --file.
+        module: Option<String>,
+        /// A table's file, .wav or .wt, read in place of a module's.
+        #[arg(long, conflicts_with = "module")]
+        file: Option<PathBuf>,
+        /// Which frames: a range, or all; by default all but the first 8 of a table of 64 or
+        /// more, which hold a resample's onset.
+        #[arg(long)]
+        frames: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Makes frames from a formula of the wave: each sample from x, its place in the cycle from
     /// 0 to 1. "sin(tau * x)" is a sine; w is the wave as it is, and frame, frames, and z say
     /// which frame. `calmsynth help table` has the rest.
@@ -345,6 +361,125 @@ pub fn show(
     Ok(())
 }
 
+/// Says what a table records of how it was made (`table history`): of a module's table, read
+/// frame by frame, or of a table's file.
+pub fn history(
+    session: Option<&mut dyn Session>,
+    module: Option<&str>,
+    file: Option<&std::path::Path>,
+    range: Option<&str>,
+    json: bool,
+) -> Result<(), String> {
+    let (title, frames): (String, Vec<Vec<(f64, f64)>>) = match (file, module, session) {
+        (Some(file), _, _) => {
+            let bytes = std::fs::read(file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
+            let table = calmsynth_dsp::wavetable::Wavetable::from_file_bytes(&bytes, None)
+                .map_err(|error| format!("{} is not a table: {error}", file.display()))?;
+            let table = calmsynth_wavetables::Table::from_wavetable(&table);
+            let frames = (0..table.frames())
+                .map(|frame| (1..=calmsynth_dsp::wavetable::MOST_HARMONICS).map(|h| table.harmonic(frame, h)).collect())
+                .collect();
+            (format!("{}", file.display()), frames)
+        }
+        (None, Some(module), Some(session)) => {
+            let patch = session.patch();
+            let found = show::find_module(&patch, module)?;
+            let table = session.read_table(found.id, None)?;
+            let mut frames = Vec::with_capacity(table.frames.len());
+            for frame in 1..=table.frames.len() as u32 {
+                let read = session.read_table(found.id, Some(frame))?.frame.ok_or("a frame was not read")?;
+                frames.push(
+                    read.amplitudes
+                        .iter()
+                        .zip(&read.phases)
+                        .map(|(&a, &p)| (f64::from(a), f64::from(p)))
+                        .collect(),
+                );
+            }
+            (format!("table \"{}\" of \"{}\"", table.name, found.name), frames)
+        }
+        _ => return Err("say a module, or a table's file with --file".into()),
+    };
+    let count = frames.len() as u32;
+    let (first, last) = match range {
+        Some(text) => self::frames(Some(text), count)?,
+        None if count >= 64 => (9, count),
+        None => (1, count),
+    };
+    if first == 0 || first > last || last > count {
+        return Err(format!("the table has {} frame{}", count, if count == 1 { "" } else { "s" }));
+    }
+    let measured = calmsynth_wavetables::history::history(&frames[first as usize - 1..last as usize]);
+    if json {
+        let number = |v: f64| if v.is_finite() { serde_json::json!(v) } else { serde_json::Value::Null };
+        let value = serde_json::json!({
+            "frames": [first, last],
+            "detune_cents": number(measured.detune),
+            "centre_cents": number(measured.centre),
+            "coherence": calmsynth_wavetables::history::COHERENCE_BANDS.iter().zip(&measured.coherence)
+                .map(|(&band, &c)| serde_json::json!({"harmonics": [band, 2 * band - 1], "coherence": number(c)}))
+                .collect::<Vec<_>>(),
+            "brightness": number(measured.brightness),
+            "odd_share": number(measured.odd),
+            "fundamental_db": number(measured.fundamental),
+            "lumpiness_db": number(measured.lumpiness),
+            "passes": measured.passes(),
+            "octaves_db": measured.octaves.iter().map(|&v| number(v)).collect::<Vec<_>>(),
+            "slope_db_an_octave": number(measured.slope),
+            "steps": measured.steps.map(|(m, times)| serde_json::json!({"frames": m, "times_the_mean": times})),
+        });
+        println!("{}", serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?);
+        return Ok(());
+    }
+    for line in history_lines(&title, first, last, &measured) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// What `table history` says, a line to a measure.
+pub fn history_lines(title: &str, first: u32, last: u32, h: &calmsynth_wavetables::history::History) -> Vec<String> {
+    let figure = |v: f64, places: usize| if v.is_finite() { format!("{v:.places$}") } else { "nothing".into() };
+    let mut lines = vec![format!("{title}, frames {first} to {last}:")];
+    lines.push(format!(
+        "equivalent detune {} cents, centred at {} cents: as 8 copies spaced evenly at one level, the outermost {} cents out",
+        figure(h.detune, 1),
+        figure(h.centre, 1),
+        figure(h.outermost(8), 1)
+    ));
+    lines.push(format!(
+        "coherence from frame to frame: {}",
+        calmsynth_wavetables::history::COHERENCE_BANDS
+            .iter()
+            .zip(&h.coherence)
+            .map(|(&band, &c)| format!("harmonics {band} to {} {}", 2 * band - 1, figure(c, 2)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ));
+    lines.push(format!(
+        "brightness {} harmonics, odd share {}, fundamental {} dB of the frame",
+        figure(h.brightness, 0),
+        figure(h.odd, 2),
+        figure(h.fundamental, 0)
+    ));
+    lines.push(format!(
+        "lumpiness {} dB, as a saw resampled about {} time{} with fresh phases",
+        figure(h.lumpiness, 1),
+        h.passes(),
+        if h.passes() == 1 { "" } else { "s" }
+    ));
+    lines.push(format!(
+        "octave bands from the fundamental: {} dB; {} dB an octave",
+        h.octaves.iter().filter(|v| v.is_finite()).map(|&v| figure(v, 0)).collect::<Vec<_>>().join(", "),
+        figure(h.slope, 1)
+    ));
+    lines.push(match h.steps {
+        Some((frames, times)) => format!("steps every {frames} frames, the change there {} times the mean", figure(times, 1)),
+        None => "no steps".into(),
+    });
+    lines
+}
+
 /// Carries out a change to a table, and says the table after it in a line.
 pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
     let patch = session.patch();
@@ -510,7 +645,9 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         ),
         TableArg::Rename { module, name } => (find(&module)?, TableEdit::Rename { name }),
         TableArg::Undo { module } => (find(&module)?, TableEdit::Undo),
-        TableArg::Show { .. } | TableArg::Save { .. } => unreachable!("only changes come here"),
+        TableArg::Show { .. } | TableArg::Save { .. } | TableArg::History { .. } => {
+            unreachable!("only changes come here")
+        }
     };
     session.apply(Command::EditTable { module: id, edit })?;
     say_now(session, id, &name)

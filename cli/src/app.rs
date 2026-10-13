@@ -930,6 +930,15 @@ fn run(cli: Cli) -> Result<(), String> {
             }
             compared(&first, &target, &args, Vec::new())
         }
+        Action::Table {
+            what:
+                table::TableArg::History {
+                    module: None,
+                    file: Some(file),
+                    frames,
+                    json,
+                },
+        } => table::history(None, None, Some(&file), frames.as_deref(), json),
         Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
             let (_, _, instances) = session::LiveSession::instances()?;
@@ -1002,6 +1011,15 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
         Action::Table {
             what: table::TableArg::Save { module, file },
         } => table::save(session, &module, &file),
+        Action::Table {
+            what:
+                table::TableArg::History {
+                    module,
+                    file,
+                    frames,
+                    json,
+                },
+        } => table::history(Some(session), module.as_deref(), file.as_deref(), frames.as_deref(), json),
         // A table's change says the table after it, as the patch's lines do not show it.
         Action::Table { what } => {
             table::edit(session, what)?;
