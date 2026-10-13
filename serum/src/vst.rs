@@ -271,6 +271,45 @@ impl Plugin {
     }
 }
 
+#[repr(C)]
+struct SysexEvent {
+    kind: i32,
+    byte_size: i32,
+    delta_frames: i32,
+    flags: i32,
+    dump_bytes: i32,
+    reserved_1: isize,
+    dump: *mut u8,
+    reserved_2: isize,
+}
+
+impl Plugin {
+    /// Hands the plugin a system exclusive message, F0 to F7, as a host passes one from MIDI,
+    /// and runs a block so that it is taken: a DX7 voice for Dexed.
+    pub fn send_sysex(&self, message: &[u8], block: usize) {
+        let mut data = message.to_vec();
+        let mut event = SysexEvent {
+            kind: 6,
+            byte_size: size_of::<SysexEvent>() as i32,
+            delta_frames: 0,
+            flags: 0,
+            dump_bytes: data.len() as i32,
+            reserved_1: 0,
+            dump: data.as_mut_ptr(),
+            reserved_2: 0,
+        };
+        let mut list = Events { count: 1, reserved: 0, events: [ptr::null_mut(); 64] };
+        list.events[0] = &mut event as *mut SysexEvent as *mut MidiEvent;
+        self.dispatch(EFF_PROCESS_EVENTS, 0, 0, &mut list as *mut Events as *mut c_void, 0.0);
+        let outs = self.outputs().max(2);
+        let mut bufs = vec![vec![0.0f32; block]; outs];
+        let inputs = vec![vec![0.0f32; block]; 2];
+        let ins: Vec<*const f32> = inputs.iter().map(|b| b.as_ptr()).collect();
+        let outp: Vec<*mut f32> = bufs.iter_mut().map(|b| b.as_mut_ptr()).collect();
+        unsafe { ((*self.effect).process_replacing)(self.effect, ins.as_ptr(), outp.as_ptr(), block as i32) };
+    }
+}
+
 impl Drop for Plugin {
     fn drop(&mut self) {
         self.dispatch(EFF_STOP_PROCESS, 0, 0, ptr::null_mut(), 0.0);

@@ -24,6 +24,8 @@ A bank of 32 imports in under a second.
 
 Every voice of a DX7 factory bank and of Dexed's first bank, imported, plays as Dexed's own engine plays it within a median of 0.7 dB heard (docs/modules/kits/classic-fm.md, section 4.5). A voice made to reach most of the laws, imported, is within 0.04 dB of Dexed in every 50 ms of a note.
 
+Against Dexed itself, its VST2 (0.9.4, C:\admin\plugins\Dexed.dll) hosted by `dexed-host` (dx7/src/bin/dexed-host.rs, through the serum crate's host, which hands it the voice as a single voice dump): the factory bank's 32 voices at C3, held 2 s, a median of 1.0 dB heard apart and all but one within 4.3. The one, TRAIN, is a tremolo whose speed law Dexed changed after 0.9.4, to the table the kit follows. Phrases levelled to -16 LUFS: an electric piano's chords 1.5 to 1.9 dB, a brass's 0.8 to 1.2, a bell's 0.1 to 0.2, and a bass's quick notes 2.7 to 4.6, where Dexed and the kit take voices differently.
+
 ## 4. Tests
 
 dx7/src/lib.rs: a voice packed and unpacked is itself; a bank dump reads as its 32 voices, with sysex around it or without; single voice dumps read in order with a message that is not a voice said and left out; a checksum that disagrees and a value out of range said; the checksum makes the sum whole 128s; a file with no voice refused. dx7/src/import.rs: the carriers are the DX7's; a voice sets every number and choice; every step names a module and an input of the flow the command line carries; a file name keeps what a file name can hold.
