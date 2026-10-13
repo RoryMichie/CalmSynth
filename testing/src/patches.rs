@@ -21,8 +21,10 @@ pub enum Edit {
         shape: Shape,
     },
     /// A classic FM kit as a stack of so many operators, the top one fed back from itself; or,
-    /// for four, under the DX7's laws, its initial voice with operator 2 into operator 1 at the
-    /// index's share of output level 99 and the feedback's share of 7, and a DX7 LFO bending it.
+    /// for four with an index below 1, a twelfth of them, under the DX7's laws: its initial voice
+    /// with operator 2 into operator 1 at the index times output level 99 and the feedback's
+    /// share of 7, and a DX7 LFO bending it. Four with a higher index are three, as a DX7 kit
+    /// in every few patches made the shards' test a third slower.
     AddFmKit {
         operators: usize,
         index: f32,
@@ -234,12 +236,12 @@ impl Edit {
                 index,
                 feedback,
             } => {
-                if operators == 4 {
+                if operators == 4 && index < 1.0 {
                     let kit = document.add(FmKit::dx7());
                     let rests = [
                         (FmKit::dx7_voice_port("algorithm"), 3.0),
                         (FmKit::dx7_voice_port("feedback"), (feedback * 7.0).round()),
-                        (FmKit::dx7_operator_port(1, "output level"), (index / 3.0 * 99.0).round()),
+                        (FmKit::dx7_operator_port(1, "output level"), (index * 99.0).round()),
                         (FmKit::dx7_voice_port("LFO pitch modulation depth"), 40.0),
                     ];
                     for (port, value) in rests {
@@ -251,7 +253,7 @@ impl Edit {
                         document.connect(lfo.port(from), kit.port(FmKit::dx7_voice_port(to).unwrap())).unwrap();
                     }
                 } else {
-                    let mut kit = FmKit::stack(operators);
+                    let mut kit = FmKit::stack(operators.min(3));
                     let top = kit.operators.len() - 1;
                     kit.operators[top].index = index;
                     kit.operators[top].feedback = feedback;
