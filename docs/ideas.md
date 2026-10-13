@@ -65,9 +65,20 @@ A patch as it is now loads as the MIDI input feeding one group that holds the pa
 * The arpeggiator: notes in, one channel out, by the transport.
 * The sequencer's steps (a semitone offset and a length in minims each, as an MSEG's points), and a MIDI clip, played from a held key as its root.
 
-### 2.6. In order
+### 2.6. How it is built
 
-1. A voice group, and the MIDI input as a module, holding what the engine does now; every patch the same to the bit, against the reference scheduler as well, which learns the group's boundary.
-2. Notes as cables, generational gates, and per input note: transpose, split, and velocity from the modules there are.
+The decisions that shape the code, settled before it is written.
+
+* **A group's settings are its voice sum's.** The polyphony, the glide (by time or rate, its time, rate, halfway, and always), the notes held, smart glide and its chord window, the release hold, the old notes, the spares, and the fade time are settings of the summed voices, in a category "polyphony", where today they are the patch's own fields. A setting not in use (the glide of a patch that does not glide) is said to be unused, and kept: the controller and the command line pass it over, and a saved patch keeps it. The `Document` methods that read and set them read and set the patch's own voice sum's, so that the planner, the engine, and the command line read them as before. A patch file of format 6 loads with them moved onto its voice sum.
+* **A group is the patch, or a flow that holds a voice sum.** A module is in the group of the innermost flow holding a voice sum that holds it, or the patch's. A flow that is a group may hold a note module of its own, whose signals are its voices' notes.
+* **Voicing is within a group.** Per voice is per voice of the module's group. A follower is per voice where a per-voice module of its own group feeds it, other than its voice sum. A connection from one group's voices to another group's per-voice module brings the sum of the voices it starts from (from a modulation, the newest voice's), which every voice of the other hears: what comes in from outside a group reaches every voice, as from a global module.
+* **Voices are numbered within their group.** The planner builds a per-voice module for its group's running voices, and splits each group's voices among the shards as the patch's are now, voice v of a group to shard v mod n. The engine keeps a voice board for each group; what the host plays that is not a key (macros, controllers, the wheels, the tempo) is the engine's, once. Each group hears every key until notes are cables, and has its own release hold and its own releases kept by the pedal, which is the engine's.
+* **Global modules hear the patch's group.** A global module is told of the notes of the patch's own group, and hears its newest note, as now.
+* **Notes as cables run in tiers.** Allocation happens inside the run: a voice group finds its notes in the cables that reach it, at samples within a span. The plan is cut into tiers at every group's note inputs: everything that does not depend on a group's voices runs first, over the whole span; then each group reads its notes, and what comes after it runs in pieces cut at the samples where its notes begin and end, a voice told of its note between two pieces. A module gives the same samples however its spans are cut, so this is the same as the engine cutting the span there, as it does now at a key. Nothing that comes after a group may feed that group's notes: such a connection is refused. Notes that begin together are begun in the order of their numbers, which a source counts across all its channels, so that keys pressed at one sample keep the order they were pressed in.
+
+### 2.7. In order
+
+1. Groups: the voice sum's settings, groups as flows that hold a voice sum, voicing within a group, a voice board for each group, and the reference scheduler alike; every patch the same to the bit.
+2. Notes as cables: the MIDI input as a module, the group's note inputs, generational gates, per input note, and tiers.
 3. The stack, the arpeggiator, the sequencer, the MIDI clip, and the transport.
-4. Several groups in a patch; RMPx built again on them, a group a layer with its own arpeggiator.
+4. RMPx built again on them, a group a layer with its own arpeggiator.
