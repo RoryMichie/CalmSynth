@@ -380,3 +380,58 @@ cs80.py, cs80.calmflow: the Yamaha CS-80, two whole channels a voice, I and II, 
 * Not made: the initial pitch bend (a velocity-set slide up into the note), the soft saturation of the filters when driven, each channel's own touch response, the sub oscillator's per-channel switches, the memory presets, and the keyboard scaling per channel (one scaling serves both).
 * The sub oscillator is one for every voice, so pressure on one key quickens it for all, by the newest key's pressure.
 * A choice per voice runs every option (docs/engine/flows.md, section 9); the CS-80's switches are all global here, so options not chosen stand still.
+
+## 10. ARP Odyssey
+
+odyssey.py, odyssey.calmflow: the ARP Odyssey, its panel's sections as categories, left to right. Sliders are 0 to 10, but for the oscillators' coarse and fine, which are in semitones.
+
+### 10.1. The panel
+
+* **LFO:** speed, 0.2 to 20 Hz in equal ratios, shared by every voice; its sine and its square both reach the destinations below, and its square's rise clocks the sample and hold and repeats the envelopes.
+* **Sample and hold:** a mixer of VCO-1, its saw or square by a switch, and the noise, each 0 to 10; the trigger, LFO or keyboard; lag, from sharp steps to a time constant of 0.32 s.
+* **VCO-1:** coarse, three octaves either way, a slider and not stepped; fine, a semitone either way; keyboard, on or drone (from A 4, whatever the key); FM by the LFO, sine or square by a switch, up to an octave either way by the square of the slider; FM by the sample and hold or the ADSR, by a switch, up to three octaves by the square of the slider; pulse width, a square at 0 to 5 percent at 10; PWM by the LFO's sine or the ADSR, up to 40 percent of the cycle.
+* **VCO-2:** as VCO-1, and sync, VCO-2 restarting its cycle with each of VCO-1's.
+* **Mixer:** the noise generator, white or pink, for the mixer and the sample and hold alike; noise or ring mod by a switch, and its level; VCO-1 saw or square, and its level; VCO-2 saw or square, and its level.
+* **HPF:** cutoff, a one-pole high pass without resonance, 16 Hz at 0 to 16 kHz at 10 in equal ratios.
+* **VCF:** type, rev 1 (a two-pole low pass, 12 dB an octave) or rev 3 (the four-pole ladder, 24 dB an octave); cutoff, 20 Hz at 0 and an octave a step; resonance; keyboard CV, the cutoff following the keys fully at 10; modulation by the sample and hold or the LFO's sine, up to 4 octaves either way; envelope, the ADSR or the AR, up to 10 octaves.
+* **AR envelope:** attack, 2 ms to 5 s; release, 10 ms to 10 s, a fall of 60 dB.
+* **ADSR envelope:** attack, 2 ms to 5 s; decay and release, 10 ms to 10 s, falls of 60 dB; sustain.
+* **Envelope trigger:** keyboard, or LFO repeat, the LFO's square opening both envelopes' gates while the key is held.
+* **VCA:** envelope, AR or ADSR; gain, opening the VCA whatever the envelope, the envelope filling what is left to full.
+
+### 10.2. How it is made
+
+* Each oscillator is analog.py's pulse pair, a saw and a pulse from two reads of one saw, running free. The pulse width rests the second read's phase at 0.5 less 0.45 times the slider, and the PWM adds up to 0.4 of a cycle either way.
+* Each oscillator's pitch takes, by adding, its coarse and fine, the key's pitch taken away at drone, and each FM by a gain whose amplitude is the slider's law. The FM and PWM sources are chosen by gains their switch's options open. Sync is a gain from VCO-1's saw's phase into VCO-2's two reads' sync inputs, set hard, opened by the switch.
+* The LFO is three global VA oscillators at one speed, a sine, a square, and a saw, running free from one start, so they keep in step: the square rises as the saw falls back. The saw is not on the panel: brought to a phase of 0 to 1, it moves the sample and hold's phase input, which takes a value where the phase passes its cycle's start, so the hold is clocked by the square's rise. At the keyboard trigger the saw's gain is closed, and the hold, set to retrigger at every note, takes a value at each key. The hold takes its input in each voice, a mixer of VCO-1 and the noise; the lag is a one-pole low pass after it, its cutoff 1 / (2 pi tau).
+* The ring modulator is a gain of VCO-2's pulse, its amplitude multiplied by VCO-1's pulse: the product of the two squares, as their pulse widths have them. The ring and noise reach the mixer at 0.55 and 0.6 of the slider, pink noise at 1.5 times white, so each at 10 is about as loud as a saw at 10 (within 0.2 LU). The mixer sums at half, so two oscillators well up meet the rev 3 ladder's saturation.
+* The VCF is two filters side by side, the state-variable low pass (rev 1) and the ladder's 24 dB low pass (rev 3), the type opening one. Their cutoffs are summed in octaves by one function `2 ^ x` multiplying both, resting at 20 Hz: the slider, the keyboard (the note's pitch over 12 times the slider's share), the modulation by its gain, and the envelope by its gain add into x. The resonance is a Q by `0.5 * 800 ^ (x ^ 1.5)` on rev 3, as the other ladder flows have it, and `0.7 * 40 ^ (x ^ 1.5)` on rev 1, which rings more gently.
+* Both envelopes have exponential decays and releases. Their gates hear a summing constant: 1 at the keyboard trigger; at LFO repeat 0.5 and half the square, 1 while it is high and 0 while low. The gate is the key held and this open, together.
+* The VCA's amplitude rests at 0 and adds the gain slider's share and the chosen envelope's level, times one less the gain's share. A gain at the end sets the level, 2.5 dB up.
+
+### 10.3. Measured
+
+At its defaults (VCO-1 saw at 10, VCF rev 3 at 6 with keyboard 5 and the ADSR at 3, ADSR 0, 5, 7, 4), C3 for 1.5 s, mono: -21.8 LUFS integrated, true peak -14.0 dBTP; the cutoff 3.0 kHz held, 5.6 kHz at the envelope's top. Both oscillators and the noise at 10 with the resonance at 7, C2 then C4: -14.6 LUFS, true peak -4.0 dBTP; every source, the cutoff, the resonance, and the VCA gain at 10: -2.5 dBTP.
+
+* The LFO reads 0.2, 2, and 20 Hz at 0, 5, and 10; at 4, 1.26 Hz, the square high over the first half of each cycle and the saw rising from -1 over the whole, the sine rising through 0 at the start.
+* The sample and hold at LFO 5 holds each value for 0.5 s, new values at 0.5, 1, 1.5 s; at the keyboard trigger it holds one value a note, a new one at each key. Its lag at 10 rises to 63 percent of a step in 0.32 s.
+* VCO-1's coarse at 12 reads C4, 261.63 Hz; fine at 1, 138.59 Hz; drone, 440.01 Hz at any key. VCO-2 alone at coarse 7 reads G3, 196.00 Hz; synced, C3, 130.81 Hz, its third, sixth, ninth, and twelfth harmonics lifted (-4.7, -10.6, -14.0, -16.6 dB against a saw's -9.5, -15.4, -19, -21.5).
+* The square at pulse width 0 has every even harmonic 68 dB or more below the first; at 8, 14 percent, the 7th falls into the notch at 1 / 0.14, -28 dB.
+* FM by the LFO at 10 swings 65.4 to 261.6 Hz at C3, an octave either way; by the square at 5, 110 and 155.6 Hz, 3 semitones either way. FM by the ADSR at 10 reaches 1051 Hz at its top, 36 semitones, and 563 Hz at the sustain of 0.7.
+* PWM by the LFO at 10 swings the second read's phase from 0.1 to 0.9, the width 10 to 90 percent; by the ADSR from 0.5 to 0.1 at its top.
+* The ring modulator with VCO-2 7.3 semitones up reads no steady pitch (periodicity 0.83), -20.6 LUFS against the saw's -20.3 at the same slider; white and pink noise -20.7.
+* The HPF at 5, 506 Hz, takes C3 down 6.5 dB, its second harmonic 0.7 dB below the first. The resonance at 7 with the cutoff at 650 Hz lifts the fifth harmonic 4.8 dB above the first on rev 3, to -0.1 dB on rev 1.
+* At LFO repeat with LFO 4, the ADSR opens every 0.79 s, as the sample and hold takes its values, falling through its release over the square's low half.
+* The AR's release at 2 falls 60 dB in 40 ms; its attack at 3, 21 ms, peaks 45 ms after the onset.
+
+### 10.4. Not yet heard, and open
+
+* Not heard by Rory.
+* The Odyssey was duophonic, its two oscillators split between the lowest and highest keys held; here both oscillators play on every voice. Set the patch to mono to play it as one; two-key splits are not made.
+* The laws of the sliders are chosen, not measured from an Odyssey: the envelopes' times (2 ms to 5 s, 10 ms to 10 s), the FM depths (an octave by the LFO, three by the hold or the ADSR, each by the square of the slider), the PWM's 40 percent, the coarse's three octaves, the lag's 0.32 s, the HPF's 16 Hz to 16 kHz, the VCF's cutoff, resonance, and amounts. The LFO's 0.2 to 20 Hz is the range the brief gives, not a published figure checked.
+* Rev 1's filter is the clean state-variable low pass, not a model of ARP's 4023; it does not saturate. Neither filter oscillates on its own at 10: the ladder's Q is held short of it.
+* The pulse width and the PWM together can carry the second read past the cycle's end, where the width wraps round from 5 to 95 percent rather than closing to silence, as the Odyssey's did.
+* The VCA's gain sounds only while a voice does: the drone holds no voice open with no key, as the Odyssey's did.
+* The noise generator's white or pink switch is under the Mixer, as the brief puts the noise there; on the panel it sits beside the sample and hold.
+* Each first note draws the same first held value, as the sample and hold's random streams are seeded by the voice.
+* Not made: the proportional pitch control pads (the patch's pitch bend bends both oscillators), the audio input, VCO-2's square as the sample and hold mixer's second source on some revisions, and the keyboard transpose switch.

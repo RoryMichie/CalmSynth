@@ -1,0 +1,907 @@
+# Odyssey as a flow (flows/README.md).
+insert flow free --name "Odyssey"
+setting "Odyssey" description "An ARP Odyssey: an LFO giving a sine and a square; a sample and hold of VCO-1 and noise, clocked by the LFO or the keys, with a lag; two oscillators, each a saw and a pulse with frequency modulation and pulse width modulation, VCO-2 synced to VCO-1 at a switch; a mixer of noise or the ring modulator and each oscillator's saw or square; a high pass; the low pass, rev 1's two-pole or rev 3's four-pole ladder; an AR and an ADSR envelope, the LFO repeating them at a switch; and the VCA, laid out as its panel is, left to right: LFO, Sample and hold, VCO-1, VCO-2, Mixer, HPF, VCF, AR envelope, ADSR envelope, Envelope trigger, VCA. The Odyssey was duophonic, its two oscillators split between the lowest and highest keys held; here both oscillators play on every voice: set the patch to mono, its glide the portamento, to play it as one."
+setting "Odyssey" version 1
+insert "control" free --name "arp lfo speed control" --flow "Odyssey"
+setting "arp lfo speed control" type "number"
+setting "arp lfo speed control" label "LFO speed"
+setting "arp lfo speed control" category "LFO"
+setting "arp lfo speed control" description "From 0 to 10: from 0.2 to 20 hertz, the Odyssey's range, in equal ratios. At {value}, {0.2 * 100 ^ (value / 10)} Hz, shared by every voice."
+setting "arp lfo speed control" lowest -- 0
+setting "arp lfo speed control" highest -- 10
+set "arp lfo speed control" "value" -- 4
+insert "sine" free --name "arp lfo sine" --flow "Odyssey"
+set "arp lfo sine" "frequency" -- 0
+insert "function" free --name "arp lfo sine speed law" --flow "Odyssey"
+setting "arp lfo sine speed law" formula "0.2 * 100 ^ x"
+modulate --name "arp lfo speed control value to arp lfo sine speed law x" "arp lfo speed control" "value" "arp lfo sine speed law" "x" -- 0 1
+modulate --name "arp lfo sine speed law out to arp lfo sine frequency" "arp lfo sine speed law" "out" "arp lfo sine" "frequency" -- 0.2 20.0
+combines "arp lfo sine speed law out to arp lfo sine frequency" adds
+insert "square" free --name "arp lfo square" --flow "Odyssey"
+set "arp lfo square" "frequency" -- 0
+insert "function" free --name "arp lfo square speed law" --flow "Odyssey"
+setting "arp lfo square speed law" formula "0.2 * 100 ^ x"
+modulate --name "arp lfo speed control value to arp lfo square speed law x" "arp lfo speed control" "value" "arp lfo square speed law" "x" -- 0 1
+modulate --name "arp lfo square speed law out to arp lfo square frequency" "arp lfo square speed law" "out" "arp lfo square" "frequency" -- 0.2 20.0
+combines "arp lfo square speed law out to arp lfo square frequency" adds
+insert "saw" free --name "arp lfo saw" --flow "Odyssey"
+set "arp lfo saw" "frequency" -- 0
+insert "function" free --name "arp lfo saw speed law" --flow "Odyssey"
+setting "arp lfo saw speed law" formula "0.2 * 100 ^ x"
+modulate --name "arp lfo speed control value to arp lfo saw speed law x" "arp lfo speed control" "value" "arp lfo saw speed law" "x" -- 0 1
+modulate --name "arp lfo saw speed law out to arp lfo saw frequency" "arp lfo saw speed law" "out" "arp lfo saw" "frequency" -- 0.2 20.0
+combines "arp lfo saw speed law out to arp lfo saw frequency" adds
+insert "white noise" free --name "arp white noise" --flow "Odyssey"
+voicing "arp white noise" per-voice
+insert "pink noise" free --name "arp pink noise" --flow "Odyssey"
+voicing "arp pink noise" per-voice
+setting "arp white noise" stereo off
+setting "arp pink noise" stereo off
+insert "wavetable" free --name "arp vco1 saw" --flow "Odyssey"
+voicing "arp vco1 saw" per-voice
+setting "arp vco1 saw" "key tracking" 1
+setting "arp vco1 saw" retrigger "free running"
+table wave "arp vco1 saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "arp vco1 saw b" --flow "Odyssey"
+voicing "arp vco1 saw b" per-voice
+setting "arp vco1 saw b" "key tracking" 1
+setting "arp vco1 saw b" retrigger "free running"
+table wave "arp vco1 saw b" "2 * x - 1" --frames 1
+set "arp vco1 saw b" "phase" -- 0.5
+insert "gain" free --name "arp vco1 saw b flipped" --flow "Odyssey"
+connect "arp vco1 saw b" "audio" "arp vco1 saw b flipped" "audio"
+set "arp vco1 saw b flipped" "amplitude" -- -1
+insert "gain" free --name "arp vco1 pulse" --flow "Odyssey"
+connect "arp vco1 saw" "audio" "arp vco1 pulse" "audio"
+connect "arp vco1 saw b flipped" "audio" "arp vco1 pulse" "audio"
+insert "wavetable" free --name "arp vco2 saw" --flow "Odyssey"
+voicing "arp vco2 saw" per-voice
+setting "arp vco2 saw" "key tracking" 1
+setting "arp vco2 saw" retrigger "free running"
+table wave "arp vco2 saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "arp vco2 saw b" --flow "Odyssey"
+voicing "arp vco2 saw b" per-voice
+setting "arp vco2 saw b" "key tracking" 1
+setting "arp vco2 saw b" retrigger "free running"
+table wave "arp vco2 saw b" "2 * x - 1" --frames 1
+set "arp vco2 saw b" "phase" -- 0.5
+insert "gain" free --name "arp vco2 saw b flipped" --flow "Odyssey"
+connect "arp vco2 saw b" "audio" "arp vco2 saw b flipped" "audio"
+set "arp vco2 saw b flipped" "amplitude" -- -1
+insert "gain" free --name "arp vco2 pulse" --flow "Odyssey"
+connect "arp vco2 saw" "audio" "arp vco2 pulse" "audio"
+connect "arp vco2 saw b flipped" "audio" "arp vco2 pulse" "audio"
+insert "envelope" free --name "arp adsr" --flow "Odyssey"
+insert "envelope" free --name "arp ar" --flow "Odyssey"
+set "arp adsr" "attack" -- 0
+set "arp adsr" "decay" -- 0
+set "arp adsr" "sustain" -- 0
+set "arp adsr" "release" -- 0
+setting "arp adsr" "decay shape" exponential
+setting "arp adsr" "release shape" exponential
+set "arp ar" "attack" -- 0
+set "arp ar" "decay" -- 0
+set "arp ar" "sustain" -- 0
+set "arp ar" "release" -- 0
+setting "arp ar" "decay shape" exponential
+setting "arp ar" "release shape" exponential
+set "arp ar" "sustain" -- 1
+insert "control" free --name "arp sh vco1 control" --flow "Odyssey"
+setting "arp sh vco1 control" type "choice"
+setting "arp sh vco1 control" label "S/H mixer VCO-1 wave"
+setting "arp sh vco1 control" category "Sample and hold"
+setting "arp sh vco1 control" description "Which of VCO-1's waves the sample and hold's mixer hears: the saw or the square."
+setting "arp sh vco1 control" options "saw, square"
+set "arp sh vco1 control" "choice" -- 1
+insert "control" free --name "arp sh vco1 level control" --flow "Odyssey"
+setting "arp sh vco1 level control" type "number"
+setting "arp sh vco1 level control" label "S/H mixer VCO-1"
+setting "arp sh vco1 level control" category "Sample and hold"
+setting "arp sh vco1 level control" description "From 0 to 10: how much of VCO-1 the sample and hold takes. Sampled by a slow clock, an oscillator gives steps in a pattern that follows the two rates. At {value}, {10 * value} percent."
+setting "arp sh vco1 level control" lowest -- 0
+setting "arp sh vco1 level control" highest -- 10
+set "arp sh vco1 level control" "value" -- 0
+insert "control" free --name "arp sh noise level control" --flow "Odyssey"
+setting "arp sh noise level control" type "number"
+setting "arp sh noise level control" label "S/H mixer noise"
+setting "arp sh noise level control" category "Sample and hold"
+setting "arp sh noise level control" description "From 0 to 10: how much noise the sample and hold takes, random steps. At {value}, {10 * value} percent."
+setting "arp sh noise level control" lowest -- 0
+setting "arp sh noise level control" highest -- 10
+set "arp sh noise level control" "value" -- 10
+insert "control" free --name "arp sh trigger control" --flow "Odyssey"
+setting "arp sh trigger control" type "choice"
+setting "arp sh trigger control" label "S/H trigger"
+setting "arp sh trigger control" category "Sample and hold"
+setting "arp sh trigger control" description "What clocks the sample and hold: the LFO, a new step at each rise of its square, or the keyboard, a new step at each key."
+setting "arp sh trigger control" options "LFO, keyboard"
+set "arp sh trigger control" "choice" -- 1
+insert "control" free --name "arp sh lag control" --flow "Odyssey"
+setting "arp sh lag control" type "number"
+setting "arp sh lag control" label "S/H lag"
+setting "arp sh lag control" category "Sample and hold"
+setting "arp sh lag control" description "From 0 to 10: how smoothly the held steps glide one into the next, from sharp steps at 0 to a glide of about a third of a second at 10. At {value}, a time constant of {1000 * 0.00016 * 2000 ^ (value / 10)} milliseconds."
+setting "arp sh lag control" lowest -- 0
+setting "arp sh lag control" highest -- 10
+set "arp sh lag control" "value" -- 0
+insert "gain" free --name "arp sh vco1 wave" --flow "Odyssey"
+insert "gain" free --name "arp sh vco1 wave saw" --flow "Odyssey"
+connect "arp vco1 saw" "audio" "arp sh vco1 wave saw" "audio"
+modulate --name "arp sh vco1 control option 1 to arp sh vco1 wave saw amplitude" "arp sh vco1 control" "option 1" "arp sh vco1 wave saw" "amplitude" -- 0 1
+connect "arp sh vco1 wave saw" "audio" "arp sh vco1 wave" "audio"
+insert "gain" free --name "arp sh vco1 wave square" --flow "Odyssey"
+connect "arp vco1 pulse" "audio" "arp sh vco1 wave square" "audio"
+modulate --name "arp sh vco1 control option 2 to arp sh vco1 wave square amplitude" "arp sh vco1 control" "option 2" "arp sh vco1 wave square" "amplitude" -- 0 1
+connect "arp sh vco1 wave square" "audio" "arp sh vco1 wave" "audio"
+insert "gain" free --name "arp sh mixer" --flow "Odyssey"
+insert "gain" free --name "arp sh vco1 part" --flow "Odyssey"
+connect "arp sh vco1 wave" "audio" "arp sh vco1 part" "audio"
+set "arp sh vco1 part" "amplitude" -- 0
+insert "function" free --name "arp sh vco1 part law" --flow "Odyssey"
+setting "arp sh vco1 part law" formula "x"
+modulate --name "arp sh vco1 level control value to arp sh vco1 part law x" "arp sh vco1 level control" "value" "arp sh vco1 part law" "x" -- 0 1
+modulate --name "arp sh vco1 part law out to arp sh vco1 part amplitude" "arp sh vco1 part law" "out" "arp sh vco1 part" "amplitude" -- 0.0 1.0
+combines "arp sh vco1 part law out to arp sh vco1 part amplitude" adds
+connect "arp sh vco1 part" "audio" "arp sh mixer" "audio"
+insert "gain" free --name "arp sh noise" --flow "Odyssey"
+insert "gain" free --name "arp sh noise part" --flow "Odyssey"
+connect "arp sh noise" "audio" "arp sh noise part" "audio"
+set "arp sh noise part" "amplitude" -- 0
+insert "function" free --name "arp sh noise part law" --flow "Odyssey"
+setting "arp sh noise part law" formula "x"
+modulate --name "arp sh noise level control value to arp sh noise part law x" "arp sh noise level control" "value" "arp sh noise part law" "x" -- 0 1
+modulate --name "arp sh noise part law out to arp sh noise part amplitude" "arp sh noise part law" "out" "arp sh noise part" "amplitude" -- 0.0 1.0
+combines "arp sh noise part law out to arp sh noise part amplitude" adds
+connect "arp sh noise part" "audio" "arp sh mixer" "audio"
+insert "sample and hold" free --name "arp sh" --flow "Odyssey"
+voicing "arp sh" per-voice
+setting "arp sh" source input
+setting "arp sh" retrigger "every note"
+set "arp sh" "frequency" -- 0
+connect "arp sh mixer" "audio" "arp sh" "audio"
+insert "gain" free --name "arp sh clock" --flow "Odyssey"
+connect "arp lfo saw" "audio" "arp sh clock" "audio"
+modulate --name "arp sh trigger control option 1 to arp sh clock amplitude" "arp sh trigger control" "option 1" "arp sh clock" "amplitude" -- 0 1
+modulate --name "arp sh clock audio to arp sh phase" "arp sh clock" "audio" "arp sh" "phase" -- 0 1
+insert "low pass 6 dB" free --name "arp sh lag filter" --flow "Odyssey"
+connect "arp sh" "audio" "arp sh lag filter" "audio"
+set "arp sh lag filter" "cutoff" -- 0
+insert "function" free --name "arp sh lag control law" --flow "Odyssey"
+setting "arp sh lag control law" formula "1 / (6.2832 * 0.00016 * 2000 ^ x)"
+modulate --name "arp sh lag control value to arp sh lag control law x" "arp sh lag control" "value" "arp sh lag control law" "x" -- 0 1
+modulate --name "arp sh lag control law out to arp sh lag filter cutoff" "arp sh lag control law" "out" "arp sh lag filter" "cutoff" -- 0.49735803412274 994.7160682454801
+combines "arp sh lag control law out to arp sh lag filter cutoff" adds
+insert "control" free --name "arp vco1 coarse control" --flow "Odyssey"
+setting "arp vco1 coarse control" type "number"
+setting "arp vco1 coarse control" label "VCO-1 coarse"
+setting "arp vco1 coarse control" category "VCO-1"
+setting "arp vco1 coarse control" description "From -36 to 36 semitones, three octaves either way of the key, a slider and not stepped: at {value}, {value} semitones."
+setting "arp vco1 coarse control" unit semitones
+setting "arp vco1 coarse control" lowest -- -36
+setting "arp vco1 coarse control" highest -- 36
+set "arp vco1 coarse control" "value" -- 0
+modulate --name "arp vco1 coarse control value to arp vco1 saw pitch" "arp vco1 coarse control" "value" "arp vco1 saw" "pitch" -- -36 36
+modulate --name "arp vco1 coarse control value to arp vco1 saw b pitch" "arp vco1 coarse control" "value" "arp vco1 saw b" "pitch" -- -36 36
+insert "control" free --name "arp vco1 fine control" --flow "Odyssey"
+setting "arp vco1 fine control" type "number"
+setting "arp vco1 fine control" label "VCO-1 fine"
+setting "arp vco1 fine control" category "VCO-1"
+setting "arp vco1 fine control" description "A semitone either way: at {value}, {100 * value} cents."
+setting "arp vco1 fine control" unit semitones
+setting "arp vco1 fine control" lowest -- -1
+setting "arp vco1 fine control" highest -- 1
+set "arp vco1 fine control" "value" -- 0
+modulate --name "arp vco1 fine control value to arp vco1 saw pitch" "arp vco1 fine control" "value" "arp vco1 saw" "pitch" -- -1 1
+modulate --name "arp vco1 fine control value to arp vco1 saw b pitch" "arp vco1 fine control" "value" "arp vco1 saw b" "pitch" -- -1 1
+insert "control" free --name "arp vco1 kbd control" --flow "Odyssey"
+setting "arp vco1 kbd control" type "choice"
+setting "arp vco1 kbd control" label "VCO-1 keyboard"
+setting "arp vco1 kbd control" category "VCO-1"
+setting "arp vco1 kbd control" description "On, the oscillator follows the keys; drone, it ignores them and stays where coarse and fine put it from A 4, 440 hertz."
+setting "arp vco1 kbd control" options "on, drone"
+set "arp vco1 kbd control" "choice" -- 1
+insert "gain" free --name "arp vco1 unkeyed" --flow "Odyssey"
+connect "note" "pitch" "arp vco1 unkeyed" "audio"
+modulate --name "arp vco1 kbd control option 2 to arp vco1 unkeyed amplitude" "arp vco1 kbd control" "option 2" "arp vco1 unkeyed" "amplitude" -- 0 1
+modulate --name "arp vco1 unkeyed audio to arp vco1 saw pitch" "arp vco1 unkeyed" "audio" "arp vco1 saw" "pitch" -- 1 -1
+modulate --name "arp vco1 unkeyed audio to arp vco1 saw b pitch" "arp vco1 unkeyed" "audio" "arp vco1 saw b" "pitch" -- 1 -1
+insert "control" free --name "arp vco1 fm1 source control" --flow "Odyssey"
+setting "arp vco1 fm1 source control" type "choice"
+setting "arp vco1 fm1 source control" label "VCO-1 FM LFO wave"
+setting "arp vco1 fm1 source control" category "VCO-1"
+setting "arp vco1 fm1 source control" description "Which of the LFO's waves the first FM slider bends the pitch with: the sine, a vibrato, or the square, a trill."
+setting "arp vco1 fm1 source control" options "sine, square"
+set "arp vco1 fm1 source control" "choice" -- 1
+insert "control" free --name "arp vco1 fm1 control" --flow "Odyssey"
+setting "arp vco1 fm1 control" type "number"
+setting "arp vco1 fm1 control" label "VCO-1 FM LFO"
+setting "arp vco1 fm1 control" category "VCO-1"
+setting "arp vco1 fm1 control" description "From 0 to 10: how far the LFO bends the pitch, up to an octave either way at 10, vibrato low on the slider. At {value}, {12 * (value / 10) ^ 2} semitones."
+setting "arp vco1 fm1 control" lowest -- 0
+setting "arp vco1 fm1 control" highest -- 10
+set "arp vco1 fm1 control" "value" -- 0
+insert "gain" free --name "arp vco1 fm1 wave" --flow "Odyssey"
+insert "gain" free --name "arp vco1 fm1 wave sine" --flow "Odyssey"
+connect "arp lfo sine" "audio" "arp vco1 fm1 wave sine" "audio"
+modulate --name "arp vco1 fm1 source control option 1 to arp vco1 fm1 wave sine amplitude" "arp vco1 fm1 source control" "option 1" "arp vco1 fm1 wave sine" "amplitude" -- 0 1
+connect "arp vco1 fm1 wave sine" "audio" "arp vco1 fm1 wave" "audio"
+insert "gain" free --name "arp vco1 fm1 wave square" --flow "Odyssey"
+connect "arp lfo square" "audio" "arp vco1 fm1 wave square" "audio"
+modulate --name "arp vco1 fm1 source control option 2 to arp vco1 fm1 wave square amplitude" "arp vco1 fm1 source control" "option 2" "arp vco1 fm1 wave square" "amplitude" -- 0 1
+connect "arp vco1 fm1 wave square" "audio" "arp vco1 fm1 wave" "audio"
+insert "gain" free --name "arp vco1 fm1 depth" --flow "Odyssey"
+connect "arp vco1 fm1 wave" "audio" "arp vco1 fm1 depth" "audio"
+set "arp vco1 fm1 depth" "amplitude" -- 0
+insert "function" free --name "arp vco1 fm1 depth law" --flow "Odyssey"
+setting "arp vco1 fm1 depth law" formula "x ^ 2"
+modulate --name "arp vco1 fm1 control value to arp vco1 fm1 depth law x" "arp vco1 fm1 control" "value" "arp vco1 fm1 depth law" "x" -- 0 1
+modulate --name "arp vco1 fm1 depth law out to arp vco1 fm1 depth amplitude" "arp vco1 fm1 depth law" "out" "arp vco1 fm1 depth" "amplitude" -- 0.0 1.0
+combines "arp vco1 fm1 depth law out to arp vco1 fm1 depth amplitude" adds
+modulate --name "arp vco1 fm1 depth audio to arp vco1 saw pitch" "arp vco1 fm1 depth" "audio" "arp vco1 saw" "pitch" -- -12 12
+modulate --name "arp vco1 fm1 depth audio to arp vco1 saw b pitch" "arp vco1 fm1 depth" "audio" "arp vco1 saw b" "pitch" -- -12 12
+insert "control" free --name "arp vco1 fm2 source control" --flow "Odyssey"
+setting "arp vco1 fm2 source control" type "choice"
+setting "arp vco1 fm2 source control" label "VCO-1 FM S/H or ADSR"
+setting "arp vco1 fm2 source control" category "VCO-1"
+setting "arp vco1 fm2 source control" description "Which the second FM slider bends the pitch with: the sample and hold, random steps either way, or the ADSR, up at its top."
+setting "arp vco1 fm2 source control" options "S/H, ADSR"
+set "arp vco1 fm2 source control" "choice" -- 1
+insert "control" free --name "arp vco1 fm2 control" --flow "Odyssey"
+setting "arp vco1 fm2 control" type "number"
+setting "arp vco1 fm2 control" label "VCO-1 FM S/H or ADSR"
+setting "arp vco1 fm2 control" category "VCO-1"
+setting "arp vco1 fm2 control" description "From 0 to 10: how far the sample and hold or the ADSR bends the pitch, up to three octaves at 10. At {value}, {36 * (value / 10) ^ 2} semitones."
+setting "arp vco1 fm2 control" lowest -- 0
+setting "arp vco1 fm2 control" highest -- 10
+set "arp vco1 fm2 control" "value" -- 0
+insert "gain" free --name "arp vco1 fm2 wave" --flow "Odyssey"
+insert "gain" free --name "arp vco1 fm2 sh" --flow "Odyssey"
+connect "arp sh lag filter" "audio" "arp vco1 fm2 sh" "audio"
+modulate --name "arp vco1 fm2 source control option 1 to arp vco1 fm2 sh amplitude" "arp vco1 fm2 source control" "option 1" "arp vco1 fm2 sh" "amplitude" -- 0 1
+connect "arp vco1 fm2 sh" "audio" "arp vco1 fm2 wave" "audio"
+insert "gain" free --name "arp vco1 fm2 adsr" --flow "Odyssey"
+connect "arp adsr" "level" "arp vco1 fm2 adsr" "audio"
+modulate --name "arp vco1 fm2 source control option 2 to arp vco1 fm2 adsr amplitude" "arp vco1 fm2 source control" "option 2" "arp vco1 fm2 adsr" "amplitude" -- 0 1
+connect "arp vco1 fm2 adsr" "audio" "arp vco1 fm2 wave" "audio"
+insert "gain" free --name "arp vco1 fm2 depth" --flow "Odyssey"
+connect "arp vco1 fm2 wave" "audio" "arp vco1 fm2 depth" "audio"
+set "arp vco1 fm2 depth" "amplitude" -- 0
+insert "function" free --name "arp vco1 fm2 depth law" --flow "Odyssey"
+setting "arp vco1 fm2 depth law" formula "x ^ 2"
+modulate --name "arp vco1 fm2 control value to arp vco1 fm2 depth law x" "arp vco1 fm2 control" "value" "arp vco1 fm2 depth law" "x" -- 0 1
+modulate --name "arp vco1 fm2 depth law out to arp vco1 fm2 depth amplitude" "arp vco1 fm2 depth law" "out" "arp vco1 fm2 depth" "amplitude" -- 0.0 1.0
+combines "arp vco1 fm2 depth law out to arp vco1 fm2 depth amplitude" adds
+modulate --name "arp vco1 fm2 depth audio to arp vco1 saw pitch" "arp vco1 fm2 depth" "audio" "arp vco1 saw" "pitch" -- -36 36
+modulate --name "arp vco1 fm2 depth audio to arp vco1 saw b pitch" "arp vco1 fm2 depth" "audio" "arp vco1 saw b" "pitch" -- -36 36
+insert "control" free --name "arp vco1 pw control" --flow "Odyssey"
+setting "arp vco1 pw control" type "number"
+setting "arp vco1 pw control" label "VCO-1 pulse width"
+setting "arp vco1 pw control" category "VCO-1"
+setting "arp vco1 pw control" description "From 0 to 10, heard on the square: a square at 0, narrowing to 5 percent at 10. At {value}, {50 - 4.5 * value} percent."
+setting "arp vco1 pw control" lowest -- 0
+setting "arp vco1 pw control" highest -- 10
+set "arp vco1 pw control" "value" -- 0
+set "arp vco1 saw b" "phase" -- 0.5
+insert "function" free --name "arp vco1 pw control law" --flow "Odyssey"
+setting "arp vco1 pw control law" formula "0 - 0.45 * x"
+modulate --name "arp vco1 pw control value to arp vco1 pw control law x" "arp vco1 pw control" "value" "arp vco1 pw control law" "x" -- 0 1
+modulate --name "arp vco1 pw control law out to arp vco1 saw b phase" "arp vco1 pw control law" "out" "arp vco1 saw b" "phase" -- -0.45 0.0
+combines "arp vco1 pw control law out to arp vco1 saw b phase" adds
+insert "control" free --name "arp vco1 pwm source control" --flow "Odyssey"
+setting "arp vco1 pwm source control" type "choice"
+setting "arp vco1 pwm source control" label "VCO-1 PWM source"
+setting "arp vco1 pwm source control" category "VCO-1"
+setting "arp vco1 pwm source control" description "What swings the pulse's width: the LFO's sine, either way, or the ADSR, narrowing it at its top."
+setting "arp vco1 pwm source control" options "LFO, ADSR"
+set "arp vco1 pwm source control" "choice" -- 1
+insert "control" free --name "arp vco1 pwm control" --flow "Odyssey"
+setting "arp vco1 pwm control" type "number"
+setting "arp vco1 pwm control" label "VCO-1 PWM"
+setting "arp vco1 pwm control" category "VCO-1"
+setting "arp vco1 pwm control" description "From 0 to 10: how far the LFO or the ADSR moves the width, up to 40 percent of the cycle at 10. At {value}, {4 * value} percent."
+setting "arp vco1 pwm control" lowest -- 0
+setting "arp vco1 pwm control" highest -- 10
+set "arp vco1 pwm control" "value" -- 0
+insert "gain" free --name "arp vco1 pwm wave" --flow "Odyssey"
+insert "gain" free --name "arp vco1 pwm wave lfo" --flow "Odyssey"
+connect "arp lfo sine" "audio" "arp vco1 pwm wave lfo" "audio"
+modulate --name "arp vco1 pwm source control option 1 to arp vco1 pwm wave lfo amplitude" "arp vco1 pwm source control" "option 1" "arp vco1 pwm wave lfo" "amplitude" -- 0 1
+connect "arp vco1 pwm wave lfo" "audio" "arp vco1 pwm wave" "audio"
+insert "gain" free --name "arp vco1 pwm wave adsr" --flow "Odyssey"
+connect "arp adsr" "level" "arp vco1 pwm wave adsr" "audio"
+modulate --name "arp vco1 pwm source control option 2 to arp vco1 pwm wave adsr amplitude" "arp vco1 pwm source control" "option 2" "arp vco1 pwm wave adsr" "amplitude" -- 0 1
+connect "arp vco1 pwm wave adsr" "audio" "arp vco1 pwm wave" "audio"
+insert "gain" free --name "arp vco1 pwm depth" --flow "Odyssey"
+connect "arp vco1 pwm wave" "audio" "arp vco1 pwm depth" "audio"
+set "arp vco1 pwm depth" "amplitude" -- 0
+insert "function" free --name "arp vco1 pwm depth law" --flow "Odyssey"
+setting "arp vco1 pwm depth law" formula "x"
+modulate --name "arp vco1 pwm control value to arp vco1 pwm depth law x" "arp vco1 pwm control" "value" "arp vco1 pwm depth law" "x" -- 0 1
+modulate --name "arp vco1 pwm depth law out to arp vco1 pwm depth amplitude" "arp vco1 pwm depth law" "out" "arp vco1 pwm depth" "amplitude" -- 0.0 1.0
+combines "arp vco1 pwm depth law out to arp vco1 pwm depth amplitude" adds
+modulate --name "arp vco1 pwm depth audio to arp vco1 saw b phase" "arp vco1 pwm depth" "audio" "arp vco1 saw b" "phase" -- 0.4 -0.4
+insert "control" free --name "arp vco2 coarse control" --flow "Odyssey"
+setting "arp vco2 coarse control" type "number"
+setting "arp vco2 coarse control" label "VCO-2 coarse"
+setting "arp vco2 coarse control" category "VCO-2"
+setting "arp vco2 coarse control" description "From -36 to 36 semitones, three octaves either way of the key, a slider and not stepped: at {value}, {value} semitones."
+setting "arp vco2 coarse control" unit semitones
+setting "arp vco2 coarse control" lowest -- -36
+setting "arp vco2 coarse control" highest -- 36
+set "arp vco2 coarse control" "value" -- 0
+modulate --name "arp vco2 coarse control value to arp vco2 saw pitch" "arp vco2 coarse control" "value" "arp vco2 saw" "pitch" -- -36 36
+modulate --name "arp vco2 coarse control value to arp vco2 saw b pitch" "arp vco2 coarse control" "value" "arp vco2 saw b" "pitch" -- -36 36
+insert "control" free --name "arp vco2 fine control" --flow "Odyssey"
+setting "arp vco2 fine control" type "number"
+setting "arp vco2 fine control" label "VCO-2 fine"
+setting "arp vco2 fine control" category "VCO-2"
+setting "arp vco2 fine control" description "A semitone either way: at {value}, {100 * value} cents."
+setting "arp vco2 fine control" unit semitones
+setting "arp vco2 fine control" lowest -- -1
+setting "arp vco2 fine control" highest -- 1
+set "arp vco2 fine control" "value" -- 0.08
+modulate --name "arp vco2 fine control value to arp vco2 saw pitch" "arp vco2 fine control" "value" "arp vco2 saw" "pitch" -- -1 1
+modulate --name "arp vco2 fine control value to arp vco2 saw b pitch" "arp vco2 fine control" "value" "arp vco2 saw b" "pitch" -- -1 1
+insert "control" free --name "arp vco2 kbd control" --flow "Odyssey"
+setting "arp vco2 kbd control" type "choice"
+setting "arp vco2 kbd control" label "VCO-2 keyboard"
+setting "arp vco2 kbd control" category "VCO-2"
+setting "arp vco2 kbd control" description "On, the oscillator follows the keys; drone, it ignores them and stays where coarse and fine put it from A 4, 440 hertz."
+setting "arp vco2 kbd control" options "on, drone"
+set "arp vco2 kbd control" "choice" -- 1
+insert "gain" free --name "arp vco2 unkeyed" --flow "Odyssey"
+connect "note" "pitch" "arp vco2 unkeyed" "audio"
+modulate --name "arp vco2 kbd control option 2 to arp vco2 unkeyed amplitude" "arp vco2 kbd control" "option 2" "arp vco2 unkeyed" "amplitude" -- 0 1
+modulate --name "arp vco2 unkeyed audio to arp vco2 saw pitch" "arp vco2 unkeyed" "audio" "arp vco2 saw" "pitch" -- 1 -1
+modulate --name "arp vco2 unkeyed audio to arp vco2 saw b pitch" "arp vco2 unkeyed" "audio" "arp vco2 saw b" "pitch" -- 1 -1
+insert "control" free --name "arp vco2 fm1 source control" --flow "Odyssey"
+setting "arp vco2 fm1 source control" type "choice"
+setting "arp vco2 fm1 source control" label "VCO-2 FM LFO wave"
+setting "arp vco2 fm1 source control" category "VCO-2"
+setting "arp vco2 fm1 source control" description "Which of the LFO's waves the first FM slider bends the pitch with: the sine, a vibrato, or the square, a trill."
+setting "arp vco2 fm1 source control" options "sine, square"
+set "arp vco2 fm1 source control" "choice" -- 1
+insert "control" free --name "arp vco2 fm1 control" --flow "Odyssey"
+setting "arp vco2 fm1 control" type "number"
+setting "arp vco2 fm1 control" label "VCO-2 FM LFO"
+setting "arp vco2 fm1 control" category "VCO-2"
+setting "arp vco2 fm1 control" description "From 0 to 10: how far the LFO bends the pitch, up to an octave either way at 10, vibrato low on the slider. At {value}, {12 * (value / 10) ^ 2} semitones."
+setting "arp vco2 fm1 control" lowest -- 0
+setting "arp vco2 fm1 control" highest -- 10
+set "arp vco2 fm1 control" "value" -- 0
+insert "gain" free --name "arp vco2 fm1 wave" --flow "Odyssey"
+insert "gain" free --name "arp vco2 fm1 wave sine" --flow "Odyssey"
+connect "arp lfo sine" "audio" "arp vco2 fm1 wave sine" "audio"
+modulate --name "arp vco2 fm1 source control option 1 to arp vco2 fm1 wave sine amplitude" "arp vco2 fm1 source control" "option 1" "arp vco2 fm1 wave sine" "amplitude" -- 0 1
+connect "arp vco2 fm1 wave sine" "audio" "arp vco2 fm1 wave" "audio"
+insert "gain" free --name "arp vco2 fm1 wave square" --flow "Odyssey"
+connect "arp lfo square" "audio" "arp vco2 fm1 wave square" "audio"
+modulate --name "arp vco2 fm1 source control option 2 to arp vco2 fm1 wave square amplitude" "arp vco2 fm1 source control" "option 2" "arp vco2 fm1 wave square" "amplitude" -- 0 1
+connect "arp vco2 fm1 wave square" "audio" "arp vco2 fm1 wave" "audio"
+insert "gain" free --name "arp vco2 fm1 depth" --flow "Odyssey"
+connect "arp vco2 fm1 wave" "audio" "arp vco2 fm1 depth" "audio"
+set "arp vco2 fm1 depth" "amplitude" -- 0
+insert "function" free --name "arp vco2 fm1 depth law" --flow "Odyssey"
+setting "arp vco2 fm1 depth law" formula "x ^ 2"
+modulate --name "arp vco2 fm1 control value to arp vco2 fm1 depth law x" "arp vco2 fm1 control" "value" "arp vco2 fm1 depth law" "x" -- 0 1
+modulate --name "arp vco2 fm1 depth law out to arp vco2 fm1 depth amplitude" "arp vco2 fm1 depth law" "out" "arp vco2 fm1 depth" "amplitude" -- 0.0 1.0
+combines "arp vco2 fm1 depth law out to arp vco2 fm1 depth amplitude" adds
+modulate --name "arp vco2 fm1 depth audio to arp vco2 saw pitch" "arp vco2 fm1 depth" "audio" "arp vco2 saw" "pitch" -- -12 12
+modulate --name "arp vco2 fm1 depth audio to arp vco2 saw b pitch" "arp vco2 fm1 depth" "audio" "arp vco2 saw b" "pitch" -- -12 12
+insert "control" free --name "arp vco2 fm2 source control" --flow "Odyssey"
+setting "arp vco2 fm2 source control" type "choice"
+setting "arp vco2 fm2 source control" label "VCO-2 FM S/H or ADSR"
+setting "arp vco2 fm2 source control" category "VCO-2"
+setting "arp vco2 fm2 source control" description "Which the second FM slider bends the pitch with: the sample and hold, random steps either way, or the ADSR, up at its top."
+setting "arp vco2 fm2 source control" options "S/H, ADSR"
+set "arp vco2 fm2 source control" "choice" -- 1
+insert "control" free --name "arp vco2 fm2 control" --flow "Odyssey"
+setting "arp vco2 fm2 control" type "number"
+setting "arp vco2 fm2 control" label "VCO-2 FM S/H or ADSR"
+setting "arp vco2 fm2 control" category "VCO-2"
+setting "arp vco2 fm2 control" description "From 0 to 10: how far the sample and hold or the ADSR bends the pitch, up to three octaves at 10. At {value}, {36 * (value / 10) ^ 2} semitones."
+setting "arp vco2 fm2 control" lowest -- 0
+setting "arp vco2 fm2 control" highest -- 10
+set "arp vco2 fm2 control" "value" -- 0
+insert "gain" free --name "arp vco2 fm2 wave" --flow "Odyssey"
+insert "gain" free --name "arp vco2 fm2 sh" --flow "Odyssey"
+connect "arp sh lag filter" "audio" "arp vco2 fm2 sh" "audio"
+modulate --name "arp vco2 fm2 source control option 1 to arp vco2 fm2 sh amplitude" "arp vco2 fm2 source control" "option 1" "arp vco2 fm2 sh" "amplitude" -- 0 1
+connect "arp vco2 fm2 sh" "audio" "arp vco2 fm2 wave" "audio"
+insert "gain" free --name "arp vco2 fm2 adsr" --flow "Odyssey"
+connect "arp adsr" "level" "arp vco2 fm2 adsr" "audio"
+modulate --name "arp vco2 fm2 source control option 2 to arp vco2 fm2 adsr amplitude" "arp vco2 fm2 source control" "option 2" "arp vco2 fm2 adsr" "amplitude" -- 0 1
+connect "arp vco2 fm2 adsr" "audio" "arp vco2 fm2 wave" "audio"
+insert "gain" free --name "arp vco2 fm2 depth" --flow "Odyssey"
+connect "arp vco2 fm2 wave" "audio" "arp vco2 fm2 depth" "audio"
+set "arp vco2 fm2 depth" "amplitude" -- 0
+insert "function" free --name "arp vco2 fm2 depth law" --flow "Odyssey"
+setting "arp vco2 fm2 depth law" formula "x ^ 2"
+modulate --name "arp vco2 fm2 control value to arp vco2 fm2 depth law x" "arp vco2 fm2 control" "value" "arp vco2 fm2 depth law" "x" -- 0 1
+modulate --name "arp vco2 fm2 depth law out to arp vco2 fm2 depth amplitude" "arp vco2 fm2 depth law" "out" "arp vco2 fm2 depth" "amplitude" -- 0.0 1.0
+combines "arp vco2 fm2 depth law out to arp vco2 fm2 depth amplitude" adds
+modulate --name "arp vco2 fm2 depth audio to arp vco2 saw pitch" "arp vco2 fm2 depth" "audio" "arp vco2 saw" "pitch" -- -36 36
+modulate --name "arp vco2 fm2 depth audio to arp vco2 saw b pitch" "arp vco2 fm2 depth" "audio" "arp vco2 saw b" "pitch" -- -36 36
+insert "control" free --name "arp vco2 pw control" --flow "Odyssey"
+setting "arp vco2 pw control" type "number"
+setting "arp vco2 pw control" label "VCO-2 pulse width"
+setting "arp vco2 pw control" category "VCO-2"
+setting "arp vco2 pw control" description "From 0 to 10, heard on the square: a square at 0, narrowing to 5 percent at 10. At {value}, {50 - 4.5 * value} percent."
+setting "arp vco2 pw control" lowest -- 0
+setting "arp vco2 pw control" highest -- 10
+set "arp vco2 pw control" "value" -- 0
+set "arp vco2 saw b" "phase" -- 0.5
+insert "function" free --name "arp vco2 pw control law" --flow "Odyssey"
+setting "arp vco2 pw control law" formula "0 - 0.45 * x"
+modulate --name "arp vco2 pw control value to arp vco2 pw control law x" "arp vco2 pw control" "value" "arp vco2 pw control law" "x" -- 0 1
+modulate --name "arp vco2 pw control law out to arp vco2 saw b phase" "arp vco2 pw control law" "out" "arp vco2 saw b" "phase" -- -0.45 0.0
+combines "arp vco2 pw control law out to arp vco2 saw b phase" adds
+insert "control" free --name "arp vco2 pwm source control" --flow "Odyssey"
+setting "arp vco2 pwm source control" type "choice"
+setting "arp vco2 pwm source control" label "VCO-2 PWM source"
+setting "arp vco2 pwm source control" category "VCO-2"
+setting "arp vco2 pwm source control" description "What swings the pulse's width: the LFO's sine, either way, or the ADSR, narrowing it at its top."
+setting "arp vco2 pwm source control" options "LFO, ADSR"
+set "arp vco2 pwm source control" "choice" -- 1
+insert "control" free --name "arp vco2 pwm control" --flow "Odyssey"
+setting "arp vco2 pwm control" type "number"
+setting "arp vco2 pwm control" label "VCO-2 PWM"
+setting "arp vco2 pwm control" category "VCO-2"
+setting "arp vco2 pwm control" description "From 0 to 10: how far the LFO or the ADSR moves the width, up to 40 percent of the cycle at 10. At {value}, {4 * value} percent."
+setting "arp vco2 pwm control" lowest -- 0
+setting "arp vco2 pwm control" highest -- 10
+set "arp vco2 pwm control" "value" -- 0
+insert "gain" free --name "arp vco2 pwm wave" --flow "Odyssey"
+insert "gain" free --name "arp vco2 pwm wave lfo" --flow "Odyssey"
+connect "arp lfo sine" "audio" "arp vco2 pwm wave lfo" "audio"
+modulate --name "arp vco2 pwm source control option 1 to arp vco2 pwm wave lfo amplitude" "arp vco2 pwm source control" "option 1" "arp vco2 pwm wave lfo" "amplitude" -- 0 1
+connect "arp vco2 pwm wave lfo" "audio" "arp vco2 pwm wave" "audio"
+insert "gain" free --name "arp vco2 pwm wave adsr" --flow "Odyssey"
+connect "arp adsr" "level" "arp vco2 pwm wave adsr" "audio"
+modulate --name "arp vco2 pwm source control option 2 to arp vco2 pwm wave adsr amplitude" "arp vco2 pwm source control" "option 2" "arp vco2 pwm wave adsr" "amplitude" -- 0 1
+connect "arp vco2 pwm wave adsr" "audio" "arp vco2 pwm wave" "audio"
+insert "gain" free --name "arp vco2 pwm depth" --flow "Odyssey"
+connect "arp vco2 pwm wave" "audio" "arp vco2 pwm depth" "audio"
+set "arp vco2 pwm depth" "amplitude" -- 0
+insert "function" free --name "arp vco2 pwm depth law" --flow "Odyssey"
+setting "arp vco2 pwm depth law" formula "x"
+modulate --name "arp vco2 pwm control value to arp vco2 pwm depth law x" "arp vco2 pwm control" "value" "arp vco2 pwm depth law" "x" -- 0 1
+modulate --name "arp vco2 pwm depth law out to arp vco2 pwm depth amplitude" "arp vco2 pwm depth law" "out" "arp vco2 pwm depth" "amplitude" -- 0.0 1.0
+combines "arp vco2 pwm depth law out to arp vco2 pwm depth amplitude" adds
+modulate --name "arp vco2 pwm depth audio to arp vco2 saw b phase" "arp vco2 pwm depth" "audio" "arp vco2 saw b" "phase" -- 0.4 -0.4
+insert "control" free --name "arp vco2 sync control" --flow "Odyssey"
+setting "arp vco2 sync control" type "choice"
+setting "arp vco2 sync control" label "VCO-2 sync"
+setting "arp vco2 sync control" category "VCO-2"
+setting "arp vco2 sync control" description "On, VCO-2 starts its cycle afresh with each of VCO-1's, so it plays at VCO-1's pitch and its own coarse sets its harmonics: sweep it for the tearing sync sound."
+setting "arp vco2 sync control" options "off, on"
+set "arp vco2 sync control" "choice" -- 1
+setting "arp vco2 saw" sync hard
+setting "arp vco2 saw b" sync hard
+insert "gain" free --name "arp sync" --flow "Odyssey"
+connect "arp vco1 saw" "phase" "arp sync" "audio"
+modulate --name "arp vco2 sync control option 2 to arp sync amplitude" "arp vco2 sync control" "option 2" "arp sync" "amplitude" -- 0 1
+connect "arp sync" "audio" "arp vco2 saw" "sync"
+connect "arp sync" "audio" "arp vco2 saw b" "sync"
+insert "control" free --name "arp noise colour control" --flow "Odyssey"
+setting "arp noise colour control" type "choice"
+setting "arp noise colour control" label "noise generator"
+setting "arp noise colour control" category "Mixer"
+setting "arp noise colour control" description "The noise's colour, in the mixer and the sample and hold alike: white, bright and hissing, or pink, falling 3 dB an octave, a rushing."
+setting "arp noise colour control" options "white, pink"
+set "arp noise colour control" "choice" -- 1
+insert "gain" free --name "arp noise white" --flow "Odyssey"
+connect "arp white noise" "audio" "arp noise white" "audio"
+set "arp noise white" "amplitude" -- 1
+modulate --name "arp noise colour control option 1 to arp noise white amplitude" "arp noise colour control" "option 1" "arp noise white" "amplitude" -- 0 1
+connect "arp noise white" "audio" "arp sh noise" "audio"
+insert "gain" free --name "arp noise pink" --flow "Odyssey"
+connect "arp pink noise" "audio" "arp noise pink" "audio"
+set "arp noise pink" "amplitude" -- 1.5
+modulate --name "arp noise colour control option 2 to arp noise pink amplitude" "arp noise colour control" "option 2" "arp noise pink" "amplitude" -- 0 1
+connect "arp noise pink" "audio" "arp sh noise" "audio"
+insert "control" free --name "arp mix noise ring control" --flow "Odyssey"
+setting "arp mix noise ring control" type "choice"
+setting "arp mix noise ring control" label "mixer noise or ring mod"
+setting "arp mix noise ring control" category "Mixer"
+setting "arp mix noise ring control" description "What the first slider brings in: the noise, or the ring modulator, VCO-1's square times VCO-2's, the sums and differences of their pitches, metallic and clangorous."
+setting "arp mix noise ring control" options "noise, ring mod"
+set "arp mix noise ring control" "choice" -- 1
+insert "gain" free --name "arp ring" --flow "Odyssey"
+connect "arp vco2 pulse" "audio" "arp ring" "audio"
+modulate --name "arp vco1 pulse audio to arp ring amplitude" "arp vco1 pulse" "audio" "arp ring" "amplitude" -- -1 1
+insert "gain" free --name "arp mix first" --flow "Odyssey"
+insert "gain" free --name "arp mix first noise" --flow "Odyssey"
+connect "arp sh noise" "audio" "arp mix first noise" "audio"
+set "arp mix first noise" "amplitude" -- 0.6
+modulate --name "arp mix noise ring control option 1 to arp mix first noise amplitude" "arp mix noise ring control" "option 1" "arp mix first noise" "amplitude" -- 0 1
+connect "arp mix first noise" "audio" "arp mix first" "audio"
+insert "gain" free --name "arp mix first ring" --flow "Odyssey"
+connect "arp ring" "audio" "arp mix first ring" "audio"
+set "arp mix first ring" "amplitude" -- 0.55
+modulate --name "arp mix noise ring control option 2 to arp mix first ring amplitude" "arp mix noise ring control" "option 2" "arp mix first ring" "amplitude" -- 0 1
+connect "arp mix first ring" "audio" "arp mix first" "audio"
+insert "gain" free --name "arp mixer" --flow "Odyssey"
+set "arp mixer" "amplitude" -- 0.5
+insert "control" free --name "arp mix noise ring level control" --flow "Odyssey"
+setting "arp mix noise ring level control" type "number"
+setting "arp mix noise ring level control" label "mixer noise or ring mod level"
+setting "arp mix noise ring level control" category "Mixer"
+setting "arp mix noise ring level control" description "From 0 to 10: how loud the noise or the ring modulator is. At {value}, {10 * value} percent."
+setting "arp mix noise ring level control" lowest -- 0
+setting "arp mix noise ring level control" highest -- 10
+set "arp mix noise ring level control" "value" -- 0
+insert "gain" free --name "arp mix first level" --flow "Odyssey"
+connect "arp mix first" "audio" "arp mix first level" "audio"
+set "arp mix first level" "amplitude" -- 0
+insert "function" free --name "arp mix first level law" --flow "Odyssey"
+setting "arp mix first level law" formula "x"
+modulate --name "arp mix noise ring level control value to arp mix first level law x" "arp mix noise ring level control" "value" "arp mix first level law" "x" -- 0 1
+modulate --name "arp mix first level law out to arp mix first level amplitude" "arp mix first level law" "out" "arp mix first level" "amplitude" -- 0.0 1.0
+combines "arp mix first level law out to arp mix first level amplitude" adds
+connect "arp mix first level" "audio" "arp mixer" "audio"
+insert "control" free --name "arp mix vco1 wave control" --flow "Odyssey"
+setting "arp mix vco1 wave control" type "choice"
+setting "arp mix vco1 wave control" label "mixer VCO-1 wave"
+setting "arp mix vco1 wave control" category "Mixer"
+setting "arp mix vco1 wave control" description "Which of VCO-1's waves the mixer hears: the saw or the square, its width the pulse width's."
+setting "arp mix vco1 wave control" options "saw, square"
+set "arp mix vco1 wave control" "choice" -- 1
+insert "gain" free --name "arp mix vco1" --flow "Odyssey"
+insert "gain" free --name "arp mix vco1 saw" --flow "Odyssey"
+connect "arp vco1 saw" "audio" "arp mix vco1 saw" "audio"
+modulate --name "arp mix vco1 wave control option 1 to arp mix vco1 saw amplitude" "arp mix vco1 wave control" "option 1" "arp mix vco1 saw" "amplitude" -- 0 1
+connect "arp mix vco1 saw" "audio" "arp mix vco1" "audio"
+insert "gain" free --name "arp mix vco1 square" --flow "Odyssey"
+connect "arp vco1 pulse" "audio" "arp mix vco1 square" "audio"
+modulate --name "arp mix vco1 wave control option 2 to arp mix vco1 square amplitude" "arp mix vco1 wave control" "option 2" "arp mix vco1 square" "amplitude" -- 0 1
+connect "arp mix vco1 square" "audio" "arp mix vco1" "audio"
+insert "control" free --name "arp mix vco1 level control" --flow "Odyssey"
+setting "arp mix vco1 level control" type "number"
+setting "arp mix vco1 level control" label "mixer VCO-1 level"
+setting "arp mix vco1 level control" category "Mixer"
+setting "arp mix vco1 level control" description "From 0 to 10: how loud VCO-1 is. At {value}, {10 * value} percent."
+setting "arp mix vco1 level control" lowest -- 0
+setting "arp mix vco1 level control" highest -- 10
+set "arp mix vco1 level control" "value" -- 10
+insert "gain" free --name "arp mix vco1 level" --flow "Odyssey"
+connect "arp mix vco1" "audio" "arp mix vco1 level" "audio"
+set "arp mix vco1 level" "amplitude" -- 0
+insert "function" free --name "arp mix vco1 level law" --flow "Odyssey"
+setting "arp mix vco1 level law" formula "x"
+modulate --name "arp mix vco1 level control value to arp mix vco1 level law x" "arp mix vco1 level control" "value" "arp mix vco1 level law" "x" -- 0 1
+modulate --name "arp mix vco1 level law out to arp mix vco1 level amplitude" "arp mix vco1 level law" "out" "arp mix vco1 level" "amplitude" -- 0.0 1.0
+combines "arp mix vco1 level law out to arp mix vco1 level amplitude" adds
+connect "arp mix vco1 level" "audio" "arp mixer" "audio"
+insert "control" free --name "arp mix vco2 wave control" --flow "Odyssey"
+setting "arp mix vco2 wave control" type "choice"
+setting "arp mix vco2 wave control" label "mixer VCO-2 wave"
+setting "arp mix vco2 wave control" category "Mixer"
+setting "arp mix vco2 wave control" description "Which of VCO-2's waves the mixer hears: the saw or the square, its width the pulse width's."
+setting "arp mix vco2 wave control" options "saw, square"
+set "arp mix vco2 wave control" "choice" -- 1
+insert "gain" free --name "arp mix vco2" --flow "Odyssey"
+insert "gain" free --name "arp mix vco2 saw" --flow "Odyssey"
+connect "arp vco2 saw" "audio" "arp mix vco2 saw" "audio"
+modulate --name "arp mix vco2 wave control option 1 to arp mix vco2 saw amplitude" "arp mix vco2 wave control" "option 1" "arp mix vco2 saw" "amplitude" -- 0 1
+connect "arp mix vco2 saw" "audio" "arp mix vco2" "audio"
+insert "gain" free --name "arp mix vco2 square" --flow "Odyssey"
+connect "arp vco2 pulse" "audio" "arp mix vco2 square" "audio"
+modulate --name "arp mix vco2 wave control option 2 to arp mix vco2 square amplitude" "arp mix vco2 wave control" "option 2" "arp mix vco2 square" "amplitude" -- 0 1
+connect "arp mix vco2 square" "audio" "arp mix vco2" "audio"
+insert "control" free --name "arp mix vco2 level control" --flow "Odyssey"
+setting "arp mix vco2 level control" type "number"
+setting "arp mix vco2 level control" label "mixer VCO-2 level"
+setting "arp mix vco2 level control" category "Mixer"
+setting "arp mix vco2 level control" description "From 0 to 10: how loud VCO-2 is. At {value}, {10 * value} percent."
+setting "arp mix vco2 level control" lowest -- 0
+setting "arp mix vco2 level control" highest -- 10
+set "arp mix vco2 level control" "value" -- 0
+insert "gain" free --name "arp mix vco2 level" --flow "Odyssey"
+connect "arp mix vco2" "audio" "arp mix vco2 level" "audio"
+set "arp mix vco2 level" "amplitude" -- 0
+insert "function" free --name "arp mix vco2 level law" --flow "Odyssey"
+setting "arp mix vco2 level law" formula "x"
+modulate --name "arp mix vco2 level control value to arp mix vco2 level law x" "arp mix vco2 level control" "value" "arp mix vco2 level law" "x" -- 0 1
+modulate --name "arp mix vco2 level law out to arp mix vco2 level amplitude" "arp mix vco2 level law" "out" "arp mix vco2 level" "amplitude" -- 0.0 1.0
+combines "arp mix vco2 level law out to arp mix vco2 level amplitude" adds
+connect "arp mix vco2 level" "audio" "arp mixer" "audio"
+insert "high pass 6 dB" free --name "arp hpf" --flow "Odyssey"
+connect "arp mixer" "audio" "arp hpf" "audio"
+insert "control" free --name "arp hpf cutoff control" --flow "Odyssey"
+setting "arp hpf cutoff control" type "number"
+setting "arp hpf cutoff control" label "HPF cutoff"
+setting "arp hpf cutoff control" category "HPF"
+setting "arp hpf cutoff control" description "From 0 to 10: a gentle high pass, without resonance, thinning the sound from below, from 16 hertz at 0, which passes everything, to 16 kilohertz at 10. At {value}, {16 * 1000 ^ (value / 10)} Hz."
+setting "arp hpf cutoff control" lowest -- 0
+setting "arp hpf cutoff control" highest -- 10
+set "arp hpf cutoff control" "value" -- 0
+set "arp hpf" "cutoff" -- 0
+insert "function" free --name "arp hpf cutoff control law" --flow "Odyssey"
+setting "arp hpf cutoff control law" formula "16 * 1000 ^ x"
+modulate --name "arp hpf cutoff control value to arp hpf cutoff control law x" "arp hpf cutoff control" "value" "arp hpf cutoff control law" "x" -- 0 1
+modulate --name "arp hpf cutoff control law out to arp hpf cutoff" "arp hpf cutoff control law" "out" "arp hpf" "cutoff" -- 16.0 16000.0
+combines "arp hpf cutoff control law out to arp hpf cutoff" adds
+insert "control" free --name "arp vcf type control" --flow "Odyssey"
+setting "arp vcf type control" type "choice"
+setting "arp vcf type control" label "VCF type"
+setting "arp vcf type control" category "VCF"
+setting "arp vcf type control" description "The filter: rev 1, the first Odyssey's two-pole low pass, 12 dB an octave, smoother and brighter; or rev 3, the later four-pole ladder, 24 dB an octave, darker, and screaming at high resonance."
+setting "arp vcf type control" options "rev 1 12 dB, rev 3 24 dB"
+set "arp vcf type control" "choice" -- 2
+insert "low pass" free --name "arp vcf rev1" --flow "Odyssey"
+insert "ladder low pass 24 dB" free --name "arp vcf rev3" --flow "Odyssey"
+insert "function" free --name "arp cutoff octaves" --flow "Odyssey"
+setting "arp cutoff octaves" range any
+setting "arp cutoff octaves" formula "2 ^ x"
+insert "gain" free --name "arp vcf out" --flow "Odyssey"
+connect "arp hpf" "audio" "arp vcf rev1" "audio"
+set "arp vcf rev1" "cutoff" -- 20
+modulate --name "arp cutoff octaves out to arp vcf rev1 cutoff" "arp cutoff octaves" "out" "arp vcf rev1" "cutoff" -- 0.5 2
+combines "arp cutoff octaves out to arp vcf rev1 cutoff" multiplies
+insert "gain" free --name "arp vcf rev1 heard" --flow "Odyssey"
+connect "arp vcf rev1" "audio" "arp vcf rev1 heard" "audio"
+modulate --name "arp vcf type control option 1 to arp vcf rev1 heard amplitude" "arp vcf type control" "option 1" "arp vcf rev1 heard" "amplitude" -- 0 1
+connect "arp vcf rev1 heard" "audio" "arp vcf out" "audio"
+connect "arp hpf" "audio" "arp vcf rev3" "audio"
+set "arp vcf rev3" "cutoff" -- 20
+modulate --name "arp cutoff octaves out to arp vcf rev3 cutoff" "arp cutoff octaves" "out" "arp vcf rev3" "cutoff" -- 0.5 2
+combines "arp cutoff octaves out to arp vcf rev3 cutoff" multiplies
+insert "gain" free --name "arp vcf rev3 heard" --flow "Odyssey"
+connect "arp vcf rev3" "audio" "arp vcf rev3 heard" "audio"
+modulate --name "arp vcf type control option 2 to arp vcf rev3 heard amplitude" "arp vcf type control" "option 2" "arp vcf rev3 heard" "amplitude" -- 0 1
+connect "arp vcf rev3 heard" "audio" "arp vcf out" "audio"
+insert "control" free --name "arp vcf cutoff control" --flow "Odyssey"
+setting "arp vcf cutoff control" type "number"
+setting "arp vcf cutoff control" label "VCF cutoff"
+setting "arp vcf cutoff control" category "VCF"
+setting "arp vcf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz before the keyboard, the modulation, and the envelope move it."
+setting "arp vcf cutoff control" lowest -- 0
+setting "arp vcf cutoff control" highest -- 10
+set "arp vcf cutoff control" "value" -- 6
+modulate --name "arp vcf cutoff control value to arp cutoff octaves x" "arp vcf cutoff control" "value" "arp cutoff octaves" "x" -- 0 10
+insert "control" free --name "arp vcf res control" --flow "Odyssey"
+setting "arp vcf res control" type "number"
+setting "arp vcf res control" label "VCF resonance"
+setting "arp vcf res control" category "VCF"
+setting "arp vcf res control" description "From 0 to 10: a peak at the cutoff; rev 3 rings close to oscillating at 10, rev 1 rings more gently. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)} on rev 3 and {0.7 * 40 ^ ((value / 10) ^ 1.5)} on rev 1."
+setting "arp vcf res control" lowest -- 0
+setting "arp vcf res control" highest -- 10
+set "arp vcf res control" "value" -- 0
+set "arp vcf rev3" "Q" -- 0
+insert "function" free --name "arp vcf rev3 Q law" --flow "Odyssey"
+setting "arp vcf rev3 Q law" formula "0.5 * 800 ^ (x ^ 1.5)"
+modulate --name "arp vcf res control value to arp vcf rev3 Q law x" "arp vcf res control" "value" "arp vcf rev3 Q law" "x" -- 0 1
+modulate --name "arp vcf rev3 Q law out to arp vcf rev3 Q" "arp vcf rev3 Q law" "out" "arp vcf rev3" "Q" -- 0.5 400.0
+combines "arp vcf rev3 Q law out to arp vcf rev3 Q" adds
+set "arp vcf rev1" "Q" -- 0
+insert "function" free --name "arp vcf rev1 Q law" --flow "Odyssey"
+setting "arp vcf rev1 Q law" formula "0.7 * 40 ^ (x ^ 1.5)"
+modulate --name "arp vcf res control value to arp vcf rev1 Q law x" "arp vcf res control" "value" "arp vcf rev1 Q law" "x" -- 0 1
+modulate --name "arp vcf rev1 Q law out to arp vcf rev1 Q" "arp vcf rev1 Q law" "out" "arp vcf rev1" "Q" -- 0.7 28.0
+combines "arp vcf rev1 Q law out to arp vcf rev1 Q" adds
+insert "control" free --name "arp vcf kybd control" --flow "Odyssey"
+setting "arp vcf kybd control" type "number"
+setting "arp vcf kybd control" label "VCF keyboard CV"
+setting "arp vcf kybd control" category "VCF"
+setting "arp vcf kybd control" description "From 0 to 10: how far the cutoff follows the keys, fully at 10, so the resonance whistles in tune. At {value}, {10 * value} percent."
+setting "arp vcf kybd control" lowest -- 0
+setting "arp vcf kybd control" highest -- 10
+set "arp vcf kybd control" "value" -- 5
+insert "gain" free --name "arp vcf tracking" --flow "Odyssey"
+connect "note" "pitch" "arp vcf tracking" "audio"
+set "arp vcf tracking" "amplitude" -- 0
+insert "function" free --name "arp vcf kybd control law" --flow "Odyssey"
+setting "arp vcf kybd control law" formula "x"
+modulate --name "arp vcf kybd control value to arp vcf kybd control law x" "arp vcf kybd control" "value" "arp vcf kybd control law" "x" -- 0 1
+modulate --name "arp vcf kybd control law out to arp vcf tracking amplitude" "arp vcf kybd control law" "out" "arp vcf tracking" "amplitude" -- 0.0 1.0
+combines "arp vcf kybd control law out to arp vcf tracking amplitude" adds
+modulate --name "arp vcf tracking audio to arp cutoff octaves x" "arp vcf tracking" "audio" "arp cutoff octaves" "x" -- -0.08333333333333333 0.08333333333333333
+insert "control" free --name "arp vcf mod source control" --flow "Odyssey"
+setting "arp vcf mod source control" type "choice"
+setting "arp vcf mod source control" label "VCF modulation S/H or LFO"
+setting "arp vcf mod source control" category "VCF"
+setting "arp vcf mod source control" description "What the modulation slider moves the cutoff with: the sample and hold, random steps, or the LFO's sine, a wah."
+setting "arp vcf mod source control" options "S/H, LFO"
+set "arp vcf mod source control" "choice" -- 1
+insert "control" free --name "arp vcf mod control" --flow "Odyssey"
+setting "arp vcf mod control" type "number"
+setting "arp vcf mod control" label "VCF modulation"
+setting "arp vcf mod control" category "VCF"
+setting "arp vcf mod control" description "From 0 to 10: how far the sample and hold or the LFO moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves."
+setting "arp vcf mod control" lowest -- 0
+setting "arp vcf mod control" highest -- 10
+set "arp vcf mod control" "value" -- 0
+insert "gain" free --name "arp vcf mod wave" --flow "Odyssey"
+insert "gain" free --name "arp vcf mod wave sh" --flow "Odyssey"
+connect "arp sh lag filter" "audio" "arp vcf mod wave sh" "audio"
+modulate --name "arp vcf mod source control option 1 to arp vcf mod wave sh amplitude" "arp vcf mod source control" "option 1" "arp vcf mod wave sh" "amplitude" -- 0 1
+connect "arp vcf mod wave sh" "audio" "arp vcf mod wave" "audio"
+insert "gain" free --name "arp vcf mod wave lfo" --flow "Odyssey"
+connect "arp lfo sine" "audio" "arp vcf mod wave lfo" "audio"
+modulate --name "arp vcf mod source control option 2 to arp vcf mod wave lfo amplitude" "arp vcf mod source control" "option 2" "arp vcf mod wave lfo" "amplitude" -- 0 1
+connect "arp vcf mod wave lfo" "audio" "arp vcf mod wave" "audio"
+insert "gain" free --name "arp vcf mod depth" --flow "Odyssey"
+connect "arp vcf mod wave" "audio" "arp vcf mod depth" "audio"
+set "arp vcf mod depth" "amplitude" -- 0
+insert "function" free --name "arp vcf mod depth law" --flow "Odyssey"
+setting "arp vcf mod depth law" formula "x"
+modulate --name "arp vcf mod control value to arp vcf mod depth law x" "arp vcf mod control" "value" "arp vcf mod depth law" "x" -- 0 1
+modulate --name "arp vcf mod depth law out to arp vcf mod depth amplitude" "arp vcf mod depth law" "out" "arp vcf mod depth" "amplitude" -- 0.0 1.0
+combines "arp vcf mod depth law out to arp vcf mod depth amplitude" adds
+modulate --name "arp vcf mod depth audio to arp cutoff octaves x" "arp vcf mod depth" "audio" "arp cutoff octaves" "x" -- -4 4
+insert "control" free --name "arp vcf env source control" --flow "Odyssey"
+setting "arp vcf env source control" type "choice"
+setting "arp vcf env source control" label "VCF envelope ADSR or AR"
+setting "arp vcf env source control" category "VCF"
+setting "arp vcf env source control" description "Which envelope the envelope slider moves the cutoff with: the ADSR or the AR."
+setting "arp vcf env source control" options "ADSR, AR"
+set "arp vcf env source control" "choice" -- 1
+insert "control" free --name "arp vcf env control" --flow "Odyssey"
+setting "arp vcf env control" type "number"
+setting "arp vcf env control" label "VCF envelope"
+setting "arp vcf env control" category "VCF"
+setting "arp vcf env control" description "From 0 to 10: how far the envelope raises the cutoff at its top, an octave a step. At {value}, {value} octaves."
+setting "arp vcf env control" lowest -- 0
+setting "arp vcf env control" highest -- 10
+set "arp vcf env control" "value" -- 3
+insert "gain" free --name "arp vcf env wave" --flow "Odyssey"
+insert "gain" free --name "arp vcf env wave adsr" --flow "Odyssey"
+connect "arp adsr" "level" "arp vcf env wave adsr" "audio"
+modulate --name "arp vcf env source control option 1 to arp vcf env wave adsr amplitude" "arp vcf env source control" "option 1" "arp vcf env wave adsr" "amplitude" -- 0 1
+connect "arp vcf env wave adsr" "audio" "arp vcf env wave" "audio"
+insert "gain" free --name "arp vcf env wave ar" --flow "Odyssey"
+connect "arp ar" "level" "arp vcf env wave ar" "audio"
+modulate --name "arp vcf env source control option 2 to arp vcf env wave ar amplitude" "arp vcf env source control" "option 2" "arp vcf env wave ar" "amplitude" -- 0 1
+connect "arp vcf env wave ar" "audio" "arp vcf env wave" "audio"
+insert "gain" free --name "arp vcf env depth" --flow "Odyssey"
+connect "arp vcf env wave" "audio" "arp vcf env depth" "audio"
+set "arp vcf env depth" "amplitude" -- 0
+insert "function" free --name "arp vcf env depth law" --flow "Odyssey"
+setting "arp vcf env depth law" formula "x"
+modulate --name "arp vcf env control value to arp vcf env depth law x" "arp vcf env control" "value" "arp vcf env depth law" "x" -- 0 1
+modulate --name "arp vcf env depth law out to arp vcf env depth amplitude" "arp vcf env depth law" "out" "arp vcf env depth" "amplitude" -- 0.0 1.0
+combines "arp vcf env depth law out to arp vcf env depth amplitude" adds
+modulate --name "arp vcf env depth audio to arp cutoff octaves x" "arp vcf env depth" "audio" "arp cutoff octaves" "x" -- -10 10
+insert "control" free --name "arp ar attack control" --flow "Odyssey"
+setting "arp ar attack control" type "number"
+setting "arp ar attack control" label "AR attack"
+setting "arp ar attack control" category "AR envelope"
+setting "arp ar attack control" description "From 0 to 10: from 2 milliseconds to 5 seconds to rise. At {value}, {0.002 * 2500 ^ (value / 10)} seconds."
+setting "arp ar attack control" lowest -- 0
+setting "arp ar attack control" highest -- 10
+set "arp ar attack control" "value" -- 0
+insert "function" free --name "arp ar attack control law" --flow "Odyssey"
+setting "arp ar attack control law" formula "0.002 * 2500 ^ x"
+modulate --name "arp ar attack control value to arp ar attack control law x" "arp ar attack control" "value" "arp ar attack control law" "x" -- 0 1
+modulate --name "arp ar attack control law out to arp ar attack" "arp ar attack control law" "out" "arp ar" "attack" -- 0.002 5.0
+combines "arp ar attack control law out to arp ar attack" adds
+insert "control" free --name "arp ar release control" --flow "Odyssey"
+setting "arp ar release control" type "number"
+setting "arp ar release control" label "AR release"
+setting "arp ar release control" category "AR envelope"
+setting "arp ar release control" description "From 0 to 10: from 10 milliseconds to 10 seconds to fall after the key. At {value}, {0.01 * 1000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "arp ar release control" lowest -- 0
+setting "arp ar release control" highest -- 10
+set "arp ar release control" "value" -- 2
+insert "function" free --name "arp ar release control law" --flow "Odyssey"
+setting "arp ar release control law" formula "0.01 * 1000 ^ x"
+modulate --name "arp ar release control value to arp ar release control law x" "arp ar release control" "value" "arp ar release control law" "x" -- 0 1
+modulate --name "arp ar release control law out to arp ar release" "arp ar release control law" "out" "arp ar" "release" -- 0.01 10.0
+combines "arp ar release control law out to arp ar release" adds
+insert "control" free --name "arp adsr attack control" --flow "Odyssey"
+setting "arp adsr attack control" type "number"
+setting "arp adsr attack control" label "ADSR attack"
+setting "arp adsr attack control" category "ADSR envelope"
+setting "arp adsr attack control" description "From 0 to 10: from 2 milliseconds to 5 seconds to rise. At {value}, {0.002 * 2500 ^ (value / 10)} seconds."
+setting "arp adsr attack control" lowest -- 0
+setting "arp adsr attack control" highest -- 10
+set "arp adsr attack control" "value" -- 0
+insert "function" free --name "arp adsr attack control law" --flow "Odyssey"
+setting "arp adsr attack control law" formula "0.002 * 2500 ^ x"
+modulate --name "arp adsr attack control value to arp adsr attack control law x" "arp adsr attack control" "value" "arp adsr attack control law" "x" -- 0 1
+modulate --name "arp adsr attack control law out to arp adsr attack" "arp adsr attack control law" "out" "arp adsr" "attack" -- 0.002 5.0
+combines "arp adsr attack control law out to arp adsr attack" adds
+insert "control" free --name "arp adsr decay control" --flow "Odyssey"
+setting "arp adsr decay control" type "number"
+setting "arp adsr decay control" label "ADSR decay"
+setting "arp adsr decay control" category "ADSR envelope"
+setting "arp adsr decay control" description "From 0 to 10: from 10 milliseconds to 10 seconds to fall to the sustain. At {value}, {0.01 * 1000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "arp adsr decay control" lowest -- 0
+setting "arp adsr decay control" highest -- 10
+set "arp adsr decay control" "value" -- 5
+insert "function" free --name "arp adsr decay control law" --flow "Odyssey"
+setting "arp adsr decay control law" formula "0.01 * 1000 ^ x"
+modulate --name "arp adsr decay control value to arp adsr decay control law x" "arp adsr decay control" "value" "arp adsr decay control law" "x" -- 0 1
+modulate --name "arp adsr decay control law out to arp adsr decay" "arp adsr decay control law" "out" "arp adsr" "decay" -- 0.01 10.0
+combines "arp adsr decay control law out to arp adsr decay" adds
+insert "control" free --name "arp adsr sustain control" --flow "Odyssey"
+setting "arp adsr sustain control" type "number"
+setting "arp adsr sustain control" label "ADSR sustain"
+setting "arp adsr sustain control" category "ADSR envelope"
+setting "arp adsr sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "arp adsr sustain control" lowest -- 0
+setting "arp adsr sustain control" highest -- 10
+set "arp adsr sustain control" "value" -- 7
+insert "function" free --name "arp adsr sustain control law" --flow "Odyssey"
+setting "arp adsr sustain control law" formula "x"
+modulate --name "arp adsr sustain control value to arp adsr sustain control law x" "arp adsr sustain control" "value" "arp adsr sustain control law" "x" -- 0 1
+modulate --name "arp adsr sustain control law out to arp adsr sustain" "arp adsr sustain control law" "out" "arp adsr" "sustain" -- 0.0 1.0
+combines "arp adsr sustain control law out to arp adsr sustain" adds
+insert "control" free --name "arp adsr release control" --flow "Odyssey"
+setting "arp adsr release control" type "number"
+setting "arp adsr release control" label "ADSR release"
+setting "arp adsr release control" category "ADSR envelope"
+setting "arp adsr release control" description "From 0 to 10: from 10 milliseconds to 10 seconds to fall after the key. At {value}, {0.01 * 1000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "arp adsr release control" lowest -- 0
+setting "arp adsr release control" highest -- 10
+set "arp adsr release control" "value" -- 4
+insert "function" free --name "arp adsr release control law" --flow "Odyssey"
+setting "arp adsr release control law" formula "0.01 * 1000 ^ x"
+modulate --name "arp adsr release control value to arp adsr release control law x" "arp adsr release control" "value" "arp adsr release control law" "x" -- 0 1
+modulate --name "arp adsr release control law out to arp adsr release" "arp adsr release control law" "out" "arp adsr" "release" -- 0.01 10.0
+combines "arp adsr release control law out to arp adsr release" adds
+insert "control" free --name "arp env trigger control" --flow "Odyssey"
+setting "arp env trigger control" type "choice"
+setting "arp env trigger control" label "envelope trigger"
+setting "arp env trigger control" category "Envelope trigger"
+setting "arp env trigger control" description "What starts both envelopes: the keyboard, once a key; or LFO repeat, the LFO's square starting them again at each rise while the key is held."
+setting "arp env trigger control" options "keyboard, LFO repeat"
+set "arp env trigger control" "choice" -- 1
+insert "constant" free --name "arp env gate" --flow "Odyssey"
+set "arp env gate" "value" -- 0
+modulate --name "arp env trigger control option 1 to arp env gate value" "arp env trigger control" "option 1" "arp env gate" "value" -- 0 1
+modulate --name "arp env trigger control option 2 to arp env gate value" "arp env trigger control" "option 2" "arp env gate" "value" -- 0 0.5
+insert "gain" free --name "arp env gate lfo" --flow "Odyssey"
+connect "arp lfo square" "audio" "arp env gate lfo" "audio"
+modulate --name "arp env trigger control option 2 to arp env gate lfo amplitude" "arp env trigger control" "option 2" "arp env gate lfo" "amplitude" -- 0 1
+modulate --name "arp env gate lfo audio to arp env gate value" "arp env gate lfo" "audio" "arp env gate" "value" -- -0.5 0.5
+modulate --name "arp env gate out to arp adsr gate" "arp env gate" "out" "arp adsr" "gate" -- -1 1
+modulate --name "arp env gate out to arp ar gate" "arp env gate" "out" "arp ar" "gate" -- -1 1
+insert "control" free --name "arp vca env control" --flow "Odyssey"
+setting "arp vca env control" type "choice"
+setting "arp vca env control" label "VCA envelope"
+setting "arp vca env control" category "VCA"
+setting "arp vca env control" description "Which envelope shapes the loudness: the AR or the ADSR."
+setting "arp vca env control" options "AR, ADSR"
+set "arp vca env control" "choice" -- 2
+insert "gain" free --name "arp vca" --flow "Odyssey"
+connect "arp vcf out" "audio" "arp vca" "audio"
+set "arp vca" "amplitude" -- 0
+insert "control" free --name "arp vca gain control" --flow "Odyssey"
+setting "arp vca gain control" type "number"
+setting "arp vca gain control" label "VCA gain"
+setting "arp vca gain control" category "VCA"
+setting "arp vca gain control" description "From 0 to 10: opens the VCA whatever the envelope, a drone while a voice sounds, the envelope rising from it to full; open at 10. At {value}, {10 * value} percent."
+setting "arp vca gain control" lowest -- 0
+setting "arp vca gain control" highest -- 10
+set "arp vca gain control" "value" -- 0
+insert "function" free --name "arp vca gain control law" --flow "Odyssey"
+setting "arp vca gain control law" formula "x"
+modulate --name "arp vca gain control value to arp vca gain control law x" "arp vca gain control" "value" "arp vca gain control law" "x" -- 0 1
+modulate --name "arp vca gain control law out to arp vca amplitude" "arp vca gain control law" "out" "arp vca" "amplitude" -- 0.0 1.0
+combines "arp vca gain control law out to arp vca amplitude" adds
+insert "gain" free --name "arp vca ar" --flow "Odyssey"
+connect "arp ar" "level" "arp vca ar" "audio"
+modulate --name "arp vca env control option 1 to arp vca ar amplitude" "arp vca env control" "option 1" "arp vca ar" "amplitude" -- 0 1
+insert "function" free --name "arp vca ar room law" --flow "Odyssey"
+setting "arp vca ar room law" formula "1 - x"
+modulate --name "arp vca gain control value to arp vca ar room law x" "arp vca gain control" "value" "arp vca ar room law" "x" -- 0 1
+modulate --name "arp vca ar room law out to arp vca ar amplitude" "arp vca ar room law" "out" "arp vca ar" "amplitude" -- 0.0 1.0
+combines "arp vca ar room law out to arp vca ar amplitude" multiplies
+modulate --name "arp vca ar audio to arp vca amplitude" "arp vca ar" "audio" "arp vca" "amplitude" -- -1 1
+combines "arp vca ar audio to arp vca amplitude" adds
+insert "gain" free --name "arp vca adsr" --flow "Odyssey"
+connect "arp adsr" "level" "arp vca adsr" "audio"
+modulate --name "arp vca env control option 2 to arp vca adsr amplitude" "arp vca env control" "option 2" "arp vca adsr" "amplitude" -- 0 1
+insert "function" free --name "arp vca adsr room law" --flow "Odyssey"
+setting "arp vca adsr room law" formula "1 - x"
+modulate --name "arp vca gain control value to arp vca adsr room law x" "arp vca gain control" "value" "arp vca adsr room law" "x" -- 0 1
+modulate --name "arp vca adsr room law out to arp vca adsr amplitude" "arp vca adsr room law" "out" "arp vca adsr" "amplitude" -- 0.0 1.0
+combines "arp vca adsr room law out to arp vca adsr amplitude" multiplies
+modulate --name "arp vca adsr audio to arp vca amplitude" "arp vca adsr" "audio" "arp vca" "amplitude" -- -1 1
+combines "arp vca adsr audio to arp vca amplitude" adds
+insert "gain" free --name "arp out" --flow "Odyssey"
+connect "arp vca" "audio" "arp out" "audio"
+set "arp out" "dB" -- 2.5
+connect "arp out" "audio" "voice sum" "audio"
