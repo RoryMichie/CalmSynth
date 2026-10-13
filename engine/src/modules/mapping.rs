@@ -345,7 +345,29 @@ impl FunctionVoice {
                     FunctionMemory::Min => Keeps::Lowest,
                     FunctionMemory::Off | FunctionMemory::Formula => Keeps::Last,
                 };
-                if self.memory == FunctionMemory::Off && program.hears_memory() {
+                let forgets = self.memory == FunctionMemory::Off && program.hears_memory();
+                // An x that stands for the run, as a control's does, settles: a sample that
+                // leaves what is kept as it found it is followed by itself, the same inputs to
+                // the bit, so the rest is filled. With no memory the first settles; a memory is
+                // given two samples, and one still moving runs as ever.
+                let mut from = 0;
+                if crate::module::steady(x).is_some() {
+                    while from < x.len().min(2) {
+                        if forgets {
+                            kept = 0.0;
+                        }
+                        let before = kept;
+                        program.run(&x[from..from + 1], &mut made[from..from + 1], &mut kept, keeps, registers);
+                        from += 1;
+                        if self.memory == FunctionMemory::Off || kept.to_bits() == before.to_bits() {
+                            let settled = made[from - 1];
+                            made[from..].fill(settled);
+                            from = x.len();
+                        }
+                    }
+                }
+                let (x, made) = (&x[from..], &mut made[from..]);
+                if forgets {
                     // With no memory, m is 0 at every sample.
                     for (sample, x) in made.iter_mut().zip(x) {
                         kept = 0.0;

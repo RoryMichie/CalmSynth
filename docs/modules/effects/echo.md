@@ -42,6 +42,8 @@ out[c]   = x[c] (1 - m) + wet[c] m,  m = mix held 0 to 1
 
 Reading before pushing makes the shortest echo two samples: a time of one sample reads as two.
 
+The feedback's gain and the two cuts' coefficients are kept with the value each was worked out from, to the bit, and worked out again only when it moves: a power and two tangents a sample were most of a still echo's cost, and a Freeverb built of echoes, as the RMPx flow's, holds two dozen.
+
 ## 4. Tests
 
 testing/tests/effects.rs:

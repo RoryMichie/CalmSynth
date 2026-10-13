@@ -230,6 +230,23 @@ struct EchoVoice {
     rate: f32,
     period: f32,
     saturate: bool,
+    /// The feedback, the high cut, and the low cut last heard, to the bit, and the factor each
+    /// makes, worked out again only when it moves: a dB and two tangents a sample were most of
+    /// a still echo's cost, and Freeverb built of echoes holds two dozen.
+    factors: [(u32, f32); 3],
+}
+
+impl EchoVoice {
+    /// The factor of the input `which` at `value`, kept until the value moves.
+    #[inline(always)]
+    fn factor(&mut self, which: usize, value: f32, make: impl FnOnce(f32) -> f32) -> f32 {
+        let (heard, made) = &mut self.factors[which];
+        if *heard != value.to_bits() {
+            *heard = value.to_bits();
+            *made = make(value);
+        }
+        *made
+    }
 }
 
 impl ModuleSpec for Echo {
@@ -305,13 +322,20 @@ impl ModuleSpec for Echo {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let longest = samples(self.longest, config);
+        let period = (1.0 / config.sample_rate) as f32;
+        let nothing = f32::NAN.to_bits();
         Each::build(numbering.count, || EchoVoice {
             lines: [Line::new(longest), Line::new(longest)],
             highs: [0.0; 2],
             lows: [0.0; 2],
             rate: config.sample_rate as f32,
-            period: (1.0 / config.sample_rate) as f32,
+            period,
             saturate: self.saturate,
+            factors: [
+                (nothing, from_decibels(f32::NAN)),
+                (nothing, one_pole(f32::NAN, period)),
+                (nothing, one_pole(f32::NAN, period)),
+            ],
         })
     }
 }
@@ -331,16 +355,15 @@ impl Voice for EchoVoice {
             // Read before the sample goes in, and the line's reads are held at 1, so the shortest
             // echo is two samples: a time of one sample or less still reads the sample before last.
             let wet = [0, 1].map(|c| self.lines[c].read(time[c][at] * self.rate - 1.0));
-            let gain = from_decibels(feedback[at].min(most));
+            let gain = self.factor(0, feedback[at].min(most), from_decibels);
             let c = cross[at].clamp(0.0, 1.0);
             let crossed = [
                 (1.0 - c) * wet[0] + c * wet[1],
                 (1.0 - c) * wet[1] + c * wet[0],
             ];
-            let (high, low) = (
-                one_pole(high_cut[at], self.period),
-                one_pole(low_cut[at], self.period),
-            );
+            let period = self.period;
+            let high = self.factor(1, high_cut[at], |hertz| one_pole(hertz, period));
+            let low = self.factor(2, low_cut[at], |hertz| one_pole(hertz, period));
             for channel in 0..2 {
                 // The high cut, a one-pole low pass; then the low cut, its complement.
                 let v = (crossed[channel] - self.highs[channel]) * high;

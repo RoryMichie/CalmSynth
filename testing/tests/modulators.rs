@@ -313,6 +313,34 @@ fn a_function_remembers_and_forgets() {
     assert_same_bits(&render(&patch, CONFIG, &[1; 640], &played).left, &whole);
 }
 
+/// A program whose x stands still for a span settles and fills the rest of it: the same bits
+/// as a sample at a time, for formulas that settle at once, after a sample, slowly, or never,
+/// with every memory, on an x that steps every hundred samples.
+#[test]
+fn a_function_on_a_steady_x_gives_what_it_gives_a_sample_at_a_time() {
+    use calmsynth_testing::assert_same_bits;
+    let formulas = [
+        ("2 ^ (x * 3) + m", "off"),
+        ("max(x, m * 0.5)", "formula"),
+        ("m * 0.5 + x", "formula"),
+        ("m + x", "formula"),
+        ("x * x - 2", "max"),
+        ("x * x - 2", "min"),
+    ];
+    for (text, memory) in formulas {
+        let mut patch = Document::new();
+        let steps = square(&mut patch, 240.0);
+        let function = patch.add_named(running(text, "any", memory, "each note"), "fn".into());
+        gestures::connect(&mut patch, steps.port(0), function.port(Function::X)).unwrap();
+        let output = patch.output();
+        patch.connect(function.port(0), output.port(0)).unwrap();
+        let played = [pressed(0, 60)];
+        let whole = render(&patch, CONFIG, &[64; 10], &played).left;
+        assert_same_bits(&render(&patch, CONFIG, &[1; 640], &played).left, &whole);
+        assert_same_bits(&render(&patch, CONFIG, &[7; 91], &played).left[..637], &whole[..637]);
+    }
+}
+
 /// A function with a memory is saved and loaded as it was.
 #[test]
 fn a_function_with_a_memory_is_saved_and_loaded_as_it_was() {
