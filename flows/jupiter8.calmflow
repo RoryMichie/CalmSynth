@@ -1,0 +1,7144 @@
+{
+  "calmsynth": 6,
+  "name": "Jupiter-8",
+  "voices": 16,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "master",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {
+        "bend range": 2.0,
+        "mod wheel at start": 0.0,
+        "order counts": "held keys",
+        "random seed": "by time",
+        "seed": 0.0
+      },
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.25,
+        "dB": 0.0
+      }
+    },
+    {
+      "kind": "flow",
+      "name": "Jupiter-8",
+      "voicing": "global",
+      "settings": {
+        "description": "A Roland Jupiter-8: two oscillators a voice, VCO-1 with a triangle, saw, pulse, and square, cross-modulated by VCO-2, and VCO-2 with a sine, saw, pulse, and noise, which can be synced to VCO-1; a pulse width moved by hand, by the LFO, or by ENV-1; a high pass; the low pass at 12 or 24 dB; a VCA with tremolo; and two envelopes that can shorten up the keyboard. Laid out as its panel is, left to right: LFO, VCO modulator, VCO-1, VCO-2, PWM, Source mixer, HPF, VCF, VCA, ENV-1, ENV-2. It had eight voices: set the patch to eight to play it as one. Glide and unison are the patch's.",
+        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\jupiter8.calmflow",
+        "version": 1,
+        "voicing": "as its modules"
+      },
+      "rests": {}
+    },
+    {
+      "kind": "envelope",
+      "name": "jp env 1",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "envelope",
+      "name": "jp env 2",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "jp lfo sine",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "jp lfo sawtooth",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "saw"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "jp lfo square",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "square"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "sample and hold",
+      "name": "jp lfo random",
+      "voicing": "global",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "source": "random",
+        "stereo": false
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp lfo rate control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "From 0 to 10: from 0.1 to 30 Hz in equal ratios. At {value}, {0.1 * 300 ^ (value / 10)} Hz, one LFO shared by every voice.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO rate",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp lfo rate control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.1 * 300 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo rate control value to jp lfo rate control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo rate control law out to jp lfo sine frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 30.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo rate control law out to jp lfo sawtooth frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 30.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo rate control law out to jp lfo square frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 30.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo rate control law out to jp lfo random frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 30.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp lfo wave control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "Sine; sawtooth, falling from the top each cycle; square; or random, a new level at random each cycle.",
+        "label": "LFO waveform",
+        "options": "sine, sawtooth, square, random",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp lfo",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp lfo sine level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo wave control option 1 to jp lfo sine level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp lfo sawtooth level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo wave control option 2 to jp lfo sawtooth level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp lfo square level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo wave control option 3 to jp lfo square level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp lfo random level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo wave control option 4 to jp lfo random level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp lfo delay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "From 0 to 10: how long the LFO takes to come in after a key, each voice from its own, up to 5 seconds. At {value}, {5 * (value / 10) ^ 2} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO delay time",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "envelope",
+      "name": "jp lfo delay env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "timed",
+        "mode": "gated",
+        "release shape": "timed",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.05000000074505806,
+        "release halfway": 0.5,
+        "sustain": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp lfo delay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 + 5 * x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo delay control value to jp lfo delay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo delay control law out to jp lfo delay env attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 5.000999927520752,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 5.000999927520752,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp lfo voice",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo delay env level to jp lfo voice amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "jp vco1",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "instant step",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 0
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 1.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "jp vco1 b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 1
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.5,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "jp vco2",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "instant step",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "hard",
+        "sync smoothing": "smooth",
+        "table": {
+          "name": "sine",
+          "table": 2
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 1.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "jp vco2 b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "hard",
+        "sync smoothing": "smooth",
+        "table": {
+          "name": "sine",
+          "table": 3
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.5,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco lfo mod control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO modulator",
+        "description": "From 0 to 10: how far the LFO bends the pitch, a vibrato at 1 or 2 and a siren at 10. At {value}, {12 * (value / 10) ^ 2} semitones either way.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCO modulator LFO mod",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco env mod control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO modulator",
+        "description": "From 0 to 10: how far ENV-1 raises the pitch at its top, a blip at 1 or 2 and four octaves at 10; on a synced VCO-2 it sweeps the harmonics. At {value}, {48 * (value / 10) ^ 2} semitones.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCO modulator ENV-1 mod",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco mod",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco lfo depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vco lfo mod control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.25 * x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco lfo mod control value to jp vco lfo mod control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco lfo mod control law out to jp vco lfo depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.25,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.25,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vco env mod control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco env mod control value to jp vco env mod control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco env mod control law out to jp vco env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco mod dest control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO modulator",
+        "description": "Which oscillators the LFO and ENV-1 bend: VCO-1, VCO-2, or both.",
+        "label": "VCO modulator destination",
+        "options": "VCO-1, VCO-2, VCO-1 and 2",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 3.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco mod to vco1",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod dest control option 1 to jp vco mod to vco1 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod dest control option 3 to jp vco mod to vco1 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod to vco1 audio to jp vco1 pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod to vco1 audio to jp vco1 b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco mod to vco2",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod dest control option 2 to jp vco mod to vco2 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod dest control option 3 to jp vco mod to vco2 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod to vco2 audio to jp vco2 pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco mod to vco2 audio to jp vco2 b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "noise",
+      "name": "jp noise",
+      "voicing": "per_voice",
+      "settings": {
+        "colour": "white",
+        "stereo": false
+      },
+      "rests": {},
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco2 out",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp cross mod control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO-1",
+        "description": "From 0 to 10: VCO-2 bends VCO-1's pitch at audio rate, frequency modulation, from a growl to a clang. At {value}, {48 * (value / 10) ^ 2} semitones either way at VCO-2's peak.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCO-1 cross mod",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp cross mod depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp cross mod control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp cross mod control value to jp cross mod control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp cross mod control law out to jp cross mod depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp cross mod depth audio to jp vco1 pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp cross mod depth audio to jp vco1 b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco1 range control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO-1",
+        "description": "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' and 2' one and two above.",
+        "label": "VCO-1 range",
+        "options": "16', 8', 4', 2'",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco1 range control choice to jp vco1 pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -12.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco1 range control choice to jp vco1 b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -12.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco1 wave control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO-1",
+        "description": "Triangle; sawtooth; pulse, its width the PWM's; or square.",
+        "label": "VCO-1 waveform",
+        "options": "triangle, sawtooth, pulse, square",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco1 wave control option 1 to jp vco1 frame",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco1 out",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco1 b taken",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco1 wave control option 3 to jp vco1 b taken amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco1 wave control option 4 to jp vco1 b taken amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco1 b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp sync control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO-2",
+        "description": "On, VCO-2 starts its cycle afresh with each of VCO-1's, so it plays at VCO-1's pitch and its own range, tune, and the VCO modulator set its harmonics: sweep it with ENV-1 for the tearing sync sound.",
+        "label": "VCO-2 sync",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp sync",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp sync control option 2 to jp sync amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco2 range control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO-2",
+        "description": "The octave, in feet: 8' plays the key as written, 16' an octave below, 4' and 2' above; low drops it 7 octaves, below hearing, a slow wave for cross mod, still following the keys.",
+        "label": "VCO-2 range",
+        "options": "low, 16', 8', 4', 2'",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 3.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "map",
+      "name": "jp vco2 ranges",
+      "voicing": "follow",
+      "settings": {
+        "entries": 5,
+        "lookup": "nearest"
+      },
+      "rests": {
+        "entry 1 in": 1.0,
+        "entry 1 out": -84.0,
+        "entry 2 in": 2.0,
+        "entry 2 out": -12.0,
+        "entry 3 in": 3.0,
+        "entry 3 out": 0.0,
+        "entry 4 in": 4.0,
+        "entry 4 out": 12.0,
+        "entry 5 in": 5.0,
+        "entry 5 out": 24.0,
+        "in": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 range control choice to jp vco2 ranges in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 5.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 5.0,
+        "minimum": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 ranges out to jp vco2 pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 24.0,
+        "lowest": -84.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -84.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 ranges out to jp vco2 b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 24.0,
+        "lowest": -84.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -84.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco2 fine control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO-2",
+        "description": "From -5 to 5: VCO-2 against VCO-1, a semitone either way at the ends. At {value}, {20 * value} cents.",
+        "distribution": "uniform",
+        "highest": 5.0,
+        "label": "VCO-2 fine tune",
+        "lowest": -5.0,
+        "pinned": false,
+        "random highest": 5.0,
+        "random lowest": -5.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.3499999940395355
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 fine control value to jp vco2 pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 5.0,
+        "lowest": -5.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 fine control value to jp vco2 b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 5.0,
+        "lowest": -5.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vco2 wave control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO-2",
+        "description": "Sine; sawtooth; pulse, its width the PWM's; or noise, white.",
+        "label": "VCO-2 waveform",
+        "options": "sine, sawtooth, pulse, noise",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 wave control option 1 to jp vco2 frame",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco2 main",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 wave control option 4 to jp vco2 main amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.0,
+        "minimum": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco2 b taken",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 wave control option 3 to jp vco2 b taken amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco2 b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vco2 noise",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 wave control option 4 to jp vco2 noise amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp pwm control",
+      "voicing": "follow",
+      "settings": {
+        "category": "PWM",
+        "description": "From 0 to 10: the pulses' width, from a square at 0 to 5 percent at 10, set by hand, swung that far and back by the LFO, or narrowed by ENV-1 as it rises. At {value}, by hand, {50 - 4.5 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "PWM",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp pwm source control",
+      "voicing": "follow",
+      "settings": {
+        "category": "PWM",
+        "description": "What sets the width: the LFO, ENV-1, or the knob by hand.",
+        "label": "PWM source",
+        "options": "LFO, ENV-1, manual",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 3.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "constant",
+      "name": "jp pwm swing",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp lfo audio to jp pwm swing value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp pwm narrowing",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp pwm by lfo",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp pwm source control option 1 to jp pwm by lfo amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp pwm by env",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp pwm source control option 2 to jp pwm by env amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "constant",
+      "name": "jp pwm by hand",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp pwm source control option 3 to jp pwm by hand value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp pwm control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp pwm control value to jp pwm control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp pwm control law out to jp pwm narrowing amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp pwm to vco1",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco1 wave control option 3 to jp pwm to vco1 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp pwm to vco1 audio to jp vco1 b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": -0.44999998807907104,
+        "minimum": 0.44999998807907104
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp pwm to vco2",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vco2 wave control option 3 to jp pwm to vco2 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp pwm to vco2 audio to jp vco2 b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": -0.44999998807907104,
+        "minimum": 0.44999998807907104
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp source mix control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Source mixer",
+        "description": "From 0 to 10: VCO-1 alone at 0, both at full at 5, VCO-2 alone at 10. At {value}, VCO-1 at {100 * min(1, 2 - value / 5)} percent and VCO-2 at {100 * min(1, value / 5)}.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "source mixer",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp mixer",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp mix vco1",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp mix vco1 law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * min(1, 2 - 2 * x)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp source mix control value to jp mix vco1 law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp mix vco1 law out to jp mix vco1 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.5,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp mix vco2",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp mix vco2 law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * min(1, 2 * x)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp source mix control value to jp mix vco2 law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp mix vco2 law out to jp mix vco2 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.5,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "filter",
+      "name": "jp hpf",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "high pass 6 dB"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp hpf cutoff control",
+      "voicing": "follow",
+      "settings": {
+        "category": "HPF",
+        "description": "From 0 to 10: a high pass without resonance, thinning the bass, from 10 Hz at 0, which is off, to 2 kHz at 10. At {value}, {10 * 200 ^ (value / 10)} Hz.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "HPF cutoff",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp hpf cutoff control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "10 * 200 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp hpf cutoff control value to jp hpf cutoff control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp hpf cutoff control law out to jp hpf cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2000.0,
+        "lowest": 10.0
+      },
+      "rests": {
+        "maximum": 2000.0,
+        "minimum": 10.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vcf slope control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "12 dB an octave, brighter and rounder, or 24 dB, the fuller low pass.",
+        "label": "VCF slope",
+        "options": "12 dB, 24 dB",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "ladder filter",
+      "name": "jp vcf 12",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 12 dB"
+      },
+      "rests": {
+        "Q": 0.0,
+        "cutoff": 20.0,
+        "drive": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "ladder filter",
+      "name": "jp vcf 24",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 0.0,
+        "cutoff": 20.0,
+        "drive": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf out",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf 12 on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf slope control option 1 to jp vcf 12 on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf 24 on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf slope control option 2 to jp vcf 24 on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp cutoff octaves",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp cutoff octaves out to jp vcf 24 cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp cutoff octaves out to jp vcf 12 cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vcf cutoff control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4 before the envelope, LFO, and key follow move it.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF cutoff",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 6.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf cutoff control value to jp cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vcf res control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: a peak at the cutoff, ringing on its own near 10. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF resonance",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vcf res control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * 800 ^ (x ^ 1.5)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf res control value to jp vcf res control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf res control law out to jp vcf 24 Q",
+      "voicing": "follow",
+      "settings": {
+        "highest": 400.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 400.0,
+        "minimum": 0.5
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf res control law out to jp vcf 12 Q",
+      "voicing": "follow",
+      "settings": {
+        "highest": 400.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 400.0,
+        "minimum": 0.5
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vcf env source control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "Which envelope moves the cutoff: ENV-1, or ENV-2, the VCA's.",
+        "label": "VCF envelope source",
+        "options": "ENV-1, ENV-2",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vcf env control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the envelope opens the cutoff, an octave a step. At {value}, {value} octaves at the envelope's top.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF envelope modulation",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 3.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf env 1",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf env source control option 1 to jp vcf env 1 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf env 2",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf env source control option 2 to jp vcf env 2 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vcf env control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf env control value to jp vcf env control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf env control law out to jp vcf env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf env depth audio to jp cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": -10.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vcf lfo control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the LFO moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF LFO modulation",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf lfo depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vcf lfo control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf lfo control value to jp vcf lfo control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf lfo control law out to jp vcf lfo depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf lfo depth audio to jp cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 4.0,
+        "minimum": -4.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vcf key follow control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the cutoff follows the keys, fully at 10, so the resonance whistles in tune. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF key follow",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vcf tracking",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vcf key follow control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf key follow control value to jp vcf key follow control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf key follow control law out to jp vcf tracking amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vcf tracking audio to jp cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.0833333358168602,
+        "minimum": -0.0833333358168602
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vca lfo control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCA",
+        "description": "From 0 to 10: tremolo, the LFO swinging the loudness, by half either way at 10. At {value}, from {20 * log10(1 - value / 20)} to {20 * log10(1 + value / 20)} dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCA LFO modulation",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp tremolo",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp tremolo depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vca lfo control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vca lfo control value to jp vca lfo control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vca lfo control law out to jp tremolo depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp tremolo depth audio to jp tremolo amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp vca",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": -0.800000011920929
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env 2 level to jp vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp vca level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCA",
+        "description": "From 0 to 10: how loud, as it comes at 5. At {value}, {20 * log10(value / 5 + 0.000001)} dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCA level",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp vca level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vca level control value to jp vca level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp vca level control law out to jp vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env1 attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-1",
+        "description": "From 0 to 10: from 1 millisecond to 5 seconds in equal ratios. At {value}, {0.001 * 5000 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-1 attack",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env1 attack control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 5000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 attack control value to jp env1 attack control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 attack control law out to jp env 1 attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 5.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 5.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env1 decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-1",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-1 decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env1 decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 decay control value to jp env1 decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 decay control law out to jp env 1 decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env1 sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-1",
+        "description": "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-1 sustain",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 3.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env1 sustain control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 sustain control value to jp env1 sustain control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 sustain control law out to jp env 1 sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env1 release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-1",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-1 release",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env1 release control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 release control value to jp env1 release control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 release control law out to jp env 1 release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env1 key follow control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-1",
+        "description": "On, higher keys shorten the attack, decay, and release and lower keys lengthen them: half as long two octaves above A 4, twice as long two below.",
+        "label": "ENV-1 key follow",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp env1 key",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 key follow control option 2 to jp env1 key amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env1 key law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ (0 - x / 24)",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 key audio to jp env1 key law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 key law out to jp env 1 attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0293022394180298,
+        "lowest": 0.9715319275856018
+      },
+      "rests": {
+        "maximum": 1.0293022394180298,
+        "minimum": 0.9715319275856018
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 key law out to jp env 1 decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0293022394180298,
+        "lowest": 0.9715319275856018
+      },
+      "rests": {
+        "maximum": 1.0293022394180298,
+        "minimum": 0.9715319275856018
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env1 key law out to jp env 1 release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0293022394180298,
+        "lowest": 0.9715319275856018
+      },
+      "rests": {
+        "maximum": 1.0293022394180298,
+        "minimum": 0.9715319275856018
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env2 attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-2",
+        "description": "From 0 to 10: from 1 millisecond to 5 seconds in equal ratios. At {value}, {0.001 * 5000 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-2 attack",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env2 attack control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 5000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 attack control value to jp env2 attack control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 attack control law out to jp env 2 attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 5.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 5.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env2 decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-2",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-2 decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env2 decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 decay control value to jp env2 decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 decay control law out to jp env 2 decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env2 sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-2",
+        "description": "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-2 sustain",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 8.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env2 sustain control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 sustain control value to jp env2 sustain control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 sustain control law out to jp env 2 sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env2 release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-2",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "ENV-2 release",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env2 release control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 release control value to jp env2 release control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 release control law out to jp env 2 release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "control",
+      "name": "jp env2 key follow control",
+      "voicing": "follow",
+      "settings": {
+        "category": "ENV-2",
+        "description": "On, higher keys shorten the attack, decay, and release and lower keys lengthen them: half as long two octaves above A 4, twice as long two below.",
+        "label": "ENV-2 key follow",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "gain",
+      "name": "jp env2 key",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 key follow control option 2 to jp env2 key amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "function",
+      "name": "jp env2 key law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ (0 - x / 24)",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 key audio to jp env2 key law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 key law out to jp env 2 attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0293022394180298,
+        "lowest": 0.9715319275856018
+      },
+      "rests": {
+        "maximum": 1.0293022394180298,
+        "minimum": 0.9715319275856018
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 key law out to jp env 2 decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0293022394180298,
+        "lowest": 0.9715319275856018
+      },
+      "rests": {
+        "maximum": 1.0293022394180298,
+        "minimum": 0.9715319275856018
+      },
+      "flow": "Jupiter-8"
+    },
+    {
+      "kind": "modulation",
+      "name": "jp env2 key law out to jp env 2 release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0293022394180298,
+        "lowest": 0.9715319275856018
+      },
+      "rests": {
+        "maximum": 1.0293022394180298,
+        "minimum": 0.9715319275856018
+      },
+      "flow": "Jupiter-8"
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control",
+        "value"
+      ],
+      "to": [
+        "jp lfo rate control value to jp lfo rate control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control value to jp lfo rate control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo rate control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "jp lfo rate control law out to jp lfo sine frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law out to jp lfo sine frequency",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo sine",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "jp lfo rate control law out to jp lfo sawtooth frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law out to jp lfo sawtooth frequency",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo sawtooth",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "jp lfo rate control law out to jp lfo square frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law out to jp lfo square frequency",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo square",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "jp lfo rate control law out to jp lfo random frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo rate control law out to jp lfo random frequency",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo random",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo sine",
+        "audio"
+      ],
+      "to": [
+        "jp lfo sine level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control",
+        "option 1"
+      ],
+      "to": [
+        "jp lfo wave control option 1 to jp lfo sine level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control option 1 to jp lfo sine level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo sine level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp lfo sine level",
+        "audio"
+      ],
+      "to": [
+        "jp lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo sawtooth",
+        "audio"
+      ],
+      "to": [
+        "jp lfo sawtooth level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control",
+        "option 2"
+      ],
+      "to": [
+        "jp lfo wave control option 2 to jp lfo sawtooth level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control option 2 to jp lfo sawtooth level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo sawtooth level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp lfo sawtooth level",
+        "audio"
+      ],
+      "to": [
+        "jp lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo square",
+        "audio"
+      ],
+      "to": [
+        "jp lfo square level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control",
+        "option 3"
+      ],
+      "to": [
+        "jp lfo wave control option 3 to jp lfo square level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control option 3 to jp lfo square level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo square level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp lfo square level",
+        "audio"
+      ],
+      "to": [
+        "jp lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo random",
+        "audio"
+      ],
+      "to": [
+        "jp lfo random level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control",
+        "option 4"
+      ],
+      "to": [
+        "jp lfo wave control option 4 to jp lfo random level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo wave control option 4 to jp lfo random level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo random level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp lfo random level",
+        "audio"
+      ],
+      "to": [
+        "jp lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo delay control",
+        "value"
+      ],
+      "to": [
+        "jp lfo delay control value to jp lfo delay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo delay control value to jp lfo delay control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo delay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo delay control law",
+        "out"
+      ],
+      "to": [
+        "jp lfo delay control law out to jp lfo delay env attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo delay control law out to jp lfo delay env attack",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo delay env",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo",
+        "audio"
+      ],
+      "to": [
+        "jp lfo voice",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo delay env",
+        "level"
+      ],
+      "to": [
+        "jp lfo delay env level to jp lfo voice amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo delay env level to jp lfo voice amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp lfo voice",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp lfo voice",
+        "audio"
+      ],
+      "to": [
+        "jp vco lfo depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco lfo mod control",
+        "value"
+      ],
+      "to": [
+        "jp vco lfo mod control value to jp vco lfo mod control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco lfo mod control value to jp vco lfo mod control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vco lfo mod control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco lfo mod control law",
+        "out"
+      ],
+      "to": [
+        "jp vco lfo mod control law out to jp vco lfo depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco lfo mod control law out to jp vco lfo depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco lfo depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco lfo depth",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env 1",
+        "level"
+      ],
+      "to": [
+        "jp vco env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco env mod control",
+        "value"
+      ],
+      "to": [
+        "jp vco env mod control value to jp vco env mod control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco env mod control value to jp vco env mod control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vco env mod control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco env mod control law",
+        "out"
+      ],
+      "to": [
+        "jp vco env mod control law out to jp vco env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco env mod control law out to jp vco env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco env depth",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod to vco1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control",
+        "option 1"
+      ],
+      "to": [
+        "jp vco mod dest control option 1 to jp vco mod to vco1 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control option 1 to jp vco mod to vco1 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco mod to vco1",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control",
+        "option 3"
+      ],
+      "to": [
+        "jp vco mod dest control option 3 to jp vco mod to vco1 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control option 3 to jp vco mod to vco1 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco mod to vco1",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco1",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod to vco1 audio to jp vco1 pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco1 audio to jp vco1 pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco1",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod to vco1 audio to jp vco1 b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco1 audio to jp vco1 b pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1 b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod to vco2",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control",
+        "option 2"
+      ],
+      "to": [
+        "jp vco mod dest control option 2 to jp vco mod to vco2 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control option 2 to jp vco mod to vco2 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco mod to vco2",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control",
+        "option 3"
+      ],
+      "to": [
+        "jp vco mod dest control option 3 to jp vco mod to vco2 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod dest control option 3 to jp vco mod to vco2 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco mod to vco2",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco2",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod to vco2 audio to jp vco2 pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco2 audio to jp vco2 pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco2",
+        "audio"
+      ],
+      "to": [
+        "jp vco mod to vco2 audio to jp vco2 b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco mod to vco2 audio to jp vco2 b pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 out",
+        "audio"
+      ],
+      "to": [
+        "jp cross mod depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod control",
+        "value"
+      ],
+      "to": [
+        "jp cross mod control value to jp cross mod control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod control value to jp cross mod control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp cross mod control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod control law",
+        "out"
+      ],
+      "to": [
+        "jp cross mod control law out to jp cross mod depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod control law out to jp cross mod depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp cross mod depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod depth",
+        "audio"
+      ],
+      "to": [
+        "jp cross mod depth audio to jp vco1 pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod depth audio to jp vco1 pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod depth",
+        "audio"
+      ],
+      "to": [
+        "jp cross mod depth audio to jp vco1 b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cross mod depth audio to jp vco1 b pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1 b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 range control",
+        "choice"
+      ],
+      "to": [
+        "jp vco1 range control choice to jp vco1 pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 range control choice to jp vco1 pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 range control",
+        "choice"
+      ],
+      "to": [
+        "jp vco1 range control choice to jp vco1 b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 range control choice to jp vco1 b pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1 b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control",
+        "option 1"
+      ],
+      "to": [
+        "jp vco1 wave control option 1 to jp vco1 frame",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control option 1 to jp vco1 frame",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1",
+        "frame"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1",
+        "audio"
+      ],
+      "to": [
+        "jp vco1 out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 b",
+        "audio"
+      ],
+      "to": [
+        "jp vco1 b taken",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control",
+        "option 3"
+      ],
+      "to": [
+        "jp vco1 wave control option 3 to jp vco1 b taken amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control option 3 to jp vco1 b taken amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1 b taken",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control",
+        "option 4"
+      ],
+      "to": [
+        "jp vco1 wave control option 4 to jp vco1 b taken amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control option 4 to jp vco1 b taken amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1 b taken",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 b taken",
+        "audio"
+      ],
+      "to": [
+        "jp vco1 b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 b flipped",
+        "audio"
+      ],
+      "to": [
+        "jp vco1 out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1",
+        "phase"
+      ],
+      "to": [
+        "jp sync",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp sync control",
+        "option 2"
+      ],
+      "to": [
+        "jp sync control option 2 to jp sync amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp sync control option 2 to jp sync amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp sync",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vco2 range control",
+        "choice"
+      ],
+      "to": [
+        "jp vco2 range control choice to jp vco2 ranges in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 range control choice to jp vco2 ranges in",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 ranges",
+        "in"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 ranges",
+        "out"
+      ],
+      "to": [
+        "jp vco2 ranges out to jp vco2 pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 ranges out to jp vco2 pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 ranges",
+        "out"
+      ],
+      "to": [
+        "jp vco2 ranges out to jp vco2 b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 ranges out to jp vco2 b pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 fine control",
+        "value"
+      ],
+      "to": [
+        "jp vco2 fine control value to jp vco2 pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 fine control value to jp vco2 pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 fine control",
+        "value"
+      ],
+      "to": [
+        "jp vco2 fine control value to jp vco2 b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 fine control value to jp vco2 b pitch",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control",
+        "option 1"
+      ],
+      "to": [
+        "jp vco2 wave control option 1 to jp vco2 frame",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control option 1 to jp vco2 frame",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2",
+        "frame"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 main",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control",
+        "option 4"
+      ],
+      "to": [
+        "jp vco2 wave control option 4 to jp vco2 main amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control option 4 to jp vco2 main amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 main",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vco2 main",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 b",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 b taken",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control",
+        "option 3"
+      ],
+      "to": [
+        "jp vco2 wave control option 3 to jp vco2 b taken amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control option 3 to jp vco2 b taken amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 b taken",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vco2 b taken",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 b flipped",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp noise",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 noise",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control",
+        "option 4"
+      ],
+      "to": [
+        "jp vco2 wave control option 4 to jp vco2 noise amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control option 4 to jp vco2 noise amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 noise",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vco2 noise",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp sync",
+        "audio"
+      ],
+      "to": [
+        "jp vco2",
+        "sync"
+      ],
+      "delayed": true,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp sync",
+        "audio"
+      ],
+      "to": [
+        "jp vco2 b",
+        "sync"
+      ],
+      "delayed": true,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo",
+        "audio"
+      ],
+      "to": [
+        "jp lfo audio to jp pwm swing value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo audio to jp pwm swing value",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm swing",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm swing",
+        "out"
+      ],
+      "to": [
+        "jp pwm by lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm source control",
+        "option 1"
+      ],
+      "to": [
+        "jp pwm source control option 1 to jp pwm by lfo amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm source control option 1 to jp pwm by lfo amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm by lfo",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp pwm by lfo",
+        "audio"
+      ],
+      "to": [
+        "jp pwm narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env 1",
+        "level"
+      ],
+      "to": [
+        "jp pwm by env",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm source control",
+        "option 2"
+      ],
+      "to": [
+        "jp pwm source control option 2 to jp pwm by env amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm source control option 2 to jp pwm by env amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm by env",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp pwm by env",
+        "audio"
+      ],
+      "to": [
+        "jp pwm narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm source control",
+        "option 3"
+      ],
+      "to": [
+        "jp pwm source control option 3 to jp pwm by hand value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm source control option 3 to jp pwm by hand value",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm by hand",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm by hand",
+        "out"
+      ],
+      "to": [
+        "jp pwm narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm control",
+        "value"
+      ],
+      "to": [
+        "jp pwm control value to jp pwm control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm control value to jp pwm control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm control law",
+        "out"
+      ],
+      "to": [
+        "jp pwm control law out to jp pwm narrowing amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm control law out to jp pwm narrowing amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm narrowing",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm narrowing",
+        "audio"
+      ],
+      "to": [
+        "jp pwm to vco1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control",
+        "option 3"
+      ],
+      "to": [
+        "jp vco1 wave control option 3 to jp pwm to vco1 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 wave control option 3 to jp pwm to vco1 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm to vco1",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp pwm to vco1",
+        "audio"
+      ],
+      "to": [
+        "jp pwm to vco1 audio to jp vco1 b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm to vco1 audio to jp vco1 b phase",
+        "modulation"
+      ],
+      "to": [
+        "jp vco1 b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm narrowing",
+        "audio"
+      ],
+      "to": [
+        "jp pwm to vco2",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control",
+        "option 3"
+      ],
+      "to": [
+        "jp vco2 wave control option 3 to jp pwm to vco2 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 wave control option 3 to jp pwm to vco2 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp pwm to vco2",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp pwm to vco2",
+        "audio"
+      ],
+      "to": [
+        "jp pwm to vco2 audio to jp vco2 b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp pwm to vco2 audio to jp vco2 b phase",
+        "modulation"
+      ],
+      "to": [
+        "jp vco2 b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco1 out",
+        "audio"
+      ],
+      "to": [
+        "jp mix vco1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp source mix control",
+        "value"
+      ],
+      "to": [
+        "jp source mix control value to jp mix vco1 law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp source mix control value to jp mix vco1 law x",
+        "modulation"
+      ],
+      "to": [
+        "jp mix vco1 law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp mix vco1 law",
+        "out"
+      ],
+      "to": [
+        "jp mix vco1 law out to jp mix vco1 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp mix vco1 law out to jp mix vco1 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp mix vco1",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp mix vco1",
+        "audio"
+      ],
+      "to": [
+        "jp mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vco2 out",
+        "audio"
+      ],
+      "to": [
+        "jp mix vco2",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp source mix control",
+        "value"
+      ],
+      "to": [
+        "jp source mix control value to jp mix vco2 law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp source mix control value to jp mix vco2 law x",
+        "modulation"
+      ],
+      "to": [
+        "jp mix vco2 law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp mix vco2 law",
+        "out"
+      ],
+      "to": [
+        "jp mix vco2 law out to jp mix vco2 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp mix vco2 law out to jp mix vco2 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp mix vco2",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp mix vco2",
+        "audio"
+      ],
+      "to": [
+        "jp mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp mixer",
+        "audio"
+      ],
+      "to": [
+        "jp hpf",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp hpf cutoff control",
+        "value"
+      ],
+      "to": [
+        "jp hpf cutoff control value to jp hpf cutoff control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp hpf cutoff control value to jp hpf cutoff control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp hpf cutoff control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp hpf cutoff control law",
+        "out"
+      ],
+      "to": [
+        "jp hpf cutoff control law out to jp hpf cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp hpf cutoff control law out to jp hpf cutoff",
+        "modulation"
+      ],
+      "to": [
+        "jp hpf",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp hpf",
+        "audio"
+      ],
+      "to": [
+        "jp vcf 12",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf 12",
+        "audio"
+      ],
+      "to": [
+        "jp vcf 12 on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf slope control",
+        "option 1"
+      ],
+      "to": [
+        "jp vcf slope control option 1 to jp vcf 12 on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf slope control option 1 to jp vcf 12 on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf 12 on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vcf 12 on",
+        "audio"
+      ],
+      "to": [
+        "jp vcf out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp hpf",
+        "audio"
+      ],
+      "to": [
+        "jp vcf 24",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf 24",
+        "audio"
+      ],
+      "to": [
+        "jp vcf 24 on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf slope control",
+        "option 2"
+      ],
+      "to": [
+        "jp vcf slope control option 2 to jp vcf 24 on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf slope control option 2 to jp vcf 24 on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf 24 on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vcf 24 on",
+        "audio"
+      ],
+      "to": [
+        "jp vcf out",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "jp cutoff octaves out to jp vcf 24 cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cutoff octaves out to jp vcf 24 cutoff",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf 24",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "jp cutoff octaves out to jp vcf 12 cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp cutoff octaves out to jp vcf 12 cutoff",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf 12",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vcf cutoff control",
+        "value"
+      ],
+      "to": [
+        "jp vcf cutoff control value to jp cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf cutoff control value to jp cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "jp cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf res control",
+        "value"
+      ],
+      "to": [
+        "jp vcf res control value to jp vcf res control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf res control value to jp vcf res control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf res control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf res control law",
+        "out"
+      ],
+      "to": [
+        "jp vcf res control law out to jp vcf 24 Q",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf res control law out to jp vcf 24 Q",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf 24",
+        "Q"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf res control law",
+        "out"
+      ],
+      "to": [
+        "jp vcf res control law out to jp vcf 12 Q",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf res control law out to jp vcf 12 Q",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf 12",
+        "Q"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env 1",
+        "level"
+      ],
+      "to": [
+        "jp vcf env 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env source control",
+        "option 1"
+      ],
+      "to": [
+        "jp vcf env source control option 1 to jp vcf env 1 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env source control option 1 to jp vcf env 1 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf env 1",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vcf env 1",
+        "audio"
+      ],
+      "to": [
+        "jp vcf env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env 2",
+        "level"
+      ],
+      "to": [
+        "jp vcf env 2",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env source control",
+        "option 2"
+      ],
+      "to": [
+        "jp vcf env source control option 2 to jp vcf env 2 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env source control option 2 to jp vcf env 2 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf env 2",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vcf env 2",
+        "audio"
+      ],
+      "to": [
+        "jp vcf env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env control",
+        "value"
+      ],
+      "to": [
+        "jp vcf env control value to jp vcf env control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env control value to jp vcf env control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf env control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env control law",
+        "out"
+      ],
+      "to": [
+        "jp vcf env control law out to jp vcf env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env control law out to jp vcf env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env depth",
+        "audio"
+      ],
+      "to": [
+        "jp vcf env depth audio to jp cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf env depth audio to jp cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "jp cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo voice",
+        "audio"
+      ],
+      "to": [
+        "jp vcf lfo depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf lfo control",
+        "value"
+      ],
+      "to": [
+        "jp vcf lfo control value to jp vcf lfo control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf lfo control value to jp vcf lfo control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf lfo control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf lfo control law",
+        "out"
+      ],
+      "to": [
+        "jp vcf lfo control law out to jp vcf lfo depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf lfo control law out to jp vcf lfo depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf lfo depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf lfo depth",
+        "audio"
+      ],
+      "to": [
+        "jp vcf lfo depth audio to jp cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf lfo depth audio to jp cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "jp cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "jp vcf tracking",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf key follow control",
+        "value"
+      ],
+      "to": [
+        "jp vcf key follow control value to jp vcf key follow control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf key follow control value to jp vcf key follow control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf key follow control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf key follow control law",
+        "out"
+      ],
+      "to": [
+        "jp vcf key follow control law out to jp vcf tracking amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf key follow control law out to jp vcf tracking amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vcf tracking",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf tracking",
+        "audio"
+      ],
+      "to": [
+        "jp vcf tracking audio to jp cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf tracking audio to jp cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "jp cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vcf out",
+        "audio"
+      ],
+      "to": [
+        "jp tremolo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp lfo voice",
+        "audio"
+      ],
+      "to": [
+        "jp tremolo depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vca lfo control",
+        "value"
+      ],
+      "to": [
+        "jp vca lfo control value to jp vca lfo control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vca lfo control value to jp vca lfo control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vca lfo control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vca lfo control law",
+        "out"
+      ],
+      "to": [
+        "jp vca lfo control law out to jp tremolo depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vca lfo control law out to jp tremolo depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp tremolo depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp tremolo depth",
+        "audio"
+      ],
+      "to": [
+        "jp tremolo depth audio to jp tremolo amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp tremolo depth audio to jp tremolo amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp tremolo",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp tremolo",
+        "audio"
+      ],
+      "to": [
+        "jp vca",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env 2",
+        "level"
+      ],
+      "to": [
+        "jp env 2 level to jp vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env 2 level to jp vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vca level control",
+        "value"
+      ],
+      "to": [
+        "jp vca level control value to jp vca level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vca level control value to jp vca level control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp vca level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vca level control law",
+        "out"
+      ],
+      "to": [
+        "jp vca level control law out to jp vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp vca level control law out to jp vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp vca",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 attack control",
+        "value"
+      ],
+      "to": [
+        "jp env1 attack control value to jp env1 attack control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 attack control value to jp env1 attack control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env1 attack control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 attack control law",
+        "out"
+      ],
+      "to": [
+        "jp env1 attack control law out to jp env 1 attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 attack control law out to jp env 1 attack",
+        "modulation"
+      ],
+      "to": [
+        "jp env 1",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 decay control",
+        "value"
+      ],
+      "to": [
+        "jp env1 decay control value to jp env1 decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 decay control value to jp env1 decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env1 decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 decay control law",
+        "out"
+      ],
+      "to": [
+        "jp env1 decay control law out to jp env 1 decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 decay control law out to jp env 1 decay",
+        "modulation"
+      ],
+      "to": [
+        "jp env 1",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 sustain control",
+        "value"
+      ],
+      "to": [
+        "jp env1 sustain control value to jp env1 sustain control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 sustain control value to jp env1 sustain control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env1 sustain control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 sustain control law",
+        "out"
+      ],
+      "to": [
+        "jp env1 sustain control law out to jp env 1 sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 sustain control law out to jp env 1 sustain",
+        "modulation"
+      ],
+      "to": [
+        "jp env 1",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 release control",
+        "value"
+      ],
+      "to": [
+        "jp env1 release control value to jp env1 release control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 release control value to jp env1 release control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env1 release control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 release control law",
+        "out"
+      ],
+      "to": [
+        "jp env1 release control law out to jp env 1 release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 release control law out to jp env 1 release",
+        "modulation"
+      ],
+      "to": [
+        "jp env 1",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "jp env1 key",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 key follow control",
+        "option 2"
+      ],
+      "to": [
+        "jp env1 key follow control option 2 to jp env1 key amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 key follow control option 2 to jp env1 key amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp env1 key",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp env1 key",
+        "audio"
+      ],
+      "to": [
+        "jp env1 key audio to jp env1 key law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 key audio to jp env1 key law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env1 key law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 key law",
+        "out"
+      ],
+      "to": [
+        "jp env1 key law out to jp env 1 attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 key law out to jp env 1 attack",
+        "modulation"
+      ],
+      "to": [
+        "jp env 1",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp env1 key law",
+        "out"
+      ],
+      "to": [
+        "jp env1 key law out to jp env 1 decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 key law out to jp env 1 decay",
+        "modulation"
+      ],
+      "to": [
+        "jp env 1",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp env1 key law",
+        "out"
+      ],
+      "to": [
+        "jp env1 key law out to jp env 1 release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env1 key law out to jp env 1 release",
+        "modulation"
+      ],
+      "to": [
+        "jp env 1",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp env2 attack control",
+        "value"
+      ],
+      "to": [
+        "jp env2 attack control value to jp env2 attack control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 attack control value to jp env2 attack control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env2 attack control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 attack control law",
+        "out"
+      ],
+      "to": [
+        "jp env2 attack control law out to jp env 2 attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 attack control law out to jp env 2 attack",
+        "modulation"
+      ],
+      "to": [
+        "jp env 2",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 decay control",
+        "value"
+      ],
+      "to": [
+        "jp env2 decay control value to jp env2 decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 decay control value to jp env2 decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env2 decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 decay control law",
+        "out"
+      ],
+      "to": [
+        "jp env2 decay control law out to jp env 2 decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 decay control law out to jp env 2 decay",
+        "modulation"
+      ],
+      "to": [
+        "jp env 2",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 sustain control",
+        "value"
+      ],
+      "to": [
+        "jp env2 sustain control value to jp env2 sustain control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 sustain control value to jp env2 sustain control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env2 sustain control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 sustain control law",
+        "out"
+      ],
+      "to": [
+        "jp env2 sustain control law out to jp env 2 sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 sustain control law out to jp env 2 sustain",
+        "modulation"
+      ],
+      "to": [
+        "jp env 2",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 release control",
+        "value"
+      ],
+      "to": [
+        "jp env2 release control value to jp env2 release control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 release control value to jp env2 release control law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env2 release control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 release control law",
+        "out"
+      ],
+      "to": [
+        "jp env2 release control law out to jp env 2 release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 release control law out to jp env 2 release",
+        "modulation"
+      ],
+      "to": [
+        "jp env 2",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "jp env2 key",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 key follow control",
+        "option 2"
+      ],
+      "to": [
+        "jp env2 key follow control option 2 to jp env2 key amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 key follow control option 2 to jp env2 key amplitude",
+        "modulation"
+      ],
+      "to": [
+        "jp env2 key",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp env2 key",
+        "audio"
+      ],
+      "to": [
+        "jp env2 key audio to jp env2 key law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 key audio to jp env2 key law x",
+        "modulation"
+      ],
+      "to": [
+        "jp env2 key law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 key law",
+        "out"
+      ],
+      "to": [
+        "jp env2 key law out to jp env 2 attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 key law out to jp env 2 attack",
+        "modulation"
+      ],
+      "to": [
+        "jp env 2",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp env2 key law",
+        "out"
+      ],
+      "to": [
+        "jp env2 key law out to jp env 2 decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 key law out to jp env 2 decay",
+        "modulation"
+      ],
+      "to": [
+        "jp env 2",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "jp env2 key law",
+        "out"
+      ],
+      "to": [
+        "jp env2 key law out to jp env 2 release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "jp env2 key law out to jp env 2 release",
+        "modulation"
+      ],
+      "to": [
+        "jp env 2",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    }
+  ],
+  "tables": [
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    }
+  ]
+}

@@ -278,3 +278,43 @@ At its defaults (both saws, oscillator 2 6 cents up, voice detune 2, the 24 dB f
 * The voice detune is drawn afresh for each note from the note's random, where an OB-Xa's voice keeps its own offset from note to note; with notes going to voices in turn, the effect is near the same.
 * The sample and hold steps among values the module draws; how wide an OB-Xa's steps run is not measured.
 * Not made: the OB-Xa's split and double modes, unison, glide, and voice count (the patch's), the pitch bend lever's routes, the oscillators' own drift apart from each other, and the master tune.
+
+## 8. Jupiter-8
+
+jupiter8.py, jupiter8.calmflow: the Roland Jupiter-8, its panel's sections as categories, left to right. Knobs are 0 to 10 but for VCO-2's fine tune, -5 to 5.
+
+### 8.1. The panel
+
+* **LFO:** rate, 0.1 to 30 Hz in equal ratios, one LFO shared by every voice; delay time, up to 5 s for the LFO to come in after a key, each voice from its own; waveform, sine, sawtooth (falling), square, or random, a new level at random each cycle.
+* **VCO modulator:** LFO mod, the pitch bent up to 12 semitones either way, by the square of the knob so vibrato sits low on it; ENV-1 mod, the pitch raised up to 48 semitones at ENV-1's top, by the square of the knob; destination, VCO-1, VCO-2, or both.
+* **VCO-1:** cross mod, VCO-2 as switched bending VCO-1's pitch at audio rate, up to 48 semitones either way at VCO-2's peak, by the square of the knob; range, 16', 8', 4', 2'; waveform, triangle, sawtooth, pulse, square.
+* **VCO-2:** sync, off or on, VCO-2 starting its cycle afresh with each of VCO-1's; range, low, 16', 8', 4', 2', low being 7 octaves below 8' and still following the keys; fine tune, 20 cents a step, a semitone either way; waveform, sine, sawtooth, pulse, noise.
+* **PWM:** amount, the pulses' width from a square at 0 to 5 percent at 10; source, the LFO swinging it that far and back, ENV-1 narrowing it as it rises, or manual. It moves the pulse of both oscillators; VCO-1's square stays square.
+* **Source mixer:** VCO-1 alone at 0, both at full at 5, VCO-2 alone at 10, each falling in a straight line from 5 to its far end.
+* **HPF:** cutoff, a one-pole high pass without resonance, 10 Hz at 0, which is off, to 2 kHz at 10 in equal ratios.
+* **VCF:** slope, 12 or 24 dB; cutoff, 20 Hz at 0 and an octave a step, at A 4; resonance, a Q from 0.5 to 400, by `0.5 * 800 ^ (x ^ 1.5)`; envelope modulation, an octave a step, and its source, ENV-1 or ENV-2; LFO modulation, up to 4 octaves either way; key follow, the cutoff following the keys fully at 10.
+* **VCA:** LFO modulation, tremolo, the loudness swung by half either way at 10 (-6 to +3.5 dB); level, as it comes at 5, twice at 10.
+* **ENV-1** and **ENV-2:** attack, 1 ms to 5 s; decay and release, 1 ms to 10 s, as falls of 60 dB; each in equal ratios; sustain; key follow, off or on, on halving the attack, decay, and release two octaves above A 4 and doubling them two below. ENV-2 is the VCA's.
+
+### 8.2. How it is made
+
+* Each VCO is two wavetable oscillators a voice, running free. The first plays the waveform: VCO-1's a table of a triangle and a saw, VCO-2's of a sine and a saw, the waveform's first option stepping to the first frame and the rest to the second. The second is a saw read a width on, by its phase input, taken from the first for the pulse and the square (analog.py's pulse pair): VCO-1's pulse and square, VCO-2's pulse. The PWM reaches the second read only while the pulse is chosen, so the square stays at half. VCO-2's noise is a white noise a voice, its saw and second read closed.
+* Sync is the wavetable oscillator's hard sync on both of VCO-2's reads, fed VCO-1's phase output through a gain the switch opens: closed, the sync input rests at 0 and never rises through it. Both reads reset alike, so the pulse keeps its width under sync. On the Jupiter-8 it is VCO-2 that is reset, VCO-1 the master, as Roland's manual for the Jupiter-8 says; and cross mod runs the other way, VCO-2 into VCO-1's frequency. With both, VCO-2 is reset by the oscillator it bends, which makes a cycle: the patch breaks it by delaying the sync connections a sample, so the resets land a sample late, about 21 microseconds at 48 kHz, and both oscillators of every voice run a sample at a time.
+* Cross mod is VCO-2 as switched (before the mixer), by a gain the knob's law sets, added into both of VCO-1's pitches in semitones: exponential frequency modulation.
+* The VCO modulator is a gain summing the delayed LFO, at a quarter, and ENV-1, each by the square of its knob, into a gain for each oscillator, each opened by the destinations that reach it, into the pitches at 48 semitones a unit.
+* The LFO is four oscillators shared by every voice, a sine, a saw (its level inverted to fall), a square, and a sample and hold for random, a rate law into each and one opened by the waveform. Each voice brings it in through a gain its own envelope opens, attack the delay time, as flows\juno106.py does; the PWM takes the LFO undelayed.
+* The mixer sums the two VCOs, each at up to half, into the high pass, then into a 12 dB and a 24 dB ladder low pass side by side, the slope opening one; only the one chosen runs. The cutoff is summed in octaves from 20 Hz into both: the knob, the envelope chosen by its amount, the LFO, and the note's pitch by the key follow.
+* The VCA is a tremolo gain, its amplitude resting at 1 with the LFO added by up to a half, then a gain ENV-2 multiplies, at -0.8 dB, its level law multiplying.
+* Each envelope's key follow is a gain carrying the note's pitch, opened by its switch, into a function `2 ^ (0 - x / 24)` over any range, multiplying the attack, decay, and release: 1 when off or at A 4.
+
+### 8.3. Measured
+
+At its defaults (VCO-1 and VCO-2 sawtooths, VCO-2 7 cents up, mixer 5, VCF 24 dB at 6 with ENV-1 at 3 and key follow 5, ENV-1 0, 5, 3, 4, ENV-2 0, 5, 8, 4), C3 for 1.5 s: -22.3 LUFS integrated, true peak -13.4 dBTP; a chord of four notes -14.6 LUFS, true peak -3.4 dBTP. The cutoff at C3 rests at 1302 Hz held and reaches 5583 Hz at ENV-1's top, 698 Hz after the release. VCO-1's waveforms at C3 read: triangle, odd harmonics only, the 3rd -19.4 dB and the 5th -28.3; sawtooth, the 2nd -6.1 and the 3rd -9.6; square, every even harmonic 57 dB or more below the first. VCO-2's sine has its 3rd harmonic 46.6 dB below the first, its noise a centroid of 5.2 kHz and flatness 0.157. The pulse at PWM 8, 14 percent, puts the 7th harmonic in the notch at 1 / 0.14, 32 dB down; VCO-1's square at PWM 8 is unchanged. The ranges read 65.4, 130.8, 261.6, and 523.3 Hz for VCO-1 at C3; VCO-2's low 1.03 Hz. ENV-1 mod at 10 into VCO-2 takes C3 from 131 to 2101 Hz, 4 octaves; LFO mod at 10 swings C3 from 65.4 to 261.6 Hz at 0.98 Hz, the rate at 4. The LFO rate reads 0.1 Hz at 0 and 30 Hz at 10. VCO-2 synced, its two reads each repeat at VCO-1's pitch with a periodicity of 1.00, and its pulse's partials lie on VCO-1's harmonics, so the pair stays locked under sync; unsynced, the same settings play a harmonic series of their own at VCO-2's pitch. Cross mod swept from 0 to 10 takes the sound from a steady pitch to none, its brightness from 360 to 475 Hz with the cutoff at 9. ENV-2's decay at 7 rests at 0.631 s, with key follow 0.316 s at A 6 and 1.26 s at A 2. Tremolo at 10 moves a single VCO 10.1 dB at the LFO's 1.73 Hz. Eight voices of a held chord render about 2.5 times faster than real time on one core of the workstation.
+
+### 8.4. Not yet heard, and open
+
+* Not heard by Rory.
+* Chosen, not measured from a Jupiter-8: the LFO's 0.1 to 30 Hz and its delay's 5 s; the sawtooth falling; the depths of the VCO modulator (12 and 48 semitones) and of cross mod (48 semitones); low's 7 octaves; the HPF's 10 Hz to 2 kHz; the VCF's 20 Hz base, the resonance's law, and the envelope's 10 octaves; the tremolo's half; the envelopes' 1 ms to 5 s and 10 s; key follow's halving each two octaves; the mixer's law and levels.
+* Cross mod is exponential, in semitones, so a deep one pulls VCO-1's mean pitch sharp: the sync lead reads C4 plus 7 cents at cross mod 2.5. Whether the Jupiter-8's cross mod is linear or exponential is not settled here.
+* The 12 dB slope is the ladder's 12 dB low pass, not measured against a Jupiter-8 filter.
+* Not made: the assign modes (solo, unison, poly 1 and 2: the patch's voices, mono, and glide stand in), the arpeggiator, the split and dual keyboard, the bender's VCO and VCF amounts, the LFO trigger, and the oscillators' drift.

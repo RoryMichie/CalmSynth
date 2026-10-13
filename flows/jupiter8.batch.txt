@@ -1,0 +1,688 @@
+# Jupiter-8 as a flow (flows/README.md).
+insert flow free --name "Jupiter-8"
+setting "Jupiter-8" description "A Roland Jupiter-8: two oscillators a voice, VCO-1 with a triangle, saw, pulse, and square, cross-modulated by VCO-2, and VCO-2 with a sine, saw, pulse, and noise, which can be synced to VCO-1; a pulse width moved by hand, by the LFO, or by ENV-1; a high pass; the low pass at 12 or 24 dB; a VCA with tremolo; and two envelopes that can shorten up the keyboard. Laid out as its panel is, left to right: LFO, VCO modulator, VCO-1, VCO-2, PWM, Source mixer, HPF, VCF, VCA, ENV-1, ENV-2. It had eight voices: set the patch to eight to play it as one. Glide and unison are the patch's."
+setting "Jupiter-8" version 1
+insert "envelope" free --name "jp env 1" --flow "Jupiter-8"
+insert "envelope" free --name "jp env 2" --flow "Jupiter-8"
+setting "jp env 1" "decay shape" exponential
+setting "jp env 1" "release shape" exponential
+set "jp env 1" "attack" -- 0
+set "jp env 1" "decay" -- 0
+set "jp env 1" "sustain" -- 0
+set "jp env 1" "release" -- 0
+setting "jp env 2" "decay shape" exponential
+setting "jp env 2" "release shape" exponential
+set "jp env 2" "attack" -- 0
+set "jp env 2" "decay" -- 0
+set "jp env 2" "sustain" -- 0
+set "jp env 2" "release" -- 0
+insert "sine" free --name "jp lfo sine" --flow "Jupiter-8"
+set "jp lfo sine" "frequency" -- 0
+insert "saw" free --name "jp lfo sawtooth" --flow "Jupiter-8"
+set "jp lfo sawtooth" "frequency" -- 0
+insert "square" free --name "jp lfo square" --flow "Jupiter-8"
+set "jp lfo square" "frequency" -- 0
+insert "sample and hold" free --name "jp lfo random" --flow "Jupiter-8"
+set "jp lfo random" "frequency" -- 0
+insert "control" free --name "jp lfo rate control" --flow "Jupiter-8"
+setting "jp lfo rate control" type "number"
+setting "jp lfo rate control" label "LFO rate"
+setting "jp lfo rate control" category "LFO"
+setting "jp lfo rate control" description "From 0 to 10: from 0.1 to 30 Hz in equal ratios. At {value}, {0.1 * 300 ^ (value / 10)} Hz, one LFO shared by every voice."
+setting "jp lfo rate control" lowest -- 0
+setting "jp lfo rate control" highest -- 10
+set "jp lfo rate control" "value" -- 4
+insert "function" free --name "jp lfo rate control law" --flow "Jupiter-8"
+setting "jp lfo rate control law" formula "0.1 * 300 ^ x"
+modulate --name "jp lfo rate control value to jp lfo rate control law x" "jp lfo rate control" "value" "jp lfo rate control law" "x" -- 0 1
+modulate --name "jp lfo rate control law out to jp lfo sine frequency" "jp lfo rate control law" "out" "jp lfo sine" "frequency" -- 0.1 30.0
+combines "jp lfo rate control law out to jp lfo sine frequency" adds
+modulate --name "jp lfo rate control law out to jp lfo sawtooth frequency" "jp lfo rate control law" "out" "jp lfo sawtooth" "frequency" -- 0.1 30
+modulate --name "jp lfo rate control law out to jp lfo square frequency" "jp lfo rate control law" "out" "jp lfo square" "frequency" -- 0.1 30
+modulate --name "jp lfo rate control law out to jp lfo random frequency" "jp lfo rate control law" "out" "jp lfo random" "frequency" -- 0.1 30
+insert "control" free --name "jp lfo wave control" --flow "Jupiter-8"
+setting "jp lfo wave control" type "choice"
+setting "jp lfo wave control" label "LFO waveform"
+setting "jp lfo wave control" category "LFO"
+setting "jp lfo wave control" description "Sine; sawtooth, falling from the top each cycle; square; or random, a new level at random each cycle."
+setting "jp lfo wave control" options "sine, sawtooth, square, random"
+set "jp lfo wave control" "choice" -- 1
+insert "gain" free --name "jp lfo" --flow "Jupiter-8"
+insert "gain" free --name "jp lfo sine level" --flow "Jupiter-8"
+connect "jp lfo sine" "audio" "jp lfo sine level" "audio"
+modulate --name "jp lfo wave control option 1 to jp lfo sine level amplitude" "jp lfo wave control" "option 1" "jp lfo sine level" "amplitude" -- 0 1
+connect "jp lfo sine level" "audio" "jp lfo" "audio"
+insert "gain" free --name "jp lfo sawtooth level" --flow "Jupiter-8"
+connect "jp lfo sawtooth" "audio" "jp lfo sawtooth level" "audio"
+modulate --name "jp lfo wave control option 2 to jp lfo sawtooth level amplitude" "jp lfo wave control" "option 2" "jp lfo sawtooth level" "amplitude" -- 0 -1
+connect "jp lfo sawtooth level" "audio" "jp lfo" "audio"
+insert "gain" free --name "jp lfo square level" --flow "Jupiter-8"
+connect "jp lfo square" "audio" "jp lfo square level" "audio"
+modulate --name "jp lfo wave control option 3 to jp lfo square level amplitude" "jp lfo wave control" "option 3" "jp lfo square level" "amplitude" -- 0 1
+connect "jp lfo square level" "audio" "jp lfo" "audio"
+insert "gain" free --name "jp lfo random level" --flow "Jupiter-8"
+connect "jp lfo random" "audio" "jp lfo random level" "audio"
+modulate --name "jp lfo wave control option 4 to jp lfo random level amplitude" "jp lfo wave control" "option 4" "jp lfo random level" "amplitude" -- 0 1
+connect "jp lfo random level" "audio" "jp lfo" "audio"
+insert "control" free --name "jp lfo delay control" --flow "Jupiter-8"
+setting "jp lfo delay control" type "number"
+setting "jp lfo delay control" label "LFO delay time"
+setting "jp lfo delay control" category "LFO"
+setting "jp lfo delay control" description "From 0 to 10: how long the LFO takes to come in after a key, each voice from its own, up to 5 seconds. At {value}, {5 * (value / 10) ^ 2} seconds."
+setting "jp lfo delay control" lowest -- 0
+setting "jp lfo delay control" highest -- 10
+set "jp lfo delay control" "value" -- 0
+insert "envelope" free --name "jp lfo delay env" --flow "Jupiter-8"
+set "jp lfo delay env" "attack" -- 0
+set "jp lfo delay env" "decay" -- 0
+set "jp lfo delay env" "sustain" -- 1
+set "jp lfo delay env" "release" -- 0.05
+insert "function" free --name "jp lfo delay control law" --flow "Jupiter-8"
+setting "jp lfo delay control law" formula "0.001 + 5 * x ^ 2"
+modulate --name "jp lfo delay control value to jp lfo delay control law x" "jp lfo delay control" "value" "jp lfo delay control law" "x" -- 0 1
+modulate --name "jp lfo delay control law out to jp lfo delay env attack" "jp lfo delay control law" "out" "jp lfo delay env" "attack" -- 0.001 5.001
+combines "jp lfo delay control law out to jp lfo delay env attack" adds
+insert "gain" free --name "jp lfo voice" --flow "Jupiter-8"
+voicing "jp lfo voice" per-voice
+connect "jp lfo" "audio" "jp lfo voice" "audio"
+modulate --name "jp lfo delay env level to jp lfo voice amplitude" "jp lfo delay env" "level" "jp lfo voice" "amplitude" -- 0 1
+insert "wavetable" free --name "jp vco1" --flow "Jupiter-8"
+voicing "jp vco1" per-voice
+setting "jp vco1" "key tracking" 1
+setting "jp vco1" retrigger "free running"
+setting "jp vco1" interpolation "instant step"
+table wave "jp vco1" "1 - 4 * abs(x - 0.5)" --frames 1
+table wave "jp vco1" "2 * x - 1" --frames 2
+insert "wavetable" free --name "jp vco1 b" --flow "Jupiter-8"
+voicing "jp vco1 b" per-voice
+setting "jp vco1 b" "key tracking" 1
+setting "jp vco1 b" retrigger "free running"
+table wave "jp vco1 b" "2 * x - 1" --frames 1
+insert "wavetable" free --name "jp vco2" --flow "Jupiter-8"
+voicing "jp vco2" per-voice
+setting "jp vco2" "key tracking" 1
+setting "jp vco2" retrigger "free running"
+setting "jp vco2" interpolation "instant step"
+table wave "jp vco2" "sin(tau * x)" --frames 1
+table wave "jp vco2" "2 * x - 1" --frames 2
+insert "wavetable" free --name "jp vco2 b" --flow "Jupiter-8"
+voicing "jp vco2 b" per-voice
+setting "jp vco2 b" "key tracking" 1
+setting "jp vco2 b" retrigger "free running"
+table wave "jp vco2 b" "2 * x - 1" --frames 1
+set "jp vco1 b" "phase" -- 0.5
+set "jp vco2 b" "phase" -- 0.5
+insert "control" free --name "jp vco lfo mod control" --flow "Jupiter-8"
+setting "jp vco lfo mod control" type "number"
+setting "jp vco lfo mod control" label "VCO modulator LFO mod"
+setting "jp vco lfo mod control" category "VCO modulator"
+setting "jp vco lfo mod control" description "From 0 to 10: how far the LFO bends the pitch, a vibrato at 1 or 2 and a siren at 10. At {value}, {12 * (value / 10) ^ 2} semitones either way."
+setting "jp vco lfo mod control" lowest -- 0
+setting "jp vco lfo mod control" highest -- 10
+set "jp vco lfo mod control" "value" -- 0
+insert "control" free --name "jp vco env mod control" --flow "Jupiter-8"
+setting "jp vco env mod control" type "number"
+setting "jp vco env mod control" label "VCO modulator ENV-1 mod"
+setting "jp vco env mod control" category "VCO modulator"
+setting "jp vco env mod control" description "From 0 to 10: how far ENV-1 raises the pitch at its top, a blip at 1 or 2 and four octaves at 10; on a synced VCO-2 it sweeps the harmonics. At {value}, {48 * (value / 10) ^ 2} semitones."
+setting "jp vco env mod control" lowest -- 0
+setting "jp vco env mod control" highest -- 10
+set "jp vco env mod control" "value" -- 0
+insert "gain" free --name "jp vco mod" --flow "Jupiter-8"
+insert "gain" free --name "jp vco lfo depth" --flow "Jupiter-8"
+connect "jp lfo voice" "audio" "jp vco lfo depth" "audio"
+set "jp vco lfo depth" "amplitude" -- 0
+insert "function" free --name "jp vco lfo mod control law" --flow "Jupiter-8"
+setting "jp vco lfo mod control law" formula "0.25 * x ^ 2"
+modulate --name "jp vco lfo mod control value to jp vco lfo mod control law x" "jp vco lfo mod control" "value" "jp vco lfo mod control law" "x" -- 0 1
+modulate --name "jp vco lfo mod control law out to jp vco lfo depth amplitude" "jp vco lfo mod control law" "out" "jp vco lfo depth" "amplitude" -- 0.0 0.25
+combines "jp vco lfo mod control law out to jp vco lfo depth amplitude" adds
+connect "jp vco lfo depth" "audio" "jp vco mod" "audio"
+insert "gain" free --name "jp vco env depth" --flow "Jupiter-8"
+connect "jp env 1" "level" "jp vco env depth" "audio"
+set "jp vco env depth" "amplitude" -- 0
+insert "function" free --name "jp vco env mod control law" --flow "Jupiter-8"
+setting "jp vco env mod control law" formula "x ^ 2"
+modulate --name "jp vco env mod control value to jp vco env mod control law x" "jp vco env mod control" "value" "jp vco env mod control law" "x" -- 0 1
+modulate --name "jp vco env mod control law out to jp vco env depth amplitude" "jp vco env mod control law" "out" "jp vco env depth" "amplitude" -- 0.0 1.0
+combines "jp vco env mod control law out to jp vco env depth amplitude" adds
+connect "jp vco env depth" "audio" "jp vco mod" "audio"
+insert "control" free --name "jp vco mod dest control" --flow "Jupiter-8"
+setting "jp vco mod dest control" type "choice"
+setting "jp vco mod dest control" label "VCO modulator destination"
+setting "jp vco mod dest control" category "VCO modulator"
+setting "jp vco mod dest control" description "Which oscillators the LFO and ENV-1 bend: VCO-1, VCO-2, or both."
+setting "jp vco mod dest control" options "VCO-1, VCO-2, VCO-1 and 2"
+set "jp vco mod dest control" "choice" -- 3
+insert "gain" free --name "jp vco mod to vco1" --flow "Jupiter-8"
+connect "jp vco mod" "audio" "jp vco mod to vco1" "audio"
+set "jp vco mod to vco1" "amplitude" -- 0
+modulate --name "jp vco mod dest control option 1 to jp vco mod to vco1 amplitude" "jp vco mod dest control" "option 1" "jp vco mod to vco1" "amplitude" -- 0 1
+combines "jp vco mod dest control option 1 to jp vco mod to vco1 amplitude" adds
+modulate --name "jp vco mod dest control option 3 to jp vco mod to vco1 amplitude" "jp vco mod dest control" "option 3" "jp vco mod to vco1" "amplitude" -- 0 1
+combines "jp vco mod dest control option 3 to jp vco mod to vco1 amplitude" adds
+modulate --name "jp vco mod to vco1 audio to jp vco1 pitch" "jp vco mod to vco1" "audio" "jp vco1" "pitch" -- -48 48
+modulate --name "jp vco mod to vco1 audio to jp vco1 b pitch" "jp vco mod to vco1" "audio" "jp vco1 b" "pitch" -- -48 48
+insert "gain" free --name "jp vco mod to vco2" --flow "Jupiter-8"
+connect "jp vco mod" "audio" "jp vco mod to vco2" "audio"
+set "jp vco mod to vco2" "amplitude" -- 0
+modulate --name "jp vco mod dest control option 2 to jp vco mod to vco2 amplitude" "jp vco mod dest control" "option 2" "jp vco mod to vco2" "amplitude" -- 0 1
+combines "jp vco mod dest control option 2 to jp vco mod to vco2 amplitude" adds
+modulate --name "jp vco mod dest control option 3 to jp vco mod to vco2 amplitude" "jp vco mod dest control" "option 3" "jp vco mod to vco2" "amplitude" -- 0 1
+combines "jp vco mod dest control option 3 to jp vco mod to vco2 amplitude" adds
+modulate --name "jp vco mod to vco2 audio to jp vco2 pitch" "jp vco mod to vco2" "audio" "jp vco2" "pitch" -- -48 48
+modulate --name "jp vco mod to vco2 audio to jp vco2 b pitch" "jp vco mod to vco2" "audio" "jp vco2 b" "pitch" -- -48 48
+insert "white noise" free --name "jp noise" --flow "Jupiter-8"
+voicing "jp noise" per-voice
+setting "jp noise" stereo off
+insert "gain" free --name "jp vco2 out" --flow "Jupiter-8"
+insert "control" free --name "jp cross mod control" --flow "Jupiter-8"
+setting "jp cross mod control" type "number"
+setting "jp cross mod control" label "VCO-1 cross mod"
+setting "jp cross mod control" category "VCO-1"
+setting "jp cross mod control" description "From 0 to 10: VCO-2 bends VCO-1's pitch at audio rate, frequency modulation, from a growl to a clang. At {value}, {48 * (value / 10) ^ 2} semitones either way at VCO-2's peak."
+setting "jp cross mod control" lowest -- 0
+setting "jp cross mod control" highest -- 10
+set "jp cross mod control" "value" -- 0
+insert "gain" free --name "jp cross mod depth" --flow "Jupiter-8"
+connect "jp vco2 out" "audio" "jp cross mod depth" "audio"
+set "jp cross mod depth" "amplitude" -- 0
+insert "function" free --name "jp cross mod control law" --flow "Jupiter-8"
+setting "jp cross mod control law" formula "x ^ 2"
+modulate --name "jp cross mod control value to jp cross mod control law x" "jp cross mod control" "value" "jp cross mod control law" "x" -- 0 1
+modulate --name "jp cross mod control law out to jp cross mod depth amplitude" "jp cross mod control law" "out" "jp cross mod depth" "amplitude" -- 0.0 1.0
+combines "jp cross mod control law out to jp cross mod depth amplitude" adds
+modulate --name "jp cross mod depth audio to jp vco1 pitch" "jp cross mod depth" "audio" "jp vco1" "pitch" -- -48 48
+modulate --name "jp cross mod depth audio to jp vco1 b pitch" "jp cross mod depth" "audio" "jp vco1 b" "pitch" -- -48 48
+insert "control" free --name "jp vco1 range control" --flow "Jupiter-8"
+setting "jp vco1 range control" type "choice"
+setting "jp vco1 range control" label "VCO-1 range"
+setting "jp vco1 range control" category "VCO-1"
+setting "jp vco1 range control" description "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' and 2' one and two above."
+setting "jp vco1 range control" options "16', 8', 4', 2'"
+set "jp vco1 range control" "choice" -- 2
+modulate --name "jp vco1 range control choice to jp vco1 pitch" "jp vco1 range control" "choice" "jp vco1" "pitch" -- -12 24
+modulate --name "jp vco1 range control choice to jp vco1 b pitch" "jp vco1 range control" "choice" "jp vco1 b" "pitch" -- -12 24
+insert "control" free --name "jp vco1 wave control" --flow "Jupiter-8"
+setting "jp vco1 wave control" type "choice"
+setting "jp vco1 wave control" label "VCO-1 waveform"
+setting "jp vco1 wave control" category "VCO-1"
+setting "jp vco1 wave control" description "Triangle; sawtooth; pulse, its width the PWM's; or square."
+setting "jp vco1 wave control" options "triangle, sawtooth, pulse, square"
+set "jp vco1 wave control" "choice" -- 2
+set "jp vco1" "frame" -- 1
+modulate --name "jp vco1 wave control option 1 to jp vco1 frame" "jp vco1 wave control" "option 1" "jp vco1" "frame" -- 0 -1
+combines "jp vco1 wave control option 1 to jp vco1 frame" adds
+insert "gain" free --name "jp vco1 out" --flow "Jupiter-8"
+connect "jp vco1" "audio" "jp vco1 out" "audio"
+insert "gain" free --name "jp vco1 b taken" --flow "Jupiter-8"
+connect "jp vco1 b" "audio" "jp vco1 b taken" "audio"
+set "jp vco1 b taken" "amplitude" -- 0
+modulate --name "jp vco1 wave control option 3 to jp vco1 b taken amplitude" "jp vco1 wave control" "option 3" "jp vco1 b taken" "amplitude" -- 0 1
+combines "jp vco1 wave control option 3 to jp vco1 b taken amplitude" adds
+modulate --name "jp vco1 wave control option 4 to jp vco1 b taken amplitude" "jp vco1 wave control" "option 4" "jp vco1 b taken" "amplitude" -- 0 1
+combines "jp vco1 wave control option 4 to jp vco1 b taken amplitude" adds
+insert "gain" free --name "jp vco1 b flipped" --flow "Jupiter-8"
+connect "jp vco1 b taken" "audio" "jp vco1 b flipped" "audio"
+set "jp vco1 b flipped" "amplitude" -- -1
+connect "jp vco1 b flipped" "audio" "jp vco1 out" "audio"
+insert "control" free --name "jp sync control" --flow "Jupiter-8"
+setting "jp sync control" type "choice"
+setting "jp sync control" label "VCO-2 sync"
+setting "jp sync control" category "VCO-2"
+setting "jp sync control" description "On, VCO-2 starts its cycle afresh with each of VCO-1's, so it plays at VCO-1's pitch and its own range, tune, and the VCO modulator set its harmonics: sweep it with ENV-1 for the tearing sync sound."
+setting "jp sync control" options "off, on"
+set "jp sync control" "choice" -- 1
+setting "jp vco2" sync hard
+setting "jp vco2 b" sync hard
+insert "gain" free --name "jp sync" --flow "Jupiter-8"
+connect "jp vco1" "phase" "jp sync" "audio"
+modulate --name "jp sync control option 2 to jp sync amplitude" "jp sync control" "option 2" "jp sync" "amplitude" -- 0 1
+insert "control" free --name "jp vco2 range control" --flow "Jupiter-8"
+setting "jp vco2 range control" type "choice"
+setting "jp vco2 range control" label "VCO-2 range"
+setting "jp vco2 range control" category "VCO-2"
+setting "jp vco2 range control" description "The octave, in feet: 8' plays the key as written, 16' an octave below, 4' and 2' above; low drops it 7 octaves, below hearing, a slow wave for cross mod, still following the keys."
+setting "jp vco2 range control" options "low, 16', 8', 4', 2'"
+set "jp vco2 range control" "choice" -- 3
+insert "map" free --name "jp vco2 ranges" --flow "Jupiter-8"
+setting "jp vco2 ranges" entries 5
+set "jp vco2 ranges" "entry 1 in" -- 1
+set "jp vco2 ranges" "entry 1 out" -- -84
+set "jp vco2 ranges" "entry 2 in" -- 2
+set "jp vco2 ranges" "entry 2 out" -- -12
+set "jp vco2 ranges" "entry 3 in" -- 3
+set "jp vco2 ranges" "entry 3 out" -- 0
+set "jp vco2 ranges" "entry 4 in" -- 4
+set "jp vco2 ranges" "entry 4 out" -- 12
+set "jp vco2 ranges" "entry 5 in" -- 5
+set "jp vco2 ranges" "entry 5 out" -- 24
+modulate --name "jp vco2 range control choice to jp vco2 ranges in" "jp vco2 range control" "choice" "jp vco2 ranges" "in" -- 1 5
+modulate --name "jp vco2 ranges out to jp vco2 pitch" "jp vco2 ranges" "out" "jp vco2" "pitch" -- -84 24
+modulate --name "jp vco2 ranges out to jp vco2 b pitch" "jp vco2 ranges" "out" "jp vco2 b" "pitch" -- -84 24
+insert "control" free --name "jp vco2 fine control" --flow "Jupiter-8"
+setting "jp vco2 fine control" type "number"
+setting "jp vco2 fine control" label "VCO-2 fine tune"
+setting "jp vco2 fine control" category "VCO-2"
+setting "jp vco2 fine control" description "From -5 to 5: VCO-2 against VCO-1, a semitone either way at the ends. At {value}, {20 * value} cents."
+setting "jp vco2 fine control" lowest -- -5
+setting "jp vco2 fine control" highest -- 5
+set "jp vco2 fine control" "value" -- 0.35
+modulate --name "jp vco2 fine control value to jp vco2 pitch" "jp vco2 fine control" "value" "jp vco2" "pitch" -- -1 1
+modulate --name "jp vco2 fine control value to jp vco2 b pitch" "jp vco2 fine control" "value" "jp vco2 b" "pitch" -- -1 1
+insert "control" free --name "jp vco2 wave control" --flow "Jupiter-8"
+setting "jp vco2 wave control" type "choice"
+setting "jp vco2 wave control" label "VCO-2 waveform"
+setting "jp vco2 wave control" category "VCO-2"
+setting "jp vco2 wave control" description "Sine; sawtooth; pulse, its width the PWM's; or noise, white."
+setting "jp vco2 wave control" options "sine, sawtooth, pulse, noise"
+set "jp vco2 wave control" "choice" -- 2
+set "jp vco2" "frame" -- 1
+modulate --name "jp vco2 wave control option 1 to jp vco2 frame" "jp vco2 wave control" "option 1" "jp vco2" "frame" -- 0 -1
+combines "jp vco2 wave control option 1 to jp vco2 frame" adds
+insert "gain" free --name "jp vco2 main" --flow "Jupiter-8"
+connect "jp vco2" "audio" "jp vco2 main" "audio"
+modulate --name "jp vco2 wave control option 4 to jp vco2 main amplitude" "jp vco2 wave control" "option 4" "jp vco2 main" "amplitude" -- 1 0
+connect "jp vco2 main" "audio" "jp vco2 out" "audio"
+insert "gain" free --name "jp vco2 b taken" --flow "Jupiter-8"
+connect "jp vco2 b" "audio" "jp vco2 b taken" "audio"
+modulate --name "jp vco2 wave control option 3 to jp vco2 b taken amplitude" "jp vco2 wave control" "option 3" "jp vco2 b taken" "amplitude" -- 0 1
+insert "gain" free --name "jp vco2 b flipped" --flow "Jupiter-8"
+connect "jp vco2 b taken" "audio" "jp vco2 b flipped" "audio"
+set "jp vco2 b flipped" "amplitude" -- -1
+connect "jp vco2 b flipped" "audio" "jp vco2 out" "audio"
+insert "gain" free --name "jp vco2 noise" --flow "Jupiter-8"
+connect "jp noise" "audio" "jp vco2 noise" "audio"
+modulate --name "jp vco2 wave control option 4 to jp vco2 noise amplitude" "jp vco2 wave control" "option 4" "jp vco2 noise" "amplitude" -- 0 1
+connect "jp vco2 noise" "audio" "jp vco2 out" "audio"
+connect "jp sync" "audio" "jp vco2" "sync"
+connect "jp sync" "audio" "jp vco2 b" "sync"
+insert "control" free --name "jp pwm control" --flow "Jupiter-8"
+setting "jp pwm control" type "number"
+setting "jp pwm control" label "PWM"
+setting "jp pwm control" category "PWM"
+setting "jp pwm control" description "From 0 to 10: the pulses' width, from a square at 0 to 5 percent at 10, set by hand, swung that far and back by the LFO, or narrowed by ENV-1 as it rises. At {value}, by hand, {50 - 4.5 * value} percent."
+setting "jp pwm control" lowest -- 0
+setting "jp pwm control" highest -- 10
+set "jp pwm control" "value" -- 0
+insert "control" free --name "jp pwm source control" --flow "Jupiter-8"
+setting "jp pwm source control" type "choice"
+setting "jp pwm source control" label "PWM source"
+setting "jp pwm source control" category "PWM"
+setting "jp pwm source control" description "What sets the width: the LFO, ENV-1, or the knob by hand."
+setting "jp pwm source control" options "LFO, ENV-1, manual"
+set "jp pwm source control" "choice" -- 3
+insert "constant" free --name "jp pwm swing" --flow "Jupiter-8"
+set "jp pwm swing" "value" -- 0
+modulate --name "jp lfo audio to jp pwm swing value" "jp lfo" "audio" "jp pwm swing" "value" -- 0 1
+insert "gain" free --name "jp pwm narrowing" --flow "Jupiter-8"
+insert "gain" free --name "jp pwm by lfo" --flow "Jupiter-8"
+connect "jp pwm swing" "out" "jp pwm by lfo" "audio"
+modulate --name "jp pwm source control option 1 to jp pwm by lfo amplitude" "jp pwm source control" "option 1" "jp pwm by lfo" "amplitude" -- 0 1
+connect "jp pwm by lfo" "audio" "jp pwm narrowing" "audio"
+insert "gain" free --name "jp pwm by env" --flow "Jupiter-8"
+connect "jp env 1" "level" "jp pwm by env" "audio"
+modulate --name "jp pwm source control option 2 to jp pwm by env amplitude" "jp pwm source control" "option 2" "jp pwm by env" "amplitude" -- 0 1
+connect "jp pwm by env" "audio" "jp pwm narrowing" "audio"
+insert "constant" free --name "jp pwm by hand" --flow "Jupiter-8"
+set "jp pwm by hand" "value" -- 0
+modulate --name "jp pwm source control option 3 to jp pwm by hand value" "jp pwm source control" "option 3" "jp pwm by hand" "value" -- 0 1
+connect "jp pwm by hand" "out" "jp pwm narrowing" "audio"
+set "jp pwm narrowing" "amplitude" -- 0
+insert "function" free --name "jp pwm control law" --flow "Jupiter-8"
+setting "jp pwm control law" formula "x"
+modulate --name "jp pwm control value to jp pwm control law x" "jp pwm control" "value" "jp pwm control law" "x" -- 0 1
+modulate --name "jp pwm control law out to jp pwm narrowing amplitude" "jp pwm control law" "out" "jp pwm narrowing" "amplitude" -- 0.0 1.0
+combines "jp pwm control law out to jp pwm narrowing amplitude" adds
+insert "gain" free --name "jp pwm to vco1" --flow "Jupiter-8"
+connect "jp pwm narrowing" "audio" "jp pwm to vco1" "audio"
+modulate --name "jp vco1 wave control option 3 to jp pwm to vco1 amplitude" "jp vco1 wave control" "option 3" "jp pwm to vco1" "amplitude" -- 0 1
+modulate --name "jp pwm to vco1 audio to jp vco1 b phase" "jp pwm to vco1" "audio" "jp vco1 b" "phase" -- 0.45 -0.45
+insert "gain" free --name "jp pwm to vco2" --flow "Jupiter-8"
+connect "jp pwm narrowing" "audio" "jp pwm to vco2" "audio"
+modulate --name "jp vco2 wave control option 3 to jp pwm to vco2 amplitude" "jp vco2 wave control" "option 3" "jp pwm to vco2" "amplitude" -- 0 1
+modulate --name "jp pwm to vco2 audio to jp vco2 b phase" "jp pwm to vco2" "audio" "jp vco2 b" "phase" -- 0.45 -0.45
+insert "control" free --name "jp source mix control" --flow "Jupiter-8"
+setting "jp source mix control" type "number"
+setting "jp source mix control" label "source mixer"
+setting "jp source mix control" category "Source mixer"
+setting "jp source mix control" description "From 0 to 10: VCO-1 alone at 0, both at full at 5, VCO-2 alone at 10. At {value}, VCO-1 at {100 * min(1, 2 - value / 5)} percent and VCO-2 at {100 * min(1, value / 5)}."
+setting "jp source mix control" lowest -- 0
+setting "jp source mix control" highest -- 10
+set "jp source mix control" "value" -- 5
+insert "gain" free --name "jp mixer" --flow "Jupiter-8"
+insert "gain" free --name "jp mix vco1" --flow "Jupiter-8"
+connect "jp vco1 out" "audio" "jp mix vco1" "audio"
+set "jp mix vco1" "amplitude" -- 0
+insert "function" free --name "jp mix vco1 law" --flow "Jupiter-8"
+setting "jp mix vco1 law" formula "0.5 * min(1, 2 - 2 * x)"
+modulate --name "jp source mix control value to jp mix vco1 law x" "jp source mix control" "value" "jp mix vco1 law" "x" -- 0 1
+modulate --name "jp mix vco1 law out to jp mix vco1 amplitude" "jp mix vco1 law" "out" "jp mix vco1" "amplitude" -- 0.0 0.5
+combines "jp mix vco1 law out to jp mix vco1 amplitude" adds
+connect "jp mix vco1" "audio" "jp mixer" "audio"
+insert "gain" free --name "jp mix vco2" --flow "Jupiter-8"
+connect "jp vco2 out" "audio" "jp mix vco2" "audio"
+set "jp mix vco2" "amplitude" -- 0
+insert "function" free --name "jp mix vco2 law" --flow "Jupiter-8"
+setting "jp mix vco2 law" formula "0.5 * min(1, 2 * x)"
+modulate --name "jp source mix control value to jp mix vco2 law x" "jp source mix control" "value" "jp mix vco2 law" "x" -- 0 1
+modulate --name "jp mix vco2 law out to jp mix vco2 amplitude" "jp mix vco2 law" "out" "jp mix vco2" "amplitude" -- 0.0 0.5
+combines "jp mix vco2 law out to jp mix vco2 amplitude" adds
+connect "jp mix vco2" "audio" "jp mixer" "audio"
+insert "high pass 6 dB" free --name "jp hpf" --flow "Jupiter-8"
+connect "jp mixer" "audio" "jp hpf" "audio"
+insert "control" free --name "jp hpf cutoff control" --flow "Jupiter-8"
+setting "jp hpf cutoff control" type "number"
+setting "jp hpf cutoff control" label "HPF cutoff"
+setting "jp hpf cutoff control" category "HPF"
+setting "jp hpf cutoff control" description "From 0 to 10: a high pass without resonance, thinning the bass, from 10 Hz at 0, which is off, to 2 kHz at 10. At {value}, {10 * 200 ^ (value / 10)} Hz."
+setting "jp hpf cutoff control" lowest -- 0
+setting "jp hpf cutoff control" highest -- 10
+set "jp hpf cutoff control" "value" -- 0
+set "jp hpf" "cutoff" -- 0
+insert "function" free --name "jp hpf cutoff control law" --flow "Jupiter-8"
+setting "jp hpf cutoff control law" formula "10 * 200 ^ x"
+modulate --name "jp hpf cutoff control value to jp hpf cutoff control law x" "jp hpf cutoff control" "value" "jp hpf cutoff control law" "x" -- 0 1
+modulate --name "jp hpf cutoff control law out to jp hpf cutoff" "jp hpf cutoff control law" "out" "jp hpf" "cutoff" -- 10.0 2000.0
+combines "jp hpf cutoff control law out to jp hpf cutoff" adds
+insert "control" free --name "jp vcf slope control" --flow "Jupiter-8"
+setting "jp vcf slope control" type "choice"
+setting "jp vcf slope control" label "VCF slope"
+setting "jp vcf slope control" category "VCF"
+setting "jp vcf slope control" description "12 dB an octave, brighter and rounder, or 24 dB, the fuller low pass."
+setting "jp vcf slope control" options "12 dB, 24 dB"
+set "jp vcf slope control" "choice" -- 2
+insert "ladder low pass 12 dB" free --name "jp vcf 12" --flow "Jupiter-8"
+insert "ladder low pass 24 dB" free --name "jp vcf 24" --flow "Jupiter-8"
+insert "gain" free --name "jp vcf out" --flow "Jupiter-8"
+connect "jp hpf" "audio" "jp vcf 12" "audio"
+insert "gain" free --name "jp vcf 12 on" --flow "Jupiter-8"
+connect "jp vcf 12" "audio" "jp vcf 12 on" "audio"
+modulate --name "jp vcf slope control option 1 to jp vcf 12 on amplitude" "jp vcf slope control" "option 1" "jp vcf 12 on" "amplitude" -- 0 1
+connect "jp vcf 12 on" "audio" "jp vcf out" "audio"
+connect "jp hpf" "audio" "jp vcf 24" "audio"
+insert "gain" free --name "jp vcf 24 on" --flow "Jupiter-8"
+connect "jp vcf 24" "audio" "jp vcf 24 on" "audio"
+modulate --name "jp vcf slope control option 2 to jp vcf 24 on amplitude" "jp vcf slope control" "option 2" "jp vcf 24 on" "amplitude" -- 0 1
+connect "jp vcf 24 on" "audio" "jp vcf out" "audio"
+insert "function" free --name "jp cutoff octaves" --flow "Jupiter-8"
+setting "jp cutoff octaves" range any
+setting "jp cutoff octaves" formula "2 ^ x"
+set "jp vcf 24" "cutoff" -- 20
+modulate --name "jp cutoff octaves out to jp vcf 24 cutoff" "jp cutoff octaves" "out" "jp vcf 24" "cutoff" -- 0.5 2
+combines "jp cutoff octaves out to jp vcf 24 cutoff" multiplies
+set "jp vcf 12" "cutoff" -- 20
+modulate --name "jp cutoff octaves out to jp vcf 12 cutoff" "jp cutoff octaves" "out" "jp vcf 12" "cutoff" -- 0.5 2
+combines "jp cutoff octaves out to jp vcf 12 cutoff" multiplies
+insert "control" free --name "jp vcf cutoff control" --flow "Jupiter-8"
+setting "jp vcf cutoff control" type "number"
+setting "jp vcf cutoff control" label "VCF cutoff"
+setting "jp vcf cutoff control" category "VCF"
+setting "jp vcf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4 before the envelope, LFO, and key follow move it."
+setting "jp vcf cutoff control" lowest -- 0
+setting "jp vcf cutoff control" highest -- 10
+set "jp vcf cutoff control" "value" -- 6
+modulate --name "jp vcf cutoff control value to jp cutoff octaves x" "jp vcf cutoff control" "value" "jp cutoff octaves" "x" -- 0 10
+insert "control" free --name "jp vcf res control" --flow "Jupiter-8"
+setting "jp vcf res control" type "number"
+setting "jp vcf res control" label "VCF resonance"
+setting "jp vcf res control" category "VCF"
+setting "jp vcf res control" description "From 0 to 10: a peak at the cutoff, ringing on its own near 10. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}."
+setting "jp vcf res control" lowest -- 0
+setting "jp vcf res control" highest -- 10
+set "jp vcf res control" "value" -- 0
+set "jp vcf 12" "Q" -- 0
+set "jp vcf 24" "Q" -- 0
+insert "function" free --name "jp vcf res control law" --flow "Jupiter-8"
+setting "jp vcf res control law" formula "0.5 * 800 ^ (x ^ 1.5)"
+modulate --name "jp vcf res control value to jp vcf res control law x" "jp vcf res control" "value" "jp vcf res control law" "x" -- 0 1
+modulate --name "jp vcf res control law out to jp vcf 24 Q" "jp vcf res control law" "out" "jp vcf 24" "Q" -- 0.5 400.0
+combines "jp vcf res control law out to jp vcf 24 Q" adds
+modulate --name "jp vcf res control law out to jp vcf 12 Q" "jp vcf res control law" "out" "jp vcf 12" "Q" -- 0.5 400.0
+insert "control" free --name "jp vcf env source control" --flow "Jupiter-8"
+setting "jp vcf env source control" type "choice"
+setting "jp vcf env source control" label "VCF envelope source"
+setting "jp vcf env source control" category "VCF"
+setting "jp vcf env source control" description "Which envelope moves the cutoff: ENV-1, or ENV-2, the VCA's."
+setting "jp vcf env source control" options "ENV-1, ENV-2"
+set "jp vcf env source control" "choice" -- 1
+insert "control" free --name "jp vcf env control" --flow "Jupiter-8"
+setting "jp vcf env control" type "number"
+setting "jp vcf env control" label "VCF envelope modulation"
+setting "jp vcf env control" category "VCF"
+setting "jp vcf env control" description "From 0 to 10: how far the envelope opens the cutoff, an octave a step. At {value}, {value} octaves at the envelope's top."
+setting "jp vcf env control" lowest -- 0
+setting "jp vcf env control" highest -- 10
+set "jp vcf env control" "value" -- 3
+insert "gain" free --name "jp vcf env depth" --flow "Jupiter-8"
+insert "gain" free --name "jp vcf env 1" --flow "Jupiter-8"
+connect "jp env 1" "level" "jp vcf env 1" "audio"
+modulate --name "jp vcf env source control option 1 to jp vcf env 1 amplitude" "jp vcf env source control" "option 1" "jp vcf env 1" "amplitude" -- 0 1
+connect "jp vcf env 1" "audio" "jp vcf env depth" "audio"
+insert "gain" free --name "jp vcf env 2" --flow "Jupiter-8"
+connect "jp env 2" "level" "jp vcf env 2" "audio"
+modulate --name "jp vcf env source control option 2 to jp vcf env 2 amplitude" "jp vcf env source control" "option 2" "jp vcf env 2" "amplitude" -- 0 1
+connect "jp vcf env 2" "audio" "jp vcf env depth" "audio"
+set "jp vcf env depth" "amplitude" -- 0
+insert "function" free --name "jp vcf env control law" --flow "Jupiter-8"
+setting "jp vcf env control law" formula "x"
+modulate --name "jp vcf env control value to jp vcf env control law x" "jp vcf env control" "value" "jp vcf env control law" "x" -- 0 1
+modulate --name "jp vcf env control law out to jp vcf env depth amplitude" "jp vcf env control law" "out" "jp vcf env depth" "amplitude" -- 0.0 1.0
+combines "jp vcf env control law out to jp vcf env depth amplitude" adds
+modulate --name "jp vcf env depth audio to jp cutoff octaves x" "jp vcf env depth" "audio" "jp cutoff octaves" "x" -- -10 10
+insert "control" free --name "jp vcf lfo control" --flow "Jupiter-8"
+setting "jp vcf lfo control" type "number"
+setting "jp vcf lfo control" label "VCF LFO modulation"
+setting "jp vcf lfo control" category "VCF"
+setting "jp vcf lfo control" description "From 0 to 10: how far the LFO moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves."
+setting "jp vcf lfo control" lowest -- 0
+setting "jp vcf lfo control" highest -- 10
+set "jp vcf lfo control" "value" -- 0
+insert "gain" free --name "jp vcf lfo depth" --flow "Jupiter-8"
+connect "jp lfo voice" "audio" "jp vcf lfo depth" "audio"
+set "jp vcf lfo depth" "amplitude" -- 0
+insert "function" free --name "jp vcf lfo control law" --flow "Jupiter-8"
+setting "jp vcf lfo control law" formula "x"
+modulate --name "jp vcf lfo control value to jp vcf lfo control law x" "jp vcf lfo control" "value" "jp vcf lfo control law" "x" -- 0 1
+modulate --name "jp vcf lfo control law out to jp vcf lfo depth amplitude" "jp vcf lfo control law" "out" "jp vcf lfo depth" "amplitude" -- 0.0 1.0
+combines "jp vcf lfo control law out to jp vcf lfo depth amplitude" adds
+modulate --name "jp vcf lfo depth audio to jp cutoff octaves x" "jp vcf lfo depth" "audio" "jp cutoff octaves" "x" -- -4 4
+insert "control" free --name "jp vcf key follow control" --flow "Jupiter-8"
+setting "jp vcf key follow control" type "number"
+setting "jp vcf key follow control" label "VCF key follow"
+setting "jp vcf key follow control" category "VCF"
+setting "jp vcf key follow control" description "From 0 to 10: how far the cutoff follows the keys, fully at 10, so the resonance whistles in tune. At {value}, {10 * value} percent."
+setting "jp vcf key follow control" lowest -- 0
+setting "jp vcf key follow control" highest -- 10
+set "jp vcf key follow control" "value" -- 5
+insert "gain" free --name "jp vcf tracking" --flow "Jupiter-8"
+connect "note" "pitch" "jp vcf tracking" "audio"
+set "jp vcf tracking" "amplitude" -- 0
+insert "function" free --name "jp vcf key follow control law" --flow "Jupiter-8"
+setting "jp vcf key follow control law" formula "x"
+modulate --name "jp vcf key follow control value to jp vcf key follow control law x" "jp vcf key follow control" "value" "jp vcf key follow control law" "x" -- 0 1
+modulate --name "jp vcf key follow control law out to jp vcf tracking amplitude" "jp vcf key follow control law" "out" "jp vcf tracking" "amplitude" -- 0.0 1.0
+combines "jp vcf key follow control law out to jp vcf tracking amplitude" adds
+modulate --name "jp vcf tracking audio to jp cutoff octaves x" "jp vcf tracking" "audio" "jp cutoff octaves" "x" -- -0.08333333333333333 0.08333333333333333
+insert "control" free --name "jp vca lfo control" --flow "Jupiter-8"
+setting "jp vca lfo control" type "number"
+setting "jp vca lfo control" label "VCA LFO modulation"
+setting "jp vca lfo control" category "VCA"
+setting "jp vca lfo control" description "From 0 to 10: tremolo, the LFO swinging the loudness, by half either way at 10. At {value}, from {20 * log10(1 - value / 20)} to {20 * log10(1 + value / 20)} dB."
+setting "jp vca lfo control" lowest -- 0
+setting "jp vca lfo control" highest -- 10
+set "jp vca lfo control" "value" -- 0
+insert "gain" free --name "jp tremolo" --flow "Jupiter-8"
+connect "jp vcf out" "audio" "jp tremolo" "audio"
+insert "gain" free --name "jp tremolo depth" --flow "Jupiter-8"
+connect "jp lfo voice" "audio" "jp tremolo depth" "audio"
+set "jp tremolo depth" "amplitude" -- 0
+insert "function" free --name "jp vca lfo control law" --flow "Jupiter-8"
+setting "jp vca lfo control law" formula "x"
+modulate --name "jp vca lfo control value to jp vca lfo control law x" "jp vca lfo control" "value" "jp vca lfo control law" "x" -- 0 1
+modulate --name "jp vca lfo control law out to jp tremolo depth amplitude" "jp vca lfo control law" "out" "jp tremolo depth" "amplitude" -- 0.0 1.0
+combines "jp vca lfo control law out to jp tremolo depth amplitude" adds
+modulate --name "jp tremolo depth audio to jp tremolo amplitude" "jp tremolo depth" "audio" "jp tremolo" "amplitude" -- -0.5 0.5
+combines "jp tremolo depth audio to jp tremolo amplitude" adds
+insert "gain" free --name "jp vca" --flow "Jupiter-8"
+connect "jp tremolo" "audio" "jp vca" "audio"
+modulate --name "jp env 2 level to jp vca amplitude" "jp env 2" "level" "jp vca" "amplitude" -- 0 1
+set "jp vca" "dB" -- -0.8
+insert "control" free --name "jp vca level control" --flow "Jupiter-8"
+setting "jp vca level control" type "number"
+setting "jp vca level control" label "VCA level"
+setting "jp vca level control" category "VCA"
+setting "jp vca level control" description "From 0 to 10: how loud, as it comes at 5. At {value}, {20 * log10(value / 5 + 0.000001)} dB."
+setting "jp vca level control" lowest -- 0
+setting "jp vca level control" highest -- 10
+set "jp vca level control" "value" -- 5
+insert "function" free --name "jp vca level control law" --flow "Jupiter-8"
+setting "jp vca level control law" formula "2 * x"
+modulate --name "jp vca level control value to jp vca level control law x" "jp vca level control" "value" "jp vca level control law" "x" -- 0 1
+modulate --name "jp vca level control law out to jp vca amplitude" "jp vca level control law" "out" "jp vca" "amplitude" -- 0.0 2.0
+combines "jp vca level control law out to jp vca amplitude" multiplies
+connect "jp vca" "audio" "voice sum" "audio"
+insert "control" free --name "jp env1 attack control" --flow "Jupiter-8"
+setting "jp env1 attack control" type "number"
+setting "jp env1 attack control" label "ENV-1 attack"
+setting "jp env1 attack control" category "ENV-1"
+setting "jp env1 attack control" description "From 0 to 10: from 1 millisecond to 5 seconds in equal ratios. At {value}, {0.001 * 5000 ^ (value / 10)} seconds."
+setting "jp env1 attack control" lowest -- 0
+setting "jp env1 attack control" highest -- 10
+set "jp env1 attack control" "value" -- 0
+insert "function" free --name "jp env1 attack control law" --flow "Jupiter-8"
+setting "jp env1 attack control law" formula "0.001 * 5000 ^ x"
+modulate --name "jp env1 attack control value to jp env1 attack control law x" "jp env1 attack control" "value" "jp env1 attack control law" "x" -- 0 1
+modulate --name "jp env1 attack control law out to jp env 1 attack" "jp env1 attack control law" "out" "jp env 1" "attack" -- 0.001 5.0
+combines "jp env1 attack control law out to jp env 1 attack" adds
+insert "control" free --name "jp env1 decay control" --flow "Jupiter-8"
+setting "jp env1 decay control" type "number"
+setting "jp env1 decay control" label "ENV-1 decay"
+setting "jp env1 decay control" category "ENV-1"
+setting "jp env1 decay control" description "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "jp env1 decay control" lowest -- 0
+setting "jp env1 decay control" highest -- 10
+set "jp env1 decay control" "value" -- 5
+insert "function" free --name "jp env1 decay control law" --flow "Jupiter-8"
+setting "jp env1 decay control law" formula "0.001 * 10000 ^ x"
+modulate --name "jp env1 decay control value to jp env1 decay control law x" "jp env1 decay control" "value" "jp env1 decay control law" "x" -- 0 1
+modulate --name "jp env1 decay control law out to jp env 1 decay" "jp env1 decay control law" "out" "jp env 1" "decay" -- 0.001 10.0
+combines "jp env1 decay control law out to jp env 1 decay" adds
+insert "control" free --name "jp env1 sustain control" --flow "Jupiter-8"
+setting "jp env1 sustain control" type "number"
+setting "jp env1 sustain control" label "ENV-1 sustain"
+setting "jp env1 sustain control" category "ENV-1"
+setting "jp env1 sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "jp env1 sustain control" lowest -- 0
+setting "jp env1 sustain control" highest -- 10
+set "jp env1 sustain control" "value" -- 3
+insert "function" free --name "jp env1 sustain control law" --flow "Jupiter-8"
+setting "jp env1 sustain control law" formula "x"
+modulate --name "jp env1 sustain control value to jp env1 sustain control law x" "jp env1 sustain control" "value" "jp env1 sustain control law" "x" -- 0 1
+modulate --name "jp env1 sustain control law out to jp env 1 sustain" "jp env1 sustain control law" "out" "jp env 1" "sustain" -- 0.0 1.0
+combines "jp env1 sustain control law out to jp env 1 sustain" adds
+insert "control" free --name "jp env1 release control" --flow "Jupiter-8"
+setting "jp env1 release control" type "number"
+setting "jp env1 release control" label "ENV-1 release"
+setting "jp env1 release control" category "ENV-1"
+setting "jp env1 release control" description "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "jp env1 release control" lowest -- 0
+setting "jp env1 release control" highest -- 10
+set "jp env1 release control" "value" -- 4
+insert "function" free --name "jp env1 release control law" --flow "Jupiter-8"
+setting "jp env1 release control law" formula "0.001 * 10000 ^ x"
+modulate --name "jp env1 release control value to jp env1 release control law x" "jp env1 release control" "value" "jp env1 release control law" "x" -- 0 1
+modulate --name "jp env1 release control law out to jp env 1 release" "jp env1 release control law" "out" "jp env 1" "release" -- 0.001 10.0
+combines "jp env1 release control law out to jp env 1 release" adds
+insert "control" free --name "jp env1 key follow control" --flow "Jupiter-8"
+setting "jp env1 key follow control" type "choice"
+setting "jp env1 key follow control" label "ENV-1 key follow"
+setting "jp env1 key follow control" category "ENV-1"
+setting "jp env1 key follow control" description "On, higher keys shorten the attack, decay, and release and lower keys lengthen them: half as long two octaves above A 4, twice as long two below."
+setting "jp env1 key follow control" options "off, on"
+set "jp env1 key follow control" "choice" -- 1
+insert "gain" free --name "jp env1 key" --flow "Jupiter-8"
+connect "note" "pitch" "jp env1 key" "audio"
+modulate --name "jp env1 key follow control option 2 to jp env1 key amplitude" "jp env1 key follow control" "option 2" "jp env1 key" "amplitude" -- 0 1
+insert "function" free --name "jp env1 key law" --flow "Jupiter-8"
+setting "jp env1 key law" range any
+setting "jp env1 key law" formula "2 ^ (0 - x / 24)"
+modulate --name "jp env1 key audio to jp env1 key law x" "jp env1 key" "audio" "jp env1 key law" "x" -- -1 1
+modulate --name "jp env1 key law out to jp env 1 attack" "jp env1 key law" "out" "jp env 1" "attack" -- 0.9715319411536059 1.029302236643492
+combines "jp env1 key law out to jp env 1 attack" multiplies
+modulate --name "jp env1 key law out to jp env 1 decay" "jp env1 key law" "out" "jp env 1" "decay" -- 0.9715319411536059 1.029302236643492
+combines "jp env1 key law out to jp env 1 decay" multiplies
+modulate --name "jp env1 key law out to jp env 1 release" "jp env1 key law" "out" "jp env 1" "release" -- 0.9715319411536059 1.029302236643492
+combines "jp env1 key law out to jp env 1 release" multiplies
+insert "control" free --name "jp env2 attack control" --flow "Jupiter-8"
+setting "jp env2 attack control" type "number"
+setting "jp env2 attack control" label "ENV-2 attack"
+setting "jp env2 attack control" category "ENV-2"
+setting "jp env2 attack control" description "From 0 to 10: from 1 millisecond to 5 seconds in equal ratios. At {value}, {0.001 * 5000 ^ (value / 10)} seconds."
+setting "jp env2 attack control" lowest -- 0
+setting "jp env2 attack control" highest -- 10
+set "jp env2 attack control" "value" -- 0
+insert "function" free --name "jp env2 attack control law" --flow "Jupiter-8"
+setting "jp env2 attack control law" formula "0.001 * 5000 ^ x"
+modulate --name "jp env2 attack control value to jp env2 attack control law x" "jp env2 attack control" "value" "jp env2 attack control law" "x" -- 0 1
+modulate --name "jp env2 attack control law out to jp env 2 attack" "jp env2 attack control law" "out" "jp env 2" "attack" -- 0.001 5.0
+combines "jp env2 attack control law out to jp env 2 attack" adds
+insert "control" free --name "jp env2 decay control" --flow "Jupiter-8"
+setting "jp env2 decay control" type "number"
+setting "jp env2 decay control" label "ENV-2 decay"
+setting "jp env2 decay control" category "ENV-2"
+setting "jp env2 decay control" description "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "jp env2 decay control" lowest -- 0
+setting "jp env2 decay control" highest -- 10
+set "jp env2 decay control" "value" -- 5
+insert "function" free --name "jp env2 decay control law" --flow "Jupiter-8"
+setting "jp env2 decay control law" formula "0.001 * 10000 ^ x"
+modulate --name "jp env2 decay control value to jp env2 decay control law x" "jp env2 decay control" "value" "jp env2 decay control law" "x" -- 0 1
+modulate --name "jp env2 decay control law out to jp env 2 decay" "jp env2 decay control law" "out" "jp env 2" "decay" -- 0.001 10.0
+combines "jp env2 decay control law out to jp env 2 decay" adds
+insert "control" free --name "jp env2 sustain control" --flow "Jupiter-8"
+setting "jp env2 sustain control" type "number"
+setting "jp env2 sustain control" label "ENV-2 sustain"
+setting "jp env2 sustain control" category "ENV-2"
+setting "jp env2 sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "jp env2 sustain control" lowest -- 0
+setting "jp env2 sustain control" highest -- 10
+set "jp env2 sustain control" "value" -- 8
+insert "function" free --name "jp env2 sustain control law" --flow "Jupiter-8"
+setting "jp env2 sustain control law" formula "x"
+modulate --name "jp env2 sustain control value to jp env2 sustain control law x" "jp env2 sustain control" "value" "jp env2 sustain control law" "x" -- 0 1
+modulate --name "jp env2 sustain control law out to jp env 2 sustain" "jp env2 sustain control law" "out" "jp env 2" "sustain" -- 0.0 1.0
+combines "jp env2 sustain control law out to jp env 2 sustain" adds
+insert "control" free --name "jp env2 release control" --flow "Jupiter-8"
+setting "jp env2 release control" type "number"
+setting "jp env2 release control" label "ENV-2 release"
+setting "jp env2 release control" category "ENV-2"
+setting "jp env2 release control" description "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "jp env2 release control" lowest -- 0
+setting "jp env2 release control" highest -- 10
+set "jp env2 release control" "value" -- 4
+insert "function" free --name "jp env2 release control law" --flow "Jupiter-8"
+setting "jp env2 release control law" formula "0.001 * 10000 ^ x"
+modulate --name "jp env2 release control value to jp env2 release control law x" "jp env2 release control" "value" "jp env2 release control law" "x" -- 0 1
+modulate --name "jp env2 release control law out to jp env 2 release" "jp env2 release control law" "out" "jp env 2" "release" -- 0.001 10.0
+combines "jp env2 release control law out to jp env 2 release" adds
+insert "control" free --name "jp env2 key follow control" --flow "Jupiter-8"
+setting "jp env2 key follow control" type "choice"
+setting "jp env2 key follow control" label "ENV-2 key follow"
+setting "jp env2 key follow control" category "ENV-2"
+setting "jp env2 key follow control" description "On, higher keys shorten the attack, decay, and release and lower keys lengthen them: half as long two octaves above A 4, twice as long two below."
+setting "jp env2 key follow control" options "off, on"
+set "jp env2 key follow control" "choice" -- 1
+insert "gain" free --name "jp env2 key" --flow "Jupiter-8"
+connect "note" "pitch" "jp env2 key" "audio"
+modulate --name "jp env2 key follow control option 2 to jp env2 key amplitude" "jp env2 key follow control" "option 2" "jp env2 key" "amplitude" -- 0 1
+insert "function" free --name "jp env2 key law" --flow "Jupiter-8"
+setting "jp env2 key law" range any
+setting "jp env2 key law" formula "2 ^ (0 - x / 24)"
+modulate --name "jp env2 key audio to jp env2 key law x" "jp env2 key" "audio" "jp env2 key law" "x" -- -1 1
+modulate --name "jp env2 key law out to jp env 2 attack" "jp env2 key law" "out" "jp env 2" "attack" -- 0.9715319411536059 1.029302236643492
+combines "jp env2 key law out to jp env 2 attack" multiplies
+modulate --name "jp env2 key law out to jp env 2 decay" "jp env2 key law" "out" "jp env 2" "decay" -- 0.9715319411536059 1.029302236643492
+combines "jp env2 key law out to jp env 2 decay" multiplies
+modulate --name "jp env2 key law out to jp env 2 release" "jp env2 key law" "out" "jp env 2" "release" -- 0.9715319411536059 1.029302236643492
+combines "jp env2 key law out to jp env 2 release" multiplies
