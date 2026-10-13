@@ -96,7 +96,9 @@ CalmSynth-Factory's flows/RMPx CL.calmflow rebuilds a SynthEdit synthesizer of 2
 
 * **The wavetable oscillator's plain case,** nine single copies a voice, asked every feature every sample: about 30 ns a sample each with nothing modulating them, where a copy of a unison costs 3.3. It has a loop of its own (docs/modules/oscillators/wavetable.md, section 5), about 14 ns: the flow 231 to 205, the pad 114 to 103.
 
-What is left, on the pad at 103: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; each envelope's release on a cycle through a gain, the level heard back so that the release lasts its share of a full swing, about 10 points on the whole flow and keeping the envelope from standing still; and the rest spread over modulations, functions, strings, and filters.
+* **Every envelope's release on a cycle.** The flow fed each envelope's level, a sample late, through a gain into its release, so that a release lasts its share of a full swing, as RMPx's does. That put every envelope on a cycle, run a sample at a time, its shape made again every sample as its release input moved. An envelope's release may now be timed from full (docs/modules/modulators/envelope.md, section 3.4), and the flow and its programs, as version 1, use it, the same samples to the bit: the flow 206 to 176, the pad 103 to 91.
+
+What is left, on the pad at 91: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; and the rest spread over modulations, functions, strings, and filters. The flow builds each layer three times, poly, arpeggiated, and mono, and with the arpeggiators on, the poly and arpeggiated paths both run in every voice.
 
 ## 10. Tried, measured, and taken out
 
