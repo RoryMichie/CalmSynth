@@ -167,7 +167,7 @@ fn message(
             } else {
                 String::new()
             },
-            core: spec.is_core(),
+            core: document.is_core(id),
             modulation: spec.is_modulation(),
             flow: document.flow(id).map(ModuleId::number),
             face: document.flow(id).and_then(|flow| flows::face(document, flow, id)).map(|mut face| {
@@ -857,9 +857,16 @@ pub(crate) fn change_setting(
         .ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
     let changed = spec.with_setting(name, change).map_err(words)?;
     let forgotten = spec.forgets_rests(name, change);
+    let owns_voices = changed.owns_voices();
     document.replace(module, changed).map_err(words)?;
     for port in forgotten {
         document.forget_rest(module.port(port));
+    }
+    // A flow given voices of its own is a group (docs/ideas.md, section 2.6), whose notes become
+    // voices as a note within it says: one is made where it has none.
+    if owns_voices && document.group_note(Some(module)).is_none() {
+        let note = document.add(calmsynth_engine::modules::NoteSignals::default());
+        document.set_flow(note, Some(module)).map_err(words)?;
     }
     // A flow's wavetable control puts what it chooses into its oscillator.
     flows::apply_wavetable_choice(document, module)?;

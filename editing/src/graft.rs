@@ -48,7 +48,7 @@ fn sound_input(spec: &dyn ModuleSpec) -> Option<usize> {
 fn core_here(document: &Document, spec: &dyn ModuleSpec) -> Option<ModuleId> {
     document
         .modules()
-        .find(|(_, here)| here.is_core() && here.name() == spec.name())
+        .find(|&(id, here)| document.is_core(id) && here.name() == spec.name())
         .map(|(id, _)| id)
 }
 
@@ -103,7 +103,7 @@ pub fn graft_into(
     let mut picked = BTreeSet::new();
     for &id in chosen {
         let spec = from.module(id).ok_or("that patch has no such module")?;
-        if spec.is_core() {
+        if from.is_core(id) {
             return Err(format!("{} is in every patch, and cannot be inserted", name_of(id)));
         }
         if spec.is_modulation() {
@@ -115,7 +115,7 @@ pub fn graft_into(
         return Err("nothing is chosen".into());
     }
     let connections: Vec<(ConnectionId, Connection)> = from.connections().collect();
-    let is_core = |id: ModuleId| from.module(id).is_some_and(|s| s.is_core());
+    let is_core = |id: ModuleId| from.is_core(id);
     let is_modulation = |id: ModuleId| from.module(id).is_some_and(|s| s.is_modulation());
     // The modulations that come: those all of whose ends come, chosen, core, or another that
     // comes, with at least one chosen module among what they join, found until none is added.
@@ -207,8 +207,8 @@ pub fn graft_into(
             (true, input.audio)
         }
         Graft::Replace(module) => {
-            let spec = document.module(module).ok_or("there is no such module here")?;
-            if spec.is_core() {
+            document.module(module).ok_or("there is no such module here")?;
+            if document.is_core(module) {
                 return Err("a module every patch has is not replaced".into());
             }
             (true, true)
@@ -278,7 +278,7 @@ pub fn graft_into(
                 return Some(m.port(end.port));
             }
             let spec = from.module(end.module)?;
-            spec.is_core().then(|| core_here(document, spec)).flatten().map(|m| m.port(end.port))
+            from.is_core(end.module).then(|| core_here(document, spec)).flatten().map(|m| m.port(end.port))
         };
         match (from_in, to_in) {
             (true, true) => {}

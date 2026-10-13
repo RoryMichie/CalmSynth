@@ -130,3 +130,46 @@ fn groups_are_the_same_in_any_blocks_as_the_reference_and_split() {
         assert_same_bits(&in_turn, &whole);
     }
 }
+
+#[test]
+fn a_flow_given_voices_of_its_own_has_a_note_and_goes_through_a_file_with_it() {
+    use calmsynth_editing::flows::{insert_flow, make_flow, save_flow};
+    let mut patch = Document::new();
+    let output = patch.output();
+    let saw = patch.add(Oscillator::ratio(2.0).shaped(Shape::Saw));
+    patch.connect(saw.port(0), output.port(0)).unwrap();
+    let flow = make_flow(&mut patch, &[saw]).unwrap();
+    let set = |patch: &mut Document, module: ModuleId, setting: &str, chosen: u32| {
+        calmsynth_editing::edit(
+            patch,
+            calmsynth_protocol::Command::SetSetting {
+                module: module.number(),
+                setting: setting.into(),
+                value: calmsynth_protocol::SettingChange::Choice { chosen },
+            },
+        )
+        .unwrap();
+    };
+    // Its own voices, the third of the flow's voicings: a note is made within it.
+    set(&mut patch, flow, "voicing", 2);
+    assert_eq!(patch.groups(), [None, Some(flow)]);
+    let note = patch.group_note(Some(flow)).expect("the group's note");
+    assert_eq!(patch.flow(note), Some(flow));
+    assert!(!patch.is_core(note));
+    // Mono retriggering by its note, it plays as a mono patch of the saw alone.
+    set(&mut patch, note, "polyphony", 1);
+    let alone = render(&self::patch(false, Some(Polyphony::MonoRetrigger)), CONFIG, &[4000], &chord());
+    assert_same_bits(&render(&patch, CONFIG, &[4000], &chord()).both(), &alone.both());
+    // Saved and inserted into another patch, it is a group there with its own note, beside the
+    // other patch's own.
+    let path = std::env::temp_dir().join(format!("calmsynth-group-{}.calmflow", std::process::id()));
+    let path = path.to_str().unwrap();
+    save_flow(&mut patch, flow, path).unwrap();
+    let mut other = self::patch(true, None);
+    let made = insert_flow(&mut other, path, None).unwrap().made[0];
+    let _ = std::fs::remove_file(path);
+    assert_eq!(other.groups(), [None, Some(made)]);
+    let theirs = other.group_note(Some(made)).expect("the group's note, come with it");
+    assert_eq!(other.group_settings(Some(made)).polyphony, Polyphony::MonoRetrigger);
+    assert_ne!(Some(theirs), other.group_note(None));
+}

@@ -988,6 +988,13 @@ impl Document {
         Ok(())
     }
 
+    /// Whether a module is one every patch has, the patch's own and outside every flow: its
+    /// note, voice sum, or output. A note within a flow is a group's (docs/ideas.md, section
+    /// 2.6), and is not.
+    pub fn is_core(&self, id: ModuleId) -> bool {
+        self.modules.get(&id).is_some_and(|placed| placed.spec.is_core() && placed.flow.is_none())
+    }
+
     /// Whether a module is a flow set to play everything within it for all voices.
     fn plays_for_all_voices(&self, flow: ModuleId) -> bool {
         self.module(flow).is_some_and(|spec| spec.plays_within_for_all_voices())
