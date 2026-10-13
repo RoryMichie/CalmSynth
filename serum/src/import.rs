@@ -386,7 +386,7 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), steps: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), smoothed: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new() };
+    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), steps: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), smoothed: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new(), curved: BTreeMap::new() };
     b.build(patch, embedded, places);
     let macros: Vec<(usize, f32, String)> = (0..4)
         .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
@@ -430,6 +430,9 @@ fn macro_name(patch: &Patch, m: usize) -> String {
 }
 
 struct Builder {
+    /// The maps that bend Velo and Note# by the preset's curves, each with the lowest and highest
+    /// it gives, which a slot from it is set by, as a modulation spans its source's ends.
+    curved: BTreeMap<String, (f64, f64)>,
     /// Modules whose sound comes out of an output not called "audio": a crossfade's "out".
     outs: BTreeMap<String, &'static str>,
     /// Oscillators phase-modulated by another module, wired once every source is made: the
@@ -1230,6 +1233,12 @@ impl Builder {
                 // from -1 to 1: its 0 to 1 is the top half of that, so the slot's bottom is put as
                 // far below again.
                 let lo = if from.ends_with(" faded") || from.ends_with(" smoothed") { 2.0 * lo - hi } else { lo };
+                // A curved source gives out its curve's lowest to highest, where the slot spans 0
+                // to 1 of it.
+                let (lo, hi) = match self.curved.get(&from) {
+                    Some(&(a, b)) => (lo + (hi - lo) * a, lo + (hi - lo) * b),
+                    None => (lo, hi),
+                };
                 // Serum smooths an LFO into an oscillator's volume four times as quickly as into
                 // anything else (lfo::quicker).
                 let quick = from.ends_with(" smoothed") && matches!(PARAMS[d].0, "A Vol" | "B Vol" | "Sub Osc Level");
@@ -1239,6 +1248,10 @@ impl Builder {
                 if m.aux != 0 {
                     if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
                         let (alo, ahi) = if m.aux_mode == AuxMode::Inverted { (1.0, 0.0) } else { (0.0, 1.0) };
+                        let (alo, ahi) = match self.curved.get(&afrom) {
+                            Some(&(a, b)) => (alo + (ahi - alo) * a, alo + (ahi - alo) * b),
+                            None => (alo, ahi),
+                        };
                         for end in ["minimum", "maximum"] {
                             let aux = format!("{name} aux {end}");
                             self.modulate(&afrom, &aout, &name, end, alo, ahi, &aux);
@@ -1325,6 +1338,36 @@ impl Builder {
         name
     }
 
+    /// Velo or Note#, the note's output, or where the preset draws a curve for it, a map of the
+    /// MIDI value 0 to 127 to the curve's values (reference/serum-preset.md, section 2.12), made
+    /// once, with only the points where its slope turns.
+    fn curved_source(&mut self, name: &str, output: &str, curve: Option<&[f32]>) -> (String, String) {
+        let Some(curve) = curve else {
+            return ("note".into(), output.into());
+        };
+        if !self.curved.contains_key(name) {
+            let at = |k: usize| f64::from(curve[k]);
+            // Kept where the slope turns: elsewhere the line between the points kept is the curve.
+            let mut kept = vec![0usize];
+            kept.extend((1..127).filter(|&k| (at(k + 1) - 2.0 * at(k) + at(k - 1)).abs() > 1e-5));
+            kept.push(127);
+            self.add("map", name, Some(true));
+            self.setting(name, "entries", &kept.len().to_string());
+            self.setting(name, "lookup", "linear");
+            for (e, &k) in kept.iter().enumerate() {
+                self.set(name, &format!("entry {} in", e + 1), k as f64 / 127.0);
+                self.set(name, &format!("entry {} out", e + 1), at(k));
+            }
+            // The note's velocity is 0 to 1 already; its key, -69 to 58, is the MIDI key over 127
+            // as 0 to 1.
+            self.modulate("note", output, name, "in", 0.0, 1.0, &format!("{name} in"));
+            let lowest = kept.iter().map(|&k| at(k)).fold(f64::INFINITY, f64::min);
+            let highest = kept.iter().map(|&k| at(k)).fold(f64::NEG_INFINITY, f64::max);
+            self.curved.insert(name.to_string(), (lowest, highest));
+        }
+        (name.to_string(), "out".into())
+    }
+
     /// The module and output a Serum source is made as, made where it is not yet.
     fn source(&mut self, s: u16, patch: &Patch, targets: &mut Targets) -> Option<(String, String)> {
         match s {
@@ -1337,13 +1380,13 @@ impl Builder {
                 }
                 Some((lfo::faded(self, &name, n, &patch.lfos[n], patch, targets), "audio".into()))
             }
-            13 => Some(("note".into(), "velocity".into())),
+            13 => Some(self.curved_source("Velo curve", "velocity", patch.velocity_curve.as_deref())),
             // A value drawn at each note, the note's two random values, each over its whole range
             // as Serum's is over its; the patch is seeded by time, so they differ every time the
             // instance is made, as Serum's do.
             20 => Some(("note".into(), "random".into())),
             21 => Some(("note".into(), "random 2".into())),
-            14 => Some(("note".into(), "key".into())),
+            14 => Some(self.curved_source("Note# curve", "key", patch.note_curve.as_deref())),
             24..=27 => {
                 let m = (s - 24) as usize;
                 // A macro called as a module is ("REVERB" beside the reverb) is called "<name> macro".
@@ -1599,6 +1642,28 @@ mod tests {
         let steps = import(patch, &embedded, &Places { tables: scratch.clone(), noises: scratch.clone(), scratch: scratch.clone() }).steps;
         let _ = std::fs::remove_dir_all(&scratch);
         steps
+    }
+
+    /// Where the preset draws a curve for Note#, a slot from Note# comes through a map of the
+    /// MIDI key to the curve, kept only where its slope turns, and spans the curve's lowest to
+    /// highest as the slot spans 0 to 1.
+    #[test]
+    fn a_note_curve_bends_the_key_on_its_way_to_a_slot() {
+        let pitch = ModSlot { slot: 0, source: 14, aux: 0, destination: index("A CoarsePit") as u16, amount: 1.0, output: 1.0, bipolar: false, aux_mode: AuxMode::Multiply };
+        let mut patch = bandreject(vec![pitch]);
+        patch.note_curve = Some((0..128).map(|k| if k <= 24 { 0.0 } else if k <= 48 { 0.8 * (k - 24) as f32 / 24.0 } else { 0.8 }).collect());
+        let steps = imported(&patch);
+        let set = |name: &str| steps.iter().find_map(|step| match step {
+            Step::Set { module, input, value } if module == "Note# curve" && input == name => Some(*value),
+            _ => None,
+        });
+        assert!(steps.iter().any(|step| matches!(step, Step::Setting { module, setting, value } if module == "Note# curve" && setting == "entries" && value == "4")));
+        for (e, key, out) in [(1, 0.0, 0.0), (2, 24.0, 0.0), (3, 48.0, 0.8), (4, 127.0, 0.8)] {
+            assert!((set(&format!("entry {e} in")).unwrap() - key / 127.0).abs() < 1e-9);
+            assert!((set(&format!("entry {e} out")).unwrap() - out).abs() < 1e-6);
+        }
+        assert!(steps.iter().any(|step| matches!(step, Step::Modulate { from, output, to, minimum, maximum, .. }
+            if from == "Note# curve" && output == "out" && to == "A CoarsePit knob" && minimum.abs() < 1e-9 && (maximum - 0.8).abs() < 1e-6)));
     }
 
     /// Where a slot moves the Bandreject's Var, a map of Var multiplies each cutoff by 2^-w and

@@ -48,6 +48,25 @@ pub struct Patch {
     /// The tables of Osc A, Osc B, and the noise, by path under Serum Presets\Tables or Noises;
     /// empty where the preset carries its own.
     pub tables: [String; 3],
+    /// The curves Serum draws for Velo and Note# as sources, each the value at MIDI velocity or
+    /// key 0 to 127 (section 2.12); none where it is the straight line, k / 127.
+    pub velocity_curve: Option<Vec<f32>>,
+    pub note_curve: Option<Vec<f32>>,
+}
+
+/// Where the Velo and Note# sources' curves are: 128 floats each (section 2.12).
+pub const VELOCITY_CURVE: usize = 16_928;
+pub const NOTE_CURVE: usize = 17_440;
+
+/// A source's curve, 128 values, where the state holds it and it is not Serum's straight line,
+/// k / 127 (its last value the one before it, 126 / 127, in the init patch).
+fn source_curve(state: &[u8], at: usize) -> Option<Vec<f32>> {
+    let values: Vec<f32> = (0..128).map(|k| f32_at(state, at + 4 * k)).collect::<Option<_>>()?;
+    if values.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let straight = (0..127).all(|k| (values[k] - k as f32 / 127.0).abs() < 1e-4);
+    (!straight).then_some(values)
 }
 
 /// One slot of the mod matrix.
@@ -454,6 +473,8 @@ impl Patch {
             lfos,
             remaps,
             tables: [text_at(state, 15_368, 512), text_at(state, 15_880, 512), text_at(state, 16_392, 512)],
+            velocity_curve: source_curve(state, VELOCITY_CURVE),
+            note_curve: source_curve(state, NOTE_CURVE),
         })
     }
 
@@ -536,6 +557,27 @@ mod tests {
             put_f32(&mut b, at, 1.0);
             assert!(Patch::read(&b).unwrap().reverb_plate, "at {version}");
         }
+    }
+
+    #[test]
+    fn velo_and_note_curves_are_read_where_they_are_not_straight() {
+        let mut b = block(28_232, 0.1631);
+        for at in [VELOCITY_CURVE, NOTE_CURVE] {
+            for k in 0..128 {
+                put_f32(&mut b, at + 4 * k, k.min(126) as f32 / 127.0);
+            }
+        }
+        let p = Patch::read(&b).unwrap();
+        assert_eq!((p.velocity_curve.clone(), p.note_curve.clone()), (None, None));
+        // Preset A's: nothing to key 24, then a steep rise to key 47, then slowly to the top.
+        for k in 0..128 {
+            let v = if k <= 24 { 0.0 } else if k <= 47 { 0.035 * (k - 24) as f32 } else { 0.805 + 0.0024 * (k - 47) as f32 };
+            put_f32(&mut b, NOTE_CURVE + 4 * k, v);
+        }
+        let p = Patch::read(&b).unwrap();
+        assert_eq!(p.velocity_curve, None);
+        let curve = p.note_curve.unwrap();
+        assert_eq!((curve.len(), curve[24], curve[30]), (128, 0.0, 0.035 * 6.0));
     }
 
     #[test]

@@ -371,4 +371,10 @@ fn read(path: &str) {
         let pts: Vec<String> = r.points.iter().map(|q| format!("({:.3} {:.3} {:.2})", q.x, q.value, q.curve)).collect();
         println!("remap {letter}: {}", pts.join(" "));
     }
+    for (name, curve) in [("Velo", &p.velocity_curve), ("Note#", &p.note_curve)] {
+        if let Some(curve) = curve {
+            let every: Vec<String> = curve.iter().step_by(8).map(|v| format!("{v:.3}")).collect();
+            println!("{name} curve, every 8th from 0: {}", every.join(" "));
+        }
+    }
 }
