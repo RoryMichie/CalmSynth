@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 12,
+  "command": {
+    "kind": "import_dx7",
+    "path": "C:\\Sysex\\ROM1A.syx",
+    "voice": 11
+  }
+}

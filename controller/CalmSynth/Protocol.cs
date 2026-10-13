@@ -391,6 +391,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetInitPatch), "set_init_patch")]
 [JsonDerivedType(typeof(ResetInitPatch), "reset_init_patch")]
 [JsonDerivedType(typeof(ImportSerum), "import_serum")]
+[JsonDerivedType(typeof(ImportDx7), "import_dx7")]
 [JsonDerivedType(typeof(InsertFrom), "insert_from")]
 [JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
 [JsonDerivedType(typeof(Render), "render")]
@@ -534,6 +535,10 @@ public sealed record ResetInitPatch : Command;
 /// <summary>Replaces the patch with one the import makes from a Serum 1
 /// preset; the reply's said is the import's report.</summary>
 public sealed record ImportSerum(string Path) : Command;
+/// <summary>Replaces the patch with one the import makes from a voice of a
+/// file of DX7 sysex, by its number from 1; the reply's said is the import's
+/// report, the voice's name aside.</summary>
+public sealed record ImportDx7(string Path, uint Voice) : Command;
 /// <summary>Modules of a patch in a file, by their names there, added with
 /// the connections among them and joined where the place says, each that
 /// feeds nothing chosen joined there.</summary>

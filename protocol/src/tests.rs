@@ -893,6 +893,16 @@ fn requests() {
         ),
     );
     check(
+        "request-import-dx7",
+        request(
+            12,
+            Command::ImportDx7 {
+                path: r"C:\Sysex\ROM1A.syx".into(),
+                voice: 11,
+            },
+        ),
+    );
+    check(
         "request-insert-from",
         request(
             13,

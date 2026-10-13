@@ -1829,6 +1829,129 @@ public sealed partial class PatchTreeTests
         Assert.Empty(link.Sent);
     }
 
+    /// <summary>A bank dump of 32 voices with these names, the rest
+    /// "VOICE n".</summary>
+    internal static byte[] Bank(params string[] names)
+    {
+        var data = new byte[4096];
+        for (var k = 0; k < 32; k++)
+        {
+            var name = (k < names.Length ? names[k] : $"VOICE {k + 1}").PadRight(10);
+            System.Text.Encoding.ASCII.GetBytes(name, 0, 10, data, k * 128 + 118);
+        }
+        var sum = data.Aggregate(0, (total, b) => total + b);
+        return [0xF0, 0x43, 0x00, 0x09, 0x20, 0x00, .. data, (byte)(-sum & 0x7F), 0xF7];
+    }
+
+    /// <summary>A single voice dump of a voice with this name.</summary>
+    internal static byte[] Single(string name)
+    {
+        var data = new byte[155];
+        System.Text.Encoding.ASCII.GetBytes(name.PadRight(10), 0, 10, data, 145);
+        return [0xF0, 0x43, 0x00, 0x00, 0x01, 0x1B, .. data, 0, 0xF7];
+    }
+
+    [Fact]
+    public void Dx7SysexIsReadForItsVoicesNames()
+    {
+        Assert.Equal(["E.PIANO 1", "VOICE 2"], Dx7Sysex.Names(Bank("E.PIANO  1")).Take(2));
+        Assert.Equal(32, Dx7Sysex.Names(Bank()).Count);
+        // Messages in order, single voices among banks, and something else left out.
+        byte[] other = [0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7];
+        Assert.Equal(33, Dx7Sysex.Names([.. Single("SOLO"), .. other, .. Bank()]).Count);
+        Assert.Equal("SOLO", Dx7Sysex.Names([.. Single("SOLO"), .. Bank()])[0]);
+        // With no sysex: a bank's data, or a voice's.
+        Assert.Equal("VOICE 1", Dx7Sysex.Names(Bank()[6..4102])[0]);
+        Assert.Equal("SOLO", Dx7Sysex.Names(Single("SOLO")[6..161])[0]);
+        Assert.Empty(Dx7Sysex.Names([1, 2, 3]));
+    }
+
+    /// <summary>A folder of DX7 sysex, "A.syx" a bank and "B.syx" one voice,
+    /// with a patch and a text file that are not stepped to, and A
+    /// imported from it.</summary>
+    private static (ShellTestUi, FakeLink, string) ImportedDx7()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"calmsynth-dx7-{Environment.ProcessId}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "A.syx"), Bank("BRASS   1", "STRINGS 1"));
+        File.WriteAllBytes(Path.Combine(folder, "B.syx"), Single("SOLO"));
+        File.WriteAllText(Path.Combine(folder, "Other.calmsynth"), "");
+        File.WriteAllText(Path.Combine(folder, "notes.txt"), "");
+        PatchView.TestSysexPath = Path.Combine(folder, "A.syx");
+        try
+        {
+            var (ui, link) = Start();
+            ui.Press("ctrl+shift+p");
+            ui.Type("import dx");
+            ui.Press("enter");
+            ui.Expect("BRASS 1");
+            ui.Wait(50);
+            Assert.Equal(new ImportDx7(Path.Combine(folder, "A.syx"), 1), Assert.Single(link.Sent));
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null, Said: ["Algorithm 22."])));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
+            ui.Wait(50);
+            ui.Drain();
+            link.Sent.Clear();
+            return (ui, link, folder);
+        }
+        finally
+        {
+            PatchView.TestSysexPath = null;
+        }
+    }
+
+    [Fact]
+    public void ControlBracketsStepThroughABanksVoicesAndOnToTheNextFile()
+    {
+        var (ui, link, folder) = ImportedDx7();
+        using var _ui = ui;
+        ulong id = 1;
+        void Step(string key, string said, string file, uint voice)
+        {
+            ui.Press(key);
+            ui.Expect(said);
+            ui.Wait(50);
+            Assert.Equal(new ImportDx7(Path.Combine(folder, file), voice), Assert.Single(link.Sent));
+            link.Sent.Clear();
+            id++;
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(id, id, null, null)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(id, ThePatch())));
+            ui.Wait(50);
+            ui.ExpectNoSpeech();
+        }
+        Step("ctrl+rightbracket", "STRINGS 1", "A.syx", 2);
+        Step("ctrl+leftbracket", "BRASS 1", "A.syx", 1);
+        // Back from the first voice, round to the last file's last voice.
+        Step("ctrl+leftbracket", "B, SOLO", "B.syx", 1);
+        // On from a single voice, to the next file's first.
+        Step("ctrl+rightbracket", "A, BRASS 1", "A.syx", 1);
+        Step("ctrl+leftbracket", "B, SOLO", "B.syx", 1);
+        Step("ctrl+leftbracket", "A, VOICE 32", "A.syx", 32);
+    }
+
+    [Fact]
+    public void ADx7FileWithNoVoiceGoesToThePluginWithNothingSaid()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"calmsynth-junk-{Environment.ProcessId}-{Guid.NewGuid():N}.syx");
+        File.WriteAllBytes(path, [1, 2, 3]);
+        PatchView.TestSysexPath = path;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("ctrl+shift+p");
+            ui.Type("import dx");
+            ui.Press("enter");
+            ui.Wait(50);
+            ui.ExpectNoSpeech();
+            Assert.Equal(new ImportDx7(path, 1), Assert.Single(link.Sent));
+        }
+        finally
+        {
+            PatchView.TestSysexPath = null;
+        }
+    }
+
     [Fact]
     public void ReadingOrderTakesNumbersWholeAndIgnoresCase()
     {

@@ -1254,6 +1254,25 @@ pub fn import_dx7_voice(voice: &calmsynth_dx7::Voice, flow: &Path, out: &Path) -
     Ok(made.report)
 }
 
+/// Makes a patch from voice `voice`, from 1, of the DX7 sysex in `file`, in the folder `folder`,
+/// named for the file, the voice's number, and its name, writing over what is there, with the
+/// batch and report beside it; gives the patch's path, the voice's name, and the report's lines.
+/// The plugin's import is this.
+pub fn import_dx7_quietly(file: &Path, voice: usize, folder: &Path) -> Result<(PathBuf, String, Vec<String>), String> {
+    let data = std::fs::read(file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
+    let read = calmsynth_dx7::read(&data)?;
+    let count = read.voices.len();
+    let Some(chosen) = voice.checked_sub(1).and_then(|k| read.voices.get(k)) else {
+        return Err(format!("{} holds {count} voice{}, not a voice {voice}", file.display(), if count == 1 { "" } else { "s" }));
+    };
+    let flow = dx7_flow_file()?;
+    std::fs::create_dir_all(folder).map_err(|error| format!("could not make {}: {error}", folder.display()))?;
+    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let out = folder.join(format!("{stem} {}", calmsynth_dx7::import::file_name(voice, chosen)));
+    let report = import_dx7_voice(chosen, &flow, &out)?;
+    Ok((out, chosen.name(), report))
+}
+
 /// Makes the patch file `out` from the Serum preset at `preset`, writing over what is there, with
 /// the batch that made it and the report beside it; gives the batch's path and the report's lines.
 /// The plugin's import is this.

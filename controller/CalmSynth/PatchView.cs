@@ -35,7 +35,7 @@ internal sealed partial class PatchView(
     /// any between; and whether the next patch is a stepped one, whose
     /// name was said as the key was pressed, so the tree is not read.</summary>
     private ulong? _stepping;
-    private string? _stepNext;
+    private (string Path, int Voice)? _stepNext;
     private bool _stepped;
     /// <summary>Whether the patch has changed since it was last saved,
     /// opened, or initialized, which initializing asks about.</summary>
@@ -84,6 +84,8 @@ internal sealed partial class PatchView(
 
     /// <summary>The Serum preset the browser gives, for tests.</summary>
     internal static string? TestPresetPath;
+    /// <summary>The DX7 sysex the browser gives, for tests.</summary>
+    internal static string? TestSysexPath;
     /// <summary>The links as last built.</summary>
     private List<PatchLink> _links = [];
     private Patch? _patch;
@@ -537,12 +539,12 @@ internal sealed partial class PatchView(
         {
             _stepping = null;
             _stepped = reply.Error is null;
-            if (_stepNext is { } next)
+            if (_stepNext is var (next, voice))
             {
                 // Stepped past while it loaded: its report is not said, and the newest is loaded.
                 _stepNext = null;
                 _toSay = null;
-                LoadStepped(next);
+                LoadStepped(next, voice);
             }
         }
     }
@@ -2576,6 +2578,12 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Import DX7 sysex",
+            Category = "Patch",
+            Execute = ImportDx7Sysex,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Render patch",
             Category = "Patch",
             Binding = KeyCombo.CtrlShift(Key.Char('r')),
@@ -2864,14 +2872,56 @@ internal sealed partial class PatchView(
         });
     }
 
+    /// <summary>The first voice of a file of DX7 sysex, a bank's 32 or a
+    /// single voice, made into the patch by the import, its name said; the
+    /// next and previous patch then step through the file's voices before
+    /// the folder's other files of sysex (Rory, 13 October 2026).</summary>
+    private void ImportDx7Sysex()
+    {
+        void Import(string path)
+        {
+            // A file with no voice goes to the plugin all the same, which says why it is refused.
+            var names = Dx7Sysex.Names(path);
+            settings.Browsed = path;
+            settings.BrowsedVoice = 1;
+            AfterClosing(() =>
+            {
+                if (names.Count > 0)
+                    app.Announce(names[0]);
+                _loading = SendAndGo(new ImportDx7(path, 1)) ? _requests : null;
+            });
+        }
+        if (TestSysexPath is { } chosen)
+        {
+            Import(chosen);
+            return;
+        }
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushOpenFile(Folder(settings.Dx7Folder), path =>
+        {
+            if (path is null)
+                return;
+            settings.Dx7Folder = Path.GetDirectoryName(path);
+            Import(path);
+        });
+    }
+
     // ── Stepping through a folder ──
 
     /// <summary>The next or previous file of the browsed one's kind in its
     /// folder, in the order a reader expects, "Bass 2" before "Bass 10",
-    /// and round from the last to the first. Its name is said at once and
-    /// it loads, a patch as Open patch loads one and a Serum preset as the
-    /// import does; while one loads, the newest stepped to waits, and those
-    /// between are never loaded. A browsed file since gone steps from
+    /// and round from the last to the first; in DX7 sysex, the next or
+    /// previous voice of the file first, and on from its last voice to the
+    /// next file's first, or from its first to the previous file's last.
+    /// Its name is said at once, a voice's by the voice's name, and the
+    /// file's before it where the step leaves the file, and it loads, a
+    /// patch as Open patch loads one and a Serum preset or a DX7 voice as
+    /// the import does; while one loads, the newest stepped to waits, and
+    /// those between are never loaded. A browsed file since gone steps from
     /// where it stood. Unsaved changes are asked about first, as for
     /// Initialize, unless a step is already loading over them.</summary>
     private void Step(int by)
@@ -2883,15 +2933,27 @@ internal sealed partial class PatchView(
             app.Announce("No folder to browse.");
             return;
         }
+        // Within a file of DX7 voices, the next or previous voice.
+        if (IsDx7(browsed) && File.Exists(browsed))
+        {
+            var voices = Dx7Sysex.Names(browsed);
+            var within = Math.Clamp(settings.BrowsedVoice ?? 1, 1, Math.Max(1, voices.Count)) + by;
+            if (within >= 1 && within <= voices.Count)
+            {
+                StepTo(browsed, within, voices[within - 1]);
+                return;
+            }
+        }
         var kind = Path.GetExtension(browsed);
         var files = Directory.EnumerateFiles(folder)
             .Where(file => string.Equals(Path.GetExtension(file), kind, StringComparison.OrdinalIgnoreCase))
             .Order(Comparer<string>.Create(InReadingOrder))
             .ToList();
         var at = files.FindIndex(file => string.Equals(file, browsed, StringComparison.OrdinalIgnoreCase));
-        if (at >= 0 && files.Count == 1)
+        if (at >= 0 && files.Count == 1 && !(IsDx7(browsed) && Dx7Sysex.Names(browsed).Count > 1))
         {
-            app.Announce(IsSerum(browsed) ? "Only one preset in the folder." : "Only one patch in the folder.");
+            app.Announce(IsDx7(browsed) ? "Only one voice in the folder."
+                : IsSerum(browsed) ? "Only one preset in the folder." : "Only one patch in the folder.");
             return;
         }
         if (files.Count == 0)
@@ -2905,27 +2967,52 @@ internal sealed partial class PatchView(
             : files[by > 0
                 ? files.FindIndex(file => InReadingOrder(file, browsed) > 0) is >= 0 and var after ? after : 0
                 : files.FindLastIndex(file => InReadingOrder(file, browsed) < 0) is >= 0 and var before ? before : files.Count - 1];
+        if (!IsDx7(next))
+        {
+            StepTo(next, 0, Path.GetFileNameWithoutExtension(next));
+            return;
+        }
+        // Into another file of DX7 voices: its first going on, its last going back.
+        var names = Dx7Sysex.Names(next);
+        var voice = by > 0 ? 1 : Math.Max(1, names.Count);
+        var name = names.Count >= voice ? names[voice - 1] : "";
+        var file = Path.GetFileNameWithoutExtension(next);
+        var same = string.Equals(next, browsed, StringComparison.OrdinalIgnoreCase);
+        StepTo(next, voice, same ? name : name.Length == 0 ? file : $"{file}, {name}");
+    }
+
+    /// <summary>Steps to a file, and a voice of it where it is DX7 sysex
+    /// (0 where not), saying the name given; asked first over unsaved
+    /// changes.</summary>
+    private void StepTo(string next, int voice, string said)
+    {
         void Go()
         {
             settings.Browsed = next;
-            app.Announce(Path.GetFileNameWithoutExtension(next));
+            settings.BrowsedVoice = voice > 0 ? voice : null;
+            app.Announce(said);
             if (_stepping is null)
-                LoadStepped(next);
+                LoadStepped(next, voice);
             else
-                _stepNext = next;
+                _stepNext = (next, voice);
         }
         if (_unsaved && _stepping is null)
-            app.Confirm($"Load {Path.GetFileNameWithoutExtension(next)}? Unsaved changes are lost.", () => AfterClosing(Go));
+            app.Confirm($"Load {said}? Unsaved changes are lost.", () => AfterClosing(Go));
         else
             Go();
     }
 
-    private static bool IsSerum(string path) =>
-        !string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase);
+    private static bool IsDx7(string path) =>
+        string.Equals(Path.GetExtension(path), ".syx", StringComparison.OrdinalIgnoreCase);
 
-    private void LoadStepped(string path)
+    private static bool IsSerum(string path) =>
+        !IsDx7(path) && !string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase);
+
+    private void LoadStepped(string path, int voice)
     {
-        if (Send(IsSerum(path) ? new ImportSerum(path) : new LoadPatch(path)))
+        Command command = IsDx7(path) ? new ImportDx7(path, (uint)Math.Max(1, voice))
+            : IsSerum(path) ? new ImportSerum(path) : new LoadPatch(path);
+        if (Send(command))
             _loading = _stepping = _requests;
     }
 

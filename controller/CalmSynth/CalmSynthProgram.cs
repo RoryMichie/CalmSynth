@@ -406,10 +406,18 @@ public sealed class CalmSynthSettings
     /// <summary>Where a Serum preset was last imported from.</summary>
     public string? SerumFolder { get; set; }
 
-    /// <summary>The patch or Serum preset last opened, imported, or
-    /// stepped to, which the next and previous patch step on from among
-    /// the files of its kind in its folder.</summary>
+    /// <summary>Where DX7 sysex was last imported from.</summary>
+    public string? Dx7Folder { get; set; }
+
+    /// <summary>The patch, Serum preset, or DX7 sysex last opened,
+    /// imported, or stepped to, which the next and previous patch step on
+    /// from among the files of its kind in its folder.</summary>
     public string? Browsed { get; set; }
+
+    /// <summary>Where the browsed file is DX7 sysex, the voice of it, from
+    /// 1, which the next and previous patch step on from through the
+    /// file's voices before the folder's other files.</summary>
+    public int? BrowsedVoice { get; set; }
 
     /// <summary>Where a wavetable was last opened.</summary>
     public string? WavetableFolder { get; set; }

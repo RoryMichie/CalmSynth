@@ -1018,6 +1018,14 @@ pub enum Command {
     ImportSerum {
         path: String,
     },
+    /// Replaces the patch with one made from a voice of a file of DX7 sysex (.syx) by the import
+    /// (docs/cli/import-dx7.md), as `LoadPatch` does a file's: `voice`, from 1, among the file's
+    /// voices in order, a bank's 32 or a single voice's one. The reply's `said` is the import's
+    /// report, the voice's name aside. Since version 38.
+    ImportDx7 {
+        path: String,
+        voice: u32,
+    },
     /// Adds modules of a patch in a file, chosen by their names there, with the connections
     /// among them and to the note, the voice sum, and the output, joined where `place` says as
     /// one module inserted there would be, every one that feeds nothing chosen joined there

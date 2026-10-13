@@ -271,6 +271,41 @@ impl Editing {
                 },
             };
         }
+        // A DX7 voice likewise, from the voice's number in its file; its name is the
+        // controller's to say, so the report goes without it.
+        if let protocol::Command::ImportDx7 { path, voice } = &request.command {
+            let file = std::path::Path::new(path);
+            let folder = std::env::temp_dir().join("calmsynth-import");
+            let made = std::panic::catch_unwind(|| calmsynth_cli::import_dx7_quietly(file, *voice as usize, &folder))
+                .unwrap_or_else(|_| Err(format!("{} could not be read as DX7 sysex", file.display())));
+            return match made {
+                Ok((out, name, mut report)) => {
+                    let mut reply = self.apply(protocol::Request {
+                        id: request.id,
+                        command: protocol::Command::LoadPatch { path: out.to_string_lossy().into_owned() },
+                    });
+                    if reply.error.is_none() {
+                        if let Some(first) = report.first_mut() {
+                            if let Some(rest) = first.strip_prefix(&format!("{name}: ")) {
+                                let mut letters = rest.chars();
+                                *first = letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default();
+                            }
+                        }
+                        reply.said = report;
+                    }
+                    reply
+                }
+                Err(error) => protocol::Reply {
+                    id: request.id,
+                    revision: self.revision,
+                    error: Some(error),
+                    made: None,
+                    table: None,
+                    said: Vec::new(),
+                    read: None,
+                },
+            };
+        }
         // Reading a table changes nothing, and neither does writing it to a file.
         if let protocol::Command::ReadTable { module, frame } = &request.command {
             let module = ModuleId::from_number(*module);
@@ -1347,6 +1382,26 @@ mod tests {
         assert_eq!(reply.error, None);
         assert!(!reply.said.is_empty(), "the report is said");
         assert!(plans.pop().is_ok(), "the patch made is planned");
+    }
+
+    #[test]
+    fn a_dx7_voice_is_imported_from_a_bank_by_its_number_and_played() {
+        let (mut editing, mut plans) = editing();
+        let mut voices = vec![calmsynth_cli::dx7::Voice::init(); 32];
+        voices[10].data[145..155].copy_from_slice(b"E.PIANO  1");
+        let bank = std::env::temp_dir().join(format!("calmsynth-bank-{}.syx", std::process::id()));
+        std::fs::write(&bank, calmsynth_cli::dx7::bank_dump(&voices)).unwrap();
+        let path = bank.to_string_lossy().into_owned();
+        let reply = ask(&mut editing, protocol::Command::ImportDx7 { path: path.clone(), voice: 11 });
+        assert_eq!(reply.error, None);
+        assert!(reply.said[0].starts_with("Algorithm 1, carriers 1,"), "the report, its name aside: {:?}", reply.said);
+        assert!(plans.pop().is_ok(), "the patch made is planned");
+        // A voice the file does not hold is refused, and nothing changes.
+        let before = editing.revision;
+        let reply = ask(&mut editing, protocol::Command::ImportDx7 { path, voice: 33 });
+        assert!(reply.error.as_deref().is_some_and(|e| e.ends_with("holds 32 voices, not a voice 33")), "{:?}", reply.error);
+        assert_eq!(reply.revision, before);
+        let _ = std::fs::remove_file(&bank);
     }
 
     #[test]
