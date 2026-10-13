@@ -69,6 +69,10 @@ pub enum Step {
     Sample { module: String, file: String },
     Mono { glide: bool },
     GlideTime(f64),
+    /// The glide's halfway, how far the pitch has gone halfway through, 0 to 1.
+    GlideHalfway(f64),
+    /// A mono note after a gap glides from the last.
+    GlideAlways,
     /// A module muted: a source Serum has off, kept for the player to turn on.
     Mute(String),
     /// A module bypassed: an effect or the filter Serum has off, kept likewise.
@@ -102,6 +106,8 @@ impl Step {
             Step::Sample { module, file } => format!("sample {} {}", q(module), q(file)),
             Step::Mono { glide } => format!("mono {}", if *glide { "glide" } else { "retrigger" }),
             Step::GlideTime(seconds) => format!("glide time {}", n(*seconds)),
+            Step::GlideHalfway(halfway) => format!("glide halfway {}", n(*halfway)),
+            Step::GlideAlways => "glide always on".into(),
             Step::Mute(module) => format!("mute {}", q(module)),
             Step::Bypass(module) => format!("bypass {}", q(module)),
         }
@@ -692,6 +698,17 @@ impl Builder {
             self.step(Step::Mono { glide: glide > 0.0005 });
             if glide > 0.0005 {
                 self.step(Step::GlideTime(glide));
+                // Serum's curve knob c bends the glide by k = 5 ln((1 - c) / c), which is
+                // CalmSynth's bend of a halfway c^2.5 / (c^2.5 + (1 - c)^2.5) (reference/serum-
+                // preset.md, section 2.5), held within 0.001 of either end as the glide holds it.
+                let c = f64::from(p(patch, "PortCurve")).clamp(0.0, 1.0);
+                if (c - 0.5).abs() > 1e-6 {
+                    let halfway = c.powf(2.5) / (c.powf(2.5) + (1.0 - c).powf(2.5));
+                    self.step(Step::GlideHalfway(halfway.clamp(0.001, 0.999)));
+                }
+                if patch.glide_always {
+                    self.step(Step::GlideAlways);
+                }
             }
         } else if glide > 0.0005 {
             self.say(format!("Serum glides its {:.0} ms between notes of a chord; CalmSynth glides only mono.", glide * 1000.0));

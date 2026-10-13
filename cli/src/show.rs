@@ -182,6 +182,12 @@ fn patch_line(patch: &Patch) -> String {
                 amount(patch.glide.rate, "semitones per second")
             ),
         };
+        if patch.glide.halfway != 0.5 {
+            line += &format!(", glide halfway {}", patch.glide.halfway);
+        }
+    }
+    if patch.mono == Some(Mono::Glide) && patch.glide.always {
+        line += ", glide always";
     }
     line += &format!(", release hold {}", amount(patch.release_hold, "seconds"));
     line += match patch.old_notes {

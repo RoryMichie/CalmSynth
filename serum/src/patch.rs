@@ -23,6 +23,8 @@ pub struct Patch {
     pub filter_keytrack: bool,
     /// One voice at a time (section 2.11).
     pub mono: bool,
+    /// Always: a mono note glides from the last even after a gap (section 2.11).
+    pub glide_always: bool,
     /// The reverb is in its Plate mode, not its Hall (section 2.11).
     pub reverb_plate: bool,
     /// Each oscillator's unison range: at full detune the outermost copies are 48 times it in
@@ -405,8 +407,8 @@ impl Patch {
                 values[i] = held.map_or(params::PARAMS[i].1, |h| h[k]);
             }
         }
-        // The block of the voice's flags moved as Serum grew (section 2.11): mono, then the
-        // noise's one-shot 20 bytes on and its key tracking 24, the filter's key tracking 36, and
+        // The block of the voice's flags moved as Serum grew (section 2.11): mono, Always 8
+        // bytes on, then the noise's one-shot 20 bytes on and its key tracking 24, the filter's key tracking 36, and
         // the unison ranges 40 and 44.
         let flags = if state.len() <= 20_704 {
             14_344
@@ -441,6 +443,7 @@ impl Patch {
             unison_range: [f32_at(state, flags + 40).unwrap_or(0.0), f32_at(state, flags + 44).unwrap_or(0.0)],
             unison_mode: [flags - 8, flags - 4].map(|at| (f32_at(state, at).unwrap_or(0.0).clamp(0.0, 1.0) * 4.0).round() as usize),
             mono: f32_at(state, flags).is_some_and(|v| v >= 0.5),
+            glide_always: f32_at(state, flags + 8).is_some_and(|v| v >= 0.5),
             reverb_plate: plate.and_then(|at| f32_at(state, at)).is_some_and(|v| v >= 0.5),
             noise_one_shot: f32_at(state, flags + 20).is_some_and(|v| v >= 0.5),
             sub_direct: flags.checked_sub(20).and_then(|at| f32_at(state, at)).is_some_and(|v| v >= 0.5),

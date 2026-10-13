@@ -317,8 +317,10 @@ enum Action {
     Voices { voices: u32 },
     /// Makes the patch mono.
     Mono { how: MonoArg },
-    /// How the patch glides: by time in seconds, or by rate in semitones a second.
-    Glide { by: GlideByArg, amount: f64 },
+    /// How the patch glides: by time in seconds, or by rate in semitones a second; its halfway,
+    /// how far of the way the pitch has gone halfway through, 0 to 1, 0.5 a straight line; or
+    /// always on or off, a mono note after a gap gliding from the last.
+    Glide { by: GlideByArg, amount: String },
     /// The most notes held at once, or all.
     Held { held: String },
     /// Seconds a key's release is held back before the patch hears it.
@@ -481,6 +483,8 @@ enum MonoArg {
 enum GlideByArg {
     Time,
     Rate,
+    Halfway,
+    Always,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -1337,6 +1341,16 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 let mut glide = session.patch().glide;
                 glide.by = protocol::GlideBy::Time;
                 glide.time = calmsynth_serum::import::number(*seconds).parse().unwrap_or(*seconds);
+                made(session, Command::SetGlide { glide })?;
+            }
+            Step::GlideHalfway(halfway) => {
+                let mut glide = session.patch().glide;
+                glide.halfway = calmsynth_serum::import::number(*halfway).parse().unwrap_or(*halfway);
+                made(session, Command::SetGlide { glide })?;
+            }
+            Step::GlideAlways => {
+                let mut glide = session.patch().glide;
+                glide.always = true;
                 made(session, Command::SetGlide { glide })?;
             }
             // Rare, where a table could not be written: as the batch line does it.
@@ -2328,16 +2342,27 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 MonoArg::Retrigger => protocol::Mono::Retrigger,
             },
         },
-        Action::Glide { by, amount } => {
+        Action::Glide { by, amount: text } => {
             let mut glide = patch.glide;
+            let amount = || -> Result<f64, String> {
+                text.parse().map_err(|_| format!("\"{text}\" is not a number"))
+            };
             match by {
                 GlideByArg::Time => {
                     glide.by = protocol::GlideBy::Time;
-                    glide.time = amount;
+                    glide.time = amount()?;
                 }
                 GlideByArg::Rate => {
                     glide.by = protocol::GlideBy::Rate;
-                    glide.rate = amount;
+                    glide.rate = amount()?;
+                }
+                GlideByArg::Halfway => glide.halfway = amount()?,
+                GlideByArg::Always => {
+                    glide.always = match text.to_ascii_lowercase().as_str() {
+                        "on" | "true" | "yes" | "1" => true,
+                        "off" | "false" | "no" | "0" => false,
+                        _ => return Err(format!("\"{text}\" is not on or off").into()),
+                    }
                 }
             }
             Command::SetGlide { glide }
@@ -2616,6 +2641,8 @@ mod tests {
             Step::Connect { from: s("Delay"), output: s("audio"), to: s("master"), input: s("audio") },
             Step::Mono { glide: true },
             Step::GlideTime(0.0123),
+            Step::GlideHalfway(0.0312),
+            Step::GlideAlways,
             Step::Mute(s("Osc A")),
             Step::Bypass(s("Delay")),
         ];
