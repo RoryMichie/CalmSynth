@@ -23,6 +23,23 @@ pub fn flow_document(document: &Document, flow: ModuleId) -> Result<Document, St
     }
     let mut kept = document.within(flow);
     kept.push(flow);
+    // A modulation from the note into the flow belongs to the patch, which holds both its ends,
+    // and comes with the flow: every module it joins is kept or core.
+    let core = |id: ModuleId| document.module(id).is_some_and(|s| s.is_core());
+    let joins_only_kept = |id: ModuleId| {
+        document
+            .connections()
+            .filter(|(_, c)| c.from.module == id || c.to.module == id)
+            .map(|(_, c)| if c.from.module == id { c.to.module } else { c.from.module })
+            .all(|m| kept.contains(&m) || core(m))
+    };
+    let carried: Vec<ModuleId> = document
+        .modules()
+        .filter(|&(id, spec)| spec.is_modulation() && !kept.contains(&id) && joins_only_kept(id))
+        .filter(|&(id, _)| document.connections().any(|(_, c)| c.from.module == id && kept.contains(&c.to.module)))
+        .map(|(id, _)| id)
+        .collect();
+    kept.extend(carried);
     let mut alone = document.clone();
     let gone: Vec<ModuleId> = document
         .modules()

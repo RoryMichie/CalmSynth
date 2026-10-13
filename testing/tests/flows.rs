@@ -593,6 +593,24 @@ fn a_flow_with_no_out_goes_beside_where_it_was_saved_to_go_and_is_refused_betwee
 }
 
 #[test]
+fn a_modulation_from_the_note_into_a_flow_is_saved_with_it_and_inserted_again() {
+    let (mut synth, flow, _) = synth_flow();
+    let note = synth.document.add(calmsynth_engine::modules::NoteSignals::default());
+    synth.document.modulate(note.port(0), synth.filter.port(Filter::CUTOFF), 0.0, 2000.0).unwrap();
+    let path = scratch("velocity.calmflow");
+    save_flow(&mut synth.document, flow, &path).unwrap();
+    let mut patch = calmsynth_editing::saw_patch();
+    let made = insert_flow(&mut patch, &path, None).unwrap().made[0];
+    let note = named(&patch, "note");
+    let carried = patch.modules().any(|(id, spec)| {
+        spec.is_modulation()
+            && patch.connections().any(|(_, c)| c.from.module == note && c.to.module == id)
+            && patch.connections().any(|(_, c)| c.from.module == id && patch.flow(c.to.module) == Some(made))
+    });
+    assert!(carried, "the velocity still moves the cutoff");
+}
+
+#[test]
 fn a_flow_carrying_the_voices_to_the_output_is_put_between_the_voice_sum_and_what_it_fed() {
     // An ensemble: the voice sum through a gain at half to the output, as a flow.
     let mut maker = calmsynth_editing::saw_patch();
