@@ -45,7 +45,8 @@
       "settings": {
         "description": "A Minimoog Model D: three oscillators, a mixer with noise, the 24 dB ladder filter, and two contours, laid out as its panel is, left to right: Controllers, Oscillator Bank, Mixer, Modifiers, Output. It was a monophonic instrument with glide: set the patch to mono with glide to play it as one.",
         "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\minimoog.calmflow",
-        "version": 1
+        "version": 2,
+        "voicing": "as its modules"
       },
       "rests": {}
     },
@@ -61,8 +62,8 @@
         "key tracking": 1.0,
         "quality": "eighth octave steps",
         "random phase": 0.0,
-        "random seed": "by note",
-        "rebuild time": 7.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
         "remap points": 2,
         "retrigger": "free running",
         "seed": 0.0,
@@ -126,8 +127,8 @@
         "key tracking": 1.0,
         "quality": "eighth octave steps",
         "random phase": 0.0,
-        "random seed": "by note",
-        "rebuild time": 7.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
         "remap points": 2,
         "retrigger": "free running",
         "seed": 0.0,
@@ -191,8 +192,8 @@
         "key tracking": 1.0,
         "quality": "eighth octave steps",
         "random phase": 0.0,
-        "random seed": "by note",
-        "rebuild time": 7.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
         "remap points": 2,
         "retrigger": "free running",
         "seed": 0.0,
@@ -1025,6 +1026,19 @@
         "dB": 0.0
       },
       "flow": "Minimoog"
+    },
+    {
+      "kind": "modulation",
+      "name": "moog wheel amount",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      }
     },
     {
       "kind": "gain",
@@ -2836,6 +2850,30 @@
       ],
       "delayed": false,
       "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "mod wheel"
+      ],
+      "to": [
+        "moog wheel amount",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "moog wheel amount",
+        "modulation"
+      ],
+      "to": [
+        "moog wheel",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
     },
     {
       "from": [

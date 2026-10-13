@@ -13,7 +13,7 @@ F = "Minimoog"
 say("# The Minimoog Model D as a flow, its panel's sections as categories, left to right.")
 say("insert flow free --name", F)
 say("setting", F, "description", q("A Minimoog Model D: three oscillators, a mixer with noise, the 24 dB ladder filter, and two contours, laid out as its panel is, left to right: Controllers, Oscillator Bank, Mixer, Modifiers, Output. It was a monophonic instrument with glide: set the patch to mono with glide to play it as one."))
-say("setting", F, "version 1")
+say("setting", F, "version 2")
 
 def module(kind, name, place="free"):
     say("insert", q(kind), place, "--name", q(name), "--flow", F)
