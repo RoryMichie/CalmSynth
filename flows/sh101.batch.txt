@@ -1,0 +1,472 @@
+# SH-101 as a flow (flows/README.md).
+insert flow free --name "SH-101"
+setting "SH-101" description "A Roland SH-101: one oscillator giving a pulse, a saw, and a sub oscillator a square or a narrow pulse an octave or two down, and noise, mixed into the four-pole low pass; one envelope for the filter and the amplifier, started by the keys or repeated by the modulator; and the modulator, a triangle, square, random steps, or noise, moving the pitch, the pulse's width, and the cutoff. Laid out as its panel is, left to right: Modulator, VCO, Source mixer, VCF, VCA, Envelope. It played one note at a time: set the patch mono, with glide, its glide the portamento (glide by time 0 for none)."
+setting "SH-101" version 1
+insert "envelope" free --name "sh env each key" --flow "SH-101"
+voicing "sh env each key" per-voice
+insert "envelope" free --name "sh env first key" --flow "SH-101"
+voicing "sh env first key" per-voice
+set "sh env each key" "attack" -- 0
+set "sh env each key" "decay" -- 0
+set "sh env each key" "sustain" -- 0
+set "sh env each key" "release" -- 0
+setting "sh env each key" "decay shape" exponential
+setting "sh env each key" "release shape" exponential
+set "sh env first key" "attack" -- 0
+set "sh env first key" "decay" -- 0
+set "sh env first key" "sustain" -- 0
+set "sh env first key" "release" -- 0
+setting "sh env first key" "decay shape" exponential
+setting "sh env first key" "release shape" exponential
+setting "sh env each key" retrigger "every note"
+setting "sh env each key" "retrigger on glide" on
+setting "sh env first key" retrigger "first note"
+setting "sh env first key" "retrigger on glide" off
+insert "gain" free --name "sh env" --flow "SH-101"
+insert "control" free --name "sh lfo rate control" --flow "SH-101"
+setting "sh lfo rate control" type "number"
+setting "sh lfo rate control" label "Modulator rate"
+setting "sh lfo rate control" category "Modulator"
+setting "sh lfo rate control" description "From 0 to 10: from 0.1 to 30 hertz in equal ratios. At {value}, {0.1 * 300 ^ (value / 10)} Hz."
+setting "sh lfo rate control" lowest -- 0
+setting "sh lfo rate control" highest -- 10
+set "sh lfo rate control" "value" -- 4
+insert "control" free --name "sh lfo waveform control" --flow "SH-101"
+setting "sh lfo waveform control" type "choice"
+setting "sh lfo waveform control" label "Modulator waveform"
+setting "sh lfo waveform control" category "Modulator"
+setting "sh lfo waveform control" description "The modulator's wave: a triangle, a smooth rise and fall; a square, a trill between two places; random, a new step at each cycle; or noise, a fast random hiss, a growl on the pitch or the filter."
+setting "sh lfo waveform control" options "triangle, square, random, noise"
+set "sh lfo waveform control" "choice" -- 1
+insert "triangle" free --name "sh lfo triangle" --flow "SH-101"
+insert "square" free --name "sh lfo square" --flow "SH-101"
+insert "sample and hold" free --name "sh lfo random" --flow "SH-101"
+set "sh lfo triangle" "frequency" -- 0
+insert "function" free --name "sh lfo triangle rate law" --flow "SH-101"
+setting "sh lfo triangle rate law" formula "0.1 * 300 ^ x"
+modulate --name "sh lfo rate control value to sh lfo triangle rate law x" "sh lfo rate control" "value" "sh lfo triangle rate law" "x" -- 0 1
+modulate --name "sh lfo triangle rate law out to sh lfo triangle frequency" "sh lfo triangle rate law" "out" "sh lfo triangle" "frequency" -- 0.1 30.0
+combines "sh lfo triangle rate law out to sh lfo triangle frequency" adds
+set "sh lfo square" "frequency" -- 0
+insert "function" free --name "sh lfo square rate law" --flow "SH-101"
+setting "sh lfo square rate law" formula "0.1 * 300 ^ x"
+modulate --name "sh lfo rate control value to sh lfo square rate law x" "sh lfo rate control" "value" "sh lfo square rate law" "x" -- 0 1
+modulate --name "sh lfo square rate law out to sh lfo square frequency" "sh lfo square rate law" "out" "sh lfo square" "frequency" -- 0.1 30.0
+combines "sh lfo square rate law out to sh lfo square frequency" adds
+set "sh lfo random" "frequency" -- 0
+insert "function" free --name "sh lfo random rate law" --flow "SH-101"
+setting "sh lfo random rate law" formula "0.1 * 300 ^ x"
+modulate --name "sh lfo rate control value to sh lfo random rate law x" "sh lfo rate control" "value" "sh lfo random rate law" "x" -- 0 1
+modulate --name "sh lfo random rate law out to sh lfo random frequency" "sh lfo random rate law" "out" "sh lfo random" "frequency" -- 0.1 30.0
+combines "sh lfo random rate law out to sh lfo random frequency" adds
+insert "white noise" free --name "sh lfo noise" --flow "SH-101"
+setting "sh lfo noise" stereo off
+insert "gain" free --name "sh lfo" --flow "SH-101"
+insert "gain" free --name "sh lfo triangle heard" --flow "SH-101"
+connect "sh lfo triangle" "audio" "sh lfo triangle heard" "audio"
+modulate --name "sh lfo waveform control option 1 to sh lfo triangle heard amplitude" "sh lfo waveform control" "option 1" "sh lfo triangle heard" "amplitude" -- 0 1
+connect "sh lfo triangle heard" "audio" "sh lfo" "audio"
+insert "gain" free --name "sh lfo square heard" --flow "SH-101"
+connect "sh lfo square" "audio" "sh lfo square heard" "audio"
+modulate --name "sh lfo waveform control option 2 to sh lfo square heard amplitude" "sh lfo waveform control" "option 2" "sh lfo square heard" "amplitude" -- 0 1
+connect "sh lfo square heard" "audio" "sh lfo" "audio"
+insert "gain" free --name "sh lfo random heard" --flow "SH-101"
+connect "sh lfo random" "audio" "sh lfo random heard" "audio"
+modulate --name "sh lfo waveform control option 3 to sh lfo random heard amplitude" "sh lfo waveform control" "option 3" "sh lfo random heard" "amplitude" -- 0 1
+connect "sh lfo random heard" "audio" "sh lfo" "audio"
+insert "gain" free --name "sh lfo noise heard" --flow "SH-101"
+connect "sh lfo noise" "audio" "sh lfo noise heard" "audio"
+modulate --name "sh lfo waveform control option 4 to sh lfo noise heard amplitude" "sh lfo waveform control" "option 4" "sh lfo noise heard" "amplitude" -- 0 1
+connect "sh lfo noise heard" "audio" "sh lfo" "audio"
+insert "wavetable" free --name "sh vco saw" --flow "SH-101"
+voicing "sh vco saw" per-voice
+setting "sh vco saw" "key tracking" 1
+setting "sh vco saw" retrigger "free running"
+table wave "sh vco saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "sh vco saw b" --flow "SH-101"
+voicing "sh vco saw b" per-voice
+setting "sh vco saw b" "key tracking" 1
+setting "sh vco saw b" retrigger "free running"
+table wave "sh vco saw b" "2 * x - 1" --frames 1
+set "sh vco saw b" "phase" -- 0.5
+insert "gain" free --name "sh vco saw b flipped" --flow "SH-101"
+connect "sh vco saw b" "audio" "sh vco saw b flipped" "audio"
+set "sh vco saw b flipped" "amplitude" -- -1
+insert "gain" free --name "sh vco pulse" --flow "SH-101"
+connect "sh vco saw" "audio" "sh vco pulse" "audio"
+connect "sh vco saw b flipped" "audio" "sh vco pulse" "audio"
+insert "wavetable" free --name "sh sub" --flow "SH-101"
+voicing "sh sub" per-voice
+setting "sh sub" "key tracking" 1
+setting "sh sub" retrigger "free running"
+setting "sh sub" interpolation "instant step"
+table wave "sh sub" "if(x < 0.5, 1, -1)" --frames 1
+table wave "sh sub" "if(x < 0.25, 1.5, -0.5)" --frames 2
+insert "white noise" free --name "sh noise" --flow "SH-101"
+voicing "sh noise" per-voice
+setting "sh noise" stereo off
+insert "control" free --name "sh vco mod control" --flow "SH-101"
+setting "sh vco mod control" type "number"
+setting "sh vco mod control" label "VCO modulation"
+setting "sh vco mod control" category "VCO"
+setting "sh vco mod control" description "From 0 to 10: how far the modulator bends the pitch, a vibrato at 1 or 2 and a siren at 10. At {value}, {12 * (value / 10) ^ 2} semitones either way."
+setting "sh vco mod control" lowest -- 0
+setting "sh vco mod control" highest -- 10
+set "sh vco mod control" "value" -- 0
+insert "gain" free --name "sh vco mod depth" --flow "SH-101"
+connect "sh lfo" "audio" "sh vco mod depth" "audio"
+set "sh vco mod depth" "amplitude" -- 0
+insert "function" free --name "sh vco mod control law" --flow "SH-101"
+setting "sh vco mod control law" formula "x ^ 2"
+modulate --name "sh vco mod control value to sh vco mod control law x" "sh vco mod control" "value" "sh vco mod control law" "x" -- 0 1
+modulate --name "sh vco mod control law out to sh vco mod depth amplitude" "sh vco mod control law" "out" "sh vco mod depth" "amplitude" -- 0.0 1.0
+combines "sh vco mod control law out to sh vco mod depth amplitude" adds
+modulate --name "sh vco mod depth audio to sh vco saw pitch" "sh vco mod depth" "audio" "sh vco saw" "pitch" -- -12 12
+modulate --name "sh vco mod depth audio to sh vco saw b pitch" "sh vco mod depth" "audio" "sh vco saw b" "pitch" -- -12 12
+modulate --name "sh vco mod depth audio to sh sub pitch" "sh vco mod depth" "audio" "sh sub" "pitch" -- -12 12
+insert "control" free --name "sh range control" --flow "SH-101"
+setting "sh range control" type "choice"
+setting "sh range control" label "VCO range"
+setting "sh range control" category "VCO"
+setting "sh range control" description "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' and 2' one and two above."
+setting "sh range control" options "16', 8', 4', 2'"
+set "sh range control" "choice" -- 2
+modulate --name "sh range control choice to sh vco saw pitch" "sh range control" "choice" "sh vco saw" "pitch" -- -12 24
+modulate --name "sh range control choice to sh vco saw b pitch" "sh range control" "choice" "sh vco saw b" "pitch" -- -12 24
+modulate --name "sh range control choice to sh sub pitch" "sh range control" "choice" "sh sub" "pitch" -- -12 24
+insert "control" free --name "sh pw control" --flow "SH-101"
+setting "sh pw control" type "number"
+setting "sh pw control" label "VCO pulse width"
+setting "sh pw control" category "VCO"
+setting "sh pw control" description "From 0 to 10: the pulse's width, from a square at 0 to 5 percent at 10 by hand, or swung that far and back by the modulator, or that far at the envelope's top, as the PW source says. At {value}, by hand, {50 - 4.5 * value} percent."
+setting "sh pw control" lowest -- 0
+setting "sh pw control" highest -- 10
+set "sh pw control" "value" -- 0
+insert "control" free --name "sh pw source control" --flow "SH-101"
+setting "sh pw source control" type "choice"
+setting "sh pw source control" label "VCO PW source"
+setting "sh pw source control" category "VCO"
+setting "sh pw source control" description "What sets the pulse's width: the modulator, swinging it; manual, the pulse width knob alone; or the envelope, narrowing it as the envelope rises."
+setting "sh pw source control" options "LFO, manual, envelope"
+set "sh pw source control" "choice" -- 2
+insert "constant" free --name "sh pw swing" --flow "SH-101"
+set "sh pw swing" "value" -- 0
+modulate --name "sh lfo audio to sh pw swing value" "sh lfo" "audio" "sh pw swing" "value" -- 0 1
+insert "gain" free --name "sh pw by lfo" --flow "SH-101"
+connect "sh pw swing" "out" "sh pw by lfo" "audio"
+modulate --name "sh pw source control option 1 to sh pw by lfo amplitude" "sh pw source control" "option 1" "sh pw by lfo" "amplitude" -- 0 1
+insert "constant" free --name "sh pw by hand" --flow "SH-101"
+set "sh pw by hand" "value" -- 0
+modulate --name "sh pw source control option 2 to sh pw by hand value" "sh pw source control" "option 2" "sh pw by hand" "value" -- 0 1
+insert "gain" free --name "sh pw narrowing" --flow "SH-101"
+connect "sh pw by lfo" "audio" "sh pw narrowing" "audio"
+connect "sh pw by hand" "out" "sh pw narrowing" "audio"
+insert "gain" free --name "sh pw by env" --flow "SH-101"
+connect "sh env" "audio" "sh pw by env" "audio"
+modulate --name "sh pw source control option 3 to sh pw by env amplitude" "sh pw source control" "option 3" "sh pw by env" "amplitude" -- 0 1
+connect "sh pw by env" "audio" "sh pw narrowing" "audio"
+set "sh pw narrowing" "amplitude" -- 0
+insert "function" free --name "sh pw control law" --flow "SH-101"
+setting "sh pw control law" formula "x"
+modulate --name "sh pw control value to sh pw control law x" "sh pw control" "value" "sh pw control law" "x" -- 0 1
+modulate --name "sh pw control law out to sh pw narrowing amplitude" "sh pw control law" "out" "sh pw narrowing" "amplitude" -- 0.0 1.0
+combines "sh pw control law out to sh pw narrowing amplitude" adds
+modulate --name "sh pw narrowing audio to sh vco saw b phase" "sh pw narrowing" "audio" "sh vco saw b" "phase" -- 0.45 -0.45
+insert "control" free --name "sh pulse level control" --flow "SH-101"
+setting "sh pulse level control" type "number"
+setting "sh pulse level control" label "pulse"
+setting "sh pulse level control" category "Source mixer"
+setting "sh pulse level control" description "From 0 to 10: the pulse, its width the VCO's. At {value}, {10 * value} percent."
+setting "sh pulse level control" lowest -- 0
+setting "sh pulse level control" highest -- 10
+set "sh pulse level control" "value" -- 0
+insert "control" free --name "sh saw level control" --flow "SH-101"
+setting "sh saw level control" type "number"
+setting "sh saw level control" label "sawtooth"
+setting "sh saw level control" category "Source mixer"
+setting "sh saw level control" description "From 0 to 10: the sawtooth. At {value}, {10 * value} percent."
+setting "sh saw level control" lowest -- 0
+setting "sh saw level control" highest -- 10
+set "sh saw level control" "value" -- 10
+insert "control" free --name "sh sub level control" --flow "SH-101"
+setting "sh sub level control" type "number"
+setting "sh sub level control" label "sub osc"
+setting "sh sub level control" category "Source mixer"
+setting "sh sub level control" description "From 0 to 10: the sub oscillator, as loud as the saw at 10. At {value}, {10 * value} percent."
+setting "sh sub level control" lowest -- 0
+setting "sh sub level control" highest -- 10
+set "sh sub level control" "value" -- 0
+insert "control" free --name "sh sub type control" --flow "SH-101"
+setting "sh sub type control" type "choice"
+setting "sh sub type control" label "sub osc type"
+setting "sh sub type control" category "Source mixer"
+setting "sh sub type control" description "The sub oscillator: a square an octave down; a square two octaves down; or a narrow pulse, a quarter of its cycle, two octaves down."
+setting "sh sub type control" options "1 oct down, 2 oct down, 2 oct down pulse"
+set "sh sub type control" "choice" -- 1
+insert "control" free --name "sh noise level control" --flow "SH-101"
+setting "sh noise level control" type "number"
+setting "sh noise level control" label "noise"
+setting "sh noise level control" category "Source mixer"
+setting "sh noise level control" description "From 0 to 10: white noise, beside the oscillator, as loud as the saw by its peak at 10. At {value}, {10 * value} percent."
+setting "sh noise level control" lowest -- 0
+setting "sh noise level control" highest -- 10
+set "sh noise level control" "value" -- 0
+set "sh sub" "pitch" -- -24
+modulate --name "sh sub type control option 1 to sh sub pitch" "sh sub type control" "option 1" "sh sub" "pitch" -- 0 12
+combines "sh sub type control option 1 to sh sub pitch" adds
+modulate --name "sh sub type control option 3 to sh sub frame" "sh sub type control" "option 3" "sh sub" "frame" -- 0 1
+combines "sh sub type control option 3 to sh sub frame" adds
+insert "gain" free --name "sh mixer" --flow "SH-101"
+insert "gain" free --name "sh mix vco pulse" --flow "SH-101"
+connect "sh vco pulse" "audio" "sh mix vco pulse" "audio"
+set "sh mix vco pulse" "amplitude" -- 0
+insert "function" free --name "sh pulse level control law" --flow "SH-101"
+setting "sh pulse level control law" formula "1 * x"
+modulate --name "sh pulse level control value to sh pulse level control law x" "sh pulse level control" "value" "sh pulse level control law" "x" -- 0 1
+modulate --name "sh pulse level control law out to sh mix vco pulse amplitude" "sh pulse level control law" "out" "sh mix vco pulse" "amplitude" -- 0.0 1.0
+combines "sh pulse level control law out to sh mix vco pulse amplitude" adds
+connect "sh mix vco pulse" "audio" "sh mixer" "audio"
+insert "gain" free --name "sh mix vco saw" --flow "SH-101"
+connect "sh vco saw" "audio" "sh mix vco saw" "audio"
+set "sh mix vco saw" "amplitude" -- 0
+insert "function" free --name "sh saw level control law" --flow "SH-101"
+setting "sh saw level control law" formula "1 * x"
+modulate --name "sh saw level control value to sh saw level control law x" "sh saw level control" "value" "sh saw level control law" "x" -- 0 1
+modulate --name "sh saw level control law out to sh mix vco saw amplitude" "sh saw level control law" "out" "sh mix vco saw" "amplitude" -- 0.0 1.0
+combines "sh saw level control law out to sh mix vco saw amplitude" adds
+connect "sh mix vco saw" "audio" "sh mixer" "audio"
+insert "gain" free --name "sh mix sub" --flow "SH-101"
+connect "sh sub" "audio" "sh mix sub" "audio"
+set "sh mix sub" "amplitude" -- 0
+insert "function" free --name "sh sub level control law" --flow "SH-101"
+setting "sh sub level control law" formula "1 * x"
+modulate --name "sh sub level control value to sh sub level control law x" "sh sub level control" "value" "sh sub level control law" "x" -- 0 1
+modulate --name "sh sub level control law out to sh mix sub amplitude" "sh sub level control law" "out" "sh mix sub" "amplitude" -- 0.0 1.0
+combines "sh sub level control law out to sh mix sub amplitude" adds
+connect "sh mix sub" "audio" "sh mixer" "audio"
+insert "gain" free --name "sh mix noise" --flow "SH-101"
+connect "sh noise" "audio" "sh mix noise" "audio"
+set "sh mix noise" "amplitude" -- 0
+insert "function" free --name "sh noise level control law" --flow "SH-101"
+setting "sh noise level control law" formula "1 * x"
+modulate --name "sh noise level control value to sh noise level control law x" "sh noise level control" "value" "sh noise level control law" "x" -- 0 1
+modulate --name "sh noise level control law out to sh mix noise amplitude" "sh noise level control law" "out" "sh mix noise" "amplitude" -- 0.0 1.0
+combines "sh noise level control law out to sh mix noise amplitude" adds
+connect "sh mix noise" "audio" "sh mixer" "audio"
+insert "ladder low pass 24 dB" free --name "sh vcf" --flow "SH-101"
+connect "sh mixer" "audio" "sh vcf" "audio"
+insert "function" free --name "sh cutoff octaves" --flow "SH-101"
+setting "sh cutoff octaves" range any
+setting "sh cutoff octaves" formula "2 ^ x"
+set "sh vcf" "cutoff" -- 20
+modulate --name "sh cutoff octaves out to sh vcf cutoff" "sh cutoff octaves" "out" "sh vcf" "cutoff" -- 0.5 2
+combines "sh cutoff octaves out to sh vcf cutoff" multiplies
+insert "control" free --name "sh vcf freq control" --flow "SH-101"
+setting "sh vcf freq control" type "number"
+setting "sh vcf freq control" label "VCF frequency"
+setting "sh vcf freq control" category "VCF"
+setting "sh vcf freq control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz before the envelope, modulator, and keyboard move it."
+setting "sh vcf freq control" lowest -- 0
+setting "sh vcf freq control" highest -- 10
+set "sh vcf freq control" "value" -- 6
+modulate --name "sh vcf freq control value to sh cutoff octaves x" "sh vcf freq control" "value" "sh cutoff octaves" "x" -- 0 10
+insert "control" free --name "sh vcf res control" --flow "SH-101"
+setting "sh vcf res control" type "number"
+setting "sh vcf res control" label "VCF resonance"
+setting "sh vcf res control" category "VCF"
+setting "sh vcf res control" description "From 0 to 10: a peak at the cutoff, ringing longest at 10, as near to whistling on its own as the ladder comes; as it rises the bass beneath the peak thins, as a ladder's does. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}, the passband {0.5 * (4.437 - 20 * log10(1 + (4 * (0.5 * 800 ^ ((value / 10) ^ 1.5)) - 1) / ((0.5 * 800 ^ ((value / 10) ^ 1.5)) + 1)))} dB."
+setting "sh vcf res control" lowest -- 0
+setting "sh vcf res control" highest -- 10
+set "sh vcf res control" "value" -- 0
+set "sh vcf" "Q" -- 0
+insert "function" free --name "sh vcf res control law" --flow "SH-101"
+setting "sh vcf res control law" formula "0.5 * 800 ^ (x ^ 1.5)"
+modulate --name "sh vcf res control value to sh vcf res control law x" "sh vcf res control" "value" "sh vcf res control law" "x" -- 0 1
+modulate --name "sh vcf res control law out to sh vcf Q" "sh vcf res control law" "out" "sh vcf" "Q" -- 0.5 400.0
+combines "sh vcf res control law out to sh vcf Q" adds
+insert "control" free --name "sh vcf env control" --flow "SH-101"
+setting "sh vcf env control" type "number"
+setting "sh vcf env control" label "VCF envelope"
+setting "sh vcf env control" category "VCF"
+setting "sh vcf env control" description "From 0 to 10: how far the envelope opens the cutoff, up to 10 octaves at 10. At {value}, {value} octaves at the envelope's top."
+setting "sh vcf env control" lowest -- 0
+setting "sh vcf env control" highest -- 10
+set "sh vcf env control" "value" -- 4
+insert "gain" free --name "sh vcf env depth" --flow "SH-101"
+connect "sh env" "audio" "sh vcf env depth" "audio"
+set "sh vcf env depth" "amplitude" -- 0
+insert "function" free --name "sh vcf env control law" --flow "SH-101"
+setting "sh vcf env control law" formula "x"
+modulate --name "sh vcf env control value to sh vcf env control law x" "sh vcf env control" "value" "sh vcf env control law" "x" -- 0 1
+modulate --name "sh vcf env control law out to sh vcf env depth amplitude" "sh vcf env control law" "out" "sh vcf env depth" "amplitude" -- 0.0 1.0
+combines "sh vcf env control law out to sh vcf env depth amplitude" adds
+modulate --name "sh vcf env depth audio to sh cutoff octaves x" "sh vcf env depth" "audio" "sh cutoff octaves" "x" -- -10 10
+insert "control" free --name "sh vcf mod control" --flow "SH-101"
+setting "sh vcf mod control" type "number"
+setting "sh vcf mod control" label "VCF modulation"
+setting "sh vcf mod control" category "VCF"
+setting "sh vcf mod control" description "From 0 to 10: how far the modulator moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves."
+setting "sh vcf mod control" lowest -- 0
+setting "sh vcf mod control" highest -- 10
+set "sh vcf mod control" "value" -- 0
+insert "gain" free --name "sh vcf mod depth" --flow "SH-101"
+connect "sh lfo" "audio" "sh vcf mod depth" "audio"
+set "sh vcf mod depth" "amplitude" -- 0
+insert "function" free --name "sh vcf mod control law" --flow "SH-101"
+setting "sh vcf mod control law" formula "x"
+modulate --name "sh vcf mod control value to sh vcf mod control law x" "sh vcf mod control" "value" "sh vcf mod control law" "x" -- 0 1
+modulate --name "sh vcf mod control law out to sh vcf mod depth amplitude" "sh vcf mod control law" "out" "sh vcf mod depth" "amplitude" -- 0.0 1.0
+combines "sh vcf mod control law out to sh vcf mod depth amplitude" adds
+modulate --name "sh vcf mod depth audio to sh cutoff octaves x" "sh vcf mod depth" "audio" "sh cutoff octaves" "x" -- -4 4
+insert "control" free --name "sh vcf kybd control" --flow "SH-101"
+setting "sh vcf kybd control" type "number"
+setting "sh vcf kybd control" label "VCF keyboard"
+setting "sh vcf kybd control" category "VCF"
+setting "sh vcf kybd control" description "From 0 to 10: how far the cutoff follows the keys, fully at 10, so the resonance rings in tune. At {value}, {10 * value} percent."
+setting "sh vcf kybd control" lowest -- 0
+setting "sh vcf kybd control" highest -- 10
+set "sh vcf kybd control" "value" -- 5
+insert "gain" free --name "sh vcf tracking" --flow "SH-101"
+connect "note" "pitch" "sh vcf tracking" "audio"
+set "sh vcf tracking" "amplitude" -- 0
+insert "function" free --name "sh vcf kybd control law" --flow "SH-101"
+setting "sh vcf kybd control law" formula "x"
+modulate --name "sh vcf kybd control value to sh vcf kybd control law x" "sh vcf kybd control" "value" "sh vcf kybd control law" "x" -- 0 1
+modulate --name "sh vcf kybd control law out to sh vcf tracking amplitude" "sh vcf kybd control law" "out" "sh vcf tracking" "amplitude" -- 0.0 1.0
+combines "sh vcf kybd control law out to sh vcf tracking amplitude" adds
+modulate --name "sh vcf tracking audio to sh cutoff octaves x" "sh vcf tracking" "audio" "sh cutoff octaves" "x" -- -0.08333333333333333 0.08333333333333333
+insert "control" free --name "sh vca mode control" --flow "SH-101"
+setting "sh vca mode control" type "choice"
+setting "sh vca mode control" label "VCA"
+setting "sh vca mode control" category "VCA"
+setting "sh vca mode control" description "Whether the envelope shapes the loudness, env, or the key alone opens and closes it, gate, as an organ's."
+setting "sh vca mode control" options "env, gate"
+set "sh vca mode control" "choice" -- 1
+insert "envelope" free --name "sh gate" --flow "SH-101"
+voicing "sh gate" per-voice
+set "sh gate" "attack" -- 0.002
+set "sh gate" "decay" -- 0
+set "sh gate" "sustain" -- 1
+set "sh gate" "release" -- 0.005
+insert "dry wet" free --name "sh vca shape" --flow "SH-101"
+connect "sh env" "audio" "sh vca shape" "dry"
+connect "sh gate" "level" "sh vca shape" "wet"
+set "sh vca shape" "dry level" -- 0
+set "sh vca shape" "wet level" -- 0
+modulate --name "sh vca mode control option 1 to sh vca shape dry level" "sh vca mode control" "option 1" "sh vca shape" "dry level" -- 0 1
+combines "sh vca mode control option 1 to sh vca shape dry level" adds
+modulate --name "sh vca mode control option 2 to sh vca shape wet level" "sh vca mode control" "option 2" "sh vca shape" "wet level" -- 0 1
+combines "sh vca mode control option 2 to sh vca shape wet level" adds
+insert "gain" free --name "sh vcf passband" --flow "SH-101"
+connect "sh vcf" "audio" "sh vcf passband" "audio"
+insert "function" free --name "sh vcf passband law" --flow "SH-101"
+setting "sh vcf passband law" formula "0.5 * (4.4370 - 20 * log10(1 + (4 * (0.5 * 800 ^ (x ^ 1.5)) - 1) / ((0.5 * 800 ^ (x ^ 1.5)) + 1)))"
+modulate --name "sh vcf res control value to sh vcf passband law x" "sh vcf res control" "value" "sh vcf passband law" "x" -- 0 1
+modulate --name "sh vcf passband law out to sh vcf passband dB" "sh vcf passband law" "out" "sh vcf passband" "dB" -- -4.760368734274425 8.881784197001252e-16
+insert "gain" free --name "sh vca" --flow "SH-101"
+connect "sh vcf passband" "audio" "sh vca" "audio"
+modulate --name "sh vca shape audio to sh vca amplitude" "sh vca shape" "audio" "sh vca" "amplitude" -- -1 1
+set "sh vca" "dB" -- 0
+connect "sh vca" "audio" "voice sum" "audio"
+insert "control" free --name "sh env trigger control" --flow "SH-101"
+setting "sh env trigger control" type "choice"
+setting "sh env trigger control" label "Envelope trigger"
+setting "sh env trigger control" category "Envelope"
+setting "sh env trigger control" description "What starts the envelope: gate and trigger, every key, even one played while another is held; LFO, the modulator's square starting it again at each rise while a key is held; or gate, only a key played after every key was let go, so a line played legato runs on through one envelope."
+setting "sh env trigger control" options "gate and trigger, LFO, gate"
+set "sh env trigger control" "choice" -- 1
+insert "constant" free --name "sh env gate" --flow "SH-101"
+set "sh env gate" "value" -- 0
+modulate --name "sh env trigger control option 1 to sh env gate value" "sh env trigger control" "option 1" "sh env gate" "value" -- 0 1
+modulate --name "sh env trigger control option 3 to sh env gate value" "sh env trigger control" "option 3" "sh env gate" "value" -- 0 1
+modulate --name "sh env trigger control option 2 to sh env gate value" "sh env trigger control" "option 2" "sh env gate" "value" -- 0 0.5
+insert "gain" free --name "sh env gate lfo" --flow "SH-101"
+connect "sh lfo square" "audio" "sh env gate lfo" "audio"
+modulate --name "sh env trigger control option 2 to sh env gate lfo amplitude" "sh env trigger control" "option 2" "sh env gate lfo" "amplitude" -- 0 1
+modulate --name "sh env gate lfo audio to sh env gate value" "sh env gate lfo" "audio" "sh env gate" "value" -- -0.5 0.5
+modulate --name "sh env gate out to sh env each key gate" "sh env gate" "out" "sh env each key" "gate" -- -1 1
+modulate --name "sh env gate out to sh env first key gate" "sh env gate" "out" "sh env first key" "gate" -- -1 1
+insert "gain" free --name "sh env each heard" --flow "SH-101"
+connect "sh env each key" "level" "sh env each heard" "audio"
+modulate --name "sh env trigger control option 1 to sh env each heard amplitude" "sh env trigger control" "option 1" "sh env each heard" "amplitude" -- 0 1
+insert "gain" free --name "sh env first heard" --flow "SH-101"
+connect "sh env first key" "level" "sh env first heard" "audio"
+set "sh env first heard" "amplitude" -- 0
+modulate --name "sh env trigger control option 2 to sh env first heard amplitude" "sh env trigger control" "option 2" "sh env first heard" "amplitude" -- 0 1
+combines "sh env trigger control option 2 to sh env first heard amplitude" adds
+modulate --name "sh env trigger control option 3 to sh env first heard amplitude" "sh env trigger control" "option 3" "sh env first heard" "amplitude" -- 0 1
+combines "sh env trigger control option 3 to sh env first heard amplitude" adds
+connect "sh env each heard" "audio" "sh env" "audio"
+connect "sh env first heard" "audio" "sh env" "audio"
+insert "control" free --name "sh env attack control" --flow "SH-101"
+setting "sh env attack control" type "number"
+setting "sh env attack control" label "A"
+setting "sh env attack control" category "Envelope"
+setting "sh env attack control" description "Attack, from 0 to 10: from 1.5 milliseconds to 4 seconds to rise. At {value}, {0.0015 * 2666.67 ^ (value / 10)} seconds."
+setting "sh env attack control" lowest -- 0
+setting "sh env attack control" highest -- 10
+set "sh env attack control" "value" -- 0
+insert "control" free --name "sh env decay control" --flow "SH-101"
+setting "sh env decay control" type "number"
+setting "sh env decay control" label "D"
+setting "sh env decay control" category "Envelope"
+setting "sh env decay control" description "Decay, from 0 to 10: from 2 milliseconds to 10 seconds to fall to the sustain. At {value}, {0.002 * 5000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "sh env decay control" lowest -- 0
+setting "sh env decay control" highest -- 10
+set "sh env decay control" "value" -- 5
+insert "control" free --name "sh env sustain control" --flow "SH-101"
+setting "sh env sustain control" type "number"
+setting "sh env sustain control" label "S"
+setting "sh env sustain control" category "Envelope"
+setting "sh env sustain control" description "Sustain, from 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "sh env sustain control" lowest -- 0
+setting "sh env sustain control" highest -- 10
+set "sh env sustain control" "value" -- 6
+insert "control" free --name "sh env release control" --flow "SH-101"
+setting "sh env release control" type "number"
+setting "sh env release control" label "R"
+setting "sh env release control" category "Envelope"
+setting "sh env release control" description "Release, from 0 to 10: from 2 milliseconds to 10 seconds to fall after the key. At {value}, {0.002 * 5000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "sh env release control" lowest -- 0
+setting "sh env release control" highest -- 10
+set "sh env release control" "value" -- 3
+insert "function" free --name "sh attack law each" --flow "SH-101"
+setting "sh attack law each" formula "0.0015 * 2666.67 ^ x"
+modulate --name "sh env attack control value to sh attack law each x" "sh env attack control" "value" "sh attack law each" "x" -- 0 1
+modulate --name "sh attack law each out to sh env each key attack" "sh attack law each" "out" "sh env each key" "attack" -- 0.0015 4.000005
+combines "sh attack law each out to sh env each key attack" adds
+insert "function" free --name "sh decay law each" --flow "SH-101"
+setting "sh decay law each" formula "0.002 * 5000 ^ x"
+modulate --name "sh env decay control value to sh decay law each x" "sh env decay control" "value" "sh decay law each" "x" -- 0 1
+modulate --name "sh decay law each out to sh env each key decay" "sh decay law each" "out" "sh env each key" "decay" -- 0.002 10.0
+combines "sh decay law each out to sh env each key decay" adds
+insert "function" free --name "sh sustain law each" --flow "SH-101"
+setting "sh sustain law each" formula "x"
+modulate --name "sh env sustain control value to sh sustain law each x" "sh env sustain control" "value" "sh sustain law each" "x" -- 0 1
+modulate --name "sh sustain law each out to sh env each key sustain" "sh sustain law each" "out" "sh env each key" "sustain" -- 0.0 1.0
+combines "sh sustain law each out to sh env each key sustain" adds
+insert "function" free --name "sh release law each" --flow "SH-101"
+setting "sh release law each" formula "0.002 * 5000 ^ x"
+modulate --name "sh env release control value to sh release law each x" "sh env release control" "value" "sh release law each" "x" -- 0 1
+modulate --name "sh release law each out to sh env each key release" "sh release law each" "out" "sh env each key" "release" -- 0.002 10.0
+combines "sh release law each out to sh env each key release" adds
+insert "function" free --name "sh attack law first" --flow "SH-101"
+setting "sh attack law first" formula "0.0015 * 2666.67 ^ x"
+modulate --name "sh env attack control value to sh attack law first x" "sh env attack control" "value" "sh attack law first" "x" -- 0 1
+modulate --name "sh attack law first out to sh env first key attack" "sh attack law first" "out" "sh env first key" "attack" -- 0.0015 4.000005
+combines "sh attack law first out to sh env first key attack" adds
+insert "function" free --name "sh decay law first" --flow "SH-101"
+setting "sh decay law first" formula "0.002 * 5000 ^ x"
+modulate --name "sh env decay control value to sh decay law first x" "sh env decay control" "value" "sh decay law first" "x" -- 0 1
+modulate --name "sh decay law first out to sh env first key decay" "sh decay law first" "out" "sh env first key" "decay" -- 0.002 10.0
+combines "sh decay law first out to sh env first key decay" adds
+insert "function" free --name "sh sustain law first" --flow "SH-101"
+setting "sh sustain law first" formula "x"
+modulate --name "sh env sustain control value to sh sustain law first x" "sh env sustain control" "value" "sh sustain law first" "x" -- 0 1
+modulate --name "sh sustain law first out to sh env first key sustain" "sh sustain law first" "out" "sh env first key" "sustain" -- 0.0 1.0
+combines "sh sustain law first out to sh env first key sustain" adds
+insert "function" free --name "sh release law first" --flow "SH-101"
+setting "sh release law first" formula "0.002 * 5000 ^ x"
+modulate --name "sh env release control value to sh release law first x" "sh env release control" "value" "sh release law first" "x" -- 0 1
+modulate --name "sh release law first out to sh env first key release" "sh release law first" "out" "sh env first key" "release" -- 0.002 10.0
+combines "sh release law first out to sh env first key release" adds

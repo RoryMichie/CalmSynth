@@ -20,7 +20,7 @@ def num(value):
 
 
 def evaluate(formula, x):
-    return eval(formula.replace("^", "**"), {"sqrt": math.sqrt, "exp": math.exp, "log": math.log, "abs": abs, "min": min, "max": max}, {"x": x})
+    return eval(formula.replace("^", "**"), {"sqrt": math.sqrt, "exp": math.exp, "log": math.log, "log10": math.log10, "abs": abs, "min": min, "max": max}, {"x": x})
 
 
 def declared(formula, low, high):

@@ -435,3 +435,48 @@ At its defaults (VCO-1 saw at 10, VCF rev 3 at 6 with keyboard 5 and the ADSR at
 * The noise generator's white or pink switch is under the Mixer, as the brief puts the noise there; on the panel it sits beside the sample and hold.
 * Each first note draws the same first held value, as the sample and hold's random streams are seeded by the voice.
 * Not made: the proportional pitch control pads (the patch's pitch bend bends both oscillators), the audio input, VCO-2's square as the sample and hold mixer's second source on some revisions, and the keyboard transpose switch.
+
+## 11. SH-101
+
+sh101.py, sh101.calmflow: the Roland SH-101, its panel's sections as categories, left to right. Sliders are 0 to 10.
+
+### 11.1. The panel
+
+* **Modulator:** rate, 0.1 to 30 Hz in equal ratios, one for the whole instrument; waveform, triangle, square, random (a new step each cycle), or noise.
+* **VCO:** modulation, the modulator bending the pitch up to 12 semitones either way, by the square of the slider so vibrato sits low on it; range, 16', 8', 4', 2'; pulse width, from a square at 0 to 5 percent at 10; PW source, LFO (the modulator swings the width that far and back), manual (the slider sets it), or envelope (the envelope narrows it that far at its top).
+* **Source mixer:** pulse, sawtooth, sub osc, and noise, each 0 to 10; sub osc type, a square 1 octave down, a square 2 octaves down, or a pulse a quarter of its cycle wide 2 octaves down.
+* **VCF:** frequency, 20 Hz at 0 and an octave a step; resonance, a Q from 0.5 to 400, by `0.5 * 800 ^ (x ^ 1.5)`, the bass beneath the peak thinning as it rises; envelope, up to 10 octaves; modulation, the modulator moving the cutoff up to 4 octaves either way; keyboard, the cutoff following the keys fully at 10.
+* **VCA:** env or gate.
+* **Envelope:** trigger, gate and trigger (every key starts it, legato or not), LFO (the modulator's square starts it at each rise while a key is held), or gate (only a key after every key was let go starts it); A, 1.5 ms to 4 s; D and R, 2 ms to 10 s, as falls of 60 dB; S.
+
+The flow's description says how to set the patch: mono, with glide, the glide the portamento, glide by time 0 for none.
+
+### 11.2. How it is made
+
+* The VCO is a saw and a pulse from analog.py's pulse pair; the sub is a wavetable oscillator of two frames read by instant step, a square and a quarter-cycle pulse (1.5 for a quarter, -0.5 for the rest, so it has no offset), resting 24 semitones down, the first type adding 12 back and the third moving to the second frame. Range is the choice's number into the pitch of all three, -12 at 16' to 24 at 2'. All run free.
+* The mixer is a gain a source, each slider a straight line to full: the pulse, the saw, and the sub each at the saw's level at 10, and the noise, white, as loud as the saw by its peak.
+* The modulator is a triangle, a square, and a sample and hold for all voices, each at the rate's law, and a white noise; the waveform choice opens one gain each into a sum, which every destination hears.
+* The pulse width's narrowing, 0 to 1, is the modulator brought to 0 to 1, or 1 by hand, or the envelope's level, as the PW source opens one, times the slider, moving the second read's phase from 0.5 to 0.05, as the Juno-106's does.
+* The VCF is the ladder's 24 dB low pass (docs/modules/filters/ladder.md), clean at no drive; its cutoff summed in octaves from 20 Hz, as the Juno-106's. The ladder module keeps its passband at 0 dB whatever the Q, where a ladder's falls by 1 / (1 + k) as its feedback k rises; a gain after it, by a function of the resonance slider, takes half of that fall in dB, from where it is at the slider's 0: 4.0 dB at 5 and 4.8 at 10.
+* The envelope is two envelopes alike, their times from the same sliders: one retriggering at every note and on a legato move (`retrigger on glide`), one at the first note only. Gate and trigger hears the first; LFO and gate hear the second, so a legato key does not restart it. Both follow one gate: 1 for gate and trigger and gate, and for LFO the modulator's square, high half of each cycle, whatever the waveform choice, so the envelope opens at each rise and releases at each fall while a key is held.
+* The VCA's two shapes are a dry wet of the envelope heard and a gate (2 ms in, 5 ms out), the choice opening one.
+
+### 11.3. Measured
+
+At its defaults (saw 10, VCF 6 with envelope 4 and keyboard 5, A 0, D 5, S 6, R 3, gate and trigger), C3 for 1.5 s, mono: -19.8 LUFS integrated, true peak -12.6 dBTP; the cutoff 3.68 kHz held, 11.2 kHz at the envelope's top. The resonance from 0 to 10 in steps of 2.5 reads -19.8, -21.3, -22.6, -22.1, and -21.6 LUFS, the peak from -12.6 to -12.0 dBTP. A loud note, pulse, saw, sub, and noise at 10, VCF 6, resonance 10, peaks at -9.2 dBTP at C1, -6.1 at C3, and -5.2 at C5; with the resonance at 0 and the VCF at 10, and no noise, -9.5, -7.6, and -6.4.
+
+Range plays C3 at 65.41, 130.81, 261.63, and 523.26 Hz. The sub at C4: 1 octave down at 130.81 Hz, its even harmonics 73 dB and more below its first; 2 octaves down at 65.40 Hz; the narrow pulse with every fourth harmonic 67 dB below the first and the 2nd at -3.0 dB. The pulse at width 0, a square, has every even harmonic 73 dB or more below the first; at 8, 14 percent, the 7th falls into the notch at 1 / 0.14, -34.4 dB. PW source LFO at the slider's 10 swings the second read's phase from 0.05 to 0.5; envelope, held at sustain 0.6, holds it at 0.23.
+
+With the keyboard at 0, the cutoff is 20 Hz at frequency 0, 640 Hz at 5, and 20.5 kHz at 10; with the keyboard at 10 and frequency 5, 190 Hz at C3 and 761 Hz at C5, two octaves. The rate at 7 runs at 5.42 Hz and at 10 at 30 Hz. VCO modulation at 10 bends C3 from 65.4 to 261.6 Hz. The envelope's times at the sliders' 0 and 10: attack 1.5 ms and 4 s, decay and release 2 ms and 10 s. Noise alone at 10 through the default filter reads -26.2 LUFS.
+
+The trigger, three keys, C3 and then E3 played legato and C4 after a gap, decay 0.06 s and sustain 0: gate and trigger starts the envelope at each of the three; gate at C3 and C4 only, the mean level over the legato pair half of gate and trigger's; LFO at its rises, at 1.73 Hz, from a key held.
+
+### 11.4. Not yet heard, and open
+
+* Not heard by Rory.
+* The envelope's and the modulator's ranges are those Roland gave for the SH-101 as recalled, not checked against the owner's manual. Chosen, not measured from an SH-101: the VCF's frequency, resonance, envelope, and modulation laws (the Juno-106's), the share of the ladder's passband fall the resonance takes, the VCO modulation's depth, the pulse width's 5 percent at 10, and the mixer's levels.
+* The ladder never whistles on its own: at resonance 10 it rings long, but does not sound without a source, as the 101's does.
+* The random waveform's steps are drawn by a sample and hold of its own, not by sampling the noise; the noise waveform is white noise, unfiltered.
+* The VCA is the envelope or the gate only; the 101's VCA has no level slider, and its volume is the patch's.
+* The sub's table is named "sine", the new oscillator's table name, as the flow cannot yet name a table it draws.
+* Not made: the arpeggiator and sequencer, the bender and its VCO, VCF, and LFO amounts (the patch's bend range bends the pitch), the external clock and CV inputs, the portamento switch's auto (the patch's glide always off is the nearest), and the key transpose.

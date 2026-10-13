@@ -1,0 +1,5061 @@
+{
+  "calmsynth": 6,
+  "name": "SH-101",
+  "voices": 16,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "master",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {
+        "bend range": 2.0,
+        "mod wheel at start": 0.0,
+        "order counts": "held keys",
+        "random seed": "by time",
+        "seed": 0.0
+      },
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.25,
+        "dB": 0.0
+      }
+    },
+    {
+      "kind": "flow",
+      "name": "SH-101",
+      "voicing": "global",
+      "settings": {
+        "description": "A Roland SH-101: one oscillator giving a pulse, a saw, and a sub oscillator a square or a narrow pulse an octave or two down, and noise, mixed into the four-pole low pass; one envelope for the filter and the amplifier, started by the keys or repeated by the modulator; and the modulator, a triangle, square, random steps, or noise, moving the pitch, the pulse's width, and the cutoff. Laid out as its panel is, left to right: Modulator, VCO, Source mixer, VCF, VCA, Envelope. It played one note at a time: set the patch mono, with glide, its glide the portamento (glide by time 0 for none).",
+        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\sh101.calmflow",
+        "version": 1,
+        "voicing": "as its modules"
+      },
+      "rests": {}
+    },
+    {
+      "kind": "envelope",
+      "name": "sh env each key",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": true
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "envelope",
+      "name": "sh env first key",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "first note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh env",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh lfo rate control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulator",
+        "description": "From 0 to 10: from 0.1 to 30 hertz in equal ratios. At {value}, {0.1 * 300 ^ (value / 10)} Hz.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Modulator rate",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh lfo waveform control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulator",
+        "description": "The modulator's wave: a triangle, a smooth rise and fall; a square, a trill between two places; random, a new step at each cycle; or noise, a fast random hiss, a growl on the pitch or the filter.",
+        "label": "Modulator waveform",
+        "options": "triangle, square, random, noise",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "sh lfo triangle",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "triangle"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "sh lfo square",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "square"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "sample and hold",
+      "name": "sh lfo random",
+      "voicing": "global",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "source": "random",
+        "stereo": false
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh lfo triangle rate law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.1 * 300 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo rate control value to sh lfo triangle rate law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo triangle rate law out to sh lfo triangle frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 30.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh lfo square rate law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.1 * 300 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo rate control value to sh lfo square rate law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo square rate law out to sh lfo square frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 30.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh lfo random rate law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.1 * 300 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo rate control value to sh lfo random rate law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo random rate law out to sh lfo random frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 30.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "noise",
+      "name": "sh lfo noise",
+      "voicing": "per_voice",
+      "settings": {
+        "colour": "white",
+        "stereo": false
+      },
+      "rests": {},
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh lfo",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh lfo triangle heard",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo waveform control option 1 to sh lfo triangle heard amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh lfo square heard",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo waveform control option 2 to sh lfo square heard amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh lfo random heard",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo waveform control option 3 to sh lfo random heard amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh lfo noise heard",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo waveform control option 4 to sh lfo noise heard amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "sh vco saw",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 0
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "sh vco saw b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 1
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.5,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vco saw b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vco pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "sh sub",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "instant step",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 2
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": -24.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "noise",
+      "name": "sh noise",
+      "voicing": "per_voice",
+      "settings": {
+        "colour": "white",
+        "stereo": false
+      },
+      "rests": {},
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh vco mod control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO",
+        "description": "From 0 to 10: how far the modulator bends the pitch, a vibrato at 1 or 2 and a siren at 10. At {value}, {12 * (value / 10) ^ 2} semitones either way.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCO modulation",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vco mod depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh vco mod control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vco mod control value to sh vco mod control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vco mod control law out to sh vco mod depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vco mod depth audio to sh vco saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vco mod depth audio to sh vco saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vco mod depth audio to sh sub pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh range control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO",
+        "description": "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' and 2' one and two above.",
+        "label": "VCO range",
+        "options": "16', 8', 4', 2'",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh range control choice to sh vco saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -12.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh range control choice to sh vco saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -12.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh range control choice to sh sub pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -12.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh pw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO",
+        "description": "From 0 to 10: the pulse's width, from a square at 0 to 5 percent at 10 by hand, or swung that far and back by the modulator, or that far at the envelope's top, as the PW source says. At {value}, by hand, {50 - 4.5 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCO pulse width",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh pw source control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCO",
+        "description": "What sets the pulse's width: the modulator, swinging it; manual, the pulse width knob alone; or the envelope, narrowing it as the envelope rises.",
+        "label": "VCO PW source",
+        "options": "LFO, manual, envelope",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "constant",
+      "name": "sh pw swing",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh lfo audio to sh pw swing value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh pw by lfo",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pw source control option 1 to sh pw by lfo amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "constant",
+      "name": "sh pw by hand",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pw source control option 2 to sh pw by hand value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh pw narrowing",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh pw by env",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pw source control option 3 to sh pw by env amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh pw control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pw control value to sh pw control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pw control law out to sh pw narrowing amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pw narrowing audio to sh vco saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": -0.44999998807907104,
+        "minimum": 0.44999998807907104
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh pulse level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Source mixer",
+        "description": "From 0 to 10: the pulse, its width the VCO's. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "pulse",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh saw level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Source mixer",
+        "description": "From 0 to 10: the sawtooth. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "sawtooth",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 10.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh sub level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Source mixer",
+        "description": "From 0 to 10: the sub oscillator, as loud as the saw at 10. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "sub osc",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh sub type control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Source mixer",
+        "description": "The sub oscillator: a square an octave down; a square two octaves down; or a narrow pulse, a quarter of its cycle, two octaves down.",
+        "label": "sub osc type",
+        "options": "1 oct down, 2 oct down, 2 oct down pulse",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh noise level control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Source mixer",
+        "description": "From 0 to 10: white noise, beside the oscillator, as loud as the saw by its peak at 10. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "noise",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh sub type control option 1 to sh sub pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh sub type control option 3 to sh sub frame",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh mixer",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh mix vco pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh pulse level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pulse level control value to sh pulse level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh pulse level control law out to sh mix vco pulse amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh mix vco saw",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh saw level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh saw level control value to sh saw level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh saw level control law out to sh mix vco saw amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh mix sub",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh sub level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh sub level control value to sh sub level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh sub level control law out to sh mix sub amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh mix noise",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh noise level control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh noise level control value to sh noise level control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh noise level control law out to sh mix noise amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "ladder filter",
+      "name": "sh vcf",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 0.0,
+        "cutoff": 20.0,
+        "drive": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh cutoff octaves",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh cutoff octaves out to sh vcf cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh vcf freq control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz before the envelope, modulator, and keyboard move it.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF frequency",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 6.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf freq control value to sh cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh vcf res control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: a peak at the cutoff, ringing longest at 10, as near to whistling on its own as the ladder comes; as it rises the bass beneath the peak thins, as a ladder's does. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}, the passband {0.5 * (4.437 - 20 * log10(1 + (4 * (0.5 * 800 ^ ((value / 10) ^ 1.5)) - 1) / ((0.5 * 800 ^ ((value / 10) ^ 1.5)) + 1)))} dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF resonance",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh vcf res control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * 800 ^ (x ^ 1.5)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf res control value to sh vcf res control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf res control law out to sh vcf Q",
+      "voicing": "follow",
+      "settings": {
+        "highest": 400.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 400.0,
+        "minimum": 0.5
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh vcf env control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the envelope opens the cutoff, up to 10 octaves at 10. At {value}, {value} octaves at the envelope's top.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF envelope",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vcf env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh vcf env control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf env control value to sh vcf env control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf env control law out to sh vcf env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf env depth audio to sh cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": -10.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh vcf mod control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the modulator moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF modulation",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vcf mod depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh vcf mod control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf mod control value to sh vcf mod control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf mod control law out to sh vcf mod depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf mod depth audio to sh cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 4.0,
+        "minimum": -4.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh vcf kybd control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCF",
+        "description": "From 0 to 10: how far the cutoff follows the keys, fully at 10, so the resonance rings in tune. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "VCF keyboard",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vcf tracking",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh vcf kybd control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf kybd control value to sh vcf kybd control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf kybd control law out to sh vcf tracking amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf tracking audio to sh cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.0833333358168602,
+        "minimum": -0.0833333358168602
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh vca mode control",
+      "voicing": "follow",
+      "settings": {
+        "category": "VCA",
+        "description": "Whether the envelope shapes the loudness, env, or the key alone opens and closes it, gate, as an organ's.",
+        "label": "VCA",
+        "options": "env, gate",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "envelope",
+      "name": "sh gate",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "timed",
+        "mode": "gated",
+        "release shape": "timed",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0020000000949949026,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.004999999888241291,
+        "release halfway": 0.5,
+        "sustain": 1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "dry wet",
+      "name": "sh vca shape",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "dry level": 0.0,
+        "wet level": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vca mode control option 1 to sh vca shape dry level",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vca mode control option 2 to sh vca shape wet level",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vcf passband",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh vcf passband law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * (4.4370 - 20 * log10(1 + (4 * (0.5 * 800 ^ (x ^ 1.5)) - 1) / ((0.5 * 800 ^ (x ^ 1.5)) + 1)))",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf res control value to sh vcf passband law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vcf passband law out to sh vcf passband dB",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.00001250383684237022,
+        "lowest": -4.760356426239014
+      },
+      "rests": {
+        "maximum": 8.881784197001252e-16,
+        "minimum": -4.760368824005127
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh vca",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh vca shape audio to sh vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh env trigger control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Envelope",
+        "description": "What starts the envelope: gate and trigger, every key, even one played while another is held; LFO, the modulator's square starting it again at each rise while a key is held; or gate, only a key played after every key was let go, so a line played legato runs on through one envelope.",
+        "label": "Envelope trigger",
+        "options": "gate and trigger, LFO, gate",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "constant",
+      "name": "sh env gate",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env trigger control option 1 to sh env gate value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env trigger control option 3 to sh env gate value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env trigger control option 2 to sh env gate value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh env gate lfo",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env trigger control option 2 to sh env gate lfo amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env gate lfo audio to sh env gate value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env gate out to sh env each key gate",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env gate out to sh env first key gate",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh env each heard",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env trigger control option 1 to sh env each heard amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "gain",
+      "name": "sh env first heard",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env trigger control option 2 to sh env first heard amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env trigger control option 3 to sh env first heard amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh env attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Envelope",
+        "description": "Attack, from 0 to 10: from 1.5 milliseconds to 4 seconds to rise. At {value}, {0.0015 * 2666.67 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "A",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh env decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Envelope",
+        "description": "Decay, from 0 to 10: from 2 milliseconds to 10 seconds to fall to the sustain. At {value}, {0.002 * 5000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "D",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh env sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Envelope",
+        "description": "Sustain, from 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "S",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 6.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "control",
+      "name": "sh env release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Envelope",
+        "description": "Release, from 0 to 10: from 2 milliseconds to 10 seconds to fall after the key. At {value}, {0.002 * 5000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "R",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 3.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh attack law each",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.0015 * 2666.67 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env attack control value to sh attack law each x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh attack law each out to sh env each key attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.000004768371582,
+        "lowest": 0.001500000013038516
+      },
+      "rests": {
+        "maximum": 4.000004768371582,
+        "minimum": 0.001500000013038516
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh decay law each",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.002 * 5000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env decay control value to sh decay law each x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh decay law each out to sh env each key decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0020000000949949026
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0020000000949949026
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh sustain law each",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env sustain control value to sh sustain law each x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh sustain law each out to sh env each key sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh release law each",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.002 * 5000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env release control value to sh release law each x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh release law each out to sh env each key release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0020000000949949026
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0020000000949949026
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh attack law first",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.0015 * 2666.67 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env attack control value to sh attack law first x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh attack law first out to sh env first key attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.000004768371582,
+        "lowest": 0.001500000013038516
+      },
+      "rests": {
+        "maximum": 4.000004768371582,
+        "minimum": 0.001500000013038516
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh decay law first",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.002 * 5000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env decay control value to sh decay law first x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh decay law first out to sh env first key decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0020000000949949026
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0020000000949949026
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh sustain law first",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env sustain control value to sh sustain law first x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh sustain law first out to sh env first key sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "function",
+      "name": "sh release law first",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.002 * 5000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh env release control value to sh release law first x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "SH-101"
+    },
+    {
+      "kind": "modulation",
+      "name": "sh release law first out to sh env first key release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0020000000949949026
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0020000000949949026
+      },
+      "flow": "SH-101"
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo rate control",
+        "value"
+      ],
+      "to": [
+        "sh lfo rate control value to sh lfo triangle rate law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo rate control value to sh lfo triangle rate law x",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo triangle rate law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo triangle rate law",
+        "out"
+      ],
+      "to": [
+        "sh lfo triangle rate law out to sh lfo triangle frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo triangle rate law out to sh lfo triangle frequency",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo triangle",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo rate control",
+        "value"
+      ],
+      "to": [
+        "sh lfo rate control value to sh lfo square rate law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo rate control value to sh lfo square rate law x",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo square rate law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo square rate law",
+        "out"
+      ],
+      "to": [
+        "sh lfo square rate law out to sh lfo square frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo square rate law out to sh lfo square frequency",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo square",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo rate control",
+        "value"
+      ],
+      "to": [
+        "sh lfo rate control value to sh lfo random rate law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo rate control value to sh lfo random rate law x",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo random rate law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo random rate law",
+        "out"
+      ],
+      "to": [
+        "sh lfo random rate law out to sh lfo random frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo random rate law out to sh lfo random frequency",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo random",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo triangle",
+        "audio"
+      ],
+      "to": [
+        "sh lfo triangle heard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control",
+        "option 1"
+      ],
+      "to": [
+        "sh lfo waveform control option 1 to sh lfo triangle heard amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control option 1 to sh lfo triangle heard amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo triangle heard",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh lfo triangle heard",
+        "audio"
+      ],
+      "to": [
+        "sh lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo square",
+        "audio"
+      ],
+      "to": [
+        "sh lfo square heard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control",
+        "option 2"
+      ],
+      "to": [
+        "sh lfo waveform control option 2 to sh lfo square heard amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control option 2 to sh lfo square heard amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo square heard",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh lfo square heard",
+        "audio"
+      ],
+      "to": [
+        "sh lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo random",
+        "audio"
+      ],
+      "to": [
+        "sh lfo random heard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control",
+        "option 3"
+      ],
+      "to": [
+        "sh lfo waveform control option 3 to sh lfo random heard amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control option 3 to sh lfo random heard amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo random heard",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh lfo random heard",
+        "audio"
+      ],
+      "to": [
+        "sh lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo noise",
+        "audio"
+      ],
+      "to": [
+        "sh lfo noise heard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control",
+        "option 4"
+      ],
+      "to": [
+        "sh lfo waveform control option 4 to sh lfo noise heard amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo waveform control option 4 to sh lfo noise heard amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh lfo noise heard",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh lfo noise heard",
+        "audio"
+      ],
+      "to": [
+        "sh lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco saw b",
+        "audio"
+      ],
+      "to": [
+        "sh vco saw b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco saw",
+        "audio"
+      ],
+      "to": [
+        "sh vco pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco saw b flipped",
+        "audio"
+      ],
+      "to": [
+        "sh vco pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo",
+        "audio"
+      ],
+      "to": [
+        "sh vco mod depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod control",
+        "value"
+      ],
+      "to": [
+        "sh vco mod control value to sh vco mod control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod control value to sh vco mod control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh vco mod control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod control law",
+        "out"
+      ],
+      "to": [
+        "sh vco mod control law out to sh vco mod depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod control law out to sh vco mod depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh vco mod depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod depth",
+        "audio"
+      ],
+      "to": [
+        "sh vco mod depth audio to sh vco saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod depth audio to sh vco saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "sh vco saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod depth",
+        "audio"
+      ],
+      "to": [
+        "sh vco mod depth audio to sh vco saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod depth audio to sh vco saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "sh vco saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod depth",
+        "audio"
+      ],
+      "to": [
+        "sh vco mod depth audio to sh sub pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco mod depth audio to sh sub pitch",
+        "modulation"
+      ],
+      "to": [
+        "sh sub",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh range control",
+        "choice"
+      ],
+      "to": [
+        "sh range control choice to sh vco saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh range control choice to sh vco saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "sh vco saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh range control",
+        "choice"
+      ],
+      "to": [
+        "sh range control choice to sh vco saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh range control choice to sh vco saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "sh vco saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh range control",
+        "choice"
+      ],
+      "to": [
+        "sh range control choice to sh sub pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh range control choice to sh sub pitch",
+        "modulation"
+      ],
+      "to": [
+        "sh sub",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo",
+        "audio"
+      ],
+      "to": [
+        "sh lfo audio to sh pw swing value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo audio to sh pw swing value",
+        "modulation"
+      ],
+      "to": [
+        "sh pw swing",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw swing",
+        "out"
+      ],
+      "to": [
+        "sh pw by lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw source control",
+        "option 1"
+      ],
+      "to": [
+        "sh pw source control option 1 to sh pw by lfo amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw source control option 1 to sh pw by lfo amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh pw by lfo",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh pw source control",
+        "option 2"
+      ],
+      "to": [
+        "sh pw source control option 2 to sh pw by hand value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw source control option 2 to sh pw by hand value",
+        "modulation"
+      ],
+      "to": [
+        "sh pw by hand",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw by lfo",
+        "audio"
+      ],
+      "to": [
+        "sh pw narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw by hand",
+        "out"
+      ],
+      "to": [
+        "sh pw narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env",
+        "audio"
+      ],
+      "to": [
+        "sh pw by env",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw source control",
+        "option 3"
+      ],
+      "to": [
+        "sh pw source control option 3 to sh pw by env amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw source control option 3 to sh pw by env amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh pw by env",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh pw by env",
+        "audio"
+      ],
+      "to": [
+        "sh pw narrowing",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw control",
+        "value"
+      ],
+      "to": [
+        "sh pw control value to sh pw control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw control value to sh pw control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh pw control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw control law",
+        "out"
+      ],
+      "to": [
+        "sh pw control law out to sh pw narrowing amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw control law out to sh pw narrowing amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh pw narrowing",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw narrowing",
+        "audio"
+      ],
+      "to": [
+        "sh pw narrowing audio to sh vco saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pw narrowing audio to sh vco saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "sh vco saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub type control",
+        "option 1"
+      ],
+      "to": [
+        "sh sub type control option 1 to sh sub pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub type control option 1 to sh sub pitch",
+        "modulation"
+      ],
+      "to": [
+        "sh sub",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub type control",
+        "option 3"
+      ],
+      "to": [
+        "sh sub type control option 3 to sh sub frame",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub type control option 3 to sh sub frame",
+        "modulation"
+      ],
+      "to": [
+        "sh sub",
+        "frame"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco pulse",
+        "audio"
+      ],
+      "to": [
+        "sh mix vco pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pulse level control",
+        "value"
+      ],
+      "to": [
+        "sh pulse level control value to sh pulse level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pulse level control value to sh pulse level control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh pulse level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pulse level control law",
+        "out"
+      ],
+      "to": [
+        "sh pulse level control law out to sh mix vco pulse amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh pulse level control law out to sh mix vco pulse amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh mix vco pulse",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh mix vco pulse",
+        "audio"
+      ],
+      "to": [
+        "sh mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vco saw",
+        "audio"
+      ],
+      "to": [
+        "sh mix vco saw",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh saw level control",
+        "value"
+      ],
+      "to": [
+        "sh saw level control value to sh saw level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh saw level control value to sh saw level control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh saw level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh saw level control law",
+        "out"
+      ],
+      "to": [
+        "sh saw level control law out to sh mix vco saw amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh saw level control law out to sh mix vco saw amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh mix vco saw",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh mix vco saw",
+        "audio"
+      ],
+      "to": [
+        "sh mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub",
+        "audio"
+      ],
+      "to": [
+        "sh mix sub",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub level control",
+        "value"
+      ],
+      "to": [
+        "sh sub level control value to sh sub level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub level control value to sh sub level control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh sub level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub level control law",
+        "out"
+      ],
+      "to": [
+        "sh sub level control law out to sh mix sub amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sub level control law out to sh mix sub amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh mix sub",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh mix sub",
+        "audio"
+      ],
+      "to": [
+        "sh mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh noise",
+        "audio"
+      ],
+      "to": [
+        "sh mix noise",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh noise level control",
+        "value"
+      ],
+      "to": [
+        "sh noise level control value to sh noise level control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh noise level control value to sh noise level control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh noise level control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh noise level control law",
+        "out"
+      ],
+      "to": [
+        "sh noise level control law out to sh mix noise amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh noise level control law out to sh mix noise amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh mix noise",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh mix noise",
+        "audio"
+      ],
+      "to": [
+        "sh mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh mixer",
+        "audio"
+      ],
+      "to": [
+        "sh vcf",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "sh cutoff octaves out to sh vcf cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh cutoff octaves out to sh vcf cutoff",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh vcf freq control",
+        "value"
+      ],
+      "to": [
+        "sh vcf freq control value to sh cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf freq control value to sh cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "sh cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf res control",
+        "value"
+      ],
+      "to": [
+        "sh vcf res control value to sh vcf res control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf res control value to sh vcf res control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf res control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf res control law",
+        "out"
+      ],
+      "to": [
+        "sh vcf res control law out to sh vcf Q",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf res control law out to sh vcf Q",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf",
+        "Q"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env",
+        "audio"
+      ],
+      "to": [
+        "sh vcf env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf env control",
+        "value"
+      ],
+      "to": [
+        "sh vcf env control value to sh vcf env control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf env control value to sh vcf env control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf env control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf env control law",
+        "out"
+      ],
+      "to": [
+        "sh vcf env control law out to sh vcf env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf env control law out to sh vcf env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf env depth",
+        "audio"
+      ],
+      "to": [
+        "sh vcf env depth audio to sh cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf env depth audio to sh cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "sh cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo",
+        "audio"
+      ],
+      "to": [
+        "sh vcf mod depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf mod control",
+        "value"
+      ],
+      "to": [
+        "sh vcf mod control value to sh vcf mod control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf mod control value to sh vcf mod control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf mod control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf mod control law",
+        "out"
+      ],
+      "to": [
+        "sh vcf mod control law out to sh vcf mod depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf mod control law out to sh vcf mod depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf mod depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf mod depth",
+        "audio"
+      ],
+      "to": [
+        "sh vcf mod depth audio to sh cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf mod depth audio to sh cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "sh cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "sh vcf tracking",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf kybd control",
+        "value"
+      ],
+      "to": [
+        "sh vcf kybd control value to sh vcf kybd control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf kybd control value to sh vcf kybd control law x",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf kybd control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf kybd control law",
+        "out"
+      ],
+      "to": [
+        "sh vcf kybd control law out to sh vcf tracking amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf kybd control law out to sh vcf tracking amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf tracking",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf tracking",
+        "audio"
+      ],
+      "to": [
+        "sh vcf tracking audio to sh cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf tracking audio to sh cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "sh cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env",
+        "audio"
+      ],
+      "to": [
+        "sh vca shape",
+        "dry"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh gate",
+        "level"
+      ],
+      "to": [
+        "sh vca shape",
+        "wet"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vca mode control",
+        "option 1"
+      ],
+      "to": [
+        "sh vca mode control option 1 to sh vca shape dry level",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vca mode control option 1 to sh vca shape dry level",
+        "modulation"
+      ],
+      "to": [
+        "sh vca shape",
+        "dry level"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vca mode control",
+        "option 2"
+      ],
+      "to": [
+        "sh vca mode control option 2 to sh vca shape wet level",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vca mode control option 2 to sh vca shape wet level",
+        "modulation"
+      ],
+      "to": [
+        "sh vca shape",
+        "wet level"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf",
+        "audio"
+      ],
+      "to": [
+        "sh vcf passband",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf res control",
+        "value"
+      ],
+      "to": [
+        "sh vcf res control value to sh vcf passband law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf res control value to sh vcf passband law x",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf passband law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf passband law",
+        "out"
+      ],
+      "to": [
+        "sh vcf passband law out to sh vcf passband dB",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf passband law out to sh vcf passband dB",
+        "modulation"
+      ],
+      "to": [
+        "sh vcf passband",
+        "dB"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vcf passband",
+        "audio"
+      ],
+      "to": [
+        "sh vca",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vca shape",
+        "audio"
+      ],
+      "to": [
+        "sh vca shape audio to sh vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh vca shape audio to sh vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh vca",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control",
+        "option 1"
+      ],
+      "to": [
+        "sh env trigger control option 1 to sh env gate value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control option 1 to sh env gate value",
+        "modulation"
+      ],
+      "to": [
+        "sh env gate",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control",
+        "option 3"
+      ],
+      "to": [
+        "sh env trigger control option 3 to sh env gate value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control option 3 to sh env gate value",
+        "modulation"
+      ],
+      "to": [
+        "sh env gate",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control",
+        "option 2"
+      ],
+      "to": [
+        "sh env trigger control option 2 to sh env gate value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control option 2 to sh env gate value",
+        "modulation"
+      ],
+      "to": [
+        "sh env gate",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh lfo square",
+        "audio"
+      ],
+      "to": [
+        "sh env gate lfo",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control",
+        "option 2"
+      ],
+      "to": [
+        "sh env trigger control option 2 to sh env gate lfo amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control option 2 to sh env gate lfo amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh env gate lfo",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh env gate lfo",
+        "audio"
+      ],
+      "to": [
+        "sh env gate lfo audio to sh env gate value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env gate lfo audio to sh env gate value",
+        "modulation"
+      ],
+      "to": [
+        "sh env gate",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env gate",
+        "out"
+      ],
+      "to": [
+        "sh env gate out to sh env each key gate",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env gate out to sh env each key gate",
+        "modulation"
+      ],
+      "to": [
+        "sh env each key",
+        "gate"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh env gate",
+        "out"
+      ],
+      "to": [
+        "sh env gate out to sh env first key gate",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env gate out to sh env first key gate",
+        "modulation"
+      ],
+      "to": [
+        "sh env first key",
+        "gate"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh env each key",
+        "level"
+      ],
+      "to": [
+        "sh env each heard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control",
+        "option 1"
+      ],
+      "to": [
+        "sh env trigger control option 1 to sh env each heard amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control option 1 to sh env each heard amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh env each heard",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "sh env first key",
+        "level"
+      ],
+      "to": [
+        "sh env first heard",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control",
+        "option 2"
+      ],
+      "to": [
+        "sh env trigger control option 2 to sh env first heard amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control option 2 to sh env first heard amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh env first heard",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control",
+        "option 3"
+      ],
+      "to": [
+        "sh env trigger control option 3 to sh env first heard amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env trigger control option 3 to sh env first heard amplitude",
+        "modulation"
+      ],
+      "to": [
+        "sh env first heard",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env each heard",
+        "audio"
+      ],
+      "to": [
+        "sh env",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env first heard",
+        "audio"
+      ],
+      "to": [
+        "sh env",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env attack control",
+        "value"
+      ],
+      "to": [
+        "sh env attack control value to sh attack law each x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env attack control value to sh attack law each x",
+        "modulation"
+      ],
+      "to": [
+        "sh attack law each",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh attack law each",
+        "out"
+      ],
+      "to": [
+        "sh attack law each out to sh env each key attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh attack law each out to sh env each key attack",
+        "modulation"
+      ],
+      "to": [
+        "sh env each key",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env decay control",
+        "value"
+      ],
+      "to": [
+        "sh env decay control value to sh decay law each x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env decay control value to sh decay law each x",
+        "modulation"
+      ],
+      "to": [
+        "sh decay law each",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh decay law each",
+        "out"
+      ],
+      "to": [
+        "sh decay law each out to sh env each key decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh decay law each out to sh env each key decay",
+        "modulation"
+      ],
+      "to": [
+        "sh env each key",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env sustain control",
+        "value"
+      ],
+      "to": [
+        "sh env sustain control value to sh sustain law each x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env sustain control value to sh sustain law each x",
+        "modulation"
+      ],
+      "to": [
+        "sh sustain law each",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sustain law each",
+        "out"
+      ],
+      "to": [
+        "sh sustain law each out to sh env each key sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sustain law each out to sh env each key sustain",
+        "modulation"
+      ],
+      "to": [
+        "sh env each key",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env release control",
+        "value"
+      ],
+      "to": [
+        "sh env release control value to sh release law each x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env release control value to sh release law each x",
+        "modulation"
+      ],
+      "to": [
+        "sh release law each",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh release law each",
+        "out"
+      ],
+      "to": [
+        "sh release law each out to sh env each key release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh release law each out to sh env each key release",
+        "modulation"
+      ],
+      "to": [
+        "sh env each key",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env attack control",
+        "value"
+      ],
+      "to": [
+        "sh env attack control value to sh attack law first x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env attack control value to sh attack law first x",
+        "modulation"
+      ],
+      "to": [
+        "sh attack law first",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh attack law first",
+        "out"
+      ],
+      "to": [
+        "sh attack law first out to sh env first key attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh attack law first out to sh env first key attack",
+        "modulation"
+      ],
+      "to": [
+        "sh env first key",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env decay control",
+        "value"
+      ],
+      "to": [
+        "sh env decay control value to sh decay law first x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env decay control value to sh decay law first x",
+        "modulation"
+      ],
+      "to": [
+        "sh decay law first",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh decay law first",
+        "out"
+      ],
+      "to": [
+        "sh decay law first out to sh env first key decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh decay law first out to sh env first key decay",
+        "modulation"
+      ],
+      "to": [
+        "sh env first key",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env sustain control",
+        "value"
+      ],
+      "to": [
+        "sh env sustain control value to sh sustain law first x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env sustain control value to sh sustain law first x",
+        "modulation"
+      ],
+      "to": [
+        "sh sustain law first",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sustain law first",
+        "out"
+      ],
+      "to": [
+        "sh sustain law first out to sh env first key sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh sustain law first out to sh env first key sustain",
+        "modulation"
+      ],
+      "to": [
+        "sh env first key",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env release control",
+        "value"
+      ],
+      "to": [
+        "sh env release control value to sh release law first x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh env release control value to sh release law first x",
+        "modulation"
+      ],
+      "to": [
+        "sh release law first",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh release law first",
+        "out"
+      ],
+      "to": [
+        "sh release law first out to sh env first key release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "sh release law first out to sh env first key release",
+        "modulation"
+      ],
+      "to": [
+        "sh env first key",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": [
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    }
+  ]
+}
