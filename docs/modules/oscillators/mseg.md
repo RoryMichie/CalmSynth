@@ -11,6 +11,7 @@ Code: engine/src/modules/mseg.rs (the module) over dsp/src/mseg.rs (the curves a
 ### 2.1. Inputs
 
 * **speed**, in times, rests at 1; what is connected multiplies. A host's automation reaches 0 to 4. The seconds of the drawing are played at this speed. With key tracking on it is a ratio of the note: 2 is an octave up, 1.01 a slight detune. A speed below 0 is held at 0; the MSEG never plays backwards.
+* **trigger**, a gate, rests at 0, what is connected adds. Used only where the retrigger is every trigger: each time it opens, the drawing goes back to its first point at that sample (docs/engine/voices.md, section 6.3). It comes before the points, so that it keeps its number however many there are.
 * For each point, in a category "point N" (N from 1), three inputs, each one channel:
   * **point N start**, a level, what is connected adds. Automation -1 to 1; a new modulation starts at 0 to 0.5; a nudge is 0.1.
   * **point N length**, in seconds of the drawing, what is connected adds. A length below 0 is heard as 0. A new modulation starts at 0 to 0.1; a nudge is 0.01. A length of 0 is a jump to the next point.
@@ -31,7 +32,7 @@ There is no pitch input and no phase input. A detune is a speed of 1.01, an octa
 * **points**, 2 to 1024. Raising it adds points at the end, each starting where the last one does, a straight line as long as the last one's. Lowering it drops points from the end, and is refused while anything is connected to a point that would go. The limit of 1024 is a guard against a slip of the keyboard: every point is three inputs for every voice.
 * **mode**: loop or oneshot. A oneshot ignores the last point's length and curve. A oneshot does not hold its voice; an envelope does that.
 * **key tracking**, a switch. On, the speed is multiplied by the note's frequency in hertz (the voice's gliding frequency where it glides), and the module is per voice. Off, the seconds play as written, and the module is global.
-* **retrigger**: free running, every note, or first note (a note played after silence), as the VA oscillator's. A restart goes back to the first point, at its beginning.
+* **retrigger**: free running, every note, first note (a note played after silence), or every trigger, as the VA oscillator's. A restart goes back to the first point, at its beginning.
 * **range**: "-1 to 1" or "0 to 1". It changes only what the output declares, not the levels.
 * **edge smoothing**: smooth or none, as the VA oscillator's. Smooth, where segments meet a jump and a corner are smoothed over the sample either side (section 3.4), so that a drawn wave played in tune does not alias; none, the output is the drawing at every sample, which a modulator wants: smoothed, the sample on a jump sits between the two levels, which a fade or a map that expects the levels hears once a cycle (va.md, section 3.1). Smooth to begin with; none for one inserted free.
 * For each point: **point N curve**, one of linear, square, slow start/end, fast start, fast end, curved, steps, formula. **point N steps**, 2 to 64, offered only for steps (default 4). **point N formula**, offered only for formula. Both are kept and may be set whatever the curve, so that a saved patch loads in any order.

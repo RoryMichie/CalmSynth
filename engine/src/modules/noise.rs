@@ -227,6 +227,8 @@ impl SampleAndHold {
     pub const FREQUENCY: usize = 2;
     /// The sound held, with the source the input.
     pub const AUDIO: usize = 3;
+    /// The trigger, used where the retrigger is every trigger.
+    pub const TRIGGER: usize = 4;
 
     /// Random values at a fixed frequency, which notes do not disturb: a modulator.
     pub fn hertz(frequency: f32) -> Self {
@@ -370,6 +372,7 @@ impl ModuleSpec for SampleAndHold {
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0).range(0.0, 100.0),
             Input::audio("audio").used(self.source == HoldSource::Input),
+            self.retrigger.input(),
         ]
     }
 
@@ -390,13 +393,13 @@ impl ModuleSpec for SampleAndHold {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<HoldVoice>::memory(voices)
+        Each::<HoldVoice>::memory(voices) + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
         let mut voice = 0;
-        Each::build(voices, || {
+        let module = Each::build(voices, || {
             let number = numbering.number(voice) + 1;
             voice += 1;
             let mut made = HoldVoice {
@@ -418,7 +421,8 @@ impl ModuleSpec for SampleAndHold {
             };
             made.draw_both();
             made
-        })
+        });
+        self.retrigger.wrap(module, SampleAndHold::TRIGGER, voices)
     }
 }
 
@@ -480,12 +484,17 @@ impl Voice for HoldVoice {
 
     fn note_on(&mut self, first: bool) {
         if self.retrigger.restarts(first) {
-            self.phases = [0; 2];
-            if self.source == HoldSource::Random {
-                self.draw_both();
-            }
-            self.baseline = true;
-            self.take = true;
+            self.restart();
         }
+    }
+
+    /// Back to the start of its cycle, with a new value drawn, or the input taken, at once.
+    fn restart(&mut self) {
+        self.phases = [0; 2];
+        if self.source == HoldSource::Random {
+            self.draw_both();
+        }
+        self.baseline = true;
+        self.take = true;
     }
 }

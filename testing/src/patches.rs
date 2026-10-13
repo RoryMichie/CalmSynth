@@ -798,6 +798,7 @@ fn retrigger() -> impl Strategy<Value = Retrigger> {
         Just(Retrigger::Never),
         Just(Retrigger::EveryNote),
         Just(Retrigger::FirstNote),
+        Just(Retrigger::Trigger),
     ]
 }
 

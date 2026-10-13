@@ -66,7 +66,9 @@ const PHASE: &str = "Moves the wave along its cycle, in cycles, so that 0.5 is h
 const FREQUENCY: &str = "The frequency in hertz, which is played when key tracking is 0. This is how the oscillator runs as an LFO. Below 0 the wave runs backwards.";
 const KEY_TRACKING: &str = "How far the pitch follows the keyboard, from 0 to 1. At 1 each key plays its own note. At 0 the keyboard is ignored, and the frequency is played instead of the pitch. Between the two, an octave on the keyboard moves the pitch by less than an octave.";
 const SPREAD_MODE: &str = "How the unison copies are placed across the stereo field. Sides, as Vital does it, puts every copy fully on one side or the other, the middle copy in both, so the sound is wide at the edges; the spread then narrows the two sides together. Spaced, as Serum does it, spaces the copies evenly from left to right, the most detuned outermost, so the middle is filled too; the spread then draws them all in towards the centre. With three copies or fewer, the two are the same.";
-const RETRIGGER: &str ="When the wave goes back to the start of its cycle. Every note restarts it with each note, so that every note begins the same way. First note restarts it only for a note played after silence. Free running never restarts it, so each note begins wherever the wave happens to be.";
+const RETRIGGER: &str ="When the wave goes back to the start of its cycle. Every note restarts it with each note, so that every note begins the same way. First note restarts it only for a note played after silence. Free running never restarts it, so each note begins wherever the wave happens to be. Every trigger restarts it each time its trigger input opens, and never for a note.";
+
+const RESTART: &str = "Used when the retrigger is every trigger: each time this gate opens, rising past a half, it starts again as a note would start it, at that very sample, and notes no longer do. Connect an envelope's end output to start it as the envelope finishes, or a rhythm to start it on every step.";
 
 const FILTERED: &str = "The sound to be filtered.";
 const FILTERED_OUT: &str = "The filtered sound.";
@@ -1423,6 +1425,7 @@ static ABOUT: &[About] = &[
             ("pitch spread", "Each grain's pitch is moved up to this many semitones either way, at random, in the cloud."),
             ("pan spread", "How far each grain is panned left or right, at random, from 0, where it begins, to 1, anywhere from one side to the other."),
             ("reverse", "The chance, from 0 to 1, that a grain plays backwards, in the cloud."),
+            ("trigger", RESTART),
         ],
         outputs: &[("audio", "The grains.")],
         settings: &[
@@ -1431,7 +1434,7 @@ static ABOUT: &[About] = &[
             ("grain limit", "The most grains that sound at once: 64, where it begins, 128, or 256. Pitch synchronous, a grain of many periods on a note far above the recording overlaps many others. A grain begun while this many sound is not played. Each grain sounding costs as much as the next, so twice the limit can be twice the work."),
             ("root key", "The key at which the sample sounds as it was recorded."),
             ("key tracking", "How far the pitch follows the keyboard, from 0 to 1."),
-            ("retrigger", "Every note starts the playhead from the position again; first note starts it only when no other key is held, so a legato line carries on through the recording."),
+            ("retrigger", "Every note starts the playhead from the position again; first note starts it only when no other key is held, so a legato line carries on through the recording; every trigger starts it each time its trigger input opens, and a note does not, so it is silent until then."),
             ("embedded", "Whether a saved patch carries the recording itself, not only where it was found."),
         ],
     },
@@ -1517,7 +1520,7 @@ static ABOUT: &[About] = &[
     About {
         name: "VA oscillator",
         text: "A virtual analogue oscillator with four shapes: sine, triangle, saw, and square. With edge smoothing on, it uses polyBLEP to smooth the jumps of the saw and square and the corners of the triangle, so that high notes do not alias. It sounds bright and exact, like a clean analogue synthesizer that never drifts out of tune. You can use it for basses, leads, and pads, or turn its key tracking off and use it as an LFO; an LFO wants its edge smoothing off, so that a saw is a plain ramp at every sample, as one inserted free has it.",
-        inputs: &[("pitch", PITCH), ("phase", PHASE), ("frequency", FREQUENCY)],
+        inputs: &[("pitch", PITCH), ("phase", PHASE), ("frequency", FREQUENCY), ("trigger", RESTART)],
         outputs: &[("audio", "The oscillator's sound, from -1 to 1, in stereo.")],
         settings: &[
             ("shape", "Which wave it plays. The sine is pure, with no harmonics at all. The triangle is soft and flute-like. The saw is bright and buzzing, with every harmonic. The square is hollow, with only the odd harmonics."),
@@ -1539,6 +1542,7 @@ static ABOUT: &[About] = &[
             ("detune", "How far the outermost unison copies are from the note, in semitones, one flat and one sharp. Used with more than one copy."),
             ("blend", "How loud the middle copies are against the rest, from 0, the middle alone, to 1, the rest alone. Used with more than two copies."),
             ("spread", "How far the copies are spread between the channels, from 0, both channels the same, to 1, as wide as the spread mode places them. Used with more than one copy."),
+            ("trigger", RESTART),
         ],
         outputs: &[
             ("audio", "The sample, in stereo. A mono recording plays the same in both channels."),
@@ -1549,7 +1553,7 @@ static ABOUT: &[About] = &[
             ("mode", "One-shot plays from the start point to the end point and then stops. Loop plays to the loop end, then goes back to the loop start for as long as the note sounds."),
             ("root key", "The key at which the recording plays as it was made, by its note and octave, with middle C as C 4. Type it as C 4, C sharp 4, C#4, Db4, or a MIDI number. Taken from the file when it says."),
             ("key tracking", "How far the pitch follows the keyboard, from 0 to 1. At 0, every key plays the recording as it was made."),
-            ("retrigger", "When a note starts the recording again. Every note starts it for each note. First note starts it only after silence, so legato notes carry on."),
+            ("retrigger", "When a note starts the recording again. Every note starts it for each note. First note starts it only after silence, so legato notes carry on. Every trigger starts it each time its trigger input opens, and a note does not, so it is silent until then; a sample so started that does not loop keeps its voice sounding until it ends, so one started as the voice's envelope finishes, such as a key's release noise, is heard whole."),
             ("unison", "How many copies of the recording play at once, from 1 to 16, detuned from one another and spread across the channels, as the wavetable oscillator's are. Each copy costs as much as the sampler alone."),
             ("detune curve", "How the copies between are spaced towards the outermost: 0 evenly, and more bunches them towards the middle."),
             ("spread mode", SPREAD_MODE),
@@ -1581,6 +1585,7 @@ static ABOUT: &[About] = &[
             ("remap point # start", "With a remap warp, where in the wave this point of the remap curve reads, from 0, the wave's start, to 1, its end. The curve goes across the cycle from the first point to the last: a straight line from 0 to 1 plays the wave as it is."),
             ("remap point # length", "With a remap warp, how wide this point's segment of the remap curve is, as a share: the widths of every point but the last are added up and made one cycle, so two points of 1 and 3 put the second point a quarter of the way through. A length of 0 is a jump."),
             ("remap point # halfway", "For a curved segment of the remap curve, how far of the way to the next point it has gone at half its width, from 0 to 1; 0.5 is straight."),
+            ("trigger", RESTART),
         ],
         outputs: &[
             ("audio", "The oscillator's sound, from -1 to 1, in stereo."),
@@ -1631,12 +1636,13 @@ static ABOUT: &[About] = &[
             ("phase", "Moves it along its cycle, in cycles. It takes a new value whenever its cycle passes the start, so moving the phase makes it take one early or late."),
             ("frequency", "How many values it takes each second, in hertz, when its key tracking is 0. At 8000 in a path of sound, it brings the sound down to a sample rate of 8000 Hz."),
             ("audio", "The sound it takes its values from, when its source is set to input."),
+            ("trigger", RESTART),
         ],
         outputs: &[("audio", "The value it holds, from -1 to 1. Like every modulator's output, it is sound, so it can go to a parameter or be heard directly.")],
         settings: &[
             ("source", "Where its values come from. Random draws each new value at random from -1 to 1. Input takes whatever its sound input is at that moment."),
             ("key tracking", "How far its rate follows the keyboard, from 0 to 1. At 1, a key an octave higher takes values twice as fast. At 0 the keyboard is ignored, and the frequency sets the rate instead of the pitch."),
-            ("retrigger", "When its cycle goes back to the start. With every note, a new note takes a new value immediately. First note does so only for a note played after silence. Free running ignores notes altogether."),
+            ("retrigger", "When its cycle goes back to the start. With every note, a new note takes a new value immediately. First note does so only for a note played after silence. Free running ignores notes altogether. Every trigger takes a new value each time its trigger input opens, and never for a note."),
             ("stereo", "When on, each channel draws its own random values. When off, both channels hold the same value."),
         ],
     },
@@ -1648,6 +1654,7 @@ static ABOUT: &[About] = &[
             ("point # start", "The level this point's segment starts from. Sound runs from -1 to 1, and an envelope usually from 0 to 1. The segment before this one ends here. Connect a modulator to move this one point of the shape while the rest stays."),
             ("point # length", "How long this point's segment takes to reach the next point, in seconds of the drawing. With key tracking on, 1 second is one cycle of the note, so 0.5 is half a cycle. A length of 0 makes a jump straight to the next point. Changing a length changes how long the whole loop is, and so its pitch when it is tracking the keyboard."),
             ("point # halfway", "For a curved segment, how far of the way to the next point it has gone at half its time, from 0 to 1. 0.5 is a straight line. Below 0.5 it starts slowly and finishes fast, and above 0.5 it starts fast and eases in."),
+            ("trigger", RESTART),
         ],
         outputs: &[
             ("audio", "The drawn shape, as sound. Heard directly it is a waveform; connected to a parameter it is an LFO or an envelope. A modulation made from it takes its lowest from the range setting."),
@@ -1657,7 +1664,7 @@ static ABOUT: &[About] = &[
             ("points", "How many points the shape has, from 2. A new point is added at the end, starting where the last one does. It cannot be lowered while a point that would be lost is still connected. To put a point in the middle, split the one before it."),
             ("mode", "Loop goes round: after the last point's segment it returns to the first point and repeats. Oneshot plays through once and stays at the last point's start, ignoring the last point's length and curve."),
             ("key tracking", "When on, the speed is multiplied by the frequency of the note in hertz, so one second of the drawing is one cycle of the note and the shape is played as a pitched waveform, one for each voice. When off, the seconds are played as written, for an LFO or an envelope."),
-            ("retrigger", "When the shape goes back to its first point. Every note restarts it with each note, as an envelope needs. First note restarts it only for a note played after silence. Free running ignores notes altogether, as a steady LFO does."),
+            ("retrigger", "When the shape goes back to its first point. Every note restarts it with each note, as an envelope needs. First note restarts it only for a note played after silence. Free running ignores notes altogether, as a steady LFO does. Every trigger restarts it each time its trigger input opens, and never for a note."),
             ("range", "What the levels are taken to run between, which sets where a modulation made from the output puts its minimum. Use -1 to 1 for sound and for an LFO that swings both ways, and 0 to 1 for an envelope, so that a start of 0 leaves the parameter at its minimum."),
             ("edge smoothing", "Whether the jumps and corners where segments meet are smoothed. Smooth corrects each over the sample either side, a jump by polyBLEP and a corner by polyBLAMP, so a drawn wave played in tune does not alias. None draws the shape plain at every sample: right for modulating, as the smoothing pulls the samples beside a jump toward the middle, a value the shape never has. Inserted free, an MSEG has none; inserted as a sound, smooth."),
             ("point # curve", "How this point's segment gets to the next point's start. Linear is a straight line. Square holds this point's level and jumps at the end. Slow start/end eases at both ends and joins its neighbours smoothly. Fast start covers most of the way at once and then eases in. Fast end barely moves and then rushes. Curved bends by its halfway. Steps is a staircase. Formula is a curve you type."),
@@ -1708,6 +1715,7 @@ static ABOUT: &[About] = &[
             ("aftertouch pitch", "Under the DX7's laws, 1 for aftertouch to bring in vibrato from the LFO."),
             ("aftertouch amplitude", "Under the DX7's laws, 1 for aftertouch to bring in the LFO's amplitude modulation."),
             ("aftertouch EG bias", "Under the DX7's laws, 1 for aftertouch to set the level of the operators with an amplitude modulation sensitivity, as the modulation wheel's EG bias does."),
+            ("trigger", RESTART),
         ],
         outputs: &[
             ("audio", "The kit's sound: every operator that feeds the output, added together."),
@@ -1717,7 +1725,7 @@ static ABOUT: &[About] = &[
             ("laws", "Free, the kit's own: each operator's ratio, index, and feedback are its inputs, its routing its settings, and its envelopes are outside it. DX7, the Yamaha DX7's: six operators in one of its 32 algorithms, each with the DX7's own envelope, output level, keyboard scaling, and frequency in the DX7's numbers, 0 to 99 and the like, with its pitch envelope and LFO inside the kit, so that a DX7 voice plays as it did, its levels and times the DX7's to the step."),
             ("grit", "Under the DX7's laws, on to work the sine and the levels in whole numbers, as the DX7 Mark I's chips do and Dexed's Mark I engine works them, with Dexed's 16-bit output: a 12-bit phase, a sine's logarithm and an exponential each of 10 bits, and levels in 1024ths of a doubling, so a faint noise floor 60 to 90 dB down and a little aliasing, the DX7's grit. Off, a clean sine, as the free kit's."),
             ("operators", "How many operators the kit has, from 1. A new operator feeds the one below it, so a kit grows as a stack. It cannot be lowered while an operator that would be lost is still connected."),
-            ("retrigger", "When every operator's wave goes back to the start of its cycle. Every note restarts them with each note, so every note begins the same way, as the DX7 did. First note restarts them only for a note played after silence. Free running never restarts them."),
+            ("retrigger", "When every operator's wave goes back to the start of its cycle. Every note restarts them with each note, so every note begins the same way, as the DX7 did. First note restarts them only for a note played after silence. Free running never restarts them. Every trigger restarts them each time its trigger input opens, and never for a note; under the DX7's laws, a trigger begins the note again as a key does, envelopes and all."),
             ("operator # fixed", "Whether the operator plays its frequency in hertz, the same whatever note is played, instead of its ratio of the pitch."),
             ("operator # destination", "Where the operator's output goes: into the kit's output, as a carrier you hear, or into the phase of an operator below it, as a modulator that shapes that operator's tone. Several operators may feed the same one. An operator can only feed one below it; to feed two, use a second operator with the same settings, or connect its own output onward."),
             ("operator # feedback from", "Whose output is fed back into this operator's phase, by the feedback amount: itself, or another operator, including one below it, which is how a loop through several operators is made. The signal is a sample late, as feedback must be."),

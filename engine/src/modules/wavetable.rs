@@ -371,9 +371,11 @@ impl WavetableOscillator {
     pub const WARP_SPREAD: usize = 15;
     /// How far the copies' frames are spread from the frame, -1 to 1.
     pub const FRAME_SPREAD: usize = 16;
+    /// The trigger, used where the retrigger is every trigger.
+    pub const TRIGGER: usize = 17;
     /// The remap curve's first point's start; each point has three inputs, its start, length,
     /// and halfway.
-    pub const REMAP_FIRST: usize = 17;
+    pub const REMAP_FIRST: usize = 18;
 
     /// The sound.
     pub const AUDIO_OUT: usize = 0;
@@ -1046,6 +1048,7 @@ impl ModuleSpec for WavetableOscillator {
                 .range(-1.0, 1.0)
                 .in_category("unison")
                 .used(self.audio_rate() && self.unison > 1),
+            self.retrigger.input(),
         ]
         .into_iter()
         .chain(REMAP_POINTS.inputs(&self.remap, self.remapping()))
@@ -1090,6 +1093,7 @@ impl ModuleSpec for WavetableOscillator {
             } else {
                 0
             }
+            + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -1209,7 +1213,7 @@ impl ModuleSpec for WavetableOscillator {
         for (rank, &lane) in ranked.iter().enumerate() {
             of_rank[rank] = lane as u8;
         }
-        Box::new(Wavetables {
+        let module = Box::new(Wavetables {
             table: Arc::clone(&self.table),
             copies,
             pairs,
@@ -1265,7 +1269,8 @@ impl ModuleSpec for WavetableOscillator {
             interpolation: self.interpolation,
             sync: self.sync,
             smoothing: self.sync_smoothing,
-        })
+        });
+        self.retrigger.wrap(module, WavetableOscillator::TRIGGER, voices)
     }
 }
 
@@ -1634,33 +1639,39 @@ impl Module for Wavetables {
     }
 
     fn note_on(&mut self, voice: usize, first: bool) {
+        self.voices[voice].until = 0;
+        if self.retrigger.restarts(first) {
+            self.restart(voice);
+        }
+    }
+
+    /// Back to the start of the wave, its phases drawn again, and its wave built afresh at once.
+    fn restart(&mut self, voice: usize) {
         let (lanes, amount) = (2 * self.pairs, self.random_phase);
         let odd = self.copies % 2 == 1;
         let playing = &mut self.voices[voice];
         playing.until = 0;
-        if self.retrigger.restarts(first) {
-            playing.built = None;
-            playing.note_phases = [0; 2];
-            playing.sync_was = 0.0;
-            playing.due = None;
-            if playing.backward {
-                playing.backward = false;
-                playing.steps = playing.steps.map(Phase::wrapping_neg);
-                playing.note_steps = playing.note_steps.map(Phase::wrapping_neg);
-            }
-            for lane in 0..lanes {
-                playing.phases[lane] = if amount == 0.0 {
-                    0
-                } else {
-                    phase_of_cycles(draw(&mut playing.random) * 0.5 * f64::from(amount))
-                };
-            }
-            // The copy in the middle is the same in both channels.
-            if odd {
-                playing.phases[0] = playing.phases[1];
-            }
-            playing.starts = playing.phases;
+        playing.built = None;
+        playing.note_phases = [0; 2];
+        playing.sync_was = 0.0;
+        playing.due = None;
+        if playing.backward {
+            playing.backward = false;
+            playing.steps = playing.steps.map(Phase::wrapping_neg);
+            playing.note_steps = playing.note_steps.map(Phase::wrapping_neg);
         }
+        for lane in 0..lanes {
+            playing.phases[lane] = if amount == 0.0 {
+                0
+            } else {
+                phase_of_cycles(draw(&mut playing.random) * 0.5 * f64::from(amount))
+            };
+        }
+        // The copy in the middle is the same in both channels.
+        if odd {
+            playing.phases[0] = playing.phases[1];
+        }
+        playing.starts = playing.phases;
     }
 }
 

@@ -83,6 +83,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * taps.rs: taps.
 * tempo.rs: tempo sync, as docs/engine/tempo.md, section 3, has it.
 * voices.rs: voices given out, taken, held, summed, and let go; release hold and the pedal.
+* triggers.rs: sources begun by their trigger input in place of by notes (docs/engine/voices.md, section 6.3).
 * wavetable.rs: the wavetable oscillator.
 * wind.rs: breath, bow, and tube cycles.
 

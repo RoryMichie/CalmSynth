@@ -13,13 +13,14 @@ Settings:
 * shape: sine, triangle, saw, or square. Sine to begin with.
 * edge smoothing: smooth or none. Smooth, the saw's and square's jumps and the triangle's corners are smoothed over the sample either side so that a sound does not alias (section 3); none, the shape is its plain self at every sample, which a modulator wants (section 3.1). Smooth to begin with; none for one inserted free.
 * key tracking: a number, 1 to begin with. At 1 the pitch is counted from the note played; at 0 the pitch input is not used and the frequency input is; between, the note moves the pitch by that share of its distance from 440 Hz (`pitch::tracked`: 440 * (f / 440)^tracking).
-* retrigger: free running, every note, or first note (only when no other key was held). Every note to begin with. Retriggering sets both channels' phase back to 0.
+* retrigger: free running, every note, first note (only when no other key was held), or every trigger (whenever the trigger input opens, and never for a note; docs/engine/voices.md, section 6.3). Every note to begin with. Retriggering sets both channels' phase back to 0.
 
 Inputs:
 
 * pitch: semitones, stereo, rests at 0; connections add. Used only where key tracking is not 0.
 * phase: cycles, stereo, rests at 0; connections add. An offset added to the phase for that sample only, so audio into it is phase modulation (FM in the DX7 sense).
 * frequency: hertz, stereo, rests at 440 (2 for a free one); connections add. Used only where key tracking is 0.
+* trigger: a gate, rests at 0; connections add. Used only where the retrigger is every trigger.
 
 Output: audio, stereo. Each channel follows its own channel of the pitch and phase.
 

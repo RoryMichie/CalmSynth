@@ -217,6 +217,8 @@ impl GranularOscillator {
     pub const PITCH_SPREAD: usize = 12;
     pub const PAN_SPREAD: usize = 13;
     pub const REVERSE: usize = 14;
+    /// The trigger, used where the retrigger is every trigger.
+    pub const TRIGGER: usize = 15;
 
     /// One with no sample, which is silent.
     pub fn empty() -> Self {
@@ -358,8 +360,8 @@ impl ModuleSpec for GranularOscillator {
                 category: "",
                 name: "retrigger",
                 value: SettingValue::Choice {
-                    chosen: usize::from(self.retrigger == Retrigger::FirstNote),
-                    options: options::RETRIGGERS,
+                    chosen: self.retrigger.source_choice(),
+                    options: options::SOURCE_RETRIGGERS,
                 },
             },
             Setting {
@@ -393,10 +395,7 @@ impl ModuleSpec for GranularOscillator {
             "root key" => changed.root = change.whole(0, 127)? as u8,
             "key tracking" => changed.tracking = change.number()?,
             "retrigger" => {
-                changed.retrigger = match change.choice(options::RETRIGGERS)? {
-                    0 => Retrigger::EveryNote,
-                    _ => Retrigger::FirstNote,
-                };
+                changed.retrigger = Retrigger::for_source(change.choice(options::SOURCE_RETRIGGERS)?);
             }
             "embedded" => changed.embedded = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
@@ -446,6 +445,7 @@ impl ModuleSpec for GranularOscillator {
                 .used(!cloud),
         ];
         inputs.extend(grain_inputs(&self.rests, cloud));
+        inputs.push(self.retrigger.input());
         inputs
     }
 
@@ -462,7 +462,9 @@ impl ModuleSpec for GranularOscillator {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<GranularVoice>::memory(voices) + cloud_memory(self.most_grains, voices)
+        Each::<GranularVoice>::memory(voices)
+            + cloud_memory(self.most_grains, voices)
+            + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -474,7 +476,7 @@ impl ModuleSpec for GranularOscillator {
             .as_ref()
             .map_or(0.0, |s| s.prepared.rate() / config.sample_rate / reference);
         let mut voice = 0;
-        Each::build(numbering.count, || GranularVoice {
+        let module = Each::build(numbering.count, || GranularVoice {
             random: {
                 voice += 1;
                 seed(numbering.number(voice - 1))
@@ -490,7 +492,8 @@ impl ModuleSpec for GranularOscillator {
             travelled: 0.0,
             playing: false,
             begin: false,
-        })
+        });
+        self.retrigger.wrap(module, GranularOscillator::TRIGGER, numbering.count)
     }
 }
 
@@ -617,8 +620,16 @@ impl Voice for GranularVoice {
         }
     }
 
+    /// A note begins the playhead where the retrigger says, or where it is not playing; begun
+    /// by its trigger, it waits for it.
     fn note_on(&mut self, first: bool) {
-        self.begin |= self.retrigger.restarts(first) || !self.playing;
+        if self.retrigger != Retrigger::Trigger {
+            self.begin |= self.retrigger.restarts(first) || !self.playing;
+        }
+    }
+
+    fn restart(&mut self) {
+        self.begin = true;
     }
 
     fn ended(&mut self) {

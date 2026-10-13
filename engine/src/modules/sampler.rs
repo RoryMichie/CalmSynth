@@ -100,6 +100,8 @@ impl Sampler {
     pub const BLEND: usize = 7;
     /// How far the copies are spread between the channels.
     pub const SPREAD: usize = 8;
+    /// The trigger, used where the retrigger is every trigger.
+    pub const TRIGGER: usize = 9;
     /// The points' inputs, whose rests a newly chosen sample sets.
     pub const POINTS: [usize; 5] =
         [Self::START, Self::END, Self::LOOP_START, Self::LOOP_END, Self::CROSSFADE];
@@ -257,8 +259,8 @@ impl ModuleSpec for Sampler {
                 category: "",
                 name: "retrigger",
                 value: SettingValue::Choice {
-                    chosen: usize::from(self.retrigger == Retrigger::FirstNote),
-                    options: options::RETRIGGERS,
+                    chosen: self.retrigger.source_choice(),
+                    options: options::SOURCE_RETRIGGERS,
                 },
             },
             Setting {
@@ -329,10 +331,7 @@ impl ModuleSpec for Sampler {
             "root key" => changed.root = change.whole(0, 127)? as u8,
             "key tracking" => changed.tracking = change.number()?,
             "retrigger" => {
-                changed.retrigger = match change.choice(options::RETRIGGERS)? {
-                    0 => Retrigger::EveryNote,
-                    _ => Retrigger::FirstNote,
-                };
+                changed.retrigger = Retrigger::for_source(change.choice(options::SOURCE_RETRIGGERS)?);
             }
             "embedded" => changed.embedded = change.switch()?,
             "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
@@ -392,6 +391,7 @@ impl ModuleSpec for Sampler {
                 .used(self.unison > 1),
             Input::parameter("blend", self.blend, Combines::Adds).used(self.unison > 2),
             Input::parameter("spread", self.spread, Combines::Adds).used(self.unison > 1),
+            self.retrigger.input(),
         ]
     }
 
@@ -411,7 +411,7 @@ impl ModuleSpec for Sampler {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<SamplerVoice>::memory(voices)
+        Each::<SamplerVoice>::memory(voices) + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -437,7 +437,7 @@ impl ModuleSpec for Sampler {
         // Nothing is ever the NaN with every bit set, so every cache starts stale.
         const STALE: u32 = u32::MAX;
         let mut voice = 0;
-        Each::build(numbering.count, || SamplerVoice {
+        let module = Each::build(numbering.count, || SamplerVoice {
             random: {
                 voice += 1;
                 seed(numbering.number(voice - 1))
@@ -465,7 +465,8 @@ impl ModuleSpec for Sampler {
             spread_was: STALE,
             playing: false,
             begin: false,
-        })
+        });
+        self.retrigger.wrap(module, Sampler::TRIGGER, numbering.count)
     }
 }
 
@@ -707,7 +708,30 @@ impl Voice for SamplerVoice {
         outputs.mono(Sampler::REMAINING).copy_from_slice(&remaining[..span]);
     }
 
+    /// A note begins the sample where the retrigger says, or where it is not playing; a sampler
+    /// begun by its trigger waits for it.
     fn note_on(&mut self, first: bool) {
-        self.begin |= self.retrigger.restarts(first) || !self.playing;
+        if self.retrigger != Retrigger::Trigger {
+            self.begin |= self.retrigger.restarts(first) || !self.playing;
+        }
+    }
+
+    fn restart(&mut self) {
+        self.begin = true;
+    }
+
+    /// Begun by its trigger, a one-shot sample holds its voice while it plays, so that one
+    /// begun as the voice's envelope ends, such as a key's release, is heard to its end.
+    fn holds(&self) -> bool {
+        self.retrigger == Retrigger::Trigger && !self.looping && (self.playing || self.begin)
+    }
+
+    /// Begun by its trigger, a voice let go is silent until its trigger opens again, as no note
+    /// begins it.
+    fn ended(&mut self) {
+        if self.retrigger == Retrigger::Trigger {
+            self.playing = false;
+            self.begin = false;
+        }
     }
 }

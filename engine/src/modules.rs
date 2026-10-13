@@ -131,6 +131,8 @@ impl Oscillator {
     pub const PHASE: usize = 1;
     /// The frequency, used instead of the pitch with a key tracking of 0.
     pub const FREQUENCY: usize = 2;
+    /// The trigger, used where the retrigger is every trigger.
+    pub const TRIGGER: usize = 3;
 
     /// A sine at a fixed frequency, which notes do not disturb: a modulator, its edges plain.
     pub fn hertz(frequency: f64) -> Self {
@@ -268,6 +270,7 @@ impl ModuleSpec for Oscillator {
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
+            self.retrigger.input(),
         ]
     }
 
@@ -288,12 +291,12 @@ impl ModuleSpec for Oscillator {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<OscillatorVoice>::memory(voices)
+        Each::<OscillatorVoice>::memory(voices) + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, || OscillatorVoice {
+        let module = Each::build(voices, || OscillatorVoice {
             channels: [oscillator::Oscillator::new(); 2],
             shape: self.shape,
             smoothing: self.smoothing,
@@ -304,7 +307,8 @@ impl ModuleSpec for Oscillator {
             } else {
                 Oscillator::PITCH
             },
-        })
+        });
+        self.retrigger.wrap(module, Oscillator::TRIGGER, voices)
     }
 }
 
@@ -332,8 +336,12 @@ impl Voice for OscillatorVoice {
 
     fn note_on(&mut self, first: bool) {
         if self.retrigger.restarts(first) {
-            self.channels = [oscillator::Oscillator::new(); 2];
+            self.restart();
         }
+    }
+
+    fn restart(&mut self) {
+        self.channels = [oscillator::Oscillator::new(); 2];
     }
 }
 
@@ -808,6 +816,9 @@ pub enum Retrigger {
     EveryNote,
     /// Only when a key is pressed and none was held.
     FirstNote,
+    /// Whenever the module's trigger input opens, and never for a key: a sample played when an
+    /// envelope ends, or a wave begun on each step of a rhythm. Not for envelopes.
+    Trigger,
 }
 
 impl Retrigger {
@@ -815,7 +826,7 @@ impl Retrigger {
     /// the start of its wave.
     pub fn restarts(self, first: bool) -> bool {
         match self {
-            Self::Never => false,
+            Self::Never | Self::Trigger => false,
             Self::EveryNote => true,
             Self::FirstNote => first,
         }
@@ -823,7 +834,7 @@ impl Retrigger {
 
     /// As the setting chooses it, from [`options::OSCILLATOR_RETRIGGERS`].
     pub(crate) fn for_oscillator(chosen: usize) -> Self {
-        [Self::Never, Self::EveryNote, Self::FirstNote][chosen]
+        [Self::Never, Self::EveryNote, Self::FirstNote, Self::Trigger][chosen]
     }
 
     /// Where it is in [`options::OSCILLATOR_RETRIGGERS`].
@@ -832,7 +843,45 @@ impl Retrigger {
             Self::Never => 0,
             Self::EveryNote => 1,
             Self::FirstNote => 2,
+            Self::Trigger => 3,
         }
+    }
+
+    /// As the setting of a source that always begins with a note unless told otherwise chooses
+    /// it, from [`options::SOURCE_RETRIGGERS`].
+    pub(crate) fn for_source(chosen: usize) -> Self {
+        [Self::EveryNote, Self::FirstNote, Self::Trigger][chosen]
+    }
+
+    /// Where it is in [`options::SOURCE_RETRIGGERS`].
+    pub(crate) fn source_choice(self) -> usize {
+        match self {
+            Self::EveryNote | Self::Never => 0,
+            Self::FirstNote => 1,
+            Self::Trigger => 2,
+        }
+    }
+
+    /// The trigger input: a gate resting closed, what is connected adding, in use only while the
+    /// module is begun again by it. Last among a module's inputs, so that the rest keep their
+    /// numbers.
+    pub(crate) fn input(self) -> Input {
+        Input::gate("trigger", 0.0, Combines::Adds).used(self == Self::Trigger)
+    }
+
+    /// `module`, of `voices` voices, begun again by its trigger at its input `port`, where it is
+    /// retriggered so; otherwise as it is.
+    pub(crate) fn wrap(self, module: Box<dyn Module>, port: usize, voices: usize) -> Box<dyn Module> {
+        if self == Self::Trigger {
+            crate::module::Triggered::wrap(module, port, voices)
+        } else {
+            module
+        }
+    }
+
+    /// What [`Retrigger::wrap`] allocates.
+    pub(crate) fn memory(self, voices: usize) -> usize {
+        if self == Self::Trigger { crate::module::Triggered::memory(voices) } else { 0 }
     }
 }
 
@@ -1014,7 +1063,7 @@ impl ModuleSpec for Envelope {
                     chosen: match self.retrigger {
                         // An envelope is never made free running; were it, it would begin with
                         // every note.
-                        Retrigger::EveryNote | Retrigger::Never => 0,
+                        Retrigger::EveryNote | Retrigger::Never | Retrigger::Trigger => 0,
                         Retrigger::FirstNote => 1,
                     },
                     options: options::RETRIGGERS,

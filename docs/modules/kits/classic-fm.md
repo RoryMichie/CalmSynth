@@ -15,6 +15,7 @@ Operators are numbered from 1 as the player sees them. Every operator's ports an
 ### 2.1. Module ports
 
 * **pitch**, semitones from the note, rest 0, key tracking 1 (not a setting: an operator that should ignore the keyboard is set fixed instead). Two channels.
+* **trigger**, a gate, rest 0, what is connected adds; second of the inputs, so that it keeps its number whatever the operators. Used only where the retrigger is every trigger (docs/engine/voices.md, section 6.3).
 * **audio** (output): every operator whose destination is the output, added.
 
 ### 2.2. Each operator's ports
@@ -33,7 +34,7 @@ All parameters add.
 * **laws**: free (the default), everything below; or DX7, section 4. Choosing DX7 makes six operators, and leaves only each operator's wave among the settings below, and grit.
 * **grit**, a switch, under the DX7's laws only: the Mark I's grit (section 4.6). Off for a new kit; on in the DX7 flow, and so in every voice imported.
 * **operators**, a whole number from 1; more than 1024 is refused, as a guard against a slip of the keyboard. Growing adds operators as a stack, each new one feeding the one below it at an index of 1. Shrinking moves any "feedback from" that named a lost operator back to the operator itself, and is refused while a port that would go is connected.
-* **retrigger**: free running, every note (the default), or first note, as the oscillators have it. Restarting zeroes every phase and the feedback history.
+* **retrigger**: free running, every note (the default), first note, or every trigger, as the oscillators have it. Restarting zeroes every phase and the feedback history; under the DX7's laws, a trigger begins the note again as a key does, envelopes and all.
 * **operator N fixed**, a switch: ratio mode (off) or fixed frequency (on).
 * **operator N destination**: "output", or any operator below N. Every non-feedback path on the DX7 runs from a higher-numbered operator to a lower one, so this covers every algorithm's modulation paths except those where one operator modulates two (algorithms 19 and 20 among them); for those, use a second operator with the same ratio and index, or connect the operator's output onward.
 * **operator N feedback from**: "itself", or any other operator, above or below. This makes the DX7's odd algorithms plain: algorithm 4 is a chain 6, 5, 4 with operator 6 fed back from operator 4; algorithm 6 is 6, 5 with 6 fed back from 5. On the DX7 every algorithm has exactly one feedback path; here every operator may have one.

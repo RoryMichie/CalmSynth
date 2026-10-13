@@ -14,7 +14,7 @@ Settings:
 * mode: one-shot or loop.
 * root key: the key the sample sounds at as recorded, C4 to begin with; spoken and typed by name ("C sharp 5", "C#4", or a MIDI number).
 * key tracking: 1. At 1 a key above the root plays a semitone faster; at 0 every key plays the sample as recorded; between, by that share.
-* retrigger: every note or first note. A note also begins the sample wherever it has stopped.
+* retrigger: every note, first note, or every trigger. A note also begins the sample wherever it has stopped. Every trigger begins it only when the trigger input opens, never for a note, so it is silent until then; a one-shot so begun holds its voice while it plays, and a voice let go silences it until the trigger opens again (docs/engine/voices.md, section 6.3).
 * unison: copies, 1 to 16, 1. detune curve: 1.5. spread mode: sides or spaced. As the wavetable oscillator's (wavetable.md, section 3.4).
 * random start: seconds, 0 or more, 0. Each copy starts a note so much later than the start point at most, uniformly at random.
 * embedded: whether a saved patch carries the audio itself.
@@ -27,6 +27,7 @@ Inputs, each mono, connections adding:
 * loop start, loop end: seconds, used in loop mode. Read as it plays.
 * crossfade: seconds over which the loop's end fades into what comes before its start, used in loop mode.
 * detune (semitones, 0 to 12, resting at 0.2; used with two copies or more), blend (0.8; more than two), spread (1; two or more).
+* trigger: a gate, resting at 0. Used only where the retrigger is every trigger.
 
 Nudges are a hundredth of a second for the start and end points and a thousandth for the loop points and crossfade. The points are fractions of a frame, not rounded, so a slow sweep moves smoothly; as 32-bit inputs they are within a fifth of a frame at 48 kHz for a minute of sample, and within three frames at ten minutes.
 

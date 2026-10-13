@@ -276,7 +276,7 @@ fn a_request_names_a_point_by_its_number_from_1() {
     assert_eq!(split(&mut patch, 4).unwrap_err(), "the module has no such point");
     let remove = protocol::Command::RemovePoint { module: module.number(), point: 3 };
     calmsynth_editing::edit(&mut patch, remove).unwrap();
-    assert_eq!(patch.module(module).unwrap().inputs().len(), 1 + 3 * 2);
+    assert_eq!(patch.module(module).unwrap().inputs().len(), 2 + 3 * 2);
 }
 
 #[test]
@@ -287,7 +287,7 @@ fn the_points_setting_adds_at_the_end_and_drops_only_what_nothing_uses() {
         patch.replace(module, changed)
     };
     set(&mut patch, 4).unwrap();
-    assert_eq!(patch.module(module).unwrap().inputs().len(), 1 + 3 * 4);
+    assert_eq!(patch.module(module).unwrap().inputs().len(), 2 + 3 * 4);
     // A new point starts where the last did.
     assert_eq!(patch.rest(module.port(Mseg::start(3))), Some(1.0));
     let mover = patch.add(Oscillator::hertz(3.0));

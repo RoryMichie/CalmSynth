@@ -10,7 +10,7 @@ Code: engine/src/modules/wavetable.rs and unison.rs, over dsp/src/wavetable.rs (
 
 ### 2.1. Pitch, phase, and frame
 
-Settings: table (its name; chosen by file or made in the editor); key tracking (1; as the VA oscillator's, va.md section 2); retrigger (free running, every note, first note; every note).
+Settings: table (its name; chosen by file or made in the editor); key tracking (1; as the VA oscillator's, va.md section 2); retrigger (free running, every note, first note, every trigger; every note). Every trigger restarts the voice whenever its trigger input (a gate, resting at 0, used only then) opens, and never for a note (docs/engine/voices.md, section 6.3); the restart is a note's, its phases drawn again and its wave built afresh.
 
 Inputs, each resting where shown, connections adding:
 

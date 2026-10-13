@@ -13,7 +13,7 @@ Settings:
 * sample: the file. A newly chosen sample sets the root key from it, the position and start point to 0, and the end point to its length; one found again keeps the patch's.
 * mode: cloud or pitch synchronous. Cloud.
 * grain limit: 64, 128, or 256 grains sounding at once, 64. In both modes, as pitch synchronous grains of many periods overlap as many. A grain begun when the cloud is full is not played; it is not made to take the oldest's place, which would cut a grain off mid-window, a click at every birth.
-* root key (C4), key tracking (1), retrigger (every note or first note), embedded: as the sampler's.
+* root key (C4), key tracking (1), retrigger (every note, first note, or every trigger), embedded: as the sampler's; begun by its trigger, it does not hold its voice.
 
 Inputs, mono but the pitch, connections adding unless shown:
 
@@ -31,6 +31,7 @@ Inputs, mono but the pitch, connections adding unless shown:
 * pitch spread: semitones, 0 to 24, 0. Each grain moved up to so far either way. Cloud only.
 * pan spread: 0 to 1, 0. Each grain panned up to so far either way.
 * reverse: 0 to 1, 0. The chance a grain plays backwards. Cloud only.
+* trigger: a gate, 0. Used only where the retrigger is every trigger (docs/engine/voices.md, section 6.3).
 
 Output: audio, stereo.
 

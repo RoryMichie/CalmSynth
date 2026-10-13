@@ -362,23 +362,26 @@ pub(crate) const MSEG_POINTS: PointSet = PointSet {
 impl Mseg {
     /// The speed.
     pub const SPEED: usize = 0;
+    /// The trigger, used where the retrigger is every trigger: before the points, so that it
+    /// keeps its number however many there are.
+    pub const TRIGGER: usize = 1;
 
     /// The output that opens once a oneshot has played through.
     pub const ENDED: usize = 1;
 
     /// The input of point `point`'s start, from 0.
     pub const fn start(point: usize) -> usize {
-        1 + 3 * point
+        2 + 3 * point
     }
 
     /// The input of point `point`'s length.
     pub const fn length(point: usize) -> usize {
-        2 + 3 * point
+        3 + 3 * point
     }
 
     /// The input of point `point`'s halfway.
     pub const fn halfway(point: usize) -> usize {
-        3 + 3 * point
+        4 + 3 * point
     }
 
     /// A triangle, a second long, that follows the keyboard: from -1 up to 1 and back, half a
@@ -537,7 +540,7 @@ impl ModuleSpec for Mseg {
         let looping = self.mode == MsegMode::Loop;
         let (points, after) = PointSet::reshape(points, change, looping, MOST_POINTS)?;
         // Where each input goes: the speed stays, and a point's three go with their point.
-        let mut moved: Vec<Option<usize>> = vec![Some(Self::SPEED)];
+        let mut moved: Vec<Option<usize>> = vec![Some(Self::SPEED), Some(Self::TRIGGER)];
         for to in after {
             moved.extend([Self::start, Self::length, Self::halfway].map(|port| to.map(port)));
         }
@@ -554,6 +557,7 @@ impl ModuleSpec for Mseg {
             Input::parameter("speed", self.speed, Combines::Multiplies)
                 .unit("times")
                 .range(0.0, 4.0),
+            self.retrigger.input(),
         ];
         inputs.extend(MSEG_POINTS.inputs(&self.points, true));
         inputs
@@ -580,11 +584,11 @@ impl ModuleSpec for Mseg {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<MsegVoice>::memory(voices)
+        Each::<MsegVoice>::memory(voices) + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || MsegVoice {
+        let module = Each::build(numbering.count, || MsegVoice {
             drawing: Drawing {
                 points: Arc::clone(&self.points),
                 looping: self.mode == MsegMode::Loop,
@@ -596,7 +600,8 @@ impl ModuleSpec for Mseg {
             period: 1.0 / config.sample_rate,
             segment: 0,
             within: 0.0,
-        })
+        });
+        self.retrigger.wrap(module, Mseg::TRIGGER, numbering.count)
     }
 }
 
@@ -908,8 +913,13 @@ impl Voice for MsegVoice {
 
     fn note_on(&mut self, first: bool) {
         if self.retrigger.restarts(first) {
-            self.segment = 0;
-            self.within = 0.0;
+            self.restart();
         }
+    }
+
+    /// Back to the start of the first segment.
+    fn restart(&mut self) {
+        self.segment = 0;
+        self.within = 0.0;
     }
 }

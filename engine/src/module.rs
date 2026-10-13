@@ -1082,6 +1082,16 @@ impl<'a> Inputs<'a> {
             to: self.to,
         }
     }
+
+    /// The samples `from..to` of the span, as a span of their own.
+    pub fn within(&self, from: usize, to: usize) -> Inputs<'a> {
+        Inputs {
+            buffers: self.buffers,
+            layout: self.layout,
+            from: self.from + from,
+            to: self.from + to,
+        }
+    }
 }
 
 /// The input ports of one voice of a module for one span.
@@ -1200,6 +1210,17 @@ impl<'a> Outputs<'a> {
             voice,
             from: self.from,
             to: self.to,
+            heard: self.heard,
+        }
+    }
+
+    /// The samples `from..to` of the span, as a span of their own.
+    pub fn within(&mut self, from: usize, to: usize) -> Outputs<'_> {
+        Outputs {
+            buffers: self.buffers,
+            layout: self.layout,
+            from: self.from + from,
+            to: self.from + to,
             heard: self.heard,
         }
     }
@@ -1358,6 +1379,13 @@ pub trait Module: Send {
         let _ = voice;
     }
 
+    /// The voice's trigger has opened, for a module retriggered by its trigger ([`Triggered`]):
+    /// it begins again as a note that restarts it would begin it, before the sample at which the
+    /// trigger opened.
+    fn restart(&mut self, voice: usize) {
+        let _ = voice;
+    }
+
     /// Whether the voice has more to say after its key is released. A voice is kept sounding
     /// while its key is held or any of its modules holds it, and an envelope holds it until its
     /// release has run out. A global module is never asked.
@@ -1424,6 +1452,9 @@ pub trait Voice: Send {
     /// As [`Module::note_moved`].
     fn note_moved(&mut self) {}
 
+    /// As [`Module::restart`].
+    fn restart(&mut self) {}
+
     /// As [`Module::holds`].
     fn holds(&self) -> bool {
         false
@@ -1489,6 +1520,10 @@ impl<V: Voice> Module for Each<V> {
         self.voices[voice].note_moved();
     }
 
+    fn restart(&mut self, voice: usize) {
+        self.voices[voice].restart();
+    }
+
     fn holds(&self, voice: usize) -> bool {
         self.voices[voice].holds()
     }
@@ -1521,6 +1556,133 @@ impl<V: Voice> Module for Each<V> {
         for voice in &mut self.voices {
             voice.forget();
         }
+    }
+}
+
+/// A module begun again by a trigger, a gate input of its own, in place of by notes: at each
+/// sample at which a voice's trigger opens, the module is told to restart that voice before it
+/// plays the sample. Its span is cut at each opening and played piece by piece, which gives the
+/// same samples as a sample at a time, as a module gives the same whatever its spans.
+pub struct Triggered {
+    inner: Box<dyn Module>,
+    /// The trigger's input, by the module's own number.
+    port: usize,
+    /// Each voice's trigger, as heard.
+    heard: Box<[Gate]>,
+}
+
+impl Triggered {
+    /// How many bytes [`Triggered::wrap`] allocates, beyond what the module it wraps does.
+    pub const fn memory(voices: usize) -> usize {
+        size_of::<Self>() + voices * size_of::<Gate>()
+    }
+
+    /// `inner`, of `voices` voices, begun again by its input `port`.
+    pub fn wrap(inner: Box<dyn Module>, port: usize, voices: usize) -> Box<dyn Module> {
+        Box::new(Self {
+            inner,
+            port,
+            heard: vec![Gate::default(); voices].into_boxed_slice(),
+        })
+    }
+
+    /// Whether no voice's trigger can open within the span: each holds one value, on the side of
+    /// its gate that its gate is on.
+    fn still(&self, voices: &Voices<'_>, inputs: &Inputs<'_>) -> bool {
+        voices.sounding().iter().all(|&voice| {
+            let gate = self.heard[voice];
+            steady(inputs.mono(self.port, voice)).is_some_and(|value| {
+                if gate.open { value >= GATE_CLOSES } else { value < GATE_OPENS }
+            })
+        })
+    }
+}
+
+impl Module for Triggered {
+    fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
+        let span = inputs.span();
+        if self.still(voices, &inputs) {
+            self.inner.process(voices, inputs, outputs);
+            return;
+        }
+        // `played`, the first sample not yet played; `listened`, the first not yet heard.
+        let (mut played, mut listened) = (0, 0);
+        loop {
+            // The first sample at or after `listened` at which any voice's trigger opens.
+            let mut cut = span;
+            for &voice in voices.sounding() {
+                let (mut gate, trigger) = (self.heard[voice], inputs.mono(self.port, voice));
+                if let Some(at) = (listened..cut).find(|&n| gate.hear(trigger[n])) {
+                    cut = at;
+                }
+            }
+            for &voice in voices.sounding() {
+                let trigger = inputs.mono(self.port, voice);
+                for &sample in &trigger[listened..cut] {
+                    self.heard[voice].hear(sample);
+                }
+            }
+            if cut > played {
+                self.inner.process(voices, inputs.within(played, cut), outputs.within(played, cut));
+                played = cut;
+            }
+            if cut == span {
+                return;
+            }
+            for &voice in voices.sounding() {
+                if self.heard[voice].hear(inputs.mono(self.port, voice)[cut]) {
+                    self.inner.restart(voice);
+                }
+            }
+            listened = cut + 1;
+        }
+    }
+
+    fn note_on(&mut self, voice: usize, first: bool) {
+        self.inner.note_on(voice, first);
+    }
+
+    fn note_on_at(&mut self, voice: usize, first: bool, now: u64, time_seed: u64) {
+        self.inner.note_on_at(voice, first, now, time_seed);
+    }
+
+    fn note_moved(&mut self, voice: usize) {
+        self.inner.note_moved(voice);
+    }
+
+    fn restart(&mut self, voice: usize) {
+        self.inner.restart(voice);
+    }
+
+    fn holds(&self, voice: usize) -> bool {
+        self.inner.holds(voice)
+    }
+
+    /// The voice's trigger is forgotten with it, so that its next note hears the trigger afresh.
+    fn voice_ended(&mut self, voice: usize) {
+        self.heard[voice] = Gate::default();
+        self.inner.voice_ended(voice);
+    }
+
+    fn report(&mut self, out: &mut dyn FnMut(Report)) {
+        self.inner.report(out);
+    }
+
+    fn rest_moved(&mut self, port: usize, value: f32) {
+        self.inner.rest_moved(port, value);
+    }
+
+    fn chunk_begins(&mut self) {
+        self.inner.chunk_begins();
+    }
+
+    fn held(&self, port: usize) -> Option<f32> {
+        self.inner.held(port)
+    }
+
+    fn forget(&mut self) {
+        self.heard.fill(Gate::default());
+        self.inner.forget();
     }
 }
 

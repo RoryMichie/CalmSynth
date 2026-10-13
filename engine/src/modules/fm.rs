@@ -277,6 +277,9 @@ pub struct FmKit {
 impl FmKit {
     /// The pitch input.
     pub const PITCH: usize = 0;
+    /// The trigger, used where the retrigger is every trigger: second, so that it keeps its
+    /// number whatever the operators.
+    pub const TRIGGER: usize = 1;
     /// The kit's output: every carrier added.
     pub const AUDIO: usize = 0;
     /// How many inputs each operator has.
@@ -284,19 +287,19 @@ impl FmKit {
 
     /// The inputs of operator `k`, from 0.
     pub const fn ratio(k: usize) -> usize {
-        1 + Self::PORTS * k
-    }
-    pub const fn frequency(k: usize) -> usize {
         2 + Self::PORTS * k
     }
-    pub const fn index(k: usize) -> usize {
+    pub const fn frequency(k: usize) -> usize {
         3 + Self::PORTS * k
     }
-    pub const fn feedback(k: usize) -> usize {
+    pub const fn index(k: usize) -> usize {
         4 + Self::PORTS * k
     }
-    pub const fn phase(k: usize) -> usize {
+    pub const fn feedback(k: usize) -> usize {
         5 + Self::PORTS * k
+    }
+    pub const fn phase(k: usize) -> usize {
+        6 + Self::PORTS * k
     }
     /// The output of operator `k`, from 0.
     pub const fn out(k: usize) -> usize {
@@ -306,12 +309,12 @@ impl FmKit {
     /// Under the DX7's laws, input `part` of operator `k`, from 0, among the 21 each operator has
     /// after the six operators' own five.
     pub const fn dx7_operator(k: usize, part: usize) -> usize {
-        1 + Self::PORTS * 6 + DX7_OPERATOR.len() * k + part
+        2 + Self::PORTS * 6 + DX7_OPERATOR.len() * k + part
     }
 
     /// Under the DX7's laws, input `part` of the voice's own, after every operator's.
     pub const fn dx7_voice(part: usize) -> usize {
-        1 + Self::PORTS * 6 + DX7_OPERATOR.len() * 6 + part
+        2 + Self::PORTS * 6 + DX7_OPERATOR.len() * 6 + part
     }
 
     /// Under the DX7's laws, the input of operator `k` by its part's name, "EG rate 1".
@@ -691,7 +694,7 @@ impl ModuleSpec for FmKit {
 
     fn inputs(&self) -> Vec<Input> {
         let dx7 = self.laws == Laws::Dx7;
-        let mut inputs = vec![Input::pitch("pitch", self.pitch, 1.0)];
+        let mut inputs = vec![Input::pitch("pitch", self.pitch, 1.0), self.retrigger.input()];
         for (k, operator) in self.operators.iter().enumerate() {
             let category = Self::operator_name(k);
             inputs.extend([
@@ -786,7 +789,7 @@ impl ModuleSpec for FmKit {
         if self.laws == Laws::Dx7 {
             each += size_of::<Dx7Voice>();
         }
-        Each::<Kit>::memory(voices) + voices * each
+        Each::<Kit>::memory(voices) + voices * each + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -795,7 +798,7 @@ impl ModuleSpec for FmKit {
         if dx7 {
             dx7::prepare();
         }
-        Each::build(numbering.count, || Kit {
+        let module = Each::build(numbering.count, || Kit {
             retrigger: self.retrigger,
             period: 1.0 / config.sample_rate,
             operators: self.operators.clone(),
@@ -803,7 +806,8 @@ impl ModuleSpec for FmKit {
             history: vec![0.0; history].into_boxed_slice(),
             scratch: vec![0.0; scratch].into_boxed_slice(),
             dx7: dx7.then(|| Box::new(Dx7Voice::new(config.sample_rate, self.grit))),
-        })
+        });
+        self.retrigger.wrap(module, FmKit::TRIGGER, numbering.count)
     }
 }
 
@@ -1239,9 +1243,20 @@ impl Voice for Kit {
             Some(d) => d.fresh = true,
             None => {
                 if self.retrigger.restarts(first) {
-                    self.phases.fill(0);
-                    self.history.fill(0.0);
+                    self.restart();
                 }
+            }
+        }
+    }
+
+    /// Every operator back to the start of its wave, and what fed back forgotten; under the
+    /// DX7's laws, as a key's note-on begins it, by its key sync.
+    fn restart(&mut self) {
+        match &mut self.dx7 {
+            Some(d) => d.fresh = true,
+            None => {
+                self.phases.fill(0);
+                self.history.fill(0.0);
             }
         }
     }

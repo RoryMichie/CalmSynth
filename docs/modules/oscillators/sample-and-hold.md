@@ -14,6 +14,7 @@ Code: engine/src/modules/noise.rs (SampleAndHold), its random numbers from engin
 * **phase**, cycles, stereo, resting at 0, what is connected adds. A value is taken where the phase, this offset added, passes the start of its cycle, either way, so moving the phase takes one early or late.
 * **frequency**, hertz, stereo, resting at 2; used only with a key tracking of 0. What is connected adds. A host's automation reaches 0 to 100. A negative frequency counts backwards and takes values as often.
 * **audio**, stereo; used, and shown, only with the source input.
+* **trigger**, a gate, rests at 0, what is connected adds. Used only where the retrigger is every trigger (docs/engine/voices.md, section 6.3).
 
 ### 2.2. Output
 
@@ -23,7 +24,7 @@ Code: engine/src/modules/noise.rs (SampleAndHold), its random numbers from engin
 
 * **source**: random, or input. Default random.
 * **key tracking**, a number from 0 to 1. Default 0. At 0 the frequency sets the rate and the module is global; above 0 the pitch sets it and the module is per voice.
-* **retrigger**: free running, every note, or first note (a note played after silence). Default free running. A restart sets the count back to the start of the cycle and takes a value at once: a fresh draw, or what the input hears at the next sample.
+* **retrigger**: free running, every note, first note (a note played after silence), or every trigger, whenever the trigger input opens and never for a note. Default free running. A restart sets the count back to the start of the cycle and takes a value at once: a fresh draw, or what the input hears at the next sample.
 * **stereo**, a switch. Default off. With the random source, on gives each channel draws of its own; off, both share one stream. The input is held channel by channel either way.
 
 ### 2.4. As made

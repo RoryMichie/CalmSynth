@@ -169,7 +169,9 @@ pub(crate) mod options {
     pub const SHAPES: &[&str] = &["sine", "triangle", "saw", "square"];
     pub const RETRIGGERS: &[&str] = &["every note", "first note"];
     /// An oscillator's retriggers, which may also run free.
-    pub const OSCILLATOR_RETRIGGERS: &[&str] = &["free running", "every note", "first note"];
+    pub const OSCILLATOR_RETRIGGERS: &[&str] = &["free running", "every note", "first note", "every trigger"];
+    /// A sampler's or granulator's retriggers, which begin with a note or with a trigger.
+    pub const SOURCE_RETRIGGERS: &[&str] = &["every note", "first note", "every trigger"];
     pub const COLOURS: &[&str] = &["white", "pink", "brown"];
     pub const HOLD_SOURCES: &[&str] = &["random", "input"];
     pub const ENVELOPE_MODES: &[&str] = &["gated", "one-shot", "looping"];
