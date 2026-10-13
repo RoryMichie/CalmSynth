@@ -1269,6 +1269,25 @@ impl ModuleSpec for WavetableOscillator {
     }
 }
 
+/// Brings a voice's steps up to date with the pitch it hears in each channel, or at once where its
+/// ratios are `stale`.
+#[inline(always)]
+fn keep_steps(playing: &mut WaveVoice, hertz: [f32; 2], stale: bool, pairs: usize, period: f64) {
+    for side in 0..2 {
+        if stale || hertz[side].to_bits() != playing.hertz_was[side] {
+            playing.hertz_was[side] = hertz[side].to_bits();
+            let step = f64::from(hertz[side]) * period;
+            // Going backwards for the reverse sync, every step is turned round.
+            let step = if playing.backward { -step } else { step };
+            playing.note_steps[side] = step_of(step);
+            for pair in 0..pairs {
+                let lane = 2 * pair + side;
+                playing.steps[lane] = step_of(step * playing.ratios[lane]);
+            }
+        }
+    }
+}
+
 /// sin(pi x / 2) and cos(pi x / 2), for x from 0 to 1, by the oscillator's sine.
 fn quarter_turn(x: f32) -> (f32, f32) {
     let x = f64::from(x);
@@ -1459,19 +1478,7 @@ impl Wavetables {
             playing.sharpest = sharper[0];
             steps_stale = true;
         }
-        for side in 0..2 {
-            if steps_stale || hertz[side].to_bits() != playing.hertz_was[side] {
-                playing.hertz_was[side] = hertz[side].to_bits();
-                let step = f64::from(hertz[side]) * period;
-                // Going backwards for the reverse sync, every step is turned round.
-                let step = if playing.backward { -step } else { step };
-                playing.note_steps[side] = step_of(step);
-                for pair in 0..pairs {
-                    let lane = 2 * pair + side;
-                    playing.steps[lane] = step_of(step * playing.ratios[lane]);
-                }
-            }
-        }
+        keep_steps(playing, hertz, steps_stale, pairs, period);
         let blend_changed = blend.to_bits() != playing.blend_was;
         if blend_changed {
             playing.blend_was = blend.to_bits();
@@ -1781,6 +1788,12 @@ impl Wavetables {
         let copies_heard = outputs.heard(WavetableOscillator::COPIES_OUT);
         let (ranks, of_rank, copies) = (self.ranks, self.of_rank, self.copies);
         let frame_weights = self.frame_weights;
+        let phase_heard = outputs.heard(WavetableOscillator::PHASE_OUT);
+        // One copy, no warp or remap, and its copies not heard: what the plain loop plays.
+        let plain = copies == 1
+            && self.warping == PhaseWarp::None
+            && self.remap_parts == 0
+            && !copies_heard;
         for &voice in voices.sounding() {
             let pitch = inputs.stereo(self.by, voice);
             let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
@@ -1801,8 +1814,9 @@ impl Wavetables {
             let frame_spread = inputs.mono(WavetableOscillator::FRAME_SPREAD, voice);
             // A frame for each lane only where the mipmaps are read and the spread is not 0.
             let framing = MIPMAPPED && copies > 1 && steady(frame_spread) != Some(0.0);
-            // Nothing is added where every copy that arrives holds 0, as with nothing connected.
-            let fm = copy_fm.iter().any(|c| steady(c) != Some(0.0));
+            // Nothing is added where every copy that arrives holds 0, as with nothing connected;
+            // a lane hears only the channels of the ranks there are, below the count of copies.
+            let fm = copy_fm[..copies].iter().any(|c| steady(c) != Some(0.0));
             let mut ports = outputs.voice(voice);
             let [[left, right], [phase_left, phase_right]] = ports.stereo_pair(
                 WavetableOscillator::AUDIO_OUT,
@@ -1815,6 +1829,11 @@ impl Wavetables {
                 && self.voices[voice].phases[0] == self.voices[voice].phases[1];
             let lanes = if alike { 1 } else { 2 * self.pairs };
             let span = left.len();
+            if !SYNCING && !MIPMAPPED && plain && !fm {
+                let phases_out = phase_heard.then_some([phase_left, phase_right]);
+                self.play_plain(voice, &inputs, [left, right], phases_out, alike);
+                continue;
+            }
             for n in 0..span {
                 // Each lane's phase moved by the copy of its rank that arrives, times the depth.
                 let fm_offsets: [Phase; MOST_COPIES] = if fm {
@@ -2136,6 +2155,112 @@ impl Wavetables {
                         .copy_from_slice(&self.copy_waves[lane][..span]);
                 }
             }
+        }
+    }
+}
+
+impl Wavetables {
+    /// The plain case of [`Wavetables::play`]: one copy read from its built wave, with no sync,
+    /// warp, remap, or copy FM, and its copies not heard. The same samples as that loop, to the
+    /// bit, with what it asks every sample asked once a span of what stands still in it: the
+    /// detune, blend, spread, and warps brought up to date once, the pitch only where it moves,
+    /// the nearest frame looked for once where the frame stands still, and the phase output
+    /// written only where it is heard.
+    fn play_plain(
+        &mut self,
+        voice: usize,
+        inputs: &Inputs<'_>,
+        [left, right]: [&mut [f32]; 2],
+        phases_out: Option<[&mut [f32]; 2]>,
+        alike: bool,
+    ) {
+        let pitch = inputs.stereo(self.by, voice);
+        let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
+        let frame = inputs.mono(WavetableOscillator::FRAME, voice);
+        let detune = inputs.mono(WavetableOscillator::DETUNE, voice);
+        let blend = inputs.mono(WavetableOscillator::BLEND, voice);
+        let spread = inputs.mono(WavetableOscillator::SPREAD, voice);
+        let warp = inputs.mono(WavetableOscillator::WARP, voice);
+        let warp_spread = inputs.mono(WavetableOscillator::WARP_SPREAD, voice);
+        let spectral = inputs.mono(WavetableOscillator::SPECTRAL, voice);
+        let sweep = inputs.mono(WavetableOscillator::SWEEP, voice);
+        let still = [detune, blend, spread, warp, warp_spread]
+            .iter()
+            .all(|input| steady(input).is_some());
+        let pitch_still = steady(pitch[0]).is_some() && steady(pitch[1]).is_some();
+        let phase_still = steady(phase[0]).is_some() && steady(phase[1]).is_some();
+        let frame_still = steady(frame).is_some();
+        let instant = self.interpolation == FrameInterpolation::InstantStep;
+        let (pairs, period, every) = (self.pairs, self.period, self.every);
+        let lanes = if alike { 1 } else { 2 * pairs };
+        let mut offsets = [offset_of(phase[0][0]), offset_of(phase[1][0])];
+        if still {
+            let hertz = [pitch[0][0], pitch[1][0]];
+            self.keep_up(voice, detune[0], hertz, blend[0], spread[0], warp[0], warp_spread[0]);
+        }
+        let mut phases_out = phases_out;
+        for n in 0..left.len() {
+            let hertz = [pitch[0][n], pitch[1][n]];
+            if !still {
+                self.keep_up(voice, detune[n], hertz, blend[n], spread[n], warp[n], warp_spread[n]);
+            } else if !pitch_still {
+                keep_steps(&mut self.voices[voice], hertz, false, pairs, period);
+            }
+            // An instant step looks again at once when the nearest frame changes; a frame that
+            // stands still is found again only by the look it makes.
+            if instant
+                && (n == 0 || !frame_still)
+                && let Some(built) = self.voices[voice].built
+                && built.0 != self.placed(frame[n]).to_bits()
+            {
+                self.voices[voice].until = 0;
+            }
+            if self.voices[voice].until == 0 {
+                let first = self.voices[voice].built.is_none();
+                let playing = &self.voices[voice];
+                let pitch_hertz = f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs());
+                let fastest = pitch_hertz * period * playing.sharpest * playing.warp_speed;
+                self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz, sweep[n]);
+                self.voices[voice].until = if first { every - self.stagger(voice) } else { every };
+            }
+            let playing = &mut self.voices[voice];
+            playing.until -= 1;
+            let fade = (playing.faded < every).then(|| {
+                playing.faded += 1;
+                playing.faded as f32 / every as f32
+            });
+            if !phase_still {
+                offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
+            }
+            let (now, before) = (&playing.waves[playing.current], &playing.waves[1 - playing.current]);
+            let mut sides = [0.0f32; 2];
+            for lane in 0..lanes {
+                let at = playing.phases[lane].wrapping_add(offsets[lane % 2]);
+                let mut sample = now.read(at);
+                if let Some(share) = fade {
+                    let was = before.read(at);
+                    sample = was + (sample - was) * share;
+                }
+                sides[lane % 2] += playing.lane_gains[lane] * sample;
+                playing.phases[lane] = playing.phases[lane].wrapping_add(playing.steps[lane]);
+            }
+            if alike {
+                sides[1] = sides[0];
+                playing.phases[1] = playing.phases[0];
+            }
+            for side in 0..2 {
+                if let Some(outs) = &mut phases_out {
+                    let at = playing.note_phases[side].wrapping_add(offsets[side]);
+                    outs[side][n] = (at as i64 >> 32) as i32 as f32 * (1.0 / 4_294_967_296.0);
+                }
+                playing.note_phases[side] = playing.note_phases[side].wrapping_add(playing.note_steps[side]);
+            }
+            let (stay, cross) = playing.spreading;
+            [left[n], right[n]] = if cross == 0.0 && stay == 1.0 {
+                sides
+            } else {
+                [sides[0] * stay + sides[1] * cross, sides[1] * stay + sides[0] * cross]
+            };
         }
     }
 }

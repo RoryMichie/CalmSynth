@@ -1628,3 +1628,37 @@ fn a_remap_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
     let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &A_HELD).concat();
     calmsynth_testing::assert_same_bits(&whole, &reference);
 }
+
+#[test]
+fn a_plain_oscillator_plays_what_the_whole_loop_plays() {
+    // One copy plays by a loop of its own where nothing asks for more; its copies heard, by copy
+    // FM at no depth into a second, it plays by the loop that does everything. The two the same
+    // to the bit, still, with its pitch alone swung, its phase or frame, and with its detune
+    // too, at each way of moving between frames that builds its waves.
+    use WavetableOscillator as W;
+    let swings: [&[usize]; 4] = [&[], &[W::PITCH], &[W::PHASE, W::FRAME], &[W::PITCH, W::PHASE, W::FRAME, W::DETUNE]];
+    for interpolation in [FrameInterpolation::InstantStep, FrameInterpolation::Crossfade, FrameInterpolation::SmoothedStep] {
+        for swung in swings {
+            let rendered = |heard: bool, blocks: &[usize]| {
+                let mut patch = Document::new();
+                let plain = patch.add(WavetableOscillator { frame: 0.3, interpolation, ..WavetableOscillator::ratio(sine_then_octave(), 1.0) });
+                let other = patch.add(WavetableOscillator::ratio(one_sine(), 1.5));
+                let output = patch.output();
+                let swing = patch.add(Oscillator::hertz(7.0));
+                for &port in swung {
+                    patch.connect(swing.port(0), plain.port(port)).unwrap();
+                }
+                if heard {
+                    patch.connect(plain.port(WavetableOscillator::COPIES_OUT), other.port(WavetableOscillator::COPY_FM)).unwrap();
+                    patch.set_rest(other.port(WavetableOscillator::COPY_FM_DEPTH), 0.0).unwrap();
+                }
+                patch.connect(plain.port(0), output.port(0)).unwrap();
+                patch.connect(other.port(0), output.port(0)).unwrap();
+                render(&patch, CONFIG, blocks, &A_HELD).both()
+            };
+            let whole = rendered(true, &[9600]);
+            calmsynth_testing::assert_same_bits(&whole, &rendered(false, &[9600]));
+            calmsynth_testing::assert_same_bits(&whole, &rendered(false, &[1, 31, 32, 33, 700, 8803]));
+        }
+    }
+}

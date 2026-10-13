@@ -94,7 +94,9 @@ CalmSynth-Factory's flows/RMPx CL.calmflow rebuilds a SynthEdit synthesizer of 2
 * **The echo's dB and two tangents every sample** (docs/modules/effects/echo.md, section 3): kept until they move, 259 to 254.
 * **Switches the gates did not know.** The flow writes "every option but this one" as an option read from 1 to 0, and switches a path on by adding an option to an amplitude resting at 0; neither was a gate, so every path ran. Both are now (docs/engine/planning.md, section 9.1): the mono paths stand still, 254 to 231, and with the arpeggiators off the arpeggiated path's oscillators too, 257 to 208.
 
-What is left, on the pad at 114: the wavetable oscillators, nine single copies a voice, 26 points, about 30 ns a sample each with nothing modulating them, where a copy of a unison costs 3.3; the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; each envelope's release on a cycle through a gain, the level heard back so that the release lasts its share of a full swing, about 10 points on the whole flow and keeping the envelope from standing still; and the rest spread over modulations, functions, strings, and filters.
+* **The wavetable oscillator's plain case,** nine single copies a voice, asked every feature every sample: about 30 ns a sample each with nothing modulating them, where a copy of a unison costs 3.3. It has a loop of its own (docs/modules/oscillators/wavetable.md, section 5), about 14 ns: the flow 231 to 205, the pad 114 to 103.
+
+What is left, on the pad at 103: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; each envelope's release on a cycle through a gain, the level heard back so that the release lasts its share of a full swing, about 10 points on the whole flow and keeping the envelope from standing still; and the rest spread over modulations, functions, strings, and filters.
 
 ## 10. Tried, measured, and taken out
 
@@ -109,6 +111,5 @@ What is left, on the pad at 114: the wavetable oscillators, nine single copies a
 * A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 11).
 * A modulation fused into the input it feeds, saving a module and a buffer.
 * Several voices of one module computed together where their work is alike, such as the strings of several voices, which would hide the chain's wait across voices.
-* The wavetable oscillator's plain case, one copy with no warp, sync, copy FM, or remap: about 30 ns a sample where the arithmetic is a few. Its loop asks every feature every sample.
 * A steady input known to the engine, as SynthEdit marks a stream static, so that a module whose inputs all stand still for a span may work out one sample; the function and the map ask `steady` themselves.
 * An engine that told a module which of its inputs are at rest, so `steady` need not compare.
