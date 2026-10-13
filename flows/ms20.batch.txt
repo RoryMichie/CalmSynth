@@ -1,0 +1,560 @@
+# MS-20 as a flow (flows/README.md).
+insert flow free --name "MS-20"
+setting "MS-20" description "A Korg MS-20: a modulation generator, two oscillators with a ring modulator, a mixer, the Korg 35 high pass and then low pass with their screaming peaks, a delayed envelope for the pitch, and an envelope with a hold for the filters and the amplifier, laid out as its panel is, left to right: Modulation generator, Frequency modulation, VCO 1, VCO 2, Mixer, High pass filter, Low pass filter, EG 1, EG 2, Master. It was monophonic, with portamento: set the patch to mono, its glide the portamento, to play it as one. The patch panel is not made: what it normals is wired, the modulation generator's ramp and triangle to the pitch and the filters, EG 1 to the pitch, and EG 2 to the filters and the amplifier."
+setting "MS-20" version 1
+insert "wavetable" free --name "ms mg triangle" --flow "MS-20"
+voicing "ms mg triangle" global
+setting "ms mg triangle" "key tracking" 0
+setting "ms mg triangle" retrigger "free running"
+table wave "ms mg triangle" "if(x < z, 2 * x / max(z, 0.0001) - 1, 1 - 2 * (x - z) / max(1 - z, 0.0001))" --frames 1-33
+set "ms mg triangle" "frequency" -- 0
+insert "wavetable" free --name "ms mg pulse" --flow "MS-20"
+voicing "ms mg pulse" global
+setting "ms mg pulse" "key tracking" 0
+setting "ms mg pulse" retrigger "free running"
+table wave "ms mg pulse" "if(x < 0.02 + 0.96 * z, 1, -1)" --frames 1-33
+set "ms mg pulse" "frequency" -- 0
+insert "control" free --name "ms mg waveform control" --flow "MS-20"
+setting "ms mg waveform control" type "number"
+setting "ms mg waveform control" label "MG waveform"
+setting "ms mg waveform control" category "Modulation generator"
+setting "ms mg waveform control" description "From 0 to 10: the shape, from a falling ramp at 0 through a triangle at 5 to a rising ramp at 10; at {value}, it rises over {10 * value} percent of each cycle. The pulse is high while the triangle rises, {2 + 9.6 * value} percent of each cycle."
+setting "ms mg waveform control" lowest -- 0
+setting "ms mg waveform control" highest -- 10
+set "ms mg waveform control" "value" -- 5
+insert "control" free --name "ms mg frequency control" --flow "MS-20"
+setting "ms mg frequency control" type "number"
+setting "ms mg frequency control" label "MG frequency"
+setting "ms mg frequency control" category "Modulation generator"
+setting "ms mg frequency control" description "From 0 to 10: at {value}, {0.1 * 500 ^ (value / 10)} Hz, shared by every voice."
+setting "ms mg frequency control" lowest -- 0
+setting "ms mg frequency control" highest -- 10
+set "ms mg frequency control" "value" -- 4
+modulate --name "ms mg waveform control value to ms mg triangle frame" "ms mg waveform control" "value" "ms mg triangle" "frame" -- 0 1
+insert "function" free --name "ms mg triangle frequency law" --flow "MS-20"
+setting "ms mg triangle frequency law" formula "0.1 * 500 ^ x"
+modulate --name "ms mg frequency control value to ms mg triangle frequency law x" "ms mg frequency control" "value" "ms mg triangle frequency law" "x" -- 0 1
+modulate --name "ms mg triangle frequency law out to ms mg triangle frequency" "ms mg triangle frequency law" "out" "ms mg triangle" "frequency" -- 0.1 50.0
+combines "ms mg triangle frequency law out to ms mg triangle frequency" adds
+modulate --name "ms mg waveform control value to ms mg pulse frame" "ms mg waveform control" "value" "ms mg pulse" "frame" -- 0 1
+insert "function" free --name "ms mg pulse frequency law" --flow "MS-20"
+setting "ms mg pulse frequency law" formula "0.1 * 500 ^ x"
+modulate --name "ms mg frequency control value to ms mg pulse frequency law x" "ms mg frequency control" "value" "ms mg pulse frequency law" "x" -- 0 1
+modulate --name "ms mg pulse frequency law out to ms mg pulse frequency" "ms mg pulse frequency law" "out" "ms mg pulse" "frequency" -- 0.1 50.0
+combines "ms mg pulse frequency law out to ms mg pulse frequency" adds
+insert "control" free --name "ms mg output control" --flow "MS-20"
+setting "ms mg output control" type "choice"
+setting "ms mg output control" label "MG output"
+setting "ms mg output control" category "Modulation generator"
+setting "ms mg output control" description "Which of the generator's two outputs the frequency modulation and the filters hear: the triangle, as the MS-20 has them wired without a cable, or the pulse, standing in for a cable from its pulse output."
+setting "ms mg output control" options "triangle, pulse"
+set "ms mg output control" "choice" -- 1
+insert "gain" free --name "ms mg out" --flow "MS-20"
+insert "gain" free --name "ms mg triangle heard" --flow "MS-20"
+connect "ms mg triangle" "audio" "ms mg triangle heard" "audio"
+modulate --name "ms mg output control option 1 to ms mg triangle heard amplitude" "ms mg output control" "option 1" "ms mg triangle heard" "amplitude" -- 0 1
+connect "ms mg triangle heard" "audio" "ms mg out" "audio"
+insert "gain" free --name "ms mg pulse heard" --flow "MS-20"
+connect "ms mg pulse" "audio" "ms mg pulse heard" "audio"
+modulate --name "ms mg output control option 2 to ms mg pulse heard amplitude" "ms mg output control" "option 2" "ms mg pulse heard" "amplitude" -- 0 1
+connect "ms mg pulse heard" "audio" "ms mg out" "audio"
+insert "wavetable" free --name "ms vco1 saw" --flow "MS-20"
+voicing "ms vco1 saw" per-voice
+setting "ms vco1 saw" "key tracking" 1
+setting "ms vco1 saw" retrigger "free running"
+table wave "ms vco1 saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "ms vco1 saw b" --flow "MS-20"
+voicing "ms vco1 saw b" per-voice
+setting "ms vco1 saw b" "key tracking" 1
+setting "ms vco1 saw b" retrigger "free running"
+table wave "ms vco1 saw b" "2 * x - 1" --frames 1
+set "ms vco1 saw b" "phase" -- 0.5
+insert "gain" free --name "ms vco1 saw b flipped" --flow "MS-20"
+connect "ms vco1 saw b" "audio" "ms vco1 saw b flipped" "audio"
+set "ms vco1 saw b flipped" "amplitude" -- -1
+insert "gain" free --name "ms vco1 pulse" --flow "MS-20"
+connect "ms vco1 saw" "audio" "ms vco1 pulse" "audio"
+connect "ms vco1 saw b flipped" "audio" "ms vco1 pulse" "audio"
+insert "wavetable" free --name "ms vco1 triangle" --flow "MS-20"
+voicing "ms vco1 triangle" per-voice
+setting "ms vco1 triangle" "key tracking" 1
+setting "ms vco1 triangle" retrigger "free running"
+table wave "ms vco1 triangle" "1 - 4 * abs(x - 0.5)" --frames 1
+insert "white noise" free --name "ms vco1 noise" --flow "MS-20"
+voicing "ms vco1 noise" per-voice
+insert "wavetable" free --name "ms vco2 saw" --flow "MS-20"
+voicing "ms vco2 saw" per-voice
+setting "ms vco2 saw" "key tracking" 1
+setting "ms vco2 saw" retrigger "free running"
+table wave "ms vco2 saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "ms vco2 saw b" --flow "MS-20"
+voicing "ms vco2 saw b" per-voice
+setting "ms vco2 saw b" "key tracking" 1
+setting "ms vco2 saw b" retrigger "free running"
+table wave "ms vco2 saw b" "2 * x - 1" --frames 1
+set "ms vco2 saw b" "phase" -- 0.5
+insert "gain" free --name "ms vco2 saw b flipped" --flow "MS-20"
+connect "ms vco2 saw b" "audio" "ms vco2 saw b flipped" "audio"
+set "ms vco2 saw b flipped" "amplitude" -- -1
+insert "gain" free --name "ms vco2 pulse" --flow "MS-20"
+connect "ms vco2 saw" "audio" "ms vco2 pulse" "audio"
+connect "ms vco2 saw b flipped" "audio" "ms vco2 pulse" "audio"
+insert "wavetable" free --name "ms vco2 saw c" --flow "MS-20"
+voicing "ms vco2 saw c" per-voice
+setting "ms vco2 saw c" "key tracking" 1
+setting "ms vco2 saw c" retrigger "free running"
+table wave "ms vco2 saw c" "2 * x - 1" --frames 1
+set "ms vco2 saw c" "phase" -- 0.1
+insert "gain" free --name "ms vco2 saw c flipped" --flow "MS-20"
+connect "ms vco2 saw c" "audio" "ms vco2 saw c flipped" "audio"
+set "ms vco2 saw c flipped" "amplitude" -- -1
+insert "gain" free --name "ms vco2 narrow pulse" --flow "MS-20"
+connect "ms vco2 saw" "audio" "ms vco2 narrow pulse" "audio"
+connect "ms vco2 saw c flipped" "audio" "ms vco2 narrow pulse" "audio"
+insert "control" free --name "ms vco1 waveform control" --flow "MS-20"
+setting "ms vco1 waveform control" type "choice"
+setting "ms vco1 waveform control" label "VCO 1 waveform"
+setting "ms vco1 waveform control" category "VCO 1"
+setting "ms vco1 waveform control" description "The wave: a triangle, the softest; a saw, the brightest; a pulse, its width the pulse width knob's; or white noise, no pitch at all."
+setting "ms vco1 waveform control" options "triangle, saw, pulse, white noise"
+set "ms vco1 waveform control" "choice" -- 2
+insert "control" free --name "ms vco1 scale control" --flow "MS-20"
+setting "ms vco1 scale control" type "choice"
+setting "ms vco1 scale control" label "VCO 1 scale"
+setting "ms vco1 scale control" category "VCO 1"
+setting "ms vco1 scale control" description "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 32' two, 4' an octave above."
+setting "ms vco1 scale control" options "32', 16', 8', 4'"
+set "ms vco1 scale control" "choice" -- 3
+modulate --name "ms vco1 scale control choice to ms vco1 saw pitch" "ms vco1 scale control" "choice" "ms vco1 saw" "pitch" -- -24 12
+modulate --name "ms vco1 scale control choice to ms vco1 saw b pitch" "ms vco1 scale control" "choice" "ms vco1 saw b" "pitch" -- -24 12
+modulate --name "ms vco1 scale control choice to ms vco1 triangle pitch" "ms vco1 scale control" "choice" "ms vco1 triangle" "pitch" -- -24 12
+insert "control" free --name "ms vco1 pw control" --flow "MS-20"
+setting "ms vco1 pw control" type "number"
+setting "ms vco1 pw control" label "VCO 1 pulse width"
+setting "ms vco1 pw control" category "VCO 1"
+setting "ms vco1 pw control" description "From 0 to 10, heard only with the pulse: a square at 0, narrowing to 5 percent at 10. At {value}, {50 - 4.5 * value} percent."
+setting "ms vco1 pw control" lowest -- 0
+setting "ms vco1 pw control" highest -- 10
+set "ms vco1 pw control" "value" -- 0
+set "ms vco1 saw b" "phase" -- 0.5
+insert "function" free --name "ms vco1 pw control law" --flow "MS-20"
+setting "ms vco1 pw control law" formula "0 - 0.45 * x"
+modulate --name "ms vco1 pw control value to ms vco1 pw control law x" "ms vco1 pw control" "value" "ms vco1 pw control law" "x" -- 0 1
+modulate --name "ms vco1 pw control law out to ms vco1 saw b phase" "ms vco1 pw control law" "out" "ms vco1 saw b" "phase" -- -0.45 0.0
+combines "ms vco1 pw control law out to ms vco1 saw b phase" adds
+insert "control" free --name "ms vco2 waveform control" --flow "MS-20"
+setting "ms vco2 waveform control" type "choice"
+setting "ms vco2 waveform control" label "VCO 2 waveform"
+setting "ms vco2 waveform control" category "VCO 2"
+setting "ms vco2 waveform control" description "The wave: a saw; a square; a narrow pulse, 10 percent; or ring, VCO 1's pulse times VCO 2's square, the sum and difference of their pitches, metallic and clangorous."
+setting "ms vco2 waveform control" options "saw, square, narrow pulse, ring"
+set "ms vco2 waveform control" "choice" -- 1
+insert "control" free --name "ms vco2 scale control" --flow "MS-20"
+setting "ms vco2 scale control" type "choice"
+setting "ms vco2 scale control" label "VCO 2 scale"
+setting "ms vco2 scale control" category "VCO 2"
+setting "ms vco2 scale control" description "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' an octave above, 2' two."
+setting "ms vco2 scale control" options "16', 8', 4', 2'"
+set "ms vco2 scale control" "choice" -- 2
+insert "control" free --name "ms vco2 pitch control" --flow "MS-20"
+setting "ms vco2 pitch control" type "number"
+setting "ms vco2 pitch control" label "VCO 2 pitch"
+setting "ms vco2 pitch control" category "VCO 2"
+setting "ms vco2 pitch control" description "VCO 2 against VCO 1, in semitones, an octave either way: a few hundredths for a slow beating, 7 for a fifth."
+setting "ms vco2 pitch control" unit semitones
+setting "ms vco2 pitch control" lowest -- -12
+setting "ms vco2 pitch control" highest -- 12
+set "ms vco2 pitch control" "value" -- 0
+modulate --name "ms vco2 scale control choice to ms vco2 saw pitch" "ms vco2 scale control" "choice" "ms vco2 saw" "pitch" -- -12 24
+modulate --name "ms vco2 pitch control value to ms vco2 saw pitch" "ms vco2 pitch control" "value" "ms vco2 saw" "pitch" -- -12 12
+modulate --name "ms vco2 scale control choice to ms vco2 saw b pitch" "ms vco2 scale control" "choice" "ms vco2 saw b" "pitch" -- -12 24
+modulate --name "ms vco2 pitch control value to ms vco2 saw b pitch" "ms vco2 pitch control" "value" "ms vco2 saw b" "pitch" -- -12 12
+modulate --name "ms vco2 scale control choice to ms vco2 saw c pitch" "ms vco2 scale control" "choice" "ms vco2 saw c" "pitch" -- -12 24
+modulate --name "ms vco2 pitch control value to ms vco2 saw c pitch" "ms vco2 pitch control" "value" "ms vco2 saw c" "pitch" -- -12 12
+insert "envelope" free --name "ms eg1" --flow "MS-20"
+set "ms eg1" "attack" -- 0
+set "ms eg1" "decay" -- 0
+set "ms eg1" "sustain" -- 1
+set "ms eg1" "release" -- 0
+setting "ms eg1" "release shape" exponential
+insert "control" free --name "ms fm mg control" --flow "MS-20"
+setting "ms fm mg control" type "number"
+setting "ms fm mg control" label "MG amount"
+setting "ms fm mg control" category "Frequency modulation"
+setting "ms fm mg control" description "From 0 to 10: how far the modulation generator bends the pitch of both VCOs, up to an octave either way at 10, vibrato low on the knob. At {value}, {12 * (value / 10) ^ 2} semitones."
+setting "ms fm mg control" lowest -- 0
+setting "ms fm mg control" highest -- 10
+set "ms fm mg control" "value" -- 0
+insert "gain" free --name "ms fm mg depth" --flow "MS-20"
+connect "ms mg out" "audio" "ms fm mg depth" "audio"
+set "ms fm mg depth" "amplitude" -- 0
+insert "function" free --name "ms fm mg control law" --flow "MS-20"
+setting "ms fm mg control law" formula "x ^ 2"
+modulate --name "ms fm mg control value to ms fm mg control law x" "ms fm mg control" "value" "ms fm mg control law" "x" -- 0 1
+modulate --name "ms fm mg control law out to ms fm mg depth amplitude" "ms fm mg control law" "out" "ms fm mg depth" "amplitude" -- 0.0 1.0
+combines "ms fm mg control law out to ms fm mg depth amplitude" adds
+insert "control" free --name "ms fm eg1 control" --flow "MS-20"
+setting "ms fm eg1 control" type "number"
+setting "ms fm eg1 control" label "EG 1 amount"
+setting "ms fm eg1 control" category "Frequency modulation"
+setting "ms fm eg1 control" description "From 0 to 10: how far EG 1 raises the pitch of both VCOs at its top, up to four octaves at 10. At {value}, {48 * (value / 10) ^ 2} semitones."
+setting "ms fm eg1 control" lowest -- 0
+setting "ms fm eg1 control" highest -- 10
+set "ms fm eg1 control" "value" -- 0
+insert "gain" free --name "ms fm eg1 depth" --flow "MS-20"
+connect "ms eg1" "level" "ms fm eg1 depth" "audio"
+set "ms fm eg1 depth" "amplitude" -- 0
+insert "function" free --name "ms fm eg1 control law" --flow "MS-20"
+setting "ms fm eg1 control law" formula "x ^ 2"
+modulate --name "ms fm eg1 control value to ms fm eg1 control law x" "ms fm eg1 control" "value" "ms fm eg1 control law" "x" -- 0 1
+modulate --name "ms fm eg1 control law out to ms fm eg1 depth amplitude" "ms fm eg1 control law" "out" "ms fm eg1 depth" "amplitude" -- 0.0 1.0
+combines "ms fm eg1 control law out to ms fm eg1 depth amplitude" adds
+modulate --name "ms fm mg depth audio to ms vco1 saw pitch" "ms fm mg depth" "audio" "ms vco1 saw" "pitch" -- -12 12
+modulate --name "ms fm eg1 depth audio to ms vco1 saw pitch" "ms fm eg1 depth" "audio" "ms vco1 saw" "pitch" -- -48 48
+modulate --name "ms fm mg depth audio to ms vco1 saw b pitch" "ms fm mg depth" "audio" "ms vco1 saw b" "pitch" -- -12 12
+modulate --name "ms fm eg1 depth audio to ms vco1 saw b pitch" "ms fm eg1 depth" "audio" "ms vco1 saw b" "pitch" -- -48 48
+modulate --name "ms fm mg depth audio to ms vco1 triangle pitch" "ms fm mg depth" "audio" "ms vco1 triangle" "pitch" -- -12 12
+modulate --name "ms fm eg1 depth audio to ms vco1 triangle pitch" "ms fm eg1 depth" "audio" "ms vco1 triangle" "pitch" -- -48 48
+modulate --name "ms fm mg depth audio to ms vco2 saw pitch" "ms fm mg depth" "audio" "ms vco2 saw" "pitch" -- -12 12
+modulate --name "ms fm eg1 depth audio to ms vco2 saw pitch" "ms fm eg1 depth" "audio" "ms vco2 saw" "pitch" -- -48 48
+modulate --name "ms fm mg depth audio to ms vco2 saw b pitch" "ms fm mg depth" "audio" "ms vco2 saw b" "pitch" -- -12 12
+modulate --name "ms fm eg1 depth audio to ms vco2 saw b pitch" "ms fm eg1 depth" "audio" "ms vco2 saw b" "pitch" -- -48 48
+modulate --name "ms fm mg depth audio to ms vco2 saw c pitch" "ms fm mg depth" "audio" "ms vco2 saw c" "pitch" -- -12 12
+modulate --name "ms fm eg1 depth audio to ms vco2 saw c pitch" "ms fm eg1 depth" "audio" "ms vco2 saw c" "pitch" -- -48 48
+insert "gain" free --name "ms vco1 level" --flow "MS-20"
+insert "gain" free --name "ms vco1 triangle heard" --flow "MS-20"
+connect "ms vco1 triangle" "audio" "ms vco1 triangle heard" "audio"
+modulate --name "ms vco1 waveform control option 1 to ms vco1 triangle heard amplitude" "ms vco1 waveform control" "option 1" "ms vco1 triangle heard" "amplitude" -- 0 1
+connect "ms vco1 triangle heard" "audio" "ms vco1 level" "audio"
+insert "gain" free --name "ms vco1 saw heard" --flow "MS-20"
+connect "ms vco1 saw" "audio" "ms vco1 saw heard" "audio"
+modulate --name "ms vco1 waveform control option 2 to ms vco1 saw heard amplitude" "ms vco1 waveform control" "option 2" "ms vco1 saw heard" "amplitude" -- 0 1
+connect "ms vco1 saw heard" "audio" "ms vco1 level" "audio"
+insert "gain" free --name "ms vco1 pulse heard" --flow "MS-20"
+connect "ms vco1 pulse" "audio" "ms vco1 pulse heard" "audio"
+modulate --name "ms vco1 waveform control option 3 to ms vco1 pulse heard amplitude" "ms vco1 waveform control" "option 3" "ms vco1 pulse heard" "amplitude" -- 0 1
+connect "ms vco1 pulse heard" "audio" "ms vco1 level" "audio"
+insert "gain" free --name "ms vco1 noise heard" --flow "MS-20"
+connect "ms vco1 noise" "audio" "ms vco1 noise heard" "audio"
+modulate --name "ms vco1 waveform control option 4 to ms vco1 noise heard amplitude" "ms vco1 waveform control" "option 4" "ms vco1 noise heard" "amplitude" -- 0 1
+connect "ms vco1 noise heard" "audio" "ms vco1 level" "audio"
+insert "gain" free --name "ms vco2 ring" --flow "MS-20"
+connect "ms vco2 pulse" "audio" "ms vco2 ring" "audio"
+modulate --name "ms vco1 pulse audio to ms vco2 ring amplitude" "ms vco1 pulse" "audio" "ms vco2 ring" "amplitude" -- -1 1
+insert "gain" free --name "ms vco2 level" --flow "MS-20"
+insert "gain" free --name "ms vco2 saw heard" --flow "MS-20"
+connect "ms vco2 saw" "audio" "ms vco2 saw heard" "audio"
+modulate --name "ms vco2 waveform control option 1 to ms vco2 saw heard amplitude" "ms vco2 waveform control" "option 1" "ms vco2 saw heard" "amplitude" -- 0 1
+connect "ms vco2 saw heard" "audio" "ms vco2 level" "audio"
+insert "gain" free --name "ms vco2 square heard" --flow "MS-20"
+connect "ms vco2 pulse" "audio" "ms vco2 square heard" "audio"
+modulate --name "ms vco2 waveform control option 2 to ms vco2 square heard amplitude" "ms vco2 waveform control" "option 2" "ms vco2 square heard" "amplitude" -- 0 1
+connect "ms vco2 square heard" "audio" "ms vco2 level" "audio"
+insert "gain" free --name "ms vco2 narrow heard" --flow "MS-20"
+connect "ms vco2 narrow pulse" "audio" "ms vco2 narrow heard" "audio"
+modulate --name "ms vco2 waveform control option 3 to ms vco2 narrow heard amplitude" "ms vco2 waveform control" "option 3" "ms vco2 narrow heard" "amplitude" -- 0 1
+connect "ms vco2 narrow heard" "audio" "ms vco2 level" "audio"
+insert "gain" free --name "ms vco2 ring heard" --flow "MS-20"
+connect "ms vco2 ring" "audio" "ms vco2 ring heard" "audio"
+modulate --name "ms vco2 waveform control option 4 to ms vco2 ring heard amplitude" "ms vco2 waveform control" "option 4" "ms vco2 ring heard" "amplitude" -- 0 1
+connect "ms vco2 ring heard" "audio" "ms vco2 level" "audio"
+insert "control" free --name "ms vco1 mix control" --flow "MS-20"
+setting "ms vco1 mix control" type "number"
+setting "ms vco1 mix control" label "VCO 1 level"
+setting "ms vco1 mix control" category "Mixer"
+setting "ms vco1 mix control" description "From 0 to 10: how loud VCO 1 goes into the filters; both well up drive the low pass into its saturation. At {value}, {10 * value} percent."
+setting "ms vco1 mix control" lowest -- 0
+setting "ms vco1 mix control" highest -- 10
+set "ms vco1 mix control" "value" -- 10
+set "ms vco1 level" "amplitude" -- 0
+insert "function" free --name "ms vco1 mix control law" --flow "MS-20"
+setting "ms vco1 mix control law" formula "x"
+modulate --name "ms vco1 mix control value to ms vco1 mix control law x" "ms vco1 mix control" "value" "ms vco1 mix control law" "x" -- 0 1
+modulate --name "ms vco1 mix control law out to ms vco1 level amplitude" "ms vco1 mix control law" "out" "ms vco1 level" "amplitude" -- 0.0 1.0
+combines "ms vco1 mix control law out to ms vco1 level amplitude" adds
+insert "control" free --name "ms vco2 mix control" --flow "MS-20"
+setting "ms vco2 mix control" type "number"
+setting "ms vco2 mix control" label "VCO 2 level"
+setting "ms vco2 mix control" category "Mixer"
+setting "ms vco2 mix control" description "From 0 to 10: how loud VCO 2 goes into the filters; both well up drive the low pass into its saturation. At {value}, {10 * value} percent."
+setting "ms vco2 mix control" lowest -- 0
+setting "ms vco2 mix control" highest -- 10
+set "ms vco2 mix control" "value" -- 0
+set "ms vco2 level" "amplitude" -- 0
+insert "function" free --name "ms vco2 mix control law" --flow "MS-20"
+setting "ms vco2 mix control law" formula "x"
+modulate --name "ms vco2 mix control value to ms vco2 mix control law x" "ms vco2 mix control" "value" "ms vco2 mix control law" "x" -- 0 1
+modulate --name "ms vco2 mix control law out to ms vco2 level amplitude" "ms vco2 mix control law" "out" "ms vco2 level" "amplitude" -- 0.0 1.0
+combines "ms vco2 mix control law out to ms vco2 level amplitude" adds
+insert "envelope" free --name "ms eg2" --flow "MS-20"
+set "ms eg2" "attack" -- 0
+set "ms eg2" "decay" -- 0
+set "ms eg2" "sustain" -- 0
+set "ms eg2" "release" -- 0
+set "ms eg2" "hold" -- 0
+setting "ms eg2" "decay shape" exponential
+setting "ms eg2" "release shape" exponential
+insert "Korg 35 high pass" free --name "ms hpf" --flow "MS-20"
+insert "gain" free --name "ms filters in" --flow "MS-20"
+set "ms filters in" "amplitude" -- 0.3
+connect "ms vco1 level" "audio" "ms filters in" "audio"
+connect "ms vco2 level" "audio" "ms filters in" "audio"
+connect "ms filters in" "audio" "ms hpf" "audio"
+insert "function" free --name "ms hpf octaves" --flow "MS-20"
+setting "ms hpf octaves" range any
+setting "ms hpf octaves" formula "2 ^ x"
+set "ms hpf" "cutoff" -- 20
+modulate --name "ms hpf octaves out to ms hpf cutoff" "ms hpf octaves" "out" "ms hpf" "cutoff" -- 0.5 2
+combines "ms hpf octaves out to ms hpf cutoff" multiplies
+insert "control" free --name "ms hpf cutoff control" --flow "MS-20"
+setting "ms hpf cutoff control" type "number"
+setting "ms hpf cutoff control" label "high pass cutoff frequency"
+setting "ms hpf cutoff control" category "High pass filter"
+setting "ms hpf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz before the generator and EG 2 move it. It does not follow the keys."
+setting "ms hpf cutoff control" lowest -- 0
+setting "ms hpf cutoff control" highest -- 10
+set "ms hpf cutoff control" "value" -- 0
+modulate --name "ms hpf cutoff control value to ms hpf octaves x" "ms hpf cutoff control" "value" "ms hpf octaves" "x" -- 0 10
+insert "control" free --name "ms hpf peak control" --flow "MS-20"
+setting "ms hpf peak control" type "number"
+setting "ms hpf peak control" label "high pass peak"
+setting "ms hpf peak control" category "High pass filter"
+setting "ms hpf peak control" description "From 0 to 10: the resonance, a peak at the cutoff that screams and saturates as it rises, ringing close to self-oscillation at 10. At {value}, a feedback of {1.96 * value / 10} of the 2 at which it would oscillate."
+setting "ms hpf peak control" lowest -- 0
+setting "ms hpf peak control" highest -- 10
+set "ms hpf peak control" "value" -- 0
+set "ms hpf" "resonance" -- 0
+insert "function" free --name "ms hpf peak control law" --flow "MS-20"
+setting "ms hpf peak control law" formula "x"
+modulate --name "ms hpf peak control value to ms hpf peak control law x" "ms hpf peak control" "value" "ms hpf peak control law" "x" -- 0 1
+modulate --name "ms hpf peak control law out to ms hpf resonance" "ms hpf peak control law" "out" "ms hpf" "resonance" -- 0.0 1.0
+combines "ms hpf peak control law out to ms hpf resonance" adds
+insert "control" free --name "ms hpf mg control" --flow "MS-20"
+setting "ms hpf mg control" type "number"
+setting "ms hpf mg control" label "high pass MG/T.EXT"
+setting "ms hpf mg control" category "High pass filter"
+setting "ms hpf mg control" description "From 0 to 10: how far the modulation generator moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves."
+setting "ms hpf mg control" lowest -- 0
+setting "ms hpf mg control" highest -- 10
+set "ms hpf mg control" "value" -- 0
+insert "gain" free --name "ms hpf mg depth" --flow "MS-20"
+connect "ms mg out" "audio" "ms hpf mg depth" "audio"
+set "ms hpf mg depth" "amplitude" -- 0
+insert "function" free --name "ms hpf mg control law" --flow "MS-20"
+setting "ms hpf mg control law" formula "x"
+modulate --name "ms hpf mg control value to ms hpf mg control law x" "ms hpf mg control" "value" "ms hpf mg control law" "x" -- 0 1
+modulate --name "ms hpf mg control law out to ms hpf mg depth amplitude" "ms hpf mg control law" "out" "ms hpf mg depth" "amplitude" -- 0.0 1.0
+combines "ms hpf mg control law out to ms hpf mg depth amplitude" adds
+modulate --name "ms hpf mg depth audio to ms hpf octaves x" "ms hpf mg depth" "audio" "ms hpf octaves" "x" -- -4 4
+insert "control" free --name "ms hpf eg2 control" --flow "MS-20"
+setting "ms hpf eg2 control" type "number"
+setting "ms hpf eg2 control" label "high pass EG 2/EXT"
+setting "ms hpf eg2 control" category "High pass filter"
+setting "ms hpf eg2 control" description "From 0 to 10: how far EG 2 raises the cutoff at its top, an octave a step. At {value}, {value} octaves."
+setting "ms hpf eg2 control" lowest -- 0
+setting "ms hpf eg2 control" highest -- 10
+set "ms hpf eg2 control" "value" -- 0
+insert "gain" free --name "ms hpf eg2 depth" --flow "MS-20"
+connect "ms eg2" "level" "ms hpf eg2 depth" "audio"
+set "ms hpf eg2 depth" "amplitude" -- 0
+insert "function" free --name "ms hpf eg2 control law" --flow "MS-20"
+setting "ms hpf eg2 control law" formula "x"
+modulate --name "ms hpf eg2 control value to ms hpf eg2 control law x" "ms hpf eg2 control" "value" "ms hpf eg2 control law" "x" -- 0 1
+modulate --name "ms hpf eg2 control law out to ms hpf eg2 depth amplitude" "ms hpf eg2 control law" "out" "ms hpf eg2 depth" "amplitude" -- 0.0 1.0
+combines "ms hpf eg2 control law out to ms hpf eg2 depth amplitude" adds
+modulate --name "ms hpf eg2 depth audio to ms hpf octaves x" "ms hpf eg2 depth" "audio" "ms hpf octaves" "x" -- -10 10
+insert "Korg 35 low pass" free --name "ms lpf" --flow "MS-20"
+connect "ms hpf" "audio" "ms lpf" "audio"
+insert "function" free --name "ms lpf octaves" --flow "MS-20"
+setting "ms lpf octaves" range any
+setting "ms lpf octaves" formula "2 ^ x"
+set "ms lpf" "cutoff" -- 20
+modulate --name "ms lpf octaves out to ms lpf cutoff" "ms lpf octaves" "out" "ms lpf" "cutoff" -- 0.5 2
+combines "ms lpf octaves out to ms lpf cutoff" multiplies
+insert "control" free --name "ms lpf cutoff control" --flow "MS-20"
+setting "ms lpf cutoff control" type "number"
+setting "ms lpf cutoff control" label "low pass cutoff frequency"
+setting "ms lpf cutoff control" category "Low pass filter"
+setting "ms lpf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz before the generator and EG 2 move it. It does not follow the keys."
+setting "ms lpf cutoff control" lowest -- 0
+setting "ms lpf cutoff control" highest -- 10
+set "ms lpf cutoff control" "value" -- 6
+modulate --name "ms lpf cutoff control value to ms lpf octaves x" "ms lpf cutoff control" "value" "ms lpf octaves" "x" -- 0 10
+insert "control" free --name "ms lpf peak control" --flow "MS-20"
+setting "ms lpf peak control" type "number"
+setting "ms lpf peak control" label "low pass peak"
+setting "ms lpf peak control" category "Low pass filter"
+setting "ms lpf peak control" description "From 0 to 10: the resonance, a peak at the cutoff that screams and saturates as it rises, ringing close to self-oscillation at 10. At {value}, a feedback of {1.96 * value / 10} of the 2 at which it would oscillate."
+setting "ms lpf peak control" lowest -- 0
+setting "ms lpf peak control" highest -- 10
+set "ms lpf peak control" "value" -- 3
+set "ms lpf" "resonance" -- 0
+insert "function" free --name "ms lpf peak control law" --flow "MS-20"
+setting "ms lpf peak control law" formula "x"
+modulate --name "ms lpf peak control value to ms lpf peak control law x" "ms lpf peak control" "value" "ms lpf peak control law" "x" -- 0 1
+modulate --name "ms lpf peak control law out to ms lpf resonance" "ms lpf peak control law" "out" "ms lpf" "resonance" -- 0.0 1.0
+combines "ms lpf peak control law out to ms lpf resonance" adds
+insert "control" free --name "ms lpf mg control" --flow "MS-20"
+setting "ms lpf mg control" type "number"
+setting "ms lpf mg control" label "low pass MG/T.EXT"
+setting "ms lpf mg control" category "Low pass filter"
+setting "ms lpf mg control" description "From 0 to 10: how far the modulation generator moves the cutoff, up to 4 octaves either way at 10. At {value}, {0.4 * value} octaves."
+setting "ms lpf mg control" lowest -- 0
+setting "ms lpf mg control" highest -- 10
+set "ms lpf mg control" "value" -- 0
+insert "gain" free --name "ms lpf mg depth" --flow "MS-20"
+connect "ms mg out" "audio" "ms lpf mg depth" "audio"
+set "ms lpf mg depth" "amplitude" -- 0
+insert "function" free --name "ms lpf mg control law" --flow "MS-20"
+setting "ms lpf mg control law" formula "x"
+modulate --name "ms lpf mg control value to ms lpf mg control law x" "ms lpf mg control" "value" "ms lpf mg control law" "x" -- 0 1
+modulate --name "ms lpf mg control law out to ms lpf mg depth amplitude" "ms lpf mg control law" "out" "ms lpf mg depth" "amplitude" -- 0.0 1.0
+combines "ms lpf mg control law out to ms lpf mg depth amplitude" adds
+modulate --name "ms lpf mg depth audio to ms lpf octaves x" "ms lpf mg depth" "audio" "ms lpf octaves" "x" -- -4 4
+insert "control" free --name "ms lpf eg2 control" --flow "MS-20"
+setting "ms lpf eg2 control" type "number"
+setting "ms lpf eg2 control" label "low pass EG 2/EXT"
+setting "ms lpf eg2 control" category "Low pass filter"
+setting "ms lpf eg2 control" description "From 0 to 10: how far EG 2 raises the cutoff at its top, an octave a step. At {value}, {value} octaves."
+setting "ms lpf eg2 control" lowest -- 0
+setting "ms lpf eg2 control" highest -- 10
+set "ms lpf eg2 control" "value" -- 3
+insert "gain" free --name "ms lpf eg2 depth" --flow "MS-20"
+connect "ms eg2" "level" "ms lpf eg2 depth" "audio"
+set "ms lpf eg2 depth" "amplitude" -- 0
+insert "function" free --name "ms lpf eg2 control law" --flow "MS-20"
+setting "ms lpf eg2 control law" formula "x"
+modulate --name "ms lpf eg2 control value to ms lpf eg2 control law x" "ms lpf eg2 control" "value" "ms lpf eg2 control law" "x" -- 0 1
+modulate --name "ms lpf eg2 control law out to ms lpf eg2 depth amplitude" "ms lpf eg2 control law" "out" "ms lpf eg2 depth" "amplitude" -- 0.0 1.0
+combines "ms lpf eg2 control law out to ms lpf eg2 depth amplitude" adds
+modulate --name "ms lpf eg2 depth audio to ms lpf octaves x" "ms lpf eg2 depth" "audio" "ms lpf octaves" "x" -- -10 10
+insert "envelope" free --name "ms eg1 delay" --flow "MS-20"
+set "ms eg1 delay" "attack" -- 0
+set "ms eg1 delay" "decay" -- 0
+set "ms eg1 delay" "sustain" -- 1
+set "ms eg1 delay" "release" -- 0.001
+modulate --name "ms eg1 delay level to ms eg1 gate" "ms eg1 delay" "level" "ms eg1" "gate" -- 0 1
+insert "control" free --name "ms eg1 delay control" --flow "MS-20"
+setting "ms eg1 delay control" type "number"
+setting "ms eg1 delay control" label "EG 1 delay time"
+setting "ms eg1 delay control" category "EG 1"
+setting "ms eg1 delay control" description "From 0 to 10: how long after the key EG 1 waits before it rises, up to 3 seconds. At {value}, {3 * (value / 10) ^ 2} seconds."
+setting "ms eg1 delay control" lowest -- 0
+setting "ms eg1 delay control" highest -- 10
+set "ms eg1 delay control" "value" -- 0
+insert "function" free --name "ms eg1 delay control law" --flow "MS-20"
+setting "ms eg1 delay control law" formula "6 * x ^ 2"
+modulate --name "ms eg1 delay control value to ms eg1 delay control law x" "ms eg1 delay control" "value" "ms eg1 delay control law" "x" -- 0 1
+modulate --name "ms eg1 delay control law out to ms eg1 delay attack" "ms eg1 delay control law" "out" "ms eg1 delay" "attack" -- 0.0 6.0
+combines "ms eg1 delay control law out to ms eg1 delay attack" adds
+insert "control" free --name "ms eg1 attack control" --flow "MS-20"
+setting "ms eg1 attack control" type "number"
+setting "ms eg1 attack control" label "EG 1 attack time"
+setting "ms eg1 attack control" category "EG 1"
+setting "ms eg1 attack control" description "From 0 to 10: from half a millisecond to 4 seconds to rise. At {value}, {0.0005 * 8000 ^ (value / 10)} seconds."
+setting "ms eg1 attack control" lowest -- 0
+setting "ms eg1 attack control" highest -- 10
+set "ms eg1 attack control" "value" -- 0
+insert "function" free --name "ms eg1 attack control law" --flow "MS-20"
+setting "ms eg1 attack control law" formula "0.0005 * 8000 ^ x"
+modulate --name "ms eg1 attack control value to ms eg1 attack control law x" "ms eg1 attack control" "value" "ms eg1 attack control law" "x" -- 0 1
+modulate --name "ms eg1 attack control law out to ms eg1 attack" "ms eg1 attack control law" "out" "ms eg1" "attack" -- 0.0005 4.0
+combines "ms eg1 attack control law out to ms eg1 attack" adds
+insert "control" free --name "ms eg1 release control" --flow "MS-20"
+setting "ms eg1 release control" type "number"
+setting "ms eg1 release control" label "EG 1 release time"
+setting "ms eg1 release control" category "EG 1"
+setting "ms eg1 release control" description "From 0 to 10: from 2 milliseconds to 10 seconds to fall after the key. At {value}, {0.002 * 5000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "ms eg1 release control" lowest -- 0
+setting "ms eg1 release control" highest -- 10
+set "ms eg1 release control" "value" -- 0
+insert "function" free --name "ms eg1 release control law" --flow "MS-20"
+setting "ms eg1 release control law" formula "0.002 * 5000 ^ x"
+modulate --name "ms eg1 release control value to ms eg1 release control law x" "ms eg1 release control" "value" "ms eg1 release control law" "x" -- 0 1
+modulate --name "ms eg1 release control law out to ms eg1 release" "ms eg1 release control law" "out" "ms eg1" "release" -- 0.002 10.0
+combines "ms eg1 release control law out to ms eg1 release" adds
+insert "control" free --name "ms eg2 hold control" --flow "MS-20"
+setting "ms eg2 hold control" type "number"
+setting "ms eg2 hold control" label "EG 2 hold time"
+setting "ms eg2 hold control" category "EG 2"
+setting "ms eg2 hold control" description "From 0 to 10: how long the envelope stays at its top after the attack before it decays, up to 3 seconds. At {value}, {3 * (value / 10) ^ 2} seconds."
+setting "ms eg2 hold control" lowest -- 0
+setting "ms eg2 hold control" highest -- 10
+set "ms eg2 hold control" "value" -- 0
+insert "function" free --name "ms eg2 hold control law" --flow "MS-20"
+setting "ms eg2 hold control law" formula "3 * x ^ 2"
+modulate --name "ms eg2 hold control value to ms eg2 hold control law x" "ms eg2 hold control" "value" "ms eg2 hold control law" "x" -- 0 1
+modulate --name "ms eg2 hold control law out to ms eg2 hold" "ms eg2 hold control law" "out" "ms eg2" "hold" -- 0.0 3.0
+combines "ms eg2 hold control law out to ms eg2 hold" adds
+insert "control" free --name "ms eg2 attack control" --flow "MS-20"
+setting "ms eg2 attack control" type "number"
+setting "ms eg2 attack control" label "EG 2 attack time"
+setting "ms eg2 attack control" category "EG 2"
+setting "ms eg2 attack control" description "From 0 to 10: from half a millisecond to 4 seconds to rise. At {value}, {0.0005 * 8000 ^ (value / 10)} seconds."
+setting "ms eg2 attack control" lowest -- 0
+setting "ms eg2 attack control" highest -- 10
+set "ms eg2 attack control" "value" -- 0
+insert "function" free --name "ms eg2 attack control law" --flow "MS-20"
+setting "ms eg2 attack control law" formula "0.0005 * 8000 ^ x"
+modulate --name "ms eg2 attack control value to ms eg2 attack control law x" "ms eg2 attack control" "value" "ms eg2 attack control law" "x" -- 0 1
+modulate --name "ms eg2 attack control law out to ms eg2 attack" "ms eg2 attack control law" "out" "ms eg2" "attack" -- 0.0005 4.0
+combines "ms eg2 attack control law out to ms eg2 attack" adds
+insert "control" free --name "ms eg2 decay control" --flow "MS-20"
+setting "ms eg2 decay control" type "number"
+setting "ms eg2 decay control" label "EG 2 decay time"
+setting "ms eg2 decay control" category "EG 2"
+setting "ms eg2 decay control" description "From 0 to 10: from 2 milliseconds to 10 seconds to fall to the sustain. At {value}, {0.002 * 5000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "ms eg2 decay control" lowest -- 0
+setting "ms eg2 decay control" highest -- 10
+set "ms eg2 decay control" "value" -- 5
+insert "function" free --name "ms eg2 decay control law" --flow "MS-20"
+setting "ms eg2 decay control law" formula "0.002 * 5000 ^ x"
+modulate --name "ms eg2 decay control value to ms eg2 decay control law x" "ms eg2 decay control" "value" "ms eg2 decay control law" "x" -- 0 1
+modulate --name "ms eg2 decay control law out to ms eg2 decay" "ms eg2 decay control law" "out" "ms eg2" "decay" -- 0.002 10.0
+combines "ms eg2 decay control law out to ms eg2 decay" adds
+insert "control" free --name "ms eg2 sustain control" --flow "MS-20"
+setting "ms eg2 sustain control" type "number"
+setting "ms eg2 sustain control" label "EG 2 sustain level"
+setting "ms eg2 sustain control" category "EG 2"
+setting "ms eg2 sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "ms eg2 sustain control" lowest -- 0
+setting "ms eg2 sustain control" highest -- 10
+set "ms eg2 sustain control" "value" -- 6
+insert "function" free --name "ms eg2 sustain control law" --flow "MS-20"
+setting "ms eg2 sustain control law" formula "x"
+modulate --name "ms eg2 sustain control value to ms eg2 sustain control law x" "ms eg2 sustain control" "value" "ms eg2 sustain control law" "x" -- 0 1
+modulate --name "ms eg2 sustain control law out to ms eg2 sustain" "ms eg2 sustain control law" "out" "ms eg2" "sustain" -- 0.0 1.0
+combines "ms eg2 sustain control law out to ms eg2 sustain" adds
+insert "control" free --name "ms eg2 release control" --flow "MS-20"
+setting "ms eg2 release control" type "number"
+setting "ms eg2 release control" label "EG 2 release time"
+setting "ms eg2 release control" category "EG 2"
+setting "ms eg2 release control" description "From 0 to 10: from 2 milliseconds to 10 seconds after the key. At {value}, {0.002 * 5000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "ms eg2 release control" lowest -- 0
+setting "ms eg2 release control" highest -- 10
+set "ms eg2 release control" "value" -- 3
+insert "function" free --name "ms eg2 release control law" --flow "MS-20"
+setting "ms eg2 release control law" formula "0.002 * 5000 ^ x"
+modulate --name "ms eg2 release control value to ms eg2 release control law x" "ms eg2 release control" "value" "ms eg2 release control law" "x" -- 0 1
+modulate --name "ms eg2 release control law out to ms eg2 release" "ms eg2 release control law" "out" "ms eg2" "release" -- 0.002 10.0
+combines "ms eg2 release control law out to ms eg2 release" adds
+insert "gain" free --name "ms vca" --flow "MS-20"
+connect "ms lpf" "audio" "ms vca" "audio"
+modulate --name "ms eg2 level to ms vca amplitude" "ms eg2" "level" "ms vca" "amplitude" -- 0 1
+insert "control" free --name "ms master control" --flow "MS-20"
+setting "ms master control" type "number"
+setting "ms master control" label "master volume"
+setting "ms master control" category "Master"
+setting "ms master control" description "From 0 to 10: how loud, as it comes at 5 and twice at 10. At {value}, {20 * log10(value / 5 + 0.000001)} dB."
+setting "ms master control" lowest -- 0
+setting "ms master control" highest -- 10
+set "ms master control" "value" -- 5
+insert "gain" free --name "ms volume" --flow "MS-20"
+connect "ms vca" "audio" "ms volume" "audio"
+set "ms volume" "amplitude" -- 0
+insert "function" free --name "ms master control law" --flow "MS-20"
+setting "ms master control law" formula "5.6 * x"
+modulate --name "ms master control value to ms master control law x" "ms master control" "value" "ms master control law" "x" -- 0 1
+modulate --name "ms master control law out to ms volume amplitude" "ms master control law" "out" "ms volume" "amplitude" -- 0.0 5.6
+combines "ms master control law out to ms volume amplitude" adds
+connect "ms volume" "audio" "voice sum" "audio"

@@ -1,0 +1,6611 @@
+{
+  "calmsynth": 6,
+  "name": "Prophet-5",
+  "voices": 16,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "master",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {
+        "bend range": 2.0,
+        "mod wheel at start": 0.0,
+        "order counts": "held keys",
+        "random seed": "by time",
+        "seed": 0.0
+      },
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.25,
+        "dB": 0.0
+      }
+    },
+    {
+      "kind": "flow",
+      "name": "Prophet-5",
+      "voicing": "global",
+      "settings": {
+        "description": "A Sequential Circuits Prophet-5, Rev 3: two oscillators a voice, A with a saw and a pulse and sync to B, B with a saw, a triangle, and a pulse, and a low frequency mode that makes it an LFO; noise; the four-pole low pass; two envelopes; and Poly-Mod, the filter envelope and oscillator B moving A's pitch, A's pulse width, and the cutoff at audio rate, in each voice. Laid out as its panel is, left to right: Poly-Mod, LFO, Oscillator A, Oscillator B, Mixer, Filter, Filter envelope, Amplifier envelope. It had five voices: set the patch to five to play it as one. Glide and unison are the patch's.",
+        "file": "c:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\prophet5.calmflow",
+        "version": 1,
+        "voicing": "as its modules"
+      },
+      "rests": {}
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "prophet osc a saw",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "hard",
+        "sync smoothing": "smooth",
+        "table": {
+          "name": "sine",
+          "table": 0
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "prophet osc a saw b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "hard",
+        "sync smoothing": "smooth",
+        "table": {
+          "name": "sine",
+          "table": 1
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc a saw b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc a pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "prophet osc b saw",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 2
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "prophet osc b saw b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 3
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc b saw b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc b pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "prophet osc b tri",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 4
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc b wave",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b saw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "The saw, on or off. Several waves on are summed.",
+        "label": "oscillator B saw",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b tri on control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "The triangle, soft and nearly pure, on or off.",
+        "label": "oscillator B triangle",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b pulse on control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "The pulse, on or off; its width is oscillator B's pulse width.",
+        "label": "oscillator B pulse",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc b saw on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b saw control option 2 to prophet osc b saw on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc b tri on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b tri on control option 2 to prophet osc b tri on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc b pulse on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b pulse on control option 2 to prophet osc b pulse on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "envelope",
+      "name": "prophet filter env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "envelope",
+      "name": "prophet amp env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet pm filter env control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Poly-Mod",
+        "description": "From 0 to 10: how much of the filter envelope goes into Poly-Mod, whatever the filter's own envelope amount. Into frequency A it sweeps the pitch up by {0.4 * value} octaves at the envelope's top; into the filter, the cutoff as far.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Poly-Mod filter envelope",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet pm osc b control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Poly-Mod",
+        "description": "From 0 to 10: how much of oscillator B, its waves as switched, goes into Poly-Mod, at audio rate in each voice. Into frequency A it is frequency modulation, oscillator B swinging A's pitch {0.4 * value} octaves either way, clangorous and inharmonic unless B is a whole multiple of A; into the filter, a growl at B's pitch.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Poly-Mod oscillator B",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet pm env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet pm filter env control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm filter env control value to prophet pm filter env control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm filter env control law out to prophet pm env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet pm b depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet pm osc b control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm osc b control value to prophet pm osc b control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm osc b control law out to prophet pm b depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet poly mod",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet pm freq a control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Poly-Mod",
+        "description": "On, Poly-Mod moves oscillator A's pitch, in octaves: up to 4 at 10.",
+        "label": "Poly-Mod frequency A",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet pm pw a control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Poly-Mod",
+        "description": "On, Poly-Mod moves oscillator A's pulse width, up to 45 percent of the cycle at 10.",
+        "label": "Poly-Mod PW A",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet pm filter control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Poly-Mod",
+        "description": "On, Poly-Mod moves the cutoff, in octaves: up to 4 at 10.",
+        "label": "Poly-Mod filter",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet pm to freq a",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm freq a control option 2 to prophet pm to freq a amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm to freq a audio to prophet osc a saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm to freq a audio to prophet osc a saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 48.0,
+        "minimum": -48.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet pm to pw a",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm pw a control option 2 to prophet pm to pw a amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm to pw a audio to prophet osc a saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.44999998807907104,
+        "minimum": -0.44999998807907104
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet pm to filter",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm filter control option 2 to prophet pm to filter amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "prophet lfo saw",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "saw"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "prophet lfo triangle",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "triangle"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "prophet lfo square",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "square"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo frequency control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "From 0 to 10: from 0.1 to 20 Hz in equal ratios. At {value}, {0.1 * 200 ^ (value / 10)} Hz, shared by every voice.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO frequency",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet lfo frequency control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.1 * 200 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo frequency control value to prophet lfo frequency control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo frequency control law out to prophet lfo saw frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 20.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 20.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo frequency control law out to prophet lfo triangle frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 20.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 20.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo frequency control law out to prophet lfo square frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 20.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 20.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet lfo waves",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo saw on control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "A rising ramp, on or off; several waves on are summed.",
+        "label": "LFO saw",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet lfo saw level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo saw on control option 2 to prophet lfo saw level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo triangle on control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On or off; several on are summed.",
+        "label": "LFO triangle",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet lfo triangle level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo triangle on control option 2 to prophet lfo triangle level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo square on control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On or off; several on are summed.",
+        "label": "LFO square",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet lfo square level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo square on control option 2 to prophet lfo square level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "noise",
+      "name": "prophet lfo noise",
+      "voicing": "global",
+      "settings": {
+        "colour": "white",
+        "stereo": false
+      },
+      "rests": {},
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo source mix control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "From 0 to 10: what the modulation wheel sends, from the LFO alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent LFO and {10 * value} percent noise.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO source mix",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet lfo part",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet lfo source mix control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 - x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo source mix control value to prophet lfo source mix control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo source mix control law out to prophet lfo part amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet lfo noise part",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet lfo noise law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo source mix control value to prophet lfo noise law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo noise law out to prophet lfo noise part amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet wheel",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet mod wheel",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet mod wheel audio to prophet wheel amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo freq a control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On, the modulation wheel bends oscillator A's pitch, up to an octave either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's.",
+        "label": "LFO frequency A",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet wheel to freq a",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo freq a control option 2 to prophet wheel to freq a amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to freq a audio to prophet osc a saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to freq a audio to prophet osc a saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo freq b control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On, the modulation wheel bends oscillator B's pitch, up to an octave either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's.",
+        "label": "LFO frequency B",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet wheel to freq b",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo freq b control option 2 to prophet wheel to freq b amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to freq b audio to prophet osc b saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to freq b audio to prophet osc b saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to freq b audio to prophet osc b tri pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo pw a control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On, the modulation wheel swings oscillator A's pulse width, up to 40 percent of the cycle either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's.",
+        "label": "LFO PW A",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet wheel to pw a",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo pw a control option 2 to prophet wheel to pw a amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to pw a audio to prophet osc a saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.4000000059604645,
+        "minimum": -0.4000000059604645
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo pw b control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On, the modulation wheel swings oscillator B's pulse width, up to 40 percent of the cycle either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's.",
+        "label": "LFO PW B",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet wheel to pw b",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo pw b control option 2 to prophet wheel to pw b amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to pw b audio to prophet osc b saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.4000000059604645,
+        "minimum": -0.4000000059604645
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet lfo filter control",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On, the modulation wheel moves the cutoff, up to 3 octaves either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's.",
+        "label": "LFO filter",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet wheel to filter",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet lfo filter control option 2 to prophet wheel to filter amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc a freq control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator A",
+        "description": "From -24 to 24 semitones, in whole semitones as the Prophet's knob steps: at {value}, {round(value)} semitones from the key.",
+        "distribution": "uniform",
+        "highest": 24.0,
+        "label": "oscillator A frequency",
+        "lowest": -24.0,
+        "pinned": false,
+        "random highest": 24.0,
+        "random lowest": -24.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "semitones"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet osc a freq law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "round(x)",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a freq control value to prophet osc a freq law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 24.0,
+        "lowest": -24.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -24.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a freq law out to prophet osc a saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a freq law out to prophet osc a saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc a saw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator A",
+        "description": "The saw, on or off.",
+        "label": "oscillator A saw",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc a pulse control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator A",
+        "description": "The pulse, on or off; with the saw too, both are heard.",
+        "label": "oscillator A pulse",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc a pw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator A",
+        "description": "From 0 to 10: a square at 5, narrowing towards either end, to 5 percent of the cycle at 0 and 95 at 10, which sound alike. At {value}, {5 + 9 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "oscillator A pulse width",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet osc a pw control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.05 + 0.9 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a pw control value to prophet osc a pw control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a pw control law out to prophet osc a saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.949999988079071,
+        "lowest": 0.05000000074505806
+      },
+      "rests": {
+        "maximum": 0.949999988079071,
+        "minimum": 0.05000000074505806
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc a sync control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator A",
+        "description": "On, oscillator A starts its cycle afresh with each of B's, so it plays at B's pitch and A's frequency sets its harmonics: sweep A for the tearing sync sound.",
+        "label": "oscillator A sync",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet sync",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a sync control option 2 to prophet sync amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc a wave",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc a saw on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a saw control option 2 to prophet osc a saw on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc a pulse on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc a pulse control option 2 to prophet osc a pulse on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b freq control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "From -24 to 24 semitones, in whole semitones as the Prophet's knob steps: at {value}, {round(value)} semitones from the key.",
+        "distribution": "uniform",
+        "highest": 24.0,
+        "label": "oscillator B frequency",
+        "lowest": -24.0,
+        "pinned": false,
+        "random highest": 24.0,
+        "random lowest": -24.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "semitones"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet osc b freq law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "round(x)",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b freq control value to prophet osc b freq law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 24.0,
+        "lowest": -24.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -24.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b freq law out to prophet osc b saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b freq law out to prophet osc b saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b freq law out to prophet osc b tri pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b fine control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "A semitone either way, to detune B against A: at {value}, {100 * value} cents.",
+        "distribution": "uniform",
+        "highest": 1.0,
+        "label": "oscillator B fine",
+        "lowest": -1.0,
+        "pinned": false,
+        "random highest": 1.0,
+        "random lowest": -1.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "semitones"
+      },
+      "rests": {
+        "value": 0.07999999821186066
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet osc b fine law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b fine control value to prophet osc b fine law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b fine law out to prophet osc b saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b fine law out to prophet osc b saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b fine law out to prophet osc b tri pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b pw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "From 0 to 10: a square at 5, narrowing towards either end, to 5 percent of the cycle at 0 and 95 at 10, which sound alike. At {value}, {5 + 9 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "oscillator B pulse width",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet osc b pw control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.05 + 0.9 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b pw control value to prophet osc b pw control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b pw control law out to prophet osc b saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.949999988079071,
+        "lowest": 0.05000000074505806
+      },
+      "rests": {
+        "maximum": 0.949999988079071,
+        "minimum": 0.05000000074505806
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b lo control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "On, oscillator B drops 6 octaves, below hearing: an LFO in each voice for Poly-Mod, about 6.9 Hz from A 4 with the keyboard off and frequency at 0, from 1.7 to 27 Hz over the frequency's travel.",
+        "label": "oscillator B low frequency",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b lo control option 2 to prophet osc b saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -72.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b lo control option 2 to prophet osc b saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -72.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b lo control option 2 to prophet osc b tri pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -72.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet osc b kbd control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillator B",
+        "description": "Off, oscillator B ignores the keys and stays where its frequency puts it from A 4, a drone, or in low frequency an LFO at one rate for every key.",
+        "label": "oscillator B keyboard",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet osc b unkeyed",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b kbd control option 1 to prophet osc b unkeyed amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b unkeyed audio to prophet osc b saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b unkeyed audio to prophet osc b saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet osc b unkeyed audio to prophet osc b tri pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 1.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "noise",
+      "name": "prophet noise",
+      "voicing": "per_voice",
+      "settings": {
+        "colour": "white",
+        "stereo": false
+      },
+      "rests": {},
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet mixer",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet mix osc a control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Mixer",
+        "description": "From 0 to 10: how much oscillator A goes into the filter. With both oscillators past about 7 the filter is pushed into a little saturation.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "mixer oscillator A",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 7.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet mix osc a level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet mix osc a control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.6 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet mix osc a control value to prophet mix osc a control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet mix osc a control law out to prophet mix osc a level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.6000000238418579,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.6000000238418579,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet mix osc b control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Mixer",
+        "description": "From 0 to 10: how much oscillator B goes into the filter. With both oscillators past about 7 the filter is pushed into a little saturation.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "mixer oscillator B",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 7.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet mix osc b level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet mix osc b control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.6 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet mix osc b control value to prophet mix osc b control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet mix osc b control law out to prophet mix osc b level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.6000000238418579,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.6000000238418579,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet mix noise control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Mixer",
+        "description": "From 0 to 10: how much noise goes into the filter. With both oscillators past about 7 the filter is pushed into a little saturation.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "mixer noise",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet mix noise level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet mix noise control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.4 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet mix noise control value to prophet mix noise control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet mix noise control law out to prophet mix noise level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.4000000059604645,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.4000000059604645,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "ladder filter",
+      "name": "prophet vcf",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 0.0,
+        "cutoff": 20.0,
+        "drive": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet cutoff octaves",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet cutoff octaves out to prophet vcf cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet cutoff control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4 before the envelope, keyboard, and modulation move it.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter cutoff",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 7.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet cutoff control value to prophet cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet resonance control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "From 0 to 10: a peak at the cutoff, ringing on its own near 10. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter resonance",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet resonance control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * 800 ^ (x ^ 1.5)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet resonance control value to prophet resonance control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet resonance control law out to prophet vcf Q",
+      "voicing": "follow",
+      "settings": {
+        "highest": 400.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 400.0,
+        "minimum": 0.5
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet env amount control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "From 0 to 10: how far the filter envelope opens the cutoff, an octave a step. At {value}, {value} octaves at the envelope's top.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter envelope amount",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet filter env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet env amount control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet env amount control value to prophet env amount control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet env amount control law out to prophet filter env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter env depth audio to prophet cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": -10.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet pm to filter audio to prophet cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 4.0,
+        "minimum": -4.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet wheel to filter audio to prophet cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": -3.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet keyboard control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "How far the cutoff follows the keys: off; half, half an octave for each octave; or full, so the resonance whistles in tune.",
+        "label": "filter keyboard",
+        "options": "off, half, full",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 3.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet keyboard tracking",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet keyboard control option 2 to prophet keyboard tracking amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet keyboard control option 3 to prophet keyboard tracking amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet keyboard tracking audio to prophet cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.0833333358168602,
+        "minimum": -0.0833333358168602
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet filter attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter attack",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet filter attack control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter attack control value to prophet filter attack control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter attack control law out to prophet filter env attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet filter decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet filter decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter decay control value to prophet filter decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter decay control law out to prophet filter env decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet filter sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter sustain",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 3.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet filter sustain control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter sustain control value to prophet filter sustain control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter sustain control law out to prophet filter env sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet filter release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter release",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet filter release control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter release control value to prophet filter release control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet filter release control law out to prophet filter env release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet amplifier attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Amplifier envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "amplifier attack",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet amplifier attack control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier attack control value to prophet amplifier attack control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier attack control law out to prophet amp env attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet amplifier decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Amplifier envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "amplifier decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet amplifier decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier decay control value to prophet amplifier decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier decay control law out to prophet amp env decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet amplifier sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Amplifier envelope",
+        "description": "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "amplifier sustain",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 8.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet amplifier sustain control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier sustain control value to prophet amplifier sustain control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier sustain control law out to prophet amp env sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "control",
+      "name": "prophet amplifier release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Amplifier envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "amplifier release",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "function",
+      "name": "prophet amplifier release control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier release control value to prophet amplifier release control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amplifier release control law out to prophet amp env release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "gain",
+      "name": "prophet vca",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 1.5
+      },
+      "flow": "Prophet-5"
+    },
+    {
+      "kind": "modulation",
+      "name": "prophet amp env level to prophet vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "Prophet-5"
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a saw b",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a saw b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a saw",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a saw b flipped",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b saw b",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b saw b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b saw",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b saw b flipped",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b saw",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b saw on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b saw control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc b saw control option 2 to prophet osc b saw on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b saw control option 2 to prophet osc b saw on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet osc b saw on",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b wave",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b tri",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b tri on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b tri on control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc b tri on control option 2 to prophet osc b tri on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b tri on control option 2 to prophet osc b tri on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b tri on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet osc b tri on",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b wave",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b pulse",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b pulse on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b pulse on control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc b pulse on control option 2 to prophet osc b pulse on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b pulse on control option 2 to prophet osc b pulse on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b pulse on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet osc b pulse on",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b wave",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter env",
+        "level"
+      ],
+      "to": [
+        "prophet pm env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm filter env control",
+        "value"
+      ],
+      "to": [
+        "prophet pm filter env control value to prophet pm filter env control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm filter env control value to prophet pm filter env control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet pm filter env control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm filter env control law",
+        "out"
+      ],
+      "to": [
+        "prophet pm filter env control law out to prophet pm env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm filter env control law out to prophet pm env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet pm env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b wave",
+        "audio"
+      ],
+      "to": [
+        "prophet pm b depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm osc b control",
+        "value"
+      ],
+      "to": [
+        "prophet pm osc b control value to prophet pm osc b control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm osc b control value to prophet pm osc b control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet pm osc b control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm osc b control law",
+        "out"
+      ],
+      "to": [
+        "prophet pm osc b control law out to prophet pm b depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm osc b control law out to prophet pm b depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet pm b depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm env depth",
+        "audio"
+      ],
+      "to": [
+        "prophet poly mod",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm b depth",
+        "audio"
+      ],
+      "to": [
+        "prophet poly mod",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet poly mod",
+        "audio"
+      ],
+      "to": [
+        "prophet pm to freq a",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm freq a control",
+        "option 2"
+      ],
+      "to": [
+        "prophet pm freq a control option 2 to prophet pm to freq a amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm freq a control option 2 to prophet pm to freq a amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet pm to freq a",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet pm to freq a",
+        "audio"
+      ],
+      "to": [
+        "prophet pm to freq a audio to prophet osc a saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm to freq a audio to prophet osc a saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm to freq a",
+        "audio"
+      ],
+      "to": [
+        "prophet pm to freq a audio to prophet osc a saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm to freq a audio to prophet osc a saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet poly mod",
+        "audio"
+      ],
+      "to": [
+        "prophet pm to pw a",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm pw a control",
+        "option 2"
+      ],
+      "to": [
+        "prophet pm pw a control option 2 to prophet pm to pw a amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm pw a control option 2 to prophet pm to pw a amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet pm to pw a",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet pm to pw a",
+        "audio"
+      ],
+      "to": [
+        "prophet pm to pw a audio to prophet osc a saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm to pw a audio to prophet osc a saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet poly mod",
+        "audio"
+      ],
+      "to": [
+        "prophet pm to filter",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm filter control",
+        "option 2"
+      ],
+      "to": [
+        "prophet pm filter control option 2 to prophet pm to filter amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm filter control option 2 to prophet pm to filter amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet pm to filter",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control",
+        "value"
+      ],
+      "to": [
+        "prophet lfo frequency control value to prophet lfo frequency control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control value to prophet lfo frequency control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo frequency control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control law",
+        "out"
+      ],
+      "to": [
+        "prophet lfo frequency control law out to prophet lfo saw frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control law out to prophet lfo saw frequency",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo saw",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control law",
+        "out"
+      ],
+      "to": [
+        "prophet lfo frequency control law out to prophet lfo triangle frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control law out to prophet lfo triangle frequency",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo triangle",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control law",
+        "out"
+      ],
+      "to": [
+        "prophet lfo frequency control law out to prophet lfo square frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo frequency control law out to prophet lfo square frequency",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo square",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo saw",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo saw level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo saw on control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo saw on control option 2 to prophet lfo saw level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo saw on control option 2 to prophet lfo saw level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo saw level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet lfo saw level",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo waves",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo triangle",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo triangle level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo triangle on control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo triangle on control option 2 to prophet lfo triangle level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo triangle on control option 2 to prophet lfo triangle level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo triangle level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet lfo triangle level",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo waves",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo square",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo square level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo square on control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo square on control option 2 to prophet lfo square level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo square on control option 2 to prophet lfo square level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo square level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet lfo square level",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo waves",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo waves",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo part",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo source mix control",
+        "value"
+      ],
+      "to": [
+        "prophet lfo source mix control value to prophet lfo source mix control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo source mix control value to prophet lfo source mix control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo source mix control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo source mix control law",
+        "out"
+      ],
+      "to": [
+        "prophet lfo source mix control law out to prophet lfo part amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo source mix control law out to prophet lfo part amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo part",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo noise",
+        "audio"
+      ],
+      "to": [
+        "prophet lfo noise part",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo source mix control",
+        "value"
+      ],
+      "to": [
+        "prophet lfo source mix control value to prophet lfo noise law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo source mix control value to prophet lfo noise law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo noise law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo noise law",
+        "out"
+      ],
+      "to": [
+        "prophet lfo noise law out to prophet lfo noise part amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo noise law out to prophet lfo noise part amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet lfo noise part",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo part",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo noise part",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "mod wheel"
+      ],
+      "to": [
+        "prophet mod wheel",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mod wheel",
+        "audio"
+      ],
+      "to": [
+        "prophet mod wheel audio to prophet wheel amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mod wheel audio to prophet wheel amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet wheel",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to freq a",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo freq a control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo freq a control option 2 to prophet wheel to freq a amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo freq a control option 2 to prophet wheel to freq a amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet wheel to freq a",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet wheel to freq a",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to freq a audio to prophet osc a saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq a audio to prophet osc a saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq a",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to freq a audio to prophet osc a saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq a audio to prophet osc a saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to freq b",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo freq b control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo freq b control option 2 to prophet wheel to freq b amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo freq b control option 2 to prophet wheel to freq b amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet wheel to freq b",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet wheel to freq b",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to freq b audio to prophet osc b saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq b audio to prophet osc b saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq b",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to freq b audio to prophet osc b saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq b audio to prophet osc b saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq b",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to freq b audio to prophet osc b tri pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to freq b audio to prophet osc b tri pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b tri",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to pw a",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo pw a control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo pw a control option 2 to prophet wheel to pw a amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo pw a control option 2 to prophet wheel to pw a amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet wheel to pw a",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet wheel to pw a",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to pw a audio to prophet osc a saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to pw a audio to prophet osc a saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to pw b",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo pw b control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo pw b control option 2 to prophet wheel to pw b amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo pw b control option 2 to prophet wheel to pw b amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet wheel to pw b",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet wheel to pw b",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to pw b audio to prophet osc b saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to pw b audio to prophet osc b saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to filter",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo filter control",
+        "option 2"
+      ],
+      "to": [
+        "prophet lfo filter control option 2 to prophet wheel to filter amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet lfo filter control option 2 to prophet wheel to filter amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet wheel to filter",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet osc a freq control",
+        "value"
+      ],
+      "to": [
+        "prophet osc a freq control value to prophet osc a freq law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a freq control value to prophet osc a freq law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a freq law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a freq law",
+        "out"
+      ],
+      "to": [
+        "prophet osc a freq law out to prophet osc a saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a freq law out to prophet osc a saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a freq law",
+        "out"
+      ],
+      "to": [
+        "prophet osc a freq law out to prophet osc a saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a freq law out to prophet osc a saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a pw control",
+        "value"
+      ],
+      "to": [
+        "prophet osc a pw control value to prophet osc a pw control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a pw control value to prophet osc a pw control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a pw control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a pw control law",
+        "out"
+      ],
+      "to": [
+        "prophet osc a pw control law out to prophet osc a saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a pw control law out to prophet osc a saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b saw",
+        "phase"
+      ],
+      "to": [
+        "prophet sync",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a sync control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc a sync control option 2 to prophet sync amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a sync control option 2 to prophet sync amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet sync",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet sync",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a saw",
+        "sync"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet sync",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a saw b",
+        "sync"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a saw",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a saw on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a saw control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc a saw control option 2 to prophet osc a saw on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a saw control option 2 to prophet osc a saw on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a saw on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet osc a saw on",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a wave",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a pulse",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a pulse on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a pulse control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc a pulse control option 2 to prophet osc a pulse on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a pulse control option 2 to prophet osc a pulse on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc a pulse on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet osc a pulse on",
+        "audio"
+      ],
+      "to": [
+        "prophet osc a wave",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq control",
+        "value"
+      ],
+      "to": [
+        "prophet osc b freq control value to prophet osc b freq law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq control value to prophet osc b freq law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b freq law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq law",
+        "out"
+      ],
+      "to": [
+        "prophet osc b freq law out to prophet osc b saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq law out to prophet osc b saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq law",
+        "out"
+      ],
+      "to": [
+        "prophet osc b freq law out to prophet osc b saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq law out to prophet osc b saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq law",
+        "out"
+      ],
+      "to": [
+        "prophet osc b freq law out to prophet osc b tri pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b freq law out to prophet osc b tri pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b tri",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine control",
+        "value"
+      ],
+      "to": [
+        "prophet osc b fine control value to prophet osc b fine law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine control value to prophet osc b fine law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b fine law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine law",
+        "out"
+      ],
+      "to": [
+        "prophet osc b fine law out to prophet osc b saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine law out to prophet osc b saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine law",
+        "out"
+      ],
+      "to": [
+        "prophet osc b fine law out to prophet osc b saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine law out to prophet osc b saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine law",
+        "out"
+      ],
+      "to": [
+        "prophet osc b fine law out to prophet osc b tri pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b fine law out to prophet osc b tri pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b tri",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b pw control",
+        "value"
+      ],
+      "to": [
+        "prophet osc b pw control value to prophet osc b pw control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b pw control value to prophet osc b pw control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b pw control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b pw control law",
+        "out"
+      ],
+      "to": [
+        "prophet osc b pw control law out to prophet osc b saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b pw control law out to prophet osc b saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b lo control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc b lo control option 2 to prophet osc b saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b lo control option 2 to prophet osc b saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b lo control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc b lo control option 2 to prophet osc b saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b lo control option 2 to prophet osc b saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b lo control",
+        "option 2"
+      ],
+      "to": [
+        "prophet osc b lo control option 2 to prophet osc b tri pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b lo control option 2 to prophet osc b tri pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b tri",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "prophet osc b unkeyed",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b kbd control",
+        "option 1"
+      ],
+      "to": [
+        "prophet osc b kbd control option 1 to prophet osc b unkeyed amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b kbd control option 1 to prophet osc b unkeyed amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b unkeyed",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet osc b unkeyed",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b unkeyed audio to prophet osc b saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b unkeyed audio to prophet osc b saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b unkeyed",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b unkeyed audio to prophet osc b saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b unkeyed audio to prophet osc b saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b unkeyed",
+        "audio"
+      ],
+      "to": [
+        "prophet osc b unkeyed audio to prophet osc b tri pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b unkeyed audio to prophet osc b tri pitch",
+        "modulation"
+      ],
+      "to": [
+        "prophet osc b tri",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc a wave",
+        "audio"
+      ],
+      "to": [
+        "prophet mix osc a level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc a control",
+        "value"
+      ],
+      "to": [
+        "prophet mix osc a control value to prophet mix osc a control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc a control value to prophet mix osc a control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet mix osc a control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc a control law",
+        "out"
+      ],
+      "to": [
+        "prophet mix osc a control law out to prophet mix osc a level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc a control law out to prophet mix osc a level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet mix osc a level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc a level",
+        "audio"
+      ],
+      "to": [
+        "prophet mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet osc b wave",
+        "audio"
+      ],
+      "to": [
+        "prophet mix osc b level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc b control",
+        "value"
+      ],
+      "to": [
+        "prophet mix osc b control value to prophet mix osc b control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc b control value to prophet mix osc b control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet mix osc b control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc b control law",
+        "out"
+      ],
+      "to": [
+        "prophet mix osc b control law out to prophet mix osc b level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc b control law out to prophet mix osc b level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet mix osc b level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix osc b level",
+        "audio"
+      ],
+      "to": [
+        "prophet mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet noise",
+        "audio"
+      ],
+      "to": [
+        "prophet mix noise level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix noise control",
+        "value"
+      ],
+      "to": [
+        "prophet mix noise control value to prophet mix noise control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix noise control value to prophet mix noise control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet mix noise control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix noise control law",
+        "out"
+      ],
+      "to": [
+        "prophet mix noise control law out to prophet mix noise level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix noise control law out to prophet mix noise level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet mix noise level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mix noise level",
+        "audio"
+      ],
+      "to": [
+        "prophet mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet mixer",
+        "audio"
+      ],
+      "to": [
+        "prophet vcf",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "prophet cutoff octaves out to prophet vcf cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet cutoff octaves out to prophet vcf cutoff",
+        "modulation"
+      ],
+      "to": [
+        "prophet vcf",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet cutoff control",
+        "value"
+      ],
+      "to": [
+        "prophet cutoff control value to prophet cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet cutoff control value to prophet cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "prophet cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet resonance control",
+        "value"
+      ],
+      "to": [
+        "prophet resonance control value to prophet resonance control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet resonance control value to prophet resonance control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet resonance control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet resonance control law",
+        "out"
+      ],
+      "to": [
+        "prophet resonance control law out to prophet vcf Q",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet resonance control law out to prophet vcf Q",
+        "modulation"
+      ],
+      "to": [
+        "prophet vcf",
+        "Q"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter env",
+        "level"
+      ],
+      "to": [
+        "prophet filter env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet env amount control",
+        "value"
+      ],
+      "to": [
+        "prophet env amount control value to prophet env amount control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet env amount control value to prophet env amount control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet env amount control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet env amount control law",
+        "out"
+      ],
+      "to": [
+        "prophet env amount control law out to prophet filter env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet env amount control law out to prophet filter env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter env depth",
+        "audio"
+      ],
+      "to": [
+        "prophet filter env depth audio to prophet cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter env depth audio to prophet cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "prophet cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm to filter",
+        "audio"
+      ],
+      "to": [
+        "prophet pm to filter audio to prophet cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet pm to filter audio to prophet cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "prophet cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to filter",
+        "audio"
+      ],
+      "to": [
+        "prophet wheel to filter audio to prophet cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet wheel to filter audio to prophet cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "prophet cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "prophet keyboard tracking",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet keyboard control",
+        "option 2"
+      ],
+      "to": [
+        "prophet keyboard control option 2 to prophet keyboard tracking amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet keyboard control option 2 to prophet keyboard tracking amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet keyboard tracking",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet keyboard control",
+        "option 3"
+      ],
+      "to": [
+        "prophet keyboard control option 3 to prophet keyboard tracking amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet keyboard control option 3 to prophet keyboard tracking amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet keyboard tracking",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet keyboard tracking",
+        "audio"
+      ],
+      "to": [
+        "prophet keyboard tracking audio to prophet cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet keyboard tracking audio to prophet cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "prophet cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter attack control",
+        "value"
+      ],
+      "to": [
+        "prophet filter attack control value to prophet filter attack control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter attack control value to prophet filter attack control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter attack control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter attack control law",
+        "out"
+      ],
+      "to": [
+        "prophet filter attack control law out to prophet filter env attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter attack control law out to prophet filter env attack",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter env",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter decay control",
+        "value"
+      ],
+      "to": [
+        "prophet filter decay control value to prophet filter decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter decay control value to prophet filter decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter decay control law",
+        "out"
+      ],
+      "to": [
+        "prophet filter decay control law out to prophet filter env decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter decay control law out to prophet filter env decay",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter env",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter sustain control",
+        "value"
+      ],
+      "to": [
+        "prophet filter sustain control value to prophet filter sustain control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter sustain control value to prophet filter sustain control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter sustain control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter sustain control law",
+        "out"
+      ],
+      "to": [
+        "prophet filter sustain control law out to prophet filter env sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter sustain control law out to prophet filter env sustain",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter env",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter release control",
+        "value"
+      ],
+      "to": [
+        "prophet filter release control value to prophet filter release control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter release control value to prophet filter release control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter release control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter release control law",
+        "out"
+      ],
+      "to": [
+        "prophet filter release control law out to prophet filter env release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet filter release control law out to prophet filter env release",
+        "modulation"
+      ],
+      "to": [
+        "prophet filter env",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier attack control",
+        "value"
+      ],
+      "to": [
+        "prophet amplifier attack control value to prophet amplifier attack control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier attack control value to prophet amplifier attack control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet amplifier attack control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier attack control law",
+        "out"
+      ],
+      "to": [
+        "prophet amplifier attack control law out to prophet amp env attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier attack control law out to prophet amp env attack",
+        "modulation"
+      ],
+      "to": [
+        "prophet amp env",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier decay control",
+        "value"
+      ],
+      "to": [
+        "prophet amplifier decay control value to prophet amplifier decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier decay control value to prophet amplifier decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet amplifier decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier decay control law",
+        "out"
+      ],
+      "to": [
+        "prophet amplifier decay control law out to prophet amp env decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier decay control law out to prophet amp env decay",
+        "modulation"
+      ],
+      "to": [
+        "prophet amp env",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier sustain control",
+        "value"
+      ],
+      "to": [
+        "prophet amplifier sustain control value to prophet amplifier sustain control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier sustain control value to prophet amplifier sustain control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet amplifier sustain control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier sustain control law",
+        "out"
+      ],
+      "to": [
+        "prophet amplifier sustain control law out to prophet amp env sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier sustain control law out to prophet amp env sustain",
+        "modulation"
+      ],
+      "to": [
+        "prophet amp env",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier release control",
+        "value"
+      ],
+      "to": [
+        "prophet amplifier release control value to prophet amplifier release control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier release control value to prophet amplifier release control law x",
+        "modulation"
+      ],
+      "to": [
+        "prophet amplifier release control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier release control law",
+        "out"
+      ],
+      "to": [
+        "prophet amplifier release control law out to prophet amp env release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amplifier release control law out to prophet amp env release",
+        "modulation"
+      ],
+      "to": [
+        "prophet amp env",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet vcf",
+        "audio"
+      ],
+      "to": [
+        "prophet vca",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amp env",
+        "level"
+      ],
+      "to": [
+        "prophet amp env level to prophet vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "prophet amp env level to prophet vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "prophet vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "prophet vca",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": [
+    {
+      "data": "eAEtVwlYTWsb/WhWcjRJA25C3HSTZKr2t48QoiR0k4QQQsYbUkdIJYSkkiRJMmVOUgfRIISoSCISklQoUv+31/49D+tZ613v8A1772Ph2v/WdSGEdFEk7I8sl/1DIjqCcwPbTBzGdwbnLmhLHtfOcLLTv+OOM+xoNRlXx3Cvd9dxfxgaTamQKhJZ7nsuS/qEcb+fydI+jK98GSVtYTzWK0SqxriW6gppB+OLJ/wr/cVQvsdR2pXpi8eMkU5g2PvRUOknppt+M5FuYejr0VuqyXTPUomUMGwZriYV8m7O6gp+gm/lhb5FP+r5d8w/9uRbvpNh5PAKXphrztYSoNumAr6U6f7qt/gurM4S0yxeqGd27RLfn/Gwa2d5c4YfDNL4H8xHypP52wzTa4/wuQwvcXF8E8Osymhehfl0MqN4CcNrxZG8UMdAL5wX+lpG7UA/l5EhQC9JEOKpnf8hX2PkGr4ry0u94Ae9fdkS6E1eC3hjppeEz4Xep86dv8v63dnghrr5Vi7Qd/d2Ao83cwRPmevAC/u1/yrllVn+smF20BcUj+a1Gb+9wwa8Y85wXpfx2KmWvBbDUf8O5dUZ7tkyhNdj6H99EL+a9bupPoAXztlnrQk/menLvvbl3zK9LsiYb2T4o58hX82wqFSff8kwNk6Pb2OYvlIHc0ybocUrsLyqCRL+G9NzHDV5VcY93DX434ybru+GeWISVXlhH6xLlcF36CrxPZhPf4EC1hd0vQsvnKebIeGF+7Jc8w8V9j+qrY0S5vP5+YMShrYqLVTov9nsG21m9UM9Gihh+t2Ez1Tod7WhjhLG7zvXIj8stwZ+f7s3VNivnoVVVOj7Z34lFeaUq7yghPl/XS+jwv2eFPCM1rK606RPkZfc6zElLE5aHyK/W00xJYyvKy+iSgzrywooYWjx5h7twrC+OY8ShrU97lDCsMz6Fv3O6skW5FLhfqbE3qTCPiiW3aDdWNzfOIsShmnLM6mwf0G3rlLhubnc5woV9tV02yVKWDy+4QLmrfXOQN7rinNY3+x/z8Jv9vo06g9Yno65zP6k0fesr+TgSSqc+2WrVCo8V43PUmgW09ODjlMjVveyeTIV7nHr6yT6gOmzYo/SAUxPnZlIaxiv6HUEfe5XHaYaTPdOj6etTJdtiqOEcYlzLOb+NegQ1tVXKYY2sPjK2mgq3J/i+weocL9Mr+ynwvq9k/dRYT9WHIjCeqzD9mLfjsn20HqWdzxwN+oPCIykhNXXC95Fhed94Y4InEf7nnDUeXQ4DHnFp3dSwnzvckKp0Efx2Q7oJg3bcR/+7radEhbXGbyNEobFk0PQd+Kqrdi3dTEySpgeJwtG36CKLVS4V9tHBtKfncG5EfGbsD8hXTdiDtdV/2GOt9XrKWF5xrPXUcLw6+M1WD+dvpoSxsmzVZhTf+5KzLXhox8lTFfatJwK77Ormsswx5qTvpQwfYjDEvQrfbcIeVPDfYAHhi2khMWjX82nhKHdbm/kh9B5VHhOpv6ci/qxFzypcB9dVs3BHIstPXBfH7a4o09Q9mzsi9fOWViH38yZVHg/xg90o4TVffTLleoz1HgynQrv7wlnXHBOi8OdqfB+9F86jQrnOsFpKvp9HOaEOZwNplDC8pYqTabCPBbNjri3B2smYv7o5xMoYfE+xeOxjxZ5DpjvSs44Kjx/l29IKWFx7Rs8zut5NqWE8Xo5B/+MfHtKGO98ZEcJw48vbClhqFo3lhKGbj/HIK9AdQz6zjYajbzOYaPQ//KkkZQw35qFNuhrFTwC+9SQYA1/YvZwSljcpsoK53q9ixXW1XvQMEqY7jzNEvvl8d8/QOtkC+xj6cOhWK/NH3NKmM91qDniJvP+BqbsH4J+JfmD0e9YhxklzKc10gz3zGj1IPTPOTMQ8S8fB+A5SzcbgLp1vqbIT0/vD6z7YoJ1JlqZ4H4WB/yF53mevB/OeYlaPyqcz5MZfakKkeXGH+1DCcO8emMqvL+njDVGHeNdRshzqDSkg1j8ooUhJQw3hRjQC+y+h5b1ph8ZFgztjX6OO/SpFot3repFCcO2kb0wp8kBPfRd91UX+9XupEvfsLy00zrQN6jrUML8vn7aqLP5oRbuzalhWpQwveFgTyrM6fhbQoX3eeZ8Cc7LurAH9jdrWA9KmM/psCaei/dKmugjW91d3L8qDdS9OkUDeVOy1Clh/orB6lS4h57x3VD3mXo35NkGqeFe7PumivN5ukgVc3a8UKGE5WlOV0Ed5QJl3PdKThn5+zOVMPcgKyXMFXNGkRLmfz1IEXrHcQXalfHGfgqofzWxK+o4GXelhOnnE7pgniojEcuPEEqYHtuXII86dHICfz65gxPeXz9d/3DCezLMs50T3svHlvxG3GLdL6BVSBviaftaOWGdEck/ob+4/AO4u+A7MPVVCye8Nw1bmjkl1q9ZvZkT5jQa0AQ9ifvGCd+7rXMa4U8M+Mr1YL5uhxpQ/8HVL8D7ZfWc8F3V/fWZE96HMcafwWdLP3HCd8DN9yPyd+6tw7z11z6gT9ibWujTNWpRZ8Ko9+A+i94B0w7UYA6dO2/BE5rfYP2TBrzhurA51Nyrsb5Pu14jXi2vgv7pxyvoahav4B+5uBJ8zdGXwMyKF/Ar675AX6/pFcBre8qR3/NBGfqu0BAx3+k5/AZ7nnHCe9mvpBR1LmqL+GH2U6xL58gT+CxqHiNuO+QxuPWaEmDvG4+A7xVFjHN+iH6Whx/Af/5DMbjaiGJwh233OeH7PvdJEfgMExFN1xZi//LzCuB36FWAujHL8qFn5dwDntO+h3WtX3oX61GT54H79sqDf8+qO5zw3t5WcBv+sSa34bsWeIv7wp5TxXI5p8b2uXO4HP78qFyuiemuDTmc8J3f5ZSD/dh/+ibOe5r6TeTnLM+G/rn4BuYuthBx+b4s9Dnfch334pL7da6N1fO+mQlfjkkmzut+2DVOuN87v15FvS+zrqJ/e84V5F0fdAV+vX2XsX7j35eARYsu4RyMHl9EXGJ3EfzEqQvIf6l3AfXPbc8A7998HtxqwXnwysfnUMdEeg7Pg+Kls+gfYHoW8bCYM6hroSaib+BpMb8xHfEDPulY346KU+ir4nwK9fTvpiF+fayIdRdPgicPEfFDcip4pmEq/D0PngD/rnkC/eeFp6DvdMUUxIuCjwPlv5PRnwYkwy/9fgx989Ycg7+wMQm+qauSoLs0HAV/suIo/I+/JOJ+TV2ZiLknfD2CvCz/I+CnmhK4r53BuXrrE+Cv/3kY98F+82H4tDrjcU7Tt8VzncynoRoPfcTuOPhLteJwLz7ExqLe0r6xiHulHgLPG3oI/PCVGPhf28Wg3oF7B1HvkvNBrJ+viEZ85MJo+I9+OYB1+AYcAE9RELl0737oTob74c85uQ99DlmL+PxWFOoHO0chvvPVXuD35Xuxj4W/9qBeR/ge5MX03oP4vlO7sU+fRu8GTy2KxLruzolEv7FfdiFPL3gX5p7Wcxf0t8cjoJfZRCDPpCgcvGRuOPo9+RYGbh0ahnqNBmHIIxk7cf8Wj9+J9Vu8DEX/qatDEc9TCcV7dm/iDvAzI3Yg3u/Bdsz9yWc7+nX/sw086OA2Tvi95mKxDb55+SHIe+gdwgnf7c2/tnLK7DmPi97KNbNzVPhnKychstzEQhkn/P466SPjhO8P+8s1svi0kcHca4a2q4KQF3pyC57Li9WB3CumbzAIxLoS3DbjPRC0dxPqVBdtxDrblTeiXvy4AMRLZf8Bk3I2cMI9am1fzwnfoaqx6zGn7+Z1qLfpxlr0MWpfg/eQk90a7g/rR4JXw09v+aOuvqI//OsmrkK+966V8JU+WgH+UGcF4m4efvB7Ji0H1tcuw7koWyzDPsWvXwo9+6Yv/D7KvugT4rwEunncYqBTzSJg09BF8Bls9AHPyVsIf5VkIepun7sAcySmzwdat3pDd5wgYmn0PMxXXuOFuPtwL8wxbdtc1M156ol66aaeqN+xfg7wYb4H9k3PwEPkfv8in8jdUT9B2x384pLZiFtkz4LfrOcs8IjFM1HXO9sNerKWG/q6LZ2B9/N2uSt8RN+VU2H3pH7VdPAFBS6Yy/wvF/Tx2+SMc9QqnQZuYCFidNhU9PevcQJm2TuJ+fFT0C/gx2TwFlcRS85PQl397pMwh3yZI/alqGAifNJBImqGToBP+n486pQ7jAd/mOIAn6mSiJWLxiHedE+KuK+ZFHxMBA/fynoK/DWNIv7uAod+5roilgTYI15SaYd1WfJ2iL87YQt/fTcRXfzHwqfxfAxwiO0YxKOTR4N7qY3mhPsd5D8KvLFsJHg2NxK+ypM2QFeJiPobR+BcrN5aw582RcQ1V4aDh/QV8VO4FXhayzBgxrxhyNO8b4n9vm1jiX3MSf4H9TV6/ANf6mYL9E+oGwp/8cyhWJfbHXOcu/0wc7x/HI/+Df/t7n8jPyJwCJ77gM+DsR9VHoMR31RkhnyPMWbwRacPgi4xFLFq10D0q20fgDyHlQMw37vXpvAXTxex/U5/6Bts+qOe5SkT1LExMoEvdO9fQImCiJ829IOv6+e+0H3m9YVfubQPsMGxDyfsu0GOMeJhw42hjzplhD7mfY3AvQ8aAp+rG2K/okIMsC9hbb2h5/mLKK3TB++Yp496P8p6gQ9xETGlQA/9PHk96C5ZusDtw0VsOqMDnjxQB/lRSdrwZxpoQzc6qAU9p4cW+sdE9EQ8Q6knuOpWCXhUew/43QP+jy2a0GP8RdT40h3ry1zaHXpyrQb2KXuhBvL03qgDU7zUUXdlZTf4Vnp0A08tV8PzbDpbDb7MZ6qc8P+EUDdV+NKeqqB+vasK6i57ogzdwFXE9sdK4HquSsj3eaKIdb1zVYQe+1QBuN1NxKRnXeFrmNUVun95F9y/gR5doGtUEqCZl4iV8k57wt5HpXc7gOb3/9gL51xX0g7e/vw3MPDVL6DnuzZg5OdWoFnzT/sO9v0w/f0DGKDwA/mmGt/tu7C61rot9sJ3KKVPM3R/sybkJVl9A+rbNUKvm/hV5DMagGleX4CRy+qBJRs+w+e97RPQJeoj9KgjdUDL0x+A+tdrEffNf495FJ+/Q//GdzVA65a30CsV3sIn136DvNb+1eBh1q/t29l6/MdXAc/MeoU8iW8l1tO+8SV088gX4FGJFcj3vlBuL+RF5ZWBl5Q9t1dk61/3+Zm98LuAdpZCL9YutW9i9VPMntoL311PuyfQA1wfw1++pARzZG55hDlLDjxEXCf9AbBEXmzfxvILyu5jruqGItTxVhbRsk8h8m1tCpAfOS0fPtMl9zCvvuwu0DYuD/USLt4BuhXfht+99hbqRRIRJYZyrKtkRC7qlrrkwG/kdxP+MzuzocuO3wBG5mYhXv7yOvr6tmYCR+lmQnexuob+ac5XkU9XXEF9xV2XwXVOXUIdz/yL8Ne9vwA9U/ECeGb/DGC79Dx8gQvOgY8KOQtumXwG6H37NLD4bTri/goiupuewjyy8WlYZ8Hik4i7haUCjdJPIM+oOAV93RuOA/Mkx6H7Dk+Gj846BnTfmIT1JCQctVdg520qT4SvvOYIdLnKEXBV8wT4qcth+DLWxYNHxsWhviwnFjyl5hDmImoiyixiEHdwO4i4+aZocMekA6ifcG8/9H5f9qFPqbaImWOioBfM34v1aoTvAZdl7Aaal0cCWzp3Ia910C7wfi4R4IEB4UByLAyYXbgT8dimUPA0w1DwaocdQJeV24GVh7YhHn0rBH0DP2/FnJG6WxEv52SYP6o0CPG0wVugS4I3A0tKNyK/ekgAfN5bNwAl5esQ7/fPWnBZ6Gr4+lWtgi6xWQnuvccPvLF2GVDOLQVWxy5BnnfTInBLJx/4+6UuAMrIfMQlc+Yh3nhlLlDS0xPxJD8PcFrgDu5iOhv+KNlMcMtXM+yF9131aFf4qmNcEJe1TMM6M6ZPhZ5xfgr8jd0n4x40LncELymagPykwePhiwobh3xSxyOeNJEi7n/S3r6DPf/eKnbQ5UvGAmnBaOSRwaMQJxE2QPrZGv2jnIYjTs8NE1FiiXtG11iAR5WaAyUj/wZWxw1G3ZL2QahDvAdCd7ljCl49sD/iGRF/AZMa+iJe4toH3PKaEdaXYWgI3VvWG7r3+17gUZP1sJ7q8zqYw1tXG/HGTT2hl1T3gK96giZ0yVkNoLe2OvTGjWrgSdUqwKiJyiKeU0RcrqsA7LelC+rRwk474TuXFNtuJ5yTzLcNXDbqh53wvZOrNoPTiq/gNL1exM0fgXKnWjth32V9akRf42tRv10JTg5WoC7xfS7ysU/BZZol4PRtMbj8SqGd8D2Uhd8Tda87qCu3koPLVW6KvPK6WP/CVXC68xI4mZthJ3xnyPCz8BO1dBFfpwLlV44DZZFJIi48Yid8h2Rj4pEv73kIc9CPBxAnt6KAstjddsL3SO4fAS533Ak//Ws7UNYmg05ObBZx9nroRHWVyLN8MSfxWyDyvp4iPpmJfmSHs4ijJ4l6g1Tkx2xFPtNGzO9mKfKbg0Vc219EM2MRX+mJuF8i9nfsJmKHgqj7/rYVzpOUNohI39oK507OPLMVzp0YFYo8LFvElvMi+hwXsSTGVjhnYhshcpfNtsK+EMsFYr5kkqhX/yPWL9ETuez3WPQhhWORL48BJ2TS/7F4jBgn5H+UY1zX"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    }
+  ]
+}

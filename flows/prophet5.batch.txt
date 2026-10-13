@@ -1,0 +1,671 @@
+# Prophet-5 as a flow (flows/README.md).
+insert flow free --name "Prophet-5"
+setting "Prophet-5" description "A Sequential Circuits Prophet-5, Rev 3: two oscillators a voice, A with a saw and a pulse and sync to B, B with a saw, a triangle, and a pulse, and a low frequency mode that makes it an LFO; noise; the four-pole low pass; two envelopes; and Poly-Mod, the filter envelope and oscillator B moving A's pitch, A's pulse width, and the cutoff at audio rate, in each voice. Laid out as its panel is, left to right: Poly-Mod, LFO, Oscillator A, Oscillator B, Mixer, Filter, Filter envelope, Amplifier envelope. It had five voices: set the patch to five to play it as one. Glide and unison are the patch's."
+setting "Prophet-5" version 1
+insert "wavetable" free --name "prophet osc a saw" --flow "Prophet-5"
+voicing "prophet osc a saw" per-voice
+setting "prophet osc a saw" "key tracking" 1
+setting "prophet osc a saw" retrigger "free running"
+table wave "prophet osc a saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "prophet osc a saw b" --flow "Prophet-5"
+voicing "prophet osc a saw b" per-voice
+setting "prophet osc a saw b" "key tracking" 1
+setting "prophet osc a saw b" retrigger "free running"
+table wave "prophet osc a saw b" "2 * x - 1" --frames 1
+set "prophet osc a saw b" "phase" -- 0.5
+insert "gain" free --name "prophet osc a saw b flipped" --flow "Prophet-5"
+connect "prophet osc a saw b" "audio" "prophet osc a saw b flipped" "audio"
+set "prophet osc a saw b flipped" "amplitude" -- -1
+insert "gain" free --name "prophet osc a pulse" --flow "Prophet-5"
+connect "prophet osc a saw" "audio" "prophet osc a pulse" "audio"
+connect "prophet osc a saw b flipped" "audio" "prophet osc a pulse" "audio"
+insert "wavetable" free --name "prophet osc b saw" --flow "Prophet-5"
+voicing "prophet osc b saw" per-voice
+setting "prophet osc b saw" "key tracking" 1
+setting "prophet osc b saw" retrigger "free running"
+table wave "prophet osc b saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "prophet osc b saw b" --flow "Prophet-5"
+voicing "prophet osc b saw b" per-voice
+setting "prophet osc b saw b" "key tracking" 1
+setting "prophet osc b saw b" retrigger "free running"
+table wave "prophet osc b saw b" "2 * x - 1" --frames 1
+set "prophet osc b saw b" "phase" -- 0.5
+insert "gain" free --name "prophet osc b saw b flipped" --flow "Prophet-5"
+connect "prophet osc b saw b" "audio" "prophet osc b saw b flipped" "audio"
+set "prophet osc b saw b flipped" "amplitude" -- -1
+insert "gain" free --name "prophet osc b pulse" --flow "Prophet-5"
+connect "prophet osc b saw" "audio" "prophet osc b pulse" "audio"
+connect "prophet osc b saw b flipped" "audio" "prophet osc b pulse" "audio"
+insert "wavetable" free --name "prophet osc b tri" --flow "Prophet-5"
+voicing "prophet osc b tri" per-voice
+setting "prophet osc b tri" "key tracking" 1
+setting "prophet osc b tri" retrigger "free running"
+table wave "prophet osc b tri" "1 - 4 * abs(x - 0.5)" --frames 1
+insert "gain" free --name "prophet osc b wave" --flow "Prophet-5"
+insert "control" free --name "prophet osc b saw control" --flow "Prophet-5"
+setting "prophet osc b saw control" type "choice"
+setting "prophet osc b saw control" label "oscillator B saw"
+setting "prophet osc b saw control" category "Oscillator B"
+setting "prophet osc b saw control" description "The saw, on or off. Several waves on are summed."
+setting "prophet osc b saw control" options "off, on"
+set "prophet osc b saw control" "choice" -- 2
+insert "control" free --name "prophet osc b tri on control" --flow "Prophet-5"
+setting "prophet osc b tri on control" type "choice"
+setting "prophet osc b tri on control" label "oscillator B triangle"
+setting "prophet osc b tri on control" category "Oscillator B"
+setting "prophet osc b tri on control" description "The triangle, soft and nearly pure, on or off."
+setting "prophet osc b tri on control" options "off, on"
+set "prophet osc b tri on control" "choice" -- 1
+insert "control" free --name "prophet osc b pulse on control" --flow "Prophet-5"
+setting "prophet osc b pulse on control" type "choice"
+setting "prophet osc b pulse on control" label "oscillator B pulse"
+setting "prophet osc b pulse on control" category "Oscillator B"
+setting "prophet osc b pulse on control" description "The pulse, on or off; its width is oscillator B's pulse width."
+setting "prophet osc b pulse on control" options "off, on"
+set "prophet osc b pulse on control" "choice" -- 1
+insert "gain" free --name "prophet osc b saw on" --flow "Prophet-5"
+connect "prophet osc b saw" "audio" "prophet osc b saw on" "audio"
+modulate --name "prophet osc b saw control option 2 to prophet osc b saw on amplitude" "prophet osc b saw control" "option 2" "prophet osc b saw on" "amplitude" -- 0 1
+connect "prophet osc b saw on" "audio" "prophet osc b wave" "audio"
+insert "gain" free --name "prophet osc b tri on" --flow "Prophet-5"
+connect "prophet osc b tri" "audio" "prophet osc b tri on" "audio"
+modulate --name "prophet osc b tri on control option 2 to prophet osc b tri on amplitude" "prophet osc b tri on control" "option 2" "prophet osc b tri on" "amplitude" -- 0 1
+connect "prophet osc b tri on" "audio" "prophet osc b wave" "audio"
+insert "gain" free --name "prophet osc b pulse on" --flow "Prophet-5"
+connect "prophet osc b pulse" "audio" "prophet osc b pulse on" "audio"
+modulate --name "prophet osc b pulse on control option 2 to prophet osc b pulse on amplitude" "prophet osc b pulse on control" "option 2" "prophet osc b pulse on" "amplitude" -- 0 1
+connect "prophet osc b pulse on" "audio" "prophet osc b wave" "audio"
+insert "envelope" free --name "prophet filter env" --flow "Prophet-5"
+insert "envelope" free --name "prophet amp env" --flow "Prophet-5"
+setting "prophet filter env" "decay shape" exponential
+setting "prophet filter env" "release shape" exponential
+setting "prophet amp env" "decay shape" exponential
+setting "prophet amp env" "release shape" exponential
+insert "control" free --name "prophet pm filter env control" --flow "Prophet-5"
+setting "prophet pm filter env control" type "number"
+setting "prophet pm filter env control" label "Poly-Mod filter envelope"
+setting "prophet pm filter env control" category "Poly-Mod"
+setting "prophet pm filter env control" description "From 0 to 10: how much of the filter envelope goes into Poly-Mod, whatever the filter's own envelope amount. Into frequency A it sweeps the pitch up by {0.4 * value} octaves at the envelope's top; into the filter, the cutoff as far."
+setting "prophet pm filter env control" lowest -- 0
+setting "prophet pm filter env control" highest -- 10
+set "prophet pm filter env control" "value" -- 0
+insert "control" free --name "prophet pm osc b control" --flow "Prophet-5"
+setting "prophet pm osc b control" type "number"
+setting "prophet pm osc b control" label "Poly-Mod oscillator B"
+setting "prophet pm osc b control" category "Poly-Mod"
+setting "prophet pm osc b control" description "From 0 to 10: how much of oscillator B, its waves as switched, goes into Poly-Mod, at audio rate in each voice. Into frequency A it is frequency modulation, oscillator B swinging A's pitch {0.4 * value} octaves either way, clangorous and inharmonic unless B is a whole multiple of A; into the filter, a growl at B's pitch."
+setting "prophet pm osc b control" lowest -- 0
+setting "prophet pm osc b control" highest -- 10
+set "prophet pm osc b control" "value" -- 0
+insert "gain" free --name "prophet pm env depth" --flow "Prophet-5"
+connect "prophet filter env" "level" "prophet pm env depth" "audio"
+set "prophet pm env depth" "amplitude" -- 0
+insert "function" free --name "prophet pm filter env control law" --flow "Prophet-5"
+setting "prophet pm filter env control law" formula "x"
+modulate --name "prophet pm filter env control value to prophet pm filter env control law x" "prophet pm filter env control" "value" "prophet pm filter env control law" "x" -- 0 1
+modulate --name "prophet pm filter env control law out to prophet pm env depth amplitude" "prophet pm filter env control law" "out" "prophet pm env depth" "amplitude" -- 0.0 1.0
+combines "prophet pm filter env control law out to prophet pm env depth amplitude" adds
+insert "gain" free --name "prophet pm b depth" --flow "Prophet-5"
+connect "prophet osc b wave" "audio" "prophet pm b depth" "audio"
+set "prophet pm b depth" "amplitude" -- 0
+insert "function" free --name "prophet pm osc b control law" --flow "Prophet-5"
+setting "prophet pm osc b control law" formula "x"
+modulate --name "prophet pm osc b control value to prophet pm osc b control law x" "prophet pm osc b control" "value" "prophet pm osc b control law" "x" -- 0 1
+modulate --name "prophet pm osc b control law out to prophet pm b depth amplitude" "prophet pm osc b control law" "out" "prophet pm b depth" "amplitude" -- 0.0 1.0
+combines "prophet pm osc b control law out to prophet pm b depth amplitude" adds
+insert "gain" free --name "prophet poly mod" --flow "Prophet-5"
+connect "prophet pm env depth" "audio" "prophet poly mod" "audio"
+connect "prophet pm b depth" "audio" "prophet poly mod" "audio"
+insert "control" free --name "prophet pm freq a control" --flow "Prophet-5"
+setting "prophet pm freq a control" type "choice"
+setting "prophet pm freq a control" label "Poly-Mod frequency A"
+setting "prophet pm freq a control" category "Poly-Mod"
+setting "prophet pm freq a control" description "On, Poly-Mod moves oscillator A's pitch, in octaves: up to 4 at 10."
+setting "prophet pm freq a control" options "off, on"
+set "prophet pm freq a control" "choice" -- 1
+insert "control" free --name "prophet pm pw a control" --flow "Prophet-5"
+setting "prophet pm pw a control" type "choice"
+setting "prophet pm pw a control" label "Poly-Mod PW A"
+setting "prophet pm pw a control" category "Poly-Mod"
+setting "prophet pm pw a control" description "On, Poly-Mod moves oscillator A's pulse width, up to 45 percent of the cycle at 10."
+setting "prophet pm pw a control" options "off, on"
+set "prophet pm pw a control" "choice" -- 1
+insert "control" free --name "prophet pm filter control" --flow "Prophet-5"
+setting "prophet pm filter control" type "choice"
+setting "prophet pm filter control" label "Poly-Mod filter"
+setting "prophet pm filter control" category "Poly-Mod"
+setting "prophet pm filter control" description "On, Poly-Mod moves the cutoff, in octaves: up to 4 at 10."
+setting "prophet pm filter control" options "off, on"
+set "prophet pm filter control" "choice" -- 1
+insert "gain" free --name "prophet pm to freq a" --flow "Prophet-5"
+connect "prophet poly mod" "audio" "prophet pm to freq a" "audio"
+modulate --name "prophet pm freq a control option 2 to prophet pm to freq a amplitude" "prophet pm freq a control" "option 2" "prophet pm to freq a" "amplitude" -- 0 1
+modulate --name "prophet pm to freq a audio to prophet osc a saw pitch" "prophet pm to freq a" "audio" "prophet osc a saw" "pitch" -- -48 48
+modulate --name "prophet pm to freq a audio to prophet osc a saw b pitch" "prophet pm to freq a" "audio" "prophet osc a saw b" "pitch" -- -48 48
+insert "gain" free --name "prophet pm to pw a" --flow "Prophet-5"
+connect "prophet poly mod" "audio" "prophet pm to pw a" "audio"
+modulate --name "prophet pm pw a control option 2 to prophet pm to pw a amplitude" "prophet pm pw a control" "option 2" "prophet pm to pw a" "amplitude" -- 0 1
+modulate --name "prophet pm to pw a audio to prophet osc a saw b phase" "prophet pm to pw a" "audio" "prophet osc a saw b" "phase" -- -0.45 0.45
+insert "gain" free --name "prophet pm to filter" --flow "Prophet-5"
+connect "prophet poly mod" "audio" "prophet pm to filter" "audio"
+modulate --name "prophet pm filter control option 2 to prophet pm to filter amplitude" "prophet pm filter control" "option 2" "prophet pm to filter" "amplitude" -- 0 1
+insert "saw" free --name "prophet lfo saw" --flow "Prophet-5"
+set "prophet lfo saw" "frequency" -- 0
+insert "triangle" free --name "prophet lfo triangle" --flow "Prophet-5"
+set "prophet lfo triangle" "frequency" -- 0
+insert "square" free --name "prophet lfo square" --flow "Prophet-5"
+set "prophet lfo square" "frequency" -- 0
+insert "control" free --name "prophet lfo frequency control" --flow "Prophet-5"
+setting "prophet lfo frequency control" type "number"
+setting "prophet lfo frequency control" label "LFO frequency"
+setting "prophet lfo frequency control" category "LFO"
+setting "prophet lfo frequency control" description "From 0 to 10: from 0.1 to 20 Hz in equal ratios. At {value}, {0.1 * 200 ^ (value / 10)} Hz, shared by every voice."
+setting "prophet lfo frequency control" lowest -- 0
+setting "prophet lfo frequency control" highest -- 10
+set "prophet lfo frequency control" "value" -- 4
+insert "function" free --name "prophet lfo frequency control law" --flow "Prophet-5"
+setting "prophet lfo frequency control law" formula "0.1 * 200 ^ x"
+modulate --name "prophet lfo frequency control value to prophet lfo frequency control law x" "prophet lfo frequency control" "value" "prophet lfo frequency control law" "x" -- 0 1
+modulate --name "prophet lfo frequency control law out to prophet lfo saw frequency" "prophet lfo frequency control law" "out" "prophet lfo saw" "frequency" -- 0.1 20.0
+combines "prophet lfo frequency control law out to prophet lfo saw frequency" adds
+modulate --name "prophet lfo frequency control law out to prophet lfo triangle frequency" "prophet lfo frequency control law" "out" "prophet lfo triangle" "frequency" -- 0.1 20
+modulate --name "prophet lfo frequency control law out to prophet lfo square frequency" "prophet lfo frequency control law" "out" "prophet lfo square" "frequency" -- 0.1 20
+insert "gain" free --name "prophet lfo waves" --flow "Prophet-5"
+insert "control" free --name "prophet lfo saw on control" --flow "Prophet-5"
+setting "prophet lfo saw on control" type "choice"
+setting "prophet lfo saw on control" label "LFO saw"
+setting "prophet lfo saw on control" category "LFO"
+setting "prophet lfo saw on control" description "A rising ramp, on or off; several waves on are summed."
+setting "prophet lfo saw on control" options "off, on"
+set "prophet lfo saw on control" "choice" -- 1
+insert "gain" free --name "prophet lfo saw level" --flow "Prophet-5"
+connect "prophet lfo saw" "audio" "prophet lfo saw level" "audio"
+modulate --name "prophet lfo saw on control option 2 to prophet lfo saw level amplitude" "prophet lfo saw on control" "option 2" "prophet lfo saw level" "amplitude" -- 0 1
+connect "prophet lfo saw level" "audio" "prophet lfo waves" "audio"
+insert "control" free --name "prophet lfo triangle on control" --flow "Prophet-5"
+setting "prophet lfo triangle on control" type "choice"
+setting "prophet lfo triangle on control" label "LFO triangle"
+setting "prophet lfo triangle on control" category "LFO"
+setting "prophet lfo triangle on control" description "On or off; several on are summed."
+setting "prophet lfo triangle on control" options "off, on"
+set "prophet lfo triangle on control" "choice" -- 2
+insert "gain" free --name "prophet lfo triangle level" --flow "Prophet-5"
+connect "prophet lfo triangle" "audio" "prophet lfo triangle level" "audio"
+modulate --name "prophet lfo triangle on control option 2 to prophet lfo triangle level amplitude" "prophet lfo triangle on control" "option 2" "prophet lfo triangle level" "amplitude" -- 0 1
+connect "prophet lfo triangle level" "audio" "prophet lfo waves" "audio"
+insert "control" free --name "prophet lfo square on control" --flow "Prophet-5"
+setting "prophet lfo square on control" type "choice"
+setting "prophet lfo square on control" label "LFO square"
+setting "prophet lfo square on control" category "LFO"
+setting "prophet lfo square on control" description "On or off; several on are summed."
+setting "prophet lfo square on control" options "off, on"
+set "prophet lfo square on control" "choice" -- 1
+insert "gain" free --name "prophet lfo square level" --flow "Prophet-5"
+connect "prophet lfo square" "audio" "prophet lfo square level" "audio"
+modulate --name "prophet lfo square on control option 2 to prophet lfo square level amplitude" "prophet lfo square on control" "option 2" "prophet lfo square level" "amplitude" -- 0 1
+connect "prophet lfo square level" "audio" "prophet lfo waves" "audio"
+insert "white noise" free --name "prophet lfo noise" --flow "Prophet-5"
+voicing "prophet lfo noise" global
+setting "prophet lfo noise" stereo off
+insert "control" free --name "prophet lfo source mix control" --flow "Prophet-5"
+setting "prophet lfo source mix control" type "number"
+setting "prophet lfo source mix control" label "LFO source mix"
+setting "prophet lfo source mix control" category "LFO"
+setting "prophet lfo source mix control" description "From 0 to 10: what the modulation wheel sends, from the LFO alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent LFO and {10 * value} percent noise."
+setting "prophet lfo source mix control" lowest -- 0
+setting "prophet lfo source mix control" highest -- 10
+set "prophet lfo source mix control" "value" -- 0
+insert "gain" free --name "prophet lfo part" --flow "Prophet-5"
+connect "prophet lfo waves" "audio" "prophet lfo part" "audio"
+set "prophet lfo part" "amplitude" -- 0
+insert "function" free --name "prophet lfo source mix control law" --flow "Prophet-5"
+setting "prophet lfo source mix control law" formula "1 - x"
+modulate --name "prophet lfo source mix control value to prophet lfo source mix control law x" "prophet lfo source mix control" "value" "prophet lfo source mix control law" "x" -- 0 1
+modulate --name "prophet lfo source mix control law out to prophet lfo part amplitude" "prophet lfo source mix control law" "out" "prophet lfo part" "amplitude" -- 0.0 1.0
+combines "prophet lfo source mix control law out to prophet lfo part amplitude" adds
+insert "gain" free --name "prophet lfo noise part" --flow "Prophet-5"
+connect "prophet lfo noise" "audio" "prophet lfo noise part" "audio"
+set "prophet lfo noise part" "amplitude" -- 0
+insert "function" free --name "prophet lfo noise law" --flow "Prophet-5"
+setting "prophet lfo noise law" formula "x"
+modulate --name "prophet lfo source mix control value to prophet lfo noise law x" "prophet lfo source mix control" "value" "prophet lfo noise law" "x" -- 0 1
+modulate --name "prophet lfo noise law out to prophet lfo noise part amplitude" "prophet lfo noise law" "out" "prophet lfo noise part" "amplitude" -- 0.0 1.0
+combines "prophet lfo noise law out to prophet lfo noise part amplitude" adds
+insert "gain" free --name "prophet wheel" --flow "Prophet-5"
+voicing "prophet wheel" per-voice
+connect "prophet lfo part" "audio" "prophet wheel" "audio"
+connect "prophet lfo noise part" "audio" "prophet wheel" "audio"
+set "prophet wheel" "amplitude" -- 0
+insert "gain" free --name "prophet mod wheel" --flow "Prophet-5"
+connect "note" "mod wheel" "prophet mod wheel" "audio"
+modulate --name "prophet mod wheel audio to prophet wheel amplitude" "prophet mod wheel" "audio" "prophet wheel" "amplitude" -- -1 1
+combines "prophet mod wheel audio to prophet wheel amplitude" adds
+insert "control" free --name "prophet lfo freq a control" --flow "Prophet-5"
+setting "prophet lfo freq a control" type "choice"
+setting "prophet lfo freq a control" label "LFO frequency A"
+setting "prophet lfo freq a control" category "LFO"
+setting "prophet lfo freq a control" description "On, the modulation wheel bends oscillator A's pitch, up to an octave either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's."
+setting "prophet lfo freq a control" options "off, on"
+set "prophet lfo freq a control" "choice" -- 1
+insert "gain" free --name "prophet wheel to freq a" --flow "Prophet-5"
+connect "prophet wheel" "audio" "prophet wheel to freq a" "audio"
+modulate --name "prophet lfo freq a control option 2 to prophet wheel to freq a amplitude" "prophet lfo freq a control" "option 2" "prophet wheel to freq a" "amplitude" -- 0 1
+modulate --name "prophet wheel to freq a audio to prophet osc a saw pitch" "prophet wheel to freq a" "audio" "prophet osc a saw" "pitch" -- -12 12
+modulate --name "prophet wheel to freq a audio to prophet osc a saw b pitch" "prophet wheel to freq a" "audio" "prophet osc a saw b" "pitch" -- -12 12
+insert "control" free --name "prophet lfo freq b control" --flow "Prophet-5"
+setting "prophet lfo freq b control" type "choice"
+setting "prophet lfo freq b control" label "LFO frequency B"
+setting "prophet lfo freq b control" category "LFO"
+setting "prophet lfo freq b control" description "On, the modulation wheel bends oscillator B's pitch, up to an octave either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's."
+setting "prophet lfo freq b control" options "off, on"
+set "prophet lfo freq b control" "choice" -- 1
+insert "gain" free --name "prophet wheel to freq b" --flow "Prophet-5"
+connect "prophet wheel" "audio" "prophet wheel to freq b" "audio"
+modulate --name "prophet lfo freq b control option 2 to prophet wheel to freq b amplitude" "prophet lfo freq b control" "option 2" "prophet wheel to freq b" "amplitude" -- 0 1
+modulate --name "prophet wheel to freq b audio to prophet osc b saw pitch" "prophet wheel to freq b" "audio" "prophet osc b saw" "pitch" -- -12 12
+modulate --name "prophet wheel to freq b audio to prophet osc b saw b pitch" "prophet wheel to freq b" "audio" "prophet osc b saw b" "pitch" -- -12 12
+modulate --name "prophet wheel to freq b audio to prophet osc b tri pitch" "prophet wheel to freq b" "audio" "prophet osc b tri" "pitch" -- -12 12
+insert "control" free --name "prophet lfo pw a control" --flow "Prophet-5"
+setting "prophet lfo pw a control" type "choice"
+setting "prophet lfo pw a control" label "LFO PW A"
+setting "prophet lfo pw a control" category "LFO"
+setting "prophet lfo pw a control" description "On, the modulation wheel swings oscillator A's pulse width, up to 40 percent of the cycle either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's."
+setting "prophet lfo pw a control" options "off, on"
+set "prophet lfo pw a control" "choice" -- 1
+insert "gain" free --name "prophet wheel to pw a" --flow "Prophet-5"
+connect "prophet wheel" "audio" "prophet wheel to pw a" "audio"
+modulate --name "prophet lfo pw a control option 2 to prophet wheel to pw a amplitude" "prophet lfo pw a control" "option 2" "prophet wheel to pw a" "amplitude" -- 0 1
+modulate --name "prophet wheel to pw a audio to prophet osc a saw b phase" "prophet wheel to pw a" "audio" "prophet osc a saw b" "phase" -- -0.4 0.4
+insert "control" free --name "prophet lfo pw b control" --flow "Prophet-5"
+setting "prophet lfo pw b control" type "choice"
+setting "prophet lfo pw b control" label "LFO PW B"
+setting "prophet lfo pw b control" category "LFO"
+setting "prophet lfo pw b control" description "On, the modulation wheel swings oscillator B's pulse width, up to 40 percent of the cycle either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's."
+setting "prophet lfo pw b control" options "off, on"
+set "prophet lfo pw b control" "choice" -- 1
+insert "gain" free --name "prophet wheel to pw b" --flow "Prophet-5"
+connect "prophet wheel" "audio" "prophet wheel to pw b" "audio"
+modulate --name "prophet lfo pw b control option 2 to prophet wheel to pw b amplitude" "prophet lfo pw b control" "option 2" "prophet wheel to pw b" "amplitude" -- 0 1
+modulate --name "prophet wheel to pw b audio to prophet osc b saw b phase" "prophet wheel to pw b" "audio" "prophet osc b saw b" "phase" -- -0.4 0.4
+insert "control" free --name "prophet lfo filter control" --flow "Prophet-5"
+setting "prophet lfo filter control" type "choice"
+setting "prophet lfo filter control" label "LFO filter"
+setting "prophet lfo filter control" category "LFO"
+setting "prophet lfo filter control" description "On, the modulation wheel moves the cutoff, up to 3 octaves either way at its top. Nothing until the modulation wheel is raised, the depth being the wheel's."
+setting "prophet lfo filter control" options "off, on"
+set "prophet lfo filter control" "choice" -- 1
+insert "gain" free --name "prophet wheel to filter" --flow "Prophet-5"
+connect "prophet wheel" "audio" "prophet wheel to filter" "audio"
+modulate --name "prophet lfo filter control option 2 to prophet wheel to filter amplitude" "prophet lfo filter control" "option 2" "prophet wheel to filter" "amplitude" -- 0 1
+insert "control" free --name "prophet osc a freq control" --flow "Prophet-5"
+setting "prophet osc a freq control" type "number"
+setting "prophet osc a freq control" label "oscillator A frequency"
+setting "prophet osc a freq control" category "Oscillator A"
+setting "prophet osc a freq control" description "From -24 to 24 semitones, in whole semitones as the Prophet's knob steps: at {value}, {round(value)} semitones from the key."
+setting "prophet osc a freq control" unit semitones
+setting "prophet osc a freq control" lowest -- -24
+setting "prophet osc a freq control" highest -- 24
+set "prophet osc a freq control" "value" -- 0
+insert "function" free --name "prophet osc a freq law" --flow "Prophet-5"
+setting "prophet osc a freq law" range any
+setting "prophet osc a freq law" formula "round(x)"
+modulate --name "prophet osc a freq control value to prophet osc a freq law x" "prophet osc a freq control" "value" "prophet osc a freq law" "x" -- -24 24
+modulate --name "prophet osc a freq law out to prophet osc a saw pitch" "prophet osc a freq law" "out" "prophet osc a saw" "pitch" -- -1 1
+modulate --name "prophet osc a freq law out to prophet osc a saw b pitch" "prophet osc a freq law" "out" "prophet osc a saw b" "pitch" -- -1 1
+insert "control" free --name "prophet osc a saw control" --flow "Prophet-5"
+setting "prophet osc a saw control" type "choice"
+setting "prophet osc a saw control" label "oscillator A saw"
+setting "prophet osc a saw control" category "Oscillator A"
+setting "prophet osc a saw control" description "The saw, on or off."
+setting "prophet osc a saw control" options "off, on"
+set "prophet osc a saw control" "choice" -- 2
+insert "control" free --name "prophet osc a pulse control" --flow "Prophet-5"
+setting "prophet osc a pulse control" type "choice"
+setting "prophet osc a pulse control" label "oscillator A pulse"
+setting "prophet osc a pulse control" category "Oscillator A"
+setting "prophet osc a pulse control" description "The pulse, on or off; with the saw too, both are heard."
+setting "prophet osc a pulse control" options "off, on"
+set "prophet osc a pulse control" "choice" -- 1
+insert "control" free --name "prophet osc a pw control" --flow "Prophet-5"
+setting "prophet osc a pw control" type "number"
+setting "prophet osc a pw control" label "oscillator A pulse width"
+setting "prophet osc a pw control" category "Oscillator A"
+setting "prophet osc a pw control" description "From 0 to 10: a square at 5, narrowing towards either end, to 5 percent of the cycle at 0 and 95 at 10, which sound alike. At {value}, {5 + 9 * value} percent."
+setting "prophet osc a pw control" lowest -- 0
+setting "prophet osc a pw control" highest -- 10
+set "prophet osc a pw control" "value" -- 5
+set "prophet osc a saw b" "phase" -- 0
+insert "function" free --name "prophet osc a pw control law" --flow "Prophet-5"
+setting "prophet osc a pw control law" formula "0.05 + 0.9 * x"
+modulate --name "prophet osc a pw control value to prophet osc a pw control law x" "prophet osc a pw control" "value" "prophet osc a pw control law" "x" -- 0 1
+modulate --name "prophet osc a pw control law out to prophet osc a saw b phase" "prophet osc a pw control law" "out" "prophet osc a saw b" "phase" -- 0.05 0.9500000000000001
+combines "prophet osc a pw control law out to prophet osc a saw b phase" adds
+insert "control" free --name "prophet osc a sync control" --flow "Prophet-5"
+setting "prophet osc a sync control" type "choice"
+setting "prophet osc a sync control" label "oscillator A sync"
+setting "prophet osc a sync control" category "Oscillator A"
+setting "prophet osc a sync control" description "On, oscillator A starts its cycle afresh with each of B's, so it plays at B's pitch and A's frequency sets its harmonics: sweep A for the tearing sync sound."
+setting "prophet osc a sync control" options "off, on"
+set "prophet osc a sync control" "choice" -- 1
+setting "prophet osc a saw" sync hard
+setting "prophet osc a saw b" sync hard
+insert "gain" free --name "prophet sync" --flow "Prophet-5"
+connect "prophet osc b saw" "phase" "prophet sync" "audio"
+modulate --name "prophet osc a sync control option 2 to prophet sync amplitude" "prophet osc a sync control" "option 2" "prophet sync" "amplitude" -- 0 1
+connect "prophet sync" "audio" "prophet osc a saw" "sync"
+connect "prophet sync" "audio" "prophet osc a saw b" "sync"
+insert "gain" free --name "prophet osc a wave" --flow "Prophet-5"
+insert "gain" free --name "prophet osc a saw on" --flow "Prophet-5"
+connect "prophet osc a saw" "audio" "prophet osc a saw on" "audio"
+modulate --name "prophet osc a saw control option 2 to prophet osc a saw on amplitude" "prophet osc a saw control" "option 2" "prophet osc a saw on" "amplitude" -- 0 1
+connect "prophet osc a saw on" "audio" "prophet osc a wave" "audio"
+insert "gain" free --name "prophet osc a pulse on" --flow "Prophet-5"
+connect "prophet osc a pulse" "audio" "prophet osc a pulse on" "audio"
+modulate --name "prophet osc a pulse control option 2 to prophet osc a pulse on amplitude" "prophet osc a pulse control" "option 2" "prophet osc a pulse on" "amplitude" -- 0 1
+connect "prophet osc a pulse on" "audio" "prophet osc a wave" "audio"
+insert "control" free --name "prophet osc b freq control" --flow "Prophet-5"
+setting "prophet osc b freq control" type "number"
+setting "prophet osc b freq control" label "oscillator B frequency"
+setting "prophet osc b freq control" category "Oscillator B"
+setting "prophet osc b freq control" description "From -24 to 24 semitones, in whole semitones as the Prophet's knob steps: at {value}, {round(value)} semitones from the key."
+setting "prophet osc b freq control" unit semitones
+setting "prophet osc b freq control" lowest -- -24
+setting "prophet osc b freq control" highest -- 24
+set "prophet osc b freq control" "value" -- 0
+insert "function" free --name "prophet osc b freq law" --flow "Prophet-5"
+setting "prophet osc b freq law" range any
+setting "prophet osc b freq law" formula "round(x)"
+modulate --name "prophet osc b freq control value to prophet osc b freq law x" "prophet osc b freq control" "value" "prophet osc b freq law" "x" -- -24 24
+modulate --name "prophet osc b freq law out to prophet osc b saw pitch" "prophet osc b freq law" "out" "prophet osc b saw" "pitch" -- -1 1
+modulate --name "prophet osc b freq law out to prophet osc b saw b pitch" "prophet osc b freq law" "out" "prophet osc b saw b" "pitch" -- -1 1
+modulate --name "prophet osc b freq law out to prophet osc b tri pitch" "prophet osc b freq law" "out" "prophet osc b tri" "pitch" -- -1 1
+insert "control" free --name "prophet osc b fine control" --flow "Prophet-5"
+setting "prophet osc b fine control" type "number"
+setting "prophet osc b fine control" label "oscillator B fine"
+setting "prophet osc b fine control" category "Oscillator B"
+setting "prophet osc b fine control" description "A semitone either way, to detune B against A: at {value}, {100 * value} cents."
+setting "prophet osc b fine control" unit semitones
+setting "prophet osc b fine control" lowest -- -1
+setting "prophet osc b fine control" highest -- 1
+set "prophet osc b fine control" "value" -- 0.08
+insert "function" free --name "prophet osc b fine law" --flow "Prophet-5"
+setting "prophet osc b fine law" range any
+setting "prophet osc b fine law" formula "x"
+modulate --name "prophet osc b fine control value to prophet osc b fine law x" "prophet osc b fine control" "value" "prophet osc b fine law" "x" -- -1 1
+modulate --name "prophet osc b fine law out to prophet osc b saw pitch" "prophet osc b fine law" "out" "prophet osc b saw" "pitch" -- -1 1
+modulate --name "prophet osc b fine law out to prophet osc b saw b pitch" "prophet osc b fine law" "out" "prophet osc b saw b" "pitch" -- -1 1
+modulate --name "prophet osc b fine law out to prophet osc b tri pitch" "prophet osc b fine law" "out" "prophet osc b tri" "pitch" -- -1 1
+insert "control" free --name "prophet osc b pw control" --flow "Prophet-5"
+setting "prophet osc b pw control" type "number"
+setting "prophet osc b pw control" label "oscillator B pulse width"
+setting "prophet osc b pw control" category "Oscillator B"
+setting "prophet osc b pw control" description "From 0 to 10: a square at 5, narrowing towards either end, to 5 percent of the cycle at 0 and 95 at 10, which sound alike. At {value}, {5 + 9 * value} percent."
+setting "prophet osc b pw control" lowest -- 0
+setting "prophet osc b pw control" highest -- 10
+set "prophet osc b pw control" "value" -- 5
+set "prophet osc b saw b" "phase" -- 0
+insert "function" free --name "prophet osc b pw control law" --flow "Prophet-5"
+setting "prophet osc b pw control law" formula "0.05 + 0.9 * x"
+modulate --name "prophet osc b pw control value to prophet osc b pw control law x" "prophet osc b pw control" "value" "prophet osc b pw control law" "x" -- 0 1
+modulate --name "prophet osc b pw control law out to prophet osc b saw b phase" "prophet osc b pw control law" "out" "prophet osc b saw b" "phase" -- 0.05 0.9500000000000001
+combines "prophet osc b pw control law out to prophet osc b saw b phase" adds
+insert "control" free --name "prophet osc b lo control" --flow "Prophet-5"
+setting "prophet osc b lo control" type "choice"
+setting "prophet osc b lo control" label "oscillator B low frequency"
+setting "prophet osc b lo control" category "Oscillator B"
+setting "prophet osc b lo control" description "On, oscillator B drops 6 octaves, below hearing: an LFO in each voice for Poly-Mod, about 6.9 Hz from A 4 with the keyboard off and frequency at 0, from 1.7 to 27 Hz over the frequency's travel."
+setting "prophet osc b lo control" options "off, on"
+set "prophet osc b lo control" "choice" -- 1
+modulate --name "prophet osc b lo control option 2 to prophet osc b saw pitch" "prophet osc b lo control" "option 2" "prophet osc b saw" "pitch" -- 0 -72
+modulate --name "prophet osc b lo control option 2 to prophet osc b saw b pitch" "prophet osc b lo control" "option 2" "prophet osc b saw b" "pitch" -- 0 -72
+modulate --name "prophet osc b lo control option 2 to prophet osc b tri pitch" "prophet osc b lo control" "option 2" "prophet osc b tri" "pitch" -- 0 -72
+insert "control" free --name "prophet osc b kbd control" --flow "Prophet-5"
+setting "prophet osc b kbd control" type "choice"
+setting "prophet osc b kbd control" label "oscillator B keyboard"
+setting "prophet osc b kbd control" category "Oscillator B"
+setting "prophet osc b kbd control" description "Off, oscillator B ignores the keys and stays where its frequency puts it from A 4, a drone, or in low frequency an LFO at one rate for every key."
+setting "prophet osc b kbd control" options "off, on"
+set "prophet osc b kbd control" "choice" -- 2
+insert "gain" free --name "prophet osc b unkeyed" --flow "Prophet-5"
+connect "note" "pitch" "prophet osc b unkeyed" "audio"
+modulate --name "prophet osc b kbd control option 1 to prophet osc b unkeyed amplitude" "prophet osc b kbd control" "option 1" "prophet osc b unkeyed" "amplitude" -- 0 1
+modulate --name "prophet osc b unkeyed audio to prophet osc b saw pitch" "prophet osc b unkeyed" "audio" "prophet osc b saw" "pitch" -- 1 -1
+modulate --name "prophet osc b unkeyed audio to prophet osc b saw b pitch" "prophet osc b unkeyed" "audio" "prophet osc b saw b" "pitch" -- 1 -1
+modulate --name "prophet osc b unkeyed audio to prophet osc b tri pitch" "prophet osc b unkeyed" "audio" "prophet osc b tri" "pitch" -- 1 -1
+insert "white noise" free --name "prophet noise" --flow "Prophet-5"
+voicing "prophet noise" per-voice
+setting "prophet noise" stereo off
+insert "gain" free --name "prophet mixer" --flow "Prophet-5"
+insert "control" free --name "prophet mix osc a control" --flow "Prophet-5"
+setting "prophet mix osc a control" type "number"
+setting "prophet mix osc a control" label "mixer oscillator A"
+setting "prophet mix osc a control" category "Mixer"
+setting "prophet mix osc a control" description "From 0 to 10: how much oscillator A goes into the filter. With both oscillators past about 7 the filter is pushed into a little saturation."
+setting "prophet mix osc a control" lowest -- 0
+setting "prophet mix osc a control" highest -- 10
+set "prophet mix osc a control" "value" -- 7
+insert "gain" free --name "prophet mix osc a level" --flow "Prophet-5"
+connect "prophet osc a wave" "audio" "prophet mix osc a level" "audio"
+set "prophet mix osc a level" "amplitude" -- 0
+insert "function" free --name "prophet mix osc a control law" --flow "Prophet-5"
+setting "prophet mix osc a control law" formula "0.6 * x"
+modulate --name "prophet mix osc a control value to prophet mix osc a control law x" "prophet mix osc a control" "value" "prophet mix osc a control law" "x" -- 0 1
+modulate --name "prophet mix osc a control law out to prophet mix osc a level amplitude" "prophet mix osc a control law" "out" "prophet mix osc a level" "amplitude" -- 0.0 0.6
+combines "prophet mix osc a control law out to prophet mix osc a level amplitude" adds
+connect "prophet mix osc a level" "audio" "prophet mixer" "audio"
+insert "control" free --name "prophet mix osc b control" --flow "Prophet-5"
+setting "prophet mix osc b control" type "number"
+setting "prophet mix osc b control" label "mixer oscillator B"
+setting "prophet mix osc b control" category "Mixer"
+setting "prophet mix osc b control" description "From 0 to 10: how much oscillator B goes into the filter. With both oscillators past about 7 the filter is pushed into a little saturation."
+setting "prophet mix osc b control" lowest -- 0
+setting "prophet mix osc b control" highest -- 10
+set "prophet mix osc b control" "value" -- 7
+insert "gain" free --name "prophet mix osc b level" --flow "Prophet-5"
+connect "prophet osc b wave" "audio" "prophet mix osc b level" "audio"
+set "prophet mix osc b level" "amplitude" -- 0
+insert "function" free --name "prophet mix osc b control law" --flow "Prophet-5"
+setting "prophet mix osc b control law" formula "0.6 * x"
+modulate --name "prophet mix osc b control value to prophet mix osc b control law x" "prophet mix osc b control" "value" "prophet mix osc b control law" "x" -- 0 1
+modulate --name "prophet mix osc b control law out to prophet mix osc b level amplitude" "prophet mix osc b control law" "out" "prophet mix osc b level" "amplitude" -- 0.0 0.6
+combines "prophet mix osc b control law out to prophet mix osc b level amplitude" adds
+connect "prophet mix osc b level" "audio" "prophet mixer" "audio"
+insert "control" free --name "prophet mix noise control" --flow "Prophet-5"
+setting "prophet mix noise control" type "number"
+setting "prophet mix noise control" label "mixer noise"
+setting "prophet mix noise control" category "Mixer"
+setting "prophet mix noise control" description "From 0 to 10: how much noise goes into the filter. With both oscillators past about 7 the filter is pushed into a little saturation."
+setting "prophet mix noise control" lowest -- 0
+setting "prophet mix noise control" highest -- 10
+set "prophet mix noise control" "value" -- 0
+insert "gain" free --name "prophet mix noise level" --flow "Prophet-5"
+connect "prophet noise" "audio" "prophet mix noise level" "audio"
+set "prophet mix noise level" "amplitude" -- 0
+insert "function" free --name "prophet mix noise control law" --flow "Prophet-5"
+setting "prophet mix noise control law" formula "0.4 * x"
+modulate --name "prophet mix noise control value to prophet mix noise control law x" "prophet mix noise control" "value" "prophet mix noise control law" "x" -- 0 1
+modulate --name "prophet mix noise control law out to prophet mix noise level amplitude" "prophet mix noise control law" "out" "prophet mix noise level" "amplitude" -- 0.0 0.4
+combines "prophet mix noise control law out to prophet mix noise level amplitude" adds
+connect "prophet mix noise level" "audio" "prophet mixer" "audio"
+insert "ladder low pass 24 dB" free --name "prophet vcf" --flow "Prophet-5"
+connect "prophet mixer" "audio" "prophet vcf" "audio"
+insert "function" free --name "prophet cutoff octaves" --flow "Prophet-5"
+setting "prophet cutoff octaves" range any
+setting "prophet cutoff octaves" formula "2 ^ x"
+set "prophet vcf" "cutoff" -- 20
+modulate --name "prophet cutoff octaves out to prophet vcf cutoff" "prophet cutoff octaves" "out" "prophet vcf" "cutoff" -- 0.5 2
+combines "prophet cutoff octaves out to prophet vcf cutoff" multiplies
+insert "control" free --name "prophet cutoff control" --flow "Prophet-5"
+setting "prophet cutoff control" type "number"
+setting "prophet cutoff control" label "filter cutoff"
+setting "prophet cutoff control" category "Filter"
+setting "prophet cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4 before the envelope, keyboard, and modulation move it."
+setting "prophet cutoff control" lowest -- 0
+setting "prophet cutoff control" highest -- 10
+set "prophet cutoff control" "value" -- 7
+modulate --name "prophet cutoff control value to prophet cutoff octaves x" "prophet cutoff control" "value" "prophet cutoff octaves" "x" -- 0 10
+insert "control" free --name "prophet resonance control" --flow "Prophet-5"
+setting "prophet resonance control" type "number"
+setting "prophet resonance control" label "filter resonance"
+setting "prophet resonance control" category "Filter"
+setting "prophet resonance control" description "From 0 to 10: a peak at the cutoff, ringing on its own near 10. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)}."
+setting "prophet resonance control" lowest -- 0
+setting "prophet resonance control" highest -- 10
+set "prophet resonance control" "value" -- 0
+set "prophet vcf" "Q" -- 0
+insert "function" free --name "prophet resonance control law" --flow "Prophet-5"
+setting "prophet resonance control law" formula "0.5 * 800 ^ (x ^ 1.5)"
+modulate --name "prophet resonance control value to prophet resonance control law x" "prophet resonance control" "value" "prophet resonance control law" "x" -- 0 1
+modulate --name "prophet resonance control law out to prophet vcf Q" "prophet resonance control law" "out" "prophet vcf" "Q" -- 0.5 400.0
+combines "prophet resonance control law out to prophet vcf Q" adds
+insert "control" free --name "prophet env amount control" --flow "Prophet-5"
+setting "prophet env amount control" type "number"
+setting "prophet env amount control" label "filter envelope amount"
+setting "prophet env amount control" category "Filter"
+setting "prophet env amount control" description "From 0 to 10: how far the filter envelope opens the cutoff, an octave a step. At {value}, {value} octaves at the envelope's top."
+setting "prophet env amount control" lowest -- 0
+setting "prophet env amount control" highest -- 10
+set "prophet env amount control" "value" -- 4
+insert "gain" free --name "prophet filter env depth" --flow "Prophet-5"
+connect "prophet filter env" "level" "prophet filter env depth" "audio"
+set "prophet filter env depth" "amplitude" -- 0
+insert "function" free --name "prophet env amount control law" --flow "Prophet-5"
+setting "prophet env amount control law" formula "x"
+modulate --name "prophet env amount control value to prophet env amount control law x" "prophet env amount control" "value" "prophet env amount control law" "x" -- 0 1
+modulate --name "prophet env amount control law out to prophet filter env depth amplitude" "prophet env amount control law" "out" "prophet filter env depth" "amplitude" -- 0.0 1.0
+combines "prophet env amount control law out to prophet filter env depth amplitude" adds
+modulate --name "prophet filter env depth audio to prophet cutoff octaves x" "prophet filter env depth" "audio" "prophet cutoff octaves" "x" -- -10 10
+modulate --name "prophet pm to filter audio to prophet cutoff octaves x" "prophet pm to filter" "audio" "prophet cutoff octaves" "x" -- -4 4
+modulate --name "prophet wheel to filter audio to prophet cutoff octaves x" "prophet wheel to filter" "audio" "prophet cutoff octaves" "x" -- -3 3
+insert "control" free --name "prophet keyboard control" --flow "Prophet-5"
+setting "prophet keyboard control" type "choice"
+setting "prophet keyboard control" label "filter keyboard"
+setting "prophet keyboard control" category "Filter"
+setting "prophet keyboard control" description "How far the cutoff follows the keys: off; half, half an octave for each octave; or full, so the resonance whistles in tune."
+setting "prophet keyboard control" options "off, half, full"
+set "prophet keyboard control" "choice" -- 3
+insert "gain" free --name "prophet keyboard tracking" --flow "Prophet-5"
+connect "note" "pitch" "prophet keyboard tracking" "audio"
+set "prophet keyboard tracking" "amplitude" -- 0
+modulate --name "prophet keyboard control option 2 to prophet keyboard tracking amplitude" "prophet keyboard control" "option 2" "prophet keyboard tracking" "amplitude" -- 0 0.5
+combines "prophet keyboard control option 2 to prophet keyboard tracking amplitude" adds
+modulate --name "prophet keyboard control option 3 to prophet keyboard tracking amplitude" "prophet keyboard control" "option 3" "prophet keyboard tracking" "amplitude" -- 0 1
+combines "prophet keyboard control option 3 to prophet keyboard tracking amplitude" adds
+modulate --name "prophet keyboard tracking audio to prophet cutoff octaves x" "prophet keyboard tracking" "audio" "prophet cutoff octaves" "x" -- -0.08333333333333333 0.08333333333333333
+insert "control" free --name "prophet filter attack control" --flow "Prophet-5"
+setting "prophet filter attack control" type "number"
+setting "prophet filter attack control" label "filter attack"
+setting "prophet filter attack control" category "Filter envelope"
+setting "prophet filter attack control" description "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds."
+setting "prophet filter attack control" lowest -- 0
+setting "prophet filter attack control" highest -- 10
+set "prophet filter attack control" "value" -- 0
+insert "function" free --name "prophet filter attack control law" --flow "Prophet-5"
+setting "prophet filter attack control law" formula "0.001 * 10000 ^ x"
+modulate --name "prophet filter attack control value to prophet filter attack control law x" "prophet filter attack control" "value" "prophet filter attack control law" "x" -- 0 1
+modulate --name "prophet filter attack control law out to prophet filter env attack" "prophet filter attack control law" "out" "prophet filter env" "attack" -- 0.001 10.0
+combines "prophet filter attack control law out to prophet filter env attack" adds
+insert "control" free --name "prophet filter decay control" --flow "Prophet-5"
+setting "prophet filter decay control" type "number"
+setting "prophet filter decay control" label "filter decay"
+setting "prophet filter decay control" category "Filter envelope"
+setting "prophet filter decay control" description "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "prophet filter decay control" lowest -- 0
+setting "prophet filter decay control" highest -- 10
+set "prophet filter decay control" "value" -- 5
+insert "function" free --name "prophet filter decay control law" --flow "Prophet-5"
+setting "prophet filter decay control law" formula "0.001 * 10000 ^ x"
+modulate --name "prophet filter decay control value to prophet filter decay control law x" "prophet filter decay control" "value" "prophet filter decay control law" "x" -- 0 1
+modulate --name "prophet filter decay control law out to prophet filter env decay" "prophet filter decay control law" "out" "prophet filter env" "decay" -- 0.001 10.0
+combines "prophet filter decay control law out to prophet filter env decay" adds
+insert "control" free --name "prophet filter sustain control" --flow "Prophet-5"
+setting "prophet filter sustain control" type "number"
+setting "prophet filter sustain control" label "filter sustain"
+setting "prophet filter sustain control" category "Filter envelope"
+setting "prophet filter sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "prophet filter sustain control" lowest -- 0
+setting "prophet filter sustain control" highest -- 10
+set "prophet filter sustain control" "value" -- 3
+insert "function" free --name "prophet filter sustain control law" --flow "Prophet-5"
+setting "prophet filter sustain control law" formula "x"
+modulate --name "prophet filter sustain control value to prophet filter sustain control law x" "prophet filter sustain control" "value" "prophet filter sustain control law" "x" -- 0 1
+modulate --name "prophet filter sustain control law out to prophet filter env sustain" "prophet filter sustain control law" "out" "prophet filter env" "sustain" -- 0.0 1.0
+combines "prophet filter sustain control law out to prophet filter env sustain" adds
+insert "control" free --name "prophet filter release control" --flow "Prophet-5"
+setting "prophet filter release control" type "number"
+setting "prophet filter release control" label "filter release"
+setting "prophet filter release control" category "Filter envelope"
+setting "prophet filter release control" description "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "prophet filter release control" lowest -- 0
+setting "prophet filter release control" highest -- 10
+set "prophet filter release control" "value" -- 4
+insert "function" free --name "prophet filter release control law" --flow "Prophet-5"
+setting "prophet filter release control law" formula "0.001 * 10000 ^ x"
+modulate --name "prophet filter release control value to prophet filter release control law x" "prophet filter release control" "value" "prophet filter release control law" "x" -- 0 1
+modulate --name "prophet filter release control law out to prophet filter env release" "prophet filter release control law" "out" "prophet filter env" "release" -- 0.001 10.0
+combines "prophet filter release control law out to prophet filter env release" adds
+set "prophet filter env" "attack" -- 0
+set "prophet filter env" "decay" -- 0
+set "prophet filter env" "sustain" -- 0
+set "prophet filter env" "release" -- 0
+insert "control" free --name "prophet amplifier attack control" --flow "Prophet-5"
+setting "prophet amplifier attack control" type "number"
+setting "prophet amplifier attack control" label "amplifier attack"
+setting "prophet amplifier attack control" category "Amplifier envelope"
+setting "prophet amplifier attack control" description "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds."
+setting "prophet amplifier attack control" lowest -- 0
+setting "prophet amplifier attack control" highest -- 10
+set "prophet amplifier attack control" "value" -- 0
+insert "function" free --name "prophet amplifier attack control law" --flow "Prophet-5"
+setting "prophet amplifier attack control law" formula "0.001 * 10000 ^ x"
+modulate --name "prophet amplifier attack control value to prophet amplifier attack control law x" "prophet amplifier attack control" "value" "prophet amplifier attack control law" "x" -- 0 1
+modulate --name "prophet amplifier attack control law out to prophet amp env attack" "prophet amplifier attack control law" "out" "prophet amp env" "attack" -- 0.001 10.0
+combines "prophet amplifier attack control law out to prophet amp env attack" adds
+insert "control" free --name "prophet amplifier decay control" --flow "Prophet-5"
+setting "prophet amplifier decay control" type "number"
+setting "prophet amplifier decay control" label "amplifier decay"
+setting "prophet amplifier decay control" category "Amplifier envelope"
+setting "prophet amplifier decay control" description "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "prophet amplifier decay control" lowest -- 0
+setting "prophet amplifier decay control" highest -- 10
+set "prophet amplifier decay control" "value" -- 5
+insert "function" free --name "prophet amplifier decay control law" --flow "Prophet-5"
+setting "prophet amplifier decay control law" formula "0.001 * 10000 ^ x"
+modulate --name "prophet amplifier decay control value to prophet amplifier decay control law x" "prophet amplifier decay control" "value" "prophet amplifier decay control law" "x" -- 0 1
+modulate --name "prophet amplifier decay control law out to prophet amp env decay" "prophet amplifier decay control law" "out" "prophet amp env" "decay" -- 0.001 10.0
+combines "prophet amplifier decay control law out to prophet amp env decay" adds
+insert "control" free --name "prophet amplifier sustain control" --flow "Prophet-5"
+setting "prophet amplifier sustain control" type "number"
+setting "prophet amplifier sustain control" label "amplifier sustain"
+setting "prophet amplifier sustain control" category "Amplifier envelope"
+setting "prophet amplifier sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "prophet amplifier sustain control" lowest -- 0
+setting "prophet amplifier sustain control" highest -- 10
+set "prophet amplifier sustain control" "value" -- 8
+insert "function" free --name "prophet amplifier sustain control law" --flow "Prophet-5"
+setting "prophet amplifier sustain control law" formula "x"
+modulate --name "prophet amplifier sustain control value to prophet amplifier sustain control law x" "prophet amplifier sustain control" "value" "prophet amplifier sustain control law" "x" -- 0 1
+modulate --name "prophet amplifier sustain control law out to prophet amp env sustain" "prophet amplifier sustain control law" "out" "prophet amp env" "sustain" -- 0.0 1.0
+combines "prophet amplifier sustain control law out to prophet amp env sustain" adds
+insert "control" free --name "prophet amplifier release control" --flow "Prophet-5"
+setting "prophet amplifier release control" type "number"
+setting "prophet amplifier release control" label "amplifier release"
+setting "prophet amplifier release control" category "Amplifier envelope"
+setting "prophet amplifier release control" description "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "prophet amplifier release control" lowest -- 0
+setting "prophet amplifier release control" highest -- 10
+set "prophet amplifier release control" "value" -- 4
+insert "function" free --name "prophet amplifier release control law" --flow "Prophet-5"
+setting "prophet amplifier release control law" formula "0.001 * 10000 ^ x"
+modulate --name "prophet amplifier release control value to prophet amplifier release control law x" "prophet amplifier release control" "value" "prophet amplifier release control law" "x" -- 0 1
+modulate --name "prophet amplifier release control law out to prophet amp env release" "prophet amplifier release control law" "out" "prophet amp env" "release" -- 0.001 10.0
+combines "prophet amplifier release control law out to prophet amp env release" adds
+set "prophet amp env" "attack" -- 0
+set "prophet amp env" "decay" -- 0
+set "prophet amp env" "sustain" -- 0
+set "prophet amp env" "release" -- 0
+insert "gain" free --name "prophet vca" --flow "Prophet-5"
+connect "prophet vcf" "audio" "prophet vca" "audio"
+modulate --name "prophet amp env level to prophet vca amplitude" "prophet amp env" "level" "prophet vca" "amplitude" -- 0 1
+set "prophet vca" "dB" -- 1.5
+connect "prophet vca" "audio" "voice sum" "audio"

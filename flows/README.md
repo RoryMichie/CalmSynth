@@ -116,3 +116,86 @@ At its defaults (saw, VCF 6 with envelope 4 and keyboard 5, ENV 0, 5, 6, 4, chor
 * The chorus's swing is a sine, the Juno's a triangle; no BBD hiss or its high cut.
 * Not made: the bender's DCO and VCF amounts (the patch's bend range bends the pitch), the LFO trigger, and the key transpose.
 
+## 4. Prophet-5
+
+prophet5.py, prophet5.calmflow: the Sequential Circuits Prophet-5, Rev 3, its panel's sections as categories, left to right. Knobs are 0 to 10 but for the oscillators' frequencies and B's fine, which are in semitones.
+
+### 4.1. The panel
+
+* **Poly-Mod:** filter envelope and oscillator B, 0 to 10, how much of each goes into Poly-Mod, summed; frequency A, PW A, and filter, each off or on, where the sum goes. Into frequency A it moves A's pitch by up to 4 octaves at 10, the filter envelope sweeping it up and oscillator B frequency-modulating it at audio rate; into PW A, the pulse's width by up to 45 percent of the cycle; into the filter, the cutoff by up to 4 octaves.
+* **LFO:** frequency, 0.1 to 20 Hz in equal ratios; saw, triangle, and square, each off or on, summed where several are on; source mix, the LFO at 0 to noise at 10; frequency A, frequency B, PW A, PW B, and filter, each off or on. The modulation wheel is the amount: nothing reaches anything until it is raised. At its top the pitches bend an octave either way, the widths swing 40 percent of the cycle, and the cutoff moves 3 octaves either way, for each wave on.
+* **Oscillator A:** frequency, -24 to 24 semitones in whole semitones, as the Prophet's knob steps; saw and pulse, each off or on; pulse width, a square at 5, narrowing to 5 percent of the cycle at 0 and 95 at 10; sync, off or on, A starting its cycle afresh with each of B's.
+* **Oscillator B:** frequency, as A's; fine, a semitone either way; saw, triangle, and pulse, each off or on; pulse width, as A's; low frequency, off or on, B 6 octaves down, an LFO in each voice; keyboard, off or on, off leaving B where its frequency puts it from A 4.
+* **Mixer:** oscillator A, oscillator B, and noise, 0 to 10.
+* **Filter:** cutoff, 20 Hz at 0 and an octave a step, at A 4; resonance, a Q from 0.5 to 400, by `0.5 * 800 ^ (x ^ 1.5)`, ringing near 10; envelope amount, an octave a step; keyboard, off, half, or full.
+* **Filter envelope** and **Amplifier envelope:** attack, decay, and release, 1 ms to 10 s in equal ratios, the decay and release as falls of 60 dB; sustain.
+
+### 4.2. How it is made
+
+* Each oscillator is analog.py's pulse pair, a saw and a pulse from two reads of one saw, running free; B has a triangle as a third oscillator, given every pitch B's saw is, so the three stay locked. Every pitch knob is a function `round(x)` (the fine, `x`) added into the pitches.
+* Sync is the wavetable oscillator's hard sync on both of A's reads, fed B's saw's phase through a gain the switch opens: closed, the sync input rests at 0 and never rises through it. Both reads reset alike, so the pulse keeps its width under sync.
+* Poly-Mod is a gain summing the filter envelope and B's waves as switched (before the mixer), each by its amount; a gain for each destination, opened by its switch, carries the sum into A's pitch (semitones, 48 a unit), A's second read's phase (the width), and the cutoff's sum of octaves.
+* The LFO is three VA oscillators shared by every voice, a rate law into each, each wave by a gain its switch opens; the source mix fades between their sum and a mono white noise. The wheel is a gain per voice whose amplitude is the note's mod wheel, then a gain to each destination opened by its switch. The mod wheel comes from the note by a plain connection into a gain, then a modulation inside the flow: a modulation straight from the note belongs to the patch and is left behind when the flow is saved.
+* Low frequency adds -72 semitones to B's pitches; keyboard off takes the note's pitch away from them, as the Minimoog's oscillator 3 control does.
+* The mixer sums the three, each oscillator at up to 0.6 and the noise up to 0.4, into the ladder's 24 dB low pass (docs/modules/filters/ladder.md) at no added drive: its tanh meets the sum as it is, so two oscillators near 10 lean into it a little. The cutoff is summed in octaves from 20 Hz: the knob, the envelope by its amount, Poly-Mod, the wheel, and the keyboard by half or all of the note's pitch.
+* The amplifier envelope multiplies a gain at +1.5 dB into the voice sum. Both envelopes' decays and releases are exponential.
+
+### 4.3. Measured
+
+At its defaults (A and B saws at 7, B 8 cents up, cutoff 7 with envelope amount 4 and keyboard full, filter envelope 0, 5, 3, 4, amplifier 0, 5, 8, 4), C3 for 1.5 s: -21.0 LUFS integrated, true peak -12.1 dBTP; a chord of four notes -14.3 LUFS, peak -4.0 dB. The cutoff at C3 rests at 710 Hz held and reaches 3044 Hz at the envelope's top. A's pulse at width 5 has every even harmonic 56 dB or more below the first; at 1.11, 15 percent, the 6th and 7th fall into the notch at 1 / 0.15. A a fifth up and synced plays at B's pitch (C3 and 8 cents); its pulse, a square read 1.5 cycles each of B's, becomes a pulse of two thirds with every third harmonic 43 dB down, so the two reads stay locked under sync. Poly-Mod's filter envelope at 10 into frequency A takes C3 to 2093 Hz, 4 octaves, at the envelope's top. The wheel at its top with the triangle into frequency A swings C3 from 65.4 to 261.6 Hz. B in low frequency with the keyboard off reads 6.9 Hz at every key. The filter envelope's attack at 5 reaches its top at 0.100 s; the amplifier's decay at 7.5 falls 60 dB in 0.90 s against the 1.0 s the law gives. Resonance from 0 to 10 at C3 brightens the sound from 280 Hz to 1.21 kHz and raises it 6.9 LU.
+
+### 4.4. Not yet heard, and open
+
+* Not heard by Rory.
+* Chosen, not measured from a Prophet: the depths of Poly-Mod (4 octaves at 10 into a pitch or the cutoff, 45 percent into the width) and of the wheel (an octave, 40 percent, 3 octaves); the LFO's range; the envelopes' 1 ms to 10 s; the cutoff's 20 Hz base and the resonance's law; low frequency's 6 octaves; the mixer's levels and how far they drive the filter.
+* Poly-Mod into frequency A is exponential, as the Prophet's is, so oscillator B swinging A's pitch also pulls its mean pitch sharp: a triangle swinging d octaves either way multiplies the mean frequency by (2^d - 2^-d) / (2 d ln 2), about 2 semitones at an amount of 3. A player retunes A, as on the Prophet.
+* Several LFO waves on are summed, so their depth adds; the Prophet's sum is the same, but its levels are not measured.
+* Not made: the Prophet's glide, unison, and voice count (the patch's), the release switch, the external filter input, the oscillators' drift and the voices' differences of tuning and filter, and the tuning knob.
+
+## 5. MS-20
+
+ms20.py, ms20.calmflow: the Korg MS-20, its panel's sections as categories, left to right. Knobs are 0 to 10 but VCO 2's pitch, which is in semitones. It was monophonic: the patch is set to mono, and its portamento is the patch's glide. The patch panel on the right is not made; what it normals without a cable is wired.
+
+### 5.1. The panel
+
+* **Modulation generator:** waveform, 0 to 10, the shape from a falling ramp at 0 through a triangle at 5 to a rising ramp at 10, and a pulse whose width follows it, from 2 to 98 percent; frequency, 0.1 to 50 Hz in equal ratios, one generator for every voice; MG output, triangle or pulse, which of the two the frequency modulation and the filters hear.
+* **Frequency modulation:** MG amount, up to an octave either way, by the square of the knob so vibrato sits low on it; EG 1 amount, up to four octaves up at EG 1's top, by the square of the knob. Both bend both VCOs.
+* **VCO 1:** waveform, triangle, saw, pulse, or white noise; scale, 32', 16', 8', 4'; pulse width, a square at 0 narrowing to 5 percent at 10, heard only with the pulse.
+* **VCO 2:** waveform, saw, square, narrow pulse (10 percent), or ring, VCO 1's pulse times VCO 2's square; scale, 16', 8', 4', 2'; pitch, an octave either way, continuous.
+* **Mixer:** VCO 1 level and VCO 2 level.
+* **High pass filter** and **Low pass filter:** cutoff frequency, 20 Hz at 0 and an octave a step, to 20 kHz at 10; peak, the resonance; MG/T.EXT, the modulation generator moving the cutoff up to 4 octaves either way; EG 2/EXT, EG 2 raising it an octave a step at its top.
+* **EG 1:** delay time, up to 3 s by the square of the knob; attack time, 0.5 ms to 4 s; release time, 2 ms to 10 s, a fall of 60 dB. It rises after the delay over the attack, holds at its top while the key is held, and falls over the release.
+* **EG 2:** hold time, up to 3 s by the square of the knob, the top kept that long after the attack; attack time, 0.5 ms to 4 s; decay time, 2 ms to 10 s to the sustain; sustain level; release time, 2 ms to 10 s; the decay and release as falls of 60 dB. EG 2 is the VCA's and both filters'.
+* **Master:** master volume, as it comes at 5, twice at 10.
+
+### 5.2. How it is made
+
+* The modulation generator is two wavetable oscillators for all voices, key tracking 0, running free, each of 33 frames by formula, the waveform knob moving the frame: a triangle rising from -1 to 1 over the share z of its cycle and falling over the rest, and a pulse high for 0.02 + 0.96 z of it, so the pulse is high while the triangle rises. The MG output switch opens one into a gain that the frequency modulation and both filters' MG amounts hear.
+* VCO 1 is analog.py's pulse pair, the pulse's second read moved from half a cycle to 0.05 by the pulse width knob, beside a one-frame triangle and a white noise. VCO 2 is a pulse pair for its saw and square, and a third read of its saw a tenth of a cycle on for the narrow pulse. Every oscillator runs free. Each scale is the choice's number into the pitch, 12 semitones a step. Each waveform choice opens one gain into its VCO's level, which the mixer knob sets from 0 to 1.
+* The ring is a gain carrying VCO 2's square, its amplitude multiplied by VCO 1's pulse, both swinging -1 to 1, so it is the two squares' product as the MS-20's ring is; at the pulse width knob's 0 that is an exclusive or of two squares, metallic once the VCOs are apart and a constant where they are at one pitch in phase.
+* The mixer reaches the filters through a gain of 0.3, so one VCO at 10 meets the Korg 35's saturation where it begins to hold the low pass's peak down, and both well up drive it hard.
+* The filters are the Korg 35 high pass and then low pass in series (docs/modules/filters/korg-35.md), each 12 dB an octave with saturation 1 in its loop. Each cutoff is summed in octaves (analog.py's `octaves`), resting at 20 Hz, the knob, the MG amount by a gain, and EG 2 by its amount by a gain added into x. The peak is the resonance from 0 to 1, a feedback from 0 to 1.96 of the 2 at which the filter would oscillate. Neither follows the keys: the MS-20 has no key tracking but by a cable.
+* EG 1 is an envelope of attack, sustain at 1, and release; its gate is multiplied by a second envelope rising straight to 1 over twice the delay time, which crosses the gate's 0.5 when the delay is over, so EG 1 opens then and closes with the key. EG 2 is an envelope with its hold input, the knob's hold. EG 2's level multiplies the VCA's amplitude; the master volume's gain is the last before the voice sum.
+
+### 5.3. Measured
+
+At its defaults (VCO 1 saw at 8' and level 10, VCO 2 off, the high pass at 0, the low pass at 6 with peak 3 and EG 2/EXT 3, EG 2 0, 0, 5, 6, 3, master 5), C3 for 1.5 s: -21.0 LUFS integrated, true peak -13.4 dBTP. The low pass cutoff rests at 1280 Hz, reaches 10.2 kHz at EG 2's top and holds at 4.46 kHz at its sustain. A loud mono note, VCO 1 pulse and VCO 2 square at 10, the low pass peak at 10 and EG 2/EXT 4: from C1 to C5, -16.4 to -9.4 LUFS, true peak -4.0 to -5.4 dBTP. Master 10 is 6 dB louder, and on that note peaks at 2 dBTP.
+
+* VCO 1 at C3, low pass at 6: the triangle's second harmonic 91 dB below the first and its third 22 dB; the saw's second and third 6.6 and 10.2 dB; the pulse at width 0, a square, its second 92 dB and its third 9.6 dB below the first. At pulse width 5 (27.5 percent) the fourth harmonic falls into the notch at 1 / 0.275, 19.6 dB down; at 10 (5 percent) the second and fourth are within 0.5 dB of the first. White noise's centroid is 2.85 kHz through the low pass at 1280 Hz.
+* VCO 1's scales at C3 read 32.70, 65.41, 130.81, and 261.63 Hz; VCO 2's 65.41, 130.81, 261.63, and 523.25 Hz. VCO 2's pitch at -12, -7, 0, 7, and 12 semitones reads 65.41, 87.31, 130.81, 196.00, and 261.63 Hz. The ring with VCO 2 a fifth up reads its pitch at 65.36 Hz, the two pitches' difference, with odd harmonics only; at one pitch it reads -44 LUFS, the product of two squares in phase being a constant that the high pass takes out.
+* The modulation generator's frequency at 0, 5, and 10 is 0.1, 2.24, and 50 Hz. Its output rises for 0.1, 50, and 99.9 percent of each cycle at waveform 0, 5, and 10. The ramps overshoot to 1.148 at their jump, the table's 1024 harmonics ringing there, where the triangle stays within 1.
+* MG amount 10 bends C3 from 65.41 to 261.6 Hz, an octave either way. EG 1 with delay 5 and attack 5 stays at 0 until 0.75 s and reaches its top at 0.795 s, the delay and the attack's 45 ms; EG 1 amount 5 then raises both VCOs an octave.
+* EG 2 with hold 5 (0.75 s) and decay 3 stays at its top to past 0.5 s and is at its sustain of 0.6 by 1 s.
+* The low pass MG/T.EXT at 10 moves the cutoff from 80 Hz to 20.5 kHz about its 1280, 4 octaves either way, at the generator's rate.
+* The low pass peak swept at a cutoff of 970 Hz, VCO 1's saw at 10, from 0 to 10: -20.4 to -16.9 LUFS, the centroid 203 to 521 Hz, the true peak -14.2 to -6.9 dBTP. The saturation holds the peak down as the level into the filter rises: with the peak at 10, the third octave at the cutoff stands 9 dB above its neighbours with a saw of 0.1 going in, 2 dB below the loudest band at 0.3, 7 dB at 0.5, and 15 dB at 0.8. With nothing going in the filter is silent at 10: Surge's Korg 35 holds its feedback below oscillation.
+* The high pass peak at 10 with its cutoff at 640 Hz and the low pass open: the third octave at 630 Hz 10 dB above its neighbours, and the note 6.6 LU louder than at 0.
+
+### 5.4. Not yet heard, and open
+
+* Not heard by Rory.
+* The laws of the knobs are chosen, not measured from an MS-20: the generator's 0.1 to 50 Hz, the depths of the frequency modulation and of the filters' MG and EG 2 amounts, the envelopes' times, the peak's straight line to the Korg 35's resonance, the narrow pulse's 10 percent, and the level of 0.3 into the filters.
+* The ring is the two pulses' product whatever VCO 1's waveform, VCO 1's pulse at the width its knob sets; read from the MS-20's circuit it may be fixed squares.
+* The generator's ramps overshoot by 15 percent at their jump, and a pulse output used for pitch rings likewise; a table made with fewer harmonics, or a sigma factor on them, would hold them to their ends.
+* The Korg 35 does not oscillate on its own at peak 10, where an MS-20's filter whistles with nothing going in.
+* EG 2's hold keeps the envelope's top after the attack; the MS-20's hold may instead lengthen a short key's gate.
+* Not made: the patch panel and everything only it reaches (external signal processor, sample and hold, the modulation VCA, the generator's outputs to anything but its normalled places, EG 1's reversed output, the filters' key tracking by cable, the external inputs), the master tune, and the keyboard's portamento knob, which the patch's glide stands for.
