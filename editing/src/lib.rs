@@ -289,6 +289,7 @@ fn message(
                         SmartGlide::Off => protocol::SmartGlide::Off,
                         SmartGlide::Retarget => protocol::SmartGlide::Retarget,
                         SmartGlide::Nearest => protocol::SmartGlide::Nearest,
+                        SmartGlide::FromLast => protocol::SmartGlide::FromLast,
                     },
                     window: glide.window,
                 }
@@ -878,6 +879,7 @@ pub fn edit_with(
                 protocol::SmartGlide::Off => SmartGlide::Off,
                 protocol::SmartGlide::Retarget => SmartGlide::Retarget,
                 protocol::SmartGlide::Nearest => SmartGlide::Nearest,
+                protocol::SmartGlide::FromLast => SmartGlide::FromLast,
             },
             window: poly_glide.window,
         })),

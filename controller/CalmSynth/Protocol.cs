@@ -164,6 +164,7 @@ public enum SmartGlide
     [JsonStringEnumMemberName("off")] Off,
     [JsonStringEnumMemberName("retarget")] Retarget,
     [JsonStringEnumMemberName("nearest")] Nearest,
+    [JsonStringEnumMemberName("from_last")] FromLast,
 }
 
 /// <summary>How a patch glides: by a time in seconds, or a rate in
@@ -733,7 +734,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 37;
+    public const uint Version = 38;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -6,7 +6,7 @@ use crate::document::{End, ModuleId};
 use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
 use crate::plan::{Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
-    ChordMove, ChordMoves, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
+    ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
     OldNotes, Polyphony, SmartGlide, fade_samples,
 };
 
@@ -1037,9 +1037,14 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
             play_mono(voices, running, change, now);
         }
         Played::Pressed { key, velocity } if voices.gliding() => {
-            let (window, mode) = (voices.window, voices.poly_glide.mode);
+            let rules = ChordRules {
+                window: voices.window,
+                mode: voices.poly_glide.mode,
+                glide: voices.glide,
+                sample_rate: voices.sample_rate,
+            };
             let (chords, view) = voices.chords_and_view();
-            let moves = chords.press(now, key, velocity, window, mode, &view);
+            let moves = chords.press(now, key, velocity, &rules, &view);
             make_moves(voices, running, &moves, now);
         }
         Played::Pressed { key, velocity } => {
@@ -1106,7 +1111,7 @@ pub fn random_of(pressed: u64) -> f32 {
     (z >> 40) as f32 / (1u64 << 23) as f32 - 1.0
 }
 
-/// What a chord sees of the voices: which are held, where their pitch is, and which glide.
+/// What a chord sees of the voices: which are held, and where their pitch is and is going.
 struct ChordView<'a> {
     voices: usize,
     sounding: &'a [usize],
@@ -1130,17 +1135,14 @@ impl ChordVoices for ChordView<'_> {
         self.let_go[usize::from(self.keys[voice])]
     }
 
-    fn pitch(&self, voice: usize) -> f64 {
-        self.gliders[voice].pitch()
-    }
-
-    fn gliding(&self, voice: usize) -> bool {
-        self.gliders[voice].gliding()
+    fn glider(&self, voice: usize) -> Glider {
+        self.gliders[voice]
     }
 }
 
 /// Does what a chord asks: a voice taken glides to its key legato, told its note has moved the
-/// first time the chord takes it; a note started is pressed as any is.
+/// first time the chord takes it; a note started is pressed as any is, and one begun from a pitch
+/// sets out from there.
 fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMoves, now: u64) {
     for change in moves.iter() {
         match change {
@@ -1164,6 +1166,20 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
             ChordMove::Start { key, velocity } => {
                 let (voice, first) = voices.press(key, velocity);
                 running.note_on(voice, first, now, voices.time_seed);
+            }
+            ChordMove::Begin {
+                key,
+                velocity,
+                glider,
+                slot,
+            } => {
+                let (voice, first) = voices.press(key, velocity);
+                voices.gliders[voice] = glider;
+                voices.notes[voice].frequency = glider.frequency();
+                running.note_on(voice, first, now, voices.time_seed);
+                if let Some(slot) = slot {
+                    voices.chords.began(slot, voice);
+                }
             }
         }
     }

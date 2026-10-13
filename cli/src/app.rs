@@ -321,7 +321,7 @@ enum Action {
     Mono { how: MonoArg },
     /// How the patch glides: by time in seconds, or by rate in semitones a second; its halfway,
     /// how far of the way the pitch has gone halfway through, 0 to 1, 0.5 a straight line; or
-    /// always on or off, a mono note after a gap gliding from the last.
+    /// always on or off, a note after a gap gliding from the last, mono or by smart glide.
     Glide { by: GlideByArg, amount: String },
     /// The most notes held at once, or all.
     Held { held: String },
@@ -500,6 +500,8 @@ enum SmartGlideArg {
     Off,
     Retarget,
     Nearest,
+    /// Each note a voice of its own, setting out from the note struck last.
+    FromLast,
 }
 
 #[derive(Args)]
@@ -2483,6 +2485,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                     SmartGlideArg::Off => protocol::SmartGlide::Off,
                     SmartGlideArg::Retarget => protocol::SmartGlide::Retarget,
                     SmartGlideArg::Nearest => protocol::SmartGlide::Nearest,
+                    SmartGlideArg::FromLast => protocol::SmartGlide::FromLast,
                 },
                 window: window.unwrap_or(patch.poly_glide.window),
             },

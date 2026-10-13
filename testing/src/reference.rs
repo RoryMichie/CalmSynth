@@ -20,7 +20,7 @@ use std::collections::VecDeque;
 
 use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::polyphony::{
-    ChordMove, ChordVoices, OldNotes, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
+    ChordMove, ChordRules, ChordVoices, OldNotes, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
 };
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
@@ -400,7 +400,12 @@ pub fn render_one_sample_at_a_time(
     // polyphony.rs as the engine plays them.
     let poly_glide = document.poly_glide();
     let gliding = !polyphony.is_mono() && poly_glide.mode != SmartGlide::Off;
-    let window = (poly_glide.window * config.sample_rate).round() as u64;
+    let rules = ChordRules {
+        window: (poly_glide.window * config.sample_rate).round() as u64,
+        mode: poly_glide.mode,
+        glide: document.glide(),
+        sample_rate: config.sample_rate,
+    };
     let mut gliders = vec![Glider::new(); running];
     let mut chords = Chords::new();
     // For each key, whether the patch has heard its release since it was last pressed; and how
@@ -502,6 +507,8 @@ pub fn render_one_sample_at_a_time(
                 .map(|event| Work::Played(event.played)),
         );
         while let Some(item) = work.pop_front() {
+            // A note begun from a pitch: where it sets out, and the place the chord is told of.
+            let mut begun = None;
             let (played, through_chord) = match item {
                 Work::Played(played) => {
                     match played {
@@ -512,6 +519,15 @@ pub fn render_one_sample_at_a_time(
                     (played, gliding)
                 }
                 Work::Start { key, velocity } => (Played::Pressed { key, velocity }, false),
+                Work::Begin {
+                    key,
+                    velocity,
+                    glider,
+                    slot,
+                } => {
+                    begun = Some((glider, slot));
+                    (Played::Pressed { key, velocity }, false)
+                }
                 Work::Take { voice, key, fresh } => {
                     gliders[voice].glide_to(key, &document.glide(), config.sample_rate);
                     keys[voice] = key;
@@ -551,8 +567,7 @@ pub fn render_one_sample_at_a_time(
                             gliders: &gliders,
                             let_go: &let_go,
                         };
-                        let moves =
-                            chords.press(time as u64, key, velocity, window, poly_glide.mode, &view);
+                        let moves = chords.press(time as u64, key, velocity, &rules, &view);
                         for (at, change) in moves.iter().enumerate() {
                             work.insert(at, Work::from(change));
                         }
@@ -685,6 +700,13 @@ pub fn render_one_sample_at_a_time(
                         notes[voice].frequency = mono.frequency();
                     }
                     global[0] = notes[voice];
+                    if let Some((glider, slot)) = begun {
+                        gliders[voice] = glider;
+                        notes[voice].frequency = glider.frequency();
+                        if let Some(slot) = slot {
+                            chords.began(slot, voice);
+                        }
+                    }
                     for module in 0..placed.len() {
                         let voice = if placed[module].per_voice { voice } else { 0 };
                         modules[module].note_on_at(voice, first, time as u64, 0);
@@ -1065,6 +1087,7 @@ enum Work {
     Played(Played),
     Take { voice: usize, key: u8, fresh: bool },
     Start { key: u8, velocity: f32 },
+    Begin { key: u8, velocity: f32, glider: Glider, slot: Option<usize> },
 }
 
 impl From<ChordMove> for Work {
@@ -1072,6 +1095,17 @@ impl From<ChordMove> for Work {
         match change {
             ChordMove::Take { voice, key, fresh } => Self::Take { voice, key, fresh },
             ChordMove::Start { key, velocity } => Self::Start { key, velocity },
+            ChordMove::Begin {
+                key,
+                velocity,
+                glider,
+                slot,
+            } => Self::Begin {
+                key,
+                velocity,
+                glider,
+                slot,
+            },
         }
     }
 }
@@ -1099,11 +1133,7 @@ impl ChordVoices for View<'_> {
         self.let_go[usize::from(self.keys[voice])]
     }
 
-    fn pitch(&self, voice: usize) -> f64 {
-        self.gliders[voice].pitch()
-    }
-
-    fn gliding(&self, voice: usize) -> bool {
-        self.gliders[voice].gliding()
+    fn glider(&self, voice: usize) -> Glider {
+        self.gliders[voice]
     }
 }

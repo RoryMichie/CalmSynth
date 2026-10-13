@@ -1067,11 +1067,29 @@ public sealed partial class PatchTreeTests
         ui.Expect("glide by time");
         ui.Press("down");
         ui.Expect("glide time 0.1 seconds");
-        // The halfway, and no always: that is mono's.
+        // The halfway, and always, which smart glide has as mono has.
         ui.Press("down");
         ui.Expect("glide halfway 0.5");
         ui.Press("down");
+        ui.Expect("glide always off");
+        ui.Press("down");
         ui.Expect("release hold 0 milliseconds");
+    }
+
+    [Fact]
+    public void SmartGlideFromTheLastNoteHasNoChordWindow()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            ThePatch() with { PolyGlide = new PolyGlide(SmartGlide.FromLast, 0.05) })));
+        ui.Wait(50);
+        ui.Press("end");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("smart glide from the last note");
+        ui.Press("down");
+        ui.Expect("glide by time");
     }
 
     [Fact]

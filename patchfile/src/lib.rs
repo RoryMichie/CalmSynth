@@ -186,7 +186,7 @@ pub struct SavedAudio {
     pub data: String,
 }
 
-/// Smart poly glide: "retarget" or "nearest", and the chord window in seconds.
+/// Smart poly glide: "retarget", "nearest", or "from last", and the chord window in seconds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPolyGlide {
     pub mode: String,
@@ -539,6 +539,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 SmartGlide::Off => None,
                 SmartGlide::Retarget => Some("retarget"),
                 SmartGlide::Nearest => Some("nearest"),
+                SmartGlide::FromLast => Some("from last"),
             };
             mode.map(|mode| SavedPolyGlide {
                 mode: mode.into(),
@@ -725,6 +726,7 @@ pub fn load_finding(
         let mode = match glide.mode.as_str() {
             "retarget" => SmartGlide::Retarget,
             "nearest" => SmartGlide::Nearest,
+            "from last" => SmartGlide::FromLast,
             other => return Err(format!("smart glide cannot be {other}")),
         };
         document

@@ -198,10 +198,13 @@ pub enum Edit {
     SetFadeTime {
         seconds: f64,
     },
-    /// Smart poly glide, off, retargeting, or nearest, with a short window.
+    /// Smart poly glide, off, retargeting, nearest, or from the last note, with a short window
+    /// and a short glide, gliding always or not.
     SetPolyGlide {
         mode: usize,
         window: f64,
+        time: f64,
+        always: bool,
     },
     /// Mono, gliding or retriggering, and a glide short enough to be heard in a test, straight
     /// or bent, gliding always or not.
@@ -597,10 +600,22 @@ impl Edit {
             Self::SetFadeTime { seconds } => {
                 let _ = document.set_fade_time(seconds);
             }
-            Self::SetPolyGlide { mode, window } => {
-                use calmsynth_engine::polyphony::{PolyGlide, SmartGlide};
-                let mode = [SmartGlide::Off, SmartGlide::Retarget, SmartGlide::Nearest][mode % 3];
+            Self::SetPolyGlide {
+                mode,
+                window,
+                time,
+                always,
+            } => {
+                use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, SmartGlide};
+                let modes = [SmartGlide::Off, SmartGlide::Retarget, SmartGlide::Nearest, SmartGlide::FromLast];
+                let mode = modes[mode % modes.len()];
                 let _ = document.set_poly_glide(PolyGlide { mode, window });
+                let _ = document.set_glide(Glide {
+                    by: GlideBy::Time,
+                    time,
+                    always,
+                    ..document.glide()
+                });
             }
         }
     }
@@ -896,7 +911,14 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => (0usize..3).prop_map(|old_notes| Edit::SetOldNotes { old_notes }),
         1 => (1usize..4).prop_map(|spares| Edit::SetSpares { spares }),
         1 => (0.0001f64..0.006).prop_map(|seconds| Edit::SetFadeTime { seconds }),
-        1 => (0usize..3, 0.0f64..0.01).prop_map(|(mode, window)| Edit::SetPolyGlide { mode, window }),
+        1 => (0usize..4, 0.0f64..0.01, 0.0f64..0.005, any::<bool>()).prop_map(|(mode, window, time, always)| {
+            Edit::SetPolyGlide {
+                mode,
+                window,
+                time,
+                always,
+            }
+        }),
         1 => (
             any::<(bool, bool, bool)>(),
             0.0f64..0.005,

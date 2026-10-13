@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 37;
+pub const PROTOCOL: u32 = 38;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,6 +267,8 @@ pub enum SmartGlide {
     Off,
     Retarget,
     Nearest,
+    /// Each note a voice of its own, setting out from the note struck last.
+    FromLast,
 }
 
 /// How a mono patch plays a key pressed while another is held.
@@ -307,8 +309,8 @@ pub struct Glide {
     /// How far of the way the pitch has gone halfway through the glide's time, 0 to 1, 0.5 a
     /// straight line. Since version 37.
     pub halfway: f64,
-    /// Mono: a key pressed with none held glides from where the last note's pitch is. Since
-    /// version 37.
+    /// A note begun with no key held glides: mono, from where the last note's pitch is, and by
+    /// smart glide, from the last chord's. Since version 37; smart glide's since 38.
     pub always: bool,
 }
 

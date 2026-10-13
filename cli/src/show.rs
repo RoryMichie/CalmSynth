@@ -164,8 +164,9 @@ fn patch_line(patch: &Patch) -> String {
                 SmartGlide::Off => line += ", smart glide off",
                 SmartGlide::Retarget => line += ", smart glide retargeting",
                 SmartGlide::Nearest => line += ", smart glide nearest",
+                SmartGlide::FromLast => line += ", smart glide from the last note",
             }
-            if patch.poly_glide.mode != SmartGlide::Off {
+            if matches!(patch.poly_glide.mode, SmartGlide::Retarget | SmartGlide::Nearest) {
                 line += &format!(
                     ", chord window {}",
                     amount(patch.poly_glide.window, "seconds")
@@ -186,7 +187,7 @@ fn patch_line(patch: &Patch) -> String {
             line += &format!(", glide halfway {}", patch.glide.halfway);
         }
     }
-    if patch.mono == Some(Mono::Glide) && patch.glide.always {
+    if gliding && patch.glide.always {
         line += ", glide always";
     }
     line += &format!(", release hold {}", amount(patch.release_hold, "seconds"));

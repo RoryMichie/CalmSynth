@@ -1002,7 +1002,8 @@ internal sealed partial class PatchView(
             polyphony.Children.Add(Node("poly-smart", Part.SmartGlide, NoModule,
                 $"smart glide {SmartGlides[(int)patch.PolyGlide.Mode]}"));
         }
-        if (smart)
+        // The chord window, for the modes that make chords.
+        if (smart && patch.PolyGlide.Mode != SmartGlide.FromLast)
         {
             var window = Math.Round(patch.PolyGlide.Window * 1000, 3);
             var node = Node("poly-window", Part.ChordWindow, NoModule,
@@ -1028,8 +1029,7 @@ internal sealed partial class PatchView(
             halfway.Said = Number(glide.Halfway);
             Arrived(halfway.Key, glide.Halfway);
             polyphony.Children.Add(halfway);
-            if (patch.Mono == Mono.Glide)
-                polyphony.Children.Add(Node("poly-always", Part.GlideAlways, NoModule,
+            polyphony.Children.Add(Node("poly-always", Part.GlideAlways, NoModule,
                     glide.Always ? "glide always on" : "glide always off"));
         }
         // Last, for every polyphony: how long a key's release is held back.
@@ -1168,7 +1168,7 @@ internal sealed partial class PatchView(
         ["mono with glide", "mono retriggering", .. Enumerable.Range(2, 63).Select(n => $"{n} voices")];
 
     /// <summary>Smart glide's list, in the order of its modes.</summary>
-    private static readonly string[] SmartGlides = ["off", "retargeting", "nearest"];
+    private static readonly string[] SmartGlides = ["off", "retargeting", "nearest", "from the last note"];
 
     private static string Spoken(Patch patch) => patch.Mono switch
     {
