@@ -1439,6 +1439,11 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 glide.always = true;
                 made(session, Command::SetGlide { glide })?;
             }
+            Step::GlideFromLast => {
+                let window = session.patch().poly_glide.window;
+                let poly_glide = protocol::PolyGlide { mode: protocol::SmartGlide::FromLast, window };
+                made(session, Command::SetPolyGlide { poly_glide })?;
+            }
             Step::InsertFlow { file } => {
                 made(session, Command::InsertFlow { path: absolute(Path::new(file)), flow: None, place: None, replace: None })?;
                 // Everything the flow brought, by its name.
@@ -2739,6 +2744,7 @@ mod tests {
             Step::GlideTime(0.0123),
             Step::GlideHalfway(0.0312),
             Step::GlideAlways,
+            Step::GlideFromLast,
             Step::Mute(s("Osc A")),
             Step::Bypass(s("Delay")),
         ];

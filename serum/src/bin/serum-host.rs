@@ -170,7 +170,39 @@ fn main() {
             }
             w.finalize().unwrap();
         }
-        _ => eprintln!("serum-host params|map|state|render ..."),
+        Some("phrase") => {
+            // A phrase of notes that overlap or not, each key@start:held in seconds, joined by
+            // commas, at velocity 100, played twice and the second kept, as render plays them,
+            // its start on a bar: `serum-host phrase <preset.fxp> <out.wav> 48@0:1.5,60@0.5:1 <tail>`.
+            plugin.set_chunk(fxp_chunk(&std::fs::read(&args[1]).unwrap()).unwrap());
+            let notes: Vec<(f64, u8, f64)> = args[3]
+                .split(',')
+                .map(|note| {
+                    let (key, rest) = note.split_once('@').unwrap();
+                    let (start, held) = rest.split_once(':').unwrap();
+                    (start.parse().unwrap(), key.parse().unwrap(), held.parse().unwrap())
+                })
+                .collect();
+            let tail: f64 = args.get(4).map_or(2.0, |t| t.parse().unwrap());
+            let length = notes.iter().map(|&(start, _, held)| start + held).fold(0.0, f64::max) + tail;
+            let span = (length * rate) as usize;
+            let bar = 2 * rate as usize;
+            let first = rate as usize + (bar - (rate as usize) % bar) % bar;
+            let kept = first + span + (bar - (first + span) % bar) % bar;
+            let played: Vec<_> = [first, kept]
+                .into_iter()
+                .flat_map(|at| notes.iter().map(move |&(start, key, held)| (at + (start * rate) as usize, key, 100u8, (held * rate) as usize)))
+                .collect();
+            let [l, r] = plugin.render(&played, kept + span, 32);
+            let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+            let mut w = hound::WavWriter::create(output(&args[2]), spec).unwrap();
+            for t in kept..l.len() {
+                w.write_sample(l[t]).unwrap();
+                w.write_sample(r[t]).unwrap();
+            }
+            w.finalize().unwrap();
+        }
+        _ => eprintln!("serum-host params|map|state|render|phrase ..."),
     }
 }
 
@@ -359,6 +391,8 @@ fn read(path: &str) {
     let p = Patch::read(&chunk.state).unwrap();
     println!("{} by {}, version {}, {} bytes", p.name, p.author, p.version, chunk.state.len());
     println!("tables: {:?}", p.tables);
+    let port = params::PARAMS.iter().position(|q| q.0 == "PortTime").and_then(|i| p.params.get(i)).copied().unwrap_or(0.0);
+    println!("mono {}, portamento {:.4} s, always {}", p.mono, 8.0 * f64::from(port).powi(5), p.glide_always);
     for m in &p.mods {
         let source = calmsynth_serum::patch::SOURCES.get(m.source as usize).copied().unwrap_or("?");
         println!("slot {}: {source} to {} by {} out {}, aux {}, bipolar {}, {:?}", m.slot + 1, params::PARAMS[m.destination as usize].0, m.amount, m.output, m.aux, m.bipolar, m.aux_mode);

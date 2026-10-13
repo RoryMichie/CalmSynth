@@ -71,8 +71,10 @@ pub enum Step {
     GlideTime(f64),
     /// The glide's halfway, how far the pitch has gone halfway through, 0 to 1.
     GlideHalfway(f64),
-    /// A mono note after a gap glides from the last.
+    /// A note after a gap glides from the last.
     GlideAlways,
+    /// Smart glide from the last note: Serum's poly portamento.
+    GlideFromLast,
     /// A module muted: a source Serum has off, kept for the player to turn on.
     Mute(String),
     /// A module bypassed: an effect or the filter Serum has off, kept likewise.
@@ -111,6 +113,7 @@ impl Step {
             Step::GlideTime(seconds) => format!("glide time {}", n(*seconds)),
             Step::GlideHalfway(halfway) => format!("glide halfway {}", n(*halfway)),
             Step::GlideAlways => "glide always on".into(),
+            Step::GlideFromLast => "smart-glide from-last".into(),
             Step::Mute(module) => format!("mute {}", q(module)),
             Step::Bypass(module) => format!("bypass {}", q(module)),
             Step::InsertFlow { file } => format!("insert-flow {}", q(file)),
@@ -705,25 +708,28 @@ impl Builder {
         if (up.round() - down.round()).abs() > 0.5 {
             self.say(format!("The pitch wheel bends {} up and {} down in Serum; here {} both ways.", n(up.round()), n(down.round()), n(range)));
         }
+        // Serum's portamento: mono, legato; poly, each note from the last struck, which is smart
+        // glide from the last note (docs/engine/voices.md, section 7.2).
         let glide = 8.0 * p(patch, "PortTime").powi(5);
+        let glides = glide > 0.0005;
         if patch.mono {
-            self.step(Step::Mono { glide: glide > 0.0005 });
-            if glide > 0.0005 {
-                self.step(Step::GlideTime(glide));
-                // Serum's curve knob c bends the glide by k = 5 ln((1 - c) / c), which is
-                // CalmSynth's bend of a halfway c^2.5 / (c^2.5 + (1 - c)^2.5) (reference/serum-
-                // preset.md, section 2.5), held within 0.001 of either end as the glide holds it.
-                let c = f64::from(p(patch, "PortCurve")).clamp(0.0, 1.0);
-                if (c - 0.5).abs() > 1e-6 {
-                    let halfway = c.powf(2.5) / (c.powf(2.5) + (1.0 - c).powf(2.5));
-                    self.step(Step::GlideHalfway(halfway.clamp(0.001, 0.999)));
-                }
-                if patch.glide_always {
-                    self.step(Step::GlideAlways);
-                }
+            self.step(Step::Mono { glide: glides });
+        } else if glides {
+            self.step(Step::GlideFromLast);
+        }
+        if glides {
+            self.step(Step::GlideTime(glide));
+            // Serum's curve knob c bends the glide by k = 5 ln((1 - c) / c), which is
+            // CalmSynth's bend of a halfway c^2.5 / (c^2.5 + (1 - c)^2.5) (reference/serum-
+            // preset.md, section 2.5), held within 0.001 of either end as the glide holds it.
+            let c = f64::from(p(patch, "PortCurve")).clamp(0.0, 1.0);
+            if (c - 0.5).abs() > 1e-6 {
+                let halfway = c.powf(2.5) / (c.powf(2.5) + (1.0 - c).powf(2.5));
+                self.step(Step::GlideHalfway(halfway.clamp(0.001, 0.999)));
             }
-        } else if glide > 0.0005 {
-            self.say(format!("Serum glides its {:.0} ms between notes of a chord; CalmSynth glides only mono.", glide * 1000.0));
+            if patch.glide_always {
+                self.step(Step::GlideAlways);
+            }
         }
         let _ = std::fs::create_dir_all(&places.scratch);
         // Each Serum parameter used, to its target; what is modulated is gathered first, so that
@@ -1701,5 +1707,28 @@ mod tests {
         // Unmoved, no map of Var: the width is in the cutoffs.
         let still = imported(&bandreject(Vec::new()));
         assert!(!still.iter().any(|step| matches!(step, Step::Insert { name, .. } if name.starts_with("Fil Var knob"))));
+    }
+
+    /// Poly with portamento is smart glide from the last note, with the glide's time, curve,
+    /// and Always; poly without it glides not at all; mono with it glides legato.
+    #[test]
+    fn poly_portamento_glides_from_the_last_note() {
+        let mut patch = bandreject(Vec::new());
+        patch.params[index("PortTime")] = 0.5;
+        patch.params[index("PortCurve")] = 0.25;
+        patch.glide_always = true;
+        let steps = imported(&patch);
+        let glide = steps.iter().position(|step| *step == Step::GlideFromLast).expect("smart glide from the last note");
+        assert!(!steps.iter().any(|step| matches!(step, Step::Mono { .. })));
+        let after = &steps[glide..];
+        assert!(after.iter().any(|step| matches!(step, Step::GlideTime(t) if (t - 0.25).abs() < 1e-6)));
+        assert!(after.iter().any(|step| matches!(step, Step::GlideHalfway(h) if (h - 0.0605).abs() < 1e-3)));
+        assert!(after.contains(&Step::GlideAlways));
+        patch.params[index("PortTime")] = 0.0;
+        assert!(!imported(&patch).iter().any(|step| matches!(step, Step::GlideFromLast | Step::GlideTime(_))));
+        patch.params[index("PortTime")] = 0.5;
+        patch.mono = true;
+        let mono = imported(&patch);
+        assert!(mono.contains(&Step::Mono { glide: true }) && !mono.contains(&Step::GlideFromLast));
     }
 }
