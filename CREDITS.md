@@ -1,6 +1,6 @@
 # Credits
 
-CalmSynth is licensed under GPL-3.0-only; the text is in `LICENSE`. Most of it is Rory Michie's, written with Claude. Some of it is ported from, or follows the code of, two GPL synthesizers and two GPL plugins, all released under GPL-3.0-or-later, which CalmSynth takes at version 3; and from Mutable Instruments' Clouds, under the MIT licence, which allows its use in a GPL work so long as its notice is kept, as section 4 keeps it. This file says which parts, as GPL-3 section 5 asks of a modified work. Every file named here has been changed from its source: translated from C++ into Rust, run one channel at a time where the source runs several voices at once in SIMD, and reshaped to CalmSynth's modules. Each file's own header comment names what it follows, and its git history dates the changes, from 28 September 2026 on.
+CalmSynth is licensed under GPL-3.0-only; the text is in `LICENSE`. Most of it is Rory Michie's, written with Claude. Some of it is ported from, or follows the code of, two GPL synthesizers and two GPL plugins, all released under GPL-3.0-or-later, which CalmSynth takes at version 3; from Mutable Instruments' Clouds, under the MIT licence, which allows its use in a GPL work so long as its notice is kept, as section 4 keeps it; and from Dexed, GPL-3.0-or-later, and the msfa engine within it, under the Apache License 2.0, which is compatible with GPL-3 so long as its notice is kept and changes are said, as section 5 does. This file says which parts, as GPL-3 section 5 asks of a modified work. Every file named here has been changed from its source: translated from C++ into Rust, run one channel at a time where the source runs several voices at once in SIMD, and reshaped to CalmSynth's modules. Each file's own header comment names what it follows, and its git history dates the changes, from 28 September 2026 on.
 
 # 1. Surge XT
 
@@ -45,6 +45,13 @@ Copyright 2014 Emilie Gillet; github.com/pichenettes/eurorack, as Surge's fork o
 * `dsp/src/clouds/pvoc.rs`: the phase vocoder, its STFT, and its frame transformation (clouds/dsp/pvoc).
 * `dsp/src/clouds/util.rs`: Clouds' lookup tables, worked out from clouds/resources/lookup_tables.py; and stmlib's state-variable filter, cosine oscillator, random numbers, soft limiter, semitone tables, Carmack's inverse square root, and fast_atan2r with its table.
 
-# 5. Descriptions
+# 5. Dexed and msfa
+
+Dexed: copyright 2013-2025 Pascal Gauthier; github.com/asb2m10/dexed, GPL-3.0-or-later. Its engine, msfa (source/msfa): copyright 2012-2013 Google Inc. and 2016-2025 Pascal Gauthier, under the Apache License 2.0 (apache.org/licenses/LICENSE-2.0), whose notice is this: "Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License. Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License." The changes: translated from C++ into Rust; the LFO's speed and delay read every block from the module's inputs; an envelope taking new rates and levels while it runs; the operators' sines and gains in floating point where msfa's and the Mark I core's are fixed point. Ported 13 October 2026.
+
+* `engine/src/modules/dx7.rs`: the DX7's laws, from msfa's env.cc (the envelope, its held segments and the jump at its attack), pitchenv.cc (the pitch envelope), lfo.cc (the LFO, its waves, and its delay), dx7note.cc (output level, velocity, keyboard level and rate scaling, the coarse, fine, fixed, and detune laws, the pitch and amplitude modulations, and the sensitivities), fm_core.cc (the 32 algorithms' buses), and sin.cc (the LFO's sine table); and from Dexed's Mark I core (source/engine/EngineMkI.cpp) its attenuation, its silence, and its feedback of algorithms 4, 6, and 32. `engine/src/modules/fm.rs` runs them as the classic FM kit's DX7 laws, in Dx7Note::compute's order, and the DX7 LFO as a module.
+* `dx7/src/lib.rs`: the unpacking of a bank's packed voices, as Dexed's source/core/Cartridge.cpp does it.
+
+# 6. Descriptions
 
 `reference/vital-oscillator.md` and `reference/ladder-filters.md` describe what Vital's and Surge's code does, read from their source, with short excerpts of it.

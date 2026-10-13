@@ -1,6 +1,8 @@
 //! The classic FM kit: so many operators, each a wave read at a phase, run from the highest
 //! numbered down to the first in one loop, each feeding the one it is set to feed, or the
-//! output; feedback a one-sample delay inside the loop. docs/modules/kits/classic-fm.md has the design.
+//! output; feedback a one-sample delay inside the loop. Under the DX7's laws, six operators in
+//! one of its 32 algorithms, each with the DX7's envelope and levels, and its pitch envelope and
+//! LFO (engine/src/modules/dx7.rs). docs/modules/kits/classic-fm.md has the design.
 
 use std::sync::Arc;
 
@@ -11,6 +13,7 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing, lasting, lasting_options,
 };
+use crate::modules::dx7::{self, Algorithm, Envelope, PitchEnvelope};
 use crate::modules::Retrigger;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -141,6 +144,121 @@ impl Operator {
     }
 }
 
+/// The laws a kit plays by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Laws {
+    /// Its own: each operator's ratio or frequency, index, and feedback as its inputs say, its
+    /// routing as its settings say, and its envelopes outside it.
+    Free,
+    /// The DX7's: six operators in one of its 32 algorithms, each with its own envelope, output
+    /// level, scaling, and frequency in the DX7's numbers, with its pitch envelope and LFO inside
+    /// (docs/modules/kits/classic-fm.md, section 4).
+    Dx7,
+}
+
+/// One of a DX7 operator's inputs: its part of the name after "operator N", the lowest and
+/// highest it takes, and where it rests, as the DX7's initial voice has it.
+struct Dx7Part {
+    name: &'static str,
+    lowest: f32,
+    highest: f32,
+    rest: f32,
+}
+
+const fn part(name: &'static str, lowest: f32, highest: f32, rest: f32) -> Dx7Part {
+    Dx7Part { name, lowest, highest, rest }
+}
+
+/// A DX7 operator's 21 inputs, in the order of the DX7's panel: its oscillator, its envelope,
+/// its keyboard scaling, and its levels. Operator 1's output level rests at 99, the others' at 0.
+const DX7_OPERATOR: [Dx7Part; 21] = [
+    part("oscillator mode", 0.0, 1.0, 0.0),
+    part("frequency coarse", 0.0, 31.0, 1.0),
+    part("frequency fine", 0.0, 99.0, 0.0),
+    part("detune", -7.0, 7.0, 0.0),
+    part("EG rate 1", 0.0, 99.0, 99.0),
+    part("EG rate 2", 0.0, 99.0, 99.0),
+    part("EG rate 3", 0.0, 99.0, 99.0),
+    part("EG rate 4", 0.0, 99.0, 99.0),
+    part("EG level 1", 0.0, 99.0, 99.0),
+    part("EG level 2", 0.0, 99.0, 99.0),
+    part("EG level 3", 0.0, 99.0, 99.0),
+    part("EG level 4", 0.0, 99.0, 0.0),
+    part("break point", 0.0, 99.0, 39.0),
+    part("left curve", 0.0, 3.0, 0.0),
+    part("right curve", 0.0, 3.0, 0.0),
+    part("left depth", 0.0, 99.0, 0.0),
+    part("right depth", 0.0, 99.0, 0.0),
+    part("rate scaling", 0.0, 7.0, 0.0),
+    part("output level", 0.0, 99.0, 0.0),
+    part("velocity sensitivity", 0.0, 7.0, 0.0),
+    part("amplitude modulation sensitivity", 0.0, 3.0, 0.0),
+];
+
+/// Where each of a DX7 operator's inputs is among its 21.
+mod op {
+    pub const MODE: usize = 0;
+    pub const COARSE: usize = 1;
+    pub const FINE: usize = 2;
+    pub const DETUNE: usize = 3;
+    pub const RATE: usize = 4;
+    pub const LEVEL: usize = 8;
+    pub const BREAK_POINT: usize = 12;
+    pub const LEFT_CURVE: usize = 13;
+    pub const RIGHT_CURVE: usize = 14;
+    pub const LEFT_DEPTH: usize = 15;
+    pub const RIGHT_DEPTH: usize = 16;
+    pub const RATE_SCALING: usize = 17;
+    pub const OUTPUT_LEVEL: usize = 18;
+    pub const VELOCITY: usize = 19;
+    pub const AMPLITUDE: usize = 20;
+}
+
+/// The DX7 voice's own inputs, each with the category the controller shows it under. The LFO is
+/// one for the whole instrument, a DX7 LFO module outside the kit, whose wave and fade come in.
+const DX7_VOICE: [(Dx7Part, &str); 24] = [
+    (part("algorithm", 1.0, 32.0, 1.0), ""),
+    (part("feedback", 0.0, 7.0, 0.0), ""),
+    (part("oscillator key sync", 0.0, 1.0, 1.0), ""),
+    (part("pitch EG rate 1", 0.0, 99.0, 99.0), "pitch EG"),
+    (part("pitch EG rate 2", 0.0, 99.0, 99.0), "pitch EG"),
+    (part("pitch EG rate 3", 0.0, 99.0, 99.0), "pitch EG"),
+    (part("pitch EG rate 4", 0.0, 99.0, 99.0), "pitch EG"),
+    (part("pitch EG level 1", 0.0, 99.0, 50.0), "pitch EG"),
+    (part("pitch EG level 2", 0.0, 99.0, 50.0), "pitch EG"),
+    (part("pitch EG level 3", 0.0, 99.0, 50.0), "pitch EG"),
+    (part("pitch EG level 4", 0.0, 99.0, 50.0), "pitch EG"),
+    (part("LFO", -1.0, 1.0, 0.0), "LFO"),
+    (part("LFO fade", 0.0, 1.0, 0.0), "LFO"),
+    (part("LFO pitch modulation depth", 0.0, 99.0, 0.0), "LFO"),
+    (part("LFO amplitude modulation depth", 0.0, 99.0, 0.0), "LFO"),
+    (part("LFO pitch modulation sensitivity", 0.0, 7.0, 3.0), "LFO"),
+    (part("modulation wheel range", 0.0, 99.0, 0.0), "modulation wheel"),
+    (part("modulation wheel pitch", 0.0, 1.0, 0.0), "modulation wheel"),
+    (part("modulation wheel amplitude", 0.0, 1.0, 0.0), "modulation wheel"),
+    (part("modulation wheel EG bias", 0.0, 1.0, 0.0), "modulation wheel"),
+    (part("aftertouch range", 0.0, 99.0, 0.0), "aftertouch"),
+    (part("aftertouch pitch", 0.0, 1.0, 0.0), "aftertouch"),
+    (part("aftertouch amplitude", 0.0, 1.0, 0.0), "aftertouch"),
+    (part("aftertouch EG bias", 0.0, 1.0, 0.0), "aftertouch"),
+];
+
+/// Where each of the DX7 voice's inputs is among its 24.
+mod voice {
+    pub const ALGORITHM: usize = 0;
+    pub const FEEDBACK: usize = 1;
+    pub const KEY_SYNC: usize = 2;
+    pub const PITCH_RATE: usize = 3;
+    pub const PITCH_LEVEL: usize = 7;
+    pub const LFO: usize = 11;
+    pub const LFO_FADE: usize = 12;
+    pub const LFO_PITCH_DEPTH: usize = 13;
+    pub const LFO_AMPLITUDE_DEPTH: usize = 14;
+    pub const PITCH_SENSITIVITY: usize = 15;
+    pub const WHEEL: usize = 16;
+    pub const AFTERTOUCH: usize = 20;
+}
+
 /// The classic FM kit. The operators are numbered from 1 as the player sees them, and from 0
 /// here; operator N runs first and feeds down, so a path from an operator to one above it can
 /// only be feedback, a sample late.
@@ -150,6 +268,7 @@ pub struct FmKit {
     pub pitch: f32,
     pub retrigger: Retrigger,
     pub operators: Vec<Operator>,
+    pub laws: Laws,
 }
 
 impl FmKit {
@@ -181,6 +300,32 @@ impl FmKit {
         1 + k
     }
 
+    /// Under the DX7's laws, input `part` of operator `k`, from 0, among the 21 each operator has
+    /// after the six operators' own five.
+    pub const fn dx7_operator(k: usize, part: usize) -> usize {
+        1 + Self::PORTS * 6 + DX7_OPERATOR.len() * k + part
+    }
+
+    /// Under the DX7's laws, input `part` of the voice's own, after every operator's.
+    pub const fn dx7_voice(part: usize) -> usize {
+        1 + Self::PORTS * 6 + DX7_OPERATOR.len() * 6 + part
+    }
+
+    /// Under the DX7's laws, the input of operator `k` by its part's name, "EG rate 1".
+    pub fn dx7_operator_port(k: usize, name: &str) -> Option<usize> {
+        DX7_OPERATOR.iter().position(|p| p.name == name).map(|part| Self::dx7_operator(k, part))
+    }
+
+    /// Under the DX7's laws, the voice's input by its name, "LFO speed".
+    pub fn dx7_voice_port(name: &str) -> Option<usize> {
+        DX7_VOICE.iter().position(|(p, _)| p.name == name).map(Self::dx7_voice)
+    }
+
+    /// The DX7's initial voice: six operators under its laws, operator 1 alone heard, a sine.
+    pub fn dx7() -> Self {
+        Self { laws: Laws::Dx7, ..Self::stack(6) }
+    }
+
     /// So many operators as a stack: each feeds the one below it at an index of 1, and the first
     /// is the carrier.
     pub fn stack(operators: usize) -> Self {
@@ -188,6 +333,7 @@ impl FmKit {
         Self {
             pitch: 0.0,
             retrigger: Retrigger::EveryNote,
+            laws: Laws::Free,
             operators: (0..operators)
                 .map(|k| Operator {
                     destination: if k == 0 {
@@ -264,11 +410,85 @@ struct Kit {
     /// What this sample's operators above have fed each operator, in radians, and each
     /// operator's output this sample.
     scratch: Box<[f32]>,
+    /// Under the DX7's laws, what the voice keeps besides.
+    dx7: Option<Box<Dx7Voice>>,
 }
 
 impl Kit {
     fn storage(operators: usize) -> (usize, usize, usize) {
         (2 * operators, 2 * 2 * operators, 2 * operators)
+    }
+}
+
+/// Where the attenuation of an operator starts that has not sounded: the Mark I core's silence.
+const UNHEARD: i32 = 16383;
+
+/// What a voice keeps under the DX7's laws.
+struct Dx7Voice {
+    sample_rate: f64,
+    envelopes: [Envelope; 6],
+    pitch: PitchEnvelope,
+    /// Each operator's attenuation at the end of the block, as the Mark I core keeps it.
+    attenuation: [i32; 6],
+    /// Each operator's amplitude now, and what it is multiplied by each sample of the block, so
+    /// that it goes from one block's attenuation to the next in equal steps of decibels.
+    amplitude: [f32; 6],
+    step: [f32; 6],
+    /// Whether the operator is heard at either end of the block; one that is not gives nothing.
+    sounding: [bool; 6],
+    /// Each operator's frequency as a multiple of the pitch, or in hertz where it is fixed.
+    factor: [f32; 6],
+    fixed: [bool; 6],
+    algorithm: Algorithm,
+    algorithm_number: usize,
+    /// What the averaged feedback is multiplied by, in cycles.
+    feedback: f32,
+    /// Samples until the next block begins.
+    countdown: usize,
+    /// The key and velocity the note began with, as MIDI numbers.
+    key: i32,
+    velocity: i32,
+    /// A note has begun and the voice has not yet started it, which it does with its inputs as
+    /// they are at the note's first sample.
+    fresh: bool,
+    down: bool,
+}
+
+impl Dx7Voice {
+    fn new(sample_rate: f64) -> Self {
+        Self {
+            sample_rate,
+            envelopes: [Envelope::new(sample_rate); 6],
+            pitch: PitchEnvelope::new(sample_rate),
+            attenuation: [UNHEARD; 6],
+            amplitude: [0.0; 6],
+            step: [1.0; 6],
+            sounding: [false; 6],
+            factor: [1.0; 6],
+            fixed: [false; 6],
+            algorithm: dx7::algorithm(1),
+            algorithm_number: 1,
+            feedback: 0.0,
+            countdown: 0,
+            key: 60,
+            velocity: 100,
+            fresh: false,
+            down: false,
+        }
+    }
+}
+
+/// An input's value as a whole number, as the DX7's are.
+fn whole(value: f32) -> i32 {
+    if value.is_finite() { value.round().clamp(-1e6, 1e6) as i32 } else { 0 }
+}
+
+/// The key nearest a frequency, as a MIDI number.
+fn key_of(hertz: f32) -> i32 {
+    if hertz > 0.0 && hertz.is_finite() {
+        (69.0 + 12.0 * (hertz / 440.0).log2()).round().clamp(0.0, 127.0) as i32
+    } else {
+        60
     }
 }
 
@@ -286,8 +506,11 @@ impl ModuleSpec for FmKit {
     }
 
     /// Free of anything, a kit runs fixed at 2 Hz, its operators keeping their ratios to that,
-    /// and never restarts.
+    /// and never restarts. Under the DX7's laws it is as it is.
     fn freed(&self) -> Option<Arc<dyn ModuleSpec>> {
+        if self.laws == Laws::Dx7 {
+            return None;
+        }
         Some(Arc::new(Self {
             retrigger: Retrigger::Never,
             operators: self
@@ -304,69 +527,82 @@ impl ModuleSpec for FmKit {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let mut settings = vec![
-            Setting {
-                category: "",
-                name: "operators",
-                value: SettingValue::Whole {
-                    value: self.operators.len() as i64,
-                    least: 1,
-                    most: MOST_OPERATORS as i64,
-                },
+        let mut settings = vec![Setting {
+            category: "",
+            name: "laws",
+            value: SettingValue::Choice {
+                chosen: usize::from(self.laws == Laws::Dx7),
+                options: options::FM_LAWS,
             },
-            Setting {
-                category: "",
-                name: "retrigger",
-                value: SettingValue::Choice {
-                    chosen: self.retrigger.oscillator_choice(),
-                    options: options::OSCILLATOR_RETRIGGERS,
-                },
-            },
-        ];
-        for (k, operator) in self.operators.iter().enumerate() {
-            let category = Self::operator_name(k);
-            let feedback_options = self.feedback_options(k);
+        }];
+        let free = self.laws == Laws::Free;
+        if free {
             settings.extend([
                 Setting {
-                    category,
-                    name: Self::part_name(k, "fixed"),
-                    value: SettingValue::Switch(operator.fixed),
-                },
-                Setting {
-                    category,
-                    name: Self::part_name(k, "destination"),
-                    value: SettingValue::Choice {
-                        chosen: match operator.destination {
-                            Destination::Output => 0,
-                            Destination::Operator(j) => 1 + j,
-                        },
-                        options: Self::destination_options(k),
+                    category: "",
+                    name: "operators",
+                    value: SettingValue::Whole {
+                        value: self.operators.len() as i64,
+                        least: 1,
+                        most: MOST_OPERATORS as i64,
                     },
                 },
                 Setting {
-                    category,
-                    name: Self::part_name(k, "feedback from"),
+                    category: "",
+                    name: "retrigger",
                     value: SettingValue::Choice {
-                        chosen: if operator.feedback_from == k {
-                            0
-                        } else {
-                            1 + (0..self.operators.len())
-                                .filter(|&j| j != k)
-                                .position(|j| j == operator.feedback_from)
-                                .unwrap_or(0)
-                        },
-                        options: feedback_options,
-                    },
-                },
-                Setting {
-                    category,
-                    name: Self::part_name(k, "wave"),
-                    value: SettingValue::Choice {
-                        chosen: WAVES.iter().position(|&w| w == operator.wave).unwrap_or(0),
-                        options: options::FM_WAVES,
+                        chosen: self.retrigger.oscillator_choice(),
+                        options: options::OSCILLATOR_RETRIGGERS,
                     },
                 },
             ]);
+        }
+        for (k, operator) in self.operators.iter().enumerate() {
+            let category = Self::operator_name(k);
+            if free {
+                let feedback_options = self.feedback_options(k);
+                settings.extend([
+                    Setting {
+                        category,
+                        name: Self::part_name(k, "fixed"),
+                        value: SettingValue::Switch(operator.fixed),
+                    },
+                    Setting {
+                        category,
+                        name: Self::part_name(k, "destination"),
+                        value: SettingValue::Choice {
+                            chosen: match operator.destination {
+                                Destination::Output => 0,
+                                Destination::Operator(j) => 1 + j,
+                            },
+                            options: Self::destination_options(k),
+                        },
+                    },
+                    Setting {
+                        category,
+                        name: Self::part_name(k, "feedback from"),
+                        value: SettingValue::Choice {
+                            chosen: if operator.feedback_from == k {
+                                0
+                            } else {
+                                1 + (0..self.operators.len())
+                                    .filter(|&j| j != k)
+                                    .position(|j| j == operator.feedback_from)
+                                    .unwrap_or(0)
+                            },
+                            options: feedback_options,
+                        },
+                    },
+                ]);
+            }
+            settings.push(Setting {
+                category,
+                name: Self::part_name(k, "wave"),
+                value: SettingValue::Choice {
+                    chosen: WAVES.iter().position(|&w| w == operator.wave).unwrap_or(0),
+                    options: options::FM_WAVES,
+                },
+            });
         }
         settings
     }
@@ -377,32 +613,16 @@ impl ModuleSpec for FmKit {
         change: &SettingChange,
     ) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
+        let free = self.laws == Laws::Free;
         match name {
-            "operators" => {
-                let count = change.whole(1, MOST_OPERATORS as i64)? as usize;
-                // An operator that goes takes any feedback from it with it; one that is new
-                // feeds the one below it, as a stack does.
-                changed.operators.truncate(count);
-                for operator in &mut changed.operators {
-                    if operator.feedback_from >= count {
-                        operator.feedback_from = usize::MAX;
-                    }
-                }
-                for (k, operator) in changed.operators.iter_mut().enumerate() {
-                    if operator.feedback_from == usize::MAX {
-                        operator.feedback_from = k;
-                    }
-                }
-                while changed.operators.len() < count {
-                    let k = changed.operators.len();
-                    changed.operators.push(Operator {
-                        destination: Destination::Operator(k - 1),
-                        feedback_from: k,
-                        ..Operator::carrier()
-                    });
+            "laws" => {
+                changed.laws = if change.choice(options::FM_LAWS)? == 1 { Laws::Dx7 } else { Laws::Free };
+                if changed.laws == Laws::Dx7 {
+                    changed.resize(6);
                 }
             }
-            "retrigger" => {
+            "operators" if free => changed.resize(change.whole(1, MOST_OPERATORS as i64)? as usize),
+            "retrigger" if free => {
                 changed.retrigger =
                     Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
             }
@@ -412,8 +632,8 @@ impl ModuleSpec for FmKit {
                     return Err(EditError::NoSuchSetting);
                 }
                 match part {
-                    "fixed" => changed.operators[k].fixed = change.switch()?,
-                    "destination" => {
+                    "fixed" if free => changed.operators[k].fixed = change.switch()?,
+                    "destination" if free => {
                         let chosen = change.choice(Self::destination_options(k))?;
                         changed.operators[k].destination = if chosen == 0 {
                             Destination::Output
@@ -421,7 +641,7 @@ impl ModuleSpec for FmKit {
                             Destination::Operator(chosen - 1)
                         };
                     }
-                    "feedback from" => {
+                    "feedback from" if free => {
                         let chosen = change.choice(self.feedback_options(k))?;
                         changed.operators[k].feedback_from = self.feedback_chosen(k, chosen);
                     }
@@ -436,6 +656,7 @@ impl ModuleSpec for FmKit {
     }
 
     fn inputs(&self) -> Vec<Input> {
+        let dx7 = self.laws == Laws::Dx7;
         let mut inputs = vec![Input::pitch("pitch", self.pitch, 1.0)];
         for (k, operator) in self.operators.iter().enumerate() {
             let category = Self::operator_name(k);
@@ -444,12 +665,12 @@ impl ModuleSpec for FmKit {
                     .unit("times")
                     .depth(0.0, 1.0)
                     .range(0.0, 16.0)
-                    .used(!operator.fixed)
+                    .used(!operator.fixed && !dx7)
                     .in_category(category),
                 Input::parameter(Self::part_name(k, "frequency"), operator.frequency, Combines::Adds)
                     .unit("Hz")
                     .depth(-1.0, 1.0)
-                    .used(operator.fixed)
+                    .used(operator.fixed && !dx7)
                     .in_category(category),
                 // Randomize draws an index to 4, as one into the output is its gain, and
                 // feedback to 1.5, past which it is mostly noise.
@@ -457,16 +678,51 @@ impl ModuleSpec for FmKit {
                     .depth(0.0, 1.0)
                     .range(0.0, 20.0)
                     .random(0.0, 4.0)
+                    .used(!dx7)
                     .in_category(category),
                 Input::parameter(Self::part_name(k, "feedback"), operator.feedback, Combines::Adds)
                     .depth(0.0, 1.0)
                     .range(0.0, 10.0)
                     .random(0.0, 1.5)
+                    .used(!dx7)
                     .in_category(category),
                 Input::stereo_parameter(Self::part_name(k, "phase"), 0.0, Combines::Adds)
                     .unit("cycles")
                     .in_category(category),
             ]);
+        }
+        if dx7 {
+            // The DX7's numbers, whole, each heard at once when set, a nudge a step.
+            let number = |name: &'static str, part: &Dx7Part, rest: f32, category: &'static str| {
+                let reach = ((part.highest - part.lowest) / 10.0).max(1.0);
+                Input::parameter(name, rest, Combines::Adds)
+                    .range(part.lowest, part.highest)
+                    .depth(-reach, reach)
+                    .nudged_by(1.0)
+                    .stepping()
+                    .in_category(category)
+            };
+            for k in 0..self.operators.len() {
+                let category = Self::operator_name(k);
+                for (place, part) in DX7_OPERATOR.iter().enumerate() {
+                    let rest = if place == op::OUTPUT_LEVEL && k == 0 { 99.0 } else { part.rest };
+                    inputs.push(number(Self::part_name(k, part.name), part, rest, category));
+                }
+            }
+            for (place, (part, category)) in DX7_VOICE.iter().enumerate() {
+                if place == voice::LFO || place == voice::LFO_FADE {
+                    // The DX7 LFO's wave and fade, taken as they come.
+                    inputs.push(Input {
+                        straight: true,
+                        ..Input::parameter(part.name, part.rest, Combines::Adds)
+                            .range(part.lowest, part.highest)
+                            .depth(0.0, 1.0)
+                            .in_category(category)
+                    });
+                } else {
+                    inputs.push(number(part.name, part, part.rest, category));
+                }
+            }
         }
         inputs
     }
@@ -490,14 +746,21 @@ impl ModuleSpec for FmKit {
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         let (phases, history, scratch) = Kit::storage(self.operators.len());
-        let each = phases * size_of::<Phase>()
+        let mut each = phases * size_of::<Phase>()
             + (history + scratch) * size_of::<f32>()
             + self.operators.len() * size_of::<Operator>();
+        if self.laws == Laws::Dx7 {
+            each += size_of::<Dx7Voice>();
+        }
         Each::<Kit>::memory(voices) + voices * each
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let (phases, history, scratch) = Kit::storage(self.operators.len());
+        let dx7 = self.laws == Laws::Dx7;
+        if dx7 {
+            dx7::prepare();
+        }
         Each::build(numbering.count, || Kit {
             retrigger: self.retrigger,
             period: 1.0 / config.sample_rate,
@@ -505,7 +768,34 @@ impl ModuleSpec for FmKit {
             phases: vec![0; phases].into_boxed_slice(),
             history: vec![0.0; history].into_boxed_slice(),
             scratch: vec![0.0; scratch].into_boxed_slice(),
+            dx7: dx7.then(|| Box::new(Dx7Voice::new(config.sample_rate))),
         })
+    }
+}
+
+impl FmKit {
+    /// So many operators: those beyond are taken, with any feedback from them, and new ones feed
+    /// the one below, as a stack does.
+    fn resize(&mut self, count: usize) {
+        self.operators.truncate(count);
+        for operator in &mut self.operators {
+            if operator.feedback_from >= count {
+                operator.feedback_from = usize::MAX;
+            }
+        }
+        for (k, operator) in self.operators.iter_mut().enumerate() {
+            if operator.feedback_from == usize::MAX {
+                operator.feedback_from = k;
+            }
+        }
+        while self.operators.len() < count {
+            let k = self.operators.len();
+            self.operators.push(Operator {
+                destination: if k == 0 { Destination::Output } else { Destination::Operator(k - 1) },
+                feedback_from: k,
+                ..Operator::carrier()
+            });
+        }
     }
 }
 
@@ -552,6 +842,158 @@ impl Kit {
         sum
     }
 
+    /// One sample of one channel under the DX7's laws: the same loop, the operators' amplitudes,
+    /// frequencies, and routing as the block has them. Outputs and their feeding are in cycles,
+    /// as msfa's are; what goes to the kit's output is halved, so that an operator at the top of
+    /// its envelope at output level 99 is full scale.
+    #[inline(always)]
+    fn dx7_sample(&mut self, d: &Dx7Voice, channel: usize, hertz: f32, at: usize, inputs: &VoiceInputs<'_>) -> f32 {
+        const N: usize = 6;
+        let (phases, _) = self.phases.split_at_mut(2 * N);
+        let phases = &mut phases[channel * N..(channel + 1) * N];
+        let (last, before) = self.history.split_at_mut(2 * N);
+        let last = &mut last[channel * N..(channel + 1) * N];
+        let before = &mut before[channel * N..(channel + 1) * N];
+        let (fed, out) = self.scratch.split_at_mut(N);
+        fed.fill(0.0);
+        let mut sum = 0.0f32;
+        let algorithm = &d.algorithm;
+        for k in (0..N).rev() {
+            let frequency = if d.fixed[k] { d.factor[k] } else { hertz * d.factor[k] };
+            let mut cycles = fed[k] + inputs.channel(FmKit::phase(k), channel)[at];
+            if k == algorithm.fed_back {
+                let source = algorithm.fed_from;
+                cycles += d.feedback * (last[source] + before[source]);
+            }
+            let read = phases[k].wrapping_add(offset_of(cycles));
+            phases[k] = phases[k].wrapping_add(step_of(f64::from(frequency) * self.period));
+            let y = if d.sounding[k] { self.operators[k].wave.at(read) * d.amplitude[k] } else { 0.0 };
+            out[k] = y;
+            let mut into = algorithm.into[k];
+            while into != 0 {
+                fed[into.trailing_zeros() as usize] += y;
+                into &= into - 1;
+            }
+            if algorithm.carriers & (1 << k) != 0 {
+                sum += y;
+            }
+        }
+        before.copy_from_slice(last);
+        last.copy_from_slice(out);
+        sum * 0.5
+    }
+
+    /// The note begins under the DX7's laws, with the inputs as they are at its first sample: its
+    /// key, from the pitch, so that what moves the pitch moves the scaling as the DX7's transpose
+    /// does; its velocity; the oscillators back to the start if they are synced to the key; and
+    /// every envelope from the bottom.
+    fn dx7_start(&mut self, d: &mut Dx7Voice, note: &Note, inputs: &VoiceInputs<'_>) {
+        d.key = key_of(inputs.channel(FmKit::PITCH, 0)[0]);
+        d.velocity = (note.velocity * 127.0).round().clamp(0.0, 127.0) as i32;
+        if whole(inputs.mono(FmKit::dx7_voice(voice::KEY_SYNC))[0]) >= 1 {
+            self.phases.fill(0);
+            self.history.fill(0.0);
+            d.attenuation = [UNHEARD; 6];
+        }
+        for k in 0..6 {
+            let (rates, levels, outlevel, scaling) = Self::dx7_envelope(d, k, 0, inputs);
+            d.envelopes[k].start(rates, levels, outlevel, scaling);
+        }
+        let (rates, levels) = Self::dx7_pitch_envelope(0, inputs);
+        d.pitch.start(rates, levels);
+        d.countdown = 0;
+        d.down = true;
+        d.fresh = false;
+    }
+
+    /// Operator `k`'s envelope as its inputs give it at `at`: its rates, its levels, its output
+    /// level scaled by the key and velocity, and its rate scaling by the key.
+    fn dx7_envelope(d: &Dx7Voice, k: usize, at: usize, inputs: &VoiceInputs<'_>) -> ([i32; 4], [i32; 4], i32, i32) {
+        let value = |part: usize| whole(inputs.mono(FmKit::dx7_operator(k, part))[at]);
+        let rates = [0, 1, 2, 3].map(|i| value(op::RATE + i));
+        let levels = [0, 1, 2, 3].map(|i| value(op::LEVEL + i));
+        let scaling = dx7::scale_level(
+            d.key,
+            value(op::BREAK_POINT),
+            value(op::LEFT_DEPTH),
+            value(op::RIGHT_DEPTH),
+            value(op::LEFT_CURVE),
+            value(op::RIGHT_CURVE),
+        );
+        let outlevel = dx7::output_level(value(op::OUTPUT_LEVEL), scaling, d.velocity, value(op::VELOCITY));
+        (rates, levels, outlevel, dx7::scale_rate(d.key, value(op::RATE_SCALING)))
+    }
+
+    fn dx7_pitch_envelope(at: usize, inputs: &VoiceInputs<'_>) -> ([i32; 4], [i32; 4]) {
+        let value = |part: usize| whole(inputs.mono(FmKit::dx7_voice(part))[at]);
+        ([0, 1, 2, 3].map(|i| value(voice::PITCH_RATE + i)), [0, 1, 2, 3].map(|i| value(voice::PITCH_LEVEL + i)))
+    }
+
+    /// A block begins at `at`: the inputs read, every envelope stepped, the LFO and the
+    /// controllers worked out, and each operator's amplitude, frequency, and routing set for the
+    /// block, as msfa's Dx7Note::compute does once a block.
+    fn dx7_block(d: &mut Dx7Voice, at: usize, note: &Note, inputs: &VoiceInputs<'_>) {
+        let value = |part: usize| whole(inputs.mono(FmKit::dx7_voice(part))[at]);
+        let number = value(voice::ALGORITHM).clamp(1, 32) as usize;
+        if number != d.algorithm_number {
+            d.algorithm = dx7::algorithm(number);
+            d.algorithm_number = number;
+        }
+        d.feedback = dx7::feedback_scale(value(voice::FEEDBACK), &d.algorithm);
+        // The LFO, as the DX7 LFO gives it: its wave from 0 to 2^24, and its delay's fade.
+        let wave = inputs.mono(FmKit::dx7_voice(voice::LFO))[at];
+        let wave = if wave.is_finite() { ((wave.clamp(-1.0, 1.0) * (1 << 23) as f32).round() as i32) + (1 << 23) } else { 1 << 23 };
+        let fade = inputs.mono(FmKit::dx7_voice(voice::LFO_FADE))[at];
+        let fade = if fade.is_finite() { (fade.clamp(0.0, 1.0) * (1 << 24) as f32).round() as i32 } else { 0 };
+        // The controllers, each by its range to what it is assigned to; the EG bias wide open
+        // where nothing is assigned to it.
+        let mut pitch = 0;
+        let mut amplitude = 0;
+        let mut bias: Option<i32> = None;
+        for (held, base) in [(note.wheel, voice::WHEEL), (note.aftertouch, voice::AFTERTOUCH)] {
+            let amount = dx7::controller_amount((held * 127.0).round() as i32, value(base));
+            if value(base + 1) >= 1 {
+                pitch = pitch.max(amount);
+            }
+            if value(base + 2) >= 1 {
+                amplitude = amplitude.max(amount);
+            }
+            if value(base + 3) >= 1 {
+                bias = Some(bias.unwrap_or(0).max(amount));
+            }
+        }
+        let sensitivity = dx7::PITCH_SENSITIVITY[value(voice::PITCH_SENSITIVITY).clamp(0, 7) as usize];
+        let (rates, levels) = Self::dx7_pitch_envelope(at, inputs);
+        d.pitch.change(rates, levels);
+        let pitch_modulation = dx7::pitch_modulation(wave, fade, dx7::depth(value(voice::LFO_PITCH_DEPTH)), sensitivity, pitch)
+            + d.pitch.step();
+        let amplitude_modulation =
+            dx7::amplitude_modulation(wave, fade, dx7::depth(value(voice::LFO_AMPLITUDE_DEPTH)), amplitude, bias.unwrap_or(127));
+        let octaves = f64::from(inputs.channel(FmKit::PITCH, 0)[at].max(1e-3)).log2();
+        const OCTAVE: f64 = (1 << 24) as f64;
+        for k in 0..6 {
+            let part = |p: usize| whole(inputs.mono(FmKit::dx7_operator(k, p))[at]);
+            let (rates, levels, outlevel, scaling) = Self::dx7_envelope(d, k, at, inputs);
+            d.envelopes[k].change(rates, levels, outlevel, scaling);
+            let sensitivity = dx7::AMPLITUDE_SENSITIVITY[part(op::AMPLITUDE).clamp(0, 3) as usize];
+            let level = dx7::modulated_level(d.envelopes[k].step(), amplitude_modulation, sensitivity);
+            let (from, to) = (d.attenuation[k], dx7::attenuation(level));
+            d.sounding[k] = from <= dx7::SILENT || to <= dx7::SILENT;
+            d.amplitude[k] = dx7::amplitude(from);
+            d.step[k] = ((from - to) as f32 / (1024.0 * dx7::BLOCK as f32)).exp2();
+            d.attenuation[k] = to;
+            let (coarse, fine, detune) = (part(op::COARSE), part(op::FINE), part(op::DETUNE).clamp(-7, 7));
+            d.fixed[k] = part(op::MODE) >= 1;
+            d.factor[k] = if d.fixed[k] {
+                (f64::from(dx7::fixed_octaves(coarse, fine, detune)) / OCTAVE).exp2() as f32
+            } else {
+                let octaves = f64::from(dx7::ratio_octaves(coarse, fine) + pitch_modulation) / OCTAVE
+                    + dx7::detune_octaves(octaves, detune);
+                octaves.exp2() as f32
+            };
+        }
+    }
+
     fn alike(&self, inputs: &VoiceInputs<'_>) -> bool {
         let n = self.operators.len();
         let pitch = inputs.stereo(FmKit::PITCH);
@@ -564,14 +1006,27 @@ impl Kit {
             && self.history[..n] == self.history[n..2 * n]
             && self.history[2 * n..3 * n] == self.history[3 * n..]
     }
-}
 
-impl Voice for Kit {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+    /// Where the two sides were alike in every bit, inputs and state, the right is made the left,
+    /// computed once, as the oscillator does.
+    fn copy_left_to_right(&mut self, outputs: &mut VoiceOutputs<'_>) {
+        let n = self.operators.len();
+        for port in 0..=n {
+            let [left, right] = outputs.stereo(port);
+            right.copy_from_slice(left);
+        }
+        let (left, right) = self.phases.split_at_mut(n);
+        right.copy_from_slice(left);
+        let (last, before) = self.history.split_at_mut(2 * n);
+        let (last_left, last_right) = last.split_at_mut(n);
+        last_right.copy_from_slice(last_left);
+        let (before_left, before_right) = before.split_at_mut(n);
+        before_right.copy_from_slice(before_left);
+    }
+
+    fn process_free(&mut self, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let n = self.operators.len();
         let span = inputs.span();
-        // Where the two sides are alike in every bit, inputs and state, the right is the left,
-        // computed once and copied, as the oscillator does.
         let alike = self.alike(&inputs);
         let channels = if alike { 1 } else { 2 };
         for channel in 0..channels {
@@ -585,22 +1040,86 @@ impl Voice for Kit {
             }
         }
         if alike {
-            for port in 0..=n {
-                let [left, right] = outputs.stereo(port);
-                right.copy_from_slice(left);
+            self.copy_left_to_right(&mut outputs);
+        }
+    }
+
+    fn process_dx7(&mut self, d: &mut Dx7Voice, note: &Note, inputs: &VoiceInputs<'_>, outputs: &mut VoiceOutputs<'_>) {
+        const N: usize = 6;
+        if d.fresh {
+            self.dx7_start(d, note, inputs);
+        }
+        if !note.gate && d.down {
+            d.down = false;
+            for envelope in &mut d.envelopes {
+                envelope.key(false);
             }
-            let (left, right) = self.phases.split_at_mut(n);
-            right.copy_from_slice(left);
-            let (last, before) = self.history.split_at_mut(2 * n);
-            let (last_left, last_right) = last.split_at_mut(n);
-            last_right.copy_from_slice(last_left);
-            let (before_left, before_right) = before.split_at_mut(n);
-            before_right.copy_from_slice(before_left);
+            d.pitch.key(false);
+        }
+        let alike = self.alike(inputs);
+        let channels = if alike { 1 } else { 2 };
+        for at in 0..inputs.span() {
+            if d.countdown == 0 {
+                Self::dx7_block(d, at, note, inputs);
+                d.countdown = dx7::BLOCK;
+            }
+            d.countdown -= 1;
+            for k in 0..N {
+                d.amplitude[k] *= d.step[k];
+            }
+            for channel in 0..channels {
+                let hertz = inputs.channel(FmKit::PITCH, channel)[at];
+                let sum = self.dx7_sample(d, channel, hertz, at, inputs);
+                outputs.stereo(FmKit::AUDIO)[channel][at] = sum;
+                // An operator's own output gives what it gives: a carrier as the kit's output
+                // does, a modulator in radians, as the kit's operators' outputs are.
+                for k in 0..N {
+                    let carried = if d.algorithm.carriers & (1 << k) != 0 { 0.5 } else { std::f32::consts::TAU };
+                    outputs.stereo(FmKit::out(k))[channel][at] = self.scratch[N + k] * carried;
+                }
+            }
+        }
+        if alike {
+            self.copy_left_to_right(outputs);
+        }
+    }
+
+}
+
+impl Voice for Kit {
+    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        match self.dx7.take() {
+            Some(mut d) => {
+                self.process_dx7(&mut d, note, &inputs, &mut outputs);
+                self.dx7 = Some(d);
+            }
+            None => self.process_free(inputs, outputs),
         }
     }
 
     fn note_on(&mut self, first: bool) {
-        if self.retrigger.restarts(first) {
+        match &mut self.dx7 {
+            Some(d) => d.fresh = true,
+            None => {
+                if self.retrigger.restarts(first) {
+                    self.phases.fill(0);
+                    self.history.fill(0.0);
+                }
+            }
+        }
+    }
+
+    /// Under the DX7's laws, a voice sounds on after its key while a carrier's envelope does.
+    fn holds(&self) -> bool {
+        self.dx7.as_ref().is_some_and(|d| {
+            d.fresh || (0..6).any(|k| d.algorithm.carriers & (1 << k) != 0 && d.envelopes[k].sounding())
+        })
+    }
+
+    /// Under the DX7's laws, the voice let go is stilled as one built afresh.
+    fn ended(&mut self) {
+        if let Some(d) = &mut self.dx7 {
+            **d = Dx7Voice::new(d.sample_rate);
             self.phases.fill(0);
             self.history.fill(0.0);
         }

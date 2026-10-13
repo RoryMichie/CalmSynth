@@ -2,6 +2,7 @@
 
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
+use calmsynth_engine::modules::dx7::Dx7Lfo;
 use calmsynth_engine::modules::{Control, FmKit, FrameInterpolation, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
     Pickup, Resonator, ResonatorKind, Retrigger, Shape, SpreadMode, StageShape, StringResonator, SummedVoices, WavetableOscillator,
     BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth, InstrumentKit, Exciter, KitBody,
@@ -19,7 +20,9 @@ pub enum Edit {
         frequency: f64,
         shape: Shape,
     },
-    /// A classic FM kit as a stack of so many operators, the top one fed back from itself.
+    /// A classic FM kit as a stack of so many operators, the top one fed back from itself; or,
+    /// for four, under the DX7's laws, its initial voice with operator 2 into operator 1 at the
+    /// index's share of output level 99 and the feedback's share of 7, and a DX7 LFO bending it.
     AddFmKit {
         operators: usize,
         index: f32,
@@ -231,11 +234,29 @@ impl Edit {
                 index,
                 feedback,
             } => {
-                let mut kit = FmKit::stack(operators);
-                let top = kit.operators.len() - 1;
-                kit.operators[top].index = index;
-                kit.operators[top].feedback = feedback;
-                document.add(kit);
+                if operators == 4 {
+                    let kit = document.add(FmKit::dx7());
+                    let rests = [
+                        (FmKit::dx7_voice_port("algorithm"), 3.0),
+                        (FmKit::dx7_voice_port("feedback"), (feedback * 7.0).round()),
+                        (FmKit::dx7_operator_port(1, "output level"), (index / 3.0 * 99.0).round()),
+                        (FmKit::dx7_voice_port("LFO pitch modulation depth"), 40.0),
+                    ];
+                    for (port, value) in rests {
+                        document.set_rest(kit.port(port.unwrap()), value).unwrap();
+                    }
+                    let lfo = document.add(Dx7Lfo);
+                    document.set_rest(lfo.port(Dx7Lfo::SPEED), 70.0).unwrap();
+                    for (from, to) in [(Dx7Lfo::OUT, "LFO"), (Dx7Lfo::FADE, "LFO fade")] {
+                        document.connect(lfo.port(from), kit.port(FmKit::dx7_voice_port(to).unwrap())).unwrap();
+                    }
+                } else {
+                    let mut kit = FmKit::stack(operators);
+                    let top = kit.operators.len() - 1;
+                    kit.operators[top].index = index;
+                    kit.operators[top].feedback = feedback;
+                    document.add(kit);
+                }
             }
             Self::AddPlayedOscillator {
                 ratio,
@@ -779,7 +800,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         2 => (20.0..4000.0, shape())
             .prop_map(|(frequency, shape)| Edit::AddFixedOscillator { frequency, shape }),
-        2 => (1usize..=3, 0.0f32..3.0, 0.0f32..1.0).prop_map(
+        2 => (1usize..=4, 0.0f32..3.0, 0.0f32..1.0).prop_map(
             |(operators, index, feedback)| Edit::AddFmKit { operators, index, feedback }
         ),
         3 => (0.5..4.0, tracking(), retrigger(), shape()).prop_map(

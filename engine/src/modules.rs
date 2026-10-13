@@ -99,6 +99,7 @@ mod dynamics;
 mod effects;
 mod filter;
 mod fm;
+pub mod dx7;
 mod instrument;
 mod logic;
 mod mseg;

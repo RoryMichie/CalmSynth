@@ -128,6 +128,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Mseg::triangle()),
         },
         Kind {
+            key: "dx7 lfo",
+            name: "DX7 LFO",
+            title: "DX7 LFO",
+            insertable: true,
+            category: MODULATORS,
+            make: || Arc::new(crate::modules::dx7::Dx7Lfo),
+        },
+        Kind {
             key: "midi controller",
             name: "MIDI controller",
             title: "MIDI controller",

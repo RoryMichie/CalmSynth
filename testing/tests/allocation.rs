@@ -65,7 +65,9 @@ fn a_module_takes_the_memory_it_declares() {
         calmsynth_engine::modules::Convolver::with(std::sync::Arc::new(audio), Default::default())
     };
     let (short_room, long_room) = (response(1000, 48_000.0), response(20_000, 44_100.0));
-    let specs: [&dyn ModuleSpec; 20] = [
+    let dx7 = calmsynth_engine::modules::FmKit::dx7();
+    let specs: [&dyn ModuleSpec; 21] = [
+        &dx7,
         &NoteSignals::default(),
         &a_macro,
         &modulation,
