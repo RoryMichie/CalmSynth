@@ -593,6 +593,31 @@ fn a_flow_with_no_out_goes_beside_where_it_was_saved_to_go_and_is_refused_betwee
 }
 
 #[test]
+fn a_flow_carrying_the_voices_to_the_output_is_put_between_the_voice_sum_and_what_it_fed() {
+    // An ensemble: the voice sum through a gain at half to the output, as a flow.
+    let mut maker = calmsynth_editing::saw_patch();
+    let sum = named(&maker, "voice sum");
+    let output = maker.output();
+    let into_output = maker.connections().find(|(_, c)| c.from.module == sum && c.to.module == output).unwrap().0;
+    let gain = gestures::insert(&mut maker, Insert::Between(into_output), std::sync::Arc::new(calmsynth_engine::modules::Gain { amplitude: 0.5 })).unwrap();
+    let flow = make_flow(&mut maker, &[gain]).unwrap();
+    let path = scratch("ensemble.calmflow");
+    save_flow(&mut maker, flow, &path).unwrap();
+
+    let mut patch = calmsynth_editing::saw_patch();
+    let before = played(&patch);
+    let made = insert_flow(&mut patch, &path, None).unwrap().made[0];
+    let sum = named(&patch, "voice sum");
+    let output = patch.output();
+    assert!(!patch.connections().any(|(_, c)| c.from.module == sum && c.to.module == output), "the voices no longer go past it");
+    assert!(patch.connections().any(|(_, c)| patch.flow(c.from.module) == Some(made) && c.to.module == output));
+    let after = played(&patch);
+    for (a, b) in after.iter().zip(&before) {
+        assert!((a - 0.5 * b).abs() < 1e-6);
+    }
+}
+
+#[test]
 fn a_flow_in_place_of_a_module_takes_its_sound_in_and_gives_it_out() {
     let path = pedal("pedal in place.calmflow");
     let mut patch = calmsynth_editing::saw_patch();

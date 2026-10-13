@@ -275,6 +275,7 @@ fn insert_free(document: &mut Document, path: &str, into: Option<ModuleId>) -> R
         .filter(|(_, spec)| !spec.is_core() && !spec.is_modulation())
         .map(|(id, _)| id)
         .collect();
+    let fed = fed_by_voices(document);
     let mut grafted = graft_into(document, &from, &chosen, Graft::Insert(Insert::Free), Some(into))?;
     let made = grafted
         .made
@@ -286,7 +287,61 @@ fn insert_free(document: &mut Document, path: &str, into: Option<ModuleId>) -> R
     grafted.made.retain(|&id| id != made);
     grafted.made.insert(0, made);
     set_text(document, made, "file", path)?;
+    after_voices(document, made, &fed)?;
     Ok(grafted)
+}
+
+/// The voice sum, where the patch has one.
+fn voice_sum(document: &Document) -> Option<ModuleId> {
+    document
+        .modules()
+        .find(|(_, spec)| spec.is_core() && spec.short_name() == "voice sum")
+        .map(|(id, _)| id)
+}
+
+/// The sound the voice sum gives straight to modules, not to modulations.
+fn fed_by_voices(document: &Document) -> Vec<(calmsynth_engine::ConnectionId, Connection)> {
+    let Some(sum) = voice_sum(document) else { return Vec::new() };
+    document
+        .connections()
+        .filter(|(_, c)| c.from == sum.port(0) && document.module(c.to.module).is_some_and(|s| !s.is_modulation()))
+        .collect()
+}
+
+/// A flow that carries the voice sum to the output, as an ensemble after the voices does, is put
+/// between the voice sum and what it fed (`fed`, its connections before the flow came): what
+/// within the flow went to the output goes there instead, so the voices are not heard both
+/// through the flow and past it. Where the voice sum fed nothing, the flow's way to the output
+/// stands.
+fn after_voices(
+    document: &mut Document,
+    flow: ModuleId,
+    fed: &[(calmsynth_engine::ConnectionId, Connection)],
+) -> Result<(), String> {
+    let word = |e: calmsynth_engine::EditError| e.to_string();
+    let Some(sum) = voice_sum(document) else { return Ok(()) };
+    let output = document.output();
+    let within = document.within(flow);
+    let takes = document.connections().any(|(_, c)| c.from.module == sum && within.contains(&c.to.module));
+    let gives: Vec<(calmsynth_engine::ConnectionId, Connection)> = document
+        .connections()
+        .filter(|(_, c)| within.contains(&c.from.module) && c.to.module == output)
+        .collect();
+    if !takes || gives.is_empty() || fed.is_empty() {
+        return Ok(());
+    }
+    for &(id, _) in &gives {
+        document.disconnect(id).map_err(word)?;
+    }
+    for &(id, went) in fed {
+        document.disconnect(id).map_err(word)?;
+        for &(_, gave) in &gives {
+            if let Ok(made) = document.connect_side(gave.from, went.to, went.side) {
+                document.set_combines(made.id, went.combines).map_err(word)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The text of a flow's setting by name, or nothing.
