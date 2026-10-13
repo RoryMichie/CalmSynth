@@ -150,6 +150,8 @@ Against Dexed's own code: the laws in testing/tests/dx7.rs (section 6) are Dexed
 
 About 3 ns an operator a sample: an eight-operator kit is near 0.1 percent of a core a voice, sixteen voices about 2 percent.
 
+Under the DX7's laws the block's work is once every 64 samples, and an operator heard at neither end of a block costs only its phase. Sixteen voices of six operators all sounding (algorithm 32), held, by the profile example (docs/cli/commands.md, section 12) on a machine busy with other builds: a median of 6 to 7 percent of a block's time, against 11 for a free kit of six; the DX7's initial voice, one operator sounding, 5. The figures are rough for the noise; they say the DX7's laws cost no more than the free kit's.
+
 ## 6. Tests
 
 testing/tests/fm.rs:
