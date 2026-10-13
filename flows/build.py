@@ -22,6 +22,5 @@ for name in sys.argv[1:]:
     if made.returncode != 0:
         print(made.stdout[-3000:], made.stderr[-3000:])
         sys.exit(f"{name}: the batch was refused")
-    # The default patch's sine is not the flow's: take it out before saving.
     subprocess.run([CALMSYNTH, "save-flow", flow, os.path.join(HERE, f"{name}.calmflow"), "--patch", patch], check=True, capture_output=True)
     print(f"{name}: {flow} built, {sum(1 for l in open(batch, encoding='utf-8') if l.startswith('insert'))} modules")
