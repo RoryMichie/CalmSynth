@@ -105,3 +105,24 @@ fn a_wavetable_oscillator_saved_without_an_interpolation_crossfades() {
     let (old, _) = loaded.modules().find(|(other, _)| loaded.name(*other) == patch.name(id)).unwrap();
     assert_eq!(interpolation(loaded.module(old).unwrap()), Some("crossfade"));
 }
+
+/// A glide saved before it could bend or glide always loads straight and not always, and a file
+/// with neither changed says neither; one bent and always keeps both.
+#[test]
+fn a_glide_saved_without_a_curve_or_always_loads_straight() {
+    use calmsynth_engine::polyphony::{Glide, STRAIGHT};
+    let text = r#"{"calmsynth": 4, "name": null, "voices": 1, "mono": "glide",
+        "glide": {"by": "time", "time": 0.2, "rate": 24.0},
+        "modules": [{"kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {}}],
+        "connections": []}"#;
+    let loaded = calmsynth_patchfile::load(&from_text(text).unwrap()).unwrap();
+    assert_eq!((loaded.glide().time, loaded.glide().halfway, loaded.glide().always), (0.2, STRAIGHT, false));
+    let written = to_text(&save(&loaded, None));
+    assert!(!written.contains("halfway") && !written.contains("always"), "{written}");
+    let mut bent = loaded.clone();
+    bent.set_glide(Glide { halfway: 0.25, always: true, ..loaded.glide() }).unwrap();
+    let again = calmsynth_patchfile::load(&from_text(&to_text(&save(&bent, None))).unwrap()).unwrap();
+    assert_eq!(again.glide(), bent.glide());
+    // A halfway outside 0 to 1 is refused.
+    assert!(bent.set_glide(Glide { halfway: 1.5, ..loaded.glide() }).is_err());
+}

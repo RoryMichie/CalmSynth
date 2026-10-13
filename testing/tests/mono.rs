@@ -1,4 +1,5 @@
-//! Mono patches: legato with glide, and retriggering (Rory, 29 September 2026).
+//! Mono patches: legato with glide, and retriggering (Rory, 29 September 2026); the glide's
+//! curve, and gliding always.
 
 use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, NoteSignals, Retrigger};
 use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
@@ -65,7 +66,146 @@ fn by_time(seconds: f64) -> Glide {
         by: GlideBy::Time,
         time: seconds,
         rate: 24.0,
+        ..Glide::default()
     }
+}
+
+fn bent(seconds: f64, halfway: f64) -> Glide {
+    Glide {
+        halfway,
+        ..by_time(seconds)
+    }
+}
+
+fn always(seconds: f64) -> Glide {
+    Glide {
+        always: true,
+        ..by_time(seconds)
+    }
+}
+
+/// The glide's curve as the formula has it, worked here and not by the engine's code:
+/// (e^(k u) - 1) / (e^k - 1), k = 2 ln((1 - h) / h).
+fn share(u: f64, halfway: f64) -> f64 {
+    let k = 2.0 * ((1.0 - halfway) / halfway).ln();
+    ((k * u).exp() - 1.0) / (k.exp() - 1.0)
+}
+
+#[test]
+fn a_bent_glide_follows_the_curve_and_arrives_exactly() {
+    // Middle C to the C above in 0.02 s: 960 samples, 30 chunks from the chunk after the key.
+    let played = [pressed(0, 60), pressed(1000, 72)];
+    for halfway in [0.05, 0.2, 0.8, 0.95] {
+        let key = key(Polyphony::MonoGlide, bent(0.02, halfway), &played, 3000);
+        let first = 1024;
+        for chunk in 0..30 {
+            let expected = -9.0 + 12.0 * share((chunk + 1) as f64 / 30.0, halfway);
+            let at = key[first + 32 * chunk];
+            assert!((f64::from(at) - expected).abs() < 1e-3, "{halfway} at chunk {chunk}: {at} against {expected}");
+        }
+        // Halfway through its time it is so far of the way.
+        assert!((f64::from(key[first + 32 * 14]) - (-9.0 + 12.0 * halfway)).abs() < 1e-3);
+        // Arrived on the thirtieth, exactly the key, and stays.
+        assert!(key[first + 29 * 32..].iter().all(|&k| k == 3.0), "{halfway}");
+    }
+    // Below a half it hangs back; above, it leaves at once.
+    let low = key(Polyphony::MonoGlide, bent(0.02, 0.2), &played, 1600);
+    let high = key(Polyphony::MonoGlide, bent(0.02, 0.8), &played, 1600);
+    assert!(low[1024 + 32 * 5] < -8.0 && high[1024 + 32 * 5] > -6.0);
+}
+
+#[test]
+fn a_bent_glide_by_rate_takes_the_rates_time() {
+    // An octave at 24 semitones a second: half a second, 750 chunks, bent.
+    let glide = Glide {
+        by: GlideBy::Rate,
+        rate: 24.0,
+        ..bent(0.0, 0.25)
+    };
+    let played = [pressed(0, 60), pressed(1000, 72)];
+    let key = key(Polyphony::MonoGlide, glide, &played, 1024 + 750 * 32 + 64);
+    let halfway = 1024 + 374 * 32;
+    assert!((f64::from(key[halfway]) - (-9.0 + 12.0 * 0.25)).abs() < 1e-3, "{}", key[halfway]);
+    assert!(key[1024 + 748 * 32] < 3.0);
+    assert_eq!(key[1024 + 749 * 32], 3.0);
+}
+
+#[test]
+fn a_bent_glide_and_always_are_the_same_in_any_blocks() {
+    let played = [pressed(0, 60), pressed(1000, 72), released(1500, 60), released(1500, 72), pressed(2100, 55), pressed(2900, 62)];
+    let glide = Glide {
+        always: true,
+        ..bent(0.02, 0.3)
+    };
+    let mut patch = mono(Polyphony::MonoGlide, glide);
+    let note = patch.add(NoteSignals::default());
+    let output = patch.output();
+    patch.connect(note.port(NoteSignals::PITCH), output.port(0)).unwrap();
+    let whole = render(&patch, CONFIG, &[4000], &played).left;
+    let blocks = [1, 7, 31, 33, 100, 64, 513, 3, 1000, 2248];
+    assert_eq!(blocks.iter().sum::<usize>(), 4000);
+    let cut = render(&patch, CONFIG, &blocks, &played).left;
+    assert!(whole.iter().zip(&cut).all(|(a, b)| a.to_bits() == b.to_bits()));
+}
+
+#[test]
+fn always_glides_from_a_finished_note() {
+    // Middle C let go at 500 and gone; the C above at 1000 sets out from middle C.
+    let played = [pressed(0, 60), released(500, 60), pressed(1000, 72)];
+    let key = key(Polyphony::MonoGlide, always(0.01), &played, 3000);
+    assert_eq!(key[1000], -9.0);
+    let first = 1024;
+    assert!((key[first] - (-9.0 + 12.0 / 15.0)).abs() < 1e-3, "{}", key[first]);
+    assert!(key[first + 14 * 32..].iter().all(|&k| k == 3.0));
+    // Without it, the note jumps.
+    let jumped = self::key(Polyphony::MonoGlide, by_time(0.01), &played, 1200);
+    assert_eq!(jumped[1000], 3.0);
+}
+
+#[test]
+fn always_glides_from_where_a_note_let_go_mid_glide_has_got_to() {
+    // 60, then 72 legato at 100, gliding 15 chunks from the chunk at 128; both let go at 300,
+    // and the pitch goes on gliding: at 320, seven chunks of fifteen, where 67 sets out from.
+    let played = [pressed(0, 60), pressed(100, 72), released(300, 60), released(300, 72), pressed(320, 67)];
+    let key = key(Polyphony::MonoGlide, always(0.01), &played, 1200);
+    let there = -9.0 + 12.0 * 7.0 / 15.0;
+    assert!((key[320] - there).abs() < 1e-4, "{}", key[320]);
+    assert!((key[352] - (there + (-2.0 - there) / 15.0)).abs() < 1e-3, "{}", key[352]);
+    assert!(key[352 + 14 * 32..].iter().all(|&k| k == -2.0));
+    assert!(key[352 + 13 * 32] != -2.0);
+}
+
+#[test]
+fn always_jumps_on_the_first_note_and_glides_after_any_silence() {
+    let played = [pressed(0, 60), released(100, 60), pressed(96_000, 72)];
+    let key = key(Polyphony::MonoGlide, always(0.01), &played, 96_100);
+    assert_eq!(key[0], -9.0, "the first note has nothing to set out from");
+    assert_eq!(key[96_000], -9.0, "two seconds of silence later, it still glides");
+    // Retriggering has no glide, always or not.
+    let played = [pressed(0, 60), released(100, 60), pressed(1000, 72)];
+    let retriggered = self::key(Polyphony::MonoRetrigger, always(0.01), &played, 1100);
+    assert_eq!(retriggered[1000], 3.0);
+}
+
+#[test]
+fn a_note_that_glides_always_is_a_new_note() {
+    // An envelope attacks again at a note after a gap, as at any note begun, while the pitch
+    // glides beneath it.
+    let played = [pressed(0, 60), released(500, 60), pressed(1500, 72)];
+    let mut patch = mono(Polyphony::MonoGlide, always(0.01));
+    let envelope = patch.add(Envelope {
+        attack: 0.001,
+        decay: 0.001,
+        sustain: 0.5,
+        release: 0.001,
+        retrigger: Retrigger::EveryNote,
+        mode: EnvelopeMode::Gated,
+        hold: 0.0,
+        retrigger_on_glide: false,
+        curves: EnvelopeCurves::EXPONENTIAL,
+    });
+    let level = heard(&mut patch, envelope.port(Envelope::LEVEL), &played, 2000);
+    assert!(level[1500..1600].iter().any(|&l| l >= 1.0));
 }
 
 #[test]

@@ -1023,6 +1023,14 @@ internal sealed partial class PatchView(
             node.Said = WithUnit(amount, unit);
             Arrived(node.Key, amount);
             polyphony.Children.Add(node);
+            var halfway = Node("poly-halfway", Part.GlideHalfway, NoModule,
+                $"glide halfway {Number(glide.Halfway)}");
+            halfway.Said = Number(glide.Halfway);
+            Arrived(halfway.Key, glide.Halfway);
+            polyphony.Children.Add(halfway);
+            if (patch.Mono == Mono.Glide)
+                polyphony.Children.Add(Node("poly-always", Part.GlideAlways, NoModule,
+                    glide.Always ? "glide always on" : "glide always off"));
         }
         // Last, for every polyphony: how long a key's release is held back.
         {
@@ -1524,6 +1532,22 @@ internal sealed partial class PatchView(
                         By = patch.Glide.By == GlideBy.Time ? GlideBy.Rate : GlideBy.Time,
                     }));
                     return;
+                case Part.GlideAlways:
+                    // No dialog: heard changing where the player is, as a switch is.
+                    Send(new SetGlide(patch.Glide with { Always = !patch.Glide.Always }));
+                    return;
+                case Part.GlideHalfway:
+                    AskNumber(patch.Glide.Halfway, value =>
+                    {
+                        if (value < 0 || value > 1)
+                        {
+                            app.Announce("From 0 to 1.");
+                            return false;
+                        }
+                        SendAndGo(new SetGlide(patch.Glide with { Halfway = value }));
+                        return true;
+                    });
+                    return;
                 case Part.Glide:
                     var byTime = patch.Glide.By == GlideBy.Time;
                     AskNumber(byTime ? patch.Glide.Time : patch.Glide.Rate, value =>
@@ -1837,6 +1861,10 @@ internal sealed partial class PatchView(
                 value => new SetGlide(byTime ? glide with { Time = value } : glide with { Rate = value }),
                 new WholeValue(0, 0, long.MaxValue));
         }
+        // The glide's halfway: by a twentieth, from 0 to 1.
+        if (node.Part == Part.GlideHalfway && _patch?.Glide is { } bent)
+            return (_nudged.GetValueOrDefault(node.Key, bent.Halfway), 0.05,
+                value => new SetGlide(bent with { Halfway = value }), new WholeValue(0, 0, 1));
         if (ModuleOf(node) is not { } module)
             return null;
         // A macro: by a twentieth, within its range.

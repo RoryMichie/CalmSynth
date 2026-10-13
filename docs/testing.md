@@ -12,7 +12,7 @@ FOR TESTS ONLY: nothing in it is part of the synthesizer, and the synthesizer ne
 * **TestOnlyDelay** (testing/src/delay.rs): passes sound through so many samples late and declares that latency, for the null test of latency compensation.
 * **TestOnlyHalves** (testing/src/halves.rs): a module of two halves as plain as can be. The voice half gives each voice's sound times its amplitude, on its own output and down the link; the whole half gives the link, the voices summed, plus an offset. So the whole output is what a gain into the summed voices gives, plus the offset once.
 * **The counting allocator** (testing/src/allocation.rs): linking the crate makes it the allocator of the whole test program. It passes every request to the system allocator and counts, per thread, allocations, frees, and bytes asked; `measure(work)` says what `work` asked on this thread.
-* **Random patches** (testing/src/patches.rs, by proptest): a patch is a random run of edits made to an empty document (adding VA and wavetable oscillators, FM and instrument kits, resonators, mallets, pickups, strings, tubes, breaths, bows, gains, pans, envelopes, delays, macros, notes, and sums; connecting, modulating, to one side or both; delaying; changing what a connection does, settings, rests, names, and voicings; removing; polyphony, held counts, release holds, smart glide, and mono with short glides), after which some modules are connected to the output, half of them by way of a pan, so most patches can be heard and many sound different on the two sides. Modules, ports, and connections are picked by position, wrapping round, so every edit means something on every patch. A change to a whole-number setting stays within 16 of its least, as a kit of a thousand operators took the reference minutes. Random playing: a few keys pressed and released with no regard to whether they were held, so keys are pressed twice, released unpressed, and pressed beyond the voices; the pedal; macros; and rests set while playing.
+* **Random patches** (testing/src/patches.rs, by proptest): a patch is a random run of edits made to an empty document (adding VA and wavetable oscillators, FM and instrument kits, resonators, mallets, pickups, strings, tubes, breaths, bows, gains, pans, envelopes, delays, macros, notes, and sums; connecting, modulating, to one side or both; delaying; changing what a connection does, settings, rests, names, and voicings; removing; polyphony, held counts, release holds, smart glide, and mono with short glides, bent or straight, gliding always or not), after which some modules are connected to the output, half of them by way of a pan, so most patches can be heard and many sound different on the two sides. Modules, ports, and connections are picked by position, wrapping round, so every edit means something on every patch. A change to a whole-number setting stays within 16 of its least, as a kit of a thousand operators took the reference minutes. Random playing: a few keys pressed and released with no regard to whether they were held, so keys are pressed twice, released unpressed, and pressed beyond the voices; the pedal; macros; and rests set while playing.
 * **Threads:** a `Parallel` that runs every shard on a thread of its own, started for the call; for tests, as starting threads allocates.
 * `test_table()`, a shared wavetable of a sine, a saw, and a square to the 200th harmonic; `assert_same_bits`, which says where two runs first differ.
 
@@ -43,7 +43,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * fm.rs: the classic FM kit.
 * forgetting.rs: every kind that takes sound in, told to forget, holds nothing of the sound before (docs/engine/planning.md, section 9).
 * gestures.rs: the controller's gestures on the document.
-* glide.rs: smart poly glide.
+* glide.rs: smart poly glide, and its glide bent.
 * glitch.rs: the buffer glitch against Buffr Glitch.
 * flows.rs: flows, their controls, and the morph (docs/engine/flows.md, section 7).
 * randomize.rs: Randomize outside a flow, pins, the check, and undoing (docs/engine/randomize.md, section 8).
@@ -57,7 +57,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * logic.rs: gates, the alternator, the flip-flop, sample and hold.
 * modulators.rs: envelope modes, modulators giving out sound, comparing, arithmetic, logic, counting, chance, chaos, the function, the map, the constant.
 * midi.rs: the pitch wheel, mod wheel, pressures, random, and order on the note, and the MIDI controller module.
-* mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out.
+* mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out; the glide's curve, and gliding always.
 * mseg.rs: the MSEG.
 * noise.rs: noise colours and sample and hold.
 * probe.rs: the probe and its readings.

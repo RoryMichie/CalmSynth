@@ -1067,6 +1067,11 @@ public sealed partial class PatchTreeTests
         ui.Expect("glide by time");
         ui.Press("down");
         ui.Expect("glide time 0.1 seconds");
+        // The halfway, and no always: that is mono's.
+        ui.Press("down");
+        ui.Expect("glide halfway 0.5");
+        ui.Press("down");
+        ui.Expect("release hold 0 milliseconds");
     }
 
     [Fact]
@@ -1077,7 +1082,7 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch() with { Voices = 1, Mono = Mono.Glide })));
         ui.Wait(50);
         ui.Press("end");
-        ui.Expect("polyphony mono with glide (6)");
+        ui.Expect("polyphony mono with glide (8)");
         ui.Press("right");
         ui.Expect("glide by time");
         // Enter switches what it is by, at once.
@@ -1095,6 +1100,21 @@ public sealed partial class PatchTreeTests
         ui.Type("0.25");
         ui.Press("enter");
         Assert.Equal(new SetGlide(UsualGlide with { Time = 0.25 }), link.Sent[^1]);
+        // The halfway: nudged by a twentieth, typed from 0 to 1.
+        ui.Press("down");
+        ui.Expect("Bass tree view glide halfway 0.5");
+        ui.Press("ctrl+down");
+        Assert.Equal(new SetGlide(UsualGlide with { Halfway = 0.45 }), link.Sent[^1]);
+        ui.Press("enter");
+        ui.Press("ctrl+a");
+        ui.Type("0.2");
+        ui.Press("enter");
+        Assert.Equal(new SetGlide(UsualGlide with { Halfway = 0.2 }), link.Sent[^1]);
+        // Always: Enter switches it, at once.
+        ui.Press("down");
+        ui.Expect("Bass tree view glide always off");
+        ui.Press("enter");
+        Assert.Equal(new SetGlide(UsualGlide with { Always = true }), link.Sent[^1]);
     }
 
     [Fact]

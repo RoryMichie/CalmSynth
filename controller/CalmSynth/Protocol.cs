@@ -166,9 +166,11 @@ public enum SmartGlide
     [JsonStringEnumMemberName("nearest")] Nearest,
 }
 
-/// <summary>How a mono patch with glide glides: by a time in seconds, or
-/// a rate in semitones a second. Both are kept.</summary>
-public sealed record Glide(GlideBy By, double Time, double Rate);
+/// <summary>How a patch glides: by a time in seconds, or a rate in
+/// semitones a second, both kept; how far of the way the pitch has gone
+/// halfway through, 0 to 1, a half a straight line; and, mono, whether a
+/// note after a gap glides from the last.</summary>
+public sealed record Glide(GlideBy By, double Time, double Rate, double Halfway = 0.5, bool Always = false);
 
 // Muted, soloed, and bypassed are the player's; silenced is a module not
 // muted itself whose every connection a solo or a mute elsewhere silences,
@@ -731,7 +733,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 36;
+    public const uint Version = 37;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

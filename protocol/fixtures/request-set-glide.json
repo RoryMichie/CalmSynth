@@ -6,7 +6,9 @@
     "glide": {
       "by": "rate",
       "time": 0.1,
-      "rate": 12.0
+      "rate": 12.0,
+      "halfway": 0.5,
+      "always": false
     }
   }
 }

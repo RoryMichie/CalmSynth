@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 36;
+pub const PROTOCOL: u32 = 37;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -303,6 +303,12 @@ pub struct Glide {
     pub time: f64,
     /// Semitones a second, by rate.
     pub rate: f64,
+    /// How far of the way the pitch has gone halfway through the glide's time, 0 to 1, 0.5 a
+    /// straight line. Since version 37.
+    pub halfway: f64,
+    /// Mono: a key pressed with none held glides from where the last note's pitch is. Since
+    /// version 37.
+    pub always: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

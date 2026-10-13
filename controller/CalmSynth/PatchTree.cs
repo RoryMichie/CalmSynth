@@ -35,6 +35,11 @@ internal enum Part
     GlideBy,
     /// <summary>The glide's time or rate, as it is by.</summary>
     Glide,
+    /// <summary>How far of the way the glide has gone halfway through, 0
+    /// to 1.</summary>
+    GlideHalfway,
+    /// <summary>Whether a mono note after a gap glides from the last.</summary>
+    GlideAlways,
     /// <summary>The most notes of a poly patch held at once, or all.</summary>
     Held,
     /// <summary>Where the host has a macro module's macro, as the module

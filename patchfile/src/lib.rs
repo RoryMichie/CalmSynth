@@ -208,6 +208,20 @@ pub struct SavedGlide {
     pub time: f64,
     /// Semitones a second, measured by rate.
     pub rate: f64,
+    /// How far the pitch has gone halfway through, 0 to 1; absent for a straight line, 0.5.
+    #[serde(default = "straight", skip_serializing_if = "is_straight")]
+    pub halfway: f64,
+    /// Whether a mono note after a gap glides from the last; absent for not.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub always: bool,
+}
+
+fn straight() -> f64 {
+    calmsynth_engine::polyphony::STRAIGHT
+}
+
+fn is_straight(halfway: &f64) -> bool {
+    *halfway == calmsynth_engine::polyphony::STRAIGHT
 }
 
 impl Default for SavedGlide {
@@ -217,6 +231,8 @@ impl Default for SavedGlide {
             by: glide_by_word(glide.by),
             time: glide.time,
             rate: glide.rate,
+            halfway: glide.halfway,
+            always: glide.always,
         }
     }
 }
@@ -502,6 +518,8 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                 by: glide_by_word(glide.by),
                 time: glide.time,
                 rate: glide.rate,
+                halfway: glide.halfway,
+                always: glide.always,
             }
         },
         held: document.held(),
@@ -681,6 +699,8 @@ pub fn load_finding(
             },
             time: saved.glide.time,
             rate: saved.glide.rate,
+            halfway: saved.glide.halfway,
+            always: saved.glide.always,
         })
         .map_err(|error| format!("the glide: {error}"))?;
     document

@@ -198,12 +198,15 @@ pub enum Edit {
         mode: usize,
         window: f64,
     },
-    /// Mono, gliding or retriggering, and a glide short enough to be heard in a test.
+    /// Mono, gliding or retriggering, and a glide short enough to be heard in a test, straight
+    /// or bent, gliding always or not.
     SetMono {
         glide: bool,
         by_rate: bool,
         time: f64,
         rate: f64,
+        halfway: f64,
+        always: bool,
     },
 }
 
@@ -535,6 +538,8 @@ impl Edit {
                 by_rate,
                 time,
                 rate,
+                halfway,
+                always,
             } => {
                 use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
                 let _ = document.set_polyphony(if glide {
@@ -546,6 +551,8 @@ impl Edit {
                     by: if by_rate { GlideBy::Rate } else { GlideBy::Time },
                     time,
                     rate,
+                    halfway,
+                    always,
                 });
             }
             Self::SetVoices { voices } => {
@@ -867,14 +874,20 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => (1usize..4).prop_map(|spares| Edit::SetSpares { spares }),
         1 => (0.0001f64..0.006).prop_map(|seconds| Edit::SetFadeTime { seconds }),
         1 => (0usize..3, 0.0f64..0.01).prop_map(|(mode, window)| Edit::SetPolyGlide { mode, window }),
-        1 => (any::<(bool, bool)>(), 0.0f64..0.005, 0.0f64..4000.0).prop_map(
-            |((glide, by_rate), time, rate)| Edit::SetMono {
+        1 => (
+            any::<(bool, bool, bool)>(),
+            0.0f64..0.005,
+            0.0f64..4000.0,
+            prop_oneof![Just(calmsynth_engine::polyphony::STRAIGHT), 0.0f64..=1.0],
+        )
+            .prop_map(|((glide, by_rate, always), time, rate, halfway)| Edit::SetMono {
                 glide,
                 by_rate,
                 time,
                 rate,
-            }
-        ),
+                halfway,
+                always,
+            }),
     ]
 }
 

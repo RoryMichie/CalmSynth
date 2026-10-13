@@ -378,9 +378,12 @@ impl Document {
         self.glide
     }
 
-    /// Sets the glide; a time or rate below nothing, or not a number, is refused.
+    /// Sets the glide; a time or rate below nothing, a halfway outside 0 to 1, or any not a
+    /// number, is refused.
     pub fn set_glide(&mut self, glide: Glide) -> Result<(), EditError> {
-        if !(glide.time >= 0.0 && glide.rate >= 0.0 && glide.time.is_finite() && glide.rate.is_finite()) {
+        if !(glide.time >= 0.0 && glide.rate >= 0.0 && glide.time.is_finite() && glide.rate.is_finite())
+            || !(0.0..=1.0).contains(&glide.halfway)
+        {
             return Err(EditError::OutOfRange);
         }
         self.glide = glide;

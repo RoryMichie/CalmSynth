@@ -43,6 +43,7 @@ fn patch(mode: SmartGlide) -> Document {
             by: GlideBy::Time,
             time: 0.1,
             rate: 24.0,
+            ..Glide::default()
         })
         .unwrap();
     patch
@@ -203,4 +204,20 @@ fn with_every_key_still_held_the_chord_takes_them() {
     ];
     let engine = played(&patch(SmartGlide::Retarget), &playing, 3000);
     assert_eq!(keys(&engine), [(0, 62), (1, 67)]);
+}
+
+#[test]
+fn smart_glide_bends_by_the_glides_curve() {
+    // 60's voice taken by 64 at 2500, gliding 150 chunks from the chunk at 2528: on the 75th,
+    // at 4896, it is the curve's halfway of the way, and it arrives exactly.
+    let mut patch = patch(SmartGlide::Retarget);
+    patch.set_glide(Glide { halfway: 0.2, ..patch.glide() }).unwrap();
+    let playing = [pressed(0, 60), released(1000, 60), pressed(2500, 64)];
+    let halfway = played(&patch, &playing, 4897);
+    let pitches: Vec<f64> = halfway.voices_sounding().map(|(_, _, frequency, _)| semitones(frequency)).collect();
+    assert_eq!(pitches.len(), 1);
+    assert!((pitches[0] - 60.8).abs() < 1e-6, "{pitches:?}");
+    let arrived = played(&patch, &playing, 2528 + 150 * 32);
+    let frequencies: Vec<f64> = arrived.voices_sounding().map(|(_, _, f, _)| f).collect();
+    assert_eq!(frequencies, [frequency_of_key(64)]);
 }

@@ -270,6 +270,8 @@ fn message(
                     },
                     time: glide.time,
                     rate: glide.rate,
+                    halfway: glide.halfway,
+                    always: glide.always,
                 }
             },
             held: document.held().map(|held| held as u32),
@@ -886,6 +888,8 @@ pub fn edit_with(
             },
             time: glide.time,
             rate: glide.rate,
+            halfway: glide.halfway,
+            always: glide.always,
         })),
     }
 }

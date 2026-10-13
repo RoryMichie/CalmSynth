@@ -240,6 +240,8 @@ impl VoiceBoard {
                 by: crate::polyphony::GlideBy::Time,
                 time: 0.0,
                 rate: 0.0,
+                halfway: crate::polyphony::STRAIGHT,
+                always: false,
             },
             sample_rate: 48_000.0,
             mono: Mono::new(),

@@ -11,6 +11,7 @@
 //! depend on how the host cuts its blocks: a step every 32 samples, two thirds of a millisecond
 //! at 48 kHz, which is far finer than a glide can be heard to step.
 
+use calmsynth_dsp::mseg::{Bend, Curve};
 use calmsynth_dsp::pitch::{frequency_of_key, semitones_from};
 
 use crate::module::CHUNK;
@@ -90,8 +91,8 @@ pub enum GlideBy {
     Rate,
 }
 
-/// How a mono patch glides. Both measures are kept, so that changing which is used loses
-/// neither.
+/// How a patch glides, mono or by smart poly glide. Both measures are kept, so that changing
+/// which is used loses neither.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Glide {
     pub by: GlideBy,
@@ -99,7 +100,18 @@ pub struct Glide {
     pub time: f64,
     /// Semitones a second a glide moves, measured by rate.
     pub rate: f64,
+    /// How far of the way the pitch has gone halfway through the glide's time, from 0 to 1, held
+    /// within 0.001 of either end: a half is a straight line in semitones, less hangs back and
+    /// then rushes into the key, more leaves at once and settles slowly. The MSEG's curved
+    /// segment, and Serum's glide curve.
+    pub halfway: f64,
+    /// Mono only: a key pressed with no key held still glides, from where the pitch of the note
+    /// before is, as a new note.
+    pub always: bool,
 }
+
+/// A straight glide's halfway.
+pub const STRAIGHT: f64 = 0.5;
 
 impl Default for Glide {
     fn default() -> Self {
@@ -107,8 +119,18 @@ impl Default for Glide {
             by: GlideBy::Time,
             time: 0.1,
             rate: 24.0,
+            halfway: STRAIGHT,
+            always: false,
         }
     }
+}
+
+/// The share of the way a glide bent to `halfway` has gone at the share `u` of its time:
+/// (e^(k u) - 1) / (e^k - 1), k = 2 ln((1 - h) / h), the MSEG's curved segment, the same to the
+/// bit; `u` itself for a half.
+pub fn glide_share(u: f64, halfway: f64) -> f64 {
+    let bend = Bend::new(halfway);
+    if bend == Bend::STRAIGHT { u } else { Curve::Curved(bend).at(u) }
 }
 
 /// The most keys a mono patch keeps track of as held.
@@ -129,8 +151,8 @@ pub enum MonoChange {
 }
 
 /// A voice's pitch, and its glide: where it is, where the glide set out from, and where it is
-/// going, in semitones from the A at 440 Hz. It goes in a straight line, so many chunks long, and
-/// arrives exactly on the last, as a sum of so many steps would not.
+/// going, in semitones from the A at 440 Hz. It goes in a line, straight or bent, so many chunks
+/// long, and arrives exactly on the last, as a sum of so many steps would not.
 #[derive(Clone, Copy, Debug)]
 pub struct Glider {
     pitch: f64,
@@ -138,6 +160,8 @@ pub struct Glider {
     target: f64,
     chunks: u64,
     gone: u64,
+    /// How the line is bent.
+    bend: Bend,
     /// The key it plays, or is gliding to.
     key: u8,
 }
@@ -156,6 +180,7 @@ impl Glider {
             target: 0.0,
             chunks: 0,
             gone: 0,
+            bend: Bend::STRAIGHT,
             key: 69,
         }
     }
@@ -218,6 +243,7 @@ impl Glider {
             self.chunks = libm::ceil(samples / CHUNK as f64) as u64;
             self.gone = 0;
             self.from = self.pitch;
+            self.bend = Bend::new(glide.halfway);
         }
     }
 
@@ -225,10 +251,13 @@ impl Glider {
     pub fn advance(&mut self) {
         if self.gone < self.chunks {
             self.gone += 1;
+            let u = self.gone as f64 / self.chunks as f64;
             self.pitch = if self.gone == self.chunks {
                 self.target
+            } else if self.bend == Bend::STRAIGHT {
+                self.from + (self.target - self.from) * u
             } else {
-                self.from + (self.target - self.from) * (self.gone as f64 / self.chunks as f64)
+                self.from + (self.target - self.from) * Curve::Curved(self.bend).at(u)
             };
         }
     }
@@ -635,6 +664,9 @@ pub struct Mono {
     velocities: [f32; MOST_HELD],
     count: usize,
     glider: Glider,
+    /// Whether a note has sounded since the patch started over, so that there is a pitch to
+    /// glide from always.
+    sounded: bool,
 }
 
 impl Default for Mono {
@@ -650,6 +682,7 @@ impl Mono {
             velocities: [0.0; MOST_HELD],
             count: 0,
             glider: Glider::new(),
+            sounded: false,
         }
     }
 
@@ -705,7 +738,13 @@ impl Mono {
         self.velocities[self.count] = velocity;
         self.count += 1;
         if begins {
-            self.jump(key);
+            // Gliding always, a note begun sets out from where the note before has got to;
+            // the first since the patch started over has nothing to set out from.
+            match glide {
+                Some(glide) if glide.always && self.sounded => self.glide_to(key, glide, sample_rate),
+                _ => self.jump(key),
+            }
+            self.sounded = true;
             MonoChange::Begin { key, velocity }
         } else {
             self.move_to(key, velocity, glide, sample_rate)
@@ -734,9 +773,10 @@ impl Mono {
         }
     }
 
-    /// Lets go of every key, as when the patch starts over.
+    /// Lets go of every key, and forgets the pitch, as when the patch starts over.
     pub fn clear(&mut self) {
         self.count = 0;
+        self.sounded = false;
     }
 }
 
@@ -884,6 +924,69 @@ mod tests {
             mono.advance();
         }
         assert!((mono.frequency() - semitones_from(frequency_of_key(48), 6.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_straight_glide_is_the_line_it_always_was_to_the_bit() {
+        // The line as it was before glides could bend, worked here.
+        let mut glider = Glider::new();
+        glider.jump(48);
+        glider.glide_to(67, &by_time(0.1), RATE);
+        let (from, target, chunks) = (-21.0f64, -2.0f64, 150u64);
+        for gone in 1..chunks {
+            glider.advance();
+            let line = from + (target - from) * (gone as f64 / chunks as f64);
+            assert_eq!(glider.pitch().to_bits(), line.to_bits(), "{gone}");
+        }
+        glider.advance();
+        assert_eq!(glider.pitch(), target);
+    }
+
+    #[test]
+    fn the_curve_is_the_formula() {
+        for halfway in [0.001f64, 0.01, 0.1, 0.3, 0.7, 0.9, 0.99, 0.999] {
+            let k = 2.0 * ((1.0 - halfway) / halfway).ln();
+            for step in 0..=20 {
+                let u = step as f64 / 20.0;
+                let formula = ((k * u).exp() - 1.0) / (k.exp() - 1.0);
+                let share = glide_share(u, halfway);
+                assert!((share - formula).abs() < 1e-8, "{halfway} at {u}: {share} against {formula}");
+            }
+            assert!((glide_share(0.5, halfway) - halfway).abs() < 1e-9);
+        }
+        // Held within 0.001 of either end, and a half straight.
+        assert_eq!(glide_share(0.5, 0.0), glide_share(0.5, 0.001));
+        assert_eq!(glide_share(0.5, 1.0), glide_share(0.5, 0.999));
+        assert_eq!(glide_share(0.3, STRAIGHT), 0.3);
+        // Serum's curve knob c: halfway c^2.5 / (c^2.5 + (1 - c)^2.5), so that k = 5 ln((1 - c) / c).
+        for c in [0.1f64, 0.25, 0.4, 0.6, 0.75, 0.9] {
+            let halfway = c.powf(2.5) / (c.powf(2.5) + (1.0 - c).powf(2.5));
+            let serum = 5.0 * ((1.0 - c) / c).ln();
+            assert!((2.0 * ((1.0 - halfway) / halfway).ln() - serum).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn always_glides_a_note_begun_from_the_last_but_not_the_first() {
+        let glide = Glide {
+            always: true,
+            ..by_time(0.1)
+        };
+        let mut mono = Mono::new();
+        assert_eq!(mono.press(60, 1.0, Some(&glide), RATE), MonoChange::Begin { key: 60, velocity: 1.0 });
+        assert_eq!(mono.frequency(), frequency_of_key(60), "the first jumps");
+        assert_eq!(mono.release(60, Some(&glide), RATE), MonoChange::End);
+        assert_eq!(mono.press(64, 1.0, Some(&glide), RATE), MonoChange::Begin { key: 64, velocity: 1.0 });
+        assert!((mono.frequency() - frequency_of_key(60)).abs() < 1e-9, "it sets out from the last");
+        for _ in 0..150 {
+            mono.advance();
+        }
+        assert_eq!(mono.frequency(), frequency_of_key(64));
+        // Starting over forgets the pitch: the next note is a first.
+        mono.release(64, Some(&glide), RATE);
+        mono.clear();
+        mono.press(67, 1.0, Some(&glide), RATE);
+        assert_eq!(mono.frequency(), frequency_of_key(67));
     }
 
     #[test]

@@ -14,7 +14,9 @@
     "glide": {
       "by": "time",
       "time": 0.1,
-      "rate": 24.0
+      "rate": 24.0,
+      "halfway": 0.3,
+      "always": true
     },
     "held": 1,
     "release_hold": 0.05,

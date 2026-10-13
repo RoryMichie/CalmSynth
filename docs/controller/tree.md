@@ -102,7 +102,8 @@ The last root, "polyphony 16 voices". Enter offers mono with glide, mono retrigg
 
 * poly: "notes held all" (Enter: all, or 1 to one fewer than the voices) and "smart glide off" (off, retargeting, nearest);
 * with smart glide on: "chord window N milliseconds";
-* mono with glide, or poly with smart glide: "glide by time" or "by rate" (Enter switches it at once, with no dialog), and "glide time N seconds" or "glide rate N semitones per second";
+* mono with glide, or poly with smart glide: "glide by time" or "by rate" (Enter switches it at once, with no dialog), "glide time N seconds" or "glide rate N semitones per second", and "glide halfway N", from 0 to 1, 0.5 a straight line (Ctrl+Up and Ctrl+Down nudge it by 0.05; Enter types it);
+* mono with glide: "glide always on" or "off" (Enter switches it at once, with no dialog);
 * always: "release hold N milliseconds", then "old notes ring out" or "old notes fade out" (Enter switches it at once, with no dialog), "spares N" (1 to 32, "A whole number from 1 to 32."; Ctrl+Up and Ctrl+Down by one), and last "fade time N milliseconds" (0.1 to 50, "From 0.1 to 50."; Ctrl+Up and Ctrl+Down by half a millisecond, from 1 to 50).
 
 Times are shown and typed in milliseconds and sent in seconds. Numbers below 0 are refused, "Not below 0." docs/engine/voices.md has what each does.
