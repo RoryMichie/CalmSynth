@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-An envelope of attack, decay, sustain, and release, from 0 to 1. It opens when its gate opens, rises through its attack, falls through its decay towards the sustain level, and falls to nothing through its release when its gate closes. Its mode can make it play through once whatever the gate does, or loop while the gate is open. The decay and release are each timed, lasting exactly their time along a curve, or exponential, their time a fall of 60 dB. Code: `Envelope` in engine/src/modules.rs; the stages in dsp/src/envelope.rs.
+An envelope of attack, decay, sustain, and release, from 0 to 1. It opens when its gate opens, rises through its attack, falls through its decay towards the sustain level, and falls to nothing through its release when its gate closes. Its mode can make it play through once whatever the gate does, or loop while the gate is open. The decay and release are each timed, lasting exactly their time along a curve; exponential, their time a fall of 60 dB; or timed from full, their time a fall from full, of which a shorter fall lasts its share. Code: `Envelope` in engine/src/modules.rs; the stages in dsp/src/envelope.rs.
 
 Per voice by default; it may be global or follow (docs/engine/voices.md). A per-voice envelope holds its voice until it comes to rest, so its release is what ends a voice (`Voice::holds`). Short name "env".
 
@@ -26,7 +26,7 @@ Settings:
 * mode: gated, one-shot, or looping (section 3.1). Default gated.
 * retrigger: every note or first note. Default every note (section 3.2).
 * retrigger on glide: a switch. On, a note gliding to another key (legato) begins the envelope again as a new note would, whatever retrigger says. Default off.
-* decay shape, release shape: timed or exponential. Default timed for both.
+* decay shape, release shape: timed, exponential, or timed from full (section 3.4). Default timed for both.
 
 A new envelope: attack 0.005 s, decay 0.3 s, sustain 0.7, release 0.3 s, every halfway 0.5. Timed is the default because exponential times, measured as a fall of 60 dB, are routinely taken for a fault by new players: a "0.3 s" exponential release is audible for far less than 0.3 s.
 
@@ -82,7 +82,18 @@ x0 = ln(1 + level * (e^k - 1)) / k         (x0 = level when straight)
 samples left = round((1 - x0) * attack samples)
 ```
 
-### 3.4. Exponential stages
+### 3.4. Timed from full
+
+A stage timed from full is timed (section 3.3), its time that of a fall from full to nothing, as an analog envelope's times are set for a full swing and its rate holds whatever the height. Its samples are taken when it begins:
+
+```text
+decay samples   = round(max(T * rate * clamp(level - sustain, 0, 1), 1))
+release samples = round(max(T * rate * clamp(level, 0, 1), 1))
+```
+
+with `level` where the stage begins. A release from half the level lasts half its time; a decay to a sustain of 0.7 lasts three tenths of it. A patch rebuilding an analog envelope otherwise feeds the level back into the release, a sample late, times the time; that plays the same samples, to the bit, but puts the envelope on a cycle, so it runs a sample at a time, and remakes its shape every sample as its release input moves.
+
+### 3.5. Exponential stages
 
 A time T in seconds is a fall of 60 dB, a factor of 1000, spread evenly over its samples:
 
@@ -92,14 +103,14 @@ decay:   level = sustain + (level - sustain) * c
 release: level = level * c, and at rest once level < 1e-4 (80 dB down)
 ```
 
-### 3.5. Inputs moving
+### 3.6. Inputs moving
 
 The times, sustain, and halfways are inputs, so they may be modulated, for example velocity on the decay. Each sample the module compares them with what its shape was made from, and remakes the shape where any changed. Exponential stages take the new coefficients at once; timed stages keep what they began with (section 3.3).
 
 ## 4. Tests
 
-* dsp/src/envelope.rs: rest until opened; a straight attack of the length asked; an exponential decay 60 dB of the way in its time; each timed stage at its halfway level halfway through within 1e-4 for several halfways; a straight timed release; a timed release at nothing on its last sample and keeping the time it began with; a timed decay at the sustain on its last sample, then one-shot releasing; an attack opened again following its curve.
-* testing/tests/envelope.rs: a sustain moved mid-note gone to from where the level is; velocity on the decay giving each note its own; times saved as settings loading as rests; a new envelope's shapes and rests; which halfways are in use; a timed release through the engine and the release halfway bending it.
+* dsp/src/envelope.rs: rest until opened; a straight attack of the length asked; an exponential decay 60 dB of the way in its time; each timed stage at its halfway level halfway through within 1e-4 for several halfways; a straight timed release; a timed release at nothing on its last sample and keeping the time it began with; a timed decay at the sustain on its last sample, then one-shot releasing; a release from full lasting its share of its time from three levels, and a decay from full its share; an attack opened again following its curve.
+* testing/tests/envelope.rs: a sustain moved mid-note gone to from where the level is; velocity on the decay giving each note its own; times saved as settings loading as rests; a new envelope's shapes and rests; which halfways are in use; a timed release through the engine and the release halfway bending it; a release timed from full let go at half lasting half its time, and playing what a timed release fed its own level plays, to the bit.
 * testing/tests/modulators.rs: one-shot plays attack, decay, and release however short the gate, with the end output 1 at the one sample of rest; gated holds at the sustain; looping attacks again every decay while open.
 * testing/tests/logic.rs: the gate input connected straight, not by a modulation; nothing at the gate follows the key; a connected gate followed while the key is held, closing with the key; a retriggering note waiting for its gate to open.
 * Random patches include envelopes with timed stages and halfways, so the scheduler, saving, and allocation tests cover them (docs/testing.md).

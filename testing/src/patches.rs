@@ -632,8 +632,8 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         0usize..3,
         any::<bool>(),
         (
-            any::<bool>(),
-            any::<bool>(),
+            0usize..3,
+            0usize..3,
             [0.0f32..1.0, 0.0f32..1.0, 0.0f32..1.0],
         ),
     )
@@ -648,12 +648,8 @@ fn envelope() -> impl Strategy<Value = Envelope> {
                 on_glide,
                 (timed_decay, timed_release, halfways),
             )| {
-                let shape = |timed| {
-                    if timed {
-                        StageShape::Timed
-                    } else {
-                        StageShape::Exponential
-                    }
+                let shape = |chosen| {
+                    [StageShape::Timed, StageShape::Exponential, StageShape::TimedFromFull][chosen]
                 };
                 Envelope {
                     attack,

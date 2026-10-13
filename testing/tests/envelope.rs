@@ -128,7 +128,7 @@ fn a_new_envelope_is_timed_with_exponential_its_second_shape() {
         let SettingValue::Choice { chosen, options } = setting.value else {
             panic!("{name} is not a choice");
         };
-        assert_eq!((chosen, options), (0, &["timed", "exponential"][..]), "{name}");
+        assert_eq!((chosen, options), (0, &["timed", "exponential", "timed from full"][..]), "{name}");
     }
     let rests: Vec<f32> = spec.inputs()[Envelope::ATTACK_HALFWAY..=Envelope::RELEASE_HALFWAY]
         .iter()
@@ -241,4 +241,45 @@ fn a_hold_keeps_full_between_the_attack_and_the_decay() {
     assert!(level[1..=480].iter().all(|&l| l == 1.0), "{:?}", &level[470..490]);
     assert!(level[600] < 0.99, "{}", level[600]);
     assert!((level[1999] - 0.5).abs() < 0.01, "{}", level[1999]);
+}
+
+#[test]
+fn a_release_timed_from_full_lasts_its_share_of_its_time() {
+    // A release of 0.1 s from full, let go at the sustain level of 0.5: half its time, 2400
+    // samples from sample 2400. The halfway is in use, as for any timed stage.
+    let mut patch = Document::new();
+    let curves = EnvelopeCurves {
+        release: StageShape::TimedFromFull,
+        ..EnvelopeCurves::default()
+    };
+    let module = patch.add(Envelope { curves, ..envelope() });
+    let output = patch.output();
+    patch.connect(module.port(Envelope::LEVEL), output.port(0)).unwrap();
+    let level = heard(&patch, &[pressed(0, 60, 1.0), released(2400, 60)], 8000);
+    assert_eq!(level[2399], 0.5);
+    assert!(level[4798] > 0.0);
+    assert!(level[4799..].iter().all(|&l| l == 0.0));
+    let spec = Envelope { curves, ..envelope() };
+    assert!(spec.inputs()[Envelope::RELEASE_HALFWAY].used);
+}
+
+#[test]
+fn a_release_timed_from_full_plays_what_a_release_fed_its_own_level_plays() {
+    // As an analog envelope is rebuilt in a patch: its level, a sample late, times a second,
+    // the timed release's time, against the release timed from full at a second.
+    let made = |from_full: bool| {
+        let mut patch = Document::new();
+        let curves = EnvelopeCurves {
+            release: if from_full { StageShape::TimedFromFull } else { StageShape::Timed },
+            ..EnvelopeCurves::default()
+        };
+        let module = patch.add(Envelope { curves, release: if from_full { 1.0 } else { 0.0 }, ..envelope() });
+        let output = patch.output();
+        if !from_full {
+            assert!(patch.connect(module.port(Envelope::LEVEL), module.port(Envelope::RELEASE)).unwrap().delayed);
+        }
+        patch.connect(module.port(Envelope::LEVEL), output.port(0)).unwrap();
+        heard(&patch, &[pressed(0, 60, 1.0), released(2400, 60), pressed(30000, 62, 1.0), released(30100, 62)], 60000)
+    };
+    calmsynth_testing::assert_same_bits(&made(true), &made(false));
 }

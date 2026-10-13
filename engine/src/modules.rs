@@ -913,14 +913,23 @@ impl Default for EnvelopeCurves {
     }
 }
 
-/// Whether a stage's time is the whole of it or a fall of 60 dB.
+/// Whether a stage's time is the whole of it, a fall of 60 dB, or the whole of a fall from full,
+/// of which a shorter fall lasts its share.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StageShape {
     Exponential,
     Timed,
+    TimedFromFull,
 }
 
-const STAGE_SHAPES: [StageShape; 2] = [StageShape::Timed, StageShape::Exponential];
+impl StageShape {
+    /// Whether the stage lasts a time it reaches its end at, along the curve its halfway sets.
+    pub fn timed(self) -> bool {
+        self != Self::Exponential
+    }
+}
+
+const STAGE_SHAPES: [StageShape; 3] = [StageShape::Timed, StageShape::Exponential, StageShape::TimedFromFull];
 
 pub use calmsynth_dsp::envelope::Mode as EnvelopeMode;
 
@@ -1081,7 +1090,7 @@ impl ModuleSpec for Envelope {
             Input::parameter(name, rest, Combines::Adds)
                 .depth(0.0, 0.25)
                 .nudged_by(0.05)
-                .used(shape == StageShape::Timed)
+                .used(shape.timed())
         };
         vec![
             Input::gate("gate", 1.0, Combines::Multiplies),
@@ -1181,7 +1190,7 @@ fn shape_of(
     let level = if sustain.is_nan() { 0.0 } else { sustain.clamp(0.0, 1.0) };
     // A share of the stage's height, which the curve holds from 0.001 to 0.999.
     let timed = |shape: StageShape, share: f32| {
-        (shape == StageShape::Timed).then(|| f64::from(share))
+        shape.timed().then(|| f64::from(share))
     };
     envelope::Shape::new(time(attack), time(decay), level, time(release), sample_rate).with_curves(
         envelope::Curves {
@@ -1191,6 +1200,7 @@ fn shape_of(
         },
     )
     .with_hold(time(hold), sample_rate)
+    .from_full(decay_shape == StageShape::TimedFromFull, release_shape == StageShape::TimedFromFull)
 }
 
 impl Voice for EnvelopeVoice {

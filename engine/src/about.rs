@@ -108,8 +108,8 @@ static ABOUT: &[About] = &[
             ("mode", "What happens after the decay. Gated holds at the sustain level until the key is released. One-shot plays attack, decay, and release straight through, whatever the key does. Looping goes back to the attack after each decay, for as long as the key is held."),
             ("retrigger", "When a new note starts the envelope again. Every note restarts it for each note. First note restarts it only for a note played after silence, so legato notes carry on from where it is."),
             ("retrigger on glide", "When on, the envelope starts again whenever the note glides to a new key, as if the new key were a fresh note."),
-            ("decay shape", "Timed or exponential. Timed reaches the sustain level at exactly its time, along the curve its halfway input sets, and keeps the time it began with. Exponential falls smoothly towards the sustain level, its time a fall of 60 dB of the way, so most of the fall is heard in the first third of it."),
-            ("release shape", "Timed or exponential. Timed reaches silence at exactly its time, along the curve its halfway input sets, and keeps the time it began with. Exponential dies away smoothly, its time a fall of 60 dB, so it sounds shorter than its time."),
+            ("decay shape", "Timed or exponential. Timed reaches the sustain level at exactly its time, along the curve its halfway input sets, and keeps the time it began with. Exponential falls smoothly towards the sustain level, its time a fall of 60 dB of the way, so most of the fall is heard in the first third of it. Timed from full is timed, its time a fall from full to nothing, so a decay to a higher sustain level is shorter, as an analog envelope's is."),
+            ("release shape", "Timed or exponential. Timed reaches silence at exactly its time, along the curve its halfway input sets, and keeps the time it began with. Exponential dies away smoothly, its time a fall of 60 dB, so it sounds shorter than its time. Timed from full is timed, its time a fall from full, so a release from half the level lasts half its time, as an analog envelope's does."),
         ],
     },
     About {

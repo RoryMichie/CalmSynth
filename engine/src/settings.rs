@@ -173,8 +173,9 @@ pub(crate) mod options {
     pub const COLOURS: &[&str] = &["white", "pink", "brown"];
     pub const HOLD_SOURCES: &[&str] = &["random", "input"];
     pub const ENVELOPE_MODES: &[&str] = &["gated", "one-shot", "looping"];
-    /// Whether an envelope's decay or release is timed as all of it or as a fall of 60 dB.
-    pub const STAGE_SHAPES: &[&str] = &["timed", "exponential"];
+    /// Whether an envelope's decay or release is timed as all of it, as a fall of 60 dB, or as
+    /// all of a fall from full, of which a shorter fall lasts its share.
+    pub const STAGE_SHAPES: &[&str] = &["timed", "exponential", "timed from full"];
     /// Whether a sampler plays its sample once or loops it.
     pub const SAMPLE_MODES: &[&str] = &["one-shot", "loop"];
     pub const MATH_OPERATORS: &[&str] =

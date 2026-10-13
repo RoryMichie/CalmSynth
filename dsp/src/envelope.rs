@@ -96,6 +96,15 @@ pub struct Shape {
     release_samples: u32,
     /// How many samples the decay lasts, where the mode or its curve ends it.
     decay_samples: u32,
+    /// The decay's and release's times in samples, not rounded, for a timed stage that lasts
+    /// its share of a fall from full.
+    decay_length: f64,
+    release_length: f64,
+    /// Whether the timed decay and release each last their share of a fall from full: the
+    /// decay, its time times the height from where it begins to the sustain level; the
+    /// release, its time times the level it begins from.
+    decay_from_full: bool,
+    release_from_full: bool,
     /// How many samples the level is held at full between the attack and the decay.
     hold_samples: u32,
     mode: Mode,
@@ -122,6 +131,10 @@ impl Shape {
             release_curve: None,
             release_samples: samples(release),
             decay_samples: samples(decay),
+            decay_length: (decay * sample_rate).max(0.0),
+            release_length: (release * sample_rate).max(0.0),
+            decay_from_full: false,
+            release_from_full: false,
             hold_samples: 0,
             mode: Mode::Gated,
         }
@@ -130,6 +143,21 @@ impl Shape {
     /// The same shape holding full for so many seconds between the attack and the decay.
     pub fn with_hold(self, seconds: f64, sample_rate: f64) -> Self {
         Self { hold_samples: libm::round((seconds * sample_rate).max(0.0)) as u32, ..self }
+    }
+
+    /// The same shape with its timed decay, its timed release, or both lasting their share of a
+    /// fall from full, as an analog envelope's stages do, whose times are set for a full swing
+    /// and whose rate holds whatever the height: a release from half the level lasts half its
+    /// time. An exponential stage is left as it is.
+    pub const fn from_full(self, decay: bool, release: bool) -> Self {
+        Self { decay_from_full: decay, release_from_full: release, ..self }
+    }
+
+    /// The samples a timed stage of `length` samples lasts from full, for a fall of `height`,
+    /// held from 0 to 1; never fewer than one.
+    fn share_of(length: f64, height: f32) -> u32 {
+        let height = if height.is_nan() { 0.0 } else { f64::from(height).clamp(0.0, 1.0) };
+        libm::round((length * height).max(1.0)) as u32
     }
 
     /// The same shape in another mode.
@@ -320,7 +348,12 @@ impl Envelope {
                         run.left == 0
                     }
                     (None, Some(curve)) if self.decayed == 1 => {
-                        let mut run = Run::new(self.level, curve, shape.decay_samples, 0.0);
+                        let samples = if shape.decay_from_full {
+                            Shape::share_of(shape.decay_length, self.level - shape.sustain)
+                        } else {
+                            shape.decay_samples
+                        };
+                        let mut run = Run::new(self.level, curve, samples, 0.0);
                         let p = run.advance();
                         self.level = run.level(shape.sustain, p);
                         self.run = Some(run);
@@ -351,7 +384,12 @@ impl Envelope {
                     }
                 }
                 (None, Some(curve)) => {
-                    let mut run = Run::new(self.level, curve, shape.release_samples, 0.0);
+                    let samples = if shape.release_from_full {
+                        Shape::share_of(shape.release_length, self.level)
+                    } else {
+                        shape.release_samples
+                    };
+                    let mut run = Run::new(self.level, curve, samples, 0.0);
                     let p = run.advance();
                     self.level = run.level(0.0, p);
                     self.run = Some(run);
@@ -558,6 +596,33 @@ mod tests {
             );
         }
         assert_eq!(rest[59], 1.0);
+    }
+
+    #[test]
+    fn a_release_from_full_lasts_its_share_of_its_time() {
+        // A release of 0.1 s from full, from 0.5 lasts 50 samples, from 0.25 25, and from full
+        // all 100; a decay of 0.1 s from full to 0.6 lasts 40.
+        for (sustain, samples) in [(1.0, 100), (0.5, 50), (0.25, 25)] {
+            let shape = Shape::new(0.0, 0.01, sustain, 0.1, RATE)
+                .with_curves(timed(0.5, 0.5, 0.5))
+                .from_full(false, true);
+            let mut envelope = Envelope::new();
+            envelope.open();
+            levels(&mut envelope, &shape, 30);
+            envelope.close();
+            let released = levels(&mut envelope, &shape, samples);
+            assert!(released[samples - 2] > 0.0, "{sustain}");
+            assert_eq!(released[samples - 1], 0.0, "{sustain}");
+            assert!(envelope.at_rest());
+        }
+        let shape = Shape::new(0.0, 0.1, 0.6, 0.1, RATE)
+            .with_curves(timed(0.5, 0.5, 0.5))
+            .from_full(true, false);
+        let mut envelope = Envelope::new();
+        envelope.open();
+        let played = levels(&mut envelope, &shape, 42);
+        assert!(played[39] > 0.6);
+        assert_eq!(played[40], 0.6);
     }
 
     #[test]
