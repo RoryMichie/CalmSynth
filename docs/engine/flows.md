@@ -79,4 +79,4 @@ testing/tests/flows.rs: a flow made of a patch's modules plays as they did, to t
 
 * **Exposed parts, limited.** An exposed module (docs/modules/flows/control.md) shows all of itself; its maker cannot yet hold it to a count of points or to some fields of each.
 * **A choice per voice.** An option not chosen stands still where its level silences a gain and the choice plays for all voices (docs/engine/planning.md, section 9); a choice per voice runs every option.
-* **More flows.** flows/README.md has the first, a Minimoog Model D.
+* **More flows.** flows/README.md has a Minimoog Model D and a Yamaha DX7.

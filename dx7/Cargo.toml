@@ -1,0 +1,16 @@
+[package]
+name = "calmsynth-dx7"
+description = "Reads Yamaha DX7 voices from sysex, imports them onto the DX7 flow, and hosts Dexed to measure them."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+calmsynth-engine.workspace = true
+calmsynth-serum = { path = "../serum" }
+hound = "3"
+
+[dev-dependencies]
+calmsynth-patchfile.workspace = true
+calmsynth-render.workspace = true

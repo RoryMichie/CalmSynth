@@ -102,6 +102,7 @@ name = "calmsynth-cli"
 version = "0.1.0"
 dependencies = [
  "calmsynth-dsp",
+ "calmsynth-dx7",
  "calmsynth-editing",
  "calmsynth-engine",
  "calmsynth-patchfile",
@@ -123,6 +124,17 @@ name = "calmsynth-dsp"
 version = "0.1.0"
 dependencies = [
  "libm",
+]
+
+[[package]]
+name = "calmsynth-dx7"
+version = "0.1.0"
+dependencies = [
+ "calmsynth-engine",
+ "calmsynth-patchfile",
+ "calmsynth-render",
+ "calmsynth-serum",
+ "hound",
 ]
 
 [[package]]

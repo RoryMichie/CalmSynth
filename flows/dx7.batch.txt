@@ -1,0 +1,1265 @@
+# The Yamaha DX7 as a flow: a classic FM kit under the DX7's laws and a DX7 LFO, every
+# number of a voice a control in the DX7's own numbers, in the order of its panel.
+insert flow free --name DX7
+setting DX7 description "A Yamaha DX7: six operators in one of its 32 algorithms, each with its own envelope, output level, keyboard scaling, and frequency, a pitch envelope, and one LFO for every voice, every number as the DX7's panel shows it, 0 to 99 and the like, and what it is in hertz, seconds, or decibels said beside it. Its laws are the DX7's, as Dexed measured them: levels, times, and pitches to the step. calmsynth import makes a patch of it from a DX7 voice or bank."
+setting DX7 version 1
+insert "classic fm" free --name "dx7 kit" --flow DX7
+setting "dx7 kit" laws DX7
+insert "dx7 lfo" free --name "dx7 lfo" --flow DX7
+connect "dx7 lfo" LFO "dx7 kit" "LFO"
+connect "dx7 lfo" fade "dx7 kit" "LFO fade"
+insert "gain" free --name "dx7 level" --flow DX7
+set "dx7 level" amplitude -- 0.5
+connect "dx7 kit" audio "dx7 level" audio
+connect "dx7 level" audio "voice sum" audio
+insert "control" free --name "dx7 algorithm" --flow DX7
+setting "dx7 algorithm" type exposed
+setting "dx7 algorithm" label "algorithm"
+setting "dx7 algorithm" category "Voice"
+setting "dx7 algorithm" description -- "Which of the DX7's 32 algorithms the six operators play in: which are carriers, heard, and which modulate which. 1 is two stacks, 2 into 1 and 6 into 5 into 4 into 3; 5 is three pairs, the electric piano's; 32 is six carriers alone, an organ. Each has one operator with feedback, the top of a stack."
+setting "dx7 algorithm" exposes "dx7 kit"
+setting "dx7 algorithm" part "algorithm"
+set "dx7 kit" "algorithm" -- 1
+insert "control" free --name "dx7 feedback" --flow DX7
+setting "dx7 feedback" type exposed
+setting "dx7 feedback" label "feedback"
+setting "dx7 feedback" category "Voice"
+setting "dx7 feedback" description -- "0 to 7: how much of the feedback operator's own output goes back into it. At 6 a sine has turned to a bright saw; at 7 it is nearly noise. In algorithms 4 and 6 it comes round a loop from the operator below, and there and in 32 it is quieter."
+setting "dx7 feedback" exposes "dx7 kit"
+setting "dx7 feedback" part "feedback"
+set "dx7 kit" "feedback" -- 0
+insert "control" free --name "dx7 oscillator key sync" --flow DX7
+setting "dx7 oscillator key sync" type "choice"
+setting "dx7 oscillator key sync" label "oscillator key sync"
+setting "dx7 oscillator key sync" category "Voice"
+setting "dx7 oscillator key sync" description -- "On, every operator's wave starts at the beginning of its cycle at each note, so every note begins alike; off, they run on, and notes begin differently."
+setting "dx7 oscillator key sync" options -- "off, on"
+set "dx7 oscillator key sync" choice 2
+set "dx7 kit" "oscillator key sync" -- 0
+modulate --name "dx7 oscillator key sync in" "dx7 oscillator key sync" "choice" "dx7 kit" "oscillator key sync" -- 0 1
+insert "control" free --name "dx7 transpose" --flow DX7
+setting "dx7 transpose" type exposed
+setting "dx7 transpose" label "transpose"
+setting "dx7 transpose" category "Voice"
+setting "dx7 transpose" description -- "The whole voice up or down, in semitones, two octaves either way; its keyboard scaling moves with it, as the DX7's transpose moves the keyboard. The DX7 shows it as the key that plays middle C: C3 at 0, C2 at -12."
+setting "dx7 transpose" exposes "dx7 kit"
+setting "dx7 transpose" part "pitch"
+set "dx7 kit" "pitch" -- 0
+insert "control" free --name "dx7 operator 1 oscillator mode" --flow DX7
+setting "dx7 operator 1 oscillator mode" type "choice"
+setting "dx7 operator 1 oscillator mode" label "operator 1 oscillator mode"
+setting "dx7 operator 1 oscillator mode" category "Operator 1"
+setting "dx7 operator 1 oscillator mode" description -- "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants."
+setting "dx7 operator 1 oscillator mode" options -- "ratio, fixed"
+set "dx7 operator 1 oscillator mode" choice 1
+set "dx7 kit" "operator 1 oscillator mode" -- 0
+modulate --name "dx7 operator 1 oscillator mode in" "dx7 operator 1 oscillator mode" "choice" "dx7 kit" "operator 1 oscillator mode" -- 0 1
+insert "control" free --name "dx7 operator 1 frequency coarse" --flow DX7
+setting "dx7 operator 1 frequency coarse" type exposed
+setting "dx7 operator 1 frequency coarse" label "operator 1 frequency coarse"
+setting "dx7 operator 1 frequency coarse" category "Operator 1"
+setting "dx7 operator 1 frequency coarse" description -- "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_1_frequency_coarse == 0, 0.5, operator_1_frequency_coarse) * (1 + operator_1_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_1_frequency_coarse, 4) + operator_1_frequency_fine / 100)} Hz."
+setting "dx7 operator 1 frequency coarse" exposes "dx7 kit"
+setting "dx7 operator 1 frequency coarse" part "operator 1 frequency coarse"
+set "dx7 kit" "operator 1 frequency coarse" -- 1
+insert "control" free --name "dx7 operator 1 frequency fine" --flow DX7
+setting "dx7 operator 1 frequency fine" type exposed
+setting "dx7 operator 1 frequency fine" label "operator 1 frequency fine"
+setting "dx7 operator 1 frequency fine" category "Operator 1"
+setting "dx7 operator 1 frequency fine" description -- "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_1_frequency_coarse == 0, 0.5, operator_1_frequency_coarse) * (1 + operator_1_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_1_frequency_coarse, 4) + operator_1_frequency_fine / 100)} Hz."
+setting "dx7 operator 1 frequency fine" exposes "dx7 kit"
+setting "dx7 operator 1 frequency fine" part "operator 1 frequency fine"
+set "dx7 kit" "operator 1 frequency fine" -- 0
+insert "control" free --name "dx7 operator 1 detune" --flow DX7
+setting "dx7 operator 1 detune" type exposed
+setting "dx7 operator 1 detune" label "operator 1 detune"
+setting "dx7 operator 1 detune" category "Operator 1"
+setting "dx7 operator 1 detune" description -- "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up."
+setting "dx7 operator 1 detune" exposes "dx7 kit"
+setting "dx7 operator 1 detune" part "operator 1 detune"
+set "dx7 kit" "operator 1 detune" -- 0
+insert "control" free --name "dx7 operator 1 EG rate 1" --flow DX7
+setting "dx7 operator 1 EG rate 1" type exposed
+setting "dx7 operator 1 EG rate 1" label "operator 1 EG rate 1"
+setting "dx7 operator 1 EG rate 1" category "Operator 1"
+setting "dx7 operator 1 EG rate 1" description -- "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 1 EG rate 1" exposes "dx7 kit"
+setting "dx7 operator 1 EG rate 1" part "operator 1 EG rate 1"
+set "dx7 kit" "operator 1 EG rate 1" -- 99
+insert "control" free --name "dx7 operator 1 EG rate 2" --flow DX7
+setting "dx7 operator 1 EG rate 2" type exposed
+setting "dx7 operator 1 EG rate 2" label "operator 1 EG rate 2"
+setting "dx7 operator 1 EG rate 2" category "Operator 1"
+setting "dx7 operator 1 EG rate 2" description -- "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 1 EG rate 2" exposes "dx7 kit"
+setting "dx7 operator 1 EG rate 2" part "operator 1 EG rate 2"
+set "dx7 kit" "operator 1 EG rate 2" -- 99
+insert "control" free --name "dx7 operator 1 EG rate 3" --flow DX7
+setting "dx7 operator 1 EG rate 3" type exposed
+setting "dx7 operator 1 EG rate 3" label "operator 1 EG rate 3"
+setting "dx7 operator 1 EG rate 3" category "Operator 1"
+setting "dx7 operator 1 EG rate 3" description -- "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 1 EG rate 3" exposes "dx7 kit"
+setting "dx7 operator 1 EG rate 3" part "operator 1 EG rate 3"
+set "dx7 kit" "operator 1 EG rate 3" -- 99
+insert "control" free --name "dx7 operator 1 EG rate 4" --flow DX7
+setting "dx7 operator 1 EG rate 4" type exposed
+setting "dx7 operator 1 EG rate 4" label "operator 1 EG rate 4"
+setting "dx7 operator 1 EG rate 4" category "Operator 1"
+setting "dx7 operator 1 EG rate 4" description -- "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 1 EG rate 4" exposes "dx7 kit"
+setting "dx7 operator 1 EG rate 4" part "operator 1 EG rate 4"
+set "dx7 kit" "operator 1 EG rate 4" -- 99
+insert "control" free --name "dx7 operator 1 EG level 1" --flow DX7
+setting "dx7 operator 1 EG level 1" type exposed
+setting "dx7 operator 1 EG level 1" label "operator 1 EG level 1"
+setting "dx7 operator 1 EG level 1" category "Operator 1"
+setting "dx7 operator 1 EG level 1" description -- "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 1 EG level 1" exposes "dx7 kit"
+setting "dx7 operator 1 EG level 1" part "operator 1 EG level 1"
+set "dx7 kit" "operator 1 EG level 1" -- 99
+insert "control" free --name "dx7 operator 1 EG level 2" --flow DX7
+setting "dx7 operator 1 EG level 2" type exposed
+setting "dx7 operator 1 EG level 2" label "operator 1 EG level 2"
+setting "dx7 operator 1 EG level 2" category "Operator 1"
+setting "dx7 operator 1 EG level 2" description -- "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 1 EG level 2" exposes "dx7 kit"
+setting "dx7 operator 1 EG level 2" part "operator 1 EG level 2"
+set "dx7 kit" "operator 1 EG level 2" -- 99
+insert "control" free --name "dx7 operator 1 EG level 3" --flow DX7
+setting "dx7 operator 1 EG level 3" type exposed
+setting "dx7 operator 1 EG level 3" label "operator 1 EG level 3"
+setting "dx7 operator 1 EG level 3" category "Operator 1"
+setting "dx7 operator 1 EG level 3" description -- "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 1 EG level 3" exposes "dx7 kit"
+setting "dx7 operator 1 EG level 3" part "operator 1 EG level 3"
+set "dx7 kit" "operator 1 EG level 3" -- 99
+insert "control" free --name "dx7 operator 1 EG level 4" --flow DX7
+setting "dx7 operator 1 EG level 4" type exposed
+setting "dx7 operator 1 EG level 4" label "operator 1 EG level 4"
+setting "dx7 operator 1 EG level 4" category "Operator 1"
+setting "dx7 operator 1 EG level 4" description -- "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 1 EG level 4" exposes "dx7 kit"
+setting "dx7 operator 1 EG level 4" part "operator 1 EG level 4"
+set "dx7 kit" "operator 1 EG level 4" -- 0
+insert "control" free --name "dx7 operator 1 break point" --flow DX7
+setting "dx7 operator 1 break point" type exposed
+setting "dx7 operator 1 break point" label "operator 1 break point"
+setting "dx7 operator 1 break point" category "Operator 1"
+setting "dx7 operator 1 break point" description -- "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}."
+setting "dx7 operator 1 break point" exposes "dx7 kit"
+setting "dx7 operator 1 break point" part "operator 1 break point"
+set "dx7 kit" "operator 1 break point" -- 39
+insert "control" free --name "dx7 operator 1 left curve" --flow DX7
+setting "dx7 operator 1 left curve" type "choice"
+setting "dx7 operator 1 left curve" label "operator 1 left curve"
+setting "dx7 operator 1 left curve" category "Operator 1"
+setting "dx7 operator 1 left curve" description -- "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 1 left curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 1 left curve" choice 1
+set "dx7 kit" "operator 1 left curve" -- 0
+modulate --name "dx7 operator 1 left curve in" "dx7 operator 1 left curve" "choice" "dx7 kit" "operator 1 left curve" -- 0 3
+insert "control" free --name "dx7 operator 1 right curve" --flow DX7
+setting "dx7 operator 1 right curve" type "choice"
+setting "dx7 operator 1 right curve" label "operator 1 right curve"
+setting "dx7 operator 1 right curve" category "Operator 1"
+setting "dx7 operator 1 right curve" description -- "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 1 right curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 1 right curve" choice 1
+set "dx7 kit" "operator 1 right curve" -- 0
+modulate --name "dx7 operator 1 right curve in" "dx7 operator 1 right curve" "choice" "dx7 kit" "operator 1 right curve" -- 0 3
+insert "control" free --name "dx7 operator 1 left depth" --flow DX7
+setting "dx7 operator 1 left depth" type exposed
+setting "dx7 operator 1 left depth" label "operator 1 left depth"
+setting "dx7 operator 1 left depth" category "Operator 1"
+setting "dx7 operator 1 left depth" description -- "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 1 left depth" exposes "dx7 kit"
+setting "dx7 operator 1 left depth" part "operator 1 left depth"
+set "dx7 kit" "operator 1 left depth" -- 0
+insert "control" free --name "dx7 operator 1 right depth" --flow DX7
+setting "dx7 operator 1 right depth" type exposed
+setting "dx7 operator 1 right depth" label "operator 1 right depth"
+setting "dx7 operator 1 right depth" category "Operator 1"
+setting "dx7 operator 1 right depth" description -- "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 1 right depth" exposes "dx7 kit"
+setting "dx7 operator 1 right depth" part "operator 1 right depth"
+set "dx7 kit" "operator 1 right depth" -- 0
+insert "control" free --name "dx7 operator 1 rate scaling" --flow DX7
+setting "dx7 operator 1 rate scaling" type exposed
+setting "dx7 operator 1 rate scaling" label "operator 1 rate scaling"
+setting "dx7 operator 1 rate scaling" category "Operator 1"
+setting "dx7 operator 1 rate scaling" description -- "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0."
+setting "dx7 operator 1 rate scaling" exposes "dx7 kit"
+setting "dx7 operator 1 rate scaling" part "operator 1 rate scaling"
+set "dx7 kit" "operator 1 rate scaling" -- 0
+insert "control" free --name "dx7 operator 1 output level" --flow DX7
+setting "dx7 operator 1 output level" type exposed
+setting "dx7 operator 1 output level" label "operator 1 output level"
+setting "dx7 operator 1 output level" category "Operator 1"
+setting "dx7 operator 1 output level" description -- "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 1 output level" exposes "dx7 kit"
+setting "dx7 operator 1 output level" part "operator 1 output level"
+set "dx7 kit" "operator 1 output level" -- 99
+insert "control" free --name "dx7 operator 1 velocity sensitivity" --flow DX7
+setting "dx7 operator 1 velocity sensitivity" type exposed
+setting "dx7 operator 1 velocity sensitivity" label "operator 1 velocity sensitivity"
+setting "dx7 operator 1 velocity sensitivity" category "Operator 1"
+setting "dx7 operator 1 velocity sensitivity" description -- "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent."
+setting "dx7 operator 1 velocity sensitivity" exposes "dx7 kit"
+setting "dx7 operator 1 velocity sensitivity" part "operator 1 velocity sensitivity"
+set "dx7 kit" "operator 1 velocity sensitivity" -- 0
+insert "control" free --name "dx7 operator 1 amplitude modulation sensitivity" --flow DX7
+setting "dx7 operator 1 amplitude modulation sensitivity" type exposed
+setting "dx7 operator 1 amplitude modulation sensitivity" label "operator 1 amplitude modulation sensitivity"
+setting "dx7 operator 1 amplitude modulation sensitivity" category "Operator 1"
+setting "dx7 operator 1 amplitude modulation sensitivity" description -- "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness."
+setting "dx7 operator 1 amplitude modulation sensitivity" exposes "dx7 kit"
+setting "dx7 operator 1 amplitude modulation sensitivity" part "operator 1 amplitude modulation sensitivity"
+set "dx7 kit" "operator 1 amplitude modulation sensitivity" -- 0
+insert "control" free --name "dx7 operator 2 oscillator mode" --flow DX7
+setting "dx7 operator 2 oscillator mode" type "choice"
+setting "dx7 operator 2 oscillator mode" label "operator 2 oscillator mode"
+setting "dx7 operator 2 oscillator mode" category "Operator 2"
+setting "dx7 operator 2 oscillator mode" description -- "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants."
+setting "dx7 operator 2 oscillator mode" options -- "ratio, fixed"
+set "dx7 operator 2 oscillator mode" choice 1
+set "dx7 kit" "operator 2 oscillator mode" -- 0
+modulate --name "dx7 operator 2 oscillator mode in" "dx7 operator 2 oscillator mode" "choice" "dx7 kit" "operator 2 oscillator mode" -- 0 1
+insert "control" free --name "dx7 operator 2 frequency coarse" --flow DX7
+setting "dx7 operator 2 frequency coarse" type exposed
+setting "dx7 operator 2 frequency coarse" label "operator 2 frequency coarse"
+setting "dx7 operator 2 frequency coarse" category "Operator 2"
+setting "dx7 operator 2 frequency coarse" description -- "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_2_frequency_coarse == 0, 0.5, operator_2_frequency_coarse) * (1 + operator_2_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_2_frequency_coarse, 4) + operator_2_frequency_fine / 100)} Hz."
+setting "dx7 operator 2 frequency coarse" exposes "dx7 kit"
+setting "dx7 operator 2 frequency coarse" part "operator 2 frequency coarse"
+set "dx7 kit" "operator 2 frequency coarse" -- 1
+insert "control" free --name "dx7 operator 2 frequency fine" --flow DX7
+setting "dx7 operator 2 frequency fine" type exposed
+setting "dx7 operator 2 frequency fine" label "operator 2 frequency fine"
+setting "dx7 operator 2 frequency fine" category "Operator 2"
+setting "dx7 operator 2 frequency fine" description -- "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_2_frequency_coarse == 0, 0.5, operator_2_frequency_coarse) * (1 + operator_2_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_2_frequency_coarse, 4) + operator_2_frequency_fine / 100)} Hz."
+setting "dx7 operator 2 frequency fine" exposes "dx7 kit"
+setting "dx7 operator 2 frequency fine" part "operator 2 frequency fine"
+set "dx7 kit" "operator 2 frequency fine" -- 0
+insert "control" free --name "dx7 operator 2 detune" --flow DX7
+setting "dx7 operator 2 detune" type exposed
+setting "dx7 operator 2 detune" label "operator 2 detune"
+setting "dx7 operator 2 detune" category "Operator 2"
+setting "dx7 operator 2 detune" description -- "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up."
+setting "dx7 operator 2 detune" exposes "dx7 kit"
+setting "dx7 operator 2 detune" part "operator 2 detune"
+set "dx7 kit" "operator 2 detune" -- 0
+insert "control" free --name "dx7 operator 2 EG rate 1" --flow DX7
+setting "dx7 operator 2 EG rate 1" type exposed
+setting "dx7 operator 2 EG rate 1" label "operator 2 EG rate 1"
+setting "dx7 operator 2 EG rate 1" category "Operator 2"
+setting "dx7 operator 2 EG rate 1" description -- "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 2 EG rate 1" exposes "dx7 kit"
+setting "dx7 operator 2 EG rate 1" part "operator 2 EG rate 1"
+set "dx7 kit" "operator 2 EG rate 1" -- 99
+insert "control" free --name "dx7 operator 2 EG rate 2" --flow DX7
+setting "dx7 operator 2 EG rate 2" type exposed
+setting "dx7 operator 2 EG rate 2" label "operator 2 EG rate 2"
+setting "dx7 operator 2 EG rate 2" category "Operator 2"
+setting "dx7 operator 2 EG rate 2" description -- "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 2 EG rate 2" exposes "dx7 kit"
+setting "dx7 operator 2 EG rate 2" part "operator 2 EG rate 2"
+set "dx7 kit" "operator 2 EG rate 2" -- 99
+insert "control" free --name "dx7 operator 2 EG rate 3" --flow DX7
+setting "dx7 operator 2 EG rate 3" type exposed
+setting "dx7 operator 2 EG rate 3" label "operator 2 EG rate 3"
+setting "dx7 operator 2 EG rate 3" category "Operator 2"
+setting "dx7 operator 2 EG rate 3" description -- "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 2 EG rate 3" exposes "dx7 kit"
+setting "dx7 operator 2 EG rate 3" part "operator 2 EG rate 3"
+set "dx7 kit" "operator 2 EG rate 3" -- 99
+insert "control" free --name "dx7 operator 2 EG rate 4" --flow DX7
+setting "dx7 operator 2 EG rate 4" type exposed
+setting "dx7 operator 2 EG rate 4" label "operator 2 EG rate 4"
+setting "dx7 operator 2 EG rate 4" category "Operator 2"
+setting "dx7 operator 2 EG rate 4" description -- "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 2 EG rate 4" exposes "dx7 kit"
+setting "dx7 operator 2 EG rate 4" part "operator 2 EG rate 4"
+set "dx7 kit" "operator 2 EG rate 4" -- 99
+insert "control" free --name "dx7 operator 2 EG level 1" --flow DX7
+setting "dx7 operator 2 EG level 1" type exposed
+setting "dx7 operator 2 EG level 1" label "operator 2 EG level 1"
+setting "dx7 operator 2 EG level 1" category "Operator 2"
+setting "dx7 operator 2 EG level 1" description -- "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 2 EG level 1" exposes "dx7 kit"
+setting "dx7 operator 2 EG level 1" part "operator 2 EG level 1"
+set "dx7 kit" "operator 2 EG level 1" -- 99
+insert "control" free --name "dx7 operator 2 EG level 2" --flow DX7
+setting "dx7 operator 2 EG level 2" type exposed
+setting "dx7 operator 2 EG level 2" label "operator 2 EG level 2"
+setting "dx7 operator 2 EG level 2" category "Operator 2"
+setting "dx7 operator 2 EG level 2" description -- "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 2 EG level 2" exposes "dx7 kit"
+setting "dx7 operator 2 EG level 2" part "operator 2 EG level 2"
+set "dx7 kit" "operator 2 EG level 2" -- 99
+insert "control" free --name "dx7 operator 2 EG level 3" --flow DX7
+setting "dx7 operator 2 EG level 3" type exposed
+setting "dx7 operator 2 EG level 3" label "operator 2 EG level 3"
+setting "dx7 operator 2 EG level 3" category "Operator 2"
+setting "dx7 operator 2 EG level 3" description -- "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 2 EG level 3" exposes "dx7 kit"
+setting "dx7 operator 2 EG level 3" part "operator 2 EG level 3"
+set "dx7 kit" "operator 2 EG level 3" -- 99
+insert "control" free --name "dx7 operator 2 EG level 4" --flow DX7
+setting "dx7 operator 2 EG level 4" type exposed
+setting "dx7 operator 2 EG level 4" label "operator 2 EG level 4"
+setting "dx7 operator 2 EG level 4" category "Operator 2"
+setting "dx7 operator 2 EG level 4" description -- "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 2 EG level 4" exposes "dx7 kit"
+setting "dx7 operator 2 EG level 4" part "operator 2 EG level 4"
+set "dx7 kit" "operator 2 EG level 4" -- 0
+insert "control" free --name "dx7 operator 2 break point" --flow DX7
+setting "dx7 operator 2 break point" type exposed
+setting "dx7 operator 2 break point" label "operator 2 break point"
+setting "dx7 operator 2 break point" category "Operator 2"
+setting "dx7 operator 2 break point" description -- "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}."
+setting "dx7 operator 2 break point" exposes "dx7 kit"
+setting "dx7 operator 2 break point" part "operator 2 break point"
+set "dx7 kit" "operator 2 break point" -- 39
+insert "control" free --name "dx7 operator 2 left curve" --flow DX7
+setting "dx7 operator 2 left curve" type "choice"
+setting "dx7 operator 2 left curve" label "operator 2 left curve"
+setting "dx7 operator 2 left curve" category "Operator 2"
+setting "dx7 operator 2 left curve" description -- "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 2 left curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 2 left curve" choice 1
+set "dx7 kit" "operator 2 left curve" -- 0
+modulate --name "dx7 operator 2 left curve in" "dx7 operator 2 left curve" "choice" "dx7 kit" "operator 2 left curve" -- 0 3
+insert "control" free --name "dx7 operator 2 right curve" --flow DX7
+setting "dx7 operator 2 right curve" type "choice"
+setting "dx7 operator 2 right curve" label "operator 2 right curve"
+setting "dx7 operator 2 right curve" category "Operator 2"
+setting "dx7 operator 2 right curve" description -- "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 2 right curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 2 right curve" choice 1
+set "dx7 kit" "operator 2 right curve" -- 0
+modulate --name "dx7 operator 2 right curve in" "dx7 operator 2 right curve" "choice" "dx7 kit" "operator 2 right curve" -- 0 3
+insert "control" free --name "dx7 operator 2 left depth" --flow DX7
+setting "dx7 operator 2 left depth" type exposed
+setting "dx7 operator 2 left depth" label "operator 2 left depth"
+setting "dx7 operator 2 left depth" category "Operator 2"
+setting "dx7 operator 2 left depth" description -- "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 2 left depth" exposes "dx7 kit"
+setting "dx7 operator 2 left depth" part "operator 2 left depth"
+set "dx7 kit" "operator 2 left depth" -- 0
+insert "control" free --name "dx7 operator 2 right depth" --flow DX7
+setting "dx7 operator 2 right depth" type exposed
+setting "dx7 operator 2 right depth" label "operator 2 right depth"
+setting "dx7 operator 2 right depth" category "Operator 2"
+setting "dx7 operator 2 right depth" description -- "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 2 right depth" exposes "dx7 kit"
+setting "dx7 operator 2 right depth" part "operator 2 right depth"
+set "dx7 kit" "operator 2 right depth" -- 0
+insert "control" free --name "dx7 operator 2 rate scaling" --flow DX7
+setting "dx7 operator 2 rate scaling" type exposed
+setting "dx7 operator 2 rate scaling" label "operator 2 rate scaling"
+setting "dx7 operator 2 rate scaling" category "Operator 2"
+setting "dx7 operator 2 rate scaling" description -- "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0."
+setting "dx7 operator 2 rate scaling" exposes "dx7 kit"
+setting "dx7 operator 2 rate scaling" part "operator 2 rate scaling"
+set "dx7 kit" "operator 2 rate scaling" -- 0
+insert "control" free --name "dx7 operator 2 output level" --flow DX7
+setting "dx7 operator 2 output level" type exposed
+setting "dx7 operator 2 output level" label "operator 2 output level"
+setting "dx7 operator 2 output level" category "Operator 2"
+setting "dx7 operator 2 output level" description -- "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 2 output level" exposes "dx7 kit"
+setting "dx7 operator 2 output level" part "operator 2 output level"
+set "dx7 kit" "operator 2 output level" -- 0
+insert "control" free --name "dx7 operator 2 velocity sensitivity" --flow DX7
+setting "dx7 operator 2 velocity sensitivity" type exposed
+setting "dx7 operator 2 velocity sensitivity" label "operator 2 velocity sensitivity"
+setting "dx7 operator 2 velocity sensitivity" category "Operator 2"
+setting "dx7 operator 2 velocity sensitivity" description -- "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent."
+setting "dx7 operator 2 velocity sensitivity" exposes "dx7 kit"
+setting "dx7 operator 2 velocity sensitivity" part "operator 2 velocity sensitivity"
+set "dx7 kit" "operator 2 velocity sensitivity" -- 0
+insert "control" free --name "dx7 operator 2 amplitude modulation sensitivity" --flow DX7
+setting "dx7 operator 2 amplitude modulation sensitivity" type exposed
+setting "dx7 operator 2 amplitude modulation sensitivity" label "operator 2 amplitude modulation sensitivity"
+setting "dx7 operator 2 amplitude modulation sensitivity" category "Operator 2"
+setting "dx7 operator 2 amplitude modulation sensitivity" description -- "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness."
+setting "dx7 operator 2 amplitude modulation sensitivity" exposes "dx7 kit"
+setting "dx7 operator 2 amplitude modulation sensitivity" part "operator 2 amplitude modulation sensitivity"
+set "dx7 kit" "operator 2 amplitude modulation sensitivity" -- 0
+insert "control" free --name "dx7 operator 3 oscillator mode" --flow DX7
+setting "dx7 operator 3 oscillator mode" type "choice"
+setting "dx7 operator 3 oscillator mode" label "operator 3 oscillator mode"
+setting "dx7 operator 3 oscillator mode" category "Operator 3"
+setting "dx7 operator 3 oscillator mode" description -- "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants."
+setting "dx7 operator 3 oscillator mode" options -- "ratio, fixed"
+set "dx7 operator 3 oscillator mode" choice 1
+set "dx7 kit" "operator 3 oscillator mode" -- 0
+modulate --name "dx7 operator 3 oscillator mode in" "dx7 operator 3 oscillator mode" "choice" "dx7 kit" "operator 3 oscillator mode" -- 0 1
+insert "control" free --name "dx7 operator 3 frequency coarse" --flow DX7
+setting "dx7 operator 3 frequency coarse" type exposed
+setting "dx7 operator 3 frequency coarse" label "operator 3 frequency coarse"
+setting "dx7 operator 3 frequency coarse" category "Operator 3"
+setting "dx7 operator 3 frequency coarse" description -- "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_3_frequency_coarse == 0, 0.5, operator_3_frequency_coarse) * (1 + operator_3_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_3_frequency_coarse, 4) + operator_3_frequency_fine / 100)} Hz."
+setting "dx7 operator 3 frequency coarse" exposes "dx7 kit"
+setting "dx7 operator 3 frequency coarse" part "operator 3 frequency coarse"
+set "dx7 kit" "operator 3 frequency coarse" -- 1
+insert "control" free --name "dx7 operator 3 frequency fine" --flow DX7
+setting "dx7 operator 3 frequency fine" type exposed
+setting "dx7 operator 3 frequency fine" label "operator 3 frequency fine"
+setting "dx7 operator 3 frequency fine" category "Operator 3"
+setting "dx7 operator 3 frequency fine" description -- "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_3_frequency_coarse == 0, 0.5, operator_3_frequency_coarse) * (1 + operator_3_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_3_frequency_coarse, 4) + operator_3_frequency_fine / 100)} Hz."
+setting "dx7 operator 3 frequency fine" exposes "dx7 kit"
+setting "dx7 operator 3 frequency fine" part "operator 3 frequency fine"
+set "dx7 kit" "operator 3 frequency fine" -- 0
+insert "control" free --name "dx7 operator 3 detune" --flow DX7
+setting "dx7 operator 3 detune" type exposed
+setting "dx7 operator 3 detune" label "operator 3 detune"
+setting "dx7 operator 3 detune" category "Operator 3"
+setting "dx7 operator 3 detune" description -- "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up."
+setting "dx7 operator 3 detune" exposes "dx7 kit"
+setting "dx7 operator 3 detune" part "operator 3 detune"
+set "dx7 kit" "operator 3 detune" -- 0
+insert "control" free --name "dx7 operator 3 EG rate 1" --flow DX7
+setting "dx7 operator 3 EG rate 1" type exposed
+setting "dx7 operator 3 EG rate 1" label "operator 3 EG rate 1"
+setting "dx7 operator 3 EG rate 1" category "Operator 3"
+setting "dx7 operator 3 EG rate 1" description -- "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 3 EG rate 1" exposes "dx7 kit"
+setting "dx7 operator 3 EG rate 1" part "operator 3 EG rate 1"
+set "dx7 kit" "operator 3 EG rate 1" -- 99
+insert "control" free --name "dx7 operator 3 EG rate 2" --flow DX7
+setting "dx7 operator 3 EG rate 2" type exposed
+setting "dx7 operator 3 EG rate 2" label "operator 3 EG rate 2"
+setting "dx7 operator 3 EG rate 2" category "Operator 3"
+setting "dx7 operator 3 EG rate 2" description -- "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 3 EG rate 2" exposes "dx7 kit"
+setting "dx7 operator 3 EG rate 2" part "operator 3 EG rate 2"
+set "dx7 kit" "operator 3 EG rate 2" -- 99
+insert "control" free --name "dx7 operator 3 EG rate 3" --flow DX7
+setting "dx7 operator 3 EG rate 3" type exposed
+setting "dx7 operator 3 EG rate 3" label "operator 3 EG rate 3"
+setting "dx7 operator 3 EG rate 3" category "Operator 3"
+setting "dx7 operator 3 EG rate 3" description -- "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 3 EG rate 3" exposes "dx7 kit"
+setting "dx7 operator 3 EG rate 3" part "operator 3 EG rate 3"
+set "dx7 kit" "operator 3 EG rate 3" -- 99
+insert "control" free --name "dx7 operator 3 EG rate 4" --flow DX7
+setting "dx7 operator 3 EG rate 4" type exposed
+setting "dx7 operator 3 EG rate 4" label "operator 3 EG rate 4"
+setting "dx7 operator 3 EG rate 4" category "Operator 3"
+setting "dx7 operator 3 EG rate 4" description -- "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 3 EG rate 4" exposes "dx7 kit"
+setting "dx7 operator 3 EG rate 4" part "operator 3 EG rate 4"
+set "dx7 kit" "operator 3 EG rate 4" -- 99
+insert "control" free --name "dx7 operator 3 EG level 1" --flow DX7
+setting "dx7 operator 3 EG level 1" type exposed
+setting "dx7 operator 3 EG level 1" label "operator 3 EG level 1"
+setting "dx7 operator 3 EG level 1" category "Operator 3"
+setting "dx7 operator 3 EG level 1" description -- "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 3 EG level 1" exposes "dx7 kit"
+setting "dx7 operator 3 EG level 1" part "operator 3 EG level 1"
+set "dx7 kit" "operator 3 EG level 1" -- 99
+insert "control" free --name "dx7 operator 3 EG level 2" --flow DX7
+setting "dx7 operator 3 EG level 2" type exposed
+setting "dx7 operator 3 EG level 2" label "operator 3 EG level 2"
+setting "dx7 operator 3 EG level 2" category "Operator 3"
+setting "dx7 operator 3 EG level 2" description -- "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 3 EG level 2" exposes "dx7 kit"
+setting "dx7 operator 3 EG level 2" part "operator 3 EG level 2"
+set "dx7 kit" "operator 3 EG level 2" -- 99
+insert "control" free --name "dx7 operator 3 EG level 3" --flow DX7
+setting "dx7 operator 3 EG level 3" type exposed
+setting "dx7 operator 3 EG level 3" label "operator 3 EG level 3"
+setting "dx7 operator 3 EG level 3" category "Operator 3"
+setting "dx7 operator 3 EG level 3" description -- "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 3 EG level 3" exposes "dx7 kit"
+setting "dx7 operator 3 EG level 3" part "operator 3 EG level 3"
+set "dx7 kit" "operator 3 EG level 3" -- 99
+insert "control" free --name "dx7 operator 3 EG level 4" --flow DX7
+setting "dx7 operator 3 EG level 4" type exposed
+setting "dx7 operator 3 EG level 4" label "operator 3 EG level 4"
+setting "dx7 operator 3 EG level 4" category "Operator 3"
+setting "dx7 operator 3 EG level 4" description -- "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 3 EG level 4" exposes "dx7 kit"
+setting "dx7 operator 3 EG level 4" part "operator 3 EG level 4"
+set "dx7 kit" "operator 3 EG level 4" -- 0
+insert "control" free --name "dx7 operator 3 break point" --flow DX7
+setting "dx7 operator 3 break point" type exposed
+setting "dx7 operator 3 break point" label "operator 3 break point"
+setting "dx7 operator 3 break point" category "Operator 3"
+setting "dx7 operator 3 break point" description -- "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}."
+setting "dx7 operator 3 break point" exposes "dx7 kit"
+setting "dx7 operator 3 break point" part "operator 3 break point"
+set "dx7 kit" "operator 3 break point" -- 39
+insert "control" free --name "dx7 operator 3 left curve" --flow DX7
+setting "dx7 operator 3 left curve" type "choice"
+setting "dx7 operator 3 left curve" label "operator 3 left curve"
+setting "dx7 operator 3 left curve" category "Operator 3"
+setting "dx7 operator 3 left curve" description -- "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 3 left curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 3 left curve" choice 1
+set "dx7 kit" "operator 3 left curve" -- 0
+modulate --name "dx7 operator 3 left curve in" "dx7 operator 3 left curve" "choice" "dx7 kit" "operator 3 left curve" -- 0 3
+insert "control" free --name "dx7 operator 3 right curve" --flow DX7
+setting "dx7 operator 3 right curve" type "choice"
+setting "dx7 operator 3 right curve" label "operator 3 right curve"
+setting "dx7 operator 3 right curve" category "Operator 3"
+setting "dx7 operator 3 right curve" description -- "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 3 right curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 3 right curve" choice 1
+set "dx7 kit" "operator 3 right curve" -- 0
+modulate --name "dx7 operator 3 right curve in" "dx7 operator 3 right curve" "choice" "dx7 kit" "operator 3 right curve" -- 0 3
+insert "control" free --name "dx7 operator 3 left depth" --flow DX7
+setting "dx7 operator 3 left depth" type exposed
+setting "dx7 operator 3 left depth" label "operator 3 left depth"
+setting "dx7 operator 3 left depth" category "Operator 3"
+setting "dx7 operator 3 left depth" description -- "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 3 left depth" exposes "dx7 kit"
+setting "dx7 operator 3 left depth" part "operator 3 left depth"
+set "dx7 kit" "operator 3 left depth" -- 0
+insert "control" free --name "dx7 operator 3 right depth" --flow DX7
+setting "dx7 operator 3 right depth" type exposed
+setting "dx7 operator 3 right depth" label "operator 3 right depth"
+setting "dx7 operator 3 right depth" category "Operator 3"
+setting "dx7 operator 3 right depth" description -- "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 3 right depth" exposes "dx7 kit"
+setting "dx7 operator 3 right depth" part "operator 3 right depth"
+set "dx7 kit" "operator 3 right depth" -- 0
+insert "control" free --name "dx7 operator 3 rate scaling" --flow DX7
+setting "dx7 operator 3 rate scaling" type exposed
+setting "dx7 operator 3 rate scaling" label "operator 3 rate scaling"
+setting "dx7 operator 3 rate scaling" category "Operator 3"
+setting "dx7 operator 3 rate scaling" description -- "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0."
+setting "dx7 operator 3 rate scaling" exposes "dx7 kit"
+setting "dx7 operator 3 rate scaling" part "operator 3 rate scaling"
+set "dx7 kit" "operator 3 rate scaling" -- 0
+insert "control" free --name "dx7 operator 3 output level" --flow DX7
+setting "dx7 operator 3 output level" type exposed
+setting "dx7 operator 3 output level" label "operator 3 output level"
+setting "dx7 operator 3 output level" category "Operator 3"
+setting "dx7 operator 3 output level" description -- "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 3 output level" exposes "dx7 kit"
+setting "dx7 operator 3 output level" part "operator 3 output level"
+set "dx7 kit" "operator 3 output level" -- 0
+insert "control" free --name "dx7 operator 3 velocity sensitivity" --flow DX7
+setting "dx7 operator 3 velocity sensitivity" type exposed
+setting "dx7 operator 3 velocity sensitivity" label "operator 3 velocity sensitivity"
+setting "dx7 operator 3 velocity sensitivity" category "Operator 3"
+setting "dx7 operator 3 velocity sensitivity" description -- "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent."
+setting "dx7 operator 3 velocity sensitivity" exposes "dx7 kit"
+setting "dx7 operator 3 velocity sensitivity" part "operator 3 velocity sensitivity"
+set "dx7 kit" "operator 3 velocity sensitivity" -- 0
+insert "control" free --name "dx7 operator 3 amplitude modulation sensitivity" --flow DX7
+setting "dx7 operator 3 amplitude modulation sensitivity" type exposed
+setting "dx7 operator 3 amplitude modulation sensitivity" label "operator 3 amplitude modulation sensitivity"
+setting "dx7 operator 3 amplitude modulation sensitivity" category "Operator 3"
+setting "dx7 operator 3 amplitude modulation sensitivity" description -- "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness."
+setting "dx7 operator 3 amplitude modulation sensitivity" exposes "dx7 kit"
+setting "dx7 operator 3 amplitude modulation sensitivity" part "operator 3 amplitude modulation sensitivity"
+set "dx7 kit" "operator 3 amplitude modulation sensitivity" -- 0
+insert "control" free --name "dx7 operator 4 oscillator mode" --flow DX7
+setting "dx7 operator 4 oscillator mode" type "choice"
+setting "dx7 operator 4 oscillator mode" label "operator 4 oscillator mode"
+setting "dx7 operator 4 oscillator mode" category "Operator 4"
+setting "dx7 operator 4 oscillator mode" description -- "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants."
+setting "dx7 operator 4 oscillator mode" options -- "ratio, fixed"
+set "dx7 operator 4 oscillator mode" choice 1
+set "dx7 kit" "operator 4 oscillator mode" -- 0
+modulate --name "dx7 operator 4 oscillator mode in" "dx7 operator 4 oscillator mode" "choice" "dx7 kit" "operator 4 oscillator mode" -- 0 1
+insert "control" free --name "dx7 operator 4 frequency coarse" --flow DX7
+setting "dx7 operator 4 frequency coarse" type exposed
+setting "dx7 operator 4 frequency coarse" label "operator 4 frequency coarse"
+setting "dx7 operator 4 frequency coarse" category "Operator 4"
+setting "dx7 operator 4 frequency coarse" description -- "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_4_frequency_coarse == 0, 0.5, operator_4_frequency_coarse) * (1 + operator_4_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_4_frequency_coarse, 4) + operator_4_frequency_fine / 100)} Hz."
+setting "dx7 operator 4 frequency coarse" exposes "dx7 kit"
+setting "dx7 operator 4 frequency coarse" part "operator 4 frequency coarse"
+set "dx7 kit" "operator 4 frequency coarse" -- 1
+insert "control" free --name "dx7 operator 4 frequency fine" --flow DX7
+setting "dx7 operator 4 frequency fine" type exposed
+setting "dx7 operator 4 frequency fine" label "operator 4 frequency fine"
+setting "dx7 operator 4 frequency fine" category "Operator 4"
+setting "dx7 operator 4 frequency fine" description -- "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_4_frequency_coarse == 0, 0.5, operator_4_frequency_coarse) * (1 + operator_4_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_4_frequency_coarse, 4) + operator_4_frequency_fine / 100)} Hz."
+setting "dx7 operator 4 frequency fine" exposes "dx7 kit"
+setting "dx7 operator 4 frequency fine" part "operator 4 frequency fine"
+set "dx7 kit" "operator 4 frequency fine" -- 0
+insert "control" free --name "dx7 operator 4 detune" --flow DX7
+setting "dx7 operator 4 detune" type exposed
+setting "dx7 operator 4 detune" label "operator 4 detune"
+setting "dx7 operator 4 detune" category "Operator 4"
+setting "dx7 operator 4 detune" description -- "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up."
+setting "dx7 operator 4 detune" exposes "dx7 kit"
+setting "dx7 operator 4 detune" part "operator 4 detune"
+set "dx7 kit" "operator 4 detune" -- 0
+insert "control" free --name "dx7 operator 4 EG rate 1" --flow DX7
+setting "dx7 operator 4 EG rate 1" type exposed
+setting "dx7 operator 4 EG rate 1" label "operator 4 EG rate 1"
+setting "dx7 operator 4 EG rate 1" category "Operator 4"
+setting "dx7 operator 4 EG rate 1" description -- "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 4 EG rate 1" exposes "dx7 kit"
+setting "dx7 operator 4 EG rate 1" part "operator 4 EG rate 1"
+set "dx7 kit" "operator 4 EG rate 1" -- 99
+insert "control" free --name "dx7 operator 4 EG rate 2" --flow DX7
+setting "dx7 operator 4 EG rate 2" type exposed
+setting "dx7 operator 4 EG rate 2" label "operator 4 EG rate 2"
+setting "dx7 operator 4 EG rate 2" category "Operator 4"
+setting "dx7 operator 4 EG rate 2" description -- "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 4 EG rate 2" exposes "dx7 kit"
+setting "dx7 operator 4 EG rate 2" part "operator 4 EG rate 2"
+set "dx7 kit" "operator 4 EG rate 2" -- 99
+insert "control" free --name "dx7 operator 4 EG rate 3" --flow DX7
+setting "dx7 operator 4 EG rate 3" type exposed
+setting "dx7 operator 4 EG rate 3" label "operator 4 EG rate 3"
+setting "dx7 operator 4 EG rate 3" category "Operator 4"
+setting "dx7 operator 4 EG rate 3" description -- "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 4 EG rate 3" exposes "dx7 kit"
+setting "dx7 operator 4 EG rate 3" part "operator 4 EG rate 3"
+set "dx7 kit" "operator 4 EG rate 3" -- 99
+insert "control" free --name "dx7 operator 4 EG rate 4" --flow DX7
+setting "dx7 operator 4 EG rate 4" type exposed
+setting "dx7 operator 4 EG rate 4" label "operator 4 EG rate 4"
+setting "dx7 operator 4 EG rate 4" category "Operator 4"
+setting "dx7 operator 4 EG rate 4" description -- "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 4 EG rate 4" exposes "dx7 kit"
+setting "dx7 operator 4 EG rate 4" part "operator 4 EG rate 4"
+set "dx7 kit" "operator 4 EG rate 4" -- 99
+insert "control" free --name "dx7 operator 4 EG level 1" --flow DX7
+setting "dx7 operator 4 EG level 1" type exposed
+setting "dx7 operator 4 EG level 1" label "operator 4 EG level 1"
+setting "dx7 operator 4 EG level 1" category "Operator 4"
+setting "dx7 operator 4 EG level 1" description -- "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 4 EG level 1" exposes "dx7 kit"
+setting "dx7 operator 4 EG level 1" part "operator 4 EG level 1"
+set "dx7 kit" "operator 4 EG level 1" -- 99
+insert "control" free --name "dx7 operator 4 EG level 2" --flow DX7
+setting "dx7 operator 4 EG level 2" type exposed
+setting "dx7 operator 4 EG level 2" label "operator 4 EG level 2"
+setting "dx7 operator 4 EG level 2" category "Operator 4"
+setting "dx7 operator 4 EG level 2" description -- "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 4 EG level 2" exposes "dx7 kit"
+setting "dx7 operator 4 EG level 2" part "operator 4 EG level 2"
+set "dx7 kit" "operator 4 EG level 2" -- 99
+insert "control" free --name "dx7 operator 4 EG level 3" --flow DX7
+setting "dx7 operator 4 EG level 3" type exposed
+setting "dx7 operator 4 EG level 3" label "operator 4 EG level 3"
+setting "dx7 operator 4 EG level 3" category "Operator 4"
+setting "dx7 operator 4 EG level 3" description -- "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 4 EG level 3" exposes "dx7 kit"
+setting "dx7 operator 4 EG level 3" part "operator 4 EG level 3"
+set "dx7 kit" "operator 4 EG level 3" -- 99
+insert "control" free --name "dx7 operator 4 EG level 4" --flow DX7
+setting "dx7 operator 4 EG level 4" type exposed
+setting "dx7 operator 4 EG level 4" label "operator 4 EG level 4"
+setting "dx7 operator 4 EG level 4" category "Operator 4"
+setting "dx7 operator 4 EG level 4" description -- "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 4 EG level 4" exposes "dx7 kit"
+setting "dx7 operator 4 EG level 4" part "operator 4 EG level 4"
+set "dx7 kit" "operator 4 EG level 4" -- 0
+insert "control" free --name "dx7 operator 4 break point" --flow DX7
+setting "dx7 operator 4 break point" type exposed
+setting "dx7 operator 4 break point" label "operator 4 break point"
+setting "dx7 operator 4 break point" category "Operator 4"
+setting "dx7 operator 4 break point" description -- "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}."
+setting "dx7 operator 4 break point" exposes "dx7 kit"
+setting "dx7 operator 4 break point" part "operator 4 break point"
+set "dx7 kit" "operator 4 break point" -- 39
+insert "control" free --name "dx7 operator 4 left curve" --flow DX7
+setting "dx7 operator 4 left curve" type "choice"
+setting "dx7 operator 4 left curve" label "operator 4 left curve"
+setting "dx7 operator 4 left curve" category "Operator 4"
+setting "dx7 operator 4 left curve" description -- "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 4 left curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 4 left curve" choice 1
+set "dx7 kit" "operator 4 left curve" -- 0
+modulate --name "dx7 operator 4 left curve in" "dx7 operator 4 left curve" "choice" "dx7 kit" "operator 4 left curve" -- 0 3
+insert "control" free --name "dx7 operator 4 right curve" --flow DX7
+setting "dx7 operator 4 right curve" type "choice"
+setting "dx7 operator 4 right curve" label "operator 4 right curve"
+setting "dx7 operator 4 right curve" category "Operator 4"
+setting "dx7 operator 4 right curve" description -- "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 4 right curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 4 right curve" choice 1
+set "dx7 kit" "operator 4 right curve" -- 0
+modulate --name "dx7 operator 4 right curve in" "dx7 operator 4 right curve" "choice" "dx7 kit" "operator 4 right curve" -- 0 3
+insert "control" free --name "dx7 operator 4 left depth" --flow DX7
+setting "dx7 operator 4 left depth" type exposed
+setting "dx7 operator 4 left depth" label "operator 4 left depth"
+setting "dx7 operator 4 left depth" category "Operator 4"
+setting "dx7 operator 4 left depth" description -- "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 4 left depth" exposes "dx7 kit"
+setting "dx7 operator 4 left depth" part "operator 4 left depth"
+set "dx7 kit" "operator 4 left depth" -- 0
+insert "control" free --name "dx7 operator 4 right depth" --flow DX7
+setting "dx7 operator 4 right depth" type exposed
+setting "dx7 operator 4 right depth" label "operator 4 right depth"
+setting "dx7 operator 4 right depth" category "Operator 4"
+setting "dx7 operator 4 right depth" description -- "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 4 right depth" exposes "dx7 kit"
+setting "dx7 operator 4 right depth" part "operator 4 right depth"
+set "dx7 kit" "operator 4 right depth" -- 0
+insert "control" free --name "dx7 operator 4 rate scaling" --flow DX7
+setting "dx7 operator 4 rate scaling" type exposed
+setting "dx7 operator 4 rate scaling" label "operator 4 rate scaling"
+setting "dx7 operator 4 rate scaling" category "Operator 4"
+setting "dx7 operator 4 rate scaling" description -- "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0."
+setting "dx7 operator 4 rate scaling" exposes "dx7 kit"
+setting "dx7 operator 4 rate scaling" part "operator 4 rate scaling"
+set "dx7 kit" "operator 4 rate scaling" -- 0
+insert "control" free --name "dx7 operator 4 output level" --flow DX7
+setting "dx7 operator 4 output level" type exposed
+setting "dx7 operator 4 output level" label "operator 4 output level"
+setting "dx7 operator 4 output level" category "Operator 4"
+setting "dx7 operator 4 output level" description -- "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 4 output level" exposes "dx7 kit"
+setting "dx7 operator 4 output level" part "operator 4 output level"
+set "dx7 kit" "operator 4 output level" -- 0
+insert "control" free --name "dx7 operator 4 velocity sensitivity" --flow DX7
+setting "dx7 operator 4 velocity sensitivity" type exposed
+setting "dx7 operator 4 velocity sensitivity" label "operator 4 velocity sensitivity"
+setting "dx7 operator 4 velocity sensitivity" category "Operator 4"
+setting "dx7 operator 4 velocity sensitivity" description -- "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent."
+setting "dx7 operator 4 velocity sensitivity" exposes "dx7 kit"
+setting "dx7 operator 4 velocity sensitivity" part "operator 4 velocity sensitivity"
+set "dx7 kit" "operator 4 velocity sensitivity" -- 0
+insert "control" free --name "dx7 operator 4 amplitude modulation sensitivity" --flow DX7
+setting "dx7 operator 4 amplitude modulation sensitivity" type exposed
+setting "dx7 operator 4 amplitude modulation sensitivity" label "operator 4 amplitude modulation sensitivity"
+setting "dx7 operator 4 amplitude modulation sensitivity" category "Operator 4"
+setting "dx7 operator 4 amplitude modulation sensitivity" description -- "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness."
+setting "dx7 operator 4 amplitude modulation sensitivity" exposes "dx7 kit"
+setting "dx7 operator 4 amplitude modulation sensitivity" part "operator 4 amplitude modulation sensitivity"
+set "dx7 kit" "operator 4 amplitude modulation sensitivity" -- 0
+insert "control" free --name "dx7 operator 5 oscillator mode" --flow DX7
+setting "dx7 operator 5 oscillator mode" type "choice"
+setting "dx7 operator 5 oscillator mode" label "operator 5 oscillator mode"
+setting "dx7 operator 5 oscillator mode" category "Operator 5"
+setting "dx7 operator 5 oscillator mode" description -- "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants."
+setting "dx7 operator 5 oscillator mode" options -- "ratio, fixed"
+set "dx7 operator 5 oscillator mode" choice 1
+set "dx7 kit" "operator 5 oscillator mode" -- 0
+modulate --name "dx7 operator 5 oscillator mode in" "dx7 operator 5 oscillator mode" "choice" "dx7 kit" "operator 5 oscillator mode" -- 0 1
+insert "control" free --name "dx7 operator 5 frequency coarse" --flow DX7
+setting "dx7 operator 5 frequency coarse" type exposed
+setting "dx7 operator 5 frequency coarse" label "operator 5 frequency coarse"
+setting "dx7 operator 5 frequency coarse" category "Operator 5"
+setting "dx7 operator 5 frequency coarse" description -- "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_5_frequency_coarse == 0, 0.5, operator_5_frequency_coarse) * (1 + operator_5_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_5_frequency_coarse, 4) + operator_5_frequency_fine / 100)} Hz."
+setting "dx7 operator 5 frequency coarse" exposes "dx7 kit"
+setting "dx7 operator 5 frequency coarse" part "operator 5 frequency coarse"
+set "dx7 kit" "operator 5 frequency coarse" -- 1
+insert "control" free --name "dx7 operator 5 frequency fine" --flow DX7
+setting "dx7 operator 5 frequency fine" type exposed
+setting "dx7 operator 5 frequency fine" label "operator 5 frequency fine"
+setting "dx7 operator 5 frequency fine" category "Operator 5"
+setting "dx7 operator 5 frequency fine" description -- "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_5_frequency_coarse == 0, 0.5, operator_5_frequency_coarse) * (1 + operator_5_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_5_frequency_coarse, 4) + operator_5_frequency_fine / 100)} Hz."
+setting "dx7 operator 5 frequency fine" exposes "dx7 kit"
+setting "dx7 operator 5 frequency fine" part "operator 5 frequency fine"
+set "dx7 kit" "operator 5 frequency fine" -- 0
+insert "control" free --name "dx7 operator 5 detune" --flow DX7
+setting "dx7 operator 5 detune" type exposed
+setting "dx7 operator 5 detune" label "operator 5 detune"
+setting "dx7 operator 5 detune" category "Operator 5"
+setting "dx7 operator 5 detune" description -- "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up."
+setting "dx7 operator 5 detune" exposes "dx7 kit"
+setting "dx7 operator 5 detune" part "operator 5 detune"
+set "dx7 kit" "operator 5 detune" -- 0
+insert "control" free --name "dx7 operator 5 EG rate 1" --flow DX7
+setting "dx7 operator 5 EG rate 1" type exposed
+setting "dx7 operator 5 EG rate 1" label "operator 5 EG rate 1"
+setting "dx7 operator 5 EG rate 1" category "Operator 5"
+setting "dx7 operator 5 EG rate 1" description -- "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 5 EG rate 1" exposes "dx7 kit"
+setting "dx7 operator 5 EG rate 1" part "operator 5 EG rate 1"
+set "dx7 kit" "operator 5 EG rate 1" -- 99
+insert "control" free --name "dx7 operator 5 EG rate 2" --flow DX7
+setting "dx7 operator 5 EG rate 2" type exposed
+setting "dx7 operator 5 EG rate 2" label "operator 5 EG rate 2"
+setting "dx7 operator 5 EG rate 2" category "Operator 5"
+setting "dx7 operator 5 EG rate 2" description -- "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 5 EG rate 2" exposes "dx7 kit"
+setting "dx7 operator 5 EG rate 2" part "operator 5 EG rate 2"
+set "dx7 kit" "operator 5 EG rate 2" -- 99
+insert "control" free --name "dx7 operator 5 EG rate 3" --flow DX7
+setting "dx7 operator 5 EG rate 3" type exposed
+setting "dx7 operator 5 EG rate 3" label "operator 5 EG rate 3"
+setting "dx7 operator 5 EG rate 3" category "Operator 5"
+setting "dx7 operator 5 EG rate 3" description -- "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 5 EG rate 3" exposes "dx7 kit"
+setting "dx7 operator 5 EG rate 3" part "operator 5 EG rate 3"
+set "dx7 kit" "operator 5 EG rate 3" -- 99
+insert "control" free --name "dx7 operator 5 EG rate 4" --flow DX7
+setting "dx7 operator 5 EG rate 4" type exposed
+setting "dx7 operator 5 EG rate 4" label "operator 5 EG rate 4"
+setting "dx7 operator 5 EG rate 4" category "Operator 5"
+setting "dx7 operator 5 EG rate 4" description -- "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 5 EG rate 4" exposes "dx7 kit"
+setting "dx7 operator 5 EG rate 4" part "operator 5 EG rate 4"
+set "dx7 kit" "operator 5 EG rate 4" -- 99
+insert "control" free --name "dx7 operator 5 EG level 1" --flow DX7
+setting "dx7 operator 5 EG level 1" type exposed
+setting "dx7 operator 5 EG level 1" label "operator 5 EG level 1"
+setting "dx7 operator 5 EG level 1" category "Operator 5"
+setting "dx7 operator 5 EG level 1" description -- "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 5 EG level 1" exposes "dx7 kit"
+setting "dx7 operator 5 EG level 1" part "operator 5 EG level 1"
+set "dx7 kit" "operator 5 EG level 1" -- 99
+insert "control" free --name "dx7 operator 5 EG level 2" --flow DX7
+setting "dx7 operator 5 EG level 2" type exposed
+setting "dx7 operator 5 EG level 2" label "operator 5 EG level 2"
+setting "dx7 operator 5 EG level 2" category "Operator 5"
+setting "dx7 operator 5 EG level 2" description -- "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 5 EG level 2" exposes "dx7 kit"
+setting "dx7 operator 5 EG level 2" part "operator 5 EG level 2"
+set "dx7 kit" "operator 5 EG level 2" -- 99
+insert "control" free --name "dx7 operator 5 EG level 3" --flow DX7
+setting "dx7 operator 5 EG level 3" type exposed
+setting "dx7 operator 5 EG level 3" label "operator 5 EG level 3"
+setting "dx7 operator 5 EG level 3" category "Operator 5"
+setting "dx7 operator 5 EG level 3" description -- "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 5 EG level 3" exposes "dx7 kit"
+setting "dx7 operator 5 EG level 3" part "operator 5 EG level 3"
+set "dx7 kit" "operator 5 EG level 3" -- 99
+insert "control" free --name "dx7 operator 5 EG level 4" --flow DX7
+setting "dx7 operator 5 EG level 4" type exposed
+setting "dx7 operator 5 EG level 4" label "operator 5 EG level 4"
+setting "dx7 operator 5 EG level 4" category "Operator 5"
+setting "dx7 operator 5 EG level 4" description -- "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 5 EG level 4" exposes "dx7 kit"
+setting "dx7 operator 5 EG level 4" part "operator 5 EG level 4"
+set "dx7 kit" "operator 5 EG level 4" -- 0
+insert "control" free --name "dx7 operator 5 break point" --flow DX7
+setting "dx7 operator 5 break point" type exposed
+setting "dx7 operator 5 break point" label "operator 5 break point"
+setting "dx7 operator 5 break point" category "Operator 5"
+setting "dx7 operator 5 break point" description -- "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}."
+setting "dx7 operator 5 break point" exposes "dx7 kit"
+setting "dx7 operator 5 break point" part "operator 5 break point"
+set "dx7 kit" "operator 5 break point" -- 39
+insert "control" free --name "dx7 operator 5 left curve" --flow DX7
+setting "dx7 operator 5 left curve" type "choice"
+setting "dx7 operator 5 left curve" label "operator 5 left curve"
+setting "dx7 operator 5 left curve" category "Operator 5"
+setting "dx7 operator 5 left curve" description -- "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 5 left curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 5 left curve" choice 1
+set "dx7 kit" "operator 5 left curve" -- 0
+modulate --name "dx7 operator 5 left curve in" "dx7 operator 5 left curve" "choice" "dx7 kit" "operator 5 left curve" -- 0 3
+insert "control" free --name "dx7 operator 5 right curve" --flow DX7
+setting "dx7 operator 5 right curve" type "choice"
+setting "dx7 operator 5 right curve" label "operator 5 right curve"
+setting "dx7 operator 5 right curve" category "Operator 5"
+setting "dx7 operator 5 right curve" description -- "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 5 right curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 5 right curve" choice 1
+set "dx7 kit" "operator 5 right curve" -- 0
+modulate --name "dx7 operator 5 right curve in" "dx7 operator 5 right curve" "choice" "dx7 kit" "operator 5 right curve" -- 0 3
+insert "control" free --name "dx7 operator 5 left depth" --flow DX7
+setting "dx7 operator 5 left depth" type exposed
+setting "dx7 operator 5 left depth" label "operator 5 left depth"
+setting "dx7 operator 5 left depth" category "Operator 5"
+setting "dx7 operator 5 left depth" description -- "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 5 left depth" exposes "dx7 kit"
+setting "dx7 operator 5 left depth" part "operator 5 left depth"
+set "dx7 kit" "operator 5 left depth" -- 0
+insert "control" free --name "dx7 operator 5 right depth" --flow DX7
+setting "dx7 operator 5 right depth" type exposed
+setting "dx7 operator 5 right depth" label "operator 5 right depth"
+setting "dx7 operator 5 right depth" category "Operator 5"
+setting "dx7 operator 5 right depth" description -- "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 5 right depth" exposes "dx7 kit"
+setting "dx7 operator 5 right depth" part "operator 5 right depth"
+set "dx7 kit" "operator 5 right depth" -- 0
+insert "control" free --name "dx7 operator 5 rate scaling" --flow DX7
+setting "dx7 operator 5 rate scaling" type exposed
+setting "dx7 operator 5 rate scaling" label "operator 5 rate scaling"
+setting "dx7 operator 5 rate scaling" category "Operator 5"
+setting "dx7 operator 5 rate scaling" description -- "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0."
+setting "dx7 operator 5 rate scaling" exposes "dx7 kit"
+setting "dx7 operator 5 rate scaling" part "operator 5 rate scaling"
+set "dx7 kit" "operator 5 rate scaling" -- 0
+insert "control" free --name "dx7 operator 5 output level" --flow DX7
+setting "dx7 operator 5 output level" type exposed
+setting "dx7 operator 5 output level" label "operator 5 output level"
+setting "dx7 operator 5 output level" category "Operator 5"
+setting "dx7 operator 5 output level" description -- "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 5 output level" exposes "dx7 kit"
+setting "dx7 operator 5 output level" part "operator 5 output level"
+set "dx7 kit" "operator 5 output level" -- 0
+insert "control" free --name "dx7 operator 5 velocity sensitivity" --flow DX7
+setting "dx7 operator 5 velocity sensitivity" type exposed
+setting "dx7 operator 5 velocity sensitivity" label "operator 5 velocity sensitivity"
+setting "dx7 operator 5 velocity sensitivity" category "Operator 5"
+setting "dx7 operator 5 velocity sensitivity" description -- "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent."
+setting "dx7 operator 5 velocity sensitivity" exposes "dx7 kit"
+setting "dx7 operator 5 velocity sensitivity" part "operator 5 velocity sensitivity"
+set "dx7 kit" "operator 5 velocity sensitivity" -- 0
+insert "control" free --name "dx7 operator 5 amplitude modulation sensitivity" --flow DX7
+setting "dx7 operator 5 amplitude modulation sensitivity" type exposed
+setting "dx7 operator 5 amplitude modulation sensitivity" label "operator 5 amplitude modulation sensitivity"
+setting "dx7 operator 5 amplitude modulation sensitivity" category "Operator 5"
+setting "dx7 operator 5 amplitude modulation sensitivity" description -- "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness."
+setting "dx7 operator 5 amplitude modulation sensitivity" exposes "dx7 kit"
+setting "dx7 operator 5 amplitude modulation sensitivity" part "operator 5 amplitude modulation sensitivity"
+set "dx7 kit" "operator 5 amplitude modulation sensitivity" -- 0
+insert "control" free --name "dx7 operator 6 oscillator mode" --flow DX7
+setting "dx7 operator 6 oscillator mode" type "choice"
+setting "dx7 operator 6 oscillator mode" label "operator 6 oscillator mode"
+setting "dx7 operator 6 oscillator mode" category "Operator 6"
+setting "dx7 operator 6 oscillator mode" description -- "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants."
+setting "dx7 operator 6 oscillator mode" options -- "ratio, fixed"
+set "dx7 operator 6 oscillator mode" choice 1
+set "dx7 kit" "operator 6 oscillator mode" -- 0
+modulate --name "dx7 operator 6 oscillator mode in" "dx7 operator 6 oscillator mode" "choice" "dx7 kit" "operator 6 oscillator mode" -- 0 1
+insert "control" free --name "dx7 operator 6 frequency coarse" --flow DX7
+setting "dx7 operator 6 frequency coarse" type exposed
+setting "dx7 operator 6 frequency coarse" label "operator 6 frequency coarse"
+setting "dx7 operator 6 frequency coarse" category "Operator 6"
+setting "dx7 operator 6 frequency coarse" description -- "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_6_frequency_coarse == 0, 0.5, operator_6_frequency_coarse) * (1 + operator_6_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_6_frequency_coarse, 4) + operator_6_frequency_fine / 100)} Hz."
+setting "dx7 operator 6 frequency coarse" exposes "dx7 kit"
+setting "dx7 operator 6 frequency coarse" part "operator 6 frequency coarse"
+set "dx7 kit" "operator 6 frequency coarse" -- 1
+insert "control" free --name "dx7 operator 6 frequency fine" --flow DX7
+setting "dx7 operator 6 frequency fine" type exposed
+setting "dx7 operator 6 frequency fine" label "operator 6 frequency fine"
+setting "dx7 operator 6 frequency fine" category "Operator 6"
+setting "dx7 operator 6 frequency fine" description -- "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_6_frequency_coarse == 0, 0.5, operator_6_frequency_coarse) * (1 + operator_6_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_6_frequency_coarse, 4) + operator_6_frequency_fine / 100)} Hz."
+setting "dx7 operator 6 frequency fine" exposes "dx7 kit"
+setting "dx7 operator 6 frequency fine" part "operator 6 frequency fine"
+set "dx7 kit" "operator 6 frequency fine" -- 0
+insert "control" free --name "dx7 operator 6 detune" --flow DX7
+setting "dx7 operator 6 detune" type exposed
+setting "dx7 operator 6 detune" label "operator 6 detune"
+setting "dx7 operator 6 detune" category "Operator 6"
+setting "dx7 operator 6 detune" description -- "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up."
+setting "dx7 operator 6 detune" exposes "dx7 kit"
+setting "dx7 operator 6 detune" part "operator 6 detune"
+set "dx7 kit" "operator 6 detune" -- 0
+insert "control" free --name "dx7 operator 6 EG rate 1" --flow DX7
+setting "dx7 operator 6 EG rate 1" type exposed
+setting "dx7 operator 6 EG rate 1" label "operator 6 EG rate 1"
+setting "dx7 operator 6 EG rate 1" category "Operator 6"
+setting "dx7 operator 6 EG rate 1" description -- "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 6 EG rate 1" exposes "dx7 kit"
+setting "dx7 operator 6 EG rate 1" part "operator 6 EG rate 1"
+set "dx7 kit" "operator 6 EG rate 1" -- 99
+insert "control" free --name "dx7 operator 6 EG rate 2" --flow DX7
+setting "dx7 operator 6 EG rate 2" type exposed
+setting "dx7 operator 6 EG rate 2" label "operator 6 EG rate 2"
+setting "dx7 operator 6 EG rate 2" category "Operator 6"
+setting "dx7 operator 6 EG rate 2" description -- "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 6 EG rate 2" exposes "dx7 kit"
+setting "dx7 operator 6 EG rate 2" part "operator 6 EG rate 2"
+set "dx7 kit" "operator 6 EG rate 2" -- 99
+insert "control" free --name "dx7 operator 6 EG rate 3" --flow DX7
+setting "dx7 operator 6 EG rate 3" type exposed
+setting "dx7 operator 6 EG rate 3" label "operator 6 EG rate 3"
+setting "dx7 operator 6 EG rate 3" category "Operator 6"
+setting "dx7 operator 6 EG rate 3" description -- "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 6 EG rate 3" exposes "dx7 kit"
+setting "dx7 operator 6 EG rate 3" part "operator 6 EG rate 3"
+set "dx7 kit" "operator 6 EG rate 3" -- 99
+insert "control" free --name "dx7 operator 6 EG rate 4" --flow DX7
+setting "dx7 operator 6 EG rate 4" type exposed
+setting "dx7 operator 6 EG rate 4" label "operator 6 EG rate 4"
+setting "dx7 operator 6 EG rate 4" category "Operator 6"
+setting "dx7 operator 6 EG rate 4" description -- "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker."
+setting "dx7 operator 6 EG rate 4" exposes "dx7 kit"
+setting "dx7 operator 6 EG rate 4" part "operator 6 EG rate 4"
+set "dx7 kit" "operator 6 EG rate 4" -- 99
+insert "control" free --name "dx7 operator 6 EG level 1" --flow DX7
+setting "dx7 operator 6 EG level 1" type exposed
+setting "dx7 operator 6 EG level 1" label "operator 6 EG level 1"
+setting "dx7 operator 6 EG level 1" category "Operator 6"
+setting "dx7 operator 6 EG level 1" description -- "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 6 EG level 1" exposes "dx7 kit"
+setting "dx7 operator 6 EG level 1" part "operator 6 EG level 1"
+set "dx7 kit" "operator 6 EG level 1" -- 99
+insert "control" free --name "dx7 operator 6 EG level 2" --flow DX7
+setting "dx7 operator 6 EG level 2" type exposed
+setting "dx7 operator 6 EG level 2" label "operator 6 EG level 2"
+setting "dx7 operator 6 EG level 2" category "Operator 6"
+setting "dx7 operator 6 EG level 2" description -- "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 6 EG level 2" exposes "dx7 kit"
+setting "dx7 operator 6 EG level 2" part "operator 6 EG level 2"
+set "dx7 kit" "operator 6 EG level 2" -- 99
+insert "control" free --name "dx7 operator 6 EG level 3" --flow DX7
+setting "dx7 operator 6 EG level 3" type exposed
+setting "dx7 operator 6 EG level 3" label "operator 6 EG level 3"
+setting "dx7 operator 6 EG level 3" category "Operator 6"
+setting "dx7 operator 6 EG level 3" description -- "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 6 EG level 3" exposes "dx7 kit"
+setting "dx7 operator 6 EG level 3" part "operator 6 EG level 3"
+set "dx7 kit" "operator 6 EG level 3" -- 99
+insert "control" free --name "dx7 operator 6 EG level 4" --flow DX7
+setting "dx7 operator 6 EG level 4" type exposed
+setting "dx7 operator 6 EG level 4" label "operator 6 EG level 4"
+setting "dx7 operator 6 EG level 4" category "Operator 6"
+setting "dx7 operator 6 EG level 4" description -- "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 6 EG level 4" exposes "dx7 kit"
+setting "dx7 operator 6 EG level 4" part "operator 6 EG level 4"
+set "dx7 kit" "operator 6 EG level 4" -- 0
+insert "control" free --name "dx7 operator 6 break point" --flow DX7
+setting "dx7 operator 6 break point" type exposed
+setting "dx7 operator 6 break point" label "operator 6 break point"
+setting "dx7 operator 6 break point" category "Operator 6"
+setting "dx7 operator 6 break point" description -- "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}."
+setting "dx7 operator 6 break point" exposes "dx7 kit"
+setting "dx7 operator 6 break point" part "operator 6 break point"
+set "dx7 kit" "operator 6 break point" -- 39
+insert "control" free --name "dx7 operator 6 left curve" --flow DX7
+setting "dx7 operator 6 left curve" type "choice"
+setting "dx7 operator 6 left curve" label "operator 6 left curve"
+setting "dx7 operator 6 left curve" category "Operator 6"
+setting "dx7 operator 6 left curve" description -- "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 6 left curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 6 left curve" choice 1
+set "dx7 kit" "operator 6 left curve" -- 0
+modulate --name "dx7 operator 6 left curve in" "dx7 operator 6 left curve" "choice" "dx7 kit" "operator 6 left curve" -- 0 3
+insert "control" free --name "dx7 operator 6 right curve" --flow DX7
+setting "dx7 operator 6 right curve" type "choice"
+setting "dx7 operator 6 right curve" label "operator 6 right curve"
+setting "dx7 operator 6 right curve" category "Operator 6"
+setting "dx7 operator 6 right curve" description -- "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line."
+setting "dx7 operator 6 right curve" options -- "-LIN, -EXP, +EXP, +LIN"
+set "dx7 operator 6 right curve" choice 1
+set "dx7 kit" "operator 6 right curve" -- 0
+modulate --name "dx7 operator 6 right curve in" "dx7 operator 6 right curve" "choice" "dx7 kit" "operator 6 right curve" -- 0 3
+insert "control" free --name "dx7 operator 6 left depth" --flow DX7
+setting "dx7 operator 6 left depth" type exposed
+setting "dx7 operator 6 left depth" label "operator 6 left depth"
+setting "dx7 operator 6 left depth" category "Operator 6"
+setting "dx7 operator 6 left depth" description -- "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 6 left depth" exposes "dx7 kit"
+setting "dx7 operator 6 left depth" part "operator 6 left depth"
+set "dx7 kit" "operator 6 left depth" -- 0
+insert "control" free --name "dx7 operator 6 right depth" --flow DX7
+setting "dx7 operator 6 right depth" type exposed
+setting "dx7 operator 6 right depth" label "operator 6 right depth"
+setting "dx7 operator 6 right depth" category "Operator 6"
+setting "dx7 operator 6 right depth" description -- "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave."
+setting "dx7 operator 6 right depth" exposes "dx7 kit"
+setting "dx7 operator 6 right depth" part "operator 6 right depth"
+set "dx7 kit" "operator 6 right depth" -- 0
+insert "control" free --name "dx7 operator 6 rate scaling" --flow DX7
+setting "dx7 operator 6 rate scaling" type exposed
+setting "dx7 operator 6 rate scaling" label "operator 6 rate scaling"
+setting "dx7 operator 6 rate scaling" category "Operator 6"
+setting "dx7 operator 6 rate scaling" description -- "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0."
+setting "dx7 operator 6 rate scaling" exposes "dx7 kit"
+setting "dx7 operator 6 rate scaling" part "operator 6 rate scaling"
+set "dx7 kit" "operator 6 rate scaling" -- 0
+insert "control" free --name "dx7 operator 6 output level" --flow DX7
+setting "dx7 operator 6 output level" type exposed
+setting "dx7 operator 6 output level" label "operator 6 output level"
+setting "dx7 operator 6 output level" category "Operator 6"
+setting "dx7 operator 6 output level" description -- "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top."
+setting "dx7 operator 6 output level" exposes "dx7 kit"
+setting "dx7 operator 6 output level" part "operator 6 output level"
+set "dx7 kit" "operator 6 output level" -- 0
+insert "control" free --name "dx7 operator 6 velocity sensitivity" --flow DX7
+setting "dx7 operator 6 velocity sensitivity" type exposed
+setting "dx7 operator 6 velocity sensitivity" label "operator 6 velocity sensitivity"
+setting "dx7 operator 6 velocity sensitivity" category "Operator 6"
+setting "dx7 operator 6 velocity sensitivity" description -- "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent."
+setting "dx7 operator 6 velocity sensitivity" exposes "dx7 kit"
+setting "dx7 operator 6 velocity sensitivity" part "operator 6 velocity sensitivity"
+set "dx7 kit" "operator 6 velocity sensitivity" -- 0
+insert "control" free --name "dx7 operator 6 amplitude modulation sensitivity" --flow DX7
+setting "dx7 operator 6 amplitude modulation sensitivity" type exposed
+setting "dx7 operator 6 amplitude modulation sensitivity" label "operator 6 amplitude modulation sensitivity"
+setting "dx7 operator 6 amplitude modulation sensitivity" category "Operator 6"
+setting "dx7 operator 6 amplitude modulation sensitivity" description -- "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness."
+setting "dx7 operator 6 amplitude modulation sensitivity" exposes "dx7 kit"
+setting "dx7 operator 6 amplitude modulation sensitivity" part "operator 6 amplitude modulation sensitivity"
+set "dx7 kit" "operator 6 amplitude modulation sensitivity" -- 0
+insert "control" free --name "dx7 pitch EG rate 1" --flow DX7
+setting "dx7 pitch EG rate 1" type exposed
+setting "dx7 pitch EG rate 1" label "pitch EG rate 1"
+setting "dx7 pitch EG rate 1" category "Pitch EG"
+setting "dx7 pitch EG rate 1" description -- "0 to 99: how fast the pitch moves to level 1, in octaves at an even speed."
+setting "dx7 pitch EG rate 1" exposes "dx7 kit"
+setting "dx7 pitch EG rate 1" part "pitch EG rate 1"
+set "dx7 kit" "pitch EG rate 1" -- 99
+insert "control" free --name "dx7 pitch EG rate 2" --flow DX7
+setting "dx7 pitch EG rate 2" type exposed
+setting "dx7 pitch EG rate 2" label "pitch EG rate 2"
+setting "dx7 pitch EG rate 2" category "Pitch EG"
+setting "dx7 pitch EG rate 2" description -- "0 to 99: how fast the pitch moves to level 2, in octaves at an even speed."
+setting "dx7 pitch EG rate 2" exposes "dx7 kit"
+setting "dx7 pitch EG rate 2" part "pitch EG rate 2"
+set "dx7 kit" "pitch EG rate 2" -- 99
+insert "control" free --name "dx7 pitch EG rate 3" --flow DX7
+setting "dx7 pitch EG rate 3" type exposed
+setting "dx7 pitch EG rate 3" label "pitch EG rate 3"
+setting "dx7 pitch EG rate 3" category "Pitch EG"
+setting "dx7 pitch EG rate 3" description -- "0 to 99: how fast the pitch moves to level 3, in octaves at an even speed."
+setting "dx7 pitch EG rate 3" exposes "dx7 kit"
+setting "dx7 pitch EG rate 3" part "pitch EG rate 3"
+set "dx7 kit" "pitch EG rate 3" -- 99
+insert "control" free --name "dx7 pitch EG rate 4" --flow DX7
+setting "dx7 pitch EG rate 4" type exposed
+setting "dx7 pitch EG rate 4" label "pitch EG rate 4"
+setting "dx7 pitch EG rate 4" category "Pitch EG"
+setting "dx7 pitch EG rate 4" description -- "0 to 99: how fast the pitch moves to level 4, in octaves at an even speed."
+setting "dx7 pitch EG rate 4" exposes "dx7 kit"
+setting "dx7 pitch EG rate 4" part "pitch EG rate 4"
+set "dx7 kit" "pitch EG rate 4" -- 99
+insert "control" free --name "dx7 pitch EG level 1" --flow DX7
+setting "dx7 pitch EG level 1" type exposed
+setting "dx7 pitch EG level 1" label "pitch EG level 1"
+setting "dx7 pitch EG level 1" category "Pitch EG"
+setting "dx7 pitch EG level 1" description -- "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99."
+setting "dx7 pitch EG level 1" exposes "dx7 kit"
+setting "dx7 pitch EG level 1" part "pitch EG level 1"
+set "dx7 kit" "pitch EG level 1" -- 50
+insert "control" free --name "dx7 pitch EG level 2" --flow DX7
+setting "dx7 pitch EG level 2" type exposed
+setting "dx7 pitch EG level 2" label "pitch EG level 2"
+setting "dx7 pitch EG level 2" category "Pitch EG"
+setting "dx7 pitch EG level 2" description -- "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99."
+setting "dx7 pitch EG level 2" exposes "dx7 kit"
+setting "dx7 pitch EG level 2" part "pitch EG level 2"
+set "dx7 kit" "pitch EG level 2" -- 50
+insert "control" free --name "dx7 pitch EG level 3" --flow DX7
+setting "dx7 pitch EG level 3" type exposed
+setting "dx7 pitch EG level 3" label "pitch EG level 3"
+setting "dx7 pitch EG level 3" category "Pitch EG"
+setting "dx7 pitch EG level 3" description -- "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99."
+setting "dx7 pitch EG level 3" exposes "dx7 kit"
+setting "dx7 pitch EG level 3" part "pitch EG level 3"
+set "dx7 kit" "pitch EG level 3" -- 50
+insert "control" free --name "dx7 pitch EG level 4" --flow DX7
+setting "dx7 pitch EG level 4" type exposed
+setting "dx7 pitch EG level 4" label "pitch EG level 4"
+setting "dx7 pitch EG level 4" category "Pitch EG"
+setting "dx7 pitch EG level 4" description -- "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99. The pitch starts here, and ends here after the key is let go."
+setting "dx7 pitch EG level 4" exposes "dx7 kit"
+setting "dx7 pitch EG level 4" part "pitch EG level 4"
+set "dx7 kit" "pitch EG level 4" -- 50
+insert "control" free --name "dx7 LFO wave" --flow DX7
+setting "dx7 LFO wave" type "choice"
+setting "dx7 LFO wave" label "LFO wave"
+setting "dx7 LFO wave" category "LFO"
+setting "dx7 LFO wave" description -- "The LFO's wave."
+setting "dx7 LFO wave" options -- "triangle, saw down, saw up, square, sine, sample and hold"
+set "dx7 LFO wave" choice 1
+set "dx7 lfo" "wave" -- 0
+modulate --name "dx7 LFO wave in" "dx7 LFO wave" "choice" "dx7 lfo" "wave" -- 0 5
+insert "control" free --name "dx7 LFO speed" --flow DX7
+setting "dx7 LFO speed" type exposed
+setting "dx7 LFO speed" label "LFO speed"
+setting "dx7 LFO speed" category "LFO"
+setting "dx7 LFO speed" description -- "0 to 99: how fast the LFO runs. At {value}, about {if(value < 64, 0.07 + 0.163 * value, 10.5 * 2 ^ ((value - 63) / 15.8))} Hz."
+setting "dx7 LFO speed" exposes "dx7 lfo"
+setting "dx7 LFO speed" part "speed"
+set "dx7 lfo" "speed" -- 35
+insert "control" free --name "dx7 LFO delay" --flow DX7
+setting "dx7 LFO delay" type exposed
+setting "dx7 LFO delay" label "LFO delay"
+setting "dx7 LFO delay" category "LFO"
+setting "dx7 LFO delay" description -- "0 to 99: how long the LFO waits after a key pressed after silence before it fades in. At {value}, about {if(value == 0, 0, 2 ^ 31 / (25190424 * (16 + mod(99 - value, 16)) * 2 ^ (1 + floor((99 - value) / 16))))} seconds, and as long again or less to fade in."
+setting "dx7 LFO delay" exposes "dx7 lfo"
+setting "dx7 LFO delay" part "delay"
+set "dx7 lfo" "delay" -- 0
+insert "control" free --name "dx7 LFO pitch modulation depth" --flow DX7
+setting "dx7 LFO pitch modulation depth" type exposed
+setting "dx7 LFO pitch modulation depth" label "LFO pitch modulation depth"
+setting "dx7 LFO pitch modulation depth" category "LFO"
+setting "dx7 LFO pitch modulation depth" description -- "0 to 99: how much the LFO bends the pitch, by the pitch modulation sensitivity: vibrato."
+setting "dx7 LFO pitch modulation depth" exposes "dx7 kit"
+setting "dx7 LFO pitch modulation depth" part "LFO pitch modulation depth"
+set "dx7 kit" "LFO pitch modulation depth" -- 0
+insert "control" free --name "dx7 LFO amplitude modulation depth" --flow DX7
+setting "dx7 LFO amplitude modulation depth" type exposed
+setting "dx7 LFO amplitude modulation depth" label "LFO amplitude modulation depth"
+setting "dx7 LFO amplitude modulation depth" category "LFO"
+setting "dx7 LFO amplitude modulation depth" description -- "0 to 99: how much the LFO takes from the level of each operator with an amplitude modulation sensitivity: tremolo, or a shimmer of brightness."
+setting "dx7 LFO amplitude modulation depth" exposes "dx7 kit"
+setting "dx7 LFO amplitude modulation depth" part "LFO amplitude modulation depth"
+set "dx7 kit" "LFO amplitude modulation depth" -- 0
+insert "control" free --name "dx7 LFO key sync" --flow DX7
+setting "dx7 LFO key sync" type "choice"
+setting "dx7 LFO key sync" label "LFO key sync"
+setting "dx7 LFO key sync" category "LFO"
+setting "dx7 LFO key sync" description -- "On, the LFO starts from the top of its cycle at a key pressed after silence; off, it runs on. There is one LFO for every voice, as on the DX7."
+setting "dx7 LFO key sync" options -- "off, on"
+set "dx7 LFO key sync" choice 2
+set "dx7 lfo" "key sync" -- 0
+modulate --name "dx7 LFO key sync in" "dx7 LFO key sync" "choice" "dx7 lfo" "key sync" -- 0 1
+insert "control" free --name "dx7 LFO pitch modulation sensitivity" --flow DX7
+setting "dx7 LFO pitch modulation sensitivity" type exposed
+setting "dx7 LFO pitch modulation sensitivity" label "LFO pitch modulation sensitivity"
+setting "dx7 LFO pitch modulation sensitivity" category "LFO"
+setting "dx7 LFO pitch modulation sensitivity" description -- "0 to 7: how far the LFO's pitch modulation, and the controllers assigned to pitch, reach. At 3 the deepest vibrato is about a semitone and a half either way; at 7 about an octave."
+setting "dx7 LFO pitch modulation sensitivity" exposes "dx7 kit"
+setting "dx7 LFO pitch modulation sensitivity" part "LFO pitch modulation sensitivity"
+set "dx7 kit" "LFO pitch modulation sensitivity" -- 3
+insert "control" free --name "dx7 modulation wheel range" --flow DX7
+setting "dx7 modulation wheel range" type exposed
+setting "dx7 modulation wheel range" label "modulation wheel range"
+setting "dx7 modulation wheel range" category "Modulation wheel"
+setting "dx7 modulation wheel range" description -- "0 to 99: how far the modulation wheel reaches on what it is assigned to. On the DX7 this belongs to the instrument, not the voice; a voice imported keeps it as it is here."
+setting "dx7 modulation wheel range" exposes "dx7 kit"
+setting "dx7 modulation wheel range" part "modulation wheel range"
+set "dx7 kit" "modulation wheel range" -- 99
+insert "control" free --name "dx7 modulation wheel pitch" --flow DX7
+setting "dx7 modulation wheel pitch" type "choice"
+setting "dx7 modulation wheel pitch" label "modulation wheel pitch"
+setting "dx7 modulation wheel pitch" category "Modulation wheel"
+setting "dx7 modulation wheel pitch" description -- "On, the modulation wheel brings in vibrato from the LFO, by its pitch modulation sensitivity, whatever the LFO's own depth."
+setting "dx7 modulation wheel pitch" options -- "off, on"
+set "dx7 modulation wheel pitch" choice 2
+set "dx7 kit" "modulation wheel pitch" -- 0
+modulate --name "dx7 modulation wheel pitch in" "dx7 modulation wheel pitch" "choice" "dx7 kit" "modulation wheel pitch" -- 0 1
+insert "control" free --name "dx7 modulation wheel amplitude" --flow DX7
+setting "dx7 modulation wheel amplitude" type "choice"
+setting "dx7 modulation wheel amplitude" label "modulation wheel amplitude"
+setting "dx7 modulation wheel amplitude" category "Modulation wheel"
+setting "dx7 modulation wheel amplitude" description -- "On, the modulation wheel brings in the LFO's amplitude modulation, on the operators with an amplitude modulation sensitivity."
+setting "dx7 modulation wheel amplitude" options -- "off, on"
+set "dx7 modulation wheel amplitude" choice 1
+set "dx7 kit" "modulation wheel amplitude" -- 0
+modulate --name "dx7 modulation wheel amplitude in" "dx7 modulation wheel amplitude" "choice" "dx7 kit" "modulation wheel amplitude" -- 0 1
+insert "control" free --name "dx7 modulation wheel EG bias" --flow DX7
+setting "dx7 modulation wheel EG bias" type "choice"
+setting "dx7 modulation wheel EG bias" label "modulation wheel EG bias"
+setting "dx7 modulation wheel EG bias" category "Modulation wheel"
+setting "dx7 modulation wheel EG bias" description -- "On, the modulation wheel sets the level of the operators with an amplitude modulation sensitivity: nothing at rest, full at its top."
+setting "dx7 modulation wheel EG bias" options -- "off, on"
+set "dx7 modulation wheel EG bias" choice 1
+set "dx7 kit" "modulation wheel EG bias" -- 0
+modulate --name "dx7 modulation wheel EG bias in" "dx7 modulation wheel EG bias" "choice" "dx7 kit" "modulation wheel EG bias" -- 0 1
+insert "control" free --name "dx7 aftertouch range" --flow DX7
+setting "dx7 aftertouch range" type exposed
+setting "dx7 aftertouch range" label "aftertouch range"
+setting "dx7 aftertouch range" category "Aftertouch"
+setting "dx7 aftertouch range" description -- "0 to 99: how far pressing a held key harder reaches on what it is assigned to. On the DX7 this belongs to the instrument, not the voice; a voice imported keeps it as it is here."
+setting "dx7 aftertouch range" exposes "dx7 kit"
+setting "dx7 aftertouch range" part "aftertouch range"
+set "dx7 kit" "aftertouch range" -- 0
+insert "control" free --name "dx7 aftertouch pitch" --flow DX7
+setting "dx7 aftertouch pitch" type "choice"
+setting "dx7 aftertouch pitch" label "aftertouch pitch"
+setting "dx7 aftertouch pitch" category "Aftertouch"
+setting "dx7 aftertouch pitch" description -- "On, pressing a held key harder brings in vibrato from the LFO, by its pitch modulation sensitivity, whatever the LFO's own depth."
+setting "dx7 aftertouch pitch" options -- "off, on"
+set "dx7 aftertouch pitch" choice 1
+set "dx7 kit" "aftertouch pitch" -- 0
+modulate --name "dx7 aftertouch pitch in" "dx7 aftertouch pitch" "choice" "dx7 kit" "aftertouch pitch" -- 0 1
+insert "control" free --name "dx7 aftertouch amplitude" --flow DX7
+setting "dx7 aftertouch amplitude" type "choice"
+setting "dx7 aftertouch amplitude" label "aftertouch amplitude"
+setting "dx7 aftertouch amplitude" category "Aftertouch"
+setting "dx7 aftertouch amplitude" description -- "On, pressing a held key harder brings in the LFO's amplitude modulation, on the operators with an amplitude modulation sensitivity."
+setting "dx7 aftertouch amplitude" options -- "off, on"
+set "dx7 aftertouch amplitude" choice 1
+set "dx7 kit" "aftertouch amplitude" -- 0
+modulate --name "dx7 aftertouch amplitude in" "dx7 aftertouch amplitude" "choice" "dx7 kit" "aftertouch amplitude" -- 0 1
+insert "control" free --name "dx7 aftertouch EG bias" --flow DX7
+setting "dx7 aftertouch EG bias" type "choice"
+setting "dx7 aftertouch EG bias" label "aftertouch EG bias"
+setting "dx7 aftertouch EG bias" category "Aftertouch"
+setting "dx7 aftertouch EG bias" description -- "On, pressing a held key harder sets the level of the operators with an amplitude modulation sensitivity: nothing at rest, full at its top."
+setting "dx7 aftertouch EG bias" options -- "off, on"
+set "dx7 aftertouch EG bias" choice 1
+set "dx7 kit" "aftertouch EG bias" -- 0
+modulate --name "dx7 aftertouch EG bias in" "dx7 aftertouch EG bias" "choice" "dx7 kit" "aftertouch EG bias" -- 0 1

@@ -77,6 +77,9 @@ pub enum Step {
     Mute(String),
     /// A module bypassed: an effect or the filter Serum has off, kept likewise.
     Bypass(String),
+    /// The flow a flow file holds, inserted free (docs/engine/flows.md, section 4): the DX7
+    /// import's (docs/cli/import-dx7.md).
+    InsertFlow { file: String },
 }
 
 impl Step {
@@ -110,6 +113,7 @@ impl Step {
             Step::GlideAlways => "glide always on".into(),
             Step::Mute(module) => format!("mute {}", q(module)),
             Step::Bypass(module) => format!("bypass {}", q(module)),
+            Step::InsertFlow { file } => format!("insert-flow {}", q(file)),
         }
     }
 }

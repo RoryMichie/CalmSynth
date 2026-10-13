@@ -38,3 +38,34 @@ At its defaults (osc 1 reverse saw at 8 on, osc 2 reverse saw at 6 on, 0.08 semi
 * Glide is the patch's (Glide, mono), not the flow's, as a flow holds modules and not the patch's polyphony.
 * No external input, and no feedback loop from the output into it, which Model D players used for extra drive: a flow control of sound in would make one.
 * The tri-saw is an even mix of a triangle and a rising saw, not measured from a Model D.
+
+## 2. DX7
+
+dx7.py, dx7.calmflow: the Yamaha DX7, a classic FM kit under the DX7's laws (docs/modules/kits/classic-fm.md, section 4) and a DX7 LFO (docs/modules/modulators/dx7-lfo.md), every parameter of a voice a control in the DX7's own numbers and names, in the order of its panel. `calmsynth import <file.syx>` makes a patch of it from a DX7 voice or bank (docs/cli/import-dx7.md).
+
+### 2.1. The panel
+
+* **Voice:** algorithm, 1 to 32; feedback, 0 to 7; oscillator key sync, off or on; transpose, 24 semitones either way.
+* **Operator 1** to **Operator 6**, each: oscillator mode (ratio, fixed); frequency coarse, 0 to 31; frequency fine, 0 to 99; detune, -7 to 7; EG rate 1 to 4 and EG level 1 to 4, 0 to 99; break point, 0 to 99; left curve and right curve (-LIN, -EXP, +EXP, +LIN); left depth and right depth, 0 to 99; rate scaling, 0 to 7; output level, 0 to 99; velocity sensitivity, 0 to 7; amplitude modulation sensitivity, 0 to 3. Each label begins "operator N", said without it inside its category.
+* **Pitch EG:** rate 1 to 4 and level 1 to 4, 0 to 99.
+* **LFO:** wave (triangle, saw down, saw up, square, sine, sample and hold); speed and delay, 0 to 99; pitch modulation depth and amplitude modulation depth, 0 to 99; key sync, off or on; pitch modulation sensitivity, 0 to 7.
+* **Modulation wheel** and **Aftertouch:** range, 0 to 99, and pitch, amplitude, and EG bias, each off or on: the DX7's function settings, which belong to the instrument and not the voice. The wheel rests at a range of 99 reaching pitch, so it brings in vibrato by the voice's pitch modulation sensitivity, as a DX7 is usually set; aftertouch reaches nothing.
+
+The descriptions say what each number is in natural units: a level in dB from the top, a rate as the time of a fall from the top to silence, the ratio or fixed frequency coarse and fine give together, the break point as a MIDI key, the LFO's speed in hertz and its delay in seconds.
+
+### 2.2. How it is made
+
+* Every number is an exposed control (docs/modules/flows/control.md): the kit's or the LFO's own input, shown by its label, its rest the DX7's initial voice, its range and nudge the input's. It passes nothing, so the 126 of them cost nothing while the patch plays; made as number controls each into the kit by a modulation, the flow's 306 modules cost about 4.4 percent of a core before a note was played, and its 16 voices 7 percent more than the kit alone.
+* Every choice is a choice control, its options the panel's words, into its input by a modulation from 0 to one less than its count: 27 of them.
+* The kit's sound goes through a gain of a half to the voice sum: the kit plays a carrier at full at full scale, Dexed an eighth of that, so through the voice sum's usual quarter the flow is as loud as Dexed.
+
+### 2.3. Measured
+
+At its defaults, the DX7's initial voice, A4 at velocity 100 plays 440.02 Hz at a peak of -18.1 dB, Dexed's level. A voice made to reach most of the laws, imported, plays within 0.04 dB of Dexed's msfa engine in every 50 ms; the kit's own measurements are docs/modules/kits/classic-fm.md, section 4.5.
+
+### 2.4. Not yet heard, and open
+
+* Not heard by Rory.
+* Whether the categories, labels, and choices read well: each operator is one category of 21 lines; the panel's sections (oscillator, EG, keyboard scaling) could be categories within it.
+* The exposed numbers are said as numbers; a curve, a mode, and the switches are choices by name, as the panel shows them.
+* The pitch wheel's range and step, portamento, and mono or poly are the patch's, not the flow's.

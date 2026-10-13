@@ -64,6 +64,8 @@ enum Action {
     /// envelopes, LFOs, mod matrix, and effects as CalmSynth's nearest, in Serum's names. The
     /// batch that builds it is kept beside the patch, with a report of what was stood in for or
     /// left out; the macros' values in the preset are said, as a patch file does not keep them.
+    /// From DX7 sysex (.syx), the DX7 flow set to the voice: one voice makes the file `--out`
+    /// names, and a bank or several voices a patch for each in the folder it names.
     Import {
         preset: PathBuf,
         /// The patch file to make.
@@ -878,7 +880,13 @@ fn run(cli: Cli) -> Result<(), String> {
             }
             Ok(())
         }
-        Action::Import { preset, out, force } => import_serum(&preset, &out, force),
+        Action::Import { preset, out, force } => {
+            if preset.extension().is_some_and(|e| e.eq_ignore_ascii_case("syx")) {
+                import_dx7(&preset, &out, force)
+            } else {
+                import_serum(&preset, &out, force)
+            }
+        }
         Action::Kinds { category, describe } => {
             kinds(category.as_deref(), describe);
             Ok(())
@@ -1168,6 +1176,64 @@ fn import_serum(preset: &Path, out: &Path, force: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Makes patches from a file of DX7 sysex (docs/cli/import-dx7.md): one voice makes `out`, and
+/// several, as a bank's 32, a patch each in the folder `out`, named by number and voice. Each is
+/// the DX7 flow inserted and set to the voice, the batch and report beside it.
+fn import_dx7(file: &Path, out: &Path, force: bool) -> Result<(), String> {
+    let data = std::fs::read(file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
+    let read = calmsynth_dx7::read(&data)?;
+    for note in &read.notes {
+        println!("{note}");
+    }
+    let flow = dx7_flow_file()?;
+    let single = read.voices.len() == 1;
+    if !single {
+        std::fs::create_dir_all(out).map_err(|error| format!("could not make {}: {error}", out.display()))?;
+    }
+    for (k, voice) in read.voices.iter().enumerate() {
+        let path = if single { out.to_path_buf() } else { out.join(calmsynth_dx7::import::file_name(k + 1, voice)) };
+        if path.exists() && !force {
+            return Err(format!("{} is there already; --force writes over it", path.display()));
+        }
+        let report = import_dx7_voice(voice, &flow, &path)?;
+        println!("Made {}.", path.display());
+        for line in &report {
+            println!("  {line}");
+        }
+    }
+    Ok(())
+}
+
+/// Where the DX7 flow is written for imports to insert: %LOCALAPPDATA%\CalmSynth\flows\DX7.calmflow,
+/// written again only where it differs from the one this CalmSynth carries.
+pub fn dx7_flow_file() -> Result<PathBuf, String> {
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let folder = base.join("CalmSynth").join("flows");
+    let path = folder.join("DX7.calmflow");
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(calmsynth_dx7::import::FLOW) {
+        std::fs::create_dir_all(&folder).map_err(|error| format!("could not make {}: {error}", folder.display()))?;
+        std::fs::write(&path, calmsynth_dx7::import::FLOW).map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    }
+    Ok(path)
+}
+
+/// Makes the patch file `out` from one DX7 voice on the flow at `flow`, writing over what is
+/// there, with the batch and report beside it; gives the report's lines.
+pub fn import_dx7_voice(voice: &calmsynth_dx7::Voice, flow: &Path, out: &Path) -> Result<Vec<String>, String> {
+    let made = calmsynth_dx7::import::import(voice, &flow.to_string_lossy());
+    let mut beside = out.as_os_str().to_owned();
+    beside.push(".batch.txt");
+    let batch = PathBuf::from(beside);
+    std::fs::write(&batch, made.batch.join("\n") + "\n").map_err(|error| format!("could not write {}: {error}", batch.display()))?;
+    let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
+    build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
+    session.finish()?;
+    let mut said = out.as_os_str().to_owned();
+    said.push(".report.txt");
+    std::fs::write(PathBuf::from(said), made.report.join("\n") + "\n").map_err(|error| format!("could not write the report: {error}"))?;
+    Ok(made.report)
+}
+
 /// Makes the patch file `out` from the Serum preset at `preset`, writing over what is there, with
 /// the batch that made it and the report beside it; gives the batch's path and the report's lines.
 /// The plugin's import is this.
@@ -1352,6 +1418,15 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 let mut glide = session.patch().glide;
                 glide.always = true;
                 made(session, Command::SetGlide { glide })?;
+            }
+            Step::InsertFlow { file } => {
+                made(session, Command::InsertFlow { path: absolute(Path::new(file)), flow: None, place: None, replace: None })?;
+                // Everything the flow brought, by its name.
+                names = session
+                    .current()
+                    .modules()
+                    .filter_map(|(id, _)| session.current().name(id).map(|name| (name.to_lowercase(), id.number())))
+                    .collect();
             }
             // Rare, where a table could not be written: as the batch line does it.
             Step::Harmonics { .. } => {

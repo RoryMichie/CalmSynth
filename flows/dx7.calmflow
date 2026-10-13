@@ -1,0 +1,4074 @@
+{
+  "calmsynth": 6,
+  "name": "DX7",
+  "voices": 16,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "master",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {
+        "bend range": 2.0,
+        "mod wheel at start": 0.0,
+        "order counts": "held keys",
+        "random seed": "by time",
+        "seed": 0.0
+      },
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.25,
+        "dB": 0.0
+      }
+    },
+    {
+      "kind": "flow",
+      "name": "DX7",
+      "voicing": "global",
+      "settings": {
+        "description": "A Yamaha DX7: six operators in one of its 32 algorithms, each with its own envelope, output level, keyboard scaling, and frequency, a pitch envelope, and one LFO for every voice, every number as the DX7's panel shows it, 0 to 99 and the like, and what it is in hertz, seconds, or decibels said beside it. Its laws are the DX7's, as Dexed measured them: levels, times, and pitches to the step. calmsynth import makes a patch of it from a DX7 voice or bank.",
+        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\dx7.calmflow",
+        "version": 1,
+        "voicing": "as its modules"
+      },
+      "rests": {}
+    },
+    {
+      "kind": "classic FM kit",
+      "name": "dx7 kit",
+      "voicing": "per_voice",
+      "settings": {
+        "laws": "DX7",
+        "operator 1 wave": "sine",
+        "operator 2 wave": "sine",
+        "operator 3 wave": "sine",
+        "operator 4 wave": "sine",
+        "operator 5 wave": "sine",
+        "operator 6 wave": "sine"
+      },
+      "rests": {
+        "LFO": 0.0,
+        "LFO amplitude modulation depth": 0.0,
+        "LFO fade": 0.0,
+        "LFO pitch modulation depth": 0.0,
+        "LFO pitch modulation sensitivity": 3.0,
+        "aftertouch EG bias": 0.0,
+        "aftertouch amplitude": 0.0,
+        "aftertouch pitch": 0.0,
+        "aftertouch range": 0.0,
+        "algorithm": 1.0,
+        "feedback": 0.0,
+        "modulation wheel EG bias": 0.0,
+        "modulation wheel amplitude": 0.0,
+        "modulation wheel pitch": 0.0,
+        "modulation wheel range": 99.0,
+        "operator 1 EG level 1": 99.0,
+        "operator 1 EG level 2": 99.0,
+        "operator 1 EG level 3": 99.0,
+        "operator 1 EG level 4": 0.0,
+        "operator 1 EG rate 1": 99.0,
+        "operator 1 EG rate 2": 99.0,
+        "operator 1 EG rate 3": 99.0,
+        "operator 1 EG rate 4": 99.0,
+        "operator 1 amplitude modulation sensitivity": 0.0,
+        "operator 1 break point": 39.0,
+        "operator 1 detune": 0.0,
+        "operator 1 feedback": 0.0,
+        "operator 1 frequency": 2.0,
+        "operator 1 frequency coarse": 1.0,
+        "operator 1 frequency fine": 0.0,
+        "operator 1 index": 1.0,
+        "operator 1 left curve": 0.0,
+        "operator 1 left depth": 0.0,
+        "operator 1 oscillator mode": 0.0,
+        "operator 1 output level": 99.0,
+        "operator 1 phase": 0.0,
+        "operator 1 rate scaling": 0.0,
+        "operator 1 ratio": 1.0,
+        "operator 1 right curve": 0.0,
+        "operator 1 right depth": 0.0,
+        "operator 1 velocity sensitivity": 0.0,
+        "operator 2 EG level 1": 99.0,
+        "operator 2 EG level 2": 99.0,
+        "operator 2 EG level 3": 99.0,
+        "operator 2 EG level 4": 0.0,
+        "operator 2 EG rate 1": 99.0,
+        "operator 2 EG rate 2": 99.0,
+        "operator 2 EG rate 3": 99.0,
+        "operator 2 EG rate 4": 99.0,
+        "operator 2 amplitude modulation sensitivity": 0.0,
+        "operator 2 break point": 39.0,
+        "operator 2 detune": 0.0,
+        "operator 2 feedback": 0.0,
+        "operator 2 frequency": 2.0,
+        "operator 2 frequency coarse": 1.0,
+        "operator 2 frequency fine": 0.0,
+        "operator 2 index": 1.0,
+        "operator 2 left curve": 0.0,
+        "operator 2 left depth": 0.0,
+        "operator 2 oscillator mode": 0.0,
+        "operator 2 output level": 0.0,
+        "operator 2 phase": 0.0,
+        "operator 2 rate scaling": 0.0,
+        "operator 2 ratio": 1.0,
+        "operator 2 right curve": 0.0,
+        "operator 2 right depth": 0.0,
+        "operator 2 velocity sensitivity": 0.0,
+        "operator 3 EG level 1": 99.0,
+        "operator 3 EG level 2": 99.0,
+        "operator 3 EG level 3": 99.0,
+        "operator 3 EG level 4": 0.0,
+        "operator 3 EG rate 1": 99.0,
+        "operator 3 EG rate 2": 99.0,
+        "operator 3 EG rate 3": 99.0,
+        "operator 3 EG rate 4": 99.0,
+        "operator 3 amplitude modulation sensitivity": 0.0,
+        "operator 3 break point": 39.0,
+        "operator 3 detune": 0.0,
+        "operator 3 feedback": 0.0,
+        "operator 3 frequency": 440.0,
+        "operator 3 frequency coarse": 1.0,
+        "operator 3 frequency fine": 0.0,
+        "operator 3 index": 1.0,
+        "operator 3 left curve": 0.0,
+        "operator 3 left depth": 0.0,
+        "operator 3 oscillator mode": 0.0,
+        "operator 3 output level": 0.0,
+        "operator 3 phase": 0.0,
+        "operator 3 rate scaling": 0.0,
+        "operator 3 ratio": 1.0,
+        "operator 3 right curve": 0.0,
+        "operator 3 right depth": 0.0,
+        "operator 3 velocity sensitivity": 0.0,
+        "operator 4 EG level 1": 99.0,
+        "operator 4 EG level 2": 99.0,
+        "operator 4 EG level 3": 99.0,
+        "operator 4 EG level 4": 0.0,
+        "operator 4 EG rate 1": 99.0,
+        "operator 4 EG rate 2": 99.0,
+        "operator 4 EG rate 3": 99.0,
+        "operator 4 EG rate 4": 99.0,
+        "operator 4 amplitude modulation sensitivity": 0.0,
+        "operator 4 break point": 39.0,
+        "operator 4 detune": 0.0,
+        "operator 4 feedback": 0.0,
+        "operator 4 frequency": 440.0,
+        "operator 4 frequency coarse": 1.0,
+        "operator 4 frequency fine": 0.0,
+        "operator 4 index": 1.0,
+        "operator 4 left curve": 0.0,
+        "operator 4 left depth": 0.0,
+        "operator 4 oscillator mode": 0.0,
+        "operator 4 output level": 0.0,
+        "operator 4 phase": 0.0,
+        "operator 4 rate scaling": 0.0,
+        "operator 4 ratio": 1.0,
+        "operator 4 right curve": 0.0,
+        "operator 4 right depth": 0.0,
+        "operator 4 velocity sensitivity": 0.0,
+        "operator 5 EG level 1": 99.0,
+        "operator 5 EG level 2": 99.0,
+        "operator 5 EG level 3": 99.0,
+        "operator 5 EG level 4": 0.0,
+        "operator 5 EG rate 1": 99.0,
+        "operator 5 EG rate 2": 99.0,
+        "operator 5 EG rate 3": 99.0,
+        "operator 5 EG rate 4": 99.0,
+        "operator 5 amplitude modulation sensitivity": 0.0,
+        "operator 5 break point": 39.0,
+        "operator 5 detune": 0.0,
+        "operator 5 feedback": 0.0,
+        "operator 5 frequency": 440.0,
+        "operator 5 frequency coarse": 1.0,
+        "operator 5 frequency fine": 0.0,
+        "operator 5 index": 1.0,
+        "operator 5 left curve": 0.0,
+        "operator 5 left depth": 0.0,
+        "operator 5 oscillator mode": 0.0,
+        "operator 5 output level": 0.0,
+        "operator 5 phase": 0.0,
+        "operator 5 rate scaling": 0.0,
+        "operator 5 ratio": 1.0,
+        "operator 5 right curve": 0.0,
+        "operator 5 right depth": 0.0,
+        "operator 5 velocity sensitivity": 0.0,
+        "operator 6 EG level 1": 99.0,
+        "operator 6 EG level 2": 99.0,
+        "operator 6 EG level 3": 99.0,
+        "operator 6 EG level 4": 0.0,
+        "operator 6 EG rate 1": 99.0,
+        "operator 6 EG rate 2": 99.0,
+        "operator 6 EG rate 3": 99.0,
+        "operator 6 EG rate 4": 99.0,
+        "operator 6 amplitude modulation sensitivity": 0.0,
+        "operator 6 break point": 39.0,
+        "operator 6 detune": 0.0,
+        "operator 6 feedback": 0.0,
+        "operator 6 frequency": 440.0,
+        "operator 6 frequency coarse": 1.0,
+        "operator 6 frequency fine": 0.0,
+        "operator 6 index": 1.0,
+        "operator 6 left curve": 0.0,
+        "operator 6 left depth": 0.0,
+        "operator 6 oscillator mode": 0.0,
+        "operator 6 output level": 0.0,
+        "operator 6 phase": 0.0,
+        "operator 6 rate scaling": 0.0,
+        "operator 6 ratio": 1.0,
+        "operator 6 right curve": 0.0,
+        "operator 6 right depth": 0.0,
+        "operator 6 velocity sensitivity": 0.0,
+        "oscillator key sync": 0.0,
+        "pitch": 0.0,
+        "pitch EG level 1": 50.0,
+        "pitch EG level 2": 50.0,
+        "pitch EG level 3": 50.0,
+        "pitch EG level 4": 50.0,
+        "pitch EG rate 1": 99.0,
+        "pitch EG rate 2": 99.0,
+        "pitch EG rate 3": 99.0,
+        "pitch EG rate 4": 99.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "DX7 LFO",
+      "name": "dx7 lfo",
+      "voicing": "global",
+      "settings": {},
+      "rests": {
+        "delay": 0.0,
+        "key sync": 0.0,
+        "speed": 35.0,
+        "wave": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "gain",
+      "name": "dx7 level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.5,
+        "dB": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 algorithm",
+      "voicing": "follow",
+      "settings": {
+        "category": "Voice",
+        "description": "Which of the DX7's 32 algorithms the six operators play in: which are carriers, heard, and which modulate which. 1 is two stacks, 2 into 1 and 6 into 5 into 4 into 3; 5 is three pairs, the electric piano's; 32 is six carriers alone, an organ. Each has one operator with feedback, the top of a stack.",
+        "exposes": "dx7 kit",
+        "label": "algorithm",
+        "part": "algorithm",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 feedback",
+      "voicing": "follow",
+      "settings": {
+        "category": "Voice",
+        "description": "0 to 7: how much of the feedback operator's own output goes back into it. At 6 a sine has turned to a bright saw; at 7 it is nearly noise. In algorithms 4 and 6 it comes round a loop from the operator below, and there and in 32 it is quieter.",
+        "exposes": "dx7 kit",
+        "label": "feedback",
+        "part": "feedback",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 oscillator key sync",
+      "voicing": "follow",
+      "settings": {
+        "category": "Voice",
+        "description": "On, every operator's wave starts at the beginning of its cycle at each note, so every note begins alike; off, they run on, and notes begin differently.",
+        "label": "oscillator key sync",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 oscillator key sync in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 transpose",
+      "voicing": "follow",
+      "settings": {
+        "category": "Voice",
+        "description": "The whole voice up or down, in semitones, two octaves either way; its keyboard scaling moves with it, as the DX7's transpose moves the keyboard. The DX7 shows it as the key that plays middle C: C3 at 0, C2 at -12.",
+        "exposes": "dx7 kit",
+        "label": "transpose",
+        "part": "pitch",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 oscillator mode",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants.",
+        "label": "operator 1 oscillator mode",
+        "options": "ratio, fixed",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 1 oscillator mode in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 frequency coarse",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_1_frequency_coarse == 0, 0.5, operator_1_frequency_coarse) * (1 + operator_1_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_1_frequency_coarse, 4) + operator_1_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 frequency coarse",
+        "part": "operator 1 frequency coarse",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 frequency fine",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_1_frequency_coarse == 0, 0.5, operator_1_frequency_coarse) * (1 + operator_1_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_1_frequency_coarse, 4) + operator_1_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 frequency fine",
+        "part": "operator 1 frequency fine",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 detune",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 detune",
+        "part": "operator 1 detune",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG rate 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG rate 1",
+        "part": "operator 1 EG rate 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG rate 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG rate 2",
+        "part": "operator 1 EG rate 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG rate 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG rate 3",
+        "part": "operator 1 EG rate 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG rate 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG rate 4",
+        "part": "operator 1 EG rate 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG level 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG level 1",
+        "part": "operator 1 EG level 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG level 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG level 2",
+        "part": "operator 1 EG level 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG level 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG level 3",
+        "part": "operator 1 EG level 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 EG level 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 EG level 4",
+        "part": "operator 1 EG level 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 break point",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 break point",
+        "part": "operator 1 break point",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 left curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 1 left curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 1 left curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 right curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 1 right curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 1 right curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 left depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 left depth",
+        "part": "operator 1 left depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 right depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 right depth",
+        "part": "operator 1 right depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 rate scaling",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 rate scaling",
+        "part": "operator 1 rate scaling",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 output level",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 output level",
+        "part": "operator 1 output level",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 velocity sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 velocity sensitivity",
+        "part": "operator 1 velocity sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 1 amplitude modulation sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 1",
+        "description": "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness.",
+        "exposes": "dx7 kit",
+        "label": "operator 1 amplitude modulation sensitivity",
+        "part": "operator 1 amplitude modulation sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 oscillator mode",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants.",
+        "label": "operator 2 oscillator mode",
+        "options": "ratio, fixed",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 2 oscillator mode in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 frequency coarse",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_2_frequency_coarse == 0, 0.5, operator_2_frequency_coarse) * (1 + operator_2_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_2_frequency_coarse, 4) + operator_2_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 frequency coarse",
+        "part": "operator 2 frequency coarse",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 frequency fine",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_2_frequency_coarse == 0, 0.5, operator_2_frequency_coarse) * (1 + operator_2_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_2_frequency_coarse, 4) + operator_2_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 frequency fine",
+        "part": "operator 2 frequency fine",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 detune",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 detune",
+        "part": "operator 2 detune",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG rate 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG rate 1",
+        "part": "operator 2 EG rate 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG rate 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG rate 2",
+        "part": "operator 2 EG rate 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG rate 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG rate 3",
+        "part": "operator 2 EG rate 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG rate 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG rate 4",
+        "part": "operator 2 EG rate 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG level 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG level 1",
+        "part": "operator 2 EG level 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG level 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG level 2",
+        "part": "operator 2 EG level 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG level 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG level 3",
+        "part": "operator 2 EG level 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 EG level 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 EG level 4",
+        "part": "operator 2 EG level 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 break point",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 break point",
+        "part": "operator 2 break point",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 left curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 2 left curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 2 left curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 right curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 2 right curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 2 right curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 left depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 left depth",
+        "part": "operator 2 left depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 right depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 right depth",
+        "part": "operator 2 right depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 rate scaling",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 rate scaling",
+        "part": "operator 2 rate scaling",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 output level",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 output level",
+        "part": "operator 2 output level",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 velocity sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 velocity sensitivity",
+        "part": "operator 2 velocity sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 2 amplitude modulation sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 2",
+        "description": "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness.",
+        "exposes": "dx7 kit",
+        "label": "operator 2 amplitude modulation sensitivity",
+        "part": "operator 2 amplitude modulation sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 oscillator mode",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants.",
+        "label": "operator 3 oscillator mode",
+        "options": "ratio, fixed",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 3 oscillator mode in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 frequency coarse",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_3_frequency_coarse == 0, 0.5, operator_3_frequency_coarse) * (1 + operator_3_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_3_frequency_coarse, 4) + operator_3_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 frequency coarse",
+        "part": "operator 3 frequency coarse",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 frequency fine",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_3_frequency_coarse == 0, 0.5, operator_3_frequency_coarse) * (1 + operator_3_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_3_frequency_coarse, 4) + operator_3_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 frequency fine",
+        "part": "operator 3 frequency fine",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 detune",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 detune",
+        "part": "operator 3 detune",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG rate 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG rate 1",
+        "part": "operator 3 EG rate 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG rate 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG rate 2",
+        "part": "operator 3 EG rate 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG rate 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG rate 3",
+        "part": "operator 3 EG rate 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG rate 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG rate 4",
+        "part": "operator 3 EG rate 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG level 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG level 1",
+        "part": "operator 3 EG level 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG level 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG level 2",
+        "part": "operator 3 EG level 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG level 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG level 3",
+        "part": "operator 3 EG level 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 EG level 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 EG level 4",
+        "part": "operator 3 EG level 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 break point",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 break point",
+        "part": "operator 3 break point",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 left curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 3 left curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 3 left curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 right curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 3 right curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 3 right curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 left depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 left depth",
+        "part": "operator 3 left depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 right depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 right depth",
+        "part": "operator 3 right depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 rate scaling",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 rate scaling",
+        "part": "operator 3 rate scaling",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 output level",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 output level",
+        "part": "operator 3 output level",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 velocity sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 velocity sensitivity",
+        "part": "operator 3 velocity sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 3 amplitude modulation sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 3",
+        "description": "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness.",
+        "exposes": "dx7 kit",
+        "label": "operator 3 amplitude modulation sensitivity",
+        "part": "operator 3 amplitude modulation sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 oscillator mode",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants.",
+        "label": "operator 4 oscillator mode",
+        "options": "ratio, fixed",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 4 oscillator mode in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 frequency coarse",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_4_frequency_coarse == 0, 0.5, operator_4_frequency_coarse) * (1 + operator_4_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_4_frequency_coarse, 4) + operator_4_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 frequency coarse",
+        "part": "operator 4 frequency coarse",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 frequency fine",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_4_frequency_coarse == 0, 0.5, operator_4_frequency_coarse) * (1 + operator_4_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_4_frequency_coarse, 4) + operator_4_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 frequency fine",
+        "part": "operator 4 frequency fine",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 detune",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 detune",
+        "part": "operator 4 detune",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG rate 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG rate 1",
+        "part": "operator 4 EG rate 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG rate 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG rate 2",
+        "part": "operator 4 EG rate 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG rate 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG rate 3",
+        "part": "operator 4 EG rate 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG rate 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG rate 4",
+        "part": "operator 4 EG rate 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG level 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG level 1",
+        "part": "operator 4 EG level 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG level 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG level 2",
+        "part": "operator 4 EG level 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG level 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG level 3",
+        "part": "operator 4 EG level 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 EG level 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 EG level 4",
+        "part": "operator 4 EG level 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 break point",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 break point",
+        "part": "operator 4 break point",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 left curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 4 left curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 4 left curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 right curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 4 right curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 4 right curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 left depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 left depth",
+        "part": "operator 4 left depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 right depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 right depth",
+        "part": "operator 4 right depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 rate scaling",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 rate scaling",
+        "part": "operator 4 rate scaling",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 output level",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 output level",
+        "part": "operator 4 output level",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 velocity sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 velocity sensitivity",
+        "part": "operator 4 velocity sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 4 amplitude modulation sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 4",
+        "description": "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness.",
+        "exposes": "dx7 kit",
+        "label": "operator 4 amplitude modulation sensitivity",
+        "part": "operator 4 amplitude modulation sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 oscillator mode",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants.",
+        "label": "operator 5 oscillator mode",
+        "options": "ratio, fixed",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 5 oscillator mode in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 frequency coarse",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_5_frequency_coarse == 0, 0.5, operator_5_frequency_coarse) * (1 + operator_5_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_5_frequency_coarse, 4) + operator_5_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 frequency coarse",
+        "part": "operator 5 frequency coarse",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 frequency fine",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_5_frequency_coarse == 0, 0.5, operator_5_frequency_coarse) * (1 + operator_5_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_5_frequency_coarse, 4) + operator_5_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 frequency fine",
+        "part": "operator 5 frequency fine",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 detune",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 detune",
+        "part": "operator 5 detune",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG rate 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG rate 1",
+        "part": "operator 5 EG rate 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG rate 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG rate 2",
+        "part": "operator 5 EG rate 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG rate 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG rate 3",
+        "part": "operator 5 EG rate 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG rate 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG rate 4",
+        "part": "operator 5 EG rate 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG level 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG level 1",
+        "part": "operator 5 EG level 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG level 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG level 2",
+        "part": "operator 5 EG level 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG level 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG level 3",
+        "part": "operator 5 EG level 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 EG level 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 EG level 4",
+        "part": "operator 5 EG level 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 break point",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 break point",
+        "part": "operator 5 break point",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 left curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 5 left curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 5 left curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 right curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 5 right curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 5 right curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 left depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 left depth",
+        "part": "operator 5 left depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 right depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 right depth",
+        "part": "operator 5 right depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 rate scaling",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 rate scaling",
+        "part": "operator 5 rate scaling",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 output level",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 output level",
+        "part": "operator 5 output level",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 velocity sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 velocity sensitivity",
+        "part": "operator 5 velocity sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 5 amplitude modulation sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 5",
+        "description": "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness.",
+        "exposes": "dx7 kit",
+        "label": "operator 5 amplitude modulation sensitivity",
+        "part": "operator 5 amplitude modulation sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 oscillator mode",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "Ratio, the operator plays a multiple of the note; fixed, a frequency in hertz whatever the key, as a drum or a bell's clang wants.",
+        "label": "operator 6 oscillator mode",
+        "options": "ratio, fixed",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 6 oscillator mode in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 frequency coarse",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, over and over. As set, a ratio of {if(operator_6_frequency_coarse == 0, 0.5, operator_6_frequency_coarse) * (1 + operator_6_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_6_frequency_coarse, 4) + operator_6_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 frequency coarse",
+        "part": "operator 6 frequency coarse",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 frequency fine",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio; fixed, up to just short of ten times its frequency. As set, a ratio of {if(operator_6_frequency_coarse == 0, 0.5, operator_6_frequency_coarse) * (1 + operator_6_frequency_fine / 100)}, or fixed, {10 ^ (mod(operator_6_frequency_coarse, 4) + operator_6_frequency_fine / 100)} Hz.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 frequency fine",
+        "part": "operator 6 frequency fine",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 detune",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 detune",
+        "part": "operator 6 detune",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG rate 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: how fast the envelope moves to level 1, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG rate 1",
+        "part": "operator 6 EG rate 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG rate 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: how fast the envelope moves to level 2, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG rate 2",
+        "part": "operator 6 EG rate 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG rate 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: how fast the envelope moves to level 3, while the key is held. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG rate 3",
+        "part": "operator 6 EG rate 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG rate 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: how fast the envelope moves to level 4, after the key is let go. At {value}, a fall from the top to silence takes about {3824 * 65536 / ((4 + mod(floor(value * 41 / 64), 4)) * 2 ^ (8 + floor(floor(value * 41 / 64) / 4))) * 64 / 44100} seconds; a rise is quicker.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG rate 4",
+        "part": "operator 6 EG rate 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG level 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99, where the attack goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG level 1",
+        "part": "operator 6 EG level 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG level 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99, where the first decay goes. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG level 2",
+        "part": "operator 6 EG level 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG level 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99, held while the key is. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG level 3",
+        "part": "operator 6 EG level 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 EG level 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99, where the release ends, and where the next note starts from. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 EG level 4",
+        "part": "operator 6 EG level 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 break point",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 break point",
+        "part": "operator 6 break point",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 left curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 6 left curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 6 left curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 right curve",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "How the level changes above the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.",
+        "label": "operator 6 right curve",
+        "options": "-LIN, -EXP, +EXP, +LIN",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 operator 6 right curve in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 4.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 left depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 left depth",
+        "part": "operator 6 left depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 right depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 right depth",
+        "part": "operator 6 right depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 rate scaling",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 rate scaling",
+        "part": "operator 6 rate scaling",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 output level",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {if(value >= 20, 0.75 * (value - 99), -60 - 1.8 * (19 - value))} dB from the top.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 output level",
+        "part": "operator 6 output level",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 velocity sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 velocity sensitivity",
+        "part": "operator 6 velocity sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 operator 6 amplitude modulation sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "Operator 6",
+        "description": "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness.",
+        "exposes": "dx7 kit",
+        "label": "operator 6 amplitude modulation sensitivity",
+        "part": "operator 6 amplitude modulation sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG rate 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: how fast the pitch moves to level 1, in octaves at an even speed.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG rate 1",
+        "part": "pitch EG rate 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG rate 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: how fast the pitch moves to level 2, in octaves at an even speed.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG rate 2",
+        "part": "pitch EG rate 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG rate 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: how fast the pitch moves to level 3, in octaves at an even speed.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG rate 3",
+        "part": "pitch EG rate 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG rate 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: how fast the pitch moves to level 4, in octaves at an even speed.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG rate 4",
+        "part": "pitch EG rate 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG level 1",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG level 1",
+        "part": "pitch EG level 1",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG level 2",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG level 2",
+        "part": "pitch EG level 2",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG level 3",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG level 3",
+        "part": "pitch EG level 3",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 pitch EG level 4",
+      "voicing": "follow",
+      "settings": {
+        "category": "Pitch EG",
+        "description": "0 to 99: 50 is the note as played; near 50 each step is about a third of a semitone, and the steps grow to four octaves down at 0 and about four up at 99. The pitch starts here, and ends here after the key is let go.",
+        "exposes": "dx7 kit",
+        "label": "pitch EG level 4",
+        "part": "pitch EG level 4",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 LFO wave",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "The LFO's wave.",
+        "label": "LFO wave",
+        "options": "triangle, saw down, saw up, square, sine, sample and hold",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 LFO wave in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 6.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 5.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 LFO speed",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "0 to 99: how fast the LFO runs. At {value}, about {if(value < 64, 0.07 + 0.163 * value, 10.5 * 2 ^ ((value - 63) / 15.8))} Hz.",
+        "exposes": "dx7 lfo",
+        "label": "LFO speed",
+        "part": "speed",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 LFO delay",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "0 to 99: how long the LFO waits after a key pressed after silence before it fades in. At {value}, about {if(value == 0, 0, 2 ^ 31 / (25190424 * (16 + mod(99 - value, 16)) * 2 ^ (1 + floor((99 - value) / 16))))} seconds, and as long again or less to fade in.",
+        "exposes": "dx7 lfo",
+        "label": "LFO delay",
+        "part": "delay",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 LFO pitch modulation depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "0 to 99: how much the LFO bends the pitch, by the pitch modulation sensitivity: vibrato.",
+        "exposes": "dx7 kit",
+        "label": "LFO pitch modulation depth",
+        "part": "LFO pitch modulation depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 LFO amplitude modulation depth",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "0 to 99: how much the LFO takes from the level of each operator with an amplitude modulation sensitivity: tremolo, or a shimmer of brightness.",
+        "exposes": "dx7 kit",
+        "label": "LFO amplitude modulation depth",
+        "part": "LFO amplitude modulation depth",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 LFO key sync",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "On, the LFO starts from the top of its cycle at a key pressed after silence; off, it runs on. There is one LFO for every voice, as on the DX7.",
+        "label": "LFO key sync",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 LFO key sync in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 LFO pitch modulation sensitivity",
+      "voicing": "follow",
+      "settings": {
+        "category": "LFO",
+        "description": "0 to 7: how far the LFO's pitch modulation, and the controllers assigned to pitch, reach. At 3 the deepest vibrato is about a semitone and a half either way; at 7 about an octave.",
+        "exposes": "dx7 kit",
+        "label": "LFO pitch modulation sensitivity",
+        "part": "LFO pitch modulation sensitivity",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 modulation wheel range",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation wheel",
+        "description": "0 to 99: how far the modulation wheel reaches on what it is assigned to. On the DX7 this belongs to the instrument, not the voice; a voice imported keeps it as it is here.",
+        "exposes": "dx7 kit",
+        "label": "modulation wheel range",
+        "part": "modulation wheel range",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 modulation wheel pitch",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation wheel",
+        "description": "On, the modulation wheel brings in vibrato from the LFO, by its pitch modulation sensitivity, whatever the LFO's own depth.",
+        "label": "modulation wheel pitch",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 modulation wheel pitch in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 modulation wheel amplitude",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation wheel",
+        "description": "On, the modulation wheel brings in the LFO's amplitude modulation, on the operators with an amplitude modulation sensitivity.",
+        "label": "modulation wheel amplitude",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 modulation wheel amplitude in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 modulation wheel EG bias",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation wheel",
+        "description": "On, the modulation wheel sets the level of the operators with an amplitude modulation sensitivity: nothing at rest, full at its top.",
+        "label": "modulation wheel EG bias",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 modulation wheel EG bias in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 aftertouch range",
+      "voicing": "follow",
+      "settings": {
+        "category": "Aftertouch",
+        "description": "0 to 99: how far pressing a held key harder reaches on what it is assigned to. On the DX7 this belongs to the instrument, not the voice; a voice imported keeps it as it is here.",
+        "exposes": "dx7 kit",
+        "label": "aftertouch range",
+        "part": "aftertouch range",
+        "shown by": "",
+        "shown on": "",
+        "type": "exposed"
+      },
+      "rests": {},
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 aftertouch pitch",
+      "voicing": "follow",
+      "settings": {
+        "category": "Aftertouch",
+        "description": "On, pressing a held key harder brings in vibrato from the LFO, by its pitch modulation sensitivity, whatever the LFO's own depth.",
+        "label": "aftertouch pitch",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 aftertouch pitch in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 aftertouch amplitude",
+      "voicing": "follow",
+      "settings": {
+        "category": "Aftertouch",
+        "description": "On, pressing a held key harder brings in the LFO's amplitude modulation, on the operators with an amplitude modulation sensitivity.",
+        "label": "aftertouch amplitude",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 aftertouch amplitude in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "control",
+      "name": "dx7 aftertouch EG bias",
+      "voicing": "follow",
+      "settings": {
+        "category": "Aftertouch",
+        "description": "On, pressing a held key harder sets the level of the operators with an amplitude modulation sensitivity: nothing at rest, full at its top.",
+        "label": "aftertouch EG bias",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "DX7"
+    },
+    {
+      "kind": "modulation",
+      "name": "dx7 aftertouch EG bias in",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "DX7"
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 lfo",
+        "LFO"
+      ],
+      "to": [
+        "dx7 kit",
+        "LFO"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 lfo",
+        "fade"
+      ],
+      "to": [
+        "dx7 kit",
+        "LFO fade"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 kit",
+        "audio"
+      ],
+      "to": [
+        "dx7 level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 level",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 oscillator key sync",
+        "choice"
+      ],
+      "to": [
+        "dx7 oscillator key sync in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 oscillator key sync in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "oscillator key sync"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 1 oscillator mode",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 1 oscillator mode in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 1 oscillator mode in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 1 oscillator mode"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 1 left curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 1 left curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 1 left curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 1 left curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 1 right curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 1 right curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 1 right curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 1 right curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 2 oscillator mode",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 2 oscillator mode in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 2 oscillator mode in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 2 oscillator mode"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 2 left curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 2 left curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 2 left curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 2 left curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 2 right curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 2 right curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 2 right curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 2 right curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 3 oscillator mode",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 3 oscillator mode in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 3 oscillator mode in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 3 oscillator mode"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 3 left curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 3 left curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 3 left curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 3 left curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 3 right curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 3 right curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 3 right curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 3 right curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 4 oscillator mode",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 4 oscillator mode in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 4 oscillator mode in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 4 oscillator mode"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 4 left curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 4 left curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 4 left curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 4 left curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 4 right curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 4 right curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 4 right curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 4 right curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 5 oscillator mode",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 5 oscillator mode in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 5 oscillator mode in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 5 oscillator mode"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 5 left curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 5 left curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 5 left curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 5 left curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 5 right curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 5 right curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 5 right curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 5 right curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 6 oscillator mode",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 6 oscillator mode in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 6 oscillator mode in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 6 oscillator mode"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 6 left curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 6 left curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 6 left curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 6 left curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 6 right curve",
+        "choice"
+      ],
+      "to": [
+        "dx7 operator 6 right curve in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 operator 6 right curve in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "operator 6 right curve"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 LFO wave",
+        "choice"
+      ],
+      "to": [
+        "dx7 LFO wave in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 LFO wave in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 lfo",
+        "wave"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 LFO key sync",
+        "choice"
+      ],
+      "to": [
+        "dx7 LFO key sync in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 LFO key sync in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 lfo",
+        "key sync"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 modulation wheel pitch",
+        "choice"
+      ],
+      "to": [
+        "dx7 modulation wheel pitch in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 modulation wheel pitch in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "modulation wheel pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 modulation wheel amplitude",
+        "choice"
+      ],
+      "to": [
+        "dx7 modulation wheel amplitude in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 modulation wheel amplitude in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "modulation wheel amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 modulation wheel EG bias",
+        "choice"
+      ],
+      "to": [
+        "dx7 modulation wheel EG bias in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 modulation wheel EG bias in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "modulation wheel EG bias"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 aftertouch pitch",
+        "choice"
+      ],
+      "to": [
+        "dx7 aftertouch pitch in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 aftertouch pitch in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "aftertouch pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 aftertouch amplitude",
+        "choice"
+      ],
+      "to": [
+        "dx7 aftertouch amplitude in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 aftertouch amplitude in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "aftertouch amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 aftertouch EG bias",
+        "choice"
+      ],
+      "to": [
+        "dx7 aftertouch EG bias in",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "dx7 aftertouch EG bias in",
+        "modulation"
+      ],
+      "to": [
+        "dx7 kit",
+        "aftertouch EG bias"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": []
+}
