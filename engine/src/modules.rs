@@ -1336,6 +1336,8 @@ pub struct NoteSignals {
     /// clock when the instance is made.
     pub seed_by_time: bool,
     pub seed: u32,
+    /// How its group's notes become voices (docs/ideas.md, section 2.6).
+    pub voices: crate::polyphony::VoiceSettings,
 }
 
 impl Default for NoteSignals {
@@ -1346,6 +1348,7 @@ impl Default for NoteSignals {
             order_sounding: false,
             seed_by_time: false,
             seed: 0,
+            voices: crate::polyphony::VoiceSettings::default(),
         }
     }
 }
@@ -1414,8 +1417,20 @@ impl ModuleSpec for NoteSignals {
         Some(if self.seed_by_time { crate::module::NoteSeed::ByTime } else { crate::module::NoteSeed::Fixed(self.seed) })
     }
 
+    fn voice_settings(&self) -> Option<crate::polyphony::VoiceSettings> {
+        Some(self.voices)
+    }
+
+    fn unused_settings(&self) -> Vec<&'static str> {
+        self.voices.unused()
+    }
+
+    fn with_voice_settings(&self, voices: crate::polyphony::VoiceSettings) -> Option<Arc<dyn ModuleSpec>> {
+        Some(Arc::new(Self { voices, ..*self }))
+    }
+
     fn settings(&self) -> Vec<Setting> {
-        vec![
+        let own = vec![
             Setting {
                 category: "",
                 name: "bend range",
@@ -1456,7 +1471,8 @@ impl ModuleSpec for NoteSignals {
                     unit: "",
                 },
             },
-        ]
+        ];
+        own.into_iter().chain(self.voices.settings()).collect()
     }
 
     fn with_setting(
@@ -1465,6 +1481,10 @@ impl ModuleSpec for NoteSignals {
         change: &SettingChange,
     ) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
+        if let Some(voices) = self.voices.with_setting(name, change) {
+            changed.voices = voices?;
+            return Ok(Arc::new(changed));
+        }
         match name {
             "bend range" => {
                 changed.bend_range = match change.number()? {

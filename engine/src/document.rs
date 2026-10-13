@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{Combines, Half, MOST_SPARES, MOST_VOICES, ModuleSpec, Pace, SPARE_VOICES, Signal, Voicing};
-use crate::polyphony::{FADE_TIME, Glide, LONGEST_FADE, OldNotes, PolyGlide, Polyphony, SHORTEST_FADE};
+use crate::module::{Combines, Half, ModuleSpec, Pace, Signal, Voicing};
+use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings};
 use crate::modules::{Modulation, Output};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -224,19 +224,6 @@ pub struct Document {
     /// Inputs whose resting value the patch sets, in place of what their module's spec says.
     rests: BTreeMap<(ModuleId, usize), f32>,
     output: ModuleId,
-    polyphony: Polyphony,
-    glide: Glide,
-    /// The most notes of a poly patch that are held at once, or none for as many as it has.
-    held: Option<usize>,
-    /// Seconds a key's release is held back for.
-    release_hold: f64,
-    /// What becomes of the notes before when one begins, or none for as the polyphony suits.
-    old_notes: Option<OldNotes>,
-    /// The voices beyond the patch's own, for notes ringing out and fading.
-    spares: usize,
-    /// Seconds a note faded out takes.
-    fade_time: f64,
-    poly_glide: PolyGlide,
     next_module: u32,
     next_connection: u32,
     /// Which patch this is: a number no other patch made in this process has, and that every
@@ -321,14 +308,6 @@ impl Document {
             connections: BTreeMap::new(),
             rests: BTreeMap::new(),
             output: ModuleId(0),
-            polyphony: Polyphony::Poly(Self::USUAL_VOICES),
-            glide: Glide::default(),
-            held: None,
-            release_hold: 0.0,
-            old_notes: None,
-            spares: SPARE_VOICES,
-            fade_time: FADE_TIME,
-            poly_glide: PolyGlide::default(),
             next_module: 0,
             next_connection: 0,
             lineage: NEXT_LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -350,9 +329,42 @@ impl Document {
         self.output
     }
 
+    /// The patch's own note module, which holds how its notes become voices: the first, as the
+    /// bend range is found (docs/ideas.md, section 2.6).
+    fn own_note(&self) -> Option<ModuleId> {
+        self.modules
+            .iter()
+            .find(|(_, placed)| placed.spec.voice_settings().is_some())
+            .map(|(&id, _)| id)
+    }
+
+    /// How the patch's notes become voices, as its note module holds it; as a new note module
+    /// has it where there is none.
+    pub fn voice_settings(&self) -> VoiceSettings {
+        self.own_note()
+            .and_then(|id| self.modules[&id].spec.voice_settings())
+            .unwrap_or_default()
+    }
+
+    /// Changes how the patch's notes become voices, on its note module, which is made where
+    /// there is none.
+    fn change_voices(&mut self, change: impl FnOnce(&mut VoiceSettings) -> Result<(), EditError>) -> Result<(), EditError> {
+        let mut voices = self.voice_settings();
+        change(&mut voices)?;
+        let id = match self.own_note() {
+            Some(id) => id,
+            None => self.add(crate::modules::NoteSignals::default()),
+        };
+        let spec = self.modules[&id]
+            .spec
+            .with_voice_settings(voices)
+            .expect("a note holds voice settings");
+        self.replace(id, spec)
+    }
+
     /// The most notes the patch can sound at once.
     pub fn voices(&self) -> usize {
-        self.polyphony.voices()
+        self.voice_settings().voices()
     }
 
     /// Makes the patch poly, with so many voices.
@@ -362,48 +374,34 @@ impl Document {
 
     /// Poly or mono, and how.
     pub fn polyphony(&self) -> Polyphony {
-        self.polyphony
+        self.voice_settings().polyphony
     }
 
     pub fn set_polyphony(&mut self, polyphony: Polyphony) -> Result<(), EditError> {
-        if !(1..=MOST_VOICES).contains(&polyphony.voices()) {
-            return Err(EditError::NoSuchNumberOfVoices);
-        }
-        self.polyphony = polyphony;
-        Ok(())
+        self.change_voices(|voices| voices.set_polyphony(polyphony))
     }
 
     /// How a mono patch with glide glides.
     pub fn glide(&self) -> Glide {
-        self.glide
+        self.voice_settings().glide
     }
 
     /// Sets the glide; a time or rate below nothing, a halfway outside 0 to 1, or any not a
     /// number, is refused.
     pub fn set_glide(&mut self, glide: Glide) -> Result<(), EditError> {
-        if !(glide.time >= 0.0 && glide.rate >= 0.0 && glide.time.is_finite() && glide.rate.is_finite())
-            || !(0.0..=1.0).contains(&glide.halfway)
-        {
-            return Err(EditError::OutOfRange);
-        }
-        self.glide = glide;
-        Ok(())
+        self.change_voices(|voices| voices.set_glide(glide))
     }
 
     /// The most notes of a poly patch that are held at once, or none for as many as it has
     /// voices. A note beyond them releases the oldest held, as its key coming up would, so that
     /// it rings out as the patch has it: for plucks, one held and the rest ringing.
     pub fn held(&self) -> Option<usize> {
-        self.held
+        self.voice_settings().held
     }
 
     /// Sets the most notes held at once; none held is refused.
     pub fn set_held(&mut self, held: Option<usize>) -> Result<(), EditError> {
-        if held == Some(0) {
-            return Err(EditError::OutOfRange);
-        }
-        self.held = held;
-        Ok(())
+        self.change_voices(|voices| voices.set_held(held))
     }
 
     /// How long a key's release is held back, in seconds, before the patch hears it: a note
@@ -412,71 +410,63 @@ impl Document {
     /// whatever the patch is, mono or poly. A key pressed again while its release is held back
     /// has the release at once, before it is pressed.
     pub fn release_hold(&self) -> f64 {
-        self.release_hold
+        self.voice_settings().release_hold()
     }
 
     /// Sets how long a key's release is held back; below nothing, or not a number, is refused.
     pub fn set_release_hold(&mut self, seconds: f64) -> Result<(), EditError> {
-        if !(seconds >= 0.0 && seconds.is_finite()) {
-            return Err(EditError::OutOfRange);
-        }
-        self.release_hold = seconds;
-        Ok(())
+        self.change_voices(|voices| voices.set_release_hold_ms(seconds * 1000.0))
     }
 
     /// What becomes of the notes before when a note begins: ring out through their release, or
     /// fade out in the fade time. A patch that has not said takes what its polyphony suits
     /// ([`OldNotes::for_polyphony`]).
     pub fn old_notes(&self) -> OldNotes {
-        self.old_notes.unwrap_or(OldNotes::for_polyphony(self.polyphony))
+        self.voice_settings().old_notes()
     }
 
     /// What the patch has said of its old notes, or none where it follows its polyphony.
     pub fn old_notes_chosen(&self) -> Option<OldNotes> {
-        self.old_notes
+        self.voice_settings().old_notes
     }
 
     pub fn set_old_notes(&mut self, old_notes: Option<OldNotes>) {
-        self.old_notes = old_notes;
+        self.change_voices(|voices| {
+            voices.old_notes = old_notes;
+            Ok(())
+        })
+        .expect("any old notes may be chosen");
     }
 
-    /// The voices beyond the patch's own, 1 to [`MOST_SPARES`]: notes let go ring out in them and
+    /// The voices beyond the patch's own, 1 to [`MOST_SPARES`](crate::module::MOST_SPARES): notes let go ring out in them and
     /// taken notes fade out in them. With more ringing out than there are, the oldest fades.
     pub fn spares(&self) -> usize {
-        self.spares
+        self.voice_settings().spares
     }
 
     pub fn set_spares(&mut self, spares: usize) -> Result<(), EditError> {
-        if !(1..=MOST_SPARES).contains(&spares) {
-            return Err(EditError::OutOfRange);
-        }
-        self.spares = spares;
-        Ok(())
+        self.change_voices(|voices| voices.set_spares(spares))
     }
 
     /// How many voices the engine runs: the patch's and its spares.
     pub fn running_voices(&self) -> usize {
-        self.polyphony.voices() + self.spares
+        self.voice_settings().running()
     }
 
     /// Seconds a note faded out takes, down half a cosine.
     pub fn fade_time(&self) -> f64 {
-        self.fade_time
+        self.voice_settings().fade_time()
     }
 
     /// Sets the fade time; outside 0.1 to 50 ms, or not a number, is refused.
     pub fn set_fade_time(&mut self, seconds: f64) -> Result<(), EditError> {
-        if !(SHORTEST_FADE..=LONGEST_FADE).contains(&seconds) {
-            return Err(EditError::OutOfRange);
-        }
-        self.fade_time = seconds;
-        Ok(())
+        self.change_voices(|voices| voices.set_fade_ms(seconds * 1000.0))
     }
 
     /// Smart poly glide: whether a poly patch's notes take the voices of the chord before and
     /// glide them, by the patch's glide, and how long a chord stays open to notes.
     pub fn poly_glide(&self) -> PolyGlide {
-        self.poly_glide
+        self.voice_settings().poly_glide()
     }
 
     /// The semitones the pitch wheel bends every note at its ends, as the note module says; 2
@@ -506,11 +496,11 @@ impl Document {
 
     /// Sets smart poly glide; a window below nothing, or not a number, is refused.
     pub fn set_poly_glide(&mut self, poly_glide: PolyGlide) -> Result<(), EditError> {
-        if !(poly_glide.window >= 0.0 && poly_glide.window.is_finite()) {
-            return Err(EditError::OutOfRange);
-        }
-        self.poly_glide = poly_glide;
-        Ok(())
+        self.change_voices(|voices| {
+            voices.set_window_ms(poly_glide.window * 1000.0)?;
+            voices.smart_glide = poly_glide.mode;
+            Ok(())
+        })
     }
 
     pub fn module(&self, id: ModuleId) -> Option<&dyn ModuleSpec> {

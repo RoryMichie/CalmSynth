@@ -14,7 +14,7 @@
 
 #![forbid(unsafe_code)]
 
-use calmsynth_engine::polyphony::{FADE_TIME, Glide, GlideBy, OldNotes, PolyGlide, Polyphony, SmartGlide};
+use calmsynth_engine::polyphony::{FADE_TIME, Glide, GlideBy};
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -26,24 +26,16 @@ use calmsynth_engine::{Combines, Document, End, ModuleId, ModuleSpec, PinPart, S
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-fn is_nothing(value: &f64) -> bool {
-    *value == 0.0
+fn usual_voices() -> usize {
+    Document::USUAL_VOICES
 }
 
 fn usual_spares() -> usize {
     calmsynth_engine::SPARE_VOICES
 }
 
-fn are_usual_spares(spares: &usize) -> bool {
-    *spares == calmsynth_engine::SPARE_VOICES
-}
-
 fn usual_fade() -> f64 {
     FADE_TIME
-}
-
-fn is_usual_fade(seconds: &f64) -> bool {
-    *seconds == FADE_TIME
 }
 
 mod migrate;
@@ -58,8 +50,10 @@ pub use migrate::{input_now, migrated, module_now};
 /// their numbers, "VA1", and a wavetable oscillator became "WT" and a Korg 35 "korg"; and 4
 /// since 4 October 2026, when an instrument kit's sympathetic level came to be in dB beside its
 /// strings; and 5 since 5 October 2026, when the output came to be called "master"; and 6 since 10 October
-/// 2026, when the wavetable oscillator's detune and blend laws were named for what they do.
-pub const FORMAT: u32 = 6;
+/// 2026, when the wavetable oscillator's detune and blend laws were named for what they do; and 7
+/// since 14 October 2026, when how the notes become voices, the polyphony and all with it, came to
+/// be the note module's settings (docs/ideas.md, section 2.6), where it had been the patch's own.
+pub const FORMAT: u32 = 7;
 
 /// What a patch says of itself: who made it, in full, the tag their patch files end with, and
 /// what the patch is, in lines the player wrote or an import's report. Any may be absent. It
@@ -98,31 +92,34 @@ pub struct SavedPatch {
     /// What the patch is, its lines parted by newlines, where it says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    // How the notes became voices, as formats before 7 kept it, the patch's own: read and never
+    // written, as format 7 keeps it on the note module, where the migration moves it.
+    #[serde(default = "usual_voices", skip_serializing)]
     pub voices: usize,
     /// Mono, and how, or absent where the patch is poly.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     pub mono: Option<SavedMono>,
     /// How a mono patch with glide glides; the usual glide where absent.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub glide: SavedGlide,
     /// The most notes held at once, or absent for all.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     pub held: Option<usize>,
     /// Seconds a key's release is held back, absent for none.
-    #[serde(default, skip_serializing_if = "is_nothing")]
+    #[serde(default, skip_serializing)]
     pub release_hold: f64,
     /// What becomes of the notes before when one begins, "ring out" or "fade out", absent where
     /// the patch follows its polyphony.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     pub old_notes: Option<String>,
     /// The voices beyond the patch's own, absent for the usual 8.
-    #[serde(default = "usual_spares", skip_serializing_if = "are_usual_spares")]
+    #[serde(default = "usual_spares", skip_serializing)]
     pub spares: usize,
     /// Seconds a note faded out takes, absent for the usual 3 ms.
-    #[serde(default = "usual_fade", skip_serializing_if = "is_usual_fade")]
+    #[serde(default = "usual_fade", skip_serializing)]
     pub fade_time: f64,
     /// Smart poly glide, absent for off.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     pub poly_glide: Option<SavedPolyGlide>,
     pub modules: Vec<SavedModule>,
     pub connections: Vec<SavedConnection>,
@@ -525,46 +522,15 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         author: None,
         author_tag: None,
         description: None,
-        voices: document.voices(),
-        mono: match document.polyphony() {
-            Polyphony::Poly(_) => None,
-            Polyphony::MonoGlide => Some(SavedMono::Glide),
-            Polyphony::MonoRetrigger => Some(SavedMono::Retrigger),
-        },
-        glide: {
-            let glide = document.glide();
-            SavedGlide {
-                by: glide_by_word(glide.by),
-                time: glide.time,
-                rate: glide.rate,
-                halfway: glide.halfway,
-                always: glide.always,
-            }
-        },
-        held: document.held(),
-        release_hold: document.release_hold(),
-        old_notes: document.old_notes_chosen().map(|old| {
-            match old {
-                OldNotes::RingOut => "ring out",
-                OldNotes::FadeOut => "fade out",
-            }
-            .into()
-        }),
-        spares: document.spares(),
-        fade_time: document.fade_time(),
-        poly_glide: {
-            let glide = document.poly_glide();
-            let mode = match glide.mode {
-                SmartGlide::Off => None,
-                SmartGlide::Retarget => Some("retarget"),
-                SmartGlide::Nearest => Some("nearest"),
-                SmartGlide::FromLast => Some("from last"),
-            };
-            mode.map(|mode| SavedPolyGlide {
-                mode: mode.into(),
-                window: glide.window,
-            })
-        },
+        voices: usual_voices(),
+        mono: None,
+        glide: SavedGlide::default(),
+        held: None,
+        release_hold: 0.0,
+        old_notes: None,
+        spares: usual_spares(),
+        fade_time: usual_fade(),
+        poly_glide: None,
         modules,
         connections,
         tables: tables
@@ -699,62 +665,6 @@ pub fn load_finding(
         .collect::<Result<Vec<_>, String>>()?;
 
     let mut document = Document::new();
-    document
-        .set_voices(saved.voices)
-        .map_err(|error| format!("{} voices: {error}", saved.voices))?;
-    if let Some(mono) = saved.mono {
-        document
-            .set_polyphony(match mono {
-                SavedMono::Glide => Polyphony::MonoGlide,
-                SavedMono::Retrigger => Polyphony::MonoRetrigger,
-            })
-            .map_err(|error| error.to_string())?;
-    }
-    document
-        .set_glide(Glide {
-            by: match saved.glide.by.as_str() {
-                "time" => GlideBy::Time,
-                "rate" => GlideBy::Rate,
-                other => return Err(format!("a glide cannot be by {other}")),
-            },
-            time: saved.glide.time,
-            rate: saved.glide.rate,
-            halfway: saved.glide.halfway,
-            always: saved.glide.always,
-        })
-        .map_err(|error| format!("the glide: {error}"))?;
-    document
-        .set_held(saved.held)
-        .map_err(|error| format!("the notes held: {error}"))?;
-    document
-        .set_release_hold(saved.release_hold)
-        .map_err(|error| format!("the release hold: {error}"))?;
-    document.set_old_notes(match saved.old_notes.as_deref() {
-        None => None,
-        Some("ring out") => Some(OldNotes::RingOut),
-        Some("fade out") => Some(OldNotes::FadeOut),
-        Some(other) => return Err(format!("old notes cannot {other}")),
-    });
-    document
-        .set_spares(saved.spares)
-        .map_err(|error| format!("the spares: {error}"))?;
-    document
-        .set_fade_time(saved.fade_time)
-        .map_err(|error| format!("the fade time: {error}"))?;
-    if let Some(glide) = &saved.poly_glide {
-        let mode = match glide.mode.as_str() {
-            "retarget" => SmartGlide::Retarget,
-            "nearest" => SmartGlide::Nearest,
-            "from last" => SmartGlide::FromLast,
-            other => return Err(format!("smart glide cannot be {other}")),
-        };
-        document
-            .set_poly_glide(PolyGlide {
-                mode,
-                window: glide.window,
-            })
-            .map_err(|error| format!("smart glide: {error}"))?;
-    }
     let mut ids: Vec<(String, ModuleId)> = Vec::new();
     let mut output_taken = false;
     for module in &saved.modules {

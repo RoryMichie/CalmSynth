@@ -1245,3 +1245,303 @@ mod tests {
         assert_eq!(mono.frequency(), frequency_of_key(60));
     }
 }
+
+/// How a group's notes become voices (docs/ideas.md, section 2): its polyphony, its glide, how
+/// many notes it holds, its smart glide, how long a key's release is held back, what becomes of
+/// its notes before, its spares, and its fade time. The note module holds them, as settings in a
+/// category of their own. The release hold, the fade time, and the chord window are kept in
+/// milliseconds, as they are shown and saved, so that a patch saved and loaded has them to the
+/// bit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VoiceSettings {
+    pub polyphony: Polyphony,
+    pub glide: Glide,
+    /// The most notes of a poly group that are held at once, or none for as many as it has.
+    pub held: Option<usize>,
+    /// Milliseconds a key's release is held back for.
+    pub release_hold_ms: f64,
+    /// What becomes of the notes before when one begins, or none for as the polyphony suits.
+    pub old_notes: Option<OldNotes>,
+    /// The voices beyond the group's own, for notes ringing out and fading.
+    pub spares: usize,
+    /// Milliseconds a note faded out takes.
+    pub fade_ms: f64,
+    pub smart_glide: SmartGlide,
+    /// Milliseconds a chord stays open to notes after its first.
+    pub window_ms: f64,
+}
+
+impl Default for VoiceSettings {
+    fn default() -> Self {
+        Self {
+            polyphony: Polyphony::Poly(16),
+            glide: Glide::default(),
+            held: None,
+            release_hold_ms: 0.0,
+            old_notes: None,
+            spares: crate::module::SPARE_VOICES,
+            fade_ms: FADE_TIME * 1000.0,
+            smart_glide: SmartGlide::Off,
+            window_ms: PolyGlide::default().window * 1000.0,
+        }
+    }
+}
+
+/// The category the voice settings are shown under.
+pub const VOICES_CATEGORY: &str = "polyphony";
+
+/// What smart glide's modes are called, in the order of [`SmartGlide`]'s.
+const SMART_GLIDES: &[&str] = &["off", "retargeting", "nearest", "from the last note"];
+const GLIDES_BY: &[&str] = &["time", "rate"];
+const OLD_NOTES: &[&str] = &["as the polyphony suits", "ring out", "fade out"];
+
+/// The polyphonies, in Rory's order: mono with glide, mono retriggering, then 1 voice to the most.
+fn polyphonies() -> &'static [&'static str] {
+    crate::module::lasting_options(
+        ["mono with glide".to_string(), "mono retriggering".to_string(), "1 voice".to_string()]
+            .into_iter()
+            .chain((2..=crate::module::MOST_VOICES).map(|n| format!("{n} voices"))),
+    )
+}
+
+/// How many notes may be held: all, or 1 to the most voices.
+fn helds() -> &'static [&'static str] {
+    crate::module::lasting_options(
+        std::iter::once("all".to_string()).chain((1..=crate::module::MOST_VOICES).map(|n| n.to_string())),
+    )
+}
+
+impl VoiceSettings {
+    /// The most notes the group can sound at once.
+    pub fn voices(&self) -> usize {
+        self.polyphony.voices()
+    }
+
+    /// How many voices the engine runs for it: its own and its spares.
+    pub fn running(&self) -> usize {
+        self.polyphony.voices() + self.spares
+    }
+
+    /// What becomes of the notes before, as said or as the polyphony suits.
+    pub fn old_notes(&self) -> OldNotes {
+        self.old_notes.unwrap_or(OldNotes::for_polyphony(self.polyphony))
+    }
+
+    /// Seconds a key's release is held back for.
+    pub fn release_hold(&self) -> f64 {
+        self.release_hold_ms / 1000.0
+    }
+
+    /// Seconds a note faded out takes.
+    pub fn fade_time(&self) -> f64 {
+        self.fade_ms / 1000.0
+    }
+
+    /// Smart poly glide, its window in seconds.
+    pub fn poly_glide(&self) -> PolyGlide {
+        PolyGlide {
+            mode: self.smart_glide,
+            window: self.window_ms / 1000.0,
+        }
+    }
+
+    /// Whether the group glides: mono with glide, or poly with smart glide.
+    pub fn glides(&self) -> bool {
+        match self.polyphony {
+            Polyphony::MonoGlide => true,
+            Polyphony::MonoRetrigger => false,
+            Polyphony::Poly(_) => self.smart_glide != SmartGlide::Off,
+        }
+    }
+
+    pub fn set_polyphony(&mut self, polyphony: Polyphony) -> Result<(), crate::EditError> {
+        if !(1..=crate::module::MOST_VOICES).contains(&polyphony.voices()) {
+            return Err(crate::EditError::NoSuchNumberOfVoices);
+        }
+        self.polyphony = polyphony;
+        Ok(())
+    }
+
+    /// Sets the glide; a time or rate below nothing, a halfway outside 0 to 1, or any not a
+    /// number, is refused.
+    pub fn set_glide(&mut self, glide: Glide) -> Result<(), crate::EditError> {
+        if !(glide.time >= 0.0 && glide.rate >= 0.0 && glide.time.is_finite() && glide.rate.is_finite())
+            || !(0.0..=1.0).contains(&glide.halfway)
+        {
+            return Err(crate::EditError::OutOfRange);
+        }
+        self.glide = glide;
+        Ok(())
+    }
+
+    /// Sets the most notes held at once; none held is refused.
+    pub fn set_held(&mut self, held: Option<usize>) -> Result<(), crate::EditError> {
+        if held == Some(0) || held.is_some_and(|held| held > crate::module::MOST_VOICES) {
+            return Err(crate::EditError::OutOfRange);
+        }
+        self.held = held;
+        Ok(())
+    }
+
+    /// Sets how many milliseconds a key's release is held back; below nothing, or not a
+    /// number, is refused.
+    pub fn set_release_hold_ms(&mut self, ms: f64) -> Result<(), crate::EditError> {
+        if !(ms >= 0.0 && ms.is_finite()) {
+            return Err(crate::EditError::OutOfRange);
+        }
+        self.release_hold_ms = ms;
+        Ok(())
+    }
+
+    pub fn set_spares(&mut self, spares: usize) -> Result<(), crate::EditError> {
+        if !(1..=crate::module::MOST_SPARES).contains(&spares) {
+            return Err(crate::EditError::OutOfRange);
+        }
+        self.spares = spares;
+        Ok(())
+    }
+
+    /// Sets the fade time in milliseconds; outside 0.1 to 50, or not a number, is refused.
+    pub fn set_fade_ms(&mut self, ms: f64) -> Result<(), crate::EditError> {
+        if !(SHORTEST_FADE * 1000.0..=LONGEST_FADE * 1000.0).contains(&ms) {
+            return Err(crate::EditError::OutOfRange);
+        }
+        self.fade_ms = ms;
+        Ok(())
+    }
+
+    /// Sets the chord window in milliseconds; below nothing, or not a number, is refused.
+    pub fn set_window_ms(&mut self, ms: f64) -> Result<(), crate::EditError> {
+        if !(ms >= 0.0 && ms.is_finite()) {
+            return Err(crate::EditError::OutOfRange);
+        }
+        self.window_ms = ms;
+        Ok(())
+    }
+
+    /// The settings, in the order the tree shows them, in their category.
+    pub fn settings(&self) -> Vec<crate::settings::Setting> {
+        use crate::settings::{Setting, SettingValue};
+        let number = |name, value: f64, unit| Setting {
+            name,
+            value: SettingValue::Number { value, unit },
+            category: VOICES_CATEGORY,
+        };
+        let choice = |name, chosen, options| Setting {
+            name,
+            value: SettingValue::Choice { chosen, options },
+            category: VOICES_CATEGORY,
+        };
+        let polyphony = match self.polyphony {
+            Polyphony::MonoGlide => 0,
+            Polyphony::MonoRetrigger => 1,
+            Polyphony::Poly(voices) => voices + 1,
+        };
+        let smart = match self.smart_glide {
+            SmartGlide::Off => 0,
+            SmartGlide::Retarget => 1,
+            SmartGlide::Nearest => 2,
+            SmartGlide::FromLast => 3,
+        };
+        let old = match self.old_notes {
+            None => 0,
+            Some(OldNotes::RingOut) => 1,
+            Some(OldNotes::FadeOut) => 2,
+        };
+        vec![
+            choice("polyphony", polyphony, polyphonies()),
+            choice("notes held", self.held.unwrap_or(0), helds()),
+            choice("smart glide", smart, SMART_GLIDES),
+            number("chord window", self.window_ms, "milliseconds"),
+            choice("glide by", usize::from(self.glide.by == GlideBy::Rate), GLIDES_BY),
+            number("glide time", self.glide.time, "seconds"),
+            number("glide rate", self.glide.rate, "semitones per second"),
+            number("glide halfway", self.glide.halfway, ""),
+            Setting {
+                name: "glide always",
+                value: SettingValue::Switch(self.glide.always),
+                category: VOICES_CATEGORY,
+            },
+            number("release hold", self.release_hold_ms, "milliseconds"),
+            choice("old notes", old, OLD_NOTES),
+            Setting {
+                name: "spares",
+                value: SettingValue::Whole {
+                    value: self.spares as i64,
+                    least: 1,
+                    most: crate::module::MOST_SPARES as i64,
+                },
+                category: VOICES_CATEGORY,
+            },
+            number("fade time", self.fade_ms, "milliseconds"),
+        ]
+    }
+
+    /// The settings that are kept but not in use as the others stand: a mono group's notes held
+    /// and smart glide, the chord window where no chords are made, the glide of a group that
+    /// does not glide, and whichever of its time and rate it is not measured by.
+    pub fn unused(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        let mono = self.polyphony.is_mono();
+        if mono {
+            unused.extend(["notes held", "smart glide"]);
+        }
+        let chords = !mono && matches!(self.smart_glide, SmartGlide::Retarget | SmartGlide::Nearest);
+        if !chords {
+            unused.push("chord window");
+        }
+        if !self.glides() {
+            unused.extend(["glide by", "glide time", "glide rate", "glide halfway", "glide always"]);
+        } else {
+            unused.push(if self.glide.by == GlideBy::Time { "glide rate" } else { "glide time" });
+        }
+        unused
+    }
+
+    /// The same settings with one changed by name, or none where `name` is not one of them.
+    pub fn with_setting(
+        &self,
+        name: &str,
+        change: &crate::settings::SettingChange,
+    ) -> Option<Result<Self, crate::EditError>> {
+        let mut changed = *self;
+        let done = match name {
+            "polyphony" => change.choice(polyphonies()).and_then(|chosen| {
+                changed.set_polyphony(match chosen {
+                    0 => Polyphony::MonoGlide,
+                    1 => Polyphony::MonoRetrigger,
+                    voices => Polyphony::Poly(voices - 1),
+                })
+            }),
+            "notes held" => change
+                .choice(helds())
+                .and_then(|chosen| changed.set_held((chosen > 0).then_some(chosen))),
+            "smart glide" => change.choice(SMART_GLIDES).map(|chosen| {
+                changed.smart_glide = [SmartGlide::Off, SmartGlide::Retarget, SmartGlide::Nearest, SmartGlide::FromLast][chosen];
+            }),
+            "chord window" => change.number().and_then(|ms| changed.set_window_ms(ms)),
+            "glide by" => change.choice(GLIDES_BY).and_then(|chosen| {
+                let by = if chosen == 0 { GlideBy::Time } else { GlideBy::Rate };
+                changed.set_glide(Glide { by, ..self.glide })
+            }),
+            "glide time" => change.number().and_then(|time| changed.set_glide(Glide { time, ..self.glide })),
+            "glide rate" => change.number().and_then(|rate| changed.set_glide(Glide { rate, ..self.glide })),
+            "glide halfway" => change
+                .number()
+                .and_then(|halfway| changed.set_glide(Glide { halfway, ..self.glide })),
+            "glide always" => change
+                .switch()
+                .and_then(|always| changed.set_glide(Glide { always, ..self.glide })),
+            "release hold" => change.number().and_then(|ms| changed.set_release_hold_ms(ms)),
+            "old notes" => change.choice(OLD_NOTES).map(|chosen| {
+                changed.old_notes = [None, Some(OldNotes::RingOut), Some(OldNotes::FadeOut)][chosen];
+            }),
+            "spares" => change
+                .whole(1, crate::module::MOST_SPARES as i64)
+                .and_then(|spares| changed.set_spares(spares as usize)),
+            "fade time" => change.number().and_then(|ms| changed.set_fade_ms(ms)),
+            _ => return None,
+        };
+        Some(done.map(|()| changed))
+    }
+}

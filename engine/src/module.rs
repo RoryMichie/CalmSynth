@@ -1734,6 +1734,24 @@ pub trait ModuleSpec: Debug + Send + Sync {
         None
     }
 
+    /// How its group's notes become voices, where this is the note, which holds it; nothing for
+    /// every other kind.
+    fn voice_settings(&self) -> Option<crate::polyphony::VoiceSettings> {
+        None
+    }
+
+    /// The same note with other voice settings; nothing for every other kind.
+    fn with_voice_settings(&self, voices: crate::polyphony::VoiceSettings) -> Option<std::sync::Arc<dyn ModuleSpec>> {
+        let _ = voices;
+        None
+    }
+
+    /// The settings the module keeps but does not use as the others stand, by name, which the
+    /// controller and the command line pass over.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+
     /// Whether a module of this kind has things to tell the player, which the engine asks for
     /// after every span; see [`Module::report`].
     fn reports(&self) -> bool {
