@@ -234,6 +234,10 @@ enum Curve {
     FilterStereo(bool),
     /// -20 log10(1 + k): the combs' and phasers' dry, 1 / (1 + r), in dB.
     Resonance,
+    /// The Bandreject's factor on one of its cutoffs from Var, 2^(-+w), w = 5.3333 (0.01 +
+    /// 0.99 k) octaves: the low pass's (false) below the cutoff, the high pass's (true) above.
+    /// Its modulation multiplies the cutoff, as Var widens the reject about it.
+    Reject(bool),
 }
 
 /// ln Q of the delay's band pass by its BW knob, fitted on a click's first echo within 0.1 dB at
@@ -293,6 +297,7 @@ impl Curve {
             Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
             Curve::Resonance => -20.0 * (1.0 + k).log10(),
             Curve::FilterStereo(right) => 2f64.powf(if right { 1.0 } else { -1.0 } * 11.4 * 0.235 * (2.0 * k - 1.0).powi(3)),
+            Curve::Reject(high) => 2f64.powf(if high { 1.0 } else { -1.0 } * 5.3333 * (0.01 + 0.99 * k)),
             Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-6).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {
                 let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
@@ -1243,11 +1248,16 @@ impl Builder {
                 }
             }
         }
-        // What is not modulated is set at its rest.
+        // What is not modulated is set at its rest; a factor, which multiplies, by a map at its
+        // rest (where the slot that would move it was left out).
         for (&i, all) in &targets {
             for (ti, t) in all.iter().enumerate() {
                 if !knobs.contains_key(&(i, ti)) {
-                    self.rest(t, patch.params[i].into());
+                    if matches!(t.curve, Curve::Reject(_)) {
+                        self.knob(i, ti, t, patch.params[i].into());
+                    } else {
+                        self.rest(t, patch.params[i].into());
+                    }
                 }
             }
         }
@@ -1309,6 +1319,9 @@ impl Builder {
         let lo = entries.iter().map(|e| e.1).fold(f64::INFINITY, f64::min);
         let hi = entries.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max);
         self.modulate(&name, "out", &t.module, &t.input, lo, hi, &format!("{} out", name));
+        if matches!(t.curve, Curve::Reject(_)) {
+            self.step(Step::Combines { modulation: format!("{} out", name), multiplies: true });
+        }
         name
     }
 
@@ -1558,4 +1571,70 @@ fn envelope_halfway(stage: &str, c: f64) -> f64 {
     let c = c.clamp(f64::EPSILON, 1.0 - f64::EPSILON);
     let (a, b) = ((1.0 - c).powf(2.5), c.powf(2.5));
     if stage == "A" { b / (a + b) } else { a / (a + b) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::patch::ModSlot;
+
+    /// The init patch's parameters, in a preset of the current block, its filter a Bandreject
+    /// at Var 0.25, and the slots given.
+    fn bandreject(mods: Vec<ModSlot>) -> Patch {
+        let mut block = vec![0u8; 28_232];
+        block[18_836..18_840].copy_from_slice(&0.1631f32.to_le_bytes());
+        let mut patch = Patch::read(&block).unwrap();
+        patch.params = PARAMS.iter().map(|p| p.1).collect();
+        patch.params[index("Filter On")] = 1.0;
+        patch.params[index("Fil Type")] = 89.0 / 95.0;
+        patch.params[index("Fil Var")] = 0.25;
+        patch.mods = mods;
+        patch
+    }
+
+    fn imported(patch: &Patch) -> Vec<Step> {
+        let embedded = Embedded { tables: [None, None], noise: None, tuning: None };
+        let scratch = std::env::temp_dir().join(format!("calmsynth-reject-{}", std::process::id()));
+        std::fs::create_dir_all(&scratch).unwrap();
+        let steps = import(patch, &embedded, &Places { tables: scratch.clone(), noises: scratch.clone(), scratch: scratch.clone() }).steps;
+        let _ = std::fs::remove_dir_all(&scratch);
+        steps
+    }
+
+    /// Where a slot moves the Bandreject's Var, a map of Var multiplies each cutoff by 2^-w and
+    /// 2^w, w = 5.3333 (0.01 + 0.99 Var) octaves, its rest the preset's Var, so the reject
+    /// widens and narrows with the slot; where none does, the cutoffs' maps hold w as it is.
+    #[test]
+    fn a_band_reject_s_var_moves_both_cutoffs_where_a_slot_moves_it() {
+        let lfo = ModSlot { slot: 0, source: 5, aux: 0, destination: index("Fil Var") as u16, amount: 0.5, output: 1.0, bipolar: false, aux_mode: AuxMode::Multiply };
+        let steps = imported(&bandreject(vec![lfo]));
+        let w = |v: f64| 5.3333 * (0.01 + 0.99 * v);
+        // The first target's map is named for the knob alone, the second's for where it goes too.
+        for (map, sign) in [("Fil Var knob", -1.0), ("Fil Var knob to Filter 2 cutoff", 1.0)] {
+            let map = map.to_string();
+            let entry = |e: usize| steps.iter().find_map(|step| match step {
+                Step::Set { module, input, value } if *module == map && *input == format!("entry {e} out") => Some(*value),
+                _ => None,
+            });
+            let ins: Vec<f64> = (1..=64).filter_map(|e| steps.iter().find_map(|step| match step {
+                Step::Set { module, input, value } if *module == map && *input == format!("entry {e} in") => Some(*value),
+                _ => None,
+            })).collect();
+            assert!(!ins.is_empty(), "{map} is made");
+            for (e, &k) in ins.iter().enumerate() {
+                let out = entry(e + 1).unwrap();
+                assert!((out - 2f64.powf(sign * w(k))).abs() < 1e-9 * out.max(1.0), "{map} at {k}: {out}");
+            }
+            let rest = steps.iter().find_map(|step| match step {
+                Step::Set { module, input, value } if *module == map && input == "in" => Some(*value),
+                _ => None,
+            });
+            assert!((rest.unwrap() - 0.25).abs() < 1e-6);
+            let out = format!("{map} out");
+            assert!(steps.iter().any(|step| matches!(step, Step::Combines { modulation, multiplies: true } if *modulation == out)), "{out} multiplies");
+        }
+        // Unmoved, no map of Var: the width is in the cutoffs.
+        let still = imported(&bandreject(Vec::new()));
+        assert!(!still.iter().any(|step| matches!(step, Step::Insert { name, .. } if name.starts_with("Fil Var knob"))));
+    }
 }

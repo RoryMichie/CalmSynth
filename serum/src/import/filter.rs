@@ -444,10 +444,14 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // Serum's Bandreject as its code builds it (reference/serum-filter.md, section 4): the
             // sound through the clip into a low pass and a high pass side by side, summed, at the
             // cutoff over and times 2^w, w = 5.333 (0.01 + 0.99 v) octaves (copied at five Vars),
-            // the Q the state-variable types', no level after the clip. w is worked out at the
-            // preset's own Var, which a slot moving Var does not move.
-            let v = super::p(patch, if fx { "FX Fil Var" } else { "Fil Var" }).clamp(0.0, 1.0);
-            let w = 5.3333 * (0.01 + 0.99 * v);
+            // the Q the state-variable types', no level after the clip. Where no slot moves Var,
+            // w is worked out at the preset's own Var into the cutoffs' maps; where one does, a
+            // map of Var multiplies each cutoff by 2^-w or 2^w, so the reject narrows and widens
+            // with it, as an LFO moves it in growls.
+            let var = if fx { "FX Fil Var" } else { "Fil Var" };
+            let moved = patch.mods.iter().any(|m| m.destination as usize == index(var) && m.aux_mode != crate::patch::AuxMode::Bypass);
+            let v = if moved { 0.0 } else { super::p(patch, var).clamp(0.0, 1.0) };
+            let w = if moved { 0.0 } else { 5.3333 * (0.01 + 0.99 * v) };
             let high = format!("{name} 2");
             let sum = format!("{name} sum");
             for (module, response, octaves) in [(name.to_string(), "low pass", -w), (high.clone(), "high pass", w)] {
@@ -457,6 +461,9 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 put(targets, index(cut), tgt(&module, "cutoff", Curve::Points(Box::leak(points.into_boxed_slice()))));
                 put(targets, index(reso), tgt(&module, "Q", Curve::Points(CHAMBERLIN_Q)));
                 put(targets, index(drive), tgt(&module, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
+                if moved {
+                    put(targets, index(var), tgt(&module, "cutoff", Curve::Reject(response == "high pass")));
+                }
             }
             b.add("gain", &sum, None);
             b.connect(&level, "audio", &high, "audio");
