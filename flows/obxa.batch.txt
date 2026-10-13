@@ -1,0 +1,564 @@
+# OB-Xa as a flow (flows/README.md).
+insert flow free --name "OB-Xa"
+setting "OB-Xa" description "An Oberheim OB-Xa: two oscillators a voice, each a saw and a pulse switched on or off, the second detuned and synced to the first if wished; noise at the filter; a filter of 12 dB, the Oberheim SEM's state-variable sound, or of 24 dB, the four-pole low pass; two envelopes; and an LFO of sine, square, or sample and hold, its depth at rest and from the modulation wheel. Each voice drifts a little from its key, by the voice detune. Laid out as its panel is, left to right: Control, Modulation, Oscillators, Filter, Filter envelope, Volume envelope. It had eight voices: set the patch to eight to play it as one."
+setting "OB-Xa" version 1
+insert "wavetable" free --name "ob osc 1 saw" --flow "OB-Xa"
+voicing "ob osc 1 saw" per-voice
+setting "ob osc 1 saw" "key tracking" 1
+setting "ob osc 1 saw" retrigger "free running"
+table wave "ob osc 1 saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "ob osc 1 saw b" --flow "OB-Xa"
+voicing "ob osc 1 saw b" per-voice
+setting "ob osc 1 saw b" "key tracking" 1
+setting "ob osc 1 saw b" retrigger "free running"
+table wave "ob osc 1 saw b" "2 * x - 1" --frames 1
+set "ob osc 1 saw b" "phase" -- 0.5
+insert "gain" free --name "ob osc 1 saw b flipped" --flow "OB-Xa"
+connect "ob osc 1 saw b" "audio" "ob osc 1 saw b flipped" "audio"
+set "ob osc 1 saw b flipped" "amplitude" -- -1
+insert "gain" free --name "ob osc 1 pulse" --flow "OB-Xa"
+connect "ob osc 1 saw" "audio" "ob osc 1 pulse" "audio"
+connect "ob osc 1 saw b flipped" "audio" "ob osc 1 pulse" "audio"
+insert "wavetable" free --name "ob osc 2 saw" --flow "OB-Xa"
+voicing "ob osc 2 saw" per-voice
+setting "ob osc 2 saw" "key tracking" 1
+setting "ob osc 2 saw" retrigger "free running"
+table wave "ob osc 2 saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "ob osc 2 saw b" --flow "OB-Xa"
+voicing "ob osc 2 saw b" per-voice
+setting "ob osc 2 saw b" "key tracking" 1
+setting "ob osc 2 saw b" retrigger "free running"
+table wave "ob osc 2 saw b" "2 * x - 1" --frames 1
+set "ob osc 2 saw b" "phase" -- 0.5
+insert "gain" free --name "ob osc 2 saw b flipped" --flow "OB-Xa"
+connect "ob osc 2 saw b" "audio" "ob osc 2 saw b flipped" "audio"
+set "ob osc 2 saw b flipped" "amplitude" -- -1
+insert "gain" free --name "ob osc 2 pulse" --flow "OB-Xa"
+connect "ob osc 2 saw" "audio" "ob osc 2 pulse" "audio"
+connect "ob osc 2 saw b flipped" "audio" "ob osc 2 pulse" "audio"
+insert "control" free --name "ob wheel depth control" --flow "OB-Xa"
+setting "ob wheel depth control" type "number"
+setting "ob wheel depth control" label "modulation wheel depth"
+setting "ob wheel depth control" category "Control"
+setting "ob wheel depth control" description "From 0 to 10: how much the modulation wheel adds to the LFO's amount, as the OB-Xa's wheel brings the LFO in. At {value} and the wheel at its top, {10 * value} percent of the depths the Modulation section sets, beside the LFO depth's own."
+setting "ob wheel depth control" lowest -- 0
+setting "ob wheel depth control" highest -- 10
+set "ob wheel depth control" "value" -- 0
+insert "control" free --name "ob lfo depth control" --flow "OB-Xa"
+setting "ob lfo depth control" type "number"
+setting "ob lfo depth control" label "LFO depth"
+setting "ob lfo depth control" category "Control"
+setting "ob lfo depth control" description "From 0 to 10: how much of the LFO reaches its routes with the wheel down, so it is heard without a wheel. At {value}, {10 * value} percent of the depths the Modulation section sets; the wheel adds to it."
+setting "ob lfo depth control" lowest -- 0
+setting "ob lfo depth control" highest -- 10
+set "ob lfo depth control" "value" -- 10
+insert "gain" free --name "ob mod wheel" --flow "OB-Xa"
+connect "note" "mod wheel" "ob mod wheel" "audio"
+set "ob mod wheel" "amplitude" -- 0
+insert "function" free --name "ob wheel depth control law" --flow "OB-Xa"
+setting "ob wheel depth control law" formula "x"
+modulate --name "ob wheel depth control value to ob wheel depth control law x" "ob wheel depth control" "value" "ob wheel depth control law" "x" -- 0 1
+modulate --name "ob wheel depth control law out to ob mod wheel amplitude" "ob wheel depth control law" "out" "ob mod wheel" "amplitude" -- 0.0 1.0
+combines "ob wheel depth control law out to ob mod wheel amplitude" adds
+insert "control" free --name "ob voice detune control" --flow "OB-Xa"
+setting "ob voice detune control" type "number"
+setting "ob voice detune control" label "voice detune"
+setting "ob voice detune control" category "Control"
+setting "ob voice detune control" description "From 0 to 10: each note sounding a little off its key, as the OB-Xa's voices each drift, by a random amount up to {1.5 * value} cents either way."
+setting "ob voice detune control" lowest -- 0
+setting "ob voice detune control" highest -- 10
+set "ob voice detune control" "value" -- 2
+insert "gain" free --name "ob voice drift" --flow "OB-Xa"
+connect "note" "random" "ob voice drift" "audio"
+set "ob voice drift" "amplitude" -- 0
+insert "function" free --name "ob voice detune control law" --flow "OB-Xa"
+setting "ob voice detune control law" formula "x"
+modulate --name "ob voice detune control value to ob voice detune control law x" "ob voice detune control" "value" "ob voice detune control law" "x" -- 0 1
+modulate --name "ob voice detune control law out to ob voice drift amplitude" "ob voice detune control law" "out" "ob voice drift" "amplitude" -- 0.0 1.0
+combines "ob voice detune control law out to ob voice drift amplitude" adds
+modulate --name "ob voice drift audio to ob osc 1 saw pitch" "ob voice drift" "audio" "ob osc 1 saw" "pitch" -- -0.15 0.15
+modulate --name "ob voice drift audio to ob osc 1 saw b pitch" "ob voice drift" "audio" "ob osc 1 saw b" "pitch" -- -0.15 0.15
+modulate --name "ob voice drift audio to ob osc 2 saw pitch" "ob voice drift" "audio" "ob osc 2 saw" "pitch" -- -0.15 0.15
+modulate --name "ob voice drift audio to ob osc 2 saw b pitch" "ob voice drift" "audio" "ob osc 2 saw b" "pitch" -- -0.15 0.15
+insert "sine" free --name "ob lfo sine" --flow "OB-Xa"
+set "ob lfo sine" "frequency" -- 0
+insert "square" free --name "ob lfo square" --flow "OB-Xa"
+set "ob lfo square" "frequency" -- 0
+insert "sample and hold" free --name "ob lfo s&h" --flow "OB-Xa"
+set "ob lfo s&h" "frequency" -- 0
+insert "control" free --name "ob lfo rate control" --flow "OB-Xa"
+setting "ob lfo rate control" type "number"
+setting "ob lfo rate control" label "LFO rate"
+setting "ob lfo rate control" category "Modulation"
+setting "ob lfo rate control" description "From 0 to 10: from 0.1 to 20 Hz in equal ratios. At {value}, {0.1 * 200 ^ (value / 10)} Hz, shared by every voice."
+setting "ob lfo rate control" lowest -- 0
+setting "ob lfo rate control" highest -- 10
+set "ob lfo rate control" "value" -- 5
+insert "function" free --name "ob lfo rate control law" --flow "OB-Xa"
+setting "ob lfo rate control law" formula "0.1 * 200 ^ x"
+modulate --name "ob lfo rate control value to ob lfo rate control law x" "ob lfo rate control" "value" "ob lfo rate control law" "x" -- 0 1
+modulate --name "ob lfo rate control law out to ob lfo sine frequency" "ob lfo rate control law" "out" "ob lfo sine" "frequency" -- 0.1 20.0
+combines "ob lfo rate control law out to ob lfo sine frequency" adds
+modulate --name "ob lfo rate control law out to ob lfo square frequency" "ob lfo rate control law" "out" "ob lfo square" "frequency" -- 0.1 20
+modulate --name "ob lfo rate control law out to ob lfo s&h frequency" "ob lfo rate control law" "out" "ob lfo s&h" "frequency" -- 0.1 20
+insert "control" free --name "ob lfo wave control" --flow "OB-Xa"
+setting "ob lfo wave control" type "choice"
+setting "ob lfo wave control" label "LFO waveform"
+setting "ob lfo wave control" category "Modulation"
+setting "ob lfo wave control" description "The LFO's wave: sine; square; or sample and hold, a random step at each cycle."
+setting "ob lfo wave control" options "sine, square, sample and hold"
+set "ob lfo wave control" "choice" -- 1
+insert "gain" free --name "ob lfo wave sum" --flow "OB-Xa"
+insert "gain" free --name "ob lfo sine on" --flow "OB-Xa"
+connect "ob lfo sine" "audio" "ob lfo sine on" "audio"
+modulate --name "ob lfo wave control option 1 to ob lfo sine on amplitude" "ob lfo wave control" "option 1" "ob lfo sine on" "amplitude" -- 0 1
+connect "ob lfo sine on" "audio" "ob lfo wave sum" "audio"
+insert "gain" free --name "ob lfo square on" --flow "OB-Xa"
+connect "ob lfo square" "audio" "ob lfo square on" "audio"
+modulate --name "ob lfo wave control option 2 to ob lfo square on amplitude" "ob lfo wave control" "option 2" "ob lfo square on" "amplitude" -- 0 1
+connect "ob lfo square on" "audio" "ob lfo wave sum" "audio"
+insert "gain" free --name "ob lfo s&h on" --flow "OB-Xa"
+connect "ob lfo s&h" "audio" "ob lfo s&h on" "audio"
+modulate --name "ob lfo wave control option 3 to ob lfo s&h on amplitude" "ob lfo wave control" "option 3" "ob lfo s&h on" "amplitude" -- 0 1
+connect "ob lfo s&h on" "audio" "ob lfo wave sum" "audio"
+insert "gain" free --name "ob lfo amount" --flow "OB-Xa"
+connect "ob lfo wave sum" "audio" "ob lfo amount" "audio"
+set "ob lfo amount" "amplitude" -- 0
+voicing "ob lfo amount" per-voice
+insert "function" free --name "ob lfo depth control law" --flow "OB-Xa"
+setting "ob lfo depth control law" formula "x"
+modulate --name "ob lfo depth control value to ob lfo depth control law x" "ob lfo depth control" "value" "ob lfo depth control law" "x" -- 0 1
+modulate --name "ob lfo depth control law out to ob lfo amount amplitude" "ob lfo depth control law" "out" "ob lfo amount" "amplitude" -- 0.0 1.0
+combines "ob lfo depth control law out to ob lfo amount amplitude" adds
+modulate --name "ob mod wheel audio to ob lfo amount amplitude" "ob mod wheel" "audio" "ob lfo amount" "amplitude" -- -1 1
+combines "ob mod wheel audio to ob lfo amount amplitude" adds
+insert "control" free --name "ob lfo freq control" --flow "OB-Xa"
+setting "ob lfo freq control" type "number"
+setting "ob lfo freq control" label "LFO frequency modulation"
+setting "ob lfo freq control" category "Modulation"
+setting "ob lfo freq control" description "From 0 to 10: how far the LFO bends the oscillators' pitch, by the square of the knob so vibrato sits low on it. At {value}, {12 * (value / 10) ^ 2} semitones either way at the LFO's full amount."
+setting "ob lfo freq control" lowest -- 0
+setting "ob lfo freq control" highest -- 10
+set "ob lfo freq control" "value" -- 0
+insert "gain" free --name "ob lfo to freq" --flow "OB-Xa"
+connect "ob lfo amount" "audio" "ob lfo to freq" "audio"
+set "ob lfo to freq" "amplitude" -- 0
+insert "function" free --name "ob lfo freq control law" --flow "OB-Xa"
+setting "ob lfo freq control law" formula "x ^ 2"
+modulate --name "ob lfo freq control value to ob lfo freq control law x" "ob lfo freq control" "value" "ob lfo freq control law" "x" -- 0 1
+modulate --name "ob lfo freq control law out to ob lfo to freq amplitude" "ob lfo freq control law" "out" "ob lfo to freq" "amplitude" -- 0.0 1.0
+combines "ob lfo freq control law out to ob lfo to freq amplitude" adds
+insert "control" free --name "ob lfo freq osc control" --flow "OB-Xa"
+setting "ob lfo freq osc control" type "choice"
+setting "ob lfo freq osc control" label "LFO frequency modulation to"
+setting "ob lfo freq osc control" category "Modulation"
+setting "ob lfo freq osc control" description "Which oscillators the LFO bends: both, or oscillator 2 alone, which beats against 1 as it swings."
+setting "ob lfo freq osc control" options "oscillators 1 and 2, oscillator 2"
+set "ob lfo freq osc control" "choice" -- 1
+modulate --name "ob lfo to freq audio to ob osc 2 saw pitch" "ob lfo to freq" "audio" "ob osc 2 saw" "pitch" -- -12 12
+modulate --name "ob lfo to freq audio to ob osc 2 saw b pitch" "ob lfo to freq" "audio" "ob osc 2 saw b" "pitch" -- -12 12
+insert "gain" free --name "ob lfo to freq 1" --flow "OB-Xa"
+connect "ob lfo to freq" "audio" "ob lfo to freq 1" "audio"
+modulate --name "ob lfo freq osc control option 1 to ob lfo to freq 1 amplitude" "ob lfo freq osc control" "option 1" "ob lfo to freq 1" "amplitude" -- 0 1
+modulate --name "ob lfo to freq 1 audio to ob osc 1 saw pitch" "ob lfo to freq 1" "audio" "ob osc 1 saw" "pitch" -- -12 12
+modulate --name "ob lfo to freq 1 audio to ob osc 1 saw b pitch" "ob lfo to freq 1" "audio" "ob osc 1 saw b" "pitch" -- -12 12
+insert "control" free --name "ob lfo pwm control" --flow "OB-Xa"
+setting "ob lfo pwm control" type "number"
+setting "ob lfo pwm control" label "LFO PWM"
+setting "ob lfo pwm control" category "Modulation"
+setting "ob lfo pwm control" description "From 0 to 10: how far the LFO swings both oscillators' pulse width. At {value}, {4 * value} percent of the cycle either way at the LFO's full amount."
+setting "ob lfo pwm control" lowest -- 0
+setting "ob lfo pwm control" highest -- 10
+set "ob lfo pwm control" "value" -- 0
+insert "gain" free --name "ob lfo to pw" --flow "OB-Xa"
+connect "ob lfo amount" "audio" "ob lfo to pw" "audio"
+set "ob lfo to pw" "amplitude" -- 0
+insert "function" free --name "ob lfo pwm control law" --flow "OB-Xa"
+setting "ob lfo pwm control law" formula "x"
+modulate --name "ob lfo pwm control value to ob lfo pwm control law x" "ob lfo pwm control" "value" "ob lfo pwm control law" "x" -- 0 1
+modulate --name "ob lfo pwm control law out to ob lfo to pw amplitude" "ob lfo pwm control law" "out" "ob lfo to pw" "amplitude" -- 0.0 1.0
+combines "ob lfo pwm control law out to ob lfo to pw amplitude" adds
+modulate --name "ob lfo to pw audio to ob osc 1 saw b phase" "ob lfo to pw" "audio" "ob osc 1 saw b" "phase" -- -0.4 0.4
+modulate --name "ob lfo to pw audio to ob osc 2 saw b phase" "ob lfo to pw" "audio" "ob osc 2 saw b" "phase" -- -0.4 0.4
+insert "control" free --name "ob lfo filter control" --flow "OB-Xa"
+setting "ob lfo filter control" type "number"
+setting "ob lfo filter control" label "LFO filter"
+setting "ob lfo filter control" category "Modulation"
+setting "ob lfo filter control" description "From 0 to 10: how far the LFO moves the cutoff. At {value}, {0.4 * value} octaves either way at the LFO's full amount."
+setting "ob lfo filter control" lowest -- 0
+setting "ob lfo filter control" highest -- 10
+set "ob lfo filter control" "value" -- 0
+insert "gain" free --name "ob lfo to filter" --flow "OB-Xa"
+connect "ob lfo amount" "audio" "ob lfo to filter" "audio"
+set "ob lfo to filter" "amplitude" -- 0
+insert "function" free --name "ob lfo filter control law" --flow "OB-Xa"
+setting "ob lfo filter control law" formula "x"
+modulate --name "ob lfo filter control value to ob lfo filter control law x" "ob lfo filter control" "value" "ob lfo filter control law" "x" -- 0 1
+modulate --name "ob lfo filter control law out to ob lfo to filter amplitude" "ob lfo filter control law" "out" "ob lfo to filter" "amplitude" -- 0.0 1.0
+combines "ob lfo filter control law out to ob lfo to filter amplitude" adds
+insert "control" free --name "ob osc 1 freq control" --flow "OB-Xa"
+setting "ob osc 1 freq control" type "number"
+setting "ob osc 1 freq control" label "oscillator 1 frequency"
+setting "ob osc 1 freq control" category "Oscillators"
+setting "ob osc 1 freq control" description "From -24 to 24 semitones, over four octaves: at {value}, {value} semitones from the key."
+setting "ob osc 1 freq control" unit semitones
+setting "ob osc 1 freq control" lowest -- -24
+setting "ob osc 1 freq control" highest -- 24
+set "ob osc 1 freq control" "value" -- 0
+insert "function" free --name "ob osc 1 freq law" --flow "OB-Xa"
+setting "ob osc 1 freq law" range any
+setting "ob osc 1 freq law" formula "x"
+modulate --name "ob osc 1 freq control value to ob osc 1 freq law x" "ob osc 1 freq control" "value" "ob osc 1 freq law" "x" -- -24 24
+modulate --name "ob osc 1 freq law out to ob osc 1 saw pitch" "ob osc 1 freq law" "out" "ob osc 1 saw" "pitch" -- -1 1
+modulate --name "ob osc 1 freq law out to ob osc 1 saw b pitch" "ob osc 1 freq law" "out" "ob osc 1 saw b" "pitch" -- -1 1
+insert "control" free --name "ob osc 2 freq control" --flow "OB-Xa"
+setting "ob osc 2 freq control" type "number"
+setting "ob osc 2 freq control" label "oscillator 2 frequency"
+setting "ob osc 2 freq control" category "Oscillators"
+setting "ob osc 2 freq control" description "From -24 to 24 semitones, over four octaves: at {value}, {value} semitones from the key."
+setting "ob osc 2 freq control" unit semitones
+setting "ob osc 2 freq control" lowest -- -24
+setting "ob osc 2 freq control" highest -- 24
+set "ob osc 2 freq control" "value" -- 0
+insert "function" free --name "ob osc 2 freq law" --flow "OB-Xa"
+setting "ob osc 2 freq law" range any
+setting "ob osc 2 freq law" formula "x"
+modulate --name "ob osc 2 freq control value to ob osc 2 freq law x" "ob osc 2 freq control" "value" "ob osc 2 freq law" "x" -- -24 24
+modulate --name "ob osc 2 freq law out to ob osc 2 saw pitch" "ob osc 2 freq law" "out" "ob osc 2 saw" "pitch" -- -1 1
+modulate --name "ob osc 2 freq law out to ob osc 2 saw b pitch" "ob osc 2 freq law" "out" "ob osc 2 saw b" "pitch" -- -1 1
+insert "control" free --name "ob osc 2 detune control" --flow "OB-Xa"
+setting "ob osc 2 detune control" type "number"
+setting "ob osc 2 detune control" label "oscillator 2 detune"
+setting "ob osc 2 detune control" category "Oscillators"
+setting "ob osc 2 detune control" description "From -50 to 50 cents, to detune oscillator 2 against 1: at {value}, {value} cents."
+setting "ob osc 2 detune control" unit none
+setting "ob osc 2 detune control" lowest -- -50
+setting "ob osc 2 detune control" highest -- 50
+set "ob osc 2 detune control" "value" -- 6
+insert "function" free --name "ob osc 2 detune law" --flow "OB-Xa"
+setting "ob osc 2 detune law" range any
+setting "ob osc 2 detune law" formula "x"
+modulate --name "ob osc 2 detune control value to ob osc 2 detune law x" "ob osc 2 detune control" "value" "ob osc 2 detune law" "x" -- -0.5 0.5
+modulate --name "ob osc 2 detune law out to ob osc 2 saw pitch" "ob osc 2 detune law" "out" "ob osc 2 saw" "pitch" -- -1 1
+modulate --name "ob osc 2 detune law out to ob osc 2 saw b pitch" "ob osc 2 detune law" "out" "ob osc 2 saw b" "pitch" -- -1 1
+insert "control" free --name "ob sync control" --flow "OB-Xa"
+setting "ob sync control" type "choice"
+setting "ob sync control" label "sync"
+setting "ob sync control" category "Oscillators"
+setting "ob sync control" description "On, oscillator 2 starts its cycle afresh with each of oscillator 1's, so it plays at 1's pitch and its own frequency sets its harmonics: sweep oscillator 2 for the tearing sync sound."
+setting "ob sync control" options "off, on"
+set "ob sync control" "choice" -- 1
+setting "ob osc 2 saw" sync hard
+setting "ob osc 2 saw b" sync hard
+insert "gain" free --name "ob sync" --flow "OB-Xa"
+connect "ob osc 1 saw" "phase" "ob sync" "audio"
+modulate --name "ob sync control option 2 to ob sync amplitude" "ob sync control" "option 2" "ob sync" "amplitude" -- 0 1
+connect "ob sync" "audio" "ob osc 2 saw" "sync"
+connect "ob sync" "audio" "ob osc 2 saw b" "sync"
+insert "control" free --name "ob osc 1 saw control" --flow "OB-Xa"
+setting "ob osc 1 saw control" type "choice"
+setting "ob osc 1 saw control" label "oscillator 1 saw"
+setting "ob osc 1 saw control" category "Oscillators"
+setting "ob osc 1 saw control" description "The saw, on or off; with the pulse too, both are heard."
+setting "ob osc 1 saw control" options "off, on"
+set "ob osc 1 saw control" "choice" -- 2
+insert "control" free --name "ob osc 1 pulse control" --flow "OB-Xa"
+setting "ob osc 1 pulse control" type "choice"
+setting "ob osc 1 pulse control" label "oscillator 1 pulse"
+setting "ob osc 1 pulse control" category "Oscillators"
+setting "ob osc 1 pulse control" description "The pulse, on or off; its width is the pulse width knob's."
+setting "ob osc 1 pulse control" options "off, on"
+set "ob osc 1 pulse control" "choice" -- 1
+insert "control" free --name "ob osc 2 saw control" --flow "OB-Xa"
+setting "ob osc 2 saw control" type "choice"
+setting "ob osc 2 saw control" label "oscillator 2 saw"
+setting "ob osc 2 saw control" category "Oscillators"
+setting "ob osc 2 saw control" description "The saw, on or off; with the pulse too, both are heard."
+setting "ob osc 2 saw control" options "off, on"
+set "ob osc 2 saw control" "choice" -- 2
+insert "control" free --name "ob osc 2 pulse control" --flow "OB-Xa"
+setting "ob osc 2 pulse control" type "choice"
+setting "ob osc 2 pulse control" label "oscillator 2 pulse"
+setting "ob osc 2 pulse control" category "Oscillators"
+setting "ob osc 2 pulse control" description "The pulse, on or off; its width is the pulse width knob's."
+setting "ob osc 2 pulse control" options "off, on"
+set "ob osc 2 pulse control" "choice" -- 1
+insert "control" free --name "ob pw control" --flow "OB-Xa"
+setting "ob pw control" type "number"
+setting "ob pw control" label "pulse width"
+setting "ob pw control" category "Oscillators"
+setting "ob pw control" description "From 0 to 10, both oscillators' pulses: a square at 5, narrowing towards either end, to 5 percent of the cycle at 0 and 95 at 10, which sound alike. At {value}, {5 + 9 * value} percent."
+setting "ob pw control" lowest -- 0
+setting "ob pw control" highest -- 10
+set "ob pw control" "value" -- 5
+set "ob osc 1 saw b" "phase" -- 0
+set "ob osc 2 saw b" "phase" -- 0
+insert "function" free --name "ob pw control law" --flow "OB-Xa"
+setting "ob pw control law" formula "0.05 + 0.9 * x"
+modulate --name "ob pw control value to ob pw control law x" "ob pw control" "value" "ob pw control law" "x" -- 0 1
+modulate --name "ob pw control law out to ob osc 1 saw b phase" "ob pw control law" "out" "ob osc 1 saw b" "phase" -- 0.05 0.9500000000000001
+combines "ob pw control law out to ob osc 1 saw b phase" adds
+modulate --name "ob pw control law out to ob osc 2 saw b phase" "ob pw control law" "out" "ob osc 2 saw b" "phase" -- 0.05 0.95
+insert "gain" free --name "ob mixer" --flow "OB-Xa"
+insert "gain" free --name "ob osc 1 saw on" --flow "OB-Xa"
+connect "ob osc 1 saw" "audio" "ob osc 1 saw on" "audio"
+set "ob osc 1 saw on" "amplitude" -- 0
+modulate --name "ob osc 1 saw control option 2 to ob osc 1 saw on amplitude" "ob osc 1 saw control" "option 2" "ob osc 1 saw on" "amplitude" -- 0 0.5
+combines "ob osc 1 saw control option 2 to ob osc 1 saw on amplitude" adds
+connect "ob osc 1 saw on" "audio" "ob mixer" "audio"
+insert "gain" free --name "ob osc 1 pulse on" --flow "OB-Xa"
+connect "ob osc 1 pulse" "audio" "ob osc 1 pulse on" "audio"
+set "ob osc 1 pulse on" "amplitude" -- 0
+modulate --name "ob osc 1 pulse control option 2 to ob osc 1 pulse on amplitude" "ob osc 1 pulse control" "option 2" "ob osc 1 pulse on" "amplitude" -- 0 0.5
+combines "ob osc 1 pulse control option 2 to ob osc 1 pulse on amplitude" adds
+connect "ob osc 1 pulse on" "audio" "ob mixer" "audio"
+insert "gain" free --name "ob osc 2 saw on" --flow "OB-Xa"
+connect "ob osc 2 saw" "audio" "ob osc 2 saw on" "audio"
+set "ob osc 2 saw on" "amplitude" -- 0
+modulate --name "ob osc 2 saw control option 2 to ob osc 2 saw on amplitude" "ob osc 2 saw control" "option 2" "ob osc 2 saw on" "amplitude" -- 0 0.5
+combines "ob osc 2 saw control option 2 to ob osc 2 saw on amplitude" adds
+connect "ob osc 2 saw on" "audio" "ob mixer" "audio"
+insert "gain" free --name "ob osc 2 pulse on" --flow "OB-Xa"
+connect "ob osc 2 pulse" "audio" "ob osc 2 pulse on" "audio"
+set "ob osc 2 pulse on" "amplitude" -- 0
+modulate --name "ob osc 2 pulse control option 2 to ob osc 2 pulse on amplitude" "ob osc 2 pulse control" "option 2" "ob osc 2 pulse on" "amplitude" -- 0 0.5
+combines "ob osc 2 pulse control option 2 to ob osc 2 pulse on amplitude" adds
+connect "ob osc 2 pulse on" "audio" "ob mixer" "audio"
+insert "white noise" free --name "ob noise" --flow "OB-Xa"
+voicing "ob noise" per-voice
+setting "ob noise" stereo off
+insert "control" free --name "ob noise control" --flow "OB-Xa"
+setting "ob noise control" type "number"
+setting "ob noise control" label "noise"
+setting "ob noise control" category "Filter"
+setting "ob noise control" description "From 0 to 10: white noise mixed in at the filter, as loud as an oscillator at 10."
+setting "ob noise control" lowest -- 0
+setting "ob noise control" highest -- 10
+set "ob noise control" "value" -- 0
+insert "gain" free --name "ob noise level" --flow "OB-Xa"
+connect "ob noise" "audio" "ob noise level" "audio"
+set "ob noise level" "amplitude" -- 0
+insert "function" free --name "ob noise control law" --flow "OB-Xa"
+setting "ob noise control law" formula "0.5 * x"
+modulate --name "ob noise control value to ob noise control law x" "ob noise control" "value" "ob noise control law" "x" -- 0 1
+modulate --name "ob noise control law out to ob noise level amplitude" "ob noise control law" "out" "ob noise level" "amplitude" -- 0.0 0.5
+combines "ob noise control law out to ob noise level amplitude" adds
+connect "ob noise level" "audio" "ob mixer" "audio"
+insert "control" free --name "ob filter mode control" --flow "OB-Xa"
+setting "ob filter mode control" type "choice"
+setting "ob filter mode control" label "filter mode"
+setting "ob filter mode control" category "Filter"
+setting "ob filter mode control" description "12 dB, the two-pole state-variable low pass of the Oberheim SEM, rounder, with a little saturation before it; or 24 dB, the four-pole low pass, steeper and darker below the cutoff."
+setting "ob filter mode control" options "12 dB, 24 dB"
+set "ob filter mode control" "choice" -- 2
+insert "soft clipper" free --name "ob 12 dB drive" --flow "OB-Xa"
+connect "ob mixer" "audio" "ob 12 dB drive" "audio"
+set "ob 12 dB drive" "drive" -- 4
+setting "ob 12 dB drive" oversampling "2 times"
+insert "low pass" free --name "ob 12 dB" --flow "OB-Xa"
+connect "ob 12 dB drive" "audio" "ob 12 dB" "audio"
+insert "ladder low pass 24 dB" free --name "ob 24 dB" --flow "OB-Xa"
+connect "ob mixer" "audio" "ob 24 dB" "audio"
+insert "function" free --name "ob cutoff octaves" --flow "OB-Xa"
+setting "ob cutoff octaves" range any
+setting "ob cutoff octaves" formula "2 ^ x"
+set "ob 24 dB" "cutoff" -- 20
+modulate --name "ob cutoff octaves out to ob 24 dB cutoff" "ob cutoff octaves" "out" "ob 24 dB" "cutoff" -- 0.5 2
+combines "ob cutoff octaves out to ob 24 dB cutoff" multiplies
+set "ob 12 dB" "cutoff" -- 20
+modulate --name "ob cutoff octaves out to ob 12 dB cutoff" "ob cutoff octaves" "out" "ob 12 dB" "cutoff" -- 0.5 2
+combines "ob cutoff octaves out to ob 12 dB cutoff" multiplies
+insert "control" free --name "ob cutoff control" --flow "OB-Xa"
+setting "ob cutoff control" type "number"
+setting "ob cutoff control" label "cutoff"
+setting "ob cutoff control" category "Filter"
+setting "ob cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4 before the envelope, keyboard, and LFO move it."
+setting "ob cutoff control" lowest -- 0
+setting "ob cutoff control" highest -- 10
+set "ob cutoff control" "value" -- 7
+modulate --name "ob cutoff control value to ob cutoff octaves x" "ob cutoff control" "value" "ob cutoff octaves" "x" -- 0 10
+insert "control" free --name "ob resonance control" --flow "OB-Xa"
+setting "ob resonance control" type "number"
+setting "ob resonance control" label "resonance"
+setting "ob resonance control" category "Filter"
+setting "ob resonance control" description "From 0 to 10: a peak at the cutoff. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)} in 24 dB, which rings hard near 10 but never sings on its own; in 12 dB a gentler {0.5 * 20 ^ ((value / 10) ^ 1.5)}, as the SEM never whistles."
+setting "ob resonance control" lowest -- 0
+setting "ob resonance control" highest -- 10
+set "ob resonance control" "value" -- 0
+set "ob 24 dB" "Q" -- 0
+insert "function" free --name "ob resonance control law" --flow "OB-Xa"
+setting "ob resonance control law" formula "0.5 * 800 ^ (x ^ 1.5)"
+modulate --name "ob resonance control value to ob resonance control law x" "ob resonance control" "value" "ob resonance control law" "x" -- 0 1
+modulate --name "ob resonance control law out to ob 24 dB Q" "ob resonance control law" "out" "ob 24 dB" "Q" -- 0.5 400.0
+combines "ob resonance control law out to ob 24 dB Q" adds
+set "ob 12 dB" "Q" -- 0
+insert "function" free --name "ob resonance 12 dB law" --flow "OB-Xa"
+setting "ob resonance 12 dB law" formula "0.5 * 20 ^ (x ^ 1.5)"
+modulate --name "ob resonance control value to ob resonance 12 dB law x" "ob resonance control" "value" "ob resonance 12 dB law" "x" -- 0 1
+modulate --name "ob resonance 12 dB law out to ob 12 dB Q" "ob resonance 12 dB law" "out" "ob 12 dB" "Q" -- 0.5 10.0
+combines "ob resonance 12 dB law out to ob 12 dB Q" adds
+insert "control" free --name "ob env amount control" --flow "OB-Xa"
+setting "ob env amount control" type "number"
+setting "ob env amount control" label "envelope modulation"
+setting "ob env amount control" category "Filter"
+setting "ob env amount control" description "From 0 to 10: how far the filter envelope opens the cutoff, an octave a step. At {value}, {value} octaves at the envelope's top."
+setting "ob env amount control" lowest -- 0
+setting "ob env amount control" highest -- 10
+set "ob env amount control" "value" -- 3
+insert "envelope" free --name "ob filter env" --flow "OB-Xa"
+insert "gain" free --name "ob filter env depth" --flow "OB-Xa"
+connect "ob filter env" "level" "ob filter env depth" "audio"
+set "ob filter env depth" "amplitude" -- 0
+insert "function" free --name "ob env amount control law" --flow "OB-Xa"
+setting "ob env amount control law" formula "x"
+modulate --name "ob env amount control value to ob env amount control law x" "ob env amount control" "value" "ob env amount control law" "x" -- 0 1
+modulate --name "ob env amount control law out to ob filter env depth amplitude" "ob env amount control law" "out" "ob filter env depth" "amplitude" -- 0.0 1.0
+combines "ob env amount control law out to ob filter env depth amplitude" adds
+modulate --name "ob filter env depth audio to ob cutoff octaves x" "ob filter env depth" "audio" "ob cutoff octaves" "x" -- -10 10
+modulate --name "ob lfo to filter audio to ob cutoff octaves x" "ob lfo to filter" "audio" "ob cutoff octaves" "x" -- -4 4
+insert "control" free --name "ob track control" --flow "OB-Xa"
+setting "ob track control" type "choice"
+setting "ob track control" label "key tracking"
+setting "ob track control" category "Filter"
+setting "ob track control" description "How far the cutoff follows the keys: off; half, half an octave for each octave; or full, so the resonance follows in tune."
+setting "ob track control" options "off, half, full"
+set "ob track control" "choice" -- 3
+insert "gain" free --name "ob key tracking gain" --flow "OB-Xa"
+connect "note" "pitch" "ob key tracking gain" "audio"
+set "ob key tracking gain" "amplitude" -- 0
+modulate --name "ob track control option 2 to ob key tracking gain amplitude" "ob track control" "option 2" "ob key tracking gain" "amplitude" -- 0 0.5
+combines "ob track control option 2 to ob key tracking gain amplitude" adds
+modulate --name "ob track control option 3 to ob key tracking gain amplitude" "ob track control" "option 3" "ob key tracking gain" "amplitude" -- 0 1
+combines "ob track control option 3 to ob key tracking gain amplitude" adds
+modulate --name "ob key tracking gain audio to ob cutoff octaves x" "ob key tracking gain" "audio" "ob cutoff octaves" "x" -- -0.08333333333333333 0.08333333333333333
+insert "gain" free --name "ob filtered" --flow "OB-Xa"
+insert "gain" free --name "ob 12 dB on" --flow "OB-Xa"
+connect "ob 12 dB" "audio" "ob 12 dB on" "audio"
+modulate --name "ob filter mode control option 1 to ob 12 dB on amplitude" "ob filter mode control" "option 1" "ob 12 dB on" "amplitude" -- 0 1
+connect "ob 12 dB on" "audio" "ob filtered" "audio"
+insert "gain" free --name "ob 24 dB on" --flow "OB-Xa"
+connect "ob 24 dB" "audio" "ob 24 dB on" "audio"
+modulate --name "ob filter mode control option 2 to ob 24 dB on amplitude" "ob filter mode control" "option 2" "ob 24 dB on" "amplitude" -- 0 1
+connect "ob 24 dB on" "audio" "ob filtered" "audio"
+insert "envelope" free --name "ob volume env" --flow "OB-Xa"
+setting "ob filter env" "decay shape" exponential
+setting "ob filter env" "release shape" exponential
+insert "control" free --name "ob filter attack control" --flow "OB-Xa"
+setting "ob filter attack control" type "number"
+setting "ob filter attack control" label "filter attack"
+setting "ob filter attack control" category "Filter envelope"
+setting "ob filter attack control" description "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds."
+setting "ob filter attack control" lowest -- 0
+setting "ob filter attack control" highest -- 10
+set "ob filter attack control" "value" -- 0
+insert "function" free --name "ob filter attack control law" --flow "OB-Xa"
+setting "ob filter attack control law" formula "0.001 * 10000 ^ x"
+modulate --name "ob filter attack control value to ob filter attack control law x" "ob filter attack control" "value" "ob filter attack control law" "x" -- 0 1
+modulate --name "ob filter attack control law out to ob filter env attack" "ob filter attack control law" "out" "ob filter env" "attack" -- 0.001 10.0
+combines "ob filter attack control law out to ob filter env attack" adds
+insert "control" free --name "ob filter decay control" --flow "OB-Xa"
+setting "ob filter decay control" type "number"
+setting "ob filter decay control" label "filter decay"
+setting "ob filter decay control" category "Filter envelope"
+setting "ob filter decay control" description "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "ob filter decay control" lowest -- 0
+setting "ob filter decay control" highest -- 10
+set "ob filter decay control" "value" -- 5
+insert "function" free --name "ob filter decay control law" --flow "OB-Xa"
+setting "ob filter decay control law" formula "0.001 * 10000 ^ x"
+modulate --name "ob filter decay control value to ob filter decay control law x" "ob filter decay control" "value" "ob filter decay control law" "x" -- 0 1
+modulate --name "ob filter decay control law out to ob filter env decay" "ob filter decay control law" "out" "ob filter env" "decay" -- 0.001 10.0
+combines "ob filter decay control law out to ob filter env decay" adds
+insert "control" free --name "ob filter sustain control" --flow "OB-Xa"
+setting "ob filter sustain control" type "number"
+setting "ob filter sustain control" label "filter sustain"
+setting "ob filter sustain control" category "Filter envelope"
+setting "ob filter sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "ob filter sustain control" lowest -- 0
+setting "ob filter sustain control" highest -- 10
+set "ob filter sustain control" "value" -- 3
+insert "function" free --name "ob filter sustain control law" --flow "OB-Xa"
+setting "ob filter sustain control law" formula "x"
+modulate --name "ob filter sustain control value to ob filter sustain control law x" "ob filter sustain control" "value" "ob filter sustain control law" "x" -- 0 1
+modulate --name "ob filter sustain control law out to ob filter env sustain" "ob filter sustain control law" "out" "ob filter env" "sustain" -- 0.0 1.0
+combines "ob filter sustain control law out to ob filter env sustain" adds
+insert "control" free --name "ob filter release control" --flow "OB-Xa"
+setting "ob filter release control" type "number"
+setting "ob filter release control" label "filter release"
+setting "ob filter release control" category "Filter envelope"
+setting "ob filter release control" description "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "ob filter release control" lowest -- 0
+setting "ob filter release control" highest -- 10
+set "ob filter release control" "value" -- 4
+insert "function" free --name "ob filter release control law" --flow "OB-Xa"
+setting "ob filter release control law" formula "0.001 * 10000 ^ x"
+modulate --name "ob filter release control value to ob filter release control law x" "ob filter release control" "value" "ob filter release control law" "x" -- 0 1
+modulate --name "ob filter release control law out to ob filter env release" "ob filter release control law" "out" "ob filter env" "release" -- 0.001 10.0
+combines "ob filter release control law out to ob filter env release" adds
+set "ob filter env" "attack" -- 0
+set "ob filter env" "decay" -- 0
+set "ob filter env" "sustain" -- 0
+set "ob filter env" "release" -- 0
+setting "ob volume env" "decay shape" exponential
+setting "ob volume env" "release shape" exponential
+insert "control" free --name "ob volume attack control" --flow "OB-Xa"
+setting "ob volume attack control" type "number"
+setting "ob volume attack control" label "volume attack"
+setting "ob volume attack control" category "Volume envelope"
+setting "ob volume attack control" description "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds."
+setting "ob volume attack control" lowest -- 0
+setting "ob volume attack control" highest -- 10
+set "ob volume attack control" "value" -- 0
+insert "function" free --name "ob volume attack control law" --flow "OB-Xa"
+setting "ob volume attack control law" formula "0.001 * 10000 ^ x"
+modulate --name "ob volume attack control value to ob volume attack control law x" "ob volume attack control" "value" "ob volume attack control law" "x" -- 0 1
+modulate --name "ob volume attack control law out to ob volume env attack" "ob volume attack control law" "out" "ob volume env" "attack" -- 0.001 10.0
+combines "ob volume attack control law out to ob volume env attack" adds
+insert "control" free --name "ob volume decay control" --flow "OB-Xa"
+setting "ob volume decay control" type "number"
+setting "ob volume decay control" label "volume decay"
+setting "ob volume decay control" category "Volume envelope"
+setting "ob volume decay control" description "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "ob volume decay control" lowest -- 0
+setting "ob volume decay control" highest -- 10
+set "ob volume decay control" "value" -- 5
+insert "function" free --name "ob volume decay control law" --flow "OB-Xa"
+setting "ob volume decay control law" formula "0.001 * 10000 ^ x"
+modulate --name "ob volume decay control value to ob volume decay control law x" "ob volume decay control" "value" "ob volume decay control law" "x" -- 0 1
+modulate --name "ob volume decay control law out to ob volume env decay" "ob volume decay control law" "out" "ob volume env" "decay" -- 0.001 10.0
+combines "ob volume decay control law out to ob volume env decay" adds
+insert "control" free --name "ob volume sustain control" --flow "OB-Xa"
+setting "ob volume sustain control" type "number"
+setting "ob volume sustain control" label "volume sustain"
+setting "ob volume sustain control" category "Volume envelope"
+setting "ob volume sustain control" description "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent."
+setting "ob volume sustain control" lowest -- 0
+setting "ob volume sustain control" highest -- 10
+set "ob volume sustain control" "value" -- 8
+insert "function" free --name "ob volume sustain control law" --flow "OB-Xa"
+setting "ob volume sustain control law" formula "x"
+modulate --name "ob volume sustain control value to ob volume sustain control law x" "ob volume sustain control" "value" "ob volume sustain control law" "x" -- 0 1
+modulate --name "ob volume sustain control law out to ob volume env sustain" "ob volume sustain control law" "out" "ob volume env" "sustain" -- 0.0 1.0
+combines "ob volume sustain control law out to ob volume env sustain" adds
+insert "control" free --name "ob volume release control" --flow "OB-Xa"
+setting "ob volume release control" type "number"
+setting "ob volume release control" label "volume release"
+setting "ob volume release control" category "Volume envelope"
+setting "ob volume release control" description "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB."
+setting "ob volume release control" lowest -- 0
+setting "ob volume release control" highest -- 10
+set "ob volume release control" "value" -- 4
+insert "function" free --name "ob volume release control law" --flow "OB-Xa"
+setting "ob volume release control law" formula "0.001 * 10000 ^ x"
+modulate --name "ob volume release control value to ob volume release control law x" "ob volume release control" "value" "ob volume release control law" "x" -- 0 1
+modulate --name "ob volume release control law out to ob volume env release" "ob volume release control law" "out" "ob volume env" "release" -- 0.001 10.0
+combines "ob volume release control law out to ob volume env release" adds
+set "ob volume env" "attack" -- 0
+set "ob volume env" "decay" -- 0
+set "ob volume env" "sustain" -- 0
+set "ob volume env" "release" -- 0
+insert "gain" free --name "ob vca" --flow "OB-Xa"
+connect "ob filtered" "audio" "ob vca" "audio"
+modulate --name "ob volume env level to ob vca amplitude" "ob volume env" "level" "ob vca" "amplitude" -- 0 1
+set "ob vca" "dB" -- -0.5
+connect "ob vca" "audio" "voice sum" "audio"

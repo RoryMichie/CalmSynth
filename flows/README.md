@@ -244,3 +244,37 @@ Tuning -7.5 plays C3 at 84.76 Hz. The square's harmonics from its first: 2nd -24
 * The diode ladder at resonance 0 rolls off gently from about a tenth of its cutoff, so a low cutoff leaves the sound dark but never down to the first harmonic alone.
 * The square's table is named "sine", the new oscillator's table name, as the flow cannot yet name a table it draws.
 * Not made: the sequencer, its step time, and its slide and accent per step; the slide is the patch's glide and the accent the velocity. The cutoff does not follow the keys, and the oscillator does not drift.
+
+## 7. OB-Xa
+
+obxa.py, obxa.calmflow: the Oberheim OB-Xa, its panel's sections as categories, left to right. Knobs are 0 to 10 but for the oscillators' frequencies, in semitones, and oscillator 2's detune, in cents.
+
+### 7.1. The panel
+
+* **Control:** modulation wheel depth, 0 to 10, how much the wheel adds to the LFO's amount; LFO depth, 0 to 10, the LFO's amount with the wheel down, so it is heard without a wheel; the two add. Voice detune, 0 to 10, each note off its key by a random amount up to 15 cents either way at 10.
+* **Modulation:** LFO rate, 0.1 to 20 Hz in equal ratios, shared by every voice; waveform, sine, square, or sample and hold. Frequency modulation, the pitch bent up to 12 semitones either way at 10, by the square of the knob so vibrato sits low on it, into oscillators 1 and 2 or 2 alone, as a switch says; PWM, both pulses' width swung up to 40 percent of the cycle either way; filter, the cutoff moved up to 4 octaves either way. Each depth is at the LFO's full amount, which the Control section sets.
+* **Oscillators:** oscillator 1 frequency and oscillator 2 frequency, -24 to 24 semitones, over four octaves; oscillator 2 detune, -50 to 50 cents; sync, off or on, oscillator 2 starting its cycle afresh with each of oscillator 1's; each oscillator's saw and pulse, each off or on; pulse width, both oscillators', a square at 5, narrowing to 5 percent of the cycle at 0 and 95 at 10.
+* **Filter:** noise, white, as loud as an oscillator at 10, mixed in at the filter; filter mode, 12 dB or 24 dB; cutoff, 20 Hz at 0 and an octave a step, at A 4; resonance, a Q from 0.5 to 400 in 24 dB, by `0.5 * 800 ^ (x ^ 1.5)`, and from 0.5 to 10 in 12 dB, by `0.5 * 20 ^ (x ^ 1.5)`; envelope modulation, an octave a step; key tracking, off, half, or full.
+* **Filter envelope** and **Volume envelope:** attack, decay, and release, 1 ms to 10 s in equal ratios, the decay and release as falls of 60 dB; sustain.
+
+### 7.2. How it is made
+
+* Each oscillator is analog.py's pulse pair, a saw and a pulse from two reads of one saw, running free. The pitch knobs and the detune are functions `x` over any range added into the pitches; the voice detune is the note's random, -1 to 1, through a gain the knob opens, into all four reads alike, so a voice's two oscillators drift together.
+* Sync is the wavetable oscillator's hard sync on both of oscillator 2's reads, fed oscillator 1's saw's phase through a gain the switch opens. Both reads reset alike, so the pulse keeps its width under sync.
+* The LFO is a sine, a square, and a sample and hold, shared by every voice, a rate law into each, the waveform opening one. A gain per voice carries it, its amplitude the LFO depth's law added to the wheel: the note's modulation wheel comes in by a plain connection into a gain whose amplitude is the wheel depth, then a modulation inside the flow, as a modulation straight from the note belongs to the patch and is left behind when the flow is saved. A gain for each route takes it on by its knob: into oscillator 2's pitches always and through one more gain, the switch opening it, into oscillator 1's; into both second reads' phases; and into the cutoff's sum of octaves.
+* The mixer sums each wave its switch has on at half scale, and the noise up to half scale. It feeds both filters; the mode opens one's output.
+* 12 dB is the core state-variable low pass (docs/modules/filters/filter.md), clean, after a soft clipper at 4 dB of drive, oversampled twice, for the little saturation of the SEM; 24 dB is the ladder's 24 dB low pass (docs/modules/filters/ladder.md) at no added drive. One sum of octaves from 20 Hz multiplies both cutoffs: the knob, the filter envelope by its amount, the LFO, and the keyboard by half or all of the note's pitch.
+* The volume envelope multiplies a gain at -0.5 dB into the voice sum. Both envelopes' decays and releases are exponential.
+
+### 7.3. Measured
+
+At its defaults (both saws, oscillator 2 6 cents up, voice detune 2, the 24 dB filter at cutoff 7 with envelope modulation 3 and full key tracking, the filter envelope 0, 5, 3, 4, the volume envelope 0, 5, 8, 4), C3 for 1.5 s: -21.8 LUFS integrated, true peak -13.1 dBTP; a chord of four notes -15.3 LUFS, peak -3.4 dBTP. The cutoff at C3 rests at 761 Hz, reaches 6089 Hz at the envelope's top, and holds at 1420 Hz on the sustain. A saw alone with the filter open reads -22.9 LUFS, its harmonics falling as 1/n; the pulse at width 5 has every even harmonic 56.8 dB or more below the first; at 1.11, 15 percent, the 6th and 7th fall into the notch at 1 / 0.15. Oscillator 2 alone at 7 semitones reads G3, and synced to oscillator 1, C3; sweeping it from 0 to 24 synced brightens the sound from 345 Hz to 976 Hz at an even loudness. The LFO at rate 5 repeats at 1.414 Hz; frequency modulation at 5 swings A3 from 185 to 261.6 Hz, 3 semitones either way, the square stepping between the two and the sample and hold to a new pitch each 0.71 s; set to oscillator 2, oscillator 1 holds at 220 Hz. With the LFO depth at 0, the wheel depth at 10, and the wheel at half, the same knob swings 1.5 semitones either way. PWM at 10 at the wheel's half swings the second read's phase 0.2 either way. Voice detune at 10 put five notes of A3 at -11.7 to +11.7 cents. The filter envelope's attack at 5 reaches its top at 0.100 s; the volume envelope's release at 7.5 falls 60 dB in 0.94 s against the 1.0 s the law gives. Key tracking takes A 5's cutoff from 2560 Hz, off, to 3620 Hz, half, and 5120 Hz, full. Noise at 10 alone through the open filter reads -23.8 LUFS beside a saw's -24.0. At a cutoff of 502 Hz under A3, 12 dB has the 4th harmonic 19.8 dB below the first and 24 dB 29.9 dB below, at about the same loudness (-22.3 and -23.3 LUFS). Resonance from 0 to 10 raises A3 10.7 LU in 12 dB and 9.6 LU in 24 dB, which changes nothing heard past 6.
+
+### 7.4. Not yet heard, and open
+
+* Not heard by Rory.
+* Chosen, not measured from an OB-Xa: the LFO's range of 0.1 to 20 Hz and its depths (12 semitones, 40 percent of the cycle, 4 octaves); the envelopes' 1 ms to 10 s; the cutoff's 20 Hz base and both resonance laws; the 12 dB filter's saturation, a soft clipper at 4 dB; the pulse width's law; the mixer's levels; the voice detune's 15 cents at 10.
+* The ladder never whistles on its own, where the OB-Xa's 24 dB filter self-oscillates at full resonance; the 12 dB's Q stops at 10, as the SEM's filter does not whistle either.
+* The voice detune is drawn afresh for each note from the note's random, where an OB-Xa's voice keeps its own offset from note to note; with notes going to voices in turn, the effect is near the same.
+* The sample and hold steps among values the module draws; how wide an OB-Xa's steps run is not measured.
+* Not made: the OB-Xa's split and double modes, unison, glide, and voice count (the patch's), the pitch bend lever's routes, the oscillators' own drift apart from each other, and the master tune.

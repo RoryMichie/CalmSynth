@@ -1,0 +1,5557 @@
+{
+  "calmsynth": 6,
+  "name": "OB-Xa",
+  "voices": 16,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "master",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {
+        "bend range": 2.0,
+        "mod wheel at start": 0.0,
+        "order counts": "held keys",
+        "random seed": "by time",
+        "seed": 0.0
+      },
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.25,
+        "dB": 0.0
+      }
+    },
+    {
+      "kind": "flow",
+      "name": "OB-Xa",
+      "voicing": "global",
+      "settings": {
+        "description": "An Oberheim OB-Xa: two oscillators a voice, each a saw and a pulse switched on or off, the second detuned and synced to the first if wished; noise at the filter; a filter of 12 dB, the Oberheim SEM's state-variable sound, or of 24 dB, the four-pole low pass; two envelopes; and an LFO of sine, square, or sample and hold, its depth at rest and from the modulation wheel. Each voice drifts a little from its key, by the voice detune. Laid out as its panel is, left to right: Control, Modulation, Oscillators, Filter, Filter envelope, Volume envelope. It had eight voices: set the patch to eight to play it as one.",
+        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\obxa.calmflow",
+        "version": 1,
+        "voicing": "as its modules"
+      },
+      "rests": {}
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "ob osc 1 saw",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 0
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "ob osc 1 saw b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 1
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 1 saw b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 1 pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "ob osc 2 saw",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "hard",
+        "sync smoothing": "smooth",
+        "table": {
+          "name": "sine",
+          "table": 2
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "ob osc 2 saw b",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "crossfade",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "hard",
+        "sync smoothing": "smooth",
+        "table": {
+          "name": "sine",
+          "table": 3
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 2 saw b flipped",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": -1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 2 pulse",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob wheel depth control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Control",
+        "description": "From 0 to 10: how much the modulation wheel adds to the LFO's amount, as the OB-Xa's wheel brings the LFO in. At {value} and the wheel at its top, {10 * value} percent of the depths the Modulation section sets, beside the LFO depth's own.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "modulation wheel depth",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob lfo depth control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Control",
+        "description": "From 0 to 10: how much of the LFO reaches its routes with the wheel down, so it is heard without a wheel. At {value}, {10 * value} percent of the depths the Modulation section sets; the wheel adds to it.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO depth",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 10.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob mod wheel",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob wheel depth control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob wheel depth control value to ob wheel depth control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob wheel depth control law out to ob mod wheel amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob voice detune control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Control",
+        "description": "From 0 to 10: each note sounding a little off its key, as the OB-Xa's voices each drift, by a random amount up to {1.5 * value} cents either way.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "voice detune",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 2.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob voice drift",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob voice detune control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob voice detune control value to ob voice detune control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob voice detune control law out to ob voice drift amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob voice drift audio to ob osc 1 saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.15000000596046448,
+        "minimum": -0.15000000596046448
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob voice drift audio to ob osc 1 saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.15000000596046448,
+        "minimum": -0.15000000596046448
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob voice drift audio to ob osc 2 saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.15000000596046448,
+        "minimum": -0.15000000596046448
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob voice drift audio to ob osc 2 saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.15000000596046448,
+        "minimum": -0.15000000596046448
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "ob lfo sine",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "sine"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "VA oscillator",
+      "name": "ob lfo square",
+      "voicing": "global",
+      "settings": {
+        "edge smoothing": "none",
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "shape": "square"
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "sample and hold",
+      "name": "ob lfo s&h",
+      "voicing": "global",
+      "settings": {
+        "key tracking": 0.0,
+        "retrigger": "free running",
+        "source": "random",
+        "stereo": false
+      },
+      "rests": {
+        "frequency": 0.0,
+        "phase": 0.0,
+        "pitch": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob lfo rate control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation",
+        "description": "From 0 to 10: from 0.1 to 20 Hz in equal ratios. At {value}, {0.1 * 200 ^ (value / 10)} Hz, shared by every voice.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO rate",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob lfo rate control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.1 * 200 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo rate control value to ob lfo rate control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo rate control law out to ob lfo sine frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 20.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 20.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo rate control law out to ob lfo square frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 20.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 20.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo rate control law out to ob lfo s&h frequency",
+      "voicing": "follow",
+      "settings": {
+        "highest": 20.0,
+        "lowest": 0.10000000149011612
+      },
+      "rests": {
+        "maximum": 20.0,
+        "minimum": 0.10000000149011612
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob lfo wave control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation",
+        "description": "The LFO's wave: sine; square; or sample and hold, a random step at each cycle.",
+        "label": "LFO waveform",
+        "options": "sine, square, sample and hold",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo wave sum",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo sine on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo wave control option 1 to ob lfo sine on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo square on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo wave control option 2 to ob lfo square on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo s&h on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo wave control option 3 to ob lfo s&h on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo amount",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob lfo depth control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo depth control value to ob lfo depth control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo depth control law out to ob lfo amount amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob mod wheel audio to ob lfo amount amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob lfo freq control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation",
+        "description": "From 0 to 10: how far the LFO bends the oscillators' pitch, by the square of the knob so vibrato sits low on it. At {value}, {12 * (value / 10) ^ 2} semitones either way at the LFO's full amount.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO frequency modulation",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo to freq",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob lfo freq control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x ^ 2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo freq control value to ob lfo freq control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo freq control law out to ob lfo to freq amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob lfo freq osc control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation",
+        "description": "Which oscillators the LFO bends: both, or oscillator 2 alone, which beats against 1 as it swings.",
+        "label": "LFO frequency modulation to",
+        "options": "oscillators 1 and 2, oscillator 2",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo to freq audio to ob osc 2 saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo to freq audio to ob osc 2 saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo to freq 1",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo freq osc control option 1 to ob lfo to freq 1 amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo to freq 1 audio to ob osc 1 saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo to freq 1 audio to ob osc 1 saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob lfo pwm control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation",
+        "description": "From 0 to 10: how far the LFO swings both oscillators' pulse width. At {value}, {4 * value} percent of the cycle either way at the LFO's full amount.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO PWM",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo to pw",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob lfo pwm control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo pwm control value to ob lfo pwm control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo pwm control law out to ob lfo to pw amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo to pw audio to ob osc 1 saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.4000000059604645,
+        "minimum": -0.4000000059604645
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo to pw audio to ob osc 2 saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.4000000059604645,
+        "minimum": -0.4000000059604645
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob lfo filter control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Modulation",
+        "description": "From 0 to 10: how far the LFO moves the cutoff. At {value}, {0.4 * value} octaves either way at the LFO's full amount.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "LFO filter",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob lfo to filter",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob lfo filter control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo filter control value to ob lfo filter control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo filter control law out to ob lfo to filter amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob osc 1 freq control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "From -24 to 24 semitones, over four octaves: at {value}, {value} semitones from the key.",
+        "distribution": "uniform",
+        "highest": 24.0,
+        "label": "oscillator 1 frequency",
+        "lowest": -24.0,
+        "pinned": false,
+        "random highest": 24.0,
+        "random lowest": -24.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "semitones"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob osc 1 freq law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 1 freq control value to ob osc 1 freq law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 24.0,
+        "lowest": -24.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -24.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 1 freq law out to ob osc 1 saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 1 freq law out to ob osc 1 saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob osc 2 freq control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "From -24 to 24 semitones, over four octaves: at {value}, {value} semitones from the key.",
+        "distribution": "uniform",
+        "highest": 24.0,
+        "label": "oscillator 2 frequency",
+        "lowest": -24.0,
+        "pinned": false,
+        "random highest": 24.0,
+        "random lowest": -24.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "semitones"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob osc 2 freq law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 freq control value to ob osc 2 freq law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 24.0,
+        "lowest": -24.0
+      },
+      "rests": {
+        "maximum": 24.0,
+        "minimum": -24.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 freq law out to ob osc 2 saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 freq law out to ob osc 2 saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob osc 2 detune control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "From -50 to 50 cents, to detune oscillator 2 against 1: at {value}, {value} cents.",
+        "distribution": "uniform",
+        "highest": 50.0,
+        "label": "oscillator 2 detune",
+        "lowest": -50.0,
+        "pinned": false,
+        "random highest": 50.0,
+        "random lowest": -50.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 6.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob osc 2 detune law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 detune control value to ob osc 2 detune law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 50.0,
+        "lowest": -50.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": -0.5
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 detune law out to ob osc 2 saw pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 detune law out to ob osc 2 saw b pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob sync control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "On, oscillator 2 starts its cycle afresh with each of oscillator 1's, so it plays at 1's pitch and its own frequency sets its harmonics: sweep oscillator 2 for the tearing sync sound.",
+        "label": "sync",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob sync",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob sync control option 2 to ob sync amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob osc 1 saw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "The saw, on or off; with the pulse too, both are heard.",
+        "label": "oscillator 1 saw",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob osc 1 pulse control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "The pulse, on or off; its width is the pulse width knob's.",
+        "label": "oscillator 1 pulse",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob osc 2 saw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "The saw, on or off; with the pulse too, both are heard.",
+        "label": "oscillator 2 saw",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob osc 2 pulse control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "The pulse, on or off; its width is the pulse width knob's.",
+        "label": "oscillator 2 pulse",
+        "options": "off, on",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob pw control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Oscillators",
+        "description": "From 0 to 10, both oscillators' pulses: a square at 5, narrowing towards either end, to 5 percent of the cycle at 0 and 95 at 10, which sound alike. At {value}, {5 + 9 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "pulse width",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob pw control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.05 + 0.9 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob pw control value to ob pw control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob pw control law out to ob osc 1 saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.949999988079071,
+        "lowest": 0.05000000074505806
+      },
+      "rests": {
+        "maximum": 0.949999988079071,
+        "minimum": 0.05000000074505806
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob pw control law out to ob osc 2 saw b phase",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.949999988079071,
+        "lowest": 0.05000000074505806
+      },
+      "rests": {
+        "maximum": 0.949999988079071,
+        "minimum": 0.05000000074505806
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob mixer",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 1 saw on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 1 saw control option 2 to ob osc 1 saw on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 1 pulse on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 1 pulse control option 2 to ob osc 1 pulse on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 2 saw on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 saw control option 2 to ob osc 2 saw on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob osc 2 pulse on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob osc 2 pulse control option 2 to ob osc 2 pulse on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "noise",
+      "name": "ob noise",
+      "voicing": "per_voice",
+      "settings": {
+        "colour": "white",
+        "stereo": false
+      },
+      "rests": {},
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob noise control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "From 0 to 10: white noise mixed in at the filter, as loud as an oscillator at 10.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "noise",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob noise level",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob noise control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob noise control value to ob noise control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob noise control law out to ob noise level amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.5,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob filter mode control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "12 dB, the two-pole state-variable low pass of the Oberheim SEM, rounder, with a little saturation before it; or 24 dB, the four-pole low pass, steeper and darker below the cutoff.",
+        "label": "filter mode",
+        "options": "12 dB, 24 dB",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 2.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "distortion",
+      "name": "ob 12 dB drive",
+      "voicing": "follow",
+      "settings": {
+        "oversampling": "2 times",
+        "shape": "soft"
+      },
+      "rests": {
+        "amount": 0.5,
+        "bias": 0.20000000298023224,
+        "drive": 4.0,
+        "mix": 1.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "filter",
+      "name": "ob 12 dB",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass"
+      },
+      "rests": {
+        "Q": 0.0,
+        "cutoff": 20.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "ladder filter",
+      "name": "ob 24 dB",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 24 dB"
+      },
+      "rests": {
+        "Q": 0.0,
+        "cutoff": 20.0,
+        "drive": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob cutoff octaves",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob cutoff octaves out to ob 24 dB cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob cutoff octaves out to ob 12 dB cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob cutoff control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4 before the envelope, keyboard, and LFO move it.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "cutoff",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 7.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob cutoff control value to ob cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob resonance control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "From 0 to 10: a peak at the cutoff. At {value}, a Q of {0.5 * 800 ^ ((value / 10) ^ 1.5)} in 24 dB, which rings hard near 10 but never sings on its own; in 12 dB a gentler {0.5 * 20 ^ ((value / 10) ^ 1.5)}, as the SEM never whistles.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "resonance",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob resonance control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * 800 ^ (x ^ 1.5)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob resonance control value to ob resonance control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob resonance control law out to ob 24 dB Q",
+      "voicing": "follow",
+      "settings": {
+        "highest": 400.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 400.0,
+        "minimum": 0.5
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob resonance 12 dB law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.5 * 20 ^ (x ^ 1.5)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob resonance control value to ob resonance 12 dB law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob resonance 12 dB law out to ob 12 dB Q",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.5
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob env amount control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "From 0 to 10: how far the filter envelope opens the cutoff, an octave a step. At {value}, {value} octaves at the envelope's top.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "envelope modulation",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 3.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "envelope",
+      "name": "ob filter env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob filter env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob env amount control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob env amount control value to ob env amount control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob env amount control law out to ob filter env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter env depth audio to ob cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": -10.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob lfo to filter audio to ob cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 4.0,
+        "minimum": -4.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob track control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter",
+        "description": "How far the cutoff follows the keys: off; half, half an octave for each octave; or full, so the resonance follows in tune.",
+        "label": "key tracking",
+        "options": "off, half, full",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 3.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob key tracking gain",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob track control option 2 to ob key tracking gain amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.5,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob track control option 3 to ob key tracking gain amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob key tracking gain audio to ob cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 0.0833333358168602,
+        "minimum": -0.0833333358168602
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob filtered",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob 12 dB on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter mode control option 1 to ob 12 dB on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob 24 dB on",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter mode control option 2 to ob 24 dB on amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "envelope",
+      "name": "ob volume env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0,
+        "attack halfway": 0.5,
+        "decay": 0.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.0,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob filter attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter attack",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob filter attack control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter attack control value to ob filter attack control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter attack control law out to ob filter env attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob filter decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob filter decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter decay control value to ob filter decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter decay control law out to ob filter env decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob filter sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter sustain",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 3.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob filter sustain control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter sustain control value to ob filter sustain control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter sustain control law out to ob filter env sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob filter release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Filter envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "filter release",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob filter release control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter release control value to ob filter release control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob filter release control law out to ob filter env release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob volume attack control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Volume envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "volume attack",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob volume attack control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume attack control value to ob volume attack control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume attack control law out to ob volume env attack",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob volume decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Volume envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds to fall to the sustain, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "volume decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob volume decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume decay control value to ob volume decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume decay control law out to ob volume env decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob volume sustain control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Volume envelope",
+        "description": "From 0 to 10: where the envelope stays while the key is held. At {value}, {10 * value} percent.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "volume sustain",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 8.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob volume sustain control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume sustain control value to ob volume sustain control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume sustain control law out to ob volume env sustain",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "control",
+      "name": "ob volume release control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Volume envelope",
+        "description": "From 0 to 10: from 1 millisecond to 10 seconds after the key, in equal ratios. At {value}, {0.001 * 10000 ^ (value / 10)} seconds, as a fall of 60 dB.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "volume release",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 4.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "function",
+      "name": "ob volume release control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.001 * 10000 ^ x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume release control value to ob volume release control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume release control law out to ob volume env release",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0010000000474974513
+      },
+      "rests": {
+        "maximum": 10.0,
+        "minimum": 0.0010000000474974513
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "gain",
+      "name": "ob vca",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": -0.5
+      },
+      "flow": "OB-Xa"
+    },
+    {
+      "kind": "modulation",
+      "name": "ob volume env level to ob vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "OB-Xa"
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw b",
+        "audio"
+      ],
+      "to": [
+        "ob osc 1 saw b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw",
+        "audio"
+      ],
+      "to": [
+        "ob osc 1 pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw b flipped",
+        "audio"
+      ],
+      "to": [
+        "ob osc 1 pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 saw b",
+        "audio"
+      ],
+      "to": [
+        "ob osc 2 saw b flipped",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 saw",
+        "audio"
+      ],
+      "to": [
+        "ob osc 2 pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 saw b flipped",
+        "audio"
+      ],
+      "to": [
+        "ob osc 2 pulse",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "mod wheel"
+      ],
+      "to": [
+        "ob mod wheel",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob wheel depth control",
+        "value"
+      ],
+      "to": [
+        "ob wheel depth control value to ob wheel depth control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob wheel depth control value to ob wheel depth control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob wheel depth control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob wheel depth control law",
+        "out"
+      ],
+      "to": [
+        "ob wheel depth control law out to ob mod wheel amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob wheel depth control law out to ob mod wheel amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob mod wheel",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "random"
+      ],
+      "to": [
+        "ob voice drift",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice detune control",
+        "value"
+      ],
+      "to": [
+        "ob voice detune control value to ob voice detune control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice detune control value to ob voice detune control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob voice detune control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice detune control law",
+        "out"
+      ],
+      "to": [
+        "ob voice detune control law out to ob voice drift amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice detune control law out to ob voice drift amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob voice drift",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift",
+        "audio"
+      ],
+      "to": [
+        "ob voice drift audio to ob osc 1 saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift audio to ob osc 1 saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift",
+        "audio"
+      ],
+      "to": [
+        "ob voice drift audio to ob osc 1 saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift audio to ob osc 1 saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift",
+        "audio"
+      ],
+      "to": [
+        "ob voice drift audio to ob osc 2 saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift audio to ob osc 2 saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift",
+        "audio"
+      ],
+      "to": [
+        "ob voice drift audio to ob osc 2 saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob voice drift audio to ob osc 2 saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control",
+        "value"
+      ],
+      "to": [
+        "ob lfo rate control value to ob lfo rate control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control value to ob lfo rate control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo rate control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "ob lfo rate control law out to ob lfo sine frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control law out to ob lfo sine frequency",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo sine",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "ob lfo rate control law out to ob lfo square frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control law out to ob lfo square frequency",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo square",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control law",
+        "out"
+      ],
+      "to": [
+        "ob lfo rate control law out to ob lfo s&h frequency",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo rate control law out to ob lfo s&h frequency",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo s&h",
+        "frequency"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo sine",
+        "audio"
+      ],
+      "to": [
+        "ob lfo sine on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo wave control",
+        "option 1"
+      ],
+      "to": [
+        "ob lfo wave control option 1 to ob lfo sine on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo wave control option 1 to ob lfo sine on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo sine on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob lfo sine on",
+        "audio"
+      ],
+      "to": [
+        "ob lfo wave sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo square",
+        "audio"
+      ],
+      "to": [
+        "ob lfo square on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo wave control",
+        "option 2"
+      ],
+      "to": [
+        "ob lfo wave control option 2 to ob lfo square on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo wave control option 2 to ob lfo square on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo square on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob lfo square on",
+        "audio"
+      ],
+      "to": [
+        "ob lfo wave sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo s&h",
+        "audio"
+      ],
+      "to": [
+        "ob lfo s&h on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo wave control",
+        "option 3"
+      ],
+      "to": [
+        "ob lfo wave control option 3 to ob lfo s&h on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo wave control option 3 to ob lfo s&h on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo s&h on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob lfo s&h on",
+        "audio"
+      ],
+      "to": [
+        "ob lfo wave sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo wave sum",
+        "audio"
+      ],
+      "to": [
+        "ob lfo amount",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo depth control",
+        "value"
+      ],
+      "to": [
+        "ob lfo depth control value to ob lfo depth control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo depth control value to ob lfo depth control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo depth control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo depth control law",
+        "out"
+      ],
+      "to": [
+        "ob lfo depth control law out to ob lfo amount amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo depth control law out to ob lfo amount amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo amount",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob mod wheel",
+        "audio"
+      ],
+      "to": [
+        "ob mod wheel audio to ob lfo amount amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob mod wheel audio to ob lfo amount amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo amount",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo amount",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to freq",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo freq control",
+        "value"
+      ],
+      "to": [
+        "ob lfo freq control value to ob lfo freq control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo freq control value to ob lfo freq control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo freq control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo freq control law",
+        "out"
+      ],
+      "to": [
+        "ob lfo freq control law out to ob lfo to freq amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo freq control law out to ob lfo to freq amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo to freq",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to freq audio to ob osc 2 saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq audio to ob osc 2 saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to freq audio to ob osc 2 saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq audio to ob osc 2 saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to freq 1",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo freq osc control",
+        "option 1"
+      ],
+      "to": [
+        "ob lfo freq osc control option 1 to ob lfo to freq 1 amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo freq osc control option 1 to ob lfo to freq 1 amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo to freq 1",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob lfo to freq 1",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to freq 1 audio to ob osc 1 saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq 1 audio to ob osc 1 saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq 1",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to freq 1 audio to ob osc 1 saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to freq 1 audio to ob osc 1 saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo amount",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to pw",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo pwm control",
+        "value"
+      ],
+      "to": [
+        "ob lfo pwm control value to ob lfo pwm control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo pwm control value to ob lfo pwm control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo pwm control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo pwm control law",
+        "out"
+      ],
+      "to": [
+        "ob lfo pwm control law out to ob lfo to pw amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo pwm control law out to ob lfo to pw amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo to pw",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to pw",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to pw audio to ob osc 1 saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to pw audio to ob osc 1 saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to pw",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to pw audio to ob osc 2 saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to pw audio to ob osc 2 saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo amount",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to filter",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo filter control",
+        "value"
+      ],
+      "to": [
+        "ob lfo filter control value to ob lfo filter control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo filter control value to ob lfo filter control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo filter control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo filter control law",
+        "out"
+      ],
+      "to": [
+        "ob lfo filter control law out to ob lfo to filter amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo filter control law out to ob lfo to filter amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob lfo to filter",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 freq control",
+        "value"
+      ],
+      "to": [
+        "ob osc 1 freq control value to ob osc 1 freq law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 freq control value to ob osc 1 freq law x",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 freq law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 freq law",
+        "out"
+      ],
+      "to": [
+        "ob osc 1 freq law out to ob osc 1 saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 freq law out to ob osc 1 saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 freq law",
+        "out"
+      ],
+      "to": [
+        "ob osc 1 freq law out to ob osc 1 saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 freq law out to ob osc 1 saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 freq control",
+        "value"
+      ],
+      "to": [
+        "ob osc 2 freq control value to ob osc 2 freq law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 freq control value to ob osc 2 freq law x",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 freq law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 freq law",
+        "out"
+      ],
+      "to": [
+        "ob osc 2 freq law out to ob osc 2 saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 freq law out to ob osc 2 saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 freq law",
+        "out"
+      ],
+      "to": [
+        "ob osc 2 freq law out to ob osc 2 saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 freq law out to ob osc 2 saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 detune control",
+        "value"
+      ],
+      "to": [
+        "ob osc 2 detune control value to ob osc 2 detune law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 detune control value to ob osc 2 detune law x",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 detune law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 detune law",
+        "out"
+      ],
+      "to": [
+        "ob osc 2 detune law out to ob osc 2 saw pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 detune law out to ob osc 2 saw pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 detune law",
+        "out"
+      ],
+      "to": [
+        "ob osc 2 detune law out to ob osc 2 saw b pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 detune law out to ob osc 2 saw b pitch",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw b",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw",
+        "phase"
+      ],
+      "to": [
+        "ob sync",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob sync control",
+        "option 2"
+      ],
+      "to": [
+        "ob sync control option 2 to ob sync amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob sync control option 2 to ob sync amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob sync",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob sync",
+        "audio"
+      ],
+      "to": [
+        "ob osc 2 saw",
+        "sync"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob sync",
+        "audio"
+      ],
+      "to": [
+        "ob osc 2 saw b",
+        "sync"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob pw control",
+        "value"
+      ],
+      "to": [
+        "ob pw control value to ob pw control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob pw control value to ob pw control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob pw control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob pw control law",
+        "out"
+      ],
+      "to": [
+        "ob pw control law out to ob osc 1 saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob pw control law out to ob osc 1 saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob pw control law",
+        "out"
+      ],
+      "to": [
+        "ob pw control law out to ob osc 2 saw b phase",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob pw control law out to ob osc 2 saw b phase",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw b",
+        "phase"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw",
+        "audio"
+      ],
+      "to": [
+        "ob osc 1 saw on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw control",
+        "option 2"
+      ],
+      "to": [
+        "ob osc 1 saw control option 2 to ob osc 1 saw on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw control option 2 to ob osc 1 saw on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 saw on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 saw on",
+        "audio"
+      ],
+      "to": [
+        "ob mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 pulse",
+        "audio"
+      ],
+      "to": [
+        "ob osc 1 pulse on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 pulse control",
+        "option 2"
+      ],
+      "to": [
+        "ob osc 1 pulse control option 2 to ob osc 1 pulse on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 pulse control option 2 to ob osc 1 pulse on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 1 pulse on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 1 pulse on",
+        "audio"
+      ],
+      "to": [
+        "ob mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 saw",
+        "audio"
+      ],
+      "to": [
+        "ob osc 2 saw on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 saw control",
+        "option 2"
+      ],
+      "to": [
+        "ob osc 2 saw control option 2 to ob osc 2 saw on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 saw control option 2 to ob osc 2 saw on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 saw on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 saw on",
+        "audio"
+      ],
+      "to": [
+        "ob mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 pulse",
+        "audio"
+      ],
+      "to": [
+        "ob osc 2 pulse on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 pulse control",
+        "option 2"
+      ],
+      "to": [
+        "ob osc 2 pulse control option 2 to ob osc 2 pulse on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 pulse control option 2 to ob osc 2 pulse on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob osc 2 pulse on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob osc 2 pulse on",
+        "audio"
+      ],
+      "to": [
+        "ob mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob noise",
+        "audio"
+      ],
+      "to": [
+        "ob noise level",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob noise control",
+        "value"
+      ],
+      "to": [
+        "ob noise control value to ob noise control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob noise control value to ob noise control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob noise control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob noise control law",
+        "out"
+      ],
+      "to": [
+        "ob noise control law out to ob noise level amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob noise control law out to ob noise level amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob noise level",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob noise level",
+        "audio"
+      ],
+      "to": [
+        "ob mixer",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob mixer",
+        "audio"
+      ],
+      "to": [
+        "ob 12 dB drive",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob 12 dB drive",
+        "audio"
+      ],
+      "to": [
+        "ob 12 dB",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob mixer",
+        "audio"
+      ],
+      "to": [
+        "ob 24 dB",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "ob cutoff octaves out to ob 24 dB cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob cutoff octaves out to ob 24 dB cutoff",
+        "modulation"
+      ],
+      "to": [
+        "ob 24 dB",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "ob cutoff octaves out to ob 12 dB cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob cutoff octaves out to ob 12 dB cutoff",
+        "modulation"
+      ],
+      "to": [
+        "ob 12 dB",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob cutoff control",
+        "value"
+      ],
+      "to": [
+        "ob cutoff control value to ob cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob cutoff control value to ob cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "ob cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance control",
+        "value"
+      ],
+      "to": [
+        "ob resonance control value to ob resonance control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance control value to ob resonance control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob resonance control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance control law",
+        "out"
+      ],
+      "to": [
+        "ob resonance control law out to ob 24 dB Q",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance control law out to ob 24 dB Q",
+        "modulation"
+      ],
+      "to": [
+        "ob 24 dB",
+        "Q"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance control",
+        "value"
+      ],
+      "to": [
+        "ob resonance control value to ob resonance 12 dB law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance control value to ob resonance 12 dB law x",
+        "modulation"
+      ],
+      "to": [
+        "ob resonance 12 dB law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance 12 dB law",
+        "out"
+      ],
+      "to": [
+        "ob resonance 12 dB law out to ob 12 dB Q",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob resonance 12 dB law out to ob 12 dB Q",
+        "modulation"
+      ],
+      "to": [
+        "ob 12 dB",
+        "Q"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter env",
+        "level"
+      ],
+      "to": [
+        "ob filter env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob env amount control",
+        "value"
+      ],
+      "to": [
+        "ob env amount control value to ob env amount control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob env amount control value to ob env amount control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob env amount control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob env amount control law",
+        "out"
+      ],
+      "to": [
+        "ob env amount control law out to ob filter env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob env amount control law out to ob filter env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob filter env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter env depth",
+        "audio"
+      ],
+      "to": [
+        "ob filter env depth audio to ob cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter env depth audio to ob cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "ob cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to filter",
+        "audio"
+      ],
+      "to": [
+        "ob lfo to filter audio to ob cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob lfo to filter audio to ob cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "ob cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "pitch"
+      ],
+      "to": [
+        "ob key tracking gain",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob track control",
+        "option 2"
+      ],
+      "to": [
+        "ob track control option 2 to ob key tracking gain amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob track control option 2 to ob key tracking gain amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob key tracking gain",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob track control",
+        "option 3"
+      ],
+      "to": [
+        "ob track control option 3 to ob key tracking gain amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob track control option 3 to ob key tracking gain amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob key tracking gain",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob key tracking gain",
+        "audio"
+      ],
+      "to": [
+        "ob key tracking gain audio to ob cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob key tracking gain audio to ob cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "ob cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob 12 dB",
+        "audio"
+      ],
+      "to": [
+        "ob 12 dB on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter mode control",
+        "option 1"
+      ],
+      "to": [
+        "ob filter mode control option 1 to ob 12 dB on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter mode control option 1 to ob 12 dB on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob 12 dB on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob 12 dB on",
+        "audio"
+      ],
+      "to": [
+        "ob filtered",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob 24 dB",
+        "audio"
+      ],
+      "to": [
+        "ob 24 dB on",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter mode control",
+        "option 2"
+      ],
+      "to": [
+        "ob filter mode control option 2 to ob 24 dB on amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter mode control option 2 to ob 24 dB on amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob 24 dB on",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob 24 dB on",
+        "audio"
+      ],
+      "to": [
+        "ob filtered",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter attack control",
+        "value"
+      ],
+      "to": [
+        "ob filter attack control value to ob filter attack control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter attack control value to ob filter attack control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob filter attack control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter attack control law",
+        "out"
+      ],
+      "to": [
+        "ob filter attack control law out to ob filter env attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter attack control law out to ob filter env attack",
+        "modulation"
+      ],
+      "to": [
+        "ob filter env",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter decay control",
+        "value"
+      ],
+      "to": [
+        "ob filter decay control value to ob filter decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter decay control value to ob filter decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob filter decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter decay control law",
+        "out"
+      ],
+      "to": [
+        "ob filter decay control law out to ob filter env decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter decay control law out to ob filter env decay",
+        "modulation"
+      ],
+      "to": [
+        "ob filter env",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter sustain control",
+        "value"
+      ],
+      "to": [
+        "ob filter sustain control value to ob filter sustain control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter sustain control value to ob filter sustain control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob filter sustain control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter sustain control law",
+        "out"
+      ],
+      "to": [
+        "ob filter sustain control law out to ob filter env sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter sustain control law out to ob filter env sustain",
+        "modulation"
+      ],
+      "to": [
+        "ob filter env",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter release control",
+        "value"
+      ],
+      "to": [
+        "ob filter release control value to ob filter release control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter release control value to ob filter release control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob filter release control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter release control law",
+        "out"
+      ],
+      "to": [
+        "ob filter release control law out to ob filter env release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filter release control law out to ob filter env release",
+        "modulation"
+      ],
+      "to": [
+        "ob filter env",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume attack control",
+        "value"
+      ],
+      "to": [
+        "ob volume attack control value to ob volume attack control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume attack control value to ob volume attack control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob volume attack control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume attack control law",
+        "out"
+      ],
+      "to": [
+        "ob volume attack control law out to ob volume env attack",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume attack control law out to ob volume env attack",
+        "modulation"
+      ],
+      "to": [
+        "ob volume env",
+        "attack"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume decay control",
+        "value"
+      ],
+      "to": [
+        "ob volume decay control value to ob volume decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume decay control value to ob volume decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob volume decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume decay control law",
+        "out"
+      ],
+      "to": [
+        "ob volume decay control law out to ob volume env decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume decay control law out to ob volume env decay",
+        "modulation"
+      ],
+      "to": [
+        "ob volume env",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume sustain control",
+        "value"
+      ],
+      "to": [
+        "ob volume sustain control value to ob volume sustain control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume sustain control value to ob volume sustain control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob volume sustain control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume sustain control law",
+        "out"
+      ],
+      "to": [
+        "ob volume sustain control law out to ob volume env sustain",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume sustain control law out to ob volume env sustain",
+        "modulation"
+      ],
+      "to": [
+        "ob volume env",
+        "sustain"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume release control",
+        "value"
+      ],
+      "to": [
+        "ob volume release control value to ob volume release control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume release control value to ob volume release control law x",
+        "modulation"
+      ],
+      "to": [
+        "ob volume release control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume release control law",
+        "out"
+      ],
+      "to": [
+        "ob volume release control law out to ob volume env release",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume release control law out to ob volume env release",
+        "modulation"
+      ],
+      "to": [
+        "ob volume env",
+        "release"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob filtered",
+        "audio"
+      ],
+      "to": [
+        "ob vca",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume env",
+        "level"
+      ],
+      "to": [
+        "ob volume env level to ob vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "ob volume env level to ob vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "ob vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "ob vca",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": [
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    },
+    {
+      "data": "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"
+    }
+  ]
+}
