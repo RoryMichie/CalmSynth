@@ -1,0 +1,1481 @@
+# CS-80 as a flow (flows/README.md).
+insert flow free --name "CS-80"
+setting "CS-80" description "A Yamaha CS-80: two whole channels a voice, I and II, each a VCO of pulse, saw, noise, and a sine mixed in after the filters, a high pass and a low pass in series with the CS-80's envelope of initial and attack levels, and a VCA; touch response to velocity and to pressure, the sub oscillator, the ring modulator, keyboard scaling, master brilliance and resonance, and the chorus or tremolo after the voices. The ribbon is the patch's pitch bend and portamento its glide. It had eight voices: set the patch to eight to play it as one."
+setting "CS-80" version 1
+insert "gain" free --name "cs touch after" --flow "CS-80"
+voicing "cs touch after" per-voice
+connect "note" "pressure" "cs touch after" "audio"
+connect "note" "aftertouch" "cs touch after" "audio"
+insert "control" free --name "cs initial brilliance control" --flow "CS-80"
+setting "cs initial brilliance control" type "number"
+setting "cs initial brilliance control" label "initial brilliance"
+setting "cs initial brilliance control" category "Touch response"
+setting "cs initial brilliance control" description "From 0 to 10: how much a harder key opens both channels' filters. At {value}, {0.3 * value} octaves at full velocity."
+setting "cs initial brilliance control" lowest -- 0
+setting "cs initial brilliance control" highest -- 10
+set "cs initial brilliance control" "value" -- 3
+insert "control" free --name "cs initial level control" --flow "CS-80"
+setting "cs initial level control" type "number"
+setting "cs initial level control" label "initial level"
+setting "cs initial level control" category "Touch response"
+setting "cs initial level control" description "From 0 to 10: how much a softer key is quieter. At {value}, a key at half velocity {1.2 * value} dB below one at full, and at the softest {2.4 * value} dB."
+setting "cs initial level control" lowest -- 0
+setting "cs initial level control" highest -- 10
+set "cs initial level control" "value" -- 3
+insert "control" free --name "cs after brilliance control" --flow "CS-80"
+setting "cs after brilliance control" type "number"
+setting "cs after brilliance control" label "after brilliance"
+setting "cs after brilliance control" category "Touch response"
+setting "cs after brilliance control" description "From 0 to 10: how far pressing into a key opens its filters. At {value}, {0.3 * value} octaves at full pressure."
+setting "cs after brilliance control" lowest -- 0
+setting "cs after brilliance control" highest -- 10
+set "cs after brilliance control" "value" -- 0
+insert "control" free --name "cs after level control" --flow "CS-80"
+setting "cs after level control" type "number"
+setting "cs after level control" label "after level"
+setting "cs after level control" category "Touch response"
+setting "cs after level control" description "From 0 to 10: how much louder pressing into a key makes it. At {value}, {1.2 * value} dB at full pressure."
+setting "cs after level control" lowest -- 0
+setting "cs after level control" highest -- 10
+set "cs after level control" "value" -- 0
+insert "control" free --name "cs after pitch control" --flow "CS-80"
+setting "cs after pitch control" type "number"
+setting "cs after pitch control" label "after pitch"
+setting "cs after pitch control" category "Touch response"
+setting "cs after pitch control" description "From 0 to 10: how far pressing into a key bends it up. At {value}, {0.2 * value} semitones at full pressure."
+setting "cs after pitch control" lowest -- 0
+setting "cs after pitch control" highest -- 10
+set "cs after pitch control" "value" -- 0
+insert "control" free --name "cs after speed control" --flow "CS-80"
+setting "cs after speed control" type "number"
+setting "cs after speed control" label "after speed"
+setting "cs after speed control" category "Touch response"
+setting "cs after speed control" description "From 0 to 10: how much pressing into a key quickens the sub oscillator, the newest key's pressure for all. At {value}, {2 ^ (0.3 * value)} times at full pressure."
+setting "cs after speed control" lowest -- 0
+setting "cs after speed control" highest -- 10
+set "cs after speed control" "value" -- 0
+insert "control" free --name "cs after modulation control" --flow "CS-80"
+setting "cs after modulation control" type "number"
+setting "cs after modulation control" label "after modulation"
+setting "cs after modulation control" category "Touch response"
+setting "cs after modulation control" description "From 0 to 10: how much pressing into a key brings in the sub oscillator on the pitch, beside its VCO depth. At {value}, up to {0.1 * value} semitones either way at full pressure."
+setting "cs after modulation control" lowest -- 0
+setting "cs after modulation control" highest -- 10
+set "cs after modulation control" "value" -- 0
+insert "gain" free --name "cs initial brilliance depth" --flow "CS-80"
+voicing "cs initial brilliance depth" per-voice
+set "cs initial brilliance depth" "amplitude" -- 0
+insert "function" free --name "cs initial brilliance control law" --flow "CS-80"
+setting "cs initial brilliance control law" formula "x"
+modulate --name "cs initial brilliance control value to cs initial brilliance control law x" "cs initial brilliance control" "value" "cs initial brilliance control law" "x" -- 0 1
+modulate --name "cs initial brilliance control law out to cs initial brilliance depth amplitude" "cs initial brilliance control law" "out" "cs initial brilliance depth" "amplitude" -- 0.0 1.0
+combines "cs initial brilliance control law out to cs initial brilliance depth amplitude" adds
+connect "note" "velocity" "cs initial brilliance depth" "audio"
+insert "gain" free --name "cs initial level depth" --flow "CS-80"
+voicing "cs initial level depth" per-voice
+set "cs initial level depth" "amplitude" -- 0
+insert "function" free --name "cs initial level control law" --flow "CS-80"
+setting "cs initial level control law" formula "x"
+modulate --name "cs initial level control value to cs initial level control law x" "cs initial level control" "value" "cs initial level control law" "x" -- 0 1
+modulate --name "cs initial level control law out to cs initial level depth amplitude" "cs initial level control law" "out" "cs initial level depth" "amplitude" -- 0.0 1.0
+combines "cs initial level control law out to cs initial level depth amplitude" adds
+connect "note" "velocity" "cs initial level depth" "audio"
+insert "gain" free --name "cs after brilliance depth" --flow "CS-80"
+voicing "cs after brilliance depth" per-voice
+connect "cs touch after" "audio" "cs after brilliance depth" "audio"
+set "cs after brilliance depth" "amplitude" -- 0
+insert "function" free --name "cs after brilliance control law" --flow "CS-80"
+setting "cs after brilliance control law" formula "x"
+modulate --name "cs after brilliance control value to cs after brilliance control law x" "cs after brilliance control" "value" "cs after brilliance control law" "x" -- 0 1
+modulate --name "cs after brilliance control law out to cs after brilliance depth amplitude" "cs after brilliance control law" "out" "cs after brilliance depth" "amplitude" -- 0.0 1.0
+combines "cs after brilliance control law out to cs after brilliance depth amplitude" adds
+insert "gain" free --name "cs after level depth" --flow "CS-80"
+voicing "cs after level depth" per-voice
+connect "cs touch after" "audio" "cs after level depth" "audio"
+set "cs after level depth" "amplitude" -- 0
+insert "function" free --name "cs after level control law" --flow "CS-80"
+setting "cs after level control law" formula "x"
+modulate --name "cs after level control value to cs after level control law x" "cs after level control" "value" "cs after level control law" "x" -- 0 1
+modulate --name "cs after level control law out to cs after level depth amplitude" "cs after level control law" "out" "cs after level depth" "amplitude" -- 0.0 1.0
+combines "cs after level control law out to cs after level depth amplitude" adds
+insert "gain" free --name "cs after pitch depth" --flow "CS-80"
+voicing "cs after pitch depth" per-voice
+connect "cs touch after" "audio" "cs after pitch depth" "audio"
+set "cs after pitch depth" "amplitude" -- 0
+insert "function" free --name "cs after pitch control law" --flow "CS-80"
+setting "cs after pitch control law" formula "x"
+modulate --name "cs after pitch control value to cs after pitch control law x" "cs after pitch control" "value" "cs after pitch control law" "x" -- 0 1
+modulate --name "cs after pitch control law out to cs after pitch depth amplitude" "cs after pitch control law" "out" "cs after pitch depth" "amplitude" -- 0.0 1.0
+combines "cs after pitch control law out to cs after pitch depth amplitude" adds
+insert "gain" free --name "cs after speed depth" --flow "CS-80"
+voicing "cs after speed depth" per-voice
+connect "cs touch after" "audio" "cs after speed depth" "audio"
+set "cs after speed depth" "amplitude" -- 0
+insert "function" free --name "cs after speed control law" --flow "CS-80"
+setting "cs after speed control law" formula "x"
+modulate --name "cs after speed control value to cs after speed control law x" "cs after speed control" "value" "cs after speed control law" "x" -- 0 1
+modulate --name "cs after speed control law out to cs after speed depth amplitude" "cs after speed control law" "out" "cs after speed depth" "amplitude" -- 0.0 1.0
+combines "cs after speed control law out to cs after speed depth amplitude" adds
+insert "gain" free --name "cs after mod depth" --flow "CS-80"
+voicing "cs after mod depth" per-voice
+connect "cs touch after" "audio" "cs after mod depth" "audio"
+set "cs after mod depth" "amplitude" -- 0
+insert "function" free --name "cs after modulation control law" --flow "CS-80"
+setting "cs after modulation control law" formula "x"
+modulate --name "cs after modulation control value to cs after modulation control law x" "cs after modulation control" "value" "cs after modulation control law" "x" -- 0 1
+modulate --name "cs after modulation control law out to cs after mod depth amplitude" "cs after modulation control law" "out" "cs after mod depth" "amplitude" -- 0.0 1.0
+combines "cs after modulation control law out to cs after mod depth amplitude" adds
+insert "control" free --name "cs sub speed control" --flow "CS-80"
+setting "cs sub speed control" type "number"
+setting "cs sub speed control" label "sub oscillator speed"
+setting "cs sub speed control" category "Sub oscillator"
+setting "cs sub speed control" description "From 0 to 10: from 0.1 to 50 hertz. At {value}, {0.1 * 500 ^ (value / 10)} Hz."
+setting "cs sub speed control" lowest -- 0
+setting "cs sub speed control" highest -- 10
+set "cs sub speed control" "value" -- 5
+insert "control" free --name "cs sub function control" --flow "CS-80"
+setting "cs sub function control" type "choice"
+setting "cs sub function control" label "sub oscillator function"
+setting "cs sub function control" category "Sub oscillator"
+setting "cs sub function control" description "The sub oscillator's wave: a sine, a saw rising or falling, a square, random steps held, or noise, random steps smoothed."
+setting "cs sub function control" options "sine, saw up, saw down, square, random, noise"
+set "cs sub function control" "choice" -- 1
+insert "function" free --name "cs sub speed octaves" --flow "CS-80"
+setting "cs sub speed octaves" range any
+setting "cs sub speed octaves" formula "2 ^ x"
+modulate --name "cs after speed depth audio to cs sub speed octaves x" "cs after speed depth" "audio" "cs sub speed octaves" "x" -- -3 3
+insert "gain" free --name "cs sub out" --flow "CS-80"
+insert "sine" free --name "cs sub sine" --flow "CS-80"
+set "cs sub sine" "frequency" -- 0
+insert "function" free --name "cs sub speed control law" --flow "CS-80"
+setting "cs sub speed control law" formula "0.1 * 500 ^ x"
+modulate --name "cs sub speed control value to cs sub speed control law x" "cs sub speed control" "value" "cs sub speed control law" "x" -- 0 1
+modulate --name "cs sub speed control law out to cs sub sine frequency" "cs sub speed control law" "out" "cs sub sine" "frequency" -- 0.1 50.0
+combines "cs sub speed control law out to cs sub sine frequency" adds
+modulate --name "cs sub speed octaves out to cs sub sine frequency" "cs sub speed octaves" "out" "cs sub sine" "frequency" -- 0.5 2
+combines "cs sub speed octaves out to cs sub sine frequency" multiplies
+insert "gain" free --name "cs sub sine on" --flow "CS-80"
+connect "cs sub sine" "audio" "cs sub sine on" "audio"
+modulate --name "cs sub function control option 1 to cs sub sine on amplitude" "cs sub function control" "option 1" "cs sub sine on" "amplitude" -- 0 1
+connect "cs sub sine on" "audio" "cs sub out" "audio"
+insert "saw" free --name "cs sub saw up" --flow "CS-80"
+set "cs sub saw up" "frequency" -- 0
+insert "function" free --name "cs sub speed control law 2" --flow "CS-80"
+setting "cs sub speed control law 2" formula "0.1 * 500 ^ x"
+modulate --name "cs sub speed control value to cs sub speed control law 2 x" "cs sub speed control" "value" "cs sub speed control law 2" "x" -- 0 1
+modulate --name "cs sub speed control law 2 out to cs sub saw up frequency" "cs sub speed control law 2" "out" "cs sub saw up" "frequency" -- 0.1 50.0
+combines "cs sub speed control law 2 out to cs sub saw up frequency" adds
+modulate --name "cs sub speed octaves out to cs sub saw up frequency" "cs sub speed octaves" "out" "cs sub saw up" "frequency" -- 0.5 2
+combines "cs sub speed octaves out to cs sub saw up frequency" multiplies
+insert "gain" free --name "cs sub saw up on" --flow "CS-80"
+connect "cs sub saw up" "audio" "cs sub saw up on" "audio"
+modulate --name "cs sub function control option 2 to cs sub saw up on amplitude" "cs sub function control" "option 2" "cs sub saw up on" "amplitude" -- 0 1
+connect "cs sub saw up on" "audio" "cs sub out" "audio"
+insert "saw" free --name "cs sub saw down" --flow "CS-80"
+set "cs sub saw down" "frequency" -- 0
+insert "function" free --name "cs sub speed control law 3" --flow "CS-80"
+setting "cs sub speed control law 3" formula "0.1 * 500 ^ x"
+modulate --name "cs sub speed control value to cs sub speed control law 3 x" "cs sub speed control" "value" "cs sub speed control law 3" "x" -- 0 1
+modulate --name "cs sub speed control law 3 out to cs sub saw down frequency" "cs sub speed control law 3" "out" "cs sub saw down" "frequency" -- 0.1 50.0
+combines "cs sub speed control law 3 out to cs sub saw down frequency" adds
+modulate --name "cs sub speed octaves out to cs sub saw down frequency" "cs sub speed octaves" "out" "cs sub saw down" "frequency" -- 0.5 2
+combines "cs sub speed octaves out to cs sub saw down frequency" multiplies
+insert "gain" free --name "cs sub saw flipped" --flow "CS-80"
+connect "cs sub saw down" "audio" "cs sub saw flipped" "audio"
+set "cs sub saw flipped" "amplitude" -- -1
+insert "gain" free --name "cs sub saw down on" --flow "CS-80"
+connect "cs sub saw flipped" "audio" "cs sub saw down on" "audio"
+modulate --name "cs sub function control option 3 to cs sub saw down on amplitude" "cs sub function control" "option 3" "cs sub saw down on" "amplitude" -- 0 1
+connect "cs sub saw down on" "audio" "cs sub out" "audio"
+insert "square" free --name "cs sub square" --flow "CS-80"
+set "cs sub square" "frequency" -- 0
+insert "function" free --name "cs sub speed control law 4" --flow "CS-80"
+setting "cs sub speed control law 4" formula "0.1 * 500 ^ x"
+modulate --name "cs sub speed control value to cs sub speed control law 4 x" "cs sub speed control" "value" "cs sub speed control law 4" "x" -- 0 1
+modulate --name "cs sub speed control law 4 out to cs sub square frequency" "cs sub speed control law 4" "out" "cs sub square" "frequency" -- 0.1 50.0
+combines "cs sub speed control law 4 out to cs sub square frequency" adds
+modulate --name "cs sub speed octaves out to cs sub square frequency" "cs sub speed octaves" "out" "cs sub square" "frequency" -- 0.5 2
+combines "cs sub speed octaves out to cs sub square frequency" multiplies
+insert "gain" free --name "cs sub square on" --flow "CS-80"
+connect "cs sub square" "audio" "cs sub square on" "audio"
+modulate --name "cs sub function control option 4 to cs sub square on amplitude" "cs sub function control" "option 4" "cs sub square on" "amplitude" -- 0 1
+connect "cs sub square on" "audio" "cs sub out" "audio"
+insert "sample and hold" free --name "cs sub random" --flow "CS-80"
+set "cs sub random" "frequency" -- 0
+insert "function" free --name "cs sub speed control law 5" --flow "CS-80"
+setting "cs sub speed control law 5" formula "0.1 * 500 ^ x"
+modulate --name "cs sub speed control value to cs sub speed control law 5 x" "cs sub speed control" "value" "cs sub speed control law 5" "x" -- 0 1
+modulate --name "cs sub speed control law 5 out to cs sub random frequency" "cs sub speed control law 5" "out" "cs sub random" "frequency" -- 0.1 50.0
+combines "cs sub speed control law 5 out to cs sub random frequency" adds
+modulate --name "cs sub speed octaves out to cs sub random frequency" "cs sub speed octaves" "out" "cs sub random" "frequency" -- 0.5 2
+combines "cs sub speed octaves out to cs sub random frequency" multiplies
+insert "gain" free --name "cs sub random on" --flow "CS-80"
+connect "cs sub random" "audio" "cs sub random on" "audio"
+modulate --name "cs sub function control option 5 to cs sub random on amplitude" "cs sub function control" "option 5" "cs sub random on" "amplitude" -- 0 1
+connect "cs sub random on" "audio" "cs sub out" "audio"
+insert "sample and hold" free --name "cs sub noise" --flow "CS-80"
+set "cs sub noise" "frequency" -- 0
+insert "function" free --name "cs sub speed control law 6" --flow "CS-80"
+setting "cs sub speed control law 6" formula "0.1 * 500 ^ x"
+modulate --name "cs sub speed control value to cs sub speed control law 6 x" "cs sub speed control" "value" "cs sub speed control law 6" "x" -- 0 1
+modulate --name "cs sub speed control law 6 out to cs sub noise frequency" "cs sub speed control law 6" "out" "cs sub noise" "frequency" -- 0.1 50.0
+combines "cs sub speed control law 6 out to cs sub noise frequency" adds
+modulate --name "cs sub speed octaves out to cs sub noise frequency" "cs sub speed octaves" "out" "cs sub noise" "frequency" -- 0.5 2
+combines "cs sub speed octaves out to cs sub noise frequency" multiplies
+insert "low pass 6 dB" free --name "cs sub noise smoothing" --flow "CS-80"
+connect "cs sub noise" "audio" "cs sub noise smoothing" "audio"
+set "cs sub noise smoothing" "cutoff" -- 0
+insert "function" free --name "cs sub speed control law 7" --flow "CS-80"
+setting "cs sub speed control law 7" formula "0.1 * 500 ^ x"
+modulate --name "cs sub speed control value to cs sub speed control law 7 x" "cs sub speed control" "value" "cs sub speed control law 7" "x" -- 0 1
+modulate --name "cs sub speed control law 7 out to cs sub noise smoothing cutoff" "cs sub speed control law 7" "out" "cs sub noise smoothing" "cutoff" -- 0.1 50.0
+combines "cs sub speed control law 7 out to cs sub noise smoothing cutoff" adds
+modulate --name "cs sub speed octaves out to cs sub noise smoothing cutoff" "cs sub speed octaves" "out" "cs sub noise smoothing" "cutoff" -- 0.5 2
+combines "cs sub speed octaves out to cs sub noise smoothing cutoff" multiplies
+insert "gain" free --name "cs sub noise level" --flow "CS-80"
+connect "cs sub noise smoothing" "audio" "cs sub noise level" "audio"
+set "cs sub noise level" "amplitude" -- 2
+insert "gain" free --name "cs sub noise on" --flow "CS-80"
+connect "cs sub noise level" "audio" "cs sub noise on" "audio"
+modulate --name "cs sub function control option 6 to cs sub noise on amplitude" "cs sub function control" "option 6" "cs sub noise on" "amplitude" -- 0 1
+connect "cs sub noise on" "audio" "cs sub out" "audio"
+insert "control" free --name "cs sub delay control" --flow "CS-80"
+setting "cs sub delay control" type "number"
+setting "cs sub delay control" label "sub oscillator delay"
+setting "cs sub delay control" category "Sub oscillator"
+setting "cs sub delay control" description "From 0 to 10: how long the sub oscillator takes to come in after a key, up to 3 seconds. At {value}, {3 * (value / 10) ^ 2} seconds."
+setting "cs sub delay control" lowest -- 0
+setting "cs sub delay control" highest -- 10
+set "cs sub delay control" "value" -- 0
+insert "envelope" free --name "cs sub delay env" --flow "CS-80"
+set "cs sub delay env" "attack" -- 0
+set "cs sub delay env" "decay" -- 0
+set "cs sub delay env" "sustain" -- 1
+set "cs sub delay env" "release" -- 0.02
+insert "function" free --name "cs sub delay control law" --flow "CS-80"
+setting "cs sub delay control law" formula "0.001 + 3 * x ^ 2"
+modulate --name "cs sub delay control value to cs sub delay control law x" "cs sub delay control" "value" "cs sub delay control law" "x" -- 0 1
+modulate --name "cs sub delay control law out to cs sub delay env attack" "cs sub delay control law" "out" "cs sub delay env" "attack" -- 0.001 3.001
+combines "cs sub delay control law out to cs sub delay env attack" adds
+insert "gain" free --name "cs sub voice" --flow "CS-80"
+voicing "cs sub voice" per-voice
+connect "cs sub out" "audio" "cs sub voice" "audio"
+modulate --name "cs sub delay env level to cs sub voice amplitude" "cs sub delay env" "level" "cs sub voice" "amplitude" -- 0 1
+insert "control" free --name "cs sub vco control" --flow "CS-80"
+setting "cs sub vco control" type "number"
+setting "cs sub vco control" label "sub oscillator VCO"
+setting "cs sub vco control" category "Sub oscillator"
+setting "cs sub vco control" description "From 0 to 10: how far the sub oscillator bends the pitch, a vibrato at 1 or 2 and a siren at 10. At {value}, {12 * (value / 10) ^ 2} semitones either way."
+setting "cs sub vco control" lowest -- 0
+setting "cs sub vco control" highest -- 10
+set "cs sub vco control" "value" -- 0
+insert "control" free --name "cs sub vcf control" --flow "CS-80"
+setting "cs sub vcf control" type "number"
+setting "cs sub vcf control" label "sub oscillator VCF"
+setting "cs sub vcf control" category "Sub oscillator"
+setting "cs sub vcf control" description "From 0 to 10: how far the sub oscillator moves both channels' filters. At {value}, {0.4 * value} octaves either way."
+setting "cs sub vcf control" lowest -- 0
+setting "cs sub vcf control" highest -- 10
+set "cs sub vcf control" "value" -- 0
+insert "control" free --name "cs sub vca control" --flow "CS-80"
+setting "cs sub vca control" type "number"
+setting "cs sub vca control" label "sub oscillator VCA"
+setting "cs sub vca control" category "Sub oscillator"
+setting "cs sub vca control" description "From 0 to 10: how far the sub oscillator moves the loudness. At {value}, {1.2 * value} dB either way."
+setting "cs sub vca control" lowest -- 0
+setting "cs sub vca control" highest -- 10
+set "cs sub vca control" "value" -- 0
+insert "gain" free --name "cs sub vco depth" --flow "CS-80"
+voicing "cs sub vco depth" per-voice
+connect "cs sub voice" "audio" "cs sub vco depth" "audio"
+set "cs sub vco depth" "amplitude" -- 0
+insert "function" free --name "cs sub vco control law" --flow "CS-80"
+setting "cs sub vco control law" formula "x ^ 2"
+modulate --name "cs sub vco control value to cs sub vco control law x" "cs sub vco control" "value" "cs sub vco control law" "x" -- 0 1
+modulate --name "cs sub vco control law out to cs sub vco depth amplitude" "cs sub vco control law" "out" "cs sub vco depth" "amplitude" -- 0.0 1.0
+combines "cs sub vco control law out to cs sub vco depth amplitude" adds
+modulate --name "cs after mod depth audio to cs sub vco depth amplitude" "cs after mod depth" "audio" "cs sub vco depth" "amplitude" -- -0.08333333333333333 0.08333333333333333
+combines "cs after mod depth audio to cs sub vco depth amplitude" adds
+insert "gain" free --name "cs sub vcf depth" --flow "CS-80"
+voicing "cs sub vcf depth" per-voice
+connect "cs sub voice" "audio" "cs sub vcf depth" "audio"
+set "cs sub vcf depth" "amplitude" -- 0
+insert "function" free --name "cs sub vcf control law" --flow "CS-80"
+setting "cs sub vcf control law" formula "x"
+modulate --name "cs sub vcf control value to cs sub vcf control law x" "cs sub vcf control" "value" "cs sub vcf control law" "x" -- 0 1
+modulate --name "cs sub vcf control law out to cs sub vcf depth amplitude" "cs sub vcf control law" "out" "cs sub vcf depth" "amplitude" -- 0.0 1.0
+combines "cs sub vcf control law out to cs sub vcf depth amplitude" adds
+insert "gain" free --name "cs sub vca depth" --flow "CS-80"
+voicing "cs sub vca depth" per-voice
+connect "cs sub voice" "audio" "cs sub vca depth" "audio"
+set "cs sub vca depth" "amplitude" -- 0
+insert "function" free --name "cs sub vca control law" --flow "CS-80"
+setting "cs sub vca control law" formula "x"
+modulate --name "cs sub vca control value to cs sub vca control law x" "cs sub vca control" "value" "cs sub vca control law" "x" -- 0 1
+modulate --name "cs sub vca control law out to cs sub vca depth amplitude" "cs sub vca control law" "out" "cs sub vca depth" "amplitude" -- 0.0 1.0
+combines "cs sub vca control law out to cs sub vca depth amplitude" adds
+insert "constant" free --name "cs pitch" --flow "CS-80"
+voicing "cs pitch" per-voice
+set "cs pitch" "value" -- 0
+modulate --name "cs sub vco depth audio to cs pitch value" "cs sub vco depth" "audio" "cs pitch" "value" -- -12 12
+modulate --name "cs after pitch depth audio to cs pitch value" "cs after pitch depth" "audio" "cs pitch" "value" -- -2 2
+insert "white noise" free --name "cs noise" --flow "CS-80"
+voicing "cs noise" per-voice
+insert "gain" free --name "cs mixer" --flow "CS-80"
+voicing "cs mixer" per-voice
+insert "wavetable" free --name "cs i vco saw" --flow "CS-80"
+voicing "cs i vco saw" per-voice
+setting "cs i vco saw" "key tracking" 1
+setting "cs i vco saw" retrigger "free running"
+table wave "cs i vco saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "cs i vco saw b" --flow "CS-80"
+voicing "cs i vco saw b" per-voice
+setting "cs i vco saw b" "key tracking" 1
+setting "cs i vco saw b" retrigger "free running"
+table wave "cs i vco saw b" "2 * x - 1" --frames 1
+set "cs i vco saw b" "phase" -- 0.5
+insert "gain" free --name "cs i vco saw b flipped" --flow "CS-80"
+connect "cs i vco saw b" "audio" "cs i vco saw b flipped" "audio"
+set "cs i vco saw b flipped" "amplitude" -- -1
+insert "gain" free --name "cs i vco pulse" --flow "CS-80"
+connect "cs i vco saw" "audio" "cs i vco pulse" "audio"
+connect "cs i vco saw b flipped" "audio" "cs i vco pulse" "audio"
+insert "wavetable" free --name "cs i sine" --flow "CS-80"
+voicing "cs i sine" per-voice
+setting "cs i sine" "key tracking" 1
+setting "cs i sine" retrigger "free running"
+table wave "cs i sine" "sin(tau * x)" --frames 1
+insert "control" free --name "cs i feet control" --flow "CS-80"
+setting "cs i feet control" type "choice"
+setting "cs i feet control" label "I feet"
+setting "cs i feet control" category "Channel I, VCO"
+setting "cs i feet control" description "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' and 2' one and two above."
+setting "cs i feet control" options "16', 8', 4', 2'"
+set "cs i feet control" "choice" -- 2
+modulate --name "cs i feet control choice to cs i vco saw pitch" "cs i feet control" "choice" "cs i vco saw" "pitch" -- -12 24
+modulate --name "cs pitch out to cs i vco saw pitch" "cs pitch" "out" "cs i vco saw" "pitch" -- -1 1
+modulate --name "cs i feet control choice to cs i vco saw b pitch" "cs i feet control" "choice" "cs i vco saw b" "pitch" -- -12 24
+modulate --name "cs pitch out to cs i vco saw b pitch" "cs pitch" "out" "cs i vco saw b" "pitch" -- -1 1
+modulate --name "cs i feet control choice to cs i sine pitch" "cs i feet control" "choice" "cs i sine" "pitch" -- -12 24
+modulate --name "cs pitch out to cs i sine pitch" "cs pitch" "out" "cs i sine" "pitch" -- -1 1
+insert "control" free --name "cs i pwm control" --flow "CS-80"
+setting "cs i pwm control" type "number"
+setting "cs i pwm control" label "I PWM"
+setting "cs i pwm control" category "Channel I, VCO"
+setting "cs i pwm control" description "From 0 to 10: the speed of the sine that swings the pulse's width, 0 holding it still. At {value}, {if(value > 0, 0.1 * 100 ^ (value / 10), 0)} Hz."
+setting "cs i pwm control" lowest -- 0
+setting "cs i pwm control" highest -- 10
+set "cs i pwm control" "value" -- 0
+insert "control" free --name "cs i pw control" --flow "CS-80"
+setting "cs i pw control" type "number"
+setting "cs i pw control" label "I PW"
+setting "cs i pw control" category "Channel I, VCO"
+setting "cs i pw control" description "From 0 to 10: the pulse's width, a square at 0 and 5 percent at 10. At {value}, {50 - 4.5 * value} percent."
+setting "cs i pw control" lowest -- 0
+setting "cs i pw control" highest -- 10
+set "cs i pw control" "value" -- 0
+insert "function" free --name "cs i pw control law" --flow "CS-80"
+setting "cs i pw control law" formula "0 - 0.45 * x"
+modulate --name "cs i pw control value to cs i pw control law x" "cs i pw control" "value" "cs i pw control law" "x" -- 0 1
+modulate --name "cs i pw control law out to cs i vco saw b phase" "cs i pw control law" "out" "cs i vco saw b" "phase" -- -0.45 0.0
+combines "cs i pw control law out to cs i vco saw b phase" adds
+insert "sine" free --name "cs i pwm sine" --flow "CS-80"
+set "cs i pwm sine" "frequency" -- 0
+insert "function" free --name "cs i pwm control law" --flow "CS-80"
+setting "cs i pwm control law" formula "0.1 * 100 ^ x"
+modulate --name "cs i pwm control value to cs i pwm control law x" "cs i pwm control" "value" "cs i pwm control law" "x" -- 0 1
+modulate --name "cs i pwm control law out to cs i pwm sine frequency" "cs i pwm control law" "out" "cs i pwm sine" "frequency" -- 0.1 10.0
+combines "cs i pwm control law out to cs i pwm sine frequency" adds
+insert "gain" free --name "cs i pwm depth" --flow "CS-80"
+connect "cs i pwm sine" "audio" "cs i pwm depth" "audio"
+set "cs i pwm depth" "amplitude" -- 0
+insert "function" free --name "cs i pwm control law 2" --flow "CS-80"
+setting "cs i pwm control law 2" formula "min(1, 20 * x) * 0.2"
+modulate --name "cs i pwm control value to cs i pwm control law 2 x" "cs i pwm control" "value" "cs i pwm control law 2" "x" -- 0 1
+modulate --name "cs i pwm control law 2 out to cs i pwm depth amplitude" "cs i pwm control law 2" "out" "cs i pwm depth" "amplitude" -- 0.0 0.2
+combines "cs i pwm control law 2 out to cs i pwm depth amplitude" adds
+modulate --name "cs i pwm depth audio to cs i vco saw b phase" "cs i pwm depth" "audio" "cs i vco saw b" "phase" -- -1 1
+insert "control" free --name "cs i square control" --flow "CS-80"
+setting "cs i square control" type "choice"
+setting "cs i square control" label "I square"
+setting "cs i square control" category "Channel I, VCO"
+setting "cs i square control" description "The pulse, on or off; its width is PW's, swung by PWM."
+setting "cs i square control" options "off, on"
+set "cs i square control" "choice" -- 1
+insert "control" free --name "cs i saw control" --flow "CS-80"
+setting "cs i saw control" type "choice"
+setting "cs i saw control" label "I sawtooth"
+setting "cs i saw control" category "Channel I, VCO"
+setting "cs i saw control" description "The sawtooth, on or off."
+setting "cs i saw control" options "off, on"
+set "cs i saw control" "choice" -- 2
+insert "control" free --name "cs i noise control" --flow "CS-80"
+setting "cs i noise control" type "number"
+setting "cs i noise control" label "I noise"
+setting "cs i noise control" category "Channel I, VCO"
+setting "cs i noise control" description "From 0 to 10: white noise, beside the oscillator, about as loud as the saw at 10."
+setting "cs i noise control" lowest -- 0
+setting "cs i noise control" highest -- 10
+set "cs i noise control" "value" -- 0
+insert "control" free --name "cs i sine level control" --flow "CS-80"
+setting "cs i sine level control" type "number"
+setting "cs i sine level control" label "I sine"
+setting "cs i sine level control" category "Channel I, VCO"
+setting "cs i sine level control" description "From 0 to 10: a sine at the oscillator's pitch, mixed in after the filters, so it stays pure as they close; as loud as the saw at 10."
+setting "cs i sine level control" lowest -- 0
+setting "cs i sine level control" highest -- 10
+set "cs i sine level control" "value" -- 0
+insert "gain" free --name "cs i vco mix" --flow "CS-80"
+insert "gain" free --name "cs i vco saw on" --flow "CS-80"
+connect "cs i vco saw" "audio" "cs i vco saw on" "audio"
+modulate --name "cs i saw control option 2 to cs i vco saw on amplitude" "cs i saw control" "option 2" "cs i vco saw on" "amplitude" -- 0 1
+connect "cs i vco saw on" "audio" "cs i vco mix" "audio"
+insert "gain" free --name "cs i vco pulse on" --flow "CS-80"
+connect "cs i vco pulse" "audio" "cs i vco pulse on" "audio"
+modulate --name "cs i square control option 2 to cs i vco pulse on amplitude" "cs i square control" "option 2" "cs i vco pulse on" "amplitude" -- 0 1
+connect "cs i vco pulse on" "audio" "cs i vco mix" "audio"
+insert "gain" free --name "cs i noise level" --flow "CS-80"
+connect "cs noise" "audio" "cs i noise level" "audio"
+set "cs i noise level" "amplitude" -- 0
+insert "function" free --name "cs i noise control law" --flow "CS-80"
+setting "cs i noise control law" formula "1.2 * x"
+modulate --name "cs i noise control value to cs i noise control law x" "cs i noise control" "value" "cs i noise control law" "x" -- 0 1
+modulate --name "cs i noise control law out to cs i noise level amplitude" "cs i noise control law" "out" "cs i noise level" "amplitude" -- 0.0 1.2
+combines "cs i noise control law out to cs i noise level amplitude" adds
+connect "cs i noise level" "audio" "cs i vco mix" "audio"
+insert "high pass" free --name "cs i hpf" --flow "CS-80"
+insert "low pass" free --name "cs i lpf" --flow "CS-80"
+connect "cs i vco mix" "audio" "cs i hpf" "audio"
+connect "cs i hpf" "audio" "cs i lpf" "audio"
+insert "function" free --name "cs i cutoff octaves" --flow "CS-80"
+setting "cs i cutoff octaves" range any
+setting "cs i cutoff octaves" formula "2 ^ x"
+insert "control" free --name "cs i hpf cutoff control" --flow "CS-80"
+setting "cs i hpf cutoff control" type "number"
+setting "cs i hpf cutoff control" label "I HPF cutoff"
+setting "cs i hpf cutoff control" category "Channel I, VCF"
+setting "cs i hpf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4, following the keys, before the envelope, brilliance, and touch move it."
+setting "cs i hpf cutoff control" lowest -- 0
+setting "cs i hpf cutoff control" highest -- 10
+set "cs i hpf cutoff control" "value" -- 0
+set "cs i hpf" "cutoff" -- 0
+insert "function" free --name "cs i hpf cutoff control law" --flow "CS-80"
+setting "cs i hpf cutoff control law" formula "20 * 2 ^ (10 * x)"
+modulate --name "cs i hpf cutoff control value to cs i hpf cutoff control law x" "cs i hpf cutoff control" "value" "cs i hpf cutoff control law" "x" -- 0 1
+modulate --name "cs i hpf cutoff control law out to cs i hpf cutoff" "cs i hpf cutoff control law" "out" "cs i hpf" "cutoff" -- 20.0 20480.0
+combines "cs i hpf cutoff control law out to cs i hpf cutoff" adds
+modulate --name "cs i cutoff octaves out to cs i hpf cutoff" "cs i cutoff octaves" "out" "cs i hpf" "cutoff" -- 0.5 2
+combines "cs i cutoff octaves out to cs i hpf cutoff" multiplies
+setting "cs i hpf" "key tracking" 1
+insert "control" free --name "cs i hpf res control" --flow "CS-80"
+setting "cs i hpf res control" type "number"
+setting "cs i hpf res control" label "I HPF resonance"
+setting "cs i hpf res control" category "Channel I, VCF"
+setting "cs i hpf res control" description "From 0 to 10: a peak at the cutoff. At {value}, a Q of {0.5 * 60 ^ (value / 10)}."
+setting "cs i hpf res control" lowest -- 0
+setting "cs i hpf res control" highest -- 10
+set "cs i hpf res control" "value" -- 0
+set "cs i hpf" "Q" -- 0
+insert "function" free --name "cs i hpf res control law" --flow "CS-80"
+setting "cs i hpf res control law" formula "0.5 * 60 ^ x"
+modulate --name "cs i hpf res control value to cs i hpf res control law x" "cs i hpf res control" "value" "cs i hpf res control law" "x" -- 0 1
+modulate --name "cs i hpf res control law out to cs i hpf Q" "cs i hpf res control law" "out" "cs i hpf" "Q" -- 0.5 30.0
+combines "cs i hpf res control law out to cs i hpf Q" adds
+insert "control" free --name "cs i lpf cutoff control" --flow "CS-80"
+setting "cs i lpf cutoff control" type "number"
+setting "cs i lpf cutoff control" label "I LPF cutoff"
+setting "cs i lpf cutoff control" category "Channel I, VCF"
+setting "cs i lpf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4, following the keys, before the envelope, brilliance, and touch move it."
+setting "cs i lpf cutoff control" lowest -- 0
+setting "cs i lpf cutoff control" highest -- 10
+set "cs i lpf cutoff control" "value" -- 6
+set "cs i lpf" "cutoff" -- 0
+insert "function" free --name "cs i lpf cutoff control law" --flow "CS-80"
+setting "cs i lpf cutoff control law" formula "20 * 2 ^ (10 * x)"
+modulate --name "cs i lpf cutoff control value to cs i lpf cutoff control law x" "cs i lpf cutoff control" "value" "cs i lpf cutoff control law" "x" -- 0 1
+modulate --name "cs i lpf cutoff control law out to cs i lpf cutoff" "cs i lpf cutoff control law" "out" "cs i lpf" "cutoff" -- 20.0 20480.0
+combines "cs i lpf cutoff control law out to cs i lpf cutoff" adds
+modulate --name "cs i cutoff octaves out to cs i lpf cutoff" "cs i cutoff octaves" "out" "cs i lpf" "cutoff" -- 0.5 2
+combines "cs i cutoff octaves out to cs i lpf cutoff" multiplies
+setting "cs i lpf" "key tracking" 1
+insert "control" free --name "cs i lpf res control" --flow "CS-80"
+setting "cs i lpf res control" type "number"
+setting "cs i lpf res control" label "I LPF resonance"
+setting "cs i lpf res control" category "Channel I, VCF"
+setting "cs i lpf res control" description "From 0 to 10: a peak at the cutoff. At {value}, a Q of {0.5 * 60 ^ (value / 10)}."
+setting "cs i lpf res control" lowest -- 0
+setting "cs i lpf res control" highest -- 10
+set "cs i lpf res control" "value" -- 2
+set "cs i lpf" "Q" -- 0
+insert "function" free --name "cs i lpf res control law" --flow "CS-80"
+setting "cs i lpf res control law" formula "0.5 * 60 ^ x"
+modulate --name "cs i lpf res control value to cs i lpf res control law x" "cs i lpf res control" "value" "cs i lpf res control law" "x" -- 0 1
+modulate --name "cs i lpf res control law out to cs i lpf Q" "cs i lpf res control law" "out" "cs i lpf" "Q" -- 0.5 30.0
+combines "cs i lpf res control law out to cs i lpf Q" adds
+insert "control" free --name "cs i il control" --flow "CS-80"
+setting "cs i il control" type "number"
+setting "cs i il control" label "I IL"
+setting "cs i il control" category "Channel I, VCF"
+setting "cs i il control" description "From 0 to 10, the initial level: how far below the cutoff the envelope starts, and returns to after the key. At {value}, {0.5 * value} octaves below."
+setting "cs i il control" lowest -- 0
+setting "cs i il control" highest -- 10
+set "cs i il control" "value" -- 4
+insert "control" free --name "cs i al control" --flow "CS-80"
+setting "cs i al control" type "number"
+setting "cs i al control" label "I AL"
+setting "cs i al control" category "Channel I, VCF"
+setting "cs i al control" description "From 0 to 10, the attack level: how far above the cutoff the attack takes it, before the decay brings it to the cutoff. At {value}, {0.5 * value} octaves above."
+setting "cs i al control" lowest -- 0
+setting "cs i al control" highest -- 10
+set "cs i al control" "value" -- 4
+insert "control" free --name "cs i vcf attack control" --flow "CS-80"
+setting "cs i vcf attack control" type "number"
+setting "cs i vcf attack control" label "I VCF attack"
+setting "cs i vcf attack control" category "Channel I, VCF"
+setting "cs i vcf attack control" description "From 0 to 10: from 1 millisecond to 3 seconds. At {value}, {0.001 * 3000 ^ (value / 10)} seconds."
+setting "cs i vcf attack control" lowest -- 0
+setting "cs i vcf attack control" highest -- 10
+set "cs i vcf attack control" "value" -- 3
+insert "control" free --name "cs i vcf decay control" --flow "CS-80"
+setting "cs i vcf decay control" type "number"
+setting "cs i vcf decay control" label "I VCF decay"
+setting "cs i vcf decay control" category "Channel I, VCF"
+setting "cs i vcf decay control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs i vcf decay control" lowest -- 0
+setting "cs i vcf decay control" highest -- 10
+set "cs i vcf decay control" "value" -- 5
+insert "control" free --name "cs i vcf release control" --flow "CS-80"
+setting "cs i vcf release control" type "number"
+setting "cs i vcf release control" label "I VCF release"
+setting "cs i vcf release control" category "Channel I, VCF"
+setting "cs i vcf release control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs i vcf release control" lowest -- 0
+setting "cs i vcf release control" highest -- 10
+set "cs i vcf release control" "value" -- 5
+insert "envelope" free --name "cs i vcf held" --flow "CS-80"
+insert "envelope" free --name "cs i vcf peak" --flow "CS-80"
+set "cs i vcf held" "attack" -- 0
+set "cs i vcf held" "decay" -- 0
+set "cs i vcf held" "release" -- 0
+set "cs i vcf held" "sustain" -- 1
+setting "cs i vcf held" "decay shape" exponential
+setting "cs i vcf held" "release shape" exponential
+insert "function" free --name "cs i vcf attack control law" --flow "CS-80"
+setting "cs i vcf attack control law" formula "0.001 * 3000 ^ x"
+modulate --name "cs i vcf attack control value to cs i vcf attack control law x" "cs i vcf attack control" "value" "cs i vcf attack control law" "x" -- 0 1
+modulate --name "cs i vcf attack control law out to cs i vcf held attack" "cs i vcf attack control law" "out" "cs i vcf held" "attack" -- 0.001 3.0
+combines "cs i vcf attack control law out to cs i vcf held attack" adds
+set "cs i vcf peak" "attack" -- 0
+set "cs i vcf peak" "decay" -- 0
+set "cs i vcf peak" "release" -- 0
+set "cs i vcf peak" "sustain" -- 0
+setting "cs i vcf peak" "decay shape" exponential
+setting "cs i vcf peak" "release shape" exponential
+insert "function" free --name "cs i vcf attack control law 2" --flow "CS-80"
+setting "cs i vcf attack control law 2" formula "0.001 * 3000 ^ x"
+modulate --name "cs i vcf attack control value to cs i vcf attack control law 2 x" "cs i vcf attack control" "value" "cs i vcf attack control law 2" "x" -- 0 1
+modulate --name "cs i vcf attack control law 2 out to cs i vcf peak attack" "cs i vcf attack control law 2" "out" "cs i vcf peak" "attack" -- 0.001 3.0
+combines "cs i vcf attack control law 2 out to cs i vcf peak attack" adds
+insert "function" free --name "cs i vcf decay control law" --flow "CS-80"
+setting "cs i vcf decay control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs i vcf decay control value to cs i vcf decay control law x" "cs i vcf decay control" "value" "cs i vcf decay control law" "x" -- 0 1
+modulate --name "cs i vcf decay control law out to cs i vcf peak decay" "cs i vcf decay control law" "out" "cs i vcf peak" "decay" -- 0.01 10.0
+combines "cs i vcf decay control law out to cs i vcf peak decay" adds
+insert "function" free --name "cs i vcf decay control law 2" --flow "CS-80"
+setting "cs i vcf decay control law 2" formula "0.01 * 1000 ^ x"
+modulate --name "cs i vcf decay control value to cs i vcf decay control law 2 x" "cs i vcf decay control" "value" "cs i vcf decay control law 2" "x" -- 0 1
+modulate --name "cs i vcf decay control law 2 out to cs i vcf peak release" "cs i vcf decay control law 2" "out" "cs i vcf peak" "release" -- 0.01 10.0
+combines "cs i vcf decay control law 2 out to cs i vcf peak release" adds
+insert "function" free --name "cs i vcf release control law" --flow "CS-80"
+setting "cs i vcf release control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs i vcf release control value to cs i vcf release control law x" "cs i vcf release control" "value" "cs i vcf release control law" "x" -- 0 1
+modulate --name "cs i vcf release control law out to cs i vcf held release" "cs i vcf release control law" "out" "cs i vcf held" "release" -- 0.01 10.0
+combines "cs i vcf release control law out to cs i vcf held release" adds
+insert "function" free --name "cs i il control law" --flow "CS-80"
+setting "cs i il control law" formula "0 - 5 * x"
+modulate --name "cs i il control value to cs i il control law x" "cs i il control" "value" "cs i il control law" "x" -- 0 1
+modulate --name "cs i il control law out to cs i cutoff octaves x" "cs i il control law" "out" "cs i cutoff octaves" "x" -- -5.0 0.0
+combines "cs i il control law out to cs i cutoff octaves x" adds
+insert "gain" free --name "cs i il depth" --flow "CS-80"
+connect "cs i vcf held" "level" "cs i il depth" "audio"
+set "cs i il depth" "amplitude" -- 0
+insert "function" free --name "cs i il control law 2" --flow "CS-80"
+setting "cs i il control law 2" formula "x"
+modulate --name "cs i il control value to cs i il control law 2 x" "cs i il control" "value" "cs i il control law 2" "x" -- 0 1
+modulate --name "cs i il control law 2 out to cs i il depth amplitude" "cs i il control law 2" "out" "cs i il depth" "amplitude" -- 0.0 1.0
+combines "cs i il control law 2 out to cs i il depth amplitude" adds
+modulate --name "cs i il depth audio to cs i cutoff octaves x" "cs i il depth" "audio" "cs i cutoff octaves" "x" -- -5 5
+insert "gain" free --name "cs i al depth" --flow "CS-80"
+connect "cs i vcf peak" "level" "cs i al depth" "audio"
+set "cs i al depth" "amplitude" -- 0
+insert "function" free --name "cs i al control law" --flow "CS-80"
+setting "cs i al control law" formula "x"
+modulate --name "cs i al control value to cs i al control law x" "cs i al control" "value" "cs i al control law" "x" -- 0 1
+modulate --name "cs i al control law out to cs i al depth amplitude" "cs i al control law" "out" "cs i al depth" "amplitude" -- 0.0 1.0
+combines "cs i al control law out to cs i al depth amplitude" adds
+modulate --name "cs i al depth audio to cs i cutoff octaves x" "cs i al depth" "audio" "cs i cutoff octaves" "x" -- -5 5
+insert "control" free --name "cs i brilliance control" --flow "CS-80"
+setting "cs i brilliance control" type "number"
+setting "cs i brilliance control" label "I brilliance"
+setting "cs i brilliance control" category "Channel I, VCA"
+setting "cs i brilliance control" description "From -5 to 5: this channel's cutoffs. At {value}, {0.5 * value} octaves."
+setting "cs i brilliance control" lowest -- -5
+setting "cs i brilliance control" highest -- 5
+set "cs i brilliance control" "value" -- 0
+modulate --name "cs i brilliance control value to cs i cutoff octaves x" "cs i brilliance control" "value" "cs i cutoff octaves" "x" -- -2.5 2.5
+modulate --name "cs initial brilliance depth audio to cs i cutoff octaves x" "cs initial brilliance depth" "audio" "cs i cutoff octaves" "x" -- -3 3
+modulate --name "cs after brilliance depth audio to cs i cutoff octaves x" "cs after brilliance depth" "audio" "cs i cutoff octaves" "x" -- -3 3
+modulate --name "cs sub vcf depth audio to cs i cutoff octaves x" "cs sub vcf depth" "audio" "cs i cutoff octaves" "x" -- -4 4
+insert "gain" free --name "cs i sine level gain" --flow "CS-80"
+connect "cs i sine" "audio" "cs i sine level gain" "audio"
+set "cs i sine level gain" "amplitude" -- 0
+insert "function" free --name "cs i sine level control law" --flow "CS-80"
+setting "cs i sine level control law" formula "x"
+modulate --name "cs i sine level control value to cs i sine level control law x" "cs i sine level control" "value" "cs i sine level control law" "x" -- 0 1
+modulate --name "cs i sine level control law out to cs i sine level gain amplitude" "cs i sine level control law" "out" "cs i sine level gain" "amplitude" -- 0.0 1.0
+combines "cs i sine level control law out to cs i sine level gain amplitude" adds
+insert "gain" free --name "cs i vca" --flow "CS-80"
+connect "cs i lpf" "audio" "cs i vca" "audio"
+connect "cs i sine level gain" "audio" "cs i vca" "audio"
+insert "envelope" free --name "cs i vca env" --flow "CS-80"
+set "cs i vca env" "attack" -- 0
+set "cs i vca env" "decay" -- 0
+set "cs i vca env" "sustain" -- 0
+set "cs i vca env" "release" -- 0
+setting "cs i vca env" "decay shape" exponential
+setting "cs i vca env" "release shape" exponential
+modulate --name "cs i vca env level to cs i vca amplitude" "cs i vca env" "level" "cs i vca" "amplitude" -- 0 1
+insert "control" free --name "cs i level control" --flow "CS-80"
+setting "cs i level control" type "number"
+setting "cs i level control" label "I level"
+setting "cs i level control" category "Channel I, VCA"
+setting "cs i level control" description "From 0 to 10: this channel's loudness, at full at 10. At {value}, {20 * log10(value / 10 + 0.000001)} dB."
+setting "cs i level control" lowest -- 0
+setting "cs i level control" highest -- 10
+set "cs i level control" "value" -- 10
+insert "function" free --name "cs i level control law" --flow "CS-80"
+setting "cs i level control law" formula "x"
+modulate --name "cs i level control value to cs i level control law x" "cs i level control" "value" "cs i level control law" "x" -- 0 1
+modulate --name "cs i level control law out to cs i vca amplitude" "cs i level control law" "out" "cs i vca" "amplitude" -- 0.0 1.0
+combines "cs i level control law out to cs i vca amplitude" multiplies
+insert "control" free --name "cs i vca attack control" --flow "CS-80"
+setting "cs i vca attack control" type "number"
+setting "cs i vca attack control" label "I VCA attack"
+setting "cs i vca attack control" category "Channel I, VCA"
+setting "cs i vca attack control" description "From 0 to 10: from 1 millisecond to 3 seconds. At {value}, {0.001 * 3000 ^ (value / 10)} seconds."
+setting "cs i vca attack control" lowest -- 0
+setting "cs i vca attack control" highest -- 10
+set "cs i vca attack control" "value" -- 1
+insert "function" free --name "cs i vca attack control law" --flow "CS-80"
+setting "cs i vca attack control law" formula "0.001 * 3000 ^ x"
+modulate --name "cs i vca attack control value to cs i vca attack control law x" "cs i vca attack control" "value" "cs i vca attack control law" "x" -- 0 1
+modulate --name "cs i vca attack control law out to cs i vca env attack" "cs i vca attack control law" "out" "cs i vca env" "attack" -- 0.001 3.0
+combines "cs i vca attack control law out to cs i vca env attack" adds
+insert "control" free --name "cs i vca decay control" --flow "CS-80"
+setting "cs i vca decay control" type "number"
+setting "cs i vca decay control" label "I VCA decay"
+setting "cs i vca decay control" category "Channel I, VCA"
+setting "cs i vca decay control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs i vca decay control" lowest -- 0
+setting "cs i vca decay control" highest -- 10
+set "cs i vca decay control" "value" -- 5
+insert "function" free --name "cs i vca decay control law" --flow "CS-80"
+setting "cs i vca decay control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs i vca decay control value to cs i vca decay control law x" "cs i vca decay control" "value" "cs i vca decay control law" "x" -- 0 1
+modulate --name "cs i vca decay control law out to cs i vca env decay" "cs i vca decay control law" "out" "cs i vca env" "decay" -- 0.01 10.0
+combines "cs i vca decay control law out to cs i vca env decay" adds
+insert "control" free --name "cs i vca sustain control" --flow "CS-80"
+setting "cs i vca sustain control" type "number"
+setting "cs i vca sustain control" label "I VCA sustain"
+setting "cs i vca sustain control" category "Channel I, VCA"
+setting "cs i vca sustain control" description "From 0 to 10: where the loudness stays while the key is held. At {value}, {20 * log10(value / 10 + 0.000001)} dB."
+setting "cs i vca sustain control" lowest -- 0
+setting "cs i vca sustain control" highest -- 10
+set "cs i vca sustain control" "value" -- 8
+insert "function" free --name "cs i vca sustain control law" --flow "CS-80"
+setting "cs i vca sustain control law" formula "x"
+modulate --name "cs i vca sustain control value to cs i vca sustain control law x" "cs i vca sustain control" "value" "cs i vca sustain control law" "x" -- 0 1
+modulate --name "cs i vca sustain control law out to cs i vca env sustain" "cs i vca sustain control law" "out" "cs i vca env" "sustain" -- 0.0 1.0
+combines "cs i vca sustain control law out to cs i vca env sustain" adds
+insert "control" free --name "cs i vca release control" --flow "CS-80"
+setting "cs i vca release control" type "number"
+setting "cs i vca release control" label "I VCA release"
+setting "cs i vca release control" category "Channel I, VCA"
+setting "cs i vca release control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs i vca release control" lowest -- 0
+setting "cs i vca release control" highest -- 10
+set "cs i vca release control" "value" -- 4
+insert "function" free --name "cs i vca release control law" --flow "CS-80"
+setting "cs i vca release control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs i vca release control value to cs i vca release control law x" "cs i vca release control" "value" "cs i vca release control law" "x" -- 0 1
+modulate --name "cs i vca release control law out to cs i vca env release" "cs i vca release control law" "out" "cs i vca env" "release" -- 0.01 10.0
+combines "cs i vca release control law out to cs i vca env release" adds
+modulate --name "cs initial level depth audio to cs i vca dB" "cs initial level depth" "audio" "cs i vca" "dB" -- -24 24
+insert "function" free --name "cs initial level control law 2" --flow "CS-80"
+setting "cs initial level control law 2" formula "0 - 24 * x"
+modulate --name "cs initial level control value to cs initial level control law 2 x" "cs initial level control" "value" "cs initial level control law 2" "x" -- 0 1
+modulate --name "cs initial level control law 2 out to cs i vca dB" "cs initial level control law 2" "out" "cs i vca" "dB" -- -24.0 0.0
+combines "cs initial level control law 2 out to cs i vca dB" adds
+modulate --name "cs after level depth audio to cs i vca dB" "cs after level depth" "audio" "cs i vca" "dB" -- -12 12
+modulate --name "cs sub vca depth audio to cs i vca dB" "cs sub vca depth" "audio" "cs i vca" "dB" -- -12 12
+connect "cs i vca" "audio" "cs mixer" "audio"
+insert "wavetable" free --name "cs ii vco saw" --flow "CS-80"
+voicing "cs ii vco saw" per-voice
+setting "cs ii vco saw" "key tracking" 1
+setting "cs ii vco saw" retrigger "free running"
+table wave "cs ii vco saw" "2 * x - 1" --frames 1
+insert "wavetable" free --name "cs ii vco saw b" --flow "CS-80"
+voicing "cs ii vco saw b" per-voice
+setting "cs ii vco saw b" "key tracking" 1
+setting "cs ii vco saw b" retrigger "free running"
+table wave "cs ii vco saw b" "2 * x - 1" --frames 1
+set "cs ii vco saw b" "phase" -- 0.5
+insert "gain" free --name "cs ii vco saw b flipped" --flow "CS-80"
+connect "cs ii vco saw b" "audio" "cs ii vco saw b flipped" "audio"
+set "cs ii vco saw b flipped" "amplitude" -- -1
+insert "gain" free --name "cs ii vco pulse" --flow "CS-80"
+connect "cs ii vco saw" "audio" "cs ii vco pulse" "audio"
+connect "cs ii vco saw b flipped" "audio" "cs ii vco pulse" "audio"
+insert "wavetable" free --name "cs ii sine" --flow "CS-80"
+voicing "cs ii sine" per-voice
+setting "cs ii sine" "key tracking" 1
+setting "cs ii sine" retrigger "free running"
+table wave "cs ii sine" "sin(tau * x)" --frames 1
+insert "control" free --name "cs ii feet control" --flow "CS-80"
+setting "cs ii feet control" type "choice"
+setting "cs ii feet control" label "II feet"
+setting "cs ii feet control" category "Channel II, VCO"
+setting "cs ii feet control" description "The octave, in feet as organ stops are: 8' plays the key as written, 16' an octave below, 4' and 2' one and two above."
+setting "cs ii feet control" options "16', 8', 4', 2'"
+set "cs ii feet control" "choice" -- 2
+modulate --name "cs ii feet control choice to cs ii vco saw pitch" "cs ii feet control" "choice" "cs ii vco saw" "pitch" -- -12 24
+modulate --name "cs pitch out to cs ii vco saw pitch" "cs pitch" "out" "cs ii vco saw" "pitch" -- -1 1
+modulate --name "cs ii feet control choice to cs ii vco saw b pitch" "cs ii feet control" "choice" "cs ii vco saw b" "pitch" -- -12 24
+modulate --name "cs pitch out to cs ii vco saw b pitch" "cs pitch" "out" "cs ii vco saw b" "pitch" -- -1 1
+modulate --name "cs ii feet control choice to cs ii sine pitch" "cs ii feet control" "choice" "cs ii sine" "pitch" -- -12 24
+modulate --name "cs pitch out to cs ii sine pitch" "cs pitch" "out" "cs ii sine" "pitch" -- -1 1
+insert "control" free --name "cs ii pwm control" --flow "CS-80"
+setting "cs ii pwm control" type "number"
+setting "cs ii pwm control" label "II PWM"
+setting "cs ii pwm control" category "Channel II, VCO"
+setting "cs ii pwm control" description "From 0 to 10: the speed of the sine that swings the pulse's width, 0 holding it still. At {value}, {if(value > 0, 0.1 * 100 ^ (value / 10), 0)} Hz."
+setting "cs ii pwm control" lowest -- 0
+setting "cs ii pwm control" highest -- 10
+set "cs ii pwm control" "value" -- 0
+insert "control" free --name "cs ii pw control" --flow "CS-80"
+setting "cs ii pw control" type "number"
+setting "cs ii pw control" label "II PW"
+setting "cs ii pw control" category "Channel II, VCO"
+setting "cs ii pw control" description "From 0 to 10: the pulse's width, a square at 0 and 5 percent at 10. At {value}, {50 - 4.5 * value} percent."
+setting "cs ii pw control" lowest -- 0
+setting "cs ii pw control" highest -- 10
+set "cs ii pw control" "value" -- 0
+insert "function" free --name "cs ii pw control law" --flow "CS-80"
+setting "cs ii pw control law" formula "0 - 0.45 * x"
+modulate --name "cs ii pw control value to cs ii pw control law x" "cs ii pw control" "value" "cs ii pw control law" "x" -- 0 1
+modulate --name "cs ii pw control law out to cs ii vco saw b phase" "cs ii pw control law" "out" "cs ii vco saw b" "phase" -- -0.45 0.0
+combines "cs ii pw control law out to cs ii vco saw b phase" adds
+insert "sine" free --name "cs ii pwm sine" --flow "CS-80"
+set "cs ii pwm sine" "frequency" -- 0
+insert "function" free --name "cs ii pwm control law" --flow "CS-80"
+setting "cs ii pwm control law" formula "0.1 * 100 ^ x"
+modulate --name "cs ii pwm control value to cs ii pwm control law x" "cs ii pwm control" "value" "cs ii pwm control law" "x" -- 0 1
+modulate --name "cs ii pwm control law out to cs ii pwm sine frequency" "cs ii pwm control law" "out" "cs ii pwm sine" "frequency" -- 0.1 10.0
+combines "cs ii pwm control law out to cs ii pwm sine frequency" adds
+insert "gain" free --name "cs ii pwm depth" --flow "CS-80"
+connect "cs ii pwm sine" "audio" "cs ii pwm depth" "audio"
+set "cs ii pwm depth" "amplitude" -- 0
+insert "function" free --name "cs ii pwm control law 2" --flow "CS-80"
+setting "cs ii pwm control law 2" formula "min(1, 20 * x) * 0.2"
+modulate --name "cs ii pwm control value to cs ii pwm control law 2 x" "cs ii pwm control" "value" "cs ii pwm control law 2" "x" -- 0 1
+modulate --name "cs ii pwm control law 2 out to cs ii pwm depth amplitude" "cs ii pwm control law 2" "out" "cs ii pwm depth" "amplitude" -- 0.0 0.2
+combines "cs ii pwm control law 2 out to cs ii pwm depth amplitude" adds
+modulate --name "cs ii pwm depth audio to cs ii vco saw b phase" "cs ii pwm depth" "audio" "cs ii vco saw b" "phase" -- -1 1
+insert "control" free --name "cs ii square control" --flow "CS-80"
+setting "cs ii square control" type "choice"
+setting "cs ii square control" label "II square"
+setting "cs ii square control" category "Channel II, VCO"
+setting "cs ii square control" description "The pulse, on or off; its width is PW's, swung by PWM."
+setting "cs ii square control" options "off, on"
+set "cs ii square control" "choice" -- 2
+insert "control" free --name "cs ii saw control" --flow "CS-80"
+setting "cs ii saw control" type "choice"
+setting "cs ii saw control" label "II sawtooth"
+setting "cs ii saw control" category "Channel II, VCO"
+setting "cs ii saw control" description "The sawtooth, on or off."
+setting "cs ii saw control" options "off, on"
+set "cs ii saw control" "choice" -- 1
+insert "control" free --name "cs ii noise control" --flow "CS-80"
+setting "cs ii noise control" type "number"
+setting "cs ii noise control" label "II noise"
+setting "cs ii noise control" category "Channel II, VCO"
+setting "cs ii noise control" description "From 0 to 10: white noise, beside the oscillator, about as loud as the saw at 10."
+setting "cs ii noise control" lowest -- 0
+setting "cs ii noise control" highest -- 10
+set "cs ii noise control" "value" -- 0
+insert "control" free --name "cs ii sine level control" --flow "CS-80"
+setting "cs ii sine level control" type "number"
+setting "cs ii sine level control" label "II sine"
+setting "cs ii sine level control" category "Channel II, VCO"
+setting "cs ii sine level control" description "From 0 to 10: a sine at the oscillator's pitch, mixed in after the filters, so it stays pure as they close; as loud as the saw at 10."
+setting "cs ii sine level control" lowest -- 0
+setting "cs ii sine level control" highest -- 10
+set "cs ii sine level control" "value" -- 0
+insert "gain" free --name "cs ii vco mix" --flow "CS-80"
+insert "gain" free --name "cs ii vco saw on" --flow "CS-80"
+connect "cs ii vco saw" "audio" "cs ii vco saw on" "audio"
+modulate --name "cs ii saw control option 2 to cs ii vco saw on amplitude" "cs ii saw control" "option 2" "cs ii vco saw on" "amplitude" -- 0 1
+connect "cs ii vco saw on" "audio" "cs ii vco mix" "audio"
+insert "gain" free --name "cs ii vco pulse on" --flow "CS-80"
+connect "cs ii vco pulse" "audio" "cs ii vco pulse on" "audio"
+modulate --name "cs ii square control option 2 to cs ii vco pulse on amplitude" "cs ii square control" "option 2" "cs ii vco pulse on" "amplitude" -- 0 1
+connect "cs ii vco pulse on" "audio" "cs ii vco mix" "audio"
+insert "gain" free --name "cs ii noise level" --flow "CS-80"
+connect "cs noise" "audio" "cs ii noise level" "audio"
+set "cs ii noise level" "amplitude" -- 0
+insert "function" free --name "cs ii noise control law" --flow "CS-80"
+setting "cs ii noise control law" formula "1.2 * x"
+modulate --name "cs ii noise control value to cs ii noise control law x" "cs ii noise control" "value" "cs ii noise control law" "x" -- 0 1
+modulate --name "cs ii noise control law out to cs ii noise level amplitude" "cs ii noise control law" "out" "cs ii noise level" "amplitude" -- 0.0 1.2
+combines "cs ii noise control law out to cs ii noise level amplitude" adds
+connect "cs ii noise level" "audio" "cs ii vco mix" "audio"
+insert "high pass" free --name "cs ii hpf" --flow "CS-80"
+insert "low pass" free --name "cs ii lpf" --flow "CS-80"
+connect "cs ii vco mix" "audio" "cs ii hpf" "audio"
+connect "cs ii hpf" "audio" "cs ii lpf" "audio"
+insert "function" free --name "cs ii cutoff octaves" --flow "CS-80"
+setting "cs ii cutoff octaves" range any
+setting "cs ii cutoff octaves" formula "2 ^ x"
+insert "control" free --name "cs ii hpf cutoff control" --flow "CS-80"
+setting "cs ii hpf cutoff control" type "number"
+setting "cs ii hpf cutoff control" label "II HPF cutoff"
+setting "cs ii hpf cutoff control" category "Channel II, VCF"
+setting "cs ii hpf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4, following the keys, before the envelope, brilliance, and touch move it."
+setting "cs ii hpf cutoff control" lowest -- 0
+setting "cs ii hpf cutoff control" highest -- 10
+set "cs ii hpf cutoff control" "value" -- 0
+set "cs ii hpf" "cutoff" -- 0
+insert "function" free --name "cs ii hpf cutoff control law" --flow "CS-80"
+setting "cs ii hpf cutoff control law" formula "20 * 2 ^ (10 * x)"
+modulate --name "cs ii hpf cutoff control value to cs ii hpf cutoff control law x" "cs ii hpf cutoff control" "value" "cs ii hpf cutoff control law" "x" -- 0 1
+modulate --name "cs ii hpf cutoff control law out to cs ii hpf cutoff" "cs ii hpf cutoff control law" "out" "cs ii hpf" "cutoff" -- 20.0 20480.0
+combines "cs ii hpf cutoff control law out to cs ii hpf cutoff" adds
+modulate --name "cs ii cutoff octaves out to cs ii hpf cutoff" "cs ii cutoff octaves" "out" "cs ii hpf" "cutoff" -- 0.5 2
+combines "cs ii cutoff octaves out to cs ii hpf cutoff" multiplies
+setting "cs ii hpf" "key tracking" 1
+insert "control" free --name "cs ii hpf res control" --flow "CS-80"
+setting "cs ii hpf res control" type "number"
+setting "cs ii hpf res control" label "II HPF resonance"
+setting "cs ii hpf res control" category "Channel II, VCF"
+setting "cs ii hpf res control" description "From 0 to 10: a peak at the cutoff. At {value}, a Q of {0.5 * 60 ^ (value / 10)}."
+setting "cs ii hpf res control" lowest -- 0
+setting "cs ii hpf res control" highest -- 10
+set "cs ii hpf res control" "value" -- 0
+set "cs ii hpf" "Q" -- 0
+insert "function" free --name "cs ii hpf res control law" --flow "CS-80"
+setting "cs ii hpf res control law" formula "0.5 * 60 ^ x"
+modulate --name "cs ii hpf res control value to cs ii hpf res control law x" "cs ii hpf res control" "value" "cs ii hpf res control law" "x" -- 0 1
+modulate --name "cs ii hpf res control law out to cs ii hpf Q" "cs ii hpf res control law" "out" "cs ii hpf" "Q" -- 0.5 30.0
+combines "cs ii hpf res control law out to cs ii hpf Q" adds
+insert "control" free --name "cs ii lpf cutoff control" --flow "CS-80"
+setting "cs ii lpf cutoff control" type "number"
+setting "cs ii lpf cutoff control" label "II LPF cutoff"
+setting "cs ii lpf cutoff control" category "Channel II, VCF"
+setting "cs ii lpf cutoff control" description "From 0 to 10, each step an octave: at {value}, {20 * 2 ^ value} Hz at A 4, following the keys, before the envelope, brilliance, and touch move it."
+setting "cs ii lpf cutoff control" lowest -- 0
+setting "cs ii lpf cutoff control" highest -- 10
+set "cs ii lpf cutoff control" "value" -- 6
+set "cs ii lpf" "cutoff" -- 0
+insert "function" free --name "cs ii lpf cutoff control law" --flow "CS-80"
+setting "cs ii lpf cutoff control law" formula "20 * 2 ^ (10 * x)"
+modulate --name "cs ii lpf cutoff control value to cs ii lpf cutoff control law x" "cs ii lpf cutoff control" "value" "cs ii lpf cutoff control law" "x" -- 0 1
+modulate --name "cs ii lpf cutoff control law out to cs ii lpf cutoff" "cs ii lpf cutoff control law" "out" "cs ii lpf" "cutoff" -- 20.0 20480.0
+combines "cs ii lpf cutoff control law out to cs ii lpf cutoff" adds
+modulate --name "cs ii cutoff octaves out to cs ii lpf cutoff" "cs ii cutoff octaves" "out" "cs ii lpf" "cutoff" -- 0.5 2
+combines "cs ii cutoff octaves out to cs ii lpf cutoff" multiplies
+setting "cs ii lpf" "key tracking" 1
+insert "control" free --name "cs ii lpf res control" --flow "CS-80"
+setting "cs ii lpf res control" type "number"
+setting "cs ii lpf res control" label "II LPF resonance"
+setting "cs ii lpf res control" category "Channel II, VCF"
+setting "cs ii lpf res control" description "From 0 to 10: a peak at the cutoff. At {value}, a Q of {0.5 * 60 ^ (value / 10)}."
+setting "cs ii lpf res control" lowest -- 0
+setting "cs ii lpf res control" highest -- 10
+set "cs ii lpf res control" "value" -- 2
+set "cs ii lpf" "Q" -- 0
+insert "function" free --name "cs ii lpf res control law" --flow "CS-80"
+setting "cs ii lpf res control law" formula "0.5 * 60 ^ x"
+modulate --name "cs ii lpf res control value to cs ii lpf res control law x" "cs ii lpf res control" "value" "cs ii lpf res control law" "x" -- 0 1
+modulate --name "cs ii lpf res control law out to cs ii lpf Q" "cs ii lpf res control law" "out" "cs ii lpf" "Q" -- 0.5 30.0
+combines "cs ii lpf res control law out to cs ii lpf Q" adds
+insert "control" free --name "cs ii il control" --flow "CS-80"
+setting "cs ii il control" type "number"
+setting "cs ii il control" label "II IL"
+setting "cs ii il control" category "Channel II, VCF"
+setting "cs ii il control" description "From 0 to 10, the initial level: how far below the cutoff the envelope starts, and returns to after the key. At {value}, {0.5 * value} octaves below."
+setting "cs ii il control" lowest -- 0
+setting "cs ii il control" highest -- 10
+set "cs ii il control" "value" -- 4
+insert "control" free --name "cs ii al control" --flow "CS-80"
+setting "cs ii al control" type "number"
+setting "cs ii al control" label "II AL"
+setting "cs ii al control" category "Channel II, VCF"
+setting "cs ii al control" description "From 0 to 10, the attack level: how far above the cutoff the attack takes it, before the decay brings it to the cutoff. At {value}, {0.5 * value} octaves above."
+setting "cs ii al control" lowest -- 0
+setting "cs ii al control" highest -- 10
+set "cs ii al control" "value" -- 4
+insert "control" free --name "cs ii vcf attack control" --flow "CS-80"
+setting "cs ii vcf attack control" type "number"
+setting "cs ii vcf attack control" label "II VCF attack"
+setting "cs ii vcf attack control" category "Channel II, VCF"
+setting "cs ii vcf attack control" description "From 0 to 10: from 1 millisecond to 3 seconds. At {value}, {0.001 * 3000 ^ (value / 10)} seconds."
+setting "cs ii vcf attack control" lowest -- 0
+setting "cs ii vcf attack control" highest -- 10
+set "cs ii vcf attack control" "value" -- 3
+insert "control" free --name "cs ii vcf decay control" --flow "CS-80"
+setting "cs ii vcf decay control" type "number"
+setting "cs ii vcf decay control" label "II VCF decay"
+setting "cs ii vcf decay control" category "Channel II, VCF"
+setting "cs ii vcf decay control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs ii vcf decay control" lowest -- 0
+setting "cs ii vcf decay control" highest -- 10
+set "cs ii vcf decay control" "value" -- 5
+insert "control" free --name "cs ii vcf release control" --flow "CS-80"
+setting "cs ii vcf release control" type "number"
+setting "cs ii vcf release control" label "II VCF release"
+setting "cs ii vcf release control" category "Channel II, VCF"
+setting "cs ii vcf release control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs ii vcf release control" lowest -- 0
+setting "cs ii vcf release control" highest -- 10
+set "cs ii vcf release control" "value" -- 5
+insert "envelope" free --name "cs ii vcf held" --flow "CS-80"
+insert "envelope" free --name "cs ii vcf peak" --flow "CS-80"
+set "cs ii vcf held" "attack" -- 0
+set "cs ii vcf held" "decay" -- 0
+set "cs ii vcf held" "release" -- 0
+set "cs ii vcf held" "sustain" -- 1
+setting "cs ii vcf held" "decay shape" exponential
+setting "cs ii vcf held" "release shape" exponential
+insert "function" free --name "cs ii vcf attack control law" --flow "CS-80"
+setting "cs ii vcf attack control law" formula "0.001 * 3000 ^ x"
+modulate --name "cs ii vcf attack control value to cs ii vcf attack control law x" "cs ii vcf attack control" "value" "cs ii vcf attack control law" "x" -- 0 1
+modulate --name "cs ii vcf attack control law out to cs ii vcf held attack" "cs ii vcf attack control law" "out" "cs ii vcf held" "attack" -- 0.001 3.0
+combines "cs ii vcf attack control law out to cs ii vcf held attack" adds
+set "cs ii vcf peak" "attack" -- 0
+set "cs ii vcf peak" "decay" -- 0
+set "cs ii vcf peak" "release" -- 0
+set "cs ii vcf peak" "sustain" -- 0
+setting "cs ii vcf peak" "decay shape" exponential
+setting "cs ii vcf peak" "release shape" exponential
+insert "function" free --name "cs ii vcf attack control law 2" --flow "CS-80"
+setting "cs ii vcf attack control law 2" formula "0.001 * 3000 ^ x"
+modulate --name "cs ii vcf attack control value to cs ii vcf attack control law 2 x" "cs ii vcf attack control" "value" "cs ii vcf attack control law 2" "x" -- 0 1
+modulate --name "cs ii vcf attack control law 2 out to cs ii vcf peak attack" "cs ii vcf attack control law 2" "out" "cs ii vcf peak" "attack" -- 0.001 3.0
+combines "cs ii vcf attack control law 2 out to cs ii vcf peak attack" adds
+insert "function" free --name "cs ii vcf decay control law" --flow "CS-80"
+setting "cs ii vcf decay control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs ii vcf decay control value to cs ii vcf decay control law x" "cs ii vcf decay control" "value" "cs ii vcf decay control law" "x" -- 0 1
+modulate --name "cs ii vcf decay control law out to cs ii vcf peak decay" "cs ii vcf decay control law" "out" "cs ii vcf peak" "decay" -- 0.01 10.0
+combines "cs ii vcf decay control law out to cs ii vcf peak decay" adds
+insert "function" free --name "cs ii vcf decay control law 2" --flow "CS-80"
+setting "cs ii vcf decay control law 2" formula "0.01 * 1000 ^ x"
+modulate --name "cs ii vcf decay control value to cs ii vcf decay control law 2 x" "cs ii vcf decay control" "value" "cs ii vcf decay control law 2" "x" -- 0 1
+modulate --name "cs ii vcf decay control law 2 out to cs ii vcf peak release" "cs ii vcf decay control law 2" "out" "cs ii vcf peak" "release" -- 0.01 10.0
+combines "cs ii vcf decay control law 2 out to cs ii vcf peak release" adds
+insert "function" free --name "cs ii vcf release control law" --flow "CS-80"
+setting "cs ii vcf release control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs ii vcf release control value to cs ii vcf release control law x" "cs ii vcf release control" "value" "cs ii vcf release control law" "x" -- 0 1
+modulate --name "cs ii vcf release control law out to cs ii vcf held release" "cs ii vcf release control law" "out" "cs ii vcf held" "release" -- 0.01 10.0
+combines "cs ii vcf release control law out to cs ii vcf held release" adds
+insert "function" free --name "cs ii il control law" --flow "CS-80"
+setting "cs ii il control law" formula "0 - 5 * x"
+modulate --name "cs ii il control value to cs ii il control law x" "cs ii il control" "value" "cs ii il control law" "x" -- 0 1
+modulate --name "cs ii il control law out to cs ii cutoff octaves x" "cs ii il control law" "out" "cs ii cutoff octaves" "x" -- -5.0 0.0
+combines "cs ii il control law out to cs ii cutoff octaves x" adds
+insert "gain" free --name "cs ii il depth" --flow "CS-80"
+connect "cs ii vcf held" "level" "cs ii il depth" "audio"
+set "cs ii il depth" "amplitude" -- 0
+insert "function" free --name "cs ii il control law 2" --flow "CS-80"
+setting "cs ii il control law 2" formula "x"
+modulate --name "cs ii il control value to cs ii il control law 2 x" "cs ii il control" "value" "cs ii il control law 2" "x" -- 0 1
+modulate --name "cs ii il control law 2 out to cs ii il depth amplitude" "cs ii il control law 2" "out" "cs ii il depth" "amplitude" -- 0.0 1.0
+combines "cs ii il control law 2 out to cs ii il depth amplitude" adds
+modulate --name "cs ii il depth audio to cs ii cutoff octaves x" "cs ii il depth" "audio" "cs ii cutoff octaves" "x" -- -5 5
+insert "gain" free --name "cs ii al depth" --flow "CS-80"
+connect "cs ii vcf peak" "level" "cs ii al depth" "audio"
+set "cs ii al depth" "amplitude" -- 0
+insert "function" free --name "cs ii al control law" --flow "CS-80"
+setting "cs ii al control law" formula "x"
+modulate --name "cs ii al control value to cs ii al control law x" "cs ii al control" "value" "cs ii al control law" "x" -- 0 1
+modulate --name "cs ii al control law out to cs ii al depth amplitude" "cs ii al control law" "out" "cs ii al depth" "amplitude" -- 0.0 1.0
+combines "cs ii al control law out to cs ii al depth amplitude" adds
+modulate --name "cs ii al depth audio to cs ii cutoff octaves x" "cs ii al depth" "audio" "cs ii cutoff octaves" "x" -- -5 5
+insert "control" free --name "cs ii brilliance control" --flow "CS-80"
+setting "cs ii brilliance control" type "number"
+setting "cs ii brilliance control" label "II brilliance"
+setting "cs ii brilliance control" category "Channel II, VCA"
+setting "cs ii brilliance control" description "From -5 to 5: this channel's cutoffs. At {value}, {0.5 * value} octaves."
+setting "cs ii brilliance control" lowest -- -5
+setting "cs ii brilliance control" highest -- 5
+set "cs ii brilliance control" "value" -- 0
+modulate --name "cs ii brilliance control value to cs ii cutoff octaves x" "cs ii brilliance control" "value" "cs ii cutoff octaves" "x" -- -2.5 2.5
+modulate --name "cs initial brilliance depth audio to cs ii cutoff octaves x" "cs initial brilliance depth" "audio" "cs ii cutoff octaves" "x" -- -3 3
+modulate --name "cs after brilliance depth audio to cs ii cutoff octaves x" "cs after brilliance depth" "audio" "cs ii cutoff octaves" "x" -- -3 3
+modulate --name "cs sub vcf depth audio to cs ii cutoff octaves x" "cs sub vcf depth" "audio" "cs ii cutoff octaves" "x" -- -4 4
+insert "gain" free --name "cs ii sine level gain" --flow "CS-80"
+connect "cs ii sine" "audio" "cs ii sine level gain" "audio"
+set "cs ii sine level gain" "amplitude" -- 0
+insert "function" free --name "cs ii sine level control law" --flow "CS-80"
+setting "cs ii sine level control law" formula "x"
+modulate --name "cs ii sine level control value to cs ii sine level control law x" "cs ii sine level control" "value" "cs ii sine level control law" "x" -- 0 1
+modulate --name "cs ii sine level control law out to cs ii sine level gain amplitude" "cs ii sine level control law" "out" "cs ii sine level gain" "amplitude" -- 0.0 1.0
+combines "cs ii sine level control law out to cs ii sine level gain amplitude" adds
+insert "gain" free --name "cs ii vca" --flow "CS-80"
+connect "cs ii lpf" "audio" "cs ii vca" "audio"
+connect "cs ii sine level gain" "audio" "cs ii vca" "audio"
+insert "envelope" free --name "cs ii vca env" --flow "CS-80"
+set "cs ii vca env" "attack" -- 0
+set "cs ii vca env" "decay" -- 0
+set "cs ii vca env" "sustain" -- 0
+set "cs ii vca env" "release" -- 0
+setting "cs ii vca env" "decay shape" exponential
+setting "cs ii vca env" "release shape" exponential
+modulate --name "cs ii vca env level to cs ii vca amplitude" "cs ii vca env" "level" "cs ii vca" "amplitude" -- 0 1
+insert "control" free --name "cs ii level control" --flow "CS-80"
+setting "cs ii level control" type "number"
+setting "cs ii level control" label "II level"
+setting "cs ii level control" category "Channel II, VCA"
+setting "cs ii level control" description "From 0 to 10: this channel's loudness, at full at 10. At {value}, {20 * log10(value / 10 + 0.000001)} dB."
+setting "cs ii level control" lowest -- 0
+setting "cs ii level control" highest -- 10
+set "cs ii level control" "value" -- 10
+insert "function" free --name "cs ii level control law" --flow "CS-80"
+setting "cs ii level control law" formula "x"
+modulate --name "cs ii level control value to cs ii level control law x" "cs ii level control" "value" "cs ii level control law" "x" -- 0 1
+modulate --name "cs ii level control law out to cs ii vca amplitude" "cs ii level control law" "out" "cs ii vca" "amplitude" -- 0.0 1.0
+combines "cs ii level control law out to cs ii vca amplitude" multiplies
+insert "control" free --name "cs ii vca attack control" --flow "CS-80"
+setting "cs ii vca attack control" type "number"
+setting "cs ii vca attack control" label "II VCA attack"
+setting "cs ii vca attack control" category "Channel II, VCA"
+setting "cs ii vca attack control" description "From 0 to 10: from 1 millisecond to 3 seconds. At {value}, {0.001 * 3000 ^ (value / 10)} seconds."
+setting "cs ii vca attack control" lowest -- 0
+setting "cs ii vca attack control" highest -- 10
+set "cs ii vca attack control" "value" -- 1
+insert "function" free --name "cs ii vca attack control law" --flow "CS-80"
+setting "cs ii vca attack control law" formula "0.001 * 3000 ^ x"
+modulate --name "cs ii vca attack control value to cs ii vca attack control law x" "cs ii vca attack control" "value" "cs ii vca attack control law" "x" -- 0 1
+modulate --name "cs ii vca attack control law out to cs ii vca env attack" "cs ii vca attack control law" "out" "cs ii vca env" "attack" -- 0.001 3.0
+combines "cs ii vca attack control law out to cs ii vca env attack" adds
+insert "control" free --name "cs ii vca decay control" --flow "CS-80"
+setting "cs ii vca decay control" type "number"
+setting "cs ii vca decay control" label "II VCA decay"
+setting "cs ii vca decay control" category "Channel II, VCA"
+setting "cs ii vca decay control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs ii vca decay control" lowest -- 0
+setting "cs ii vca decay control" highest -- 10
+set "cs ii vca decay control" "value" -- 5
+insert "function" free --name "cs ii vca decay control law" --flow "CS-80"
+setting "cs ii vca decay control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs ii vca decay control value to cs ii vca decay control law x" "cs ii vca decay control" "value" "cs ii vca decay control law" "x" -- 0 1
+modulate --name "cs ii vca decay control law out to cs ii vca env decay" "cs ii vca decay control law" "out" "cs ii vca env" "decay" -- 0.01 10.0
+combines "cs ii vca decay control law out to cs ii vca env decay" adds
+insert "control" free --name "cs ii vca sustain control" --flow "CS-80"
+setting "cs ii vca sustain control" type "number"
+setting "cs ii vca sustain control" label "II VCA sustain"
+setting "cs ii vca sustain control" category "Channel II, VCA"
+setting "cs ii vca sustain control" description "From 0 to 10: where the loudness stays while the key is held. At {value}, {20 * log10(value / 10 + 0.000001)} dB."
+setting "cs ii vca sustain control" lowest -- 0
+setting "cs ii vca sustain control" highest -- 10
+set "cs ii vca sustain control" "value" -- 8
+insert "function" free --name "cs ii vca sustain control law" --flow "CS-80"
+setting "cs ii vca sustain control law" formula "x"
+modulate --name "cs ii vca sustain control value to cs ii vca sustain control law x" "cs ii vca sustain control" "value" "cs ii vca sustain control law" "x" -- 0 1
+modulate --name "cs ii vca sustain control law out to cs ii vca env sustain" "cs ii vca sustain control law" "out" "cs ii vca env" "sustain" -- 0.0 1.0
+combines "cs ii vca sustain control law out to cs ii vca env sustain" adds
+insert "control" free --name "cs ii vca release control" --flow "CS-80"
+setting "cs ii vca release control" type "number"
+setting "cs ii vca release control" label "II VCA release"
+setting "cs ii vca release control" category "Channel II, VCA"
+setting "cs ii vca release control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs ii vca release control" lowest -- 0
+setting "cs ii vca release control" highest -- 10
+set "cs ii vca release control" "value" -- 4
+insert "function" free --name "cs ii vca release control law" --flow "CS-80"
+setting "cs ii vca release control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs ii vca release control value to cs ii vca release control law x" "cs ii vca release control" "value" "cs ii vca release control law" "x" -- 0 1
+modulate --name "cs ii vca release control law out to cs ii vca env release" "cs ii vca release control law" "out" "cs ii vca env" "release" -- 0.01 10.0
+combines "cs ii vca release control law out to cs ii vca env release" adds
+modulate --name "cs initial level depth audio to cs ii vca dB" "cs initial level depth" "audio" "cs ii vca" "dB" -- -24 24
+insert "function" free --name "cs initial level control law 3" --flow "CS-80"
+setting "cs initial level control law 3" formula "0 - 24 * x"
+modulate --name "cs initial level control value to cs initial level control law 3 x" "cs initial level control" "value" "cs initial level control law 3" "x" -- 0 1
+modulate --name "cs initial level control law 3 out to cs ii vca dB" "cs initial level control law 3" "out" "cs ii vca" "dB" -- -24.0 0.0
+combines "cs initial level control law 3 out to cs ii vca dB" adds
+modulate --name "cs after level depth audio to cs ii vca dB" "cs after level depth" "audio" "cs ii vca" "dB" -- -12 12
+modulate --name "cs sub vca depth audio to cs ii vca dB" "cs sub vca depth" "audio" "cs ii vca" "dB" -- -12 12
+connect "cs ii vca" "audio" "cs mixer" "audio"
+insert "control" free --name "cs volume i control" --flow "CS-80"
+setting "cs volume i control" type "number"
+setting "cs volume i control" label "channel I volume"
+setting "cs volume i control" category "Mixer"
+setting "cs volume i control" description "From 0 to 10: channel I's loudness in the mix. At {value}, {20 * log10(value / 10 + 0.000001)} dB from the top."
+setting "cs volume i control" lowest -- 0
+setting "cs volume i control" highest -- 10
+set "cs volume i control" "value" -- 8
+insert "control" free --name "cs volume ii control" --flow "CS-80"
+setting "cs volume ii control" type "number"
+setting "cs volume ii control" label "channel II volume"
+setting "cs volume ii control" category "Mixer"
+setting "cs volume ii control" description "From 0 to 10: channel II's loudness in the mix. At {value}, {20 * log10(value / 10 + 0.000001)} dB from the top."
+setting "cs volume ii control" lowest -- 0
+setting "cs volume ii control" highest -- 10
+set "cs volume ii control" "value" -- 6
+insert "control" free --name "cs detune control" --flow "CS-80"
+setting "cs detune control" type "number"
+setting "cs detune control" label "detune"
+setting "cs detune control" category "Mixer"
+setting "cs detune control" description "From -5 to 5: channel II against channel I. At {value}, {5 * value} cents."
+setting "cs detune control" lowest -- -5
+setting "cs detune control" highest -- 5
+set "cs detune control" "value" -- 1
+insert "control" free --name "cs master brilliance control" --flow "CS-80"
+setting "cs master brilliance control" type "number"
+setting "cs master brilliance control" label "brilliance"
+setting "cs master brilliance control" category "Master"
+setting "cs master brilliance control" description "From -5 to 5: every filter's cutoff, both channels'. At {value}, {0.5 * value} octaves."
+setting "cs master brilliance control" lowest -- -5
+setting "cs master brilliance control" highest -- 5
+set "cs master brilliance control" "value" -- 0
+insert "control" free --name "cs master resonance control" --flow "CS-80"
+setting "cs master resonance control" type "number"
+setting "cs master resonance control" label "resonance"
+setting "cs master resonance control" category "Master"
+setting "cs master resonance control" description "From -5 to 5: every filter's resonance, both channels', in equal ratios. At {value}, the Q times {2 ^ (value / 2.5)}."
+setting "cs master resonance control" lowest -- -5
+setting "cs master resonance control" highest -- 5
+set "cs master resonance control" "value" -- 0
+insert "control" free --name "cs scaling brilliance low control" --flow "CS-80"
+setting "cs scaling brilliance low control" type "number"
+setting "cs scaling brilliance low control" label "brilliance low"
+setting "cs scaling brilliance low control" category "Keyboard scaling"
+setting "cs scaling brilliance low control" description "From -5 to 5: the cutoffs below C 4, growing to the bottom. At {value}, {0.6 * value} octaves at C 0."
+setting "cs scaling brilliance low control" lowest -- -5
+setting "cs scaling brilliance low control" highest -- 5
+set "cs scaling brilliance low control" "value" -- 0
+insert "control" free --name "cs scaling brilliance high control" --flow "CS-80"
+setting "cs scaling brilliance high control" type "number"
+setting "cs scaling brilliance high control" label "brilliance high"
+setting "cs scaling brilliance high control" category "Keyboard scaling"
+setting "cs scaling brilliance high control" description "From -5 to 5: the cutoffs above C 4, growing to the top. At {value}, {0.6 * value} octaves at C 8."
+setting "cs scaling brilliance high control" lowest -- -5
+setting "cs scaling brilliance high control" highest -- 5
+set "cs scaling brilliance high control" "value" -- 0
+insert "control" free --name "cs scaling level low control" --flow "CS-80"
+setting "cs scaling level low control" type "number"
+setting "cs scaling level low control" label "level low"
+setting "cs scaling level low control" category "Keyboard scaling"
+setting "cs scaling level low control" description "From -5 to 5: the loudness below C 4, growing to the bottom. At {value}, {2.4 * value} dB at C 0."
+setting "cs scaling level low control" lowest -- -5
+setting "cs scaling level low control" highest -- 5
+set "cs scaling level low control" "value" -- 0
+insert "control" free --name "cs scaling level high control" --flow "CS-80"
+setting "cs scaling level high control" type "number"
+setting "cs scaling level high control" label "level high"
+setting "cs scaling level high control" category "Keyboard scaling"
+setting "cs scaling level high control" description "From -5 to 5: the loudness above C 4, growing to the top. At {value}, {2.4 * value} dB at C 8."
+setting "cs scaling level high control" lowest -- -5
+setting "cs scaling level high control" highest -- 5
+set "cs scaling level high control" "value" -- 0
+insert "gain" free --name "cs scaling key" --flow "CS-80"
+voicing "cs scaling key" per-voice
+connect "note" "pitch" "cs scaling key" "audio"
+insert "constant" free --name "cs scaling key offset" --flow "CS-80"
+set "cs scaling key offset" "value" -- 0
+set "cs scaling key offset" "value" -- 0.1875
+insert "function" free --name "cs scaling below" --flow "CS-80"
+insert "function" free --name "cs scaling above" --flow "CS-80"
+setting "cs scaling below" range -- "-1 to 1"
+setting "cs scaling below" formula "max(0, 0 - x)"
+modulate --name "cs scaling key audio to cs scaling below x" "cs scaling key" "audio" "cs scaling below" "x" -- -0.020833333333333332 0.020833333333333332
+modulate --name "cs scaling key offset out to cs scaling below x" "cs scaling key offset" "out" "cs scaling below" "x" -- -1 1
+setting "cs scaling above" range -- "-1 to 1"
+setting "cs scaling above" formula "max(0, x)"
+modulate --name "cs scaling key audio to cs scaling above x" "cs scaling key" "audio" "cs scaling above" "x" -- -0.020833333333333332 0.020833333333333332
+modulate --name "cs scaling key offset out to cs scaling above x" "cs scaling key offset" "out" "cs scaling above" "x" -- -1 1
+insert "gain" free --name "cs scaling brilliance low depth" --flow "CS-80"
+voicing "cs scaling brilliance low depth" per-voice
+connect "cs scaling below" "out" "cs scaling brilliance low depth" "audio"
+set "cs scaling brilliance low depth" "amplitude" -- 0
+insert "function" free --name "cs scaling brilliance low control law" --flow "CS-80"
+setting "cs scaling brilliance low control law" formula "(x - 0.5) * 2"
+modulate --name "cs scaling brilliance low control value to cs scaling brilliance low control law x" "cs scaling brilliance low control" "value" "cs scaling brilliance low control law" "x" -- 0 1
+modulate --name "cs scaling brilliance low control law out to cs scaling brilliance low depth amplitude" "cs scaling brilliance low control law" "out" "cs scaling brilliance low depth" "amplitude" -- -1.0 1.0
+combines "cs scaling brilliance low control law out to cs scaling brilliance low depth amplitude" adds
+insert "gain" free --name "cs scaling brilliance high depth" --flow "CS-80"
+voicing "cs scaling brilliance high depth" per-voice
+connect "cs scaling above" "out" "cs scaling brilliance high depth" "audio"
+set "cs scaling brilliance high depth" "amplitude" -- 0
+insert "function" free --name "cs scaling brilliance high control law" --flow "CS-80"
+setting "cs scaling brilliance high control law" formula "(x - 0.5) * 2"
+modulate --name "cs scaling brilliance high control value to cs scaling brilliance high control law x" "cs scaling brilliance high control" "value" "cs scaling brilliance high control law" "x" -- 0 1
+modulate --name "cs scaling brilliance high control law out to cs scaling brilliance high depth amplitude" "cs scaling brilliance high control law" "out" "cs scaling brilliance high depth" "amplitude" -- -1.0 1.0
+combines "cs scaling brilliance high control law out to cs scaling brilliance high depth amplitude" adds
+insert "gain" free --name "cs scaling level low depth" --flow "CS-80"
+voicing "cs scaling level low depth" per-voice
+connect "cs scaling below" "out" "cs scaling level low depth" "audio"
+set "cs scaling level low depth" "amplitude" -- 0
+insert "function" free --name "cs scaling level low control law" --flow "CS-80"
+setting "cs scaling level low control law" formula "(x - 0.5) * 2"
+modulate --name "cs scaling level low control value to cs scaling level low control law x" "cs scaling level low control" "value" "cs scaling level low control law" "x" -- 0 1
+modulate --name "cs scaling level low control law out to cs scaling level low depth amplitude" "cs scaling level low control law" "out" "cs scaling level low depth" "amplitude" -- -1.0 1.0
+combines "cs scaling level low control law out to cs scaling level low depth amplitude" adds
+insert "gain" free --name "cs scaling level high depth" --flow "CS-80"
+voicing "cs scaling level high depth" per-voice
+connect "cs scaling above" "out" "cs scaling level high depth" "audio"
+set "cs scaling level high depth" "amplitude" -- 0
+insert "function" free --name "cs scaling level high control law" --flow "CS-80"
+setting "cs scaling level high control law" formula "(x - 0.5) * 2"
+modulate --name "cs scaling level high control value to cs scaling level high control law x" "cs scaling level high control" "value" "cs scaling level high control law" "x" -- 0 1
+modulate --name "cs scaling level high control law out to cs scaling level high depth amplitude" "cs scaling level high control law" "out" "cs scaling level high depth" "amplitude" -- -1.0 1.0
+combines "cs scaling level high control law out to cs scaling level high depth amplitude" adds
+insert "function" free --name "cs master resonance control law" --flow "CS-80"
+setting "cs master resonance control law" formula "2 ^ ((x - 0.5) * 4)"
+modulate --name "cs master resonance control value to cs master resonance control law x" "cs master resonance control" "value" "cs master resonance control law" "x" -- 0 1
+modulate --name "cs master resonance control law out to cs i hpf Q" "cs master resonance control law" "out" "cs i hpf" "Q" -- 0.25 4.0
+combines "cs master resonance control law out to cs i hpf Q" multiplies
+insert "function" free --name "cs master resonance control law 2" --flow "CS-80"
+setting "cs master resonance control law 2" formula "2 ^ ((x - 0.5) * 4)"
+modulate --name "cs master resonance control value to cs master resonance control law 2 x" "cs master resonance control" "value" "cs master resonance control law 2" "x" -- 0 1
+modulate --name "cs master resonance control law 2 out to cs i lpf Q" "cs master resonance control law 2" "out" "cs i lpf" "Q" -- 0.25 4.0
+combines "cs master resonance control law 2 out to cs i lpf Q" multiplies
+modulate --name "cs master brilliance control value to cs i cutoff octaves x" "cs master brilliance control" "value" "cs i cutoff octaves" "x" -- -2.5 2.5
+modulate --name "cs scaling brilliance low depth audio to cs i cutoff octaves x" "cs scaling brilliance low depth" "audio" "cs i cutoff octaves" "x" -- -3 3
+modulate --name "cs scaling brilliance high depth audio to cs i cutoff octaves x" "cs scaling brilliance high depth" "audio" "cs i cutoff octaves" "x" -- -3 3
+insert "function" free --name "cs volume i control law" --flow "CS-80"
+setting "cs volume i control law" formula "x"
+modulate --name "cs volume i control value to cs volume i control law x" "cs volume i control" "value" "cs volume i control law" "x" -- 0 1
+modulate --name "cs volume i control law out to cs i vca amplitude" "cs volume i control law" "out" "cs i vca" "amplitude" -- 0.0 1.0
+combines "cs volume i control law out to cs i vca amplitude" multiplies
+modulate --name "cs scaling level low depth audio to cs i vca dB" "cs scaling level low depth" "audio" "cs i vca" "dB" -- -12 12
+modulate --name "cs scaling level high depth audio to cs i vca dB" "cs scaling level high depth" "audio" "cs i vca" "dB" -- -12 12
+modulate --name "cs detune control value to cs ii vco saw pitch" "cs detune control" "value" "cs ii vco saw" "pitch" -- -0.25 0.25
+modulate --name "cs detune control value to cs ii vco saw b pitch" "cs detune control" "value" "cs ii vco saw b" "pitch" -- -0.25 0.25
+modulate --name "cs detune control value to cs ii sine pitch" "cs detune control" "value" "cs ii sine" "pitch" -- -0.25 0.25
+insert "function" free --name "cs master resonance control law 3" --flow "CS-80"
+setting "cs master resonance control law 3" formula "2 ^ ((x - 0.5) * 4)"
+modulate --name "cs master resonance control value to cs master resonance control law 3 x" "cs master resonance control" "value" "cs master resonance control law 3" "x" -- 0 1
+modulate --name "cs master resonance control law 3 out to cs ii hpf Q" "cs master resonance control law 3" "out" "cs ii hpf" "Q" -- 0.25 4.0
+combines "cs master resonance control law 3 out to cs ii hpf Q" multiplies
+insert "function" free --name "cs master resonance control law 4" --flow "CS-80"
+setting "cs master resonance control law 4" formula "2 ^ ((x - 0.5) * 4)"
+modulate --name "cs master resonance control value to cs master resonance control law 4 x" "cs master resonance control" "value" "cs master resonance control law 4" "x" -- 0 1
+modulate --name "cs master resonance control law 4 out to cs ii lpf Q" "cs master resonance control law 4" "out" "cs ii lpf" "Q" -- 0.25 4.0
+combines "cs master resonance control law 4 out to cs ii lpf Q" multiplies
+modulate --name "cs master brilliance control value to cs ii cutoff octaves x" "cs master brilliance control" "value" "cs ii cutoff octaves" "x" -- -2.5 2.5
+modulate --name "cs scaling brilliance low depth audio to cs ii cutoff octaves x" "cs scaling brilliance low depth" "audio" "cs ii cutoff octaves" "x" -- -3 3
+modulate --name "cs scaling brilliance high depth audio to cs ii cutoff octaves x" "cs scaling brilliance high depth" "audio" "cs ii cutoff octaves" "x" -- -3 3
+insert "function" free --name "cs volume ii control law" --flow "CS-80"
+setting "cs volume ii control law" formula "x"
+modulate --name "cs volume ii control value to cs volume ii control law x" "cs volume ii control" "value" "cs volume ii control law" "x" -- 0 1
+modulate --name "cs volume ii control law out to cs ii vca amplitude" "cs volume ii control law" "out" "cs ii vca" "amplitude" -- 0.0 1.0
+combines "cs volume ii control law out to cs ii vca amplitude" multiplies
+modulate --name "cs scaling level low depth audio to cs ii vca dB" "cs scaling level low depth" "audio" "cs ii vca" "dB" -- -12 12
+modulate --name "cs scaling level high depth audio to cs ii vca dB" "cs scaling level high depth" "audio" "cs ii vca" "dB" -- -12 12
+set "cs mixer" "dB" -- -5.5
+connect "cs mixer" "audio" "voice sum" "audio"
+insert "control" free --name "cs ring speed control" --flow "CS-80"
+setting "cs ring speed control" type "number"
+setting "cs ring speed control" label "ring modulator speed"
+setting "cs ring speed control" category "Ring modulator"
+setting "cs ring speed control" description "From 0 to 10: the sine's frequency, from 1 to 500 hertz. At {value}, {500 ^ (value / 10)} Hz before the envelope."
+setting "cs ring speed control" lowest -- 0
+setting "cs ring speed control" highest -- 10
+set "cs ring speed control" "value" -- 5
+insert "control" free --name "cs ring modulation control" --flow "CS-80"
+setting "cs ring modulation control" type "number"
+setting "cs ring modulation control" label "ring modulator modulation"
+setting "cs ring modulation control" category "Ring modulator"
+setting "cs ring modulation control" description "From 0 to 10: how much of the sound is ring modulated, none at 0 and all of it at 10. At {value}, {10 * value} percent."
+setting "cs ring modulation control" lowest -- 0
+setting "cs ring modulation control" highest -- 10
+set "cs ring modulation control" "value" -- 0
+insert "control" free --name "cs ring depth control" --flow "CS-80"
+setting "cs ring depth control" type "number"
+setting "cs ring depth control" label "ring modulator depth"
+setting "cs ring depth control" category "Ring modulator"
+setting "cs ring depth control" description "From 0 to 10: how far the attack and decay sweep the speed up. At {value}, {0.6 * value} octaves at the envelope's top."
+setting "cs ring depth control" lowest -- 0
+setting "cs ring depth control" highest -- 10
+set "cs ring depth control" "value" -- 0
+insert "control" free --name "cs ring attack control" --flow "CS-80"
+setting "cs ring attack control" type "number"
+setting "cs ring attack control" label "ring modulator attack"
+setting "cs ring attack control" category "Ring modulator"
+setting "cs ring attack control" description "From 0 to 10: from 1 millisecond to 3 seconds. At {value}, {0.001 * 3000 ^ (value / 10)} seconds."
+setting "cs ring attack control" lowest -- 0
+setting "cs ring attack control" highest -- 10
+set "cs ring attack control" "value" -- 0
+insert "control" free --name "cs ring decay control" --flow "CS-80"
+setting "cs ring decay control" type "number"
+setting "cs ring decay control" label "ring modulator decay"
+setting "cs ring decay control" category "Ring modulator"
+setting "cs ring decay control" description "From 0 to 10: from 10 milliseconds to 10 seconds, as a fall of 60 dB. At {value}, {0.01 * 1000 ^ (value / 10)} seconds."
+setting "cs ring decay control" lowest -- 0
+setting "cs ring decay control" highest -- 10
+set "cs ring decay control" "value" -- 5
+insert "envelope" free --name "cs ring env" --flow "CS-80"
+voicing "cs ring env" global
+set "cs ring env" "attack" -- 0
+set "cs ring env" "decay" -- 0
+set "cs ring env" "sustain" -- 0
+set "cs ring env" "release" -- 0
+set "cs ring env" "release" -- 0.01
+setting "cs ring env" retrigger "first note"
+setting "cs ring env" "decay shape" exponential
+insert "function" free --name "cs ring attack control law" --flow "CS-80"
+setting "cs ring attack control law" formula "0.001 * 3000 ^ x"
+modulate --name "cs ring attack control value to cs ring attack control law x" "cs ring attack control" "value" "cs ring attack control law" "x" -- 0 1
+modulate --name "cs ring attack control law out to cs ring env attack" "cs ring attack control law" "out" "cs ring env" "attack" -- 0.001 3.0
+combines "cs ring attack control law out to cs ring env attack" adds
+insert "function" free --name "cs ring decay control law" --flow "CS-80"
+setting "cs ring decay control law" formula "0.01 * 1000 ^ x"
+modulate --name "cs ring decay control value to cs ring decay control law x" "cs ring decay control" "value" "cs ring decay control law" "x" -- 0 1
+modulate --name "cs ring decay control law out to cs ring env decay" "cs ring decay control law" "out" "cs ring env" "decay" -- 0.01 10.0
+combines "cs ring decay control law out to cs ring env decay" adds
+insert "sine" free --name "cs ring sine" --flow "CS-80"
+set "cs ring sine" "frequency" -- 0
+insert "function" free --name "cs ring speed control law" --flow "CS-80"
+setting "cs ring speed control law" formula "500 ^ x"
+modulate --name "cs ring speed control value to cs ring speed control law x" "cs ring speed control" "value" "cs ring speed control law" "x" -- 0 1
+modulate --name "cs ring speed control law out to cs ring sine frequency" "cs ring speed control law" "out" "cs ring sine" "frequency" -- 1.0 500.0
+combines "cs ring speed control law out to cs ring sine frequency" adds
+insert "function" free --name "cs ring sweep octaves" --flow "CS-80"
+setting "cs ring sweep octaves" range any
+setting "cs ring sweep octaves" formula "2 ^ x"
+insert "gain" free --name "cs ring sweep depth" --flow "CS-80"
+connect "cs ring env" "level" "cs ring sweep depth" "audio"
+set "cs ring sweep depth" "amplitude" -- 0
+insert "function" free --name "cs ring depth control law" --flow "CS-80"
+setting "cs ring depth control law" formula "x"
+modulate --name "cs ring depth control value to cs ring depth control law x" "cs ring depth control" "value" "cs ring depth control law" "x" -- 0 1
+modulate --name "cs ring depth control law out to cs ring sweep depth amplitude" "cs ring depth control law" "out" "cs ring sweep depth" "amplitude" -- 0.0 1.0
+combines "cs ring depth control law out to cs ring sweep depth amplitude" adds
+modulate --name "cs ring sweep depth audio to cs ring sweep octaves x" "cs ring sweep depth" "audio" "cs ring sweep octaves" "x" -- -6 6
+modulate --name "cs ring sweep octaves out to cs ring sine frequency" "cs ring sweep octaves" "out" "cs ring sine" "frequency" -- 0.5 2
+combines "cs ring sweep octaves out to cs ring sine frequency" multiplies
+insert "gain" free --name "cs ring out" --flow "CS-80"
+insert "gain" free --name "cs ring dry" --flow "CS-80"
+connect "voice sum" "audio" "cs ring dry" "audio"
+set "cs ring dry" "amplitude" -- 1
+insert "function" free --name "cs ring modulation control law" --flow "CS-80"
+setting "cs ring modulation control law" formula "0 - x"
+modulate --name "cs ring modulation control value to cs ring modulation control law x" "cs ring modulation control" "value" "cs ring modulation control law" "x" -- 0 1
+modulate --name "cs ring modulation control law out to cs ring dry amplitude" "cs ring modulation control law" "out" "cs ring dry" "amplitude" -- -1.0 0.0
+combines "cs ring modulation control law out to cs ring dry amplitude" adds
+insert "gain" free --name "cs ring wet" --flow "CS-80"
+connect "voice sum" "audio" "cs ring wet" "audio"
+set "cs ring wet" "amplitude" -- 0
+insert "function" free --name "cs ring modulation control law 2" --flow "CS-80"
+setting "cs ring modulation control law 2" formula "x"
+modulate --name "cs ring modulation control value to cs ring modulation control law 2 x" "cs ring modulation control" "value" "cs ring modulation control law 2" "x" -- 0 1
+modulate --name "cs ring modulation control law 2 out to cs ring wet amplitude" "cs ring modulation control law 2" "out" "cs ring wet" "amplitude" -- 0.0 1.0
+combines "cs ring modulation control law 2 out to cs ring wet amplitude" adds
+modulate --name "cs ring sine audio to cs ring wet amplitude" "cs ring sine" "audio" "cs ring wet" "amplitude" -- -1 1
+combines "cs ring sine audio to cs ring wet amplitude" multiplies
+connect "cs ring dry" "audio" "cs ring out" "audio"
+connect "cs ring wet" "audio" "cs ring out" "audio"
+insert "control" free --name "cs chorus tremolo control" --flow "CS-80"
+setting "cs chorus tremolo control" type "choice"
+setting "cs chorus tremolo control" label "chorus tremolo"
+setting "cs chorus tremolo control" category "Master, Chorus and tremolo"
+setting "cs chorus tremolo control" description "Off; chorus, a delayed copy swinging beside the sound; or tremolo, the loudness swinging."
+setting "cs chorus tremolo control" options "off, chorus, tremolo"
+set "cs chorus tremolo control" "choice" -- 2
+insert "control" free --name "cs ct speed control" --flow "CS-80"
+setting "cs ct speed control" type "number"
+setting "cs ct speed control" label "chorus tremolo speed"
+setting "cs ct speed control" category "Master, Chorus and tremolo"
+setting "cs ct speed control" description "From 0 to 10: from 0.2 to 10 hertz. At {value}, {0.2 * 50 ^ (value / 10)} Hz."
+setting "cs ct speed control" lowest -- 0
+setting "cs ct speed control" highest -- 10
+set "cs ct speed control" "value" -- 3
+insert "control" free --name "cs ct depth control" --flow "CS-80"
+setting "cs ct depth control" type "number"
+setting "cs ct depth control" label "chorus tremolo depth"
+setting "cs ct depth control" category "Master, Chorus and tremolo"
+setting "cs ct depth control" description "From 0 to 10: the chorus's swing, up to 5 milliseconds either way, or the tremolo's, down to silence at its trough at 10. At {value}, {0.5 * value} milliseconds, or the trough {20 * log10(1 - value / 10 + 0.000001)} dB."
+setting "cs ct depth control" lowest -- 0
+setting "cs ct depth control" highest -- 10
+set "cs ct depth control" "value" -- 5
+insert "gain" free --name "cs out" --flow "CS-80"
+insert "gain" free --name "cs ct off" --flow "CS-80"
+connect "cs ring out" "audio" "cs ct off" "audio"
+modulate --name "cs chorus tremolo control option 1 to cs ct off amplitude" "cs chorus tremolo control" "option 1" "cs ct off" "amplitude" -- 0 1
+connect "cs ct off" "audio" "cs out" "audio"
+insert "chorus" free --name "cs chorus" --flow "CS-80"
+connect "cs ring out" "audio" "cs chorus" "audio"
+set "cs chorus" "rate" -- 0
+insert "function" free --name "cs ct speed control law" --flow "CS-80"
+setting "cs ct speed control law" formula "0.2 * 50 ^ x"
+modulate --name "cs ct speed control value to cs ct speed control law x" "cs ct speed control" "value" "cs ct speed control law" "x" -- 0 1
+modulate --name "cs ct speed control law out to cs chorus rate" "cs ct speed control law" "out" "cs chorus" "rate" -- 0.2 10.0
+combines "cs ct speed control law out to cs chorus rate" adds
+set "cs chorus" "delay" -- 7
+set "cs chorus" "depth" -- 0
+insert "function" free --name "cs ct depth control law" --flow "CS-80"
+setting "cs ct depth control law" formula "5 * x"
+modulate --name "cs ct depth control value to cs ct depth control law x" "cs ct depth control" "value" "cs ct depth control law" "x" -- 0 1
+modulate --name "cs ct depth control law out to cs chorus depth" "cs ct depth control law" "out" "cs chorus" "depth" -- 0.0 5.0
+combines "cs ct depth control law out to cs chorus depth" adds
+set "cs chorus" "mix" -- 0.5
+setting "cs chorus" copies 1
+insert "gain" free --name "cs chorus level" --flow "CS-80"
+connect "cs chorus" "audio" "cs chorus level" "audio"
+set "cs chorus level" "amplitude" -- 1.4
+modulate --name "cs chorus tremolo control option 2 to cs chorus level amplitude" "cs chorus tremolo control" "option 2" "cs chorus level" "amplitude" -- 0 1
+connect "cs chorus level" "audio" "cs out" "audio"
+insert "sine" free --name "cs tremolo sine" --flow "CS-80"
+set "cs tremolo sine" "frequency" -- 0
+insert "function" free --name "cs ct speed control law 2" --flow "CS-80"
+setting "cs ct speed control law 2" formula "0.2 * 50 ^ x"
+modulate --name "cs ct speed control value to cs ct speed control law 2 x" "cs ct speed control" "value" "cs ct speed control law 2" "x" -- 0 1
+modulate --name "cs ct speed control law 2 out to cs tremolo sine frequency" "cs ct speed control law 2" "out" "cs tremolo sine" "frequency" -- 0.2 10.0
+combines "cs ct speed control law 2 out to cs tremolo sine frequency" adds
+insert "constant" free --name "cs tremolo level" --flow "CS-80"
+set "cs tremolo level" "value" -- 0
+set "cs tremolo level" "value" -- 1
+insert "function" free --name "cs ct depth control law 2" --flow "CS-80"
+setting "cs ct depth control law 2" formula "0 - x / 2"
+modulate --name "cs ct depth control value to cs ct depth control law 2 x" "cs ct depth control" "value" "cs ct depth control law 2" "x" -- 0 1
+modulate --name "cs ct depth control law 2 out to cs tremolo level value" "cs ct depth control law 2" "out" "cs tremolo level" "value" -- -0.5 0.0
+combines "cs ct depth control law 2 out to cs tremolo level value" adds
+insert "gain" free --name "cs tremolo swing" --flow "CS-80"
+connect "cs tremolo sine" "audio" "cs tremolo swing" "audio"
+set "cs tremolo swing" "amplitude" -- 0
+insert "function" free --name "cs ct depth control law 3" --flow "CS-80"
+setting "cs ct depth control law 3" formula "x / 2"
+modulate --name "cs ct depth control value to cs ct depth control law 3 x" "cs ct depth control" "value" "cs ct depth control law 3" "x" -- 0 1
+modulate --name "cs ct depth control law 3 out to cs tremolo swing amplitude" "cs ct depth control law 3" "out" "cs tremolo swing" "amplitude" -- 0.0 0.5
+combines "cs ct depth control law 3 out to cs tremolo swing amplitude" adds
+modulate --name "cs tremolo swing audio to cs tremolo level value" "cs tremolo swing" "audio" "cs tremolo level" "value" -- -1 1
+insert "gain" free --name "cs tremolo" --flow "CS-80"
+connect "cs ring out" "audio" "cs tremolo" "audio"
+modulate --name "cs tremolo level out to cs tremolo amplitude" "cs tremolo level" "out" "cs tremolo" "amplitude" -- -1 1
+combines "cs tremolo level out to cs tremolo amplitude" multiplies
+modulate --name "cs chorus tremolo control option 3 to cs tremolo amplitude" "cs chorus tremolo control" "option 3" "cs tremolo" "amplitude" -- 0 1
+connect "cs tremolo" "audio" "cs out" "audio"
+insert "control" free --name "cs master volume control" --flow "CS-80"
+setting "cs master volume control" type "number"
+setting "cs master volume control" label "volume"
+setting "cs master volume control" category "Master"
+setting "cs master volume control" description "From 0 to 10: the whole instrument's loudness, as it comes at 7. At {value}, {40 * log10(value / 7 + 0.000001)} dB."
+setting "cs master volume control" lowest -- 0
+setting "cs master volume control" highest -- 10
+set "cs master volume control" "value" -- 7
+insert "function" free --name "cs master volume control law" --flow "CS-80"
+setting "cs master volume control law" formula "(x / 0.7) ^ 2"
+modulate --name "cs master volume control value to cs master volume control law x" "cs master volume control" "value" "cs master volume control law" "x" -- 0 1
+modulate --name "cs master volume control law out to cs out amplitude" "cs master volume control law" "out" "cs out" "amplitude" -- 0.0 2.0408163265306123
+combines "cs master volume control law out to cs out amplitude" multiplies
+connect "cs out" "audio" "master" "audio"

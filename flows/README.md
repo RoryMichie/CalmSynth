@@ -318,3 +318,65 @@ At its defaults (VCO-1 and VCO-2 sawtooths, VCO-2 7 cents up, mixer 5, VCF 24 dB
 * Cross mod is exponential, in semitones, so a deep one pulls VCO-1's mean pitch sharp: the sync lead reads C4 plus 7 cents at cross mod 2.5. Whether the Jupiter-8's cross mod is linear or exponential is not settled here.
 * The 12 dB slope is the ladder's 12 dB low pass, not measured against a Jupiter-8 filter.
 * Not made: the assign modes (solo, unison, poly 1 and 2: the patch's voices, mono, and glide stand in), the arpeggiator, the split and dual keyboard, the bender's VCO and VCF amounts, the LFO trigger, and the oscillators' drift.
+
+## 9. CS-80
+
+cs80.py, cs80.calmflow: the Yamaha CS-80, two whole channels a voice, I and II, each a VCO, a high pass and a low pass in series with the CS-80's envelope of initial and attack levels, and a VCA, mixed; every voice plays both. Its panel's sections are categories, in this order: Touch response, Sub oscillator, Channel I (VCO, VCF, VCA), Channel II (the same), Mixer, Master (with Chorus and tremolo within it), Keyboard scaling, Ring modulator; the order is chosen, as the CS-80's panel stacks its two channels. Knobs are 0 to 10 unless said; brilliances, detune, master resonance, and keyboard scaling are -5 to 5, 0 doing nothing. Labels within a channel begin with its number, "I feet", "II LPF cutoff", so that each host parameter's name is its own.
+
+### 9.1. The panel
+
+* **Touch response:** initial (velocity) brilliance, up to 3 octaves of cutoff at full velocity, and level, a key at the softest up to 24 dB below one at full; after (pressure) brilliance, up to 3 octaves, level, up to 12 dB, pitch, up to 2 semitones up, speed, the sub oscillator up to 8 times quicker, and modulation, the sub oscillator brought in on the pitch up to a semitone either way. Pressure is the key's own (poly aftertouch) and the channel's, summed, whichever the keyboard sends.
+* **Sub oscillator:** speed, 0.1 to 50 Hz in equal ratios; function, sine, saw up, saw down, square, random (steps held), noise (random steps smoothed at the speed); delay, up to 3 s for it to come in after a key; VCO, up to 12 semitones either way by the square of the knob, so vibrato sits low on it; VCF, up to 4 octaves either way; VCA, up to 12 dB either way.
+* **Mixer:** channel I and channel II volume; detune, channel II against channel I, 5 cents a step, 25 cents either way.
+* **Master:** brilliance, every filter's cutoff, half an octave a step; resonance, every filter's Q, multiplied by 2 ^ (value / 2.5), a quarter to 4 times; volume, as it comes at 7, by the square of the knob, +6 dB at 10. **Chorus and tremolo:** off, chorus, or tremolo; speed, 0.2 to 10 Hz; depth, the chorus's swing up to 5 ms either way about 7 ms, or the tremolo's trough, down to silence at 10.
+* **Keyboard scaling:** brilliance low and high, the cutoffs below and above C 4, up to 3 octaves either way at C 0 and C 8, growing in a straight line in semitones from C 4; level low and high, the loudness likewise, up to 12 dB.
+* **Each channel's VCO:** feet, 16', 8', 4', 2'; PWM, the speed of the sine that swings the pulse's width, 0.1 to 10 Hz, 0 holding it still; PW, the width, a square at 0 and 5 percent at 10; square (the pulse) and sawtooth, each on or off; noise, white, about as loud as the saw at 10; sine, a sine mixed in after the filters, as loud as the saw at 10.
+* **Each channel's VCF:** HPF cutoff and LPF cutoff, 20 Hz at 0 and an octave a step, at A 4, following the keys fully; HPF and LPF resonance, a Q from 0.5 to 30 in equal ratios; IL, the initial level, up to 5 octaves below the cutoff; AL, the attack level, up to 5 octaves above it; attack, 1 ms to 3 s; decay and release, 10 ms to 10 s, as falls of 60 dB.
+* **Each channel's VCA:** brilliance, the channel's cutoffs, half an octave a step; level; attack, 1 ms to 3 s; decay, 10 ms to 10 s; sustain; release, 10 ms to 10 s.
+* **Ring modulator:** speed, 1 to 500 Hz in equal ratios; modulation, the share of the sound ring modulated, none at 0 and all at 10; depth, how far its attack and decay sweep the speed up, 0.6 octaves a step; attack, 1 ms to 3 s; decay, 10 ms to 10 s.
+* The ribbon controller is the patch's pitch bend, and portamento the patch's glide; it had eight voices.
+
+### 9.2. How it is made
+
+* Each channel's VCO is analog.py's pulse pair, its second read's phase resting at 0.5 less 0.45 of PW, and moved 0.2 of a cycle either way by the channel's PWM sine, one for every voice, which comes in fully by PWM 0.5. The sine is a one-frame table at the same pitch, into the VCA beside the low pass's output, so it is not filtered. One white noise a voice serves both channels. Feet are the choice's number into each oscillator's pitch, -12 to 24 semitones; detune adds into channel II's.
+* The pitch every oscillator shares, the sub oscillator's bend and the pressure's, is summed per voice in a constant, which goes into all six oscillators.
+* The VCF is the core state-variable high pass and low pass (docs/modules/filters/filter.md), 12 dB an octave each, in series, both with key tracking 1, so their cutoffs are at A 4 and follow the keys. Both cutoffs are multiplied by one function, `2 ^ x`, a channel's sum in octaves, into which the envelope, the channel's and the master brilliance, velocity, pressure, the sub oscillator, and the keyboard scaling all add.
+* The VCF envelope is the CS-80's: from IL below the cutoff it rises to AL above it over the attack, falls to the cutoff over the decay and stays there while the key is held, and returns to IL over the release. It is two envelopes of one attack summed with a constant:
+
+      octaves = -IL + IL * held + AL * peak
+      held: attack, then sustain 1, then the release
+      peak: attack, then the decay to 0; its release is the decay
+
+  so it starts at -IL, is AL at the attack's top (held and peak both 1), settles at 0, and falls back to -IL as held releases. The CS-80's sustain is no level of its own: the envelope rests at the cutoff the knob sets, and IL and AL are measured from it.
+* The VCA is a gain, its amplitude the envelope, the channel's level, and the channel's volume multiplied; velocity, pressure, the sub oscillator, and the keyboard scaling add in its dB. Velocity's level is (velocity - 1) times up to 24 dB, so a key at full velocity is the patch as set and softer ones quieter.
+* The sub oscillator is six oscillators for every voice, one a function, the choice opening one gain, so only the one chosen runs. Its speed is a law added into each and a function `2 ^ x` of the pressure multiplying it. Each voice brings it in through a gain its own envelope opens, attack the delay. Pressure into it is the newest voice's, as it is one for every voice.
+* Keyboard scaling is two functions of the note's pitch, one rising below C 4 and one above it, each through a gain the knob opens, from -1 to 1.
+* The note's outputs are connected to gains, not modulated, as a flow file keeps only connections from the note (N.4).
+* After the voice sum, the ring modulator: the summed sound times a sine for every voice, mixed with the sound itself by the modulation knob, and a global envelope that begins on the first key after all are let go, as the CS-80's does, sweeping the sine's speed up by the depth over the attack and down over the decay. Then the chorus and tremolo: a one-copy chorus, mix one half, raised by 1.4; or a gain whose amplitude is 1 - depth / 2 + depth / 2 times a sine, from 1 down to 1 - depth; then the volume.
+
+### 9.3. Measured
+
+* At its defaults (channel I saw, channel II pulse, both 8', LPF 6 with IL 4 and AL 4 and resonance 2, initial brilliance and level 3, detune 1, chorus on), C 3 for 1.5 s at velocity 0.8: -21.6 LUFS integrated, true peak -9.9 dBTP. A chord of four notes, C 3, E 3, G 3, C 4: -15.9 LUFS, true peak -3.4 dBTP.
+* The VCF envelope's octaves tapped at its defaults: -1.27 at the key (IL, -2, with velocity's 0.72), 2.72 at 11 ms (AL, 2, and 0.72), 0.72 from 0.5 s, and -1.28 once released.
+* Feet at C 3: 65.41, 130.81, 261.63, 523.27 Hz. The saw's harmonics fall as 1 / h (-6.0, -9.6, -12.1 dB at the 2nd to the 4th); the square's even harmonics are 68 dB and more below its first; PW 8, 14 percent, puts the 7th 33.7 dB down, in its notch; the sine's second harmonic is 67.7 dB down. Detune 5 plays A 3 at 25 cents sharp.
+* PWM 5 with PW 3: the second read's phase swings 0.165 to 0.565 about 0.365, once a second.
+* VCA attack, as analyze measures it: 15 ms at 0, 60 ms at 5, 2.98 s at 10.
+* With an envelope standing in for pressure (N.4), each after knob at 10 at full pressure: the pitch 2 semitones up, the cutoff 3 octaves up, the VCA 12.0 dB up, the sub oscillator 2.24 to 17.9 Hz, 8 times.
+* The sub oscillator at speed 3 is 0.646 Hz; at VCO 3, ±1.08 semitones; saw up rises, saw down falls, the square holds ±1.08.
+* Keyboard scaling at ±5: the cutoffs 3 octaves up at C 0, none at C 4, 3 down at C 8; the level 12 dB down and up.
+* Ring modulator at speed 7, 77.5 Hz, all modulation, on A 4: partials at 363.4 and 518.3 Hz, the 440 Hz gone; with depth 5 the sweep reaches 620 Hz at the attack's top, 3 octaves, and settles back at 77.5 Hz within 0.5 s at decay 5.
+* Chorus and tremolo at C 3: off -22.4 LUFS and mono; chorus -22.2 LUFS, the sides 4.4 dB below the middle; tremolo at speed 5 and depth 5, 1.41 Hz, its amplitude from 0.5 to 1.
+* Cost: eight notes held for 10 s, with a 0.5 s tail, take 3.5 s to render and measure on the workstation, one note 1.37 s; the Juno-106 flow takes 1.60 s and 0.57 s. A voice costs about twice a Juno voice, as it is two channels; the rest is the flow's 90 controls and their laws, the six sub oscillators, and the effects after the voices.
+
+### 9.4. Not yet heard, and open
+
+* Not heard by Rory.
+* Chosen, not measured from a CS-80: every law, the ranges of the sub oscillator's and the ring modulator's speeds, the envelope times (10 ms to 10 s for decays and releases follows what is reported of the CS-80; 1 ms to 3 s for attacks is chosen), the octaves a step of IL, AL, and the brilliances, the PWM sine's swing, and the chorus's delay and swing.
+* The VCF envelope follows the CS-80V's and Deckard's Dream's account, the sustain the cutoff and the release returning to IL; it has not been measured from a CS-80.
+* The ring modulator's depth sweeps the speed, as Sound On Sound's review of the CS-80 has it; its modulation knob is the amount, which some accounts call its depth.
+* Pressure: the command line's renderer reads no aftertouch from a MIDI file (cli/src/play.rs reads notes and the pedal only), so the after controls were measured with an envelope modulated into the touch gain in place of pressure, not with pressure itself.
+* A flow file loses modulations from the note: `modulate "note" "velocity" "g" dB -- -6 0` on a gain in a flow, `save-flow`, then `insert-flow` into a new patch, and `show` lists no connection from the note. Connections from the note are kept, so the flow connects the note to gains and modulates from those.
+* The after modulation knob, bringing the sub oscillator onto the pitch by pressure, is added: the CS-80's pressure reaches the sub oscillator's depth as well as its speed, by accounts of it, but its panel has no knob of that name.
+* Not made: the initial pitch bend (a velocity-set slide up into the note), the soft saturation of the filters when driven, each channel's own touch response, the sub oscillator's per-channel switches, the memory presets, and the keyboard scaling per channel (one scaling serves both).
+* The sub oscillator is one for every voice, so pressure on one key quickens it for all, by the newest key's pressure.
+* A choice per voice runs every option (docs/engine/flows.md, section 9); the CS-80's switches are all global here, so options not chosen stand still.
