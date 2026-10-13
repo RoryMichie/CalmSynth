@@ -93,12 +93,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: OSCILLATORS,
             make: || {
-                // Spectral between frames, which never hollows a harmonic whose phase differs
-                // from frame to frame, as a resampled table's do (docs/modules/oscillators/
-                // wavetable.md, section 3.3).
+                // Crossfaded between frames, as Serum and Vital play a table, so that a table
+                // resampled over and over loses its top as Serum's does; and random phases drawn
+                // by time, so that each note and each resample draws its own (docs/modules/
+                // oscillators/wavetable.md, sections 2.2 and 2.4).
                 Arc::new(WavetableOscillator {
                     table_name: "sine".into(),
-                    interpolation: FrameInterpolation::Spectral,
+                    interpolation: FrameInterpolation::Crossfade,
+                    seed_by_time: true,
                     ..WavetableOscillator::ratio(sine_table(), 1.0)
                 })
             },

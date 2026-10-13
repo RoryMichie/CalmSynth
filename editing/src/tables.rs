@@ -202,6 +202,7 @@ pub fn made_table(
             velocity,
             pre_roll,
             normalize,
+            seed,
         } => {
             let length = if *tempo_sync {
                 Length::Minims(*length)
@@ -214,6 +215,7 @@ pub fn made_table(
                 velocity: *velocity,
                 pre_roll: pre_roll.unwrap_or(0.0),
                 normalize: *normalize,
+                seed: seed.unwrap_or_else(clock_seed),
             };
             table = resampled(document, surroundings, &resample)?;
             name = "resampled".to_string();
@@ -266,8 +268,17 @@ fn frame_count(frames: u32) -> Result<usize, String> {
 /// How long a patch is played to be resampled, at most, in seconds.
 const MOST_SECONDS: f64 = 60.0;
 
+/// A time seed from the clock, never 0 (which draws as an engine given none does).
+fn clock_seed() -> u64 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64);
+    nanos.max(1)
+}
+
 /// The patch played, one key held, for so many samples of its left channel, as Serum's
-/// resampling takes it. It runs `pre_roll` samples in silence first, which are left out.
+/// resampling takes it. It runs `pre_roll` samples in silence first, which are left out. The
+/// engine draws what is random by time from `time_seed`, as a new instance draws from the clock.
 fn played(
     document: &Document,
     surroundings: &Surroundings,
@@ -275,9 +286,11 @@ fn played(
     velocity: f32,
     samples: usize,
     pre_roll: usize,
+    time_seed: u64,
 ) -> Vec<f32> {
     const BLOCK: usize = 512;
     let mut engine = Engine::new();
+    engine.set_time_seed(time_seed);
     engine.install(
         Planner::new(EngineConfig {
             sample_rate: surroundings.sample_rate,
@@ -368,6 +381,8 @@ pub struct Resample {
     /// How the table is brought to full scale: each frame to its own peak, the whole by one
     /// gain, or not at all.
     pub normalize: protocol::ResampleNormalize,
+    /// The engine's time seed, so that what draws by time draws afresh each resample.
+    pub seed: u64,
 }
 
 /// Serum's key: F0, played at 2048 times its frequency, 44701 Hz, near every host's rate.
@@ -431,7 +446,7 @@ fn resampled(document: &Document, surroundings: &Surroundings, resample: &Resamp
         tempo,
     };
     let pre_roll = (resample.pre_roll * rate).round() as usize;
-    let sound = played(document, &at, key, resample.velocity, frames * FRAME, pre_roll);
+    let sound = played(document, &at, key, resample.velocity, frames * FRAME, pre_roll, resample.seed);
     let mut table = Table::from_spectra(frames_in_order(&sound, frames));
     let silent = (0..table.frames()).all(|frame| table.measure(frame).peak <= SILENT);
     if silent {

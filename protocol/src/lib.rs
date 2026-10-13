@@ -16,9 +16,10 @@ pub const PROTOCOL: u32 = 37;
 #[serde(rename_all = "snake_case")]
 pub enum ResampleNormalize {
     /// Every frame to its own peak of 1, as Au5 does after resampling.
-    #[default]
     EachFrame,
-    /// The whole table to a peak of 1 by one gain, the frames' levels kept.
+    /// The whole table to a peak of 1 by one gain, the frames' levels kept, as Serum's resampled
+    /// tables keep them; so a resample of a resample neither fades nor grows.
+    #[default]
     Table,
     /// At the patch's own level, as Serum leaves it.
     Off,
@@ -740,12 +741,15 @@ pub enum TableEdit {
     /// held, at a rate where its period is exactly a frame, frame after frame a period each, from
     /// the left channel. `length` is how long that is: in seconds, which chooses the key, the one
     /// whose periods last nearest; or with `tempo_sync`, in minims, the key F0 and the tempo
-    /// such that so many minims last as long, so that 2 is Serum's bar. `normalize` brings each
-    /// frame to its own peak of 1, where it is left out; or the whole table by one gain; or
+    /// such that so many minims last as long, so that 2 is Serum's bar. `normalize` brings the
+    /// whole table to a peak of 1 by one gain, where it is left out; or each frame to its own; or
     /// leaves it at the patch's level. With a pre-roll, the patch first runs that many seconds in
     /// silence before the key goes down, so that what runs freely, such as a chorus after the
-    /// voices, is met where it has got to rather than where it starts. Since version 26;
-    /// `normalize` a choice since version 28.
+    /// voices, is met where it has got to rather than where it starts. `seed` is the time seed
+    /// the patch is played with, from which what draws by time draws (a wavetable's random
+    /// phases, the note's random values); where it is left out one is drawn from the clock, so
+    /// that each resample draws afresh, as Serum's does. Since version 26; `normalize` a choice
+    /// since version 28.
     Resample {
         length: f64,
         #[serde(default)]
@@ -756,6 +760,8 @@ pub enum TableEdit {
         pre_roll: Option<f64>,
         #[serde(default)]
         normalize: ResampleNormalize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seed: Option<u64>,
     },
     /// Makes the table from a WAV file cut into periods, a frame to each, or `frames` of them
     /// evenly spaced where it has more: its period from `hertz`, or found where there is none.

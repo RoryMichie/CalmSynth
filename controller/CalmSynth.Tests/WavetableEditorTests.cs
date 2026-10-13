@@ -347,7 +347,7 @@ public sealed class WavetableEditorTests
     {
         var (ui, link) = Open();
         using var _ui = ui;
-        // Serum's bar to begin with: 2 minims, tempo synced, each frame to its own peak.
+        // Serum's bar to begin with: 2 minims, tempo synced, the whole table to its peak.
         ui.Press("ctrl+r");
         ui.Expect("Length edit selected 2");
         ui.Press("enter");
@@ -362,8 +362,7 @@ public sealed class WavetableEditorTests
         ui.Press("tab");
         ui.Press("tab");
         ui.Press("tab");
-        ui.Expect("Normalize list each frame");
-        ui.Press("down");
+        ui.Expect("Normalize list whole table");
         ui.Press("down");
         ui.Press("enter");
         Assert.Equal(new EditTable(Table, new ResampleEdit(3.9, false, 256, 0.8f, null, ResampleNormalize.Off)), link.Sent[^1]);

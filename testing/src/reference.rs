@@ -687,7 +687,7 @@ pub fn render_one_sample_at_a_time(
                     global[0] = notes[voice];
                     for module in 0..placed.len() {
                         let voice = if placed[module].per_voice { voice } else { 0 };
-                        modules[module].note_on_at(voice, first, time as u64);
+                        modules[module].note_on_at(voice, first, time as u64, 0);
                     }
                     // What was on its way to the voice belonged to the note before.
                     for wire in wires.iter_mut().filter(|wire| wire.voiced) {

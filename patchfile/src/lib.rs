@@ -773,6 +773,11 @@ pub fn load_finding(
                     if module.kind == "wavetable oscillator" && !module.settings.contains_key("interpolation") {
                         settings.push(("interpolation".into(), Value::from("crossfade")));
                     }
+                    // And one saved before it had a choice of random seed drew by note, which a
+                    // new one no longer does.
+                    if module.kind == "wavetable oscillator" && !module.settings.contains_key("random seed") {
+                        settings.push(("random seed".into(), Value::from("by note")));
+                    }
                     settings.sort_by_key(|(name, _)| {
                         listed.iter().position(|&l| l == name).unwrap_or(usize::MAX)
                     });

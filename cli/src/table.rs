@@ -126,7 +126,8 @@ pub enum TableArg {
     },
     /// Plays the patch as Serum resamples it, and makes the table from what it plays: one key
     /// held at a rate where its period is a frame, frame after frame a period each, from the left
-    /// channel, each frame brought to its own peak of 1.
+    /// channel, the whole table brought to a peak of 1. What draws by time (a wavetable's random
+    /// phases) draws afresh from a seed each resample, which is said.
     Resample {
         module: String,
         /// How long it is played, in minims of the tempo, the key F0 and the tempo set so that
@@ -139,9 +140,10 @@ pub enum TableArg {
         seconds: Option<f64>,
         #[arg(long, default_value_t = 256)]
         frames: u32,
-        /// How the table is brought to full scale: each frame to its own peak, the whole table
-        /// by one gain, or off, at the patch's own level.
-        #[arg(long, value_enum, default_value_t = Normalizing::EachFrame)]
+        /// How the table is brought to full scale: the whole table by one gain, the frames'
+        /// levels kept, as Serum's are; each frame to its own peak; or off, at the patch's own
+        /// level.
+        #[arg(long, value_enum, default_value_t = Normalizing::Table)]
         normalize: Normalizing,
         #[arg(long, default_value_t = 0.8)]
         velocity: f32,
@@ -150,7 +152,8 @@ pub enum TableArg {
         /// 3.5, or a range, such as 2-8, for a length drawn at random within it, which is said.
         #[arg(long)]
         pre_roll: Option<String>,
-        /// Draws the pre-roll from this number, so that a range gives the same length again.
+        /// Draws the pre-roll and the patch's random phases from this number, so that a resample
+        /// draws the same again; drawn from the clock where not given.
         #[arg(long)]
         seed: Option<u64>,
     },
@@ -465,6 +468,8 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
             pre_roll,
             seed,
         } => {
+            let seed = seed.unwrap_or_else(clock_seed);
+            println!("seed: {seed}");
             let pre_roll = pre_roll.as_deref().map(|text| pre_roll_of(text, seed)).transpose()?;
             if let Some(seconds) = pre_roll {
                 println!("pre-roll: {seconds:.3} seconds");
@@ -486,6 +491,7 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
                         Normalizing::Table => calmsynth_protocol::ResampleNormalize::Table,
                         Normalizing::Off => calmsynth_protocol::ResampleNormalize::Off,
                     },
+                    seed: Some(seed),
                 },
             )
         }
@@ -533,9 +539,16 @@ pub fn save(session: &mut dyn Session, module: &str, file: &std::path::Path) -> 
     Ok(())
 }
 
-/// A pre-roll in seconds: a length, or a range "a-b" drawn from uniformly, from the seed where
-/// one is given and from the clock where not.
-fn pre_roll_of(text: &str, seed: Option<u64>) -> Result<f64, String> {
+/// A seed from the clock, for a resample given none.
+fn clock_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |since| since.as_nanos() as u64 % 1_000_000_000_000)
+        .max(1)
+}
+
+/// A pre-roll in seconds: a length, or a range "a-b" drawn from uniformly, from the seed.
+fn pre_roll_of(text: &str, seed: u64) -> Result<f64, String> {
     let number = |part: &str| {
         part.trim()
             .parse::<f64>()
@@ -550,11 +563,6 @@ fn pre_roll_of(text: &str, seed: Option<u64>) -> Result<f64, String> {
     if high < low {
         return Err(format!("a pre-roll's range goes up, not \"{text}\""));
     }
-    let seed = seed.unwrap_or_else(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos() as u64)
-    });
     // SplitMix64, one step: the seed's bits mixed, so that seeds next to each other draw far
     // apart; the top 53 bits are the share of the way through the range.
     let mut z = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -571,14 +579,14 @@ mod tests {
 
     #[test]
     fn a_pre_roll_is_a_length_or_a_range_drawn_from() {
-        assert_eq!(pre_roll_of("3.5", None), Ok(3.5));
-        let drawn = pre_roll_of("2-8", Some(7)).unwrap();
+        assert_eq!(pre_roll_of("3.5", 1), Ok(3.5));
+        let drawn = pre_roll_of("2-8", 7).unwrap();
         assert!((2.0..8.0).contains(&drawn), "{drawn}");
-        assert_eq!(pre_roll_of("2-8", Some(7)), Ok(drawn), "a seed draws the same again");
-        assert_ne!(pre_roll_of("2-8", Some(8)), Ok(drawn));
-        assert_eq!(pre_roll_of("0.25-0.25", Some(1)), Ok(0.25));
-        assert!(pre_roll_of("8-2", None).is_err());
-        assert!(pre_roll_of("soon", None).is_err());
+        assert_eq!(pre_roll_of("2-8", 7), Ok(drawn), "a seed draws the same again");
+        assert_ne!(pre_roll_of("2-8", 8), Ok(drawn));
+        assert_eq!(pre_roll_of("0.25-0.25", 1), Ok(0.25));
+        assert!(pre_roll_of("8-2", 1).is_err());
+        assert!(pre_roll_of("soon", 1).is_err());
     }
 
     #[test]

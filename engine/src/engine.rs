@@ -1044,7 +1044,7 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
         }
         Played::Pressed { key, velocity } => {
             let (voice, first) = voices.press(key, velocity);
-            running.note_on(voice, first, now);
+            running.note_on(voice, first, now, voices.time_seed);
         }
         Played::Released { key } => {
             voices.release(key);
@@ -1163,7 +1163,7 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
             }
             ChordMove::Start { key, velocity } => {
                 let (voice, first) = voices.press(key, velocity);
-                running.note_on(voice, first, now);
+                running.note_on(voice, first, now, voices.time_seed);
             }
         }
     }
@@ -1184,7 +1184,7 @@ fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange
             let (voice, first) = voices.press(key, velocity);
             voices.notes[voice].frequency = voices.mono.frequency();
             voices.global[0] = voices.notes[voice];
-            running.note_on(voice, first, now);
+            running.note_on(voice, first, now, voices.time_seed);
         }
         MonoChange::Move { key, .. } => {
             let voice = voices.mono_voice;

@@ -668,15 +668,16 @@ impl Handover {
         &buffers[place.first + channel * place.voices + own][..span]
     }
 
-    /// A key has been pressed at sample `now`, and the voice is to play it.
-    pub(crate) fn note_on(&mut self, voice: usize, first: bool, now: u64) {
+    /// A key has been pressed at sample `now`, and the voice is to play it; `time_seed` is the
+    /// engine's, for what draws by time.
+    pub(crate) fn note_on(&mut self, voice: usize, first: bool, now: u64, time_seed: u64) {
         let shards = self.plan.shards;
         let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if slot.per_voice {
-                installed(&mut shard.modules[place]).note_on_at(own, first, now);
+                installed(&mut shard.modules[place]).note_on_at(own, first, now, time_seed);
             } else {
-                installed(&mut self.main.modules[place]).note_on_at(0, first, now);
+                installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
             }
         }
         for rings in &self.plan.voiced_rings {

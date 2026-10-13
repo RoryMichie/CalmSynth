@@ -73,37 +73,43 @@ fn a_multiband_compressor_saved_with_shared_times_and_ratios_gives_them_to_every
     assert_eq!(loaded.connections().count(), 1);
 }
 
-/// A new wavetable oscillator is spectral between frames; one saved before the choice existed
-/// loads as crossfade, as it played.
+/// A new wavetable oscillator crossfades between frames and draws its random phases by time;
+/// one saved before either choice existed loads as it played, crossfading and by note. (A new
+/// one was spectral between frames for a while; saved so, it loads so.)
 #[test]
-fn a_wavetable_oscillator_saved_without_an_interpolation_crossfades() {
+fn a_wavetable_oscillator_saved_without_an_interpolation_or_seed_plays_as_it_did() {
     use calmsynth_engine::settings::SettingValue;
-    let interpolation = |spec: &dyn ModuleSpec| {
+    let choice = |spec: &dyn ModuleSpec, name: &str| {
         spec.settings()
             .into_iter()
-            .find(|setting| setting.name == "interpolation")
+            .find(|setting| setting.name == name)
             .map(|setting| match setting.value {
                 SettingValue::Choice { chosen, options } => options[chosen],
                 _ => unreachable!(),
             })
     };
     let made = calmsynth_patchfile::blank("wavetable oscillator").unwrap();
-    assert_eq!(interpolation(&*made), Some("spectral"));
+    assert_eq!(choice(&*made, "interpolation"), Some("crossfade"));
+    assert_eq!(choice(&*made, "random seed"), Some("by time"));
     let mut patch = calmsynth_engine::Document::new();
     let id = patch.add_named(made, "WT1".into());
     let mut saved = save(&patch, None);
     let module = saved.modules.iter_mut().find(|module| module.name == "WT1").unwrap();
-    assert_eq!(module.settings.get("interpolation").and_then(|v| v.as_str()), Some("spectral"));
-    // Saved as it is, it loads as it is.
+    assert_eq!(module.settings.get("random seed").and_then(|v| v.as_str()), Some("by time"));
+    // Saved spectral, it loads spectral.
+    module.settings.insert("interpolation".into(), "spectral".into());
     let loaded = load_with(&saved, &blank).unwrap();
     let (again, _) = loaded.modules().find(|(other, _)| loaded.name(*other) == patch.name(id)).unwrap();
-    assert_eq!(interpolation(loaded.module(again).unwrap()), Some("spectral"));
-    // Saved before the choice, it crossfades.
+    assert_eq!(choice(loaded.module(again).unwrap(), "interpolation"), Some("spectral"));
+    assert_eq!(choice(loaded.module(again).unwrap(), "random seed"), Some("by time"));
+    // Saved before the choices, it crossfades and draws by note.
     let module = saved.modules.iter_mut().find(|module| module.name == "WT1").unwrap();
     module.settings.remove("interpolation");
+    module.settings.remove("random seed");
     let loaded = load_with(&saved, &blank).unwrap();
     let (old, _) = loaded.modules().find(|(other, _)| loaded.name(*other) == patch.name(id)).unwrap();
-    assert_eq!(interpolation(loaded.module(old).unwrap()), Some("crossfade"));
+    assert_eq!(choice(loaded.module(old).unwrap(), "interpolation"), Some("crossfade"));
+    assert_eq!(choice(loaded.module(old).unwrap(), "random seed"), Some("by note"));
 }
 
 /// A glide saved before it could bend or glide always loads straight and not always, and a file

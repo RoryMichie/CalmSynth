@@ -19,7 +19,7 @@ internal sealed class TableMemory
     /// in seconds otherwise: Serum's bar to begin with.</summary>
     public string ResampleLength { get; set; } = "2";
     public bool TempoSync { get; set; } = true;
-    public ResampleNormalize Normalize { get; set; } = ResampleNormalize.EachFrame;
+    public ResampleNormalize Normalize { get; set; } = ResampleNormalize.Table;
 }
 
 /// <summary>A list of the wavetable editor's, which carries its commands

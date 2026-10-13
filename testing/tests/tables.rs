@@ -245,6 +245,11 @@ fn a_table_is_renamed_and_is_the_same_table() {
 /// The amplitudes of every frame of the patch resampled into 8 frames, as Serum does, after so
 /// long a pre-roll.
 fn resampled_after(document: &Document, module: ModuleId, pre_roll: Option<f64>) -> Vec<Vec<f32>> {
+    resampled_seeded(document, module, pre_roll, Some(1))
+}
+
+/// The same, played with so the time seed, or one drawn from the clock where none is given.
+fn resampled_seeded(document: &Document, module: ModuleId, pre_roll: Option<f64>, seed: Option<u64>) -> Vec<Vec<f32>> {
     let mut played = document.clone();
     edit_with(
         &mut played,
@@ -257,6 +262,7 @@ fn resampled_after(document: &Document, module: ModuleId, pre_roll: Option<f64>)
                 velocity: 0.8,
                 pre_roll,
                 normalize: ResampleNormalize::EachFrame,
+                seed,
             },
         },
         &Surroundings::default(),
@@ -322,6 +328,77 @@ fn a_pre_roll_meets_what_runs_freely_where_it_has_got_to() {
     assert_ne!(resampled_after(&by_time, module, Some(0.37)), resampled_after(&by_time, module, None));
 }
 
+/// Serum draws a unison's random phases afresh at every resample, so that a table resampled
+/// over and over is not multiplied, pass after pass, by the same sum of copies at each harmonic,
+/// which sank a square's third harmonic 38 dB in five passes. A new oscillator draws by time, and
+/// each resample plays with a time seed of its own: drawn from the clock, or as given, so that a
+/// seed given draws the same again. By note, a voice's series starts where it did, whatever the
+/// seed.
+#[test]
+fn each_resample_draws_its_own_random_phases() {
+    use calmsynth_protocol::SettingChange;
+    let (plain, module) = patch();
+    let random = |by_time: bool| {
+        let mut document = plain.clone();
+        for (setting, value) in [
+            ("unison", SettingChange::Whole { value: 5 }),
+            ("random phase", SettingChange::Number { value: 1.0 }),
+            ("random seed", SettingChange::Choice { chosen: u32::from(by_time) }),
+        ] {
+            edit(
+                &mut document,
+                Command::SetSetting {
+                    module: module.number(),
+                    setting: setting.into(),
+                    value,
+                },
+            )
+            .unwrap();
+        }
+        document
+    };
+    // As made, the oscillator draws by time.
+    let mut made = plain.clone();
+    edit(
+        &mut made,
+        Command::SetSetting {
+            module: module.number(),
+            setting: "unison".into(),
+            value: SettingChange::Whole { value: 5 },
+        },
+    )
+    .unwrap();
+    edit(
+        &mut made,
+        Command::SetSetting {
+            module: module.number(),
+            setting: "random phase".into(),
+            value: SettingChange::Number { value: 1.0 },
+        },
+    )
+    .unwrap();
+    let by_time = random(true);
+    assert_eq!(resampled_seeded(&made, module, None, Some(5)), resampled_seeded(&by_time, module, None, Some(5)));
+    assert_ne!(resampled_seeded(&made, module, None, None), resampled_seeded(&made, module, None, None));
+    assert_eq!(resampled_seeded(&made, module, None, Some(5)), resampled_seeded(&made, module, None, Some(5)));
+    assert_ne!(resampled_seeded(&made, module, None, Some(5)), resampled_seeded(&made, module, None, Some(6)));
+    let by_note = random(false);
+    assert_eq!(resampled_seeded(&by_note, module, None, Some(5)), resampled_seeded(&by_note, module, None, Some(6)));
+    assert_eq!(resampled_seeded(&by_note, module, None, None), resampled_seeded(&by_note, module, None, None));
+}
+
+/// A resample asked for without saying how it is brought to full scale brings the whole table
+/// to a peak of 1, keeping its frames' levels against one another, as Serum's resampled tables
+/// keep theirs.
+#[test]
+fn a_resample_keeps_its_frames_levels_unless_asked() {
+    let asked: TableEdit = serde_json::from_str(
+        r#"{"kind":"resample","length":2,"frames":8,"velocity":0.8}"#,
+    )
+    .unwrap();
+    assert!(matches!(asked, TableEdit::Resample { normalize: ResampleNormalize::Table, seed: None, .. }), "{asked:?}");
+}
+
 /// Resampled over 2 minims, as Serum resamples a bar, what is synced to the tempo goes once
 /// through a bar: a sine of a bar at 120 on the voices' level is a cycle across the table, so
 /// the frames are loudest a quarter and three quarters of the way and silent at the middle.
@@ -352,6 +429,7 @@ fn a_resample_in_minims_is_so_much_of_the_tempo() {
                 velocity: 0.8,
                 pre_roll: None,
                 normalize,
+                seed: None,
             },
         )
         .unwrap();
@@ -396,6 +474,7 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
         velocity: 0.8,
         pre_roll: None,
         normalize,
+        seed: None,
     };
     // At F0, Serum's bar, each frame to its peak; at the key whose 8 periods last nearest a tenth
     // of a second, 80 Hz, D sharp 2, the whole table to its peak; and left at the patch's level.

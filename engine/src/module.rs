@@ -1342,10 +1342,12 @@ pub trait Module: Send {
     }
 
     /// As [`Module::note_on`], with `now`, the sample the key went down at, counted from when
-    /// the engine began: the same whatever the host's blocks. Most modules have no use for it,
-    /// and are told the note alone; a wavetable oscillator may draw its copies' phases from it.
-    fn note_on_at(&mut self, voice: usize, first: bool, now: u64) {
-        let _ = now;
+    /// the engine began: the same whatever the host's blocks; and `time_seed`, the number the
+    /// engine was given to draw what is random by time from ([`crate::Engine::set_time_seed`]),
+    /// 0 where none was. Most modules have no use for them, and are told the note alone; a
+    /// wavetable oscillator may draw its copies' phases from them.
+    fn note_on_at(&mut self, voice: usize, first: bool, now: u64, time_seed: u64) {
+        let _ = (now, time_seed);
         self.note_on(voice, first);
     }
 

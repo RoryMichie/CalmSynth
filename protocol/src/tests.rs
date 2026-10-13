@@ -611,6 +611,7 @@ fn tables() {
                 velocity: 0.8,
                 pre_roll: None,
                 normalize: ResampleNormalize::EachFrame,
+                seed: None,
             },
         ),
     );

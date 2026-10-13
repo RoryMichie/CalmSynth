@@ -636,7 +636,7 @@ public sealed record ResampleEdit(
     uint Frames,
     float Velocity,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? PreRoll = null,
-    ResampleNormalize Normalize = ResampleNormalize.EachFrame) : TableEdit;
+    ResampleNormalize Normalize = ResampleNormalize.Table) : TableEdit;
 /// <summary>A WAV file cut into periods, a frame to each: its period
 /// from Hertz, or found where there is none.</summary>
 public sealed record SliceEdit(

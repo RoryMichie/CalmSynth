@@ -1733,6 +1733,7 @@ mod tests {
                 velocity: 0.8,
                 pre_roll: None,
                 normalize: protocol::ResampleNormalize::EachFrame,
+                seed: None,
             },
         );
         assert_eq!(resampled.error, None);

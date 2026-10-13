@@ -282,7 +282,8 @@ pub struct WavetableOscillator {
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
     /// Where the random phases are drawn from: each voice's own series, note after note, or,
-    /// where true, the sample the note begins at, so that a pre-roll changes them.
+    /// where true, the sample the note begins at and the engine's time seed, so that a pre-roll
+    /// or another seed (each resample draws one) changes them.
     pub seed_by_time: bool,
     /// The player's seed, from which every voice's series begins, so that one patch may draw
     /// other phases than another; 0 draws as there were before seeds.
@@ -1606,13 +1607,16 @@ impl Module for Wavetables {
         }
     }
 
-    /// By time, the phases are drawn from the voice's own number and the sample the note begins
-    /// at, mixed, so that the same note at another moment draws others; by note, from the voice's
-    /// series, which goes on from note to note.
-    fn note_on_at(&mut self, voice: usize, first: bool, now: u64) {
+    /// By time, the phases are drawn from the voice's own number, the sample the note begins
+    /// at, and the engine's time seed, mixed, so that the same note at another moment, or in an
+    /// engine given another seed, draws others; a time seed of 0 adds nothing, so a rendering
+    /// given none draws as before there were time seeds. By note, from the voice's series, which
+    /// goes on from note to note.
+    fn note_on_at(&mut self, voice: usize, first: bool, now: u64, time_seed: u64) {
         if self.seed_by_time {
             let playing = &mut self.voices[voice];
-            let mixed = playing.seeded ^ seed(now as usize);
+            let session = if time_seed == 0 { 0 } else { seed(time_seed as usize).rotate_left(17) };
+            let mixed = playing.seeded ^ seed(now as usize) ^ session;
             // Xorshift never leaves 0, so 0 is taken as the voice's own seed.
             playing.random = if mixed == 0 { playing.seeded } else { mixed };
         }
