@@ -540,8 +540,8 @@ fn an_exposed_input_keeps_where_it_was_set_through_an_update() {
     assert_eq!(synth.document.rest(filter.port(Filter::Q)), Some(6.0));
 }
 
-/// A pedal: sound in through a gain at half to out, saved as a flow file.
-fn pedal() -> String {
+/// A pedal: sound in through a gain at half to out, saved as a flow file of the name given, so tests running at once never write one file.
+fn pedal(file: &str) -> String {
     let mut document = Document::new();
     let input = document.add(Control::sound("in", ControlType::SoundIn));
     let gain = document.add(calmsynth_engine::modules::Gain { amplitude: 0.5 });
@@ -553,14 +553,14 @@ fn pedal() -> String {
     document.connect(out.port(0), output.port(0)).unwrap();
     let flow = make_flow(&mut document, &[input, gain, out]).unwrap();
     document.rename(flow, "Pedal").unwrap();
-    let path = scratch("pedal.calmflow");
+    let path = scratch(file);
     save_flow(&mut document, flow, &path).unwrap();
     path
 }
 
 #[test]
 fn a_flow_inserted_before_the_output_takes_the_sound_through_its_controls() {
-    let path = pedal();
+    let path = pedal("pedal before.calmflow");
     let mut patch = calmsynth_editing::saw_patch();
     let before = played(&patch);
     let output = patch.output();
@@ -594,7 +594,7 @@ fn a_flow_with_no_out_goes_beside_where_it_was_saved_to_go_and_is_refused_betwee
 
 #[test]
 fn a_flow_in_place_of_a_module_takes_its_sound_in_and_gives_it_out() {
-    let path = pedal();
+    let path = pedal("pedal in place.calmflow");
     let mut patch = calmsynth_editing::saw_patch();
     let sum = named(&patch, "voice sum");
     let gain = gestures::insert(&mut patch, Insert::Before(sum.port(0)), std::sync::Arc::new(calmsynth_engine::modules::Gain { amplitude: 0.5 })).unwrap();
