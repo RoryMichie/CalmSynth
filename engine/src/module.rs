@@ -21,6 +21,10 @@ pub const MOST_SPARES: usize = 32;
 /// The most voices the engine runs at once: a patch's, and the spares.
 pub const MOST_RUNNING_VOICES: usize = MOST_VOICES + MOST_SPARES;
 
+/// The most groups of voices a patch may have (docs/ideas.md, section 2.6): its own and each
+/// flow with voices of its own. The engine keeps a voice board for each, made with it.
+pub const MOST_GROUPS: usize = 8;
+
 /// How many macros there are: values the host sets, which a patch reads by macro modules. So
 /// many that no patch runs short (Rory, 30 September 2026); each costs the engine four bytes.
 pub const MACROS: usize = 1024;
@@ -1897,6 +1901,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// Whether this is a flow that plays everything within it for all voices, whatever each
     /// module's own voicing says (docs/engine/flows.md, section 1).
     fn plays_within_for_all_voices(&self) -> bool {
+        false
+    }
+
+    /// Whether this is a flow with voices of its own, a group (docs/ideas.md, section 2): its
+    /// notes become voices as the note within it says.
+    fn owns_voices(&self) -> bool {
         false
     }
 

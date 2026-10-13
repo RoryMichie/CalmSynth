@@ -329,21 +329,53 @@ impl Document {
         self.output
     }
 
-    /// The patch's own note module, which holds how its notes become voices: the first, as the
-    /// bend range is found (docs/ideas.md, section 2.6).
+    /// The patch's own note module, which holds how its notes become voices: the first of its
+    /// own group (docs/ideas.md, section 2.6).
     fn own_note(&self) -> Option<ModuleId> {
+        self.group_note(None)
+    }
+
+    /// The group a module is in (docs/ideas.md, section 2.6): the nearest flow around it that has
+    /// voices of its own, or none for the patch's own voices.
+    pub fn group_of(&self, id: ModuleId) -> Option<ModuleId> {
+        self.flows_around(id)
+            .into_iter()
+            .find(|&flow| self.modules.get(&flow).is_some_and(|placed| placed.spec.owns_voices()))
+    }
+
+    /// The patch's groups: its own, none, first, and then each flow with voices of its own, in
+    /// the order they were added.
+    pub fn groups(&self) -> Vec<Option<ModuleId>> {
+        std::iter::once(None)
+            .chain(
+                self.modules
+                    .iter()
+                    .filter(|(_, placed)| placed.spec.owns_voices())
+                    .map(|(&id, _)| Some(id)),
+            )
+            .collect()
+    }
+
+    /// A group's note: the first note module in it, and not in a group within it.
+    pub fn group_note(&self, group: Option<ModuleId>) -> Option<ModuleId> {
         self.modules
             .iter()
-            .find(|(_, placed)| placed.spec.voice_settings().is_some())
+            .find(|&(&id, placed)| placed.spec.voice_settings().is_some() && self.group_of(id) == group)
             .map(|(&id, _)| id)
     }
 
-    /// How the patch's notes become voices, as its note module holds it; as a new note module
-    /// has it where there is none.
-    pub fn voice_settings(&self) -> VoiceSettings {
-        self.own_note()
+    /// How a group's notes become voices, as its note holds it; as a new note has it where it
+    /// has none.
+    pub fn group_settings(&self, group: Option<ModuleId>) -> VoiceSettings {
+        self.group_note(group)
             .and_then(|id| self.modules[&id].spec.voice_settings())
             .unwrap_or_default()
+    }
+
+    /// How the patch's own notes become voices, as its note module holds it; as a new note
+    /// module has it where there is none.
+    pub fn voice_settings(&self) -> VoiceSettings {
+        self.group_settings(None)
     }
 
     /// Changes how the patch's notes become voices, on its note module, which is made where
@@ -535,6 +567,14 @@ impl Document {
     /// one another in a ring are global. A module within a flow for all voices is global, and
     /// neither starts per voice nor is made so.
     pub fn per_voice(&self) -> BTreeSet<ModuleId> {
+        self.voice_groups().into_keys().collect()
+    }
+
+    /// The modules that are per voice, each with the group whose voices it has (docs/ideas.md,
+    /// section 2.6), settled as [`Document::per_voice`] says, a follower made per voice only by
+    /// a module per voice of its own group: what comes from another group's voices arrives
+    /// summed, as at a global module.
+    pub fn voice_groups(&self) -> BTreeMap<ModuleId, Option<ModuleId>> {
         // Everything within a flow for all voices is global, whatever it says itself.
         let for_all_voices: BTreeSet<ModuleId> = self
             .modules
@@ -542,11 +582,13 @@ impl Document {
             .copied()
             .filter(|&id| self.for_all_voices(id))
             .collect();
-        let mut per_voice: BTreeSet<ModuleId> = self
+        let group: BTreeMap<ModuleId, Option<ModuleId>> =
+            self.modules.keys().map(|&id| (id, self.group_of(id))).collect();
+        let mut per_voice: BTreeMap<ModuleId, Option<ModuleId>> = self
             .modules
             .iter()
             .filter(|(id, placed)| placed.voicing == Voicing::PerVoice && !for_all_voices.contains(id))
-            .map(|(&id, _)| id)
+            .map(|(&id, _)| (id, group[&id]))
             .collect();
         loop {
             let joining: Vec<ModuleId> = self
@@ -556,9 +598,10 @@ impl Document {
                     let from = &self.modules[&connection.from.module];
                     let to = &self.modules[&connection.to.module];
                     to.voicing == Voicing::Follow
-                        && !per_voice.contains(&connection.to.module)
+                        && !per_voice.contains_key(&connection.to.module)
                         && !for_all_voices.contains(&connection.to.module)
-                        && per_voice.contains(&connection.from.module)
+                        && per_voice.contains_key(&connection.from.module)
+                        && group[&connection.from.module] == group[&connection.to.module]
                         && !from.spec.sums_voices()
                         // The whole half of a module of two halves gives one signal, as the
                         // summed voices do.
@@ -573,7 +616,9 @@ impl Document {
             if joining.is_empty() {
                 return per_voice;
             }
-            per_voice.extend(joining);
+            for id in joining {
+                per_voice.insert(id, group[&id]);
+            }
         }
     }
 

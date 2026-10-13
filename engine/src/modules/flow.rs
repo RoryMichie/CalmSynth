@@ -61,10 +61,14 @@ pub struct Flow {
     /// Whether everything within it plays for all voices, global whatever its own voicing says,
     /// as an effect does; otherwise each module plays as its own voicing says.
     pub for_all_voices: bool,
+    /// Whether it has voices of its own (docs/ideas.md, section 2): a group, its notes becoming
+    /// voices as the note module within it says, what is per voice within it per voice of its
+    /// own voices, what comes in reaching every one of them, and what goes out summed.
+    pub own_voices: bool,
 }
 
 /// A flow's voicing, as its "voicing" setting offers it.
-const FLOW_VOICINGS: &[&str] = &["as its modules", "all voices"];
+const FLOW_VOICINGS: &[&str] = &["as its modules", "all voices", "its own voices"];
 
 /// The most a flow's version may be.
 pub const MOST_VERSION: i64 = 1_000_000;
@@ -104,7 +108,10 @@ impl ModuleSpec for Flow {
             Setting {
                 category: "",
                 name: "voicing",
-                value: SettingValue::Choice { chosen: usize::from(self.for_all_voices), options: FLOW_VOICINGS },
+                value: SettingValue::Choice {
+                    chosen: if self.own_voices { 2 } else { usize::from(self.for_all_voices) },
+                    options: FLOW_VOICINGS,
+                },
             },
         ]
     }
@@ -115,7 +122,11 @@ impl ModuleSpec for Flow {
             "description" => changed.description = change.text()?.to_string(),
             "file" => changed.file = change.text()?.to_string(),
             "version" => changed.version = change.whole(0, MOST_VERSION)?,
-            "voicing" => changed.for_all_voices = change.choice(FLOW_VOICINGS)? == 1,
+            "voicing" => {
+                let chosen = change.choice(FLOW_VOICINGS)?;
+                changed.for_all_voices = chosen == 1;
+                changed.own_voices = chosen == 2;
+            }
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -139,6 +150,10 @@ impl ModuleSpec for Flow {
 
     fn plays_within_for_all_voices(&self) -> bool {
         self.for_all_voices
+    }
+
+    fn owns_voices(&self) -> bool {
+        self.own_voices
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {

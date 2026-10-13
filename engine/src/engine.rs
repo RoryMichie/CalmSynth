@@ -3,8 +3,8 @@
 use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
-use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
-use crate::plan::{Handover, Parallel, Playing, Serial, Tapped};
+use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
+use crate::plan::{GroupPlaying, Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
     OldNotes, Polyphony, SmartGlide, fade_samples,
@@ -109,14 +109,13 @@ pub struct Engine {
     /// How far into the present chunk the stream is, and into the stream, in samples.
     into_chunk: usize,
     now: u64,
-    voices: VoiceBoard,
-    /// For each key, when its release, held back, is to be heard; how many are; and for how
-    /// many samples a release is held back.
-    held_back: [Option<u64>; 256],
-    holding: usize,
-    hold: u64,
-    /// The sustain pedal: whether it is down, and the keys whose releases it keeps.
-    pedal: Pedal,
+    /// A voice board for each group of voices (docs/ideas.md, section 2.6), in the order of the
+    /// plan's groups, the patch's own first, `groups` of them in use; made with the engine, so
+    /// that a plan of more groups takes boards that are there.
+    boards: Vec<VoiceBoard>,
+    groups: usize,
+    /// What the host plays that is the patch's and not a group's.
+    host: Host,
     /// What modules have told the player and nobody has yet taken, in room made when the engine
     /// was; and how many were dropped for want of it.
     readings: Vec<Reading>,
@@ -132,35 +131,10 @@ const MOST_UNSOUND: usize = 64;
 /// What a module found unsound tells the player ([`Report::reads`]).
 pub const UNSOUND: &str = "not a number";
 
-/// Which voices are sounding, and what each is playing.
-struct VoiceBoard {
-    /// How many voices there are to give out, the spares among them, and how
-    /// many of them may sound at once before a note is taken, the patch's own.
-    voices: usize,
-    limit: usize,
-    /// The most notes held at once, or none for as many as there are voices.
-    held: Option<usize>,
-    /// The numbers of the voices that are sounding, rising, in the first `count` places.
-    sounding: [usize; MOST_RUNNING_VOICES],
-    count: usize,
-    /// The numbers of the voices most lately let go, in the first `gone_count` places.
-    gone: [usize; MOST_RUNNING_VOICES],
-    gone_count: usize,
-    notes: [Note; MOST_RUNNING_VOICES],
-    keys: [u8; MOST_RUNNING_VOICES],
-    /// For each voice, how many keys had been pressed before the one it plays.
-    began: [u64; MOST_RUNNING_VOICES],
-    /// For each voice taken from the patch and fading out, how many samples it has faded; and
-    /// how long a fade is.
-    fades: [Option<u32>; MOST_RUNNING_VOICES],
-    fade_length: u32,
-    pressed: u64,
-    /// Where the notes' random values begin, as the patch's note says; and the number drawn from
-    /// the clock for a patch that says by time, which whoever makes the engine gives.
-    note_seed: crate::module::NoteSeed,
-    time_seed: u64,
-    /// The note a global module hears.
-    global: [Note; 1],
+/// What the host plays that belongs to the patch and not to a group of its voices: the pedal,
+/// the macros, the controllers, the wheels, the pressures, and the tempo, and where the notes'
+/// random values begin.
+struct Host {
     /// Whether the sustain pedal is down, which every note is told.
     pedal: bool,
     /// What each macro was most lately set to.
@@ -178,131 +152,30 @@ struct VoiceBoard {
     /// Channel pressure, and each key's own.
     aftertouch: f32,
     key_pressure: [f32; 128],
-    /// The notes as the modules hear them: bent by the wheel and told the controllers, made
-    /// from `notes` and `global` before every span.
-    heard: [Note; MOST_RUNNING_VOICES],
-    heard_global: [Note; 1],
     /// The host's tempo over [`SYNC_TEMPO`], at which synced modules play.
     pace: f32,
-    polyphony: Polyphony,
-    glide: Glide,
-    sample_rate: f64,
-    /// The keys held, and the pitch, when the patch is mono.
-    mono: Mono,
-    /// What becomes of the notes before when one begins.
-    old_notes: OldNotes,
-    /// The voice a mono patch's note is in: each note begun or retriggered takes a voice of its
-    /// own, the one before fading out as a poly patch's taken note does.
-    mono_voice: usize,
-    /// Smart poly glide: how, its window in samples, each voice's pitch, and the chords.
-    poly_glide: PolyGlide,
-    window: u64,
-    gliders: [Glider; MOST_RUNNING_VOICES],
-    chords: Chords,
-    /// For each key, whether it has been let go though the patch has not yet heard so, its
-    /// release held back or kept by the pedal.
-    let_go: [bool; 256],
+    /// Where the notes' random values begin, as the patch's note says; and the number drawn from
+    /// the clock for a patch that says by time, which whoever makes the engine gives.
+    note_seed: crate::module::NoteSeed,
+    time_seed: u64,
 }
 
-impl VoiceBoard {
+impl Host {
     fn new() -> Self {
         Self {
-            voices: 0,
-            limit: 0,
-            held: None,
-            sounding: [0; MOST_RUNNING_VOICES],
-            count: 0,
-            gone: [0; MOST_RUNNING_VOICES],
-            gone_count: 0,
-            notes: [Note::NONE; MOST_RUNNING_VOICES],
-            keys: [0; MOST_RUNNING_VOICES],
-            began: [0; MOST_RUNNING_VOICES],
-            fades: [None; MOST_RUNNING_VOICES],
-            fade_length: 1,
-            pressed: 0,
-            note_seed: crate::module::NoteSeed::Fixed(0),
-            time_seed: 0,
-            global: [Note::NONE],
             pedal: false,
             macros: [0.0; MACROS],
             midi: [0.0; MIDI_CONTROLS],
-            wheel_moved: false,
             midi_raw: [0; MIDI_CONTROLS],
+            wheel_moved: false,
             bend: 0.0,
             bend_range: 2.0,
             aftertouch: 0.0,
             key_pressure: [0.0; 128],
-            heard: [Note::NONE; MOST_RUNNING_VOICES],
-            heard_global: [Note::NONE],
             pace: 1.0,
-            polyphony: Polyphony::Poly(1),
-            glide: Glide {
-                by: crate::polyphony::GlideBy::Time,
-                time: 0.0,
-                rate: 0.0,
-                halfway: crate::polyphony::STRAIGHT,
-                always: false,
-            },
-            sample_rate: 48_000.0,
-            mono: Mono::new(),
-            mono_voice: 0,
-            old_notes: OldNotes::RingOut,
-            poly_glide: PolyGlide::default(),
-            window: 0,
-            let_go: [false; 256],
-            gliders: [Glider::new(); MOST_RUNNING_VOICES],
-            chords: Chords::new(),
+            note_seed: crate::module::NoteSeed::Fixed(0),
+            time_seed: 0,
         }
-    }
-
-    fn sounding(&self) -> &[usize] {
-        &self.sounding[..self.count]
-    }
-
-    /// The sounding voice whose note began last, alone, or nothing where none sounds.
-    fn newest(&self) -> &[usize] {
-        let sounding = self.sounding();
-        match (0..sounding.len()).max_by_key(|&place| self.began[sounding[place]]) {
-            Some(place) => &sounding[place..=place],
-            None => &[],
-        }
-    }
-
-    /// Where in the notes' random values the next note's is: so many notes on from the seed.
-    fn random_place(&self) -> u64 {
-        let seed = match self.note_seed {
-            crate::module::NoteSeed::Fixed(seed) => u64::from(seed),
-            crate::module::NoteSeed::ByTime => self.time_seed,
-        };
-        random_place(seed, self.pressed)
-    }
-
-    fn is_sounding(&self, voice: usize) -> bool {
-        self.sounding().contains(&voice)
-    }
-
-    /// The notes as the modules hear them, for the span to come: each sounding voice's and the
-    /// global note bent by the wheel and told the controllers.
-    fn hear(&mut self) {
-        let bent = if self.bend == 0.0 {
-            1.0
-        } else {
-            libm::exp2(f64::from(self.bend * self.bend_range) / 12.0)
-        };
-        let (wheel, aftertouch, bend) = (self.midi[midi_place(None, 1)], self.aftertouch, self.bend);
-        let heard = |note: &Note, key_pressure: &[f32; 128]| Note {
-            frequency: note.frequency * bent,
-            bend,
-            wheel,
-            aftertouch,
-            pressure: key_pressure[usize::from(note.key & 0x7F)],
-            ..*note
-        };
-        for place in 0..self.count {
-            let voice = self.sounding[place];
-            self.heard[voice] = heard(&self.notes[voice], &self.key_pressure);
-        }
-        self.heard_global[0] = heard(&self.global[0], &self.key_pressure);
     }
 
     /// A MIDI controller moved, on `channel` from 1: its value kept for that channel and for
@@ -332,15 +205,203 @@ impl VoiceBoard {
         }
     }
 
-    fn playing(&self) -> Playing<'_> {
-        Playing {
+    /// What was played that is the patch's and not a key's: a macro, a rest, the tempo, a
+    /// controller, the wheels, or the pressures.
+    fn play(&mut self, running: &mut Handover, played: Played) {
+        match played {
+            Played::Macro { index, value } => {
+                if let Some(macro_value) = self.macros.get_mut(index) {
+                    *macro_value = value.clamp(0.0, 1.0);
+                }
+            }
+            Played::Rest { input, value } => {
+                running.set_rest(input, value);
+            }
+            Played::Tempo { bpm } => {
+                if let Some(pace) = pace_of(bpm) {
+                    self.pace = pace;
+                }
+            }
+            Played::Controller { channel, number, value } => self.controller(channel, number, value),
+            Played::Bend { value } => {
+                if !value.is_nan() {
+                    self.bend = value.clamp(-1.0, 1.0);
+                }
+            }
+            Played::Aftertouch { value } => {
+                if !value.is_nan() {
+                    self.aftertouch = value.clamp(0.0, 1.0);
+                }
+            }
+            Played::KeyPressure { key, value } => {
+                if !value.is_nan() {
+                    self.key_pressure[usize::from(key & 0x7F)] = value.clamp(0.0, 1.0);
+                }
+            }
+            // The keys and the pedal are each group's (Engine::play).
+            Played::Pressed { .. } | Played::Released { .. } | Played::Pedal { .. } => {}
+        }
+    }
+}
+
+/// Which voices of a group are sounding, and what each is playing.
+struct VoiceBoard {
+    /// The group, as the plan names it: its flow, or none for the patch's own.
+    key: Option<crate::document::ModuleId>,
+    /// How many voices there are to give out, the spares among them, and how
+    /// many of them may sound at once before a note is taken, the group's own.
+    voices: usize,
+    limit: usize,
+    /// The most notes held at once, or none for as many as there are voices.
+    held: Option<usize>,
+    /// The numbers of the voices that are sounding, rising, in the first `count` places.
+    sounding: [usize; MOST_RUNNING_VOICES],
+    count: usize,
+    /// The numbers of the voices most lately let go, in the first `gone_count` places.
+    gone: [usize; MOST_RUNNING_VOICES],
+    gone_count: usize,
+    notes: [Note; MOST_RUNNING_VOICES],
+    keys: [u8; MOST_RUNNING_VOICES],
+    /// For each voice, how many keys had been pressed before the one it plays.
+    began: [u64; MOST_RUNNING_VOICES],
+    /// For each voice taken from the group and fading out, how many samples it has faded; and
+    /// how long a fade is.
+    fades: [Option<u32>; MOST_RUNNING_VOICES],
+    fade_length: u32,
+    pressed: u64,
+    /// The note a global module hears, of the patch's own group.
+    global: [Note; 1],
+    /// The notes as the modules hear them: bent by the wheel and told the controllers, made
+    /// from `notes` and `global` before every span.
+    heard: [Note; MOST_RUNNING_VOICES],
+    heard_global: [Note; 1],
+    polyphony: Polyphony,
+    glide: Glide,
+    sample_rate: f64,
+    /// The keys held, and the pitch, when the group is mono.
+    mono: Mono,
+    /// What becomes of the notes before when one begins.
+    old_notes: OldNotes,
+    /// The voice a mono group's note is in: each note begun or retriggered takes a voice of its
+    /// own, the one before fading out as a poly group's taken note does.
+    mono_voice: usize,
+    /// Smart poly glide: how, its window in samples, each voice's pitch, and the chords.
+    poly_glide: PolyGlide,
+    window: u64,
+    gliders: [Glider; MOST_RUNNING_VOICES],
+    chords: Chords,
+    /// For each key, whether it has been let go though the group has not yet heard so, its
+    /// release held back or kept by the pedal.
+    let_go: [bool; 256],
+    /// For each key, when its release, held back, is to be heard; how many are; and for how
+    /// many samples a release is held back.
+    held_back: [Option<u64>; 256],
+    holding: usize,
+    hold: u64,
+    /// The keys whose releases the pedal keeps.
+    pedal: Pedal,
+}
+
+impl VoiceBoard {
+    fn new() -> Self {
+        Self {
+            key: None,
+            voices: 0,
+            limit: 0,
+            held: None,
+            sounding: [0; MOST_RUNNING_VOICES],
+            count: 0,
+            gone: [0; MOST_RUNNING_VOICES],
+            gone_count: 0,
+            notes: [Note::NONE; MOST_RUNNING_VOICES],
+            keys: [0; MOST_RUNNING_VOICES],
+            began: [0; MOST_RUNNING_VOICES],
+            fades: [None; MOST_RUNNING_VOICES],
+            fade_length: 1,
+            pressed: 0,
+            global: [Note::NONE],
+            heard: [Note::NONE; MOST_RUNNING_VOICES],
+            heard_global: [Note::NONE],
+            polyphony: Polyphony::Poly(1),
+            glide: Glide {
+                by: crate::polyphony::GlideBy::Time,
+                time: 0.0,
+                rate: 0.0,
+                halfway: crate::polyphony::STRAIGHT,
+                always: false,
+            },
+            sample_rate: 48_000.0,
+            mono: Mono::new(),
+            mono_voice: 0,
+            old_notes: OldNotes::RingOut,
+            poly_glide: PolyGlide::default(),
+            window: 0,
+            let_go: [false; 256],
+            gliders: [Glider::new(); MOST_RUNNING_VOICES],
+            chords: Chords::new(),
+            held_back: [None; 256],
+            holding: 0,
+            hold: 0,
+            pedal: Pedal::default(),
+        }
+    }
+
+    fn sounding(&self) -> &[usize] {
+        &self.sounding[..self.count]
+    }
+
+    /// The sounding voice whose note began last, alone, or nothing where none sounds.
+    fn newest(&self) -> &[usize] {
+        let sounding = self.sounding();
+        match (0..sounding.len()).max_by_key(|&place| self.began[sounding[place]]) {
+            Some(place) => &sounding[place..=place],
+            None => &[],
+        }
+    }
+
+    /// Where in the notes' random values the next note's is: so many notes on from the seed.
+    fn random_place(&self, host: &Host) -> u64 {
+        let seed = match host.note_seed {
+            crate::module::NoteSeed::Fixed(seed) => u64::from(seed),
+            crate::module::NoteSeed::ByTime => host.time_seed,
+        };
+        random_place(seed, self.pressed)
+    }
+
+    fn is_sounding(&self, voice: usize) -> bool {
+        self.sounding().contains(&voice)
+    }
+
+    /// The notes as the modules hear them, for the span to come: each sounding voice's and the
+    /// global note bent by the wheel and told the controllers.
+    fn hear(&mut self, host: &Host) {
+        let bent = if host.bend == 0.0 {
+            1.0
+        } else {
+            libm::exp2(f64::from(host.bend * host.bend_range) / 12.0)
+        };
+        let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
+        let heard = |note: &Note, key_pressure: &[f32; 128]| Note {
+            frequency: note.frequency * bent,
+            bend,
+            wheel,
+            aftertouch,
+            pressure: key_pressure[usize::from(note.key & 0x7F)],
+            ..*note
+        };
+        for place in 0..self.count {
+            let voice = self.sounding[place];
+            self.heard[voice] = heard(&self.notes[voice], &host.key_pressure);
+        }
+        self.heard_global[0] = heard(&self.global[0], &host.key_pressure);
+    }
+
+    /// What the group's voices are playing, as a plan is told it.
+    fn playing(&self) -> GroupPlaying<'_> {
+        GroupPlaying {
             sounding: self.sounding(),
             newest: self.newest(),
             notes: &self.heard,
-            global: &self.heard_global,
-            macros: &self.macros,
-            midi: &self.midi,
-            pace: self.pace,
             fades: &self.fades,
             fade_length: self.fade_length,
         }
@@ -368,7 +429,6 @@ impl VoiceBoard {
 
     /// The pedal went down or came up: every note is told.
     fn set_pedal(&mut self, down: bool) {
-        self.pedal = down;
         for note in &mut self.notes {
             note.pedal = down;
         }
@@ -443,7 +503,7 @@ impl VoiceBoard {
     /// voice given is the lowest that is not sounding; if all are, which is only where more
     /// notes than there are spares have been taken within a fade, the one fading longest, cut
     /// off, and in a mono patch its one voice.
-    fn press(&mut self, key: u8, velocity: f32) -> (usize, bool) {
+    fn press(&mut self, key: u8, velocity: f32, host: &mut Host) -> (usize, bool) {
         let first = !self.global[0].gate;
         let fading = |board: &Self, voice: usize| board.fades[voice].is_some();
         let held = |board: &Self, voice: usize| !fading(board, voice) && board.notes[voice].gate;
@@ -454,7 +514,7 @@ impl VoiceBoard {
         // Its place among the notes, before any is let go or taken for it.
         let held_order = (count(self, &held) + 1) as f32;
         let sounding_order = (count(self, &|board, voice| !fading(board, voice)) + 1) as f32;
-        self.key_pressure[usize::from(key & 0x7F)] = 0.0;
+        host.key_pressure[usize::from(key & 0x7F)] = 0.0;
         // At most so many held: the note held longest is let go, as its key coming up would.
         if let Some(most) = self.held {
             while count(self, &held) >= most {
@@ -510,9 +570,9 @@ impl VoiceBoard {
             key,
             velocity,
             gate: true,
-            pedal: self.pedal,
-            random: random_of(self.random_place()),
-            random_2: random_of(self.random_place() ^ SECOND_RANDOM),
+            pedal: host.pedal,
+            random: random_of(self.random_place(host)),
+            random_2: random_of(self.random_place(host) ^ SECOND_RANDOM),
             held_order,
             sounding_order,
             ..Note::NONE
@@ -581,11 +641,9 @@ impl Engine {
             tapping: false,
             into_chunk: 0,
             now: 0,
-            voices: VoiceBoard::new(),
-            held_back: [None; 256],
-            holding: 0,
-            hold: 0,
-            pedal: Pedal::default(),
+            boards: (0..MOST_GROUPS).map(|_| VoiceBoard::new()).collect(),
+            groups: 1,
+            host: Host::new(),
             readings: Vec::with_capacity(MOST_READINGS),
             dropped: 0,
             unsound: Vec::with_capacity(MOST_UNSOUND),
@@ -596,7 +654,7 @@ impl Engine {
     /// when a plugin makes its engine. 0 until it is given, so that an offline rendering is the
     /// same every time.
     pub fn set_time_seed(&mut self, seed: u64) {
-        self.voices.time_seed = seed;
+        self.host.time_seed = seed;
     }
 
     /// Takes the modules found unsound since this was last called: each gave out a sample
@@ -626,31 +684,58 @@ impl Engine {
             handover.carry_from(before);
         }
         handover.tell_rests();
-        let (polyphony, glide) = handover.plan().polyphony();
-        if handover.plan().running_voices() != self.voices.voices
-            || polyphony.is_mono() != self.voices.polyphony.is_mono()
-        {
-            self.voices.start_over(handover.plan().running_voices());
+        let plan = handover.plan();
+        let sample_rate = plan.sample_rate();
+        // Each group's board in the plan's order: the board it had, wherever it was, or one made
+        // afresh for a group new to the patch. The groups beyond the plan's keep theirs, out of
+        // use. Nothing is allocated: the boards were all made with the engine.
+        let groups = plan.voice_groups().len().min(MOST_GROUPS);
+        let mut live = [false; MOST_GROUPS];
+        live[..self.groups].fill(true);
+        for (place, group) in plan.voice_groups().iter().take(groups).enumerate() {
+            match (place..MOST_GROUPS).find(|&at| live[at] && self.boards[at].key == group.key) {
+                Some(at) => {
+                    self.boards.swap(place, at);
+                    live.swap(place, at);
+                }
+                None => {
+                    // A board in use here, perhaps a later group's, moves out of the way first.
+                    if live[place] {
+                        if let Some(free) = (place + 1..MOST_GROUPS).find(|&at| !live[at]) {
+                            self.boards.swap(place, free);
+                            live.swap(place, free);
+                        }
+                    }
+                    self.boards[place] = VoiceBoard::new();
+                    self.boards[place].key = group.key;
+                }
+            }
         }
-        self.voices.limit = handover.plan().voices();
-        self.voices.held = handover.plan().held();
-        self.voices.polyphony = polyphony;
-        self.voices.glide = glide;
-        self.voices.sample_rate = handover.plan().sample_rate();
-        self.voices.fade_length = fade_samples(handover.plan().fade_time(), self.voices.sample_rate);
-        self.voices.old_notes = handover.plan().old_notes();
-        self.voices.poly_glide = handover.plan().poly_glide();
-        self.voices.bend_range = handover.plan().bend_range();
-        self.voices.note_seed = handover.plan().note_seed();
-        if !self.voices.wheel_moved {
-            let start = handover.plan().wheel_start();
+        self.groups = groups;
+        for (board, group) in self.boards.iter_mut().zip(plan.voice_groups()).take(groups) {
+            let settings = &group.settings;
+            if group.running != board.voices || settings.polyphony.is_mono() != board.polyphony.is_mono() {
+                board.start_over(group.running);
+            }
+            board.limit = settings.voices();
+            board.held = settings.held;
+            board.polyphony = settings.polyphony;
+            board.glide = settings.glide;
+            board.sample_rate = sample_rate;
+            board.fade_length = fade_samples(settings.fade_time(), sample_rate);
+            board.old_notes = settings.old_notes();
+            board.poly_glide = settings.poly_glide();
+            board.window = (board.poly_glide.window * sample_rate).round() as u64;
+            board.hold = (settings.release_hold() * sample_rate).round() as u64;
+        }
+        self.host.bend_range = plan.bend_range();
+        self.host.note_seed = plan.note_seed();
+        if !self.host.wheel_moved {
+            let start = plan.wheel_start();
             let place = midi_place(None, 1);
-            self.voices.midi[place] = start;
-            self.voices.midi_raw[place] = (start * 127.0).round() as u8;
+            self.host.midi[place] = start;
+            self.host.midi_raw[place] = (start * 127.0).round() as u8;
         }
-        self.voices.window =
-            (self.voices.poly_glide.window * self.voices.sample_rate).round() as u64;
-        self.hold = (handover.plan().release_hold() * self.voices.sample_rate).round() as u64;
         self.running.replace(handover)
     }
 
@@ -670,11 +755,11 @@ impl Engine {
             .map_or(0, |running| running.plan().latency())
     }
 
-    /// How many notes the plan running can sound at once.
+    /// How many notes the plan running can sound at once, in every group.
     pub fn voices(&self) -> usize {
-        self.running
-            .as_ref()
-            .map_or(0, |running| running.plan().voices())
+        self.running.as_ref().map_or(0, |running| {
+            running.plan().voice_groups().iter().map(|group| group.settings.voices()).sum()
+        })
     }
 
     /// How many bytes the plan running and its state take, as the modules declare.
@@ -691,10 +776,10 @@ impl Engine {
             .map_or(1, |running| running.plan().shards())
     }
 
-    /// Each voice sounding, by its number: the key it plays or is gliding to, where its
-    /// frequency is, in hertz, and whether it is held.
+    /// Each voice of the patch's own group sounding, by its number: the key it plays or is
+    /// gliding to, where its frequency is, in hertz, and whether it is held.
     pub fn voices_sounding(&self) -> impl Iterator<Item = (usize, u8, f64, bool)> + '_ {
-        let board = &self.voices;
+        let board = &self.boards[0];
         board.sounding[..board.count].iter().map(|&voice| {
             let note = &board.notes[voice];
             (voice, board.keys[voice], note.frequency, note.gate)
@@ -707,9 +792,9 @@ impl Engine {
         self.running.as_ref().map_or(0, |running| running.standing_still())
     }
 
-    /// How many voices are sounding.
+    /// How many voices are sounding, in every group.
     pub fn sounding(&self) -> usize {
-        self.voices.count
+        self.boards[..self.groups].iter().map(|board| board.count).sum()
     }
 
     /// Fills one block of the host's, of any length, left and right. `events` is what was played
@@ -772,70 +857,72 @@ impl Engine {
         let block = left.len();
         let mut events = events.iter().peekable();
         let mut done = 0;
+        let groups = self.groups;
         while done < block {
             if self.into_chunk == 0 {
                 // What stands still is settled first, as it holds no voice.
                 running.begin_chunk();
-                self.voices
-                    .let_go(|voice, note| !note.gate && !running.holds(voice));
-                for &voice in self.voices.gone() {
-                    running.voice_ended(voice);
-                }
-                self.voices.glide_on();
-                if self.voices.gliding() {
-                    let (chords, view) = self.voices.chords_and_view();
-                    let moves = chords.tick(&view);
-                    make_moves(&mut self.voices, running, &moves, self.now);
+                for (group, board) in self.boards[..groups].iter_mut().enumerate() {
+                    board.let_go(|voice, note| !note.gate && !running.holds(group, voice));
+                    for &voice in board.gone() {
+                        running.voice_ended(group, voice);
+                    }
+                    board.glide_on();
+                    if board.gliding() {
+                        let (chords, view) = board.chords_and_view();
+                        let moves = chords.tick(&view);
+                        make_moves(board, group, &mut self.host, running, &moves, self.now);
+                    }
                 }
             }
             // Releases held back and due now, in the order of their keys, before what is played
             // now; under the pedal, each is kept instead.
-            if self.holding > 0 {
-                for key in 0..=u8::MAX {
-                    if self.held_back[usize::from(key)].is_some_and(|due| due <= self.now) {
-                        self.held_back[usize::from(key)] = None;
-                        self.holding -= 1;
-                        self.pedal.release(&mut self.voices, running, key, self.now);
+            for (group, board) in self.boards[..groups].iter_mut().enumerate() {
+                if board.holding > 0 {
+                    for key in 0..=u8::MAX {
+                        if board.held_back[usize::from(key)].is_some_and(|due| due <= self.now) {
+                            board.held_back[usize::from(key)] = None;
+                            board.holding -= 1;
+                            pedal_release(board, group, &mut self.host, running, key, self.now);
+                        }
                     }
                 }
             }
             while let Some(event) = events.next_if(|event| event.at <= done) {
-                match event.played {
-                    Played::Released { key } if self.hold > 0 => {
-                        self.voices.let_go[usize::from(key)] = true;
-                        let due = self.now + self.hold;
-                        if self.held_back[usize::from(key)].replace(due).is_none() {
-                            self.holding += 1;
-                        }
-                    }
-                    Played::Pressed { key, .. } => {
-                        // Pressed again while its release is held back: the release first.
-                        if self.held_back[usize::from(key)].take().is_some() {
-                            self.holding -= 1;
-                            self.pedal.release(&mut self.voices, running, key, self.now);
-                        }
-                        self.pedal.play(&mut self.voices, running, event.played, self.now);
-                    }
-                    played => self.pedal.play(&mut self.voices, running, played, self.now),
-                }
+                hear(&mut self.boards[..groups], &mut self.host, running, event.played, self.now);
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
-            let to_held_back = if self.holding == 0 {
-                usize::MAX
-            } else {
-                let next = self.held_back.iter().flatten().min().copied().unwrap_or(u64::MAX);
-                usize::try_from(next - self.now).unwrap_or(usize::MAX)
-            };
+            let next_held_back = self.boards[..groups]
+                .iter()
+                .filter(|board| board.holding > 0)
+                .flat_map(|board| board.held_back.iter().flatten())
+                .min()
+                .copied();
+            let to_held_back = next_held_back.map_or(usize::MAX, |next| usize::try_from(next - self.now).unwrap_or(usize::MAX));
             let span = (CHUNK - self.into_chunk)
                 .min(block - done)
                 .min(to_event)
                 .min(to_held_back);
-            self.voices.hear();
-            running.run(span, &self.voices.playing(), parallel);
-            if let Some((taps, heard)) = listening.as_mut() {
-                tell_taps(taps, &mut **heard, &self.voices, running, span, self.now);
+            for board in &mut self.boards[..groups] {
+                board.hear(&self.host);
             }
-            gather(&mut self.readings, &mut self.dropped, &self.voices, running, self.now);
+            let boards = &self.boards;
+            let playing: [GroupPlaying<'_>; MOST_GROUPS] = std::array::from_fn(|group| boards[group].playing());
+            running.run(
+                span,
+                &Playing {
+                    groups: &playing[..groups],
+                    global: &boards[0].heard_global,
+                    macros: &self.host.macros,
+                    midi: &self.host.midi,
+                    pace: self.host.pace,
+                },
+                parallel,
+            );
+            if let Some((taps, heard)) = listening.as_mut() {
+                tell_taps(taps, &mut **heard, &self.boards[..groups], running, span, self.now);
+            }
+            gather(&mut self.readings, &mut self.dropped, &self.boards[..groups], running, self.now);
             let (unsound, readings, now) = (&mut self.unsound, &mut self.readings, self.now);
             running.unsound(now, &mut |module| {
                 if unsound.len() < unsound.capacity() {
@@ -857,7 +944,9 @@ impl Engine {
                     });
                 }
             });
-            self.voices.fade_on(span);
+            for board in &mut self.boards[..groups] {
+                board.fade_on(span);
+            }
             let heard = running.heard(span);
             left[done..done + span].copy_from_slice(heard[0]);
             right[done..done + span].copy_from_slice(heard[1]);
@@ -869,7 +958,7 @@ impl Engine {
         // is played late and not lost.
         for event in events {
             debug_assert!(block == 0, "an event falls on a sample of its block");
-            self.pedal.play(&mut self.voices, running, event.played, self.now);
+            hear(&mut self.boards[..groups], &mut self.host, running, event.played, self.now);
         }
     }
 }
@@ -893,50 +982,87 @@ impl Default for Pedal {
     }
 }
 
-impl Pedal {
-    /// A key's release, as the patch is to hear it now: kept while the pedal is down, and
-    /// played otherwise.
-    fn release(&mut self, voices: &mut VoiceBoard, running: &mut Handover, key: u8, now: u64) {
-        if self.down {
-            voices.let_go[usize::from(key)] = true;
-            if !std::mem::replace(&mut self.kept[usize::from(key)], true) {
-                self.keeping += 1;
+/// What was played, as each group hears it, its release hold and then the pedal between it and
+/// the key, or as the patch hears what is not a key or the pedal.
+fn hear(boards: &mut [VoiceBoard], host: &mut Host, running: &mut Handover, played: Played, now: u64) {
+    match played {
+        Played::Pressed { .. } | Played::Released { .. } | Played::Pedal { .. } => {
+            if let Played::Pedal { down } = played {
+                host.pedal = down;
             }
-        } else {
-            play(voices, running, Played::Released { key }, now);
+            for (group, board) in boards.iter_mut().enumerate() {
+                hold_back(board, group, host, running, played, now);
+            }
         }
+        played => host.play(running, played),
     }
+}
 
-    /// What was played, with the pedal between it and the patch: a release while the pedal is
-    /// down is kept; a key pressed again while its release is kept has the release first; the
-    /// pedal coming up plays every release kept, in the order of the keys.
-    fn play(&mut self, voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u64) {
-        match played {
-            Played::Released { key } => self.release(voices, running, key, now),
-            Played::Pressed { key, .. } => {
-                if std::mem::take(&mut self.kept[usize::from(key)]) {
-                    self.keeping -= 1;
-                    play(voices, running, Played::Released { key }, now);
-                }
-                play(voices, running, played, now);
+/// What was played, with the group's release hold between it and the pedal: a release held
+/// back where the group holds one, and a key pressed again while its release is held back has
+/// the release first.
+fn hold_back(board: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, played: Played, now: u64) {
+    match played {
+        Played::Released { key } if board.hold > 0 => {
+            board.let_go[usize::from(key)] = true;
+            let due = now + board.hold;
+            if board.held_back[usize::from(key)].replace(due).is_none() {
+                board.holding += 1;
             }
-            Played::Pedal { down } => {
-                if down == self.down {
-                    return;
-                }
-                self.down = down;
-                voices.set_pedal(down);
-                if !down && self.keeping > 0 {
-                    for key in 0..=u8::MAX {
-                        if std::mem::take(&mut self.kept[usize::from(key)]) {
-                            self.keeping -= 1;
-                            play(voices, running, Played::Released { key }, now);
-                        }
+        }
+        Played::Pressed { key, .. } => {
+            if board.held_back[usize::from(key)].take().is_some() {
+                board.holding -= 1;
+                pedal_release(board, group, host, running, key, now);
+            }
+            pedal_play(board, group, host, running, played, now);
+        }
+        played => pedal_play(board, group, host, running, played, now),
+    }
+}
+
+/// A key's release, as the group is to hear it now: kept while the pedal is down, and played
+/// otherwise.
+fn pedal_release(board: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, key: u8, now: u64) {
+    if board.pedal.down {
+        board.let_go[usize::from(key)] = true;
+        if !std::mem::replace(&mut board.pedal.kept[usize::from(key)], true) {
+            board.pedal.keeping += 1;
+        }
+    } else {
+        play(board, group, host, running, Played::Released { key }, now);
+    }
+}
+
+/// What was played, with the pedal between it and the group: a release while the pedal is down
+/// is kept; a key pressed again while its release is kept has the release first; the pedal
+/// coming up plays every release kept, in the order of the keys.
+fn pedal_play(board: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, played: Played, now: u64) {
+    match played {
+        Played::Released { key } => pedal_release(board, group, host, running, key, now),
+        Played::Pressed { key, .. } => {
+            if std::mem::take(&mut board.pedal.kept[usize::from(key)]) {
+                board.pedal.keeping -= 1;
+                play(board, group, host, running, Played::Released { key }, now);
+            }
+            play(board, group, host, running, played, now);
+        }
+        Played::Pedal { down } => {
+            if down == board.pedal.down {
+                return;
+            }
+            board.pedal.down = down;
+            board.set_pedal(down);
+            if !down && board.pedal.keeping > 0 {
+                for key in 0..=u8::MAX {
+                    if std::mem::take(&mut board.pedal.kept[usize::from(key)]) {
+                        board.pedal.keeping -= 1;
+                        play(board, group, host, running, Played::Released { key }, now);
                     }
                 }
             }
-            played => play(voices, running, played, now),
         }
+        _ => {}
     }
 }
 
@@ -944,7 +1070,7 @@ impl Pedal {
 fn tell_taps(
     taps: &[Tapped],
     heard: &mut dyn FnMut(TapHeard<'_>),
-    voices: &VoiceBoard,
+    boards: &[VoiceBoard],
     running: &Handover,
     span: usize,
     now: u64,
@@ -955,6 +1081,7 @@ fn tell_taps(
             running.tapped(place, voice, channel.min(place.channels - 1), span)
         };
         if place.per_voice {
+            let voices = &boards[place.group];
             for &voice in &voices.sounding[..voices.count] {
                 heard(TapHeard {
                     tap,
@@ -986,19 +1113,20 @@ fn tell_taps(
 fn gather(
     readings: &mut Vec<Reading>,
     dropped: &mut u64,
-    voices: &VoiceBoard,
+    boards: &[VoiceBoard],
     running: &mut Handover,
     now: u64,
 ) {
-    let latest = voices.pressed.checked_sub(1);
-    running.report(&mut |module, per_voice, mut report| {
+    running.report(&mut |module, per_voice, group, mut report| {
+        let voices = &boards[group];
         if per_voice {
             let voice = report.voice.unwrap_or(0);
+            let latest = voices.pressed.checked_sub(1);
             if report.latest_only && Some(voices.began[voice]) != latest {
                 return;
             }
         } else {
-            if voices.count == 0 {
+            if boards.iter().all(|board| board.count == 0) {
                 return;
             }
             report.voice = None;
@@ -1021,7 +1149,8 @@ pub fn pace_of(bpm: f32) -> Option<f32> {
     (bpm > 0.0 && bpm.is_finite()).then(|| (f64::from(bpm) / SYNC_TEMPO) as f32)
 }
 
-fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u64) {
+/// A key pressed or released, as a group hears it.
+fn play(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, played: Played, now: u64) {
     if let Played::Pressed { key, .. } | Played::Released { key } = played {
         voices.let_go[usize::from(key)] = false;
     }
@@ -1029,12 +1158,12 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
         Played::Pressed { key, velocity } if voices.polyphony.is_mono() => {
             let (legato, rate) = (voices.legato(), voices.sample_rate);
             let change = voices.mono.press(key, velocity, legato.as_ref(), rate);
-            play_mono(voices, running, change, now);
+            play_mono(voices, group, host, running, change, now);
         }
         Played::Released { key } if voices.polyphony.is_mono() => {
             let (legato, rate) = (voices.legato(), voices.sample_rate);
             let change = voices.mono.release(key, legato.as_ref(), rate);
-            play_mono(voices, running, change, now);
+            play_mono(voices, group, host, running, change, now);
         }
         Played::Pressed { key, velocity } if voices.gliding() => {
             let rules = ChordRules {
@@ -1045,11 +1174,11 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
             };
             let (chords, view) = voices.chords_and_view();
             let moves = chords.press(now, key, velocity, &rules, &view);
-            make_moves(voices, running, &moves, now);
+            make_moves(voices, group, host, running, &moves, now);
         }
         Played::Pressed { key, velocity } => {
-            let (voice, first) = voices.press(key, velocity);
-            running.note_on(voice, first, now, voices.time_seed);
+            let (voice, first) = voices.press(key, velocity, host);
+            running.note_on(group, voice, first, now, host.time_seed);
         }
         Played::Released { key } => {
             voices.release(key);
@@ -1057,37 +1186,7 @@ fn play(voices: &mut VoiceBoard, running: &mut Handover, played: Played, now: u6
                 voices.chords.release(key);
             }
         }
-        Played::Macro { index, value } => {
-            if let Some(macro_value) = voices.macros.get_mut(index) {
-                *macro_value = value.clamp(0.0, 1.0);
-            }
-        }
-        Played::Rest { input, value } => {
-            running.set_rest(input, value);
-        }
-        Played::Tempo { bpm } => {
-            if let Some(pace) = pace_of(bpm) {
-                voices.pace = pace;
-            }
-        }
-        // The pedal is between the keys and this, in [`Pedal::play`].
-        Played::Pedal { .. } => {}
-        Played::Controller { channel, number, value } => voices.controller(channel, number, value),
-        Played::Bend { value } => {
-            if !value.is_nan() {
-                voices.bend = value.clamp(-1.0, 1.0);
-            }
-        }
-        Played::Aftertouch { value } => {
-            if !value.is_nan() {
-                voices.aftertouch = value.clamp(0.0, 1.0);
-            }
-        }
-        Played::KeyPressure { key, value } => {
-            if !value.is_nan() {
-                voices.key_pressure[usize::from(key & 0x7F)] = value.clamp(0.0, 1.0);
-            }
-        }
+        _ => {}
     }
 }
 
@@ -1143,7 +1242,7 @@ impl ChordVoices for ChordView<'_> {
 /// Does what a chord asks: a voice taken glides to its key legato, told its note has moved the
 /// first time the chord takes it; a note started is pressed as any is, and one begun from a pitch
 /// sets out from there.
-fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMoves, now: u64) {
+fn make_moves(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, moves: &ChordMoves, now: u64) {
     for change in moves.iter() {
         match change {
             ChordMove::Take { voice, key, fresh } => {
@@ -1156,16 +1255,16 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
                     frequency: frequency_of_key(key),
                     key,
                     gate: true,
-                    pedal: voices.pedal,
+                    pedal: host.pedal,
                     ..voices.notes[voice]
                 };
                 if fresh {
-                    running.note_moved(voice);
+                    running.note_moved(group, voice);
                 }
             }
             ChordMove::Start { key, velocity } => {
-                let (voice, first) = voices.press(key, velocity);
-                running.note_on(voice, first, now, voices.time_seed);
+                let (voice, first) = voices.press(key, velocity, host);
+                running.note_on(group, voice, first, now, host.time_seed);
             }
             ChordMove::Begin {
                 key,
@@ -1173,10 +1272,10 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
                 glider,
                 slot,
             } => {
-                let (voice, first) = voices.press(key, velocity);
+                let (voice, first) = voices.press(key, velocity, host);
                 voices.gliders[voice] = glider;
                 voices.notes[voice].frequency = glider.frequency();
-                running.note_on(voice, first, now, voices.time_seed);
+                running.note_on(group, voice, first, now, host.time_seed);
                 if let Some(slot) = slot {
                     voices.chords.began(slot, voice);
                 }
@@ -1188,7 +1287,7 @@ fn make_moves(voices: &mut VoiceBoard, running: &mut Handover, moves: &ChordMove
 /// What a key does to a mono patch's one voice. A note begun is a note pressed as poly presses
 /// it; a move retriggered is the voice told of a note again, at the new key's pitch and
 /// velocity; a move legato changes only where the pitch is going, and tells nothing.
-fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange, now: u64) {
+fn play_mono(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, change: MonoChange, now: u64) {
     match change {
         MonoChange::Begin { key, velocity }
         | MonoChange::Move {
@@ -1197,17 +1296,17 @@ fn play_mono(voices: &mut VoiceBoard, running: &mut Handover, change: MonoChange
             retrigger: true,
         } => {
             // A note begun or retriggered takes a voice of its own, the one before fading out.
-            let (voice, first) = voices.press(key, velocity);
+            let (voice, first) = voices.press(key, velocity, host);
             voices.notes[voice].frequency = voices.mono.frequency();
             voices.global[0] = voices.notes[voice];
-            running.note_on(voice, first, now, voices.time_seed);
+            running.note_on(group, voice, first, now, host.time_seed);
         }
         MonoChange::Move { key, .. } => {
             let voice = voices.mono_voice;
             voices.keys[voice] = key;
             voices.notes[voice].key = key;
             voices.notes[voice].frequency = voices.mono.frequency();
-            running.note_moved(voice);
+            running.note_moved(group, voice);
             voices.global[0] = voices.notes[voice];
         }
         MonoChange::End => {
