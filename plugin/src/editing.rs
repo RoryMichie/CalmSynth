@@ -41,8 +41,9 @@ pub struct Editing {
     pub init_path: Option<std::path::PathBuf>,
     /// What the player called the instance, saved with the patch.
     pub name: Option<String>,
-    /// Who made the patch, saved with it, and taken from a patch file loaded as the name is not.
-    pub author: calmsynth_patchfile::Author,
+    /// Who made the patch and what it is, saved with it, and taken from a patch file loaded as
+    /// the name is not.
+    pub about: calmsynth_patchfile::About,
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
     /// read by the audio thread (link::Shared::velocity_add); the instance's, not the patch's.
     pub velocity_add: Arc<AtomicI32>,
@@ -234,7 +235,7 @@ impl Editing {
     /// Carries out a request, and says what became of it.
     pub fn apply(&mut self, request: protocol::Request) -> protocol::Reply {
         // A Serum preset is imported into a patch file beside the import's others, which is then
-        // loaded as any is; the reply says the import's report.
+        // loaded as any is; the import's report is in the file, as its description.
         if let protocol::Command::ImportSerum { path } = &request.command {
             let preset = std::path::Path::new(path);
             let stem = preset.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "preset".into());
@@ -247,19 +248,13 @@ impl Editing {
                     // import trips on is a refusal.
                     std::panic::catch_unwind(|| calmsynth_cli::import_serum_quietly(preset, &out))
                         .unwrap_or_else(|_| Err(format!("{} could not be read as a Serum preset", preset.display())))
-                        .map(|(_, report)| (out, report))
+                        .map(|_| out)
                 });
             return match made {
-                Ok((out, report)) => {
-                    let mut reply = self.apply(protocol::Request {
-                        id: request.id,
-                        command: protocol::Command::LoadPatch { path: out.to_string_lossy().into_owned() },
-                    });
-                    if reply.error.is_none() {
-                        reply.said = report;
-                    }
-                    reply
-                }
+                Ok(out) => self.apply(protocol::Request {
+                    id: request.id,
+                    command: protocol::Command::LoadPatch { path: out.to_string_lossy().into_owned() },
+                }),
                 Err(error) => protocol::Reply {
                     id: request.id,
                     revision: self.revision,
@@ -271,30 +266,17 @@ impl Editing {
                 },
             };
         }
-        // A DX7 voice likewise, from the voice's number in its file; its name is the
-        // controller's to say, so the report goes without it.
+        // A DX7 voice likewise, from the voice's number in its file.
         if let protocol::Command::ImportDx7 { path, voice } = &request.command {
             let file = std::path::Path::new(path);
             let folder = std::env::temp_dir().join("calmsynth-import");
             let made = std::panic::catch_unwind(|| calmsynth_cli::import_dx7_quietly(file, *voice as usize, &folder))
                 .unwrap_or_else(|_| Err(format!("{} could not be read as DX7 sysex", file.display())));
             return match made {
-                Ok((out, name, mut report)) => {
-                    let mut reply = self.apply(protocol::Request {
-                        id: request.id,
-                        command: protocol::Command::LoadPatch { path: out.to_string_lossy().into_owned() },
-                    });
-                    if reply.error.is_none() {
-                        if let Some(first) = report.first_mut() {
-                            if let Some(rest) = first.strip_prefix(&format!("{name}: ")) {
-                                let mut letters = rest.chars();
-                                *first = letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default();
-                            }
-                        }
-                        reply.said = report;
-                    }
-                    reply
-                }
+                Ok((out, _, _)) => self.apply(protocol::Request {
+                    id: request.id,
+                    command: protocol::Command::LoadPatch { path: out.to_string_lossy().into_owned() },
+                }),
                 Err(error) => protocol::Reply {
                     id: request.id,
                     revision: self.revision,
@@ -410,7 +392,7 @@ impl Editing {
                 (protocol::Command::SetInitPatch, Some(path)) => {
                     let params = &self.params;
                     let saved = calmsynth_patchfile::save(&self.document, None)
-                        .with_author(&self.author)
+                        .with_about(&self.about)
                         .with_macros(&self.document, |number| params.macro_value(number - 1));
                     let written = path
                         .parent()
@@ -620,10 +602,21 @@ impl Editing {
                     .filter(|text| !text.is_empty())
                     .map(str::to_string)
             };
-            self.author = calmsynth_patchfile::Author {
-                name: kept(author),
-                tag: kept(tag),
+            self.about.author = kept(author);
+            self.about.tag = kept(tag);
+            self.revision += 1;
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error: None,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read: None,
             };
+        }
+        if let protocol::Command::SetDescription { description } = &request.command {
+            self.about.description = calmsynth_patchfile::About::kept_description(description.as_deref());
             self.revision += 1;
             return protocol::Reply {
                 id: request.id,
@@ -685,12 +678,12 @@ impl Editing {
                 Ok(calmsynth_editing::Edited {
                     made,
                     said: told,
-                    author,
+                    about,
                     macros,
                 }) => {
                     said = told;
-                    if let Some(author) = author {
-                        self.author = author;
+                    if let Some(about) = about {
+                        self.about = about;
                     }
                     self.document = edited;
                     self.revision += 1;
@@ -770,7 +763,7 @@ impl Editing {
         self.tables_before.clear();
         self.last_roll.clear();
         self.name = saved.name.clone();
-        self.author = saved.author();
+        self.about = saved.about();
         self.revision += 1;
         self.saved_revision = self.revision;
         let handover = self.planner.plan(&self.document);
@@ -888,15 +881,16 @@ impl Editing {
             self.velocity_add.load(Ordering::Relaxed),
             self.revision,
         );
-        message.patch.author = self.author.name.clone();
-        message.patch.author_tag = self.author.tag.clone();
+        message.patch.author = self.about.author.clone();
+        message.patch.author_tag = self.about.tag.clone();
+        message.patch.description = self.about.description.clone();
         message.unsaved = self.unsaved();
         message
     }
 
-    /// The patch as a file keeps it, with its name and author.
+    /// The patch as a file keeps it, with its name, author, and description.
     pub fn saved(&self) -> calmsynth_patchfile::SavedPatch {
-        calmsynth_patchfile::save(&self.document, self.name.as_deref()).with_author(&self.author)
+        calmsynth_patchfile::save(&self.document, self.name.as_deref()).with_about(&self.about)
     }
 }
 
@@ -922,7 +916,7 @@ mod tests {
             saved_revision: 0,
             init_path: None,
             name: None,
-            author: Default::default(),
+            about: Default::default(),
             velocity_add: Arc::new(AtomicI32::new(0)),
             tempo: Arc::new(AtomicU32::new(120.0f32.to_bits())),
             to_audio,
@@ -1380,7 +1374,8 @@ mod tests {
         let (mut editing, mut plans) = editing();
         let reply = ask(&mut editing, protocol::Command::ImportSerum { path: preset.to_string_lossy().into_owned() });
         assert_eq!(reply.error, None);
-        assert!(!reply.said.is_empty(), "the report is said");
+        assert!(reply.said.is_empty(), "nothing is said");
+        assert!(editing.patch().patch.description.is_some(), "the report is the description");
         assert!(plans.pop().is_ok(), "the patch made is planned");
     }
 
@@ -1394,7 +1389,9 @@ mod tests {
         let path = bank.to_string_lossy().into_owned();
         let reply = ask(&mut editing, protocol::Command::ImportDx7 { path: path.clone(), voice: 11 });
         assert_eq!(reply.error, None);
-        assert!(reply.said[0].starts_with("Algorithm 1, carriers 1,"), "the report, its name aside: {:?}", reply.said);
+        assert!(reply.said.is_empty(), "nothing is said: {:?}", reply.said);
+        let description = editing.patch().patch.description.unwrap_or_default();
+        assert!(description.starts_with("E.PIANO  1: algorithm 1, carriers 1,"), "the report is the description: {description}");
         assert!(plans.pop().is_ok(), "the patch made is planned");
         // A voice the file does not hold is refused, and nothing changes.
         let before = editing.revision;
@@ -1512,10 +1509,11 @@ mod tests {
             std::fs::write(&path, calmsynth_patchfile::to_text(&saved)).unwrap();
         };
         write(
-            calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), Some("Drops")).with_author(
-                &calmsynth_patchfile::Author {
-                    name: Some("StaticMaster".into()),
+            calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), Some("Drops")).with_about(
+                &calmsynth_patchfile::About {
+                    author: Some("StaticMaster".into()),
                     tag: Some("SM".into()),
+                    description: None,
                 },
             ),
         );
@@ -1529,7 +1527,7 @@ mod tests {
         // One that names no author leaves none, and a blank clears either.
         write(calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), None));
         let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text });
-        assert_eq!(editing.author, calmsynth_patchfile::Author::default());
+        assert_eq!(editing.about, calmsynth_patchfile::About::default());
         let _ = ask(
             &mut editing,
             protocol::Command::SetAuthor {
@@ -1537,7 +1535,43 @@ mod tests {
                 tag: Some("  ".into()),
             },
         );
-        assert_eq!(editing.author.tag, None);
+        assert_eq!(editing.about.tag, None);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_description_is_saved_with_the_patch_and_a_patch_loaded_brings_its_own_or_none() {
+        let (mut editing, mut plans) = editing();
+        let set = |editing: &mut Editing, text: Option<&str>| {
+            ask(editing, protocol::Command::SetDescription { description: text.map(str::to_string) })
+        };
+        let reply = set(&mut editing, Some("\r\nA bass for drops.  \r\n\r\nIts wobble is macro 1.\r\n  \r\n"));
+        assert_eq!((reply.error, reply.revision), (None, 1));
+        assert!(plans.pop().is_err(), "a description builds no plan");
+        assert!(editing.patch().unsaved, "a description is a change to save");
+        assert_eq!(
+            editing.patch().patch.description.as_deref(),
+            Some("A bass for drops.\n\nIts wobble is macro 1."),
+            "kept with newlines alone, the blank line within it kept and those around it gone"
+        );
+        let path = std::env::temp_dir().join(format!("calmsynth-described-{}.calmsynth", std::process::id()));
+        let path_text = path.to_string_lossy().into_owned();
+        let _ = ask(&mut editing, protocol::Command::SavePatch { path: path_text.clone() });
+        let written = calmsynth_patchfile::from_text(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(written.description.as_deref(), Some("A bass for drops.\n\nIts wobble is macro 1."));
+
+        // One loaded with none clears it; loaded with one, brings it; and a blank clears it.
+        std::fs::write(&path, calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), None))).unwrap();
+        let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text.clone() });
+        assert_eq!(editing.patch().patch.description, None);
+        std::fs::write(&path, calmsynth_patchfile::to_text(&written)).unwrap();
+        let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text });
+        assert_eq!(editing.patch().patch.description.as_deref(), Some("A bass for drops.\n\nIts wobble is macro 1."));
+        set(&mut editing, Some(" \n "));
+        assert_eq!(editing.about.description, None);
+        set(&mut editing, Some("Again."));
+        set(&mut editing, None);
+        assert_eq!(editing.about.description, None);
         let _ = std::fs::remove_file(&path);
     }
 

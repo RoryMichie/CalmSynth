@@ -263,8 +263,8 @@ impl Shared {
         match self.editing.lock().expect("never poisoned").as_ref() {
             Some(editing) => editing.saved(),
             None => {
-                let (document, author, _) = crate::patch::starting();
-                calmsynth_patchfile::save(&document, None).with_author(&author)
+                let (document, about, _) = crate::patch::starting();
+                calmsynth_patchfile::save(&document, None).with_about(&about)
             }
         }
     }
@@ -660,7 +660,7 @@ mod tests {
                 saved_revision: 0,
                 init_path: None,
                 name: None,
-                author: Default::default(),
+                about: Default::default(),
                 velocity_add: Arc::clone(&velocity_add),
                 tempo: Arc::clone(&tempo),
                 to_audio,

@@ -138,7 +138,8 @@ pub fn setting_value(value: &SettingValue) -> String {
     }
 }
 
-/// The patch's own line: its name, its author, and its polyphony.
+/// The patch's own line: its name, its author, and its polyphony. Its description follows it, a
+/// line to a line.
 fn patch_line(patch: &Patch) -> String {
     let mut line = format!(
         "patch {}",
@@ -208,6 +209,9 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
     let mut lines = Vec::new();
     if only.is_none() {
         lines.push(patch_line(patch));
+        for line in patch.description.as_deref().unwrap_or("").lines() {
+            lines.push(format!("description: {line}"));
+        }
     }
     // Modulations shown as connections are not shown as modules.
     let folded: Vec<u32> = patch

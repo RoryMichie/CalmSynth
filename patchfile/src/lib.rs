@@ -61,12 +61,25 @@ pub use migrate::{input_now, migrated, module_now};
 /// 2026, when the wavetable oscillator's detune and blend laws were named for what they do.
 pub const FORMAT: u32 = 6;
 
-/// Who made a patch: their name in full, and the tag their patch files end with. Either may be
-/// absent. It belongs to the patch, as its file has it, where the name is the instance's.
+/// What a patch says of itself: who made it, in full, the tag their patch files end with, and
+/// what the patch is, in lines the player wrote or an import's report. Any may be absent. It
+/// belongs to the patch, as its file has it, where the name is the instance's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Author {
-    pub name: Option<String>,
+pub struct About {
+    pub author: Option<String>,
     pub tag: Option<String>,
+    pub description: Option<String>,
+}
+
+impl About {
+    /// A description as it is kept: its lines parted by newlines alone, each without spaces at
+    /// its end, and without blank lines before or after them; none where nothing is left.
+    pub fn kept_description(text: Option<&str>) -> Option<String> {
+        let lines: Vec<&str> = text.unwrap_or("").lines().map(str::trim_end).collect();
+        let first = lines.iter().position(|line| !line.is_empty())?;
+        let last = lines.iter().rposition(|line| !line.is_empty())?;
+        Some(lines[first..=last].join("\n"))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -82,6 +95,9 @@ pub struct SavedPatch {
     /// The short tag the author's patch files end with, such as "CC", where it says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author_tag: Option<String>,
+    /// What the patch is, its lines parted by newlines, where it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub voices: usize,
     /// Mono, and how, or absent where the patch is poly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -121,11 +137,12 @@ pub struct SavedPatch {
 }
 
 impl SavedPatch {
-    /// Who made the patch, as the file says.
-    pub fn author(&self) -> Author {
-        Author {
-            name: self.author.clone(),
+    /// Who made the patch and what it is, as the file says.
+    pub fn about(&self) -> About {
+        About {
+            author: self.author.clone(),
             tag: self.author_tag.clone(),
+            description: self.description.clone(),
         }
     }
 
@@ -145,10 +162,11 @@ impl SavedPatch {
         self
     }
 
-    /// Credits the patch to `author`.
-    pub fn with_author(mut self, author: &Author) -> Self {
-        self.author = author.name.clone();
-        self.author_tag = author.tag.clone();
+    /// Credits and describes the patch as `about` says.
+    pub fn with_about(mut self, about: &About) -> Self {
+        self.author = about.author.clone();
+        self.author_tag = about.tag.clone();
+        self.description = about.description.clone();
         self
     }
 }
@@ -506,6 +524,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         name: name.map(str::to_string),
         author: None,
         author_tag: None,
+        description: None,
         voices: document.voices(),
         mono: match document.polyphony() {
             Polyphony::Poly(_) => None,

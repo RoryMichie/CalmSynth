@@ -175,6 +175,34 @@ public sealed class SaveTests
         Assert.Equal((Me, (string?)null), (Settings(ui).Author, Settings(ui).AuthorTag));
     }
 
+    [Fact]
+    public void SetDescriptionHoldsTheDescriptionAndAnEmptyBoxClearsIt()
+    {
+        using var sandbox = new IndexSandbox();
+        var described = Patch("Sub", null, null);
+        var (ui, link) = Start(sandbox, described with { Patch = described.Patch with { Description = "One\nTwo" } });
+        using var _ui = ui;
+        ui.Press("ctrl+shift+p");
+        ui.Type("set description");
+        ui.Press("enter");
+        ui.Drain();
+        ui.Press("ctrl+end");
+        ui.Press("enter");
+        ui.Type("Three");
+        ui.Press("tab");
+        ui.Press("enter");
+        Assert.Equal([new SetDescription("One\nTwo\nThree")], link.Sent);
+        ui.Press("ctrl+shift+p");
+        ui.Type("set description");
+        ui.Press("enter");
+        ui.Drain();
+        ui.Press("ctrl+a");
+        ui.Press("delete");
+        ui.Press("tab");
+        ui.Press("enter");
+        Assert.Equal(new SetDescription(null), link.Sent[^1]);
+    }
+
     [Theory]
     [InlineData(@"C:\Patches\Brutal Drops SM.calmsynth", "SM", "Brutal Drops")]
     [InlineData(@"C:\Patches\Brutal Drops sm.calmsynth", "SM", "Brutal Drops")]

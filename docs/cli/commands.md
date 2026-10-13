@@ -25,7 +25,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 
 ## 2. Reading the patch
 
-* `show [module]`: the patch, or one module and its connections, a line for each thing, each whole in itself. The first line is `patch "x" by "<author>" tagged <tag>:`, with "MIDI velocity add n" at its end only where it is not 0. A modulation of one source and one target is one connection, "connection 3 and 4: lfo1 audio to VA1 pitch, adds -1 to 1 semitones, by mod1"; a multiplying one is said without the input's unit; an input not used as its module is set says "not used"; a module bypassed, muted, soloed, or silenced says so.
+* `show [module]`: the patch, or one module and its connections, a line for each thing, each whole in itself. The first line is `patch "x" by "<author>" tagged <tag>:`, with "MIDI velocity add n" at its end only where it is not 0; then the description, a line `description: <line>` to each of its lines. A modulation of one source and one target is one connection, "connection 3 and 4: lfo1 audio to VA1 pitch, adds -1 to 1 semitones, by mod1"; a multiplying one is said without the input's unit; an input not used as its module is set says "not used"; a module bypassed, muted, soloed, or silenced says so.
 * `describe <module> [part]`: what a module is, and each of its parts, or one part (engine/src/about.rs).
 * `kinds [category] [--describe]`: the kinds of module by the keys `insert` and `replace` take.
 * `instances`: the instances connected to the controller.
@@ -34,7 +34,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 ## 3. Making and changing the patch
 
 * `new <file> [--force]`: a new patch file holding the default patch, a wavetable sine into the voice sum (docs/plugin/clap.md, section 1); never the player's init patch, so that a patch built here is built the same on every machine.
-* `import <preset.fxp> -o <file> [--force]`: a patch file made from a Serum 1 preset, in Serum's names, built from the steps of a batch kept beside it as `<file>.batch.txt`, which makes the same patch, with a report of what was stood in for or left out as `<file>.report.txt` (docs/cli/import.md). `import <file.syx> -o <out>`: DX7 voices on the DX7 flow, one voice to the file `out`, a bank to a patch each in the folder `out` (docs/cli/import-dx7.md).
+* `import <preset.fxp> -o <file> [--force]`: a patch file made from a Serum 1 preset, in Serum's names, built from the steps of a batch kept beside it as `<file>.batch.txt`, which makes the same patch, with a report of what was stood in for or left out, printed and kept as the patch's description (docs/cli/import.md). `import <file.syx> -o <out>`: DX7 voices on the DX7 flow, one voice to the file `out`, a bank to a patch each in the folder `out` (docs/cli/import-dx7.md).
 * `insert <kind> between <connection>` | `before <module> <input>` | `beside <module>` | `free`: as the controller's inserts (docs/controller/dialogs.md, section 2). A shortcut key ("ladder low pass 24 dB") inserts its kind with its choice made. `--name <name>` names the new module as it is made, so a script never depends on which "WT3" comes next.
 * `insert-from <file> "<names>" [between|before|beside|free ...]`, or `--replace <module>`: modules of another patch by their names there, comma-separated, joined where the place says (docs/controller/dialogs.md, section 4); prints what is said of it.
 * `replace <module> <kind>`, `duplicate <module>`, `rename <module> <name>`, `remove <module>`.
@@ -50,7 +50,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `voicing <module> per-voice|global|follow`.
 * `split-point <module> <point>`, `remove-point <module> <point>`: an MSEG's points, from 1.
 * `mute <module> [--off]`, `solo <module> [--off]`, `bypass <module> [--off]`, `unmute-all`, `unsolo-all`, `unbypass-all`.
-* `name <name>`: the patch's (the instance's) name. `author "<in full>" [--tag <tag>]`: sets both, either left out cleared, so `author` alone credits no one.
+* `name <name>`: the patch's (the instance's) name. `author "<in full>" [--tag <tag>]`: sets both, either left out cleared, so `author` alone credits no one. `description "<line>"...`: the patch's description, a line to each argument; `description` alone clears it.
 * Polyphony: `voices <n>`, `mono glide|retrigger`, `glide time|rate <amount>`, `glide halfway <0 to 1>` (0.5 straight), `glide always on|off`, `held <n|all>`, `release-hold <seconds>`, `old-notes ring-out|fade-out`, `spares <n>` (1 to 32, 8 unless set), `fade-time <seconds>` (0.0001 to 0.05, 0.003 unless set), `smart-glide off|retarget|nearest|from-last [--window <seconds>]`.
 * `velocity-add <n>`, live only: what the instance adds to the velocity of every note its host plays, -127 to 127 (docs/plugin/clap.md, section 7).
 * `wavetable <module> <file>`: a table from a WAV or .wt file, as Serum or Surge writes them. `sample <module> <file>`: a sample into a sampler from a WAV file, its root key and loop from the file.

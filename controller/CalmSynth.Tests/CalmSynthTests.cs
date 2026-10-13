@@ -356,17 +356,28 @@ public sealed class ControllerTests
         ui.Press("down");
         ui.Expect("memory 5.2 megabytes");
         ui.Press("end");
+        ui.Expect("no description");
+        ui.Press("up");
         ui.Expect("no author");
         ui.Press("escape");
         var credited = OnePatch();
         link.Heard.Enqueue(new LinkEvent.Patched(1, credited with
         {
             Revision = credited.Revision + 1,
-            Patch = credited.Patch with { Author = "StaticMaster", AuthorTag = "SM" },
+            Patch = credited.Patch with
+            {
+                Author = "StaticMaster", AuthorTag = "SM", Description = "Algorithm 5.\nLeft out: the wheel.",
+            },
         }));
         ui.Wait(50);
         ui.Press("ctrl+i");
         ui.Press("end");
+        ui.Expect("Left out: the wheel.");
+        ui.Press("up");
+        ui.Expect("Algorithm 5.");
+        ui.Press("up");
+        ui.Expect("description");
+        ui.Press("up");
         ui.Expect("author StaticMaster, tag SM");
     }
 

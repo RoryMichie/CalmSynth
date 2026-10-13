@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 38;
+pub const PROTOCOL: u32 = 39;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -228,6 +228,11 @@ pub struct Patch {
     pub author: Option<String>,
     /// The short tag the author's patch files end with, such as "CC"; null where none is set.
     pub author_tag: Option<String>,
+    /// What the patch is, its lines parted by newlines; null where it does not say. Saved with
+    /// the patch and taken from a patch file loaded, as the author is; an import's report.
+    /// Since version 39.
+    #[serde(default)]
+    pub description: Option<String>,
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
     /// 0 for none, as MIDI counts velocity; the instance's, not the patch's, and not saved.
     pub velocity_add: i32,
@@ -991,6 +996,11 @@ pub enum Command {
         author: Option<String>,
         tag: Option<String>,
     },
+    /// Describes the patch, its lines parted by newlines; null, or nothing but spaces, clears
+    /// it. Saved with the patch. Since version 39.
+    SetDescription {
+        description: Option<String>,
+    },
     /// Writes the patch to a file, in calmsynth-patchfile's format, wavetables and all.
     SavePatch {
         path: String,
@@ -1013,15 +1023,15 @@ pub enum Command {
         path: String,
     },
     /// Replaces the patch with one made from a Serum 1 preset (.fxp) by the import
-    /// (docs/cli/import.md), as `LoadPatch` does a file's; the reply's `said` is the import's
-    /// report, what was stood in for and what was left out.
+    /// (docs/cli/import.md), as `LoadPatch` does a file's; the import's report, what was stood
+    /// in for and what was left out, is the patch's description.
     ImportSerum {
         path: String,
     },
     /// Replaces the patch with one made from a voice of a file of DX7 sysex (.syx) by the import
     /// (docs/cli/import-dx7.md), as `LoadPatch` does a file's: `voice`, from 1, among the file's
-    /// voices in order, a bank's 32 or a single voice's one. The reply's `said` is the import's
-    /// report, the voice's name aside. Since version 38.
+    /// voices in order, a bank's 32 or a single voice's one. The import's report is the patch's
+    /// description. Since version 38.
     ImportDx7 {
         path: String,
         voice: u32,

@@ -52,6 +52,7 @@ fn sample_patch() -> Patch {
         name: Some("Bass".into()),
         author: Some("Rory A. Michie (CalmComputers)".into()),
         author_tag: Some("CC".into()),
+        description: Some("A bass for drops.\nIts wobble is macro 1.".into()),
         velocity_add: 20,
         voices: 1,
         mono: Some(Mono::Glide),
@@ -780,6 +781,15 @@ fn requests() {
             Command::SetAuthor {
                 author: Some("Rory A. Michie (CalmComputers)".into()),
                 tag: Some("CC".into()),
+            },
+        ),
+    );
+    check(
+        "request-set-description",
+        request(
+            6,
+            Command::SetDescription {
+                description: Some("A bass for drops.\nIts wobble is macro 1.".into()),
             },
         ),
     );

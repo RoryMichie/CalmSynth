@@ -13,6 +13,7 @@
       "name": "Bass",
       "author": "Rory A. Michie (CalmComputers)",
       "author_tag": "CC",
+      "description": "A bass for drops.\nIts wobble is macro 1.",
       "velocity_add": 20,
       "voices": 1,
       "mono": "glide",

@@ -428,7 +428,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         // A patch kept through a change of rate is as unsaved as it was; any other is as saved.
         let saved_revision = before.as_ref().map_or(revision, |before| before.saved_revision + 1);
         let from_host = loaded.and_then(|(saved, slots)| match calmsynth_patchfile::load(&saved) {
-            Ok(document) => Some((document, (saved.name.clone(), saved.author()), slots)),
+            Ok(document) => Some((document, (saved.name.clone(), saved.about()), slots)),
             Err(error) => {
                 log(&format!("the saved patch could not be loaded: {error}"));
                 None
@@ -436,25 +436,25 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         });
         // What its tables were before their changes goes with the patch, and not with one loaded.
         let from_host_too = from_host.is_some();
-        let (document, (name, author), tables_before) = match (from_host, before) {
+        let (document, (name, about), tables_before) = match (from_host, before) {
             (Some((document, credit, slots)), _) => {
                 shared.params.restore(&slots, &document);
                 (document, credit, Default::default())
             }
             (None, Some(before)) => (
                 before.document,
-                (before.name, before.author),
+                (before.name, before.about),
                 before.tables_before,
             ),
             (None, None) => {
                 // The init patch's macros go where it had them, as a patch file's do.
-                let (document, author, macros) = patch::starting();
+                let (document, about, macros) = patch::starting();
                 for (number, value) in macros {
                     if (1..=calmsynth_engine::MACROS).contains(&number) && value.is_finite() {
                         shared.params.move_macro(number - 1, value);
                     }
                 }
-                (document, (None, author), Default::default())
+                (document, (None, about), Default::default())
             }
         };
         shared.params.reconcile(&document);
@@ -496,7 +496,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             saved_revision: if from_host_too { revision } else { saved_revision },
             init_path: calmsynth_protocol::init_patch_path(),
             name,
-            author,
+            about,
             velocity_add: Arc::clone(&shared.velocity_add),
             tempo: Arc::clone(&shared.tempo),
             to_audio,

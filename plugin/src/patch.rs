@@ -2,17 +2,17 @@
 
 use calmsynth_engine::Document;
 
-/// What a new instance starts with: the player's init patch, with its author and where it has
+/// What a new instance starts with: the player's init patch, with what it says of itself and where it has
 /// its macros, or the default patch where none is set. Where the one set cannot be read it is
 /// the default patch, and why goes to the log, there being nobody yet to tell.
-pub fn starting() -> (Document, calmsynth_patchfile::Author, Vec<(usize, f32)>) {
+pub fn starting() -> (Document, calmsynth_patchfile::About, Vec<(usize, f32)>) {
     let (document, saved, unreadable) = calmsynth_editing::init_patch(calmsynth_protocol::init_patch_path().as_deref());
     if let Some(error) = unreadable {
         crate::log(&format!("the init patch could not be read: {error}"));
     }
-    let author = saved.as_ref().map(|saved| saved.author()).unwrap_or_default();
+    let about = saved.as_ref().map(|saved| saved.about()).unwrap_or_default();
     let macros = saved.map(|saved| saved.macros()).unwrap_or_default();
-    (document, author, macros)
+    (document, about, macros)
 }
 
 #[cfg(test)]

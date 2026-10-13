@@ -4,7 +4,7 @@
 
 The controller's Import DX7 sysex does the same in the plugin, a voice at a time (docs/controller/dialogs.md, section 7; `import_dx7_quietly` in cli/src/app.rs), the patch made in %TEMP%\calmsynth-import and loaded.
 
-Code: dx7/src/lib.rs reads the sysex (reference/dx7-sysex.md); dx7/src/import.rs gives the steps; cli/src/app.rs, `import_dx7`, carries them out as the Serum import's are (docs/cli/import.md), by `build`, and writes the batch and the report beside each patch.
+Code: dx7/src/lib.rs reads the sysex (reference/dx7-sysex.md); dx7/src/import.rs gives the steps; cli/src/app.rs, `import_dx7`, carries them out as the Serum import's are (docs/cli/import.md), by `build`, and writes the batch beside each patch, the report its description.
 
 ## 1. What is read
 
@@ -30,7 +30,7 @@ Against Dexed itself, its VST2 (0.9.4, C:\admin\plugins\Dexed.dll) hosted by `de
 
 ## 4. Tests
 
-dx7/src/lib.rs: a voice packed and unpacked is itself; a bank dump reads as its 32 voices, with sysex around it or without; single voice dumps read in order with a message that is not a voice said and left out; a checksum that disagrees and a value out of range said; the checksum makes the sum whole 128s; a file with no voice refused. dx7/src/import.rs: the carriers are the DX7's; a voice sets every number and choice; every step names a module and an input of the flow the command line carries; a file name keeps what a file name can hold. plugin/src/editing.rs: a bank's eleventh voice imported and planned, its report without its name; a voice the file does not hold refused, nothing changed. The controller's: the voices' names read from a bank, a single voice, messages among others, and data with no sysex; Import DX7 sysex saying the first voice's name; the brackets stepping through a bank's voices, round to the previous file's last voice and on to the next file's first; a file with no voice sent to the plugin with nothing said.
+dx7/src/lib.rs: a voice packed and unpacked is itself; a bank dump reads as its 32 voices, with sysex around it or without; single voice dumps read in order with a message that is not a voice said and left out; a checksum that disagrees and a value out of range said; the checksum makes the sum whole 128s; a file with no voice refused. dx7/src/import.rs: the carriers are the DX7's; a voice sets every number and choice; every step names a module and an input of the flow the command line carries; a file name keeps what a file name can hold. plugin/src/editing.rs: a bank's eleventh voice imported and planned, nothing said and its report the description; a voice the file does not hold refused, nothing changed. The controller's: the voices' names read from a bank, a single voice, messages among others, and data with no sysex; Import DX7 sysex saying the first voice's name; the brackets stepping through a bank's voices, round to the previous file's last voice and on to the next file's first; a file with no voice sent to the plugin with nothing said.
 
 ## 5. Open
 

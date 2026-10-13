@@ -84,12 +84,12 @@ pub struct FileSession {
     path: PathBuf,
     document: Document,
     name: Option<String>,
-    author: calmsynth_patchfile::Author,
+    about: calmsynth_patchfile::About,
     /// Where the file has each macro, numbered from 1, from 0 to 1 as a host would have it.
     macros: Vec<(usize, f32)>,
     changed: bool,
     /// The patch as it was when a batch began.
-    kept: Option<(Document, Option<String>, calmsynth_patchfile::Author, Vec<(usize, f32)>, bool)>,
+    kept: Option<(Document, Option<String>, calmsynth_patchfile::About, Vec<(usize, f32)>, bool)>,
 }
 
 impl FileSession {
@@ -100,7 +100,7 @@ impl FileSession {
         Ok(Self {
             path: path.to_path_buf(),
             document: calmsynth_patchfile::load(&saved)?,
-            author: saved.author(),
+            about: saved.about(),
             macros: saved.macros(),
             name: saved.name,
             changed: false,
@@ -119,7 +119,7 @@ impl FileSession {
             path: path.to_path_buf(),
             document,
             name: None,
-            author: Default::default(),
+            about: Default::default(),
             macros: Vec::new(),
             changed: true,
             kept: None,
@@ -129,7 +129,7 @@ impl FileSession {
     pub(crate) fn text(&self) -> String {
         calmsynth_patchfile::to_text(
             &calmsynth_patchfile::save(&self.document, self.name.as_deref())
-                .with_author(&self.author)
+                .with_about(&self.about)
                 .with_macros(&self.document, |number| self.macro_value(number)),
         )
     }
@@ -158,15 +158,17 @@ impl Session for FileSession {
     fn patch(&self) -> Patch {
         let mut patch =
             calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch;
-        patch.author = self.author.name.clone();
-        patch.author_tag = self.author.tag.clone();
+        patch.author = self.about.author.clone();
+        patch.author_tag = self.about.tag.clone();
+        patch.description = self.about.description.clone();
         patch
     }
 
     fn lookup(&self) -> Patch {
         let mut patch = calmsynth_editing::patch_for_lookup(&self.document, self.name.as_deref());
-        patch.author = self.author.name.clone();
-        patch.author_tag = self.author.tag.clone();
+        patch.author = self.about.author.clone();
+        patch.author_tag = self.about.tag.clone();
+        patch.description = self.about.description.clone();
         patch
     }
 
@@ -195,10 +197,11 @@ impl Session for FileSession {
                     text.map(|text| text.trim().to_string())
                         .filter(|text| !text.is_empty())
                 };
-                self.author = calmsynth_patchfile::Author {
-                    name: kept(author),
-                    tag: kept(tag),
-                };
+                self.about.author = kept(author);
+                self.about.tag = kept(tag);
+            }
+            Command::SetDescription { description } => {
+                self.about.description = calmsynth_patchfile::About::kept_description(description.as_deref());
             }
             Command::SavePatch { path } => {
                 std::fs::write(&path, self.text())
@@ -214,11 +217,11 @@ impl Session for FileSession {
                 return Ok(None);
             }
             command @ Command::LoadPatch { .. } => {
-                // The file's author comes with its patch; the name stays, as an instance's does.
+                // The file's author and description come with its patch; the name stays, as an instance's does.
                 let mut edited = self.document.clone();
                 let done = calmsynth_editing::edit_saying(&mut edited, command, &Default::default())?;
                 self.document = edited;
-                self.author = done.author.unwrap_or_default();
+                self.about = done.about.unwrap_or_default();
                 self.set_macros(&done.macros);
             }
             command => {
@@ -279,7 +282,7 @@ impl Session for FileSession {
         self.kept = Some((
             self.document.clone(),
             self.name.clone(),
-            self.author.clone(),
+            self.about.clone(),
             self.macros.clone(),
             self.changed,
         ));
@@ -287,10 +290,10 @@ impl Session for FileSession {
     }
 
     fn abandon(&mut self) -> Result<(), String> {
-        if let Some((document, name, author, macros, changed)) = self.kept.take() {
+        if let Some((document, name, about, macros, changed)) = self.kept.take() {
             self.document = document;
             self.name = name;
-            self.author = author;
+            self.about = about;
             self.macros = macros;
             self.changed = changed;
         }

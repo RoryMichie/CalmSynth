@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "set_description",
+    "description": "A bass for drops.\nIts wobble is macro 1."
+  }
+}

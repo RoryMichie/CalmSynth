@@ -186,13 +186,17 @@ internal sealed partial class PatchView(
     }
 
     /// <summary>What the instance last said of how it runs, a line to a
-    /// fact, the numbers first, and then who the patch is credited to.</summary>
+    /// fact, the numbers first, and then who the patch is credited to and
+    /// what it is: "description", then its lines, or "no description".</summary>
     public static IReadOnlyList<string> InfoLines(Info info, Patch? patch)
     {
         static string Percent(float share) => (100 * share).ToString("0.#", CultureInfo.InvariantCulture);
         var pool = !info.ThreadPool
             ? "no thread pool from the host"
             : info.Tasks == 1 ? "thread pool, 1 task" : $"thread pool, {info.Tasks} tasks";
+        IReadOnlyList<string> described = patch?.Description is { } description
+            ? ["description", .. description.Split('\n')]
+            : ["no description"];
         return
         [
             $"load {Percent(info.Load)} percent, worst block {Percent(info.WorstLoad)}",
@@ -211,6 +215,7 @@ internal sealed partial class PatchView(
                 (null, { } tag) => $"author's tag {tag}",
                 _ => "no author",
             },
+            .. described,
         ];
     }
 
@@ -2597,6 +2602,12 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Set description",
+            Category = "Patch",
+            Execute = AskDescription,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Choose sample folder",
             Category = "Patch",
             Execute = ChooseSampleFolder,
@@ -2814,6 +2825,26 @@ internal sealed partial class PatchView(
         dialog.AnnounceOpened();
     }
 
+    /// <summary>The patch's description, in a box of many lines holding it
+    /// as it is; an empty box clears it. Enter makes a new line, so OK is
+    /// tabbed to.</summary>
+    private void AskDescription()
+    {
+        var dialog = app.OpenDialog();
+        var box = new EditBox(dialog, "Description", (_patch?.Description ?? "").Replace("\n", "\r\n"), multiline: true);
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            dialog.Close();
+            var description = string.IsNullOrWhiteSpace(box.Text) ? null : box.Text.Replace("\r\n", "\n");
+            if (description != _patch?.Description)
+                Send(new SetDescription(description));
+        };
+        app.SetPrimary(ok);
+        box.Focus();
+        dialog.AnnounceOpened();
+    }
+
     private void OpenPatchFile()
     {
         if (files is null)
@@ -2844,8 +2875,8 @@ internal sealed partial class PatchView(
     }
 
     /// <summary>A Serum 1 preset made into the patch by the import, as a
-    /// patch file is opened; the plugin says what it stood in for (Rory,
-    /// 10 October 2026).</summary>
+    /// patch file is opened; what it stood in for is the patch's
+    /// description.</summary>
     private void ImportSerumPreset()
     {
         void Import(string path)

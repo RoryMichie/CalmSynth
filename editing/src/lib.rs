@@ -103,7 +103,7 @@ pub fn initialized(document: &mut Document, path: Option<&std::path::Path>) -> E
     let (initial, saved, unreadable) = init_patch(path);
     *document = initial;
     Edited {
-        author: Some(saved.as_ref().map(|saved| saved.author()).unwrap_or_default()),
+        about: Some(saved.as_ref().map(|saved| saved.about()).unwrap_or_default()),
         macros: saved.map(|saved| saved.macros()).unwrap_or_default(),
         said: unreadable.map(|_| vec![INIT_UNREADABLE.to_string()]).unwrap_or_default(),
         made: None,
@@ -111,8 +111,8 @@ pub fn initialized(document: &mut Document, path: Option<&std::path::Path>) -> E
 }
 
 /// The patch as the protocol has it, with the instance's name, what it adds to the velocity of
-/// the notes its host plays, and the count of its changes. It credits no author: a caller that
-/// keeps one adds it.
+/// the notes its host plays, and the count of its changes. It credits no author and describes
+/// nothing: a caller that keeps them adds them.
 pub fn patch_message(
     document: &Document,
     name: Option<&str>,
@@ -254,6 +254,7 @@ fn message(
             name: name.map(str::to_string),
             author: None,
             author_tag: None,
+            description: None,
             velocity_add,
             voices: document.voices() as u32,
             mono: match document.polyphony() {
@@ -411,13 +412,13 @@ pub fn read_patch(path: &str) -> Result<Document, String> {
 }
 
 /// What an edit did: the module an insert made, and what is to be said of it; and of a patch
-/// loaded, who made it and where its macros were, as its file says, which the caller keeps
+/// loaded, who made it, what it is, and where its macros were, as its file says, which the caller keeps
 /// beside the patch, the macros numbered from 1 and from 0 to 1 as the host has them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Edited {
     pub made: Option<ModuleId>,
     pub said: Vec<String>,
-    pub author: Option<calmsynth_patchfile::Author>,
+    pub about: Option<calmsynth_patchfile::About>,
     pub macros: Vec<(usize, f32)>,
 }
 
@@ -435,7 +436,7 @@ pub fn edit_saying(
             Ok(Edited {
                 made: grafted.made.first().copied(),
                 said: grafted.said,
-                author: None,
+                about: None,
                 macros: Vec::new(),
             })
         }
@@ -443,7 +444,7 @@ pub fn edit_saying(
             let saved = read_saved(&path)?;
             *document = calmsynth_patchfile::load(&saved)?;
             Ok(Edited {
-                author: Some(saved.author()),
+                about: Some(saved.about()),
                 macros: saved.macros(),
                 ..Edited::default()
             })
@@ -470,7 +471,7 @@ pub fn edit_saying(
         command => Ok(Edited {
             made: edit_with(document, command, surroundings)?,
             said: Vec::new(),
-            author: None,
+            about: None,
             macros: Vec::new(),
         }),
     }
@@ -667,6 +668,7 @@ pub fn edit_with(
             .map_err(words),
         Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
         Command::SetAuthor { .. } => Err("the author is kept elsewhere".into()),
+        Command::SetDescription { .. } => Err("the description is kept elsewhere".into()),
         Command::SetVelocityAdd { .. } => {
             Err("the velocity is added by the plugin, to the notes its host plays".into())
         }

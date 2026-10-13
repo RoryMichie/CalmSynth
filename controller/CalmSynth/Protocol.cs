@@ -109,14 +109,16 @@ public sealed record Reading(
 /// <summary>A patch, and what the player called the instance, null until
 /// they have; and what the instance adds to the velocity of every note its
 /// host plays, from -127 to 127, the instance's and not the patch's; and
-/// who made the patch, in full and by the tag their files end with, each
-/// null where the patch does not say.</summary>
+/// who made the patch, in full and by the tag their files end with, and
+/// what it is, its lines parted by newlines, each null where the patch does
+/// not say.</summary>
 public sealed record Patch(
     string? Name, int VelocityAdd, uint Voices, Mono? Mono, Glide Glide, uint? Held, double ReleaseHold, PolyGlide PolyGlide,
     IReadOnlyList<Module> Modules,
     IReadOnlyList<Connection> Connections,
     string? Author = null, string? AuthorTag = null,
-    OldNotes OldNotes = OldNotes.RingOut, uint Spares = 8, double FadeTime = 0.003);
+    OldNotes OldNotes = OldNotes.RingOut, uint Spares = 8, double FadeTime = 0.003,
+    string? Description = null);
 
 /// <summary>What becomes of the notes before when a note begins: those let
 /// go ring out through their release, or every note not held fades out in
@@ -382,6 +384,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetPinned), "set_pinned")]
 [JsonDerivedType(typeof(RenameInstance), "rename_instance")]
 [JsonDerivedType(typeof(SetAuthor), "set_author")]
+[JsonDerivedType(typeof(SetDescription), "set_description")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
 [JsonDerivedType(typeof(SetMacro), "set_macro")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
@@ -512,6 +515,9 @@ public sealed record RenameInstance(string Name) : Command;
 /// <summary>Credits the patch to an author, in full, with the tag their
 /// patch files end with; a null clears either.</summary>
 public sealed record SetAuthor(string? Author, string? Tag) : Command;
+/// <summary>Describes the patch, its lines parted by newlines; a null, or
+/// nothing but spaces, clears it.</summary>
+public sealed record SetDescription(string? Description) : Command;
 /// <summary>What the instance adds to the velocity of every note its host
 /// plays, from -127 to 127; the instance's, not the patch's.</summary>
 public sealed record SetVelocityAdd(int Add) : Command;
@@ -533,11 +539,11 @@ public sealed record SetInitPatch : Command;
 public sealed record ResetInitPatch : Command;
 
 /// <summary>Replaces the patch with one the import makes from a Serum 1
-/// preset; the reply's said is the import's report.</summary>
+/// preset, the import's report its description.</summary>
 public sealed record ImportSerum(string Path) : Command;
 /// <summary>Replaces the patch with one the import makes from a voice of a
-/// file of DX7 sysex, by its number from 1; the reply's said is the import's
-/// report, the voice's name aside.</summary>
+/// file of DX7 sysex, by its number from 1, the import's report its
+/// description.</summary>
 public sealed record ImportDx7(string Path, uint Voice) : Command;
 /// <summary>Modules of a patch in a file, by their names there, added with
 /// the connections among them and joined where the place says, each that
@@ -739,7 +745,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 38;
+    public const uint Version = 39;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>
