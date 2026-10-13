@@ -1,0 +1,161 @@
+# TB-303 as a flow (flows/README.md).
+insert flow free --name "TB-303"
+setting "TB-303" description "A Roland TB-303 Bass Line: one oscillator, saw or square, into the four-pole diode ladder, its cutoff swept by a decaying envelope, and accents that make a note louder, snap its envelope short, and push the cutoff up through a capacitor that charges higher the more accents follow one another. The knobs are the 303's, in its order: tuning, waveform, cutoff frequency, resonance, env mod, decay, accent. It played one note at a time and slid between notes played overlapping: set the patch mono, with glide, glide by time 0.06, and glide always off, so a note slides only from a key still held and a note after a gap starts at its own pitch. A note of velocity 0.85 or more, MIDI 108 and up, is accented."
+setting "TB-303" version 1
+insert "wavetable" free --name "tb vco" --flow "TB-303"
+voicing "tb vco" per-voice
+setting "tb vco" "key tracking" 1
+setting "tb vco" retrigger "free running"
+setting "tb vco" interpolation "instant step"
+table wave "tb vco" "2 * x - 1" --frames 1
+table wave "tb vco" "if(x < 0.5, 1 - 0.8 * x, -0.8)" --frames 2
+insert "control" free --name "tb tuning control" --flow "TB-303"
+setting "tb tuning control" type "number"
+setting "tb tuning control" label "Tuning"
+setting "tb tuning control" category "Tuning"
+setting "tb tuning control" description "From -12 to 12 semitones, turned smoothly: at {value}, the notes {value} semitones from where they are written."
+setting "tb tuning control" unit semitones
+setting "tb tuning control" lowest -- -12
+setting "tb tuning control" highest -- 12
+set "tb tuning control" "value" -- 0
+modulate --name "tb tuning control value to tb vco pitch" "tb tuning control" "value" "tb vco" "pitch" -- -12 12
+insert "control" free --name "tb waveform control" --flow "TB-303"
+setting "tb waveform control" type "choice"
+setting "tb waveform control" label "Waveform"
+setting "tb waveform control" category "Waveform"
+setting "tb waveform control" description "Saw, bright and buzzing, every harmonic; or square, hollower, made from the saw by a transistor, its top sloped so it keeps a little of the even harmonics."
+setting "tb waveform control" options "saw, square"
+set "tb waveform control" "choice" -- 1
+modulate --name "tb waveform control choice to tb vco frame" "tb waveform control" "choice" "tb vco" "frame" -- 0 1
+insert "function" free --name "tb accented" --flow "TB-303"
+setting "tb accented" "formula" "if(x >= 0.85, 1, 0)" 
+connect "note" "velocity" "tb accented" "x"
+insert "control" free --name "tb accent control" --flow "TB-303"
+setting "tb accent control" type "number"
+setting "tb accent control" label "Accent"
+setting "tb accent control" category "Accent"
+setting "tb accent control" description "From 0 to 10: what an accented note, velocity 0.85 or more, adds: it is louder, at {value} by {0.7 * value} dB, its filter envelope falls in the shortest decay, and the cutoff is pushed up through a capacitor, at {value} about {0.2 * value} octaves for one accent, higher the more accents follow one another as the resonance slows the capacitor: at resonance 10, four in a row climb half as far again as one."
+setting "tb accent control" lowest -- 0
+setting "tb accent control" highest -- 10
+set "tb accent control" "value" -- 5
+insert "gain" free --name "tb accent amount" --flow "TB-303"
+connect "tb accented" "out" "tb accent amount" "audio"
+set "tb accent amount" "amplitude" -- 0
+insert "function" free --name "tb accent control law" --flow "TB-303"
+setting "tb accent control law" formula "x"
+modulate --name "tb accent control value to tb accent control law x" "tb accent control" "value" "tb accent control law" "x" -- 0 1
+modulate --name "tb accent control law out to tb accent amount amplitude" "tb accent control law" "out" "tb accent amount" "amplitude" -- 0.0 1.0
+combines "tb accent control law out to tb accent amount amplitude" adds
+insert "envelope" free --name "tb meg" --flow "TB-303"
+voicing "tb meg" per-voice
+setting "tb meg" mode "one-shot"
+setting "tb meg" "decay shape" exponential
+setting "tb meg" "release shape" exponential
+set "tb meg" "attack" -- 0.003
+set "tb meg" "decay" -- 0.2
+set "tb meg" "sustain" -- 0
+set "tb meg" "release" -- 0.05
+insert "control" free --name "tb decay control" --flow "TB-303"
+setting "tb decay control" type "number"
+setting "tb decay control" label "Decay"
+setting "tb decay control" category "Decay"
+setting "tb decay control" description "From 0 to 10: how long the filter envelope takes to fall, from 0.2 to 2.0 seconds as a fall of 60 dB. At {value}, {0.2 * 10.0 ^ (value / 10)} seconds. An accented note always falls in 0.2."
+setting "tb decay control" lowest -- 0
+setting "tb decay control" highest -- 10
+set "tb decay control" "value" -- 5
+insert "constant" free --name "tb decay longer" --flow "TB-303"
+set "tb decay longer" "value" -- 0
+insert "function" free --name "tb decay control law" --flow "TB-303"
+setting "tb decay control law" formula "0.2 * 10.0 ^ x - 0.2"
+modulate --name "tb decay control value to tb decay control law x" "tb decay control" "value" "tb decay control law" "x" -- 0 1
+modulate --name "tb decay control law out to tb decay longer value" "tb decay control law" "out" "tb decay longer" "value" -- 0.0 1.8
+combines "tb decay control law out to tb decay longer value" adds
+insert "gain" free --name "tb decay unaccented" --flow "TB-303"
+connect "tb decay longer" "out" "tb decay unaccented" "audio"
+modulate --name "tb accented out to tb decay unaccented amplitude" "tb accented" "out" "tb decay unaccented" "amplitude" -- 0 -1
+combines "tb accented out to tb decay unaccented amplitude" adds
+modulate --name "tb decay unaccented audio to tb meg decay" "tb decay unaccented" "audio" "tb meg" "decay" -- -1 1
+insert "diode ladder 24 dB" free --name "tb vcf" --flow "TB-303"
+connect "tb vco" "audio" "tb vcf" "audio"
+insert "function" free --name "tb cutoff octaves" --flow "TB-303"
+setting "tb cutoff octaves" range any
+setting "tb cutoff octaves" formula "2 ^ x"
+set "tb vcf" "cutoff" -- 444.4
+modulate --name "tb cutoff octaves out to tb vcf cutoff" "tb cutoff octaves" "out" "tb vcf" "cutoff" -- 0.5 2
+combines "tb cutoff octaves out to tb vcf cutoff" multiplies
+insert "control" free --name "tb cutoff control" --flow "TB-303"
+setting "tb cutoff control" type "number"
+setting "tb cutoff control" label "Cutoff frequency"
+setting "tb cutoff control" category "Cutoff frequency"
+setting "tb cutoff control" description "From 0 to 10, where the resonance peaks, 300 Hz to 2500 Hz in equal ratios with env mod at 0; env mod lowers it a little. At {value}, {300 * 8.333333333333334 ^ (value / 10) * 2 ^ (0 - 0.1 * env_mod)} Hz before the envelope opens it."
+setting "tb cutoff control" lowest -- 0
+setting "tb cutoff control" highest -- 10
+set "tb cutoff control" "value" -- 5
+modulate --name "tb cutoff control value to tb cutoff octaves x" "tb cutoff control" "value" "tb cutoff octaves" "x" -- 0 3.0588936890535687
+insert "control" free --name "tb resonance control" --flow "TB-303"
+setting "tb resonance control" type "number"
+setting "tb resonance control" label "Resonance"
+setting "tb resonance control" category "Resonance"
+setting "tb resonance control" description "From 0 to 10: a peak at the cutoff that rings as the envelope sweeps it, never quite whistling on its own; it also slows the accent's capacitor, so accents in a row climb further. At {value}, the ladder's feedback at {1.52 * value}, of the ladder's most, 16."
+setting "tb resonance control" lowest -- 0
+setting "tb resonance control" highest -- 10
+set "tb resonance control" "value" -- 5
+set "tb vcf" "resonance" -- 0
+insert "function" free --name "tb resonance control law" --flow "TB-303"
+setting "tb resonance control law" formula "0.95 * x"
+modulate --name "tb resonance control value to tb resonance control law x" "tb resonance control" "value" "tb resonance control law" "x" -- 0 1
+modulate --name "tb resonance control law out to tb vcf resonance" "tb resonance control law" "out" "tb vcf" "resonance" -- 0.0 0.95
+combines "tb resonance control law out to tb vcf resonance" adds
+insert "control" free --name "tb env mod control" --flow "TB-303"
+setting "tb env mod control" type "number"
+setting "tb env mod control" label "Env mod"
+setting "tb env mod control" category "Env mod"
+setting "tb env mod control" description "From 0 to 10: how far the envelope sweeps the cutoff, up to 4.5 octaves at 10; turning it up lowers where the sweep starts, by 1 octave at 10, as the 303's two knobs meet. At {value}, {0.45 * value} octaves up from {0.1 * value} down."
+setting "tb env mod control" lowest -- 0
+setting "tb env mod control" highest -- 10
+set "tb env mod control" "value" -- 5
+modulate --name "tb env mod control value to tb cutoff octaves x" "tb env mod control" "value" "tb cutoff octaves" "x" -- 0 -1
+insert "gain" free --name "tb env depth" --flow "TB-303"
+connect "tb meg" "level" "tb env depth" "audio"
+set "tb env depth" "amplitude" -- 0
+insert "function" free --name "tb env mod control law" --flow "TB-303"
+setting "tb env mod control law" formula "x"
+modulate --name "tb env mod control value to tb env mod control law x" "tb env mod control" "value" "tb env mod control law" "x" -- 0 1
+modulate --name "tb env mod control law out to tb env depth amplitude" "tb env mod control law" "out" "tb env depth" "amplitude" -- 0.0 1.0
+combines "tb env mod control law out to tb env depth amplitude" adds
+modulate --name "tb env depth audio to tb cutoff octaves x" "tb env depth" "audio" "tb cutoff octaves" "x" -- -4.5 4.5
+insert "gain" free --name "tb accent sweep in" --flow "TB-303"
+connect "tb meg" "level" "tb accent sweep in" "audio"
+modulate --name "tb accent amount audio to tb accent sweep in amplitude" "tb accent amount" "audio" "tb accent sweep in" "amplitude" -- -1 1
+insert "low pass 6 dB" free --name "tb accent capacitor" --flow "TB-303"
+voicing "tb accent capacitor" global
+connect "tb accent sweep in" "audio" "tb accent capacitor" "audio"
+set "tb accent capacitor" "cutoff" -- 0
+insert "function" free --name "tb capacitor law" --flow "TB-303"
+setting "tb capacitor law" formula "1 / (6.283185307179586 * (0.005 + 0.1 * x))"
+modulate --name "tb resonance control value to tb capacitor law x" "tb resonance control" "value" "tb capacitor law" "x" -- 0 1
+modulate --name "tb capacitor law out to tb accent capacitor cutoff" "tb capacitor law" "out" "tb accent capacitor" "cutoff" -- 1.5157613627799555 31.830988618379067
+combines "tb capacitor law out to tb accent capacitor cutoff" adds
+insert "gain" free --name "tb accent sweep depth" --flow "TB-303"
+connect "tb accent capacitor" "audio" "tb accent sweep depth" "audio"
+set "tb accent sweep depth" "amplitude" -- 0
+insert "function" free --name "tb sweep depth law" --flow "TB-303"
+setting "tb sweep depth law" formula "1 + 2 * x"
+modulate --name "tb resonance control value to tb sweep depth law x" "tb resonance control" "value" "tb sweep depth law" "x" -- 0 1
+modulate --name "tb sweep depth law out to tb accent sweep depth amplitude" "tb sweep depth law" "out" "tb accent sweep depth" "amplitude" -- 1.0 3.0
+combines "tb sweep depth law out to tb accent sweep depth amplitude" adds
+modulate --name "tb accent sweep depth audio to tb cutoff octaves x" "tb accent sweep depth" "audio" "tb cutoff octaves" "x" -- -3 3
+insert "envelope" free --name "tb amp env" --flow "TB-303"
+voicing "tb amp env" per-voice
+setting "tb amp env" "decay shape" exponential
+setting "tb amp env" "release shape" exponential
+set "tb amp env" "attack" -- 0.002
+set "tb amp env" "decay" -- 3
+set "tb amp env" "sustain" -- 0
+set "tb amp env" "release" -- 0.01
+insert "gain" free --name "tb vca" --flow "TB-303"
+connect "tb vcf" "audio" "tb vca" "audio"
+modulate --name "tb amp env level to tb vca amplitude" "tb amp env" "level" "tb vca" "amplitude" -- 0 1
+modulate --name "tb accent amount audio to tb vca dB" "tb accent amount" "audio" "tb vca" "dB" -- -7 7
+set "tb vca" "dB" -- 7
+connect "tb vca" "audio" "voice sum" "audio"

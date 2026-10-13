@@ -199,3 +199,48 @@ At its defaults (VCO 1 saw at 8' and level 10, VCO 2 off, the high pass at 0, th
 * The Korg 35 does not oscillate on its own at peak 10, where an MS-20's filter whistles with nothing going in.
 * EG 2's hold keeps the envelope's top after the attack; the MS-20's hold may instead lengthen a short key's gate.
 * Not made: the patch panel and everything only it reaches (external signal processor, sample and hold, the modulation VCA, the generator's outputs to anything but its normalled places, EG 1's reversed output, the filters' key tracking by cable, the external inputs), the master tune, and the keyboard's portamento knob, which the patch's glide stands for.
+
+## 6. TB-303
+
+tb303.py, tb303.calmflow: the Roland TB-303 Bass Line, its knobs as categories in the 303's order. Knobs are 0 to 10, the tuning in semitones.
+
+### 6.1. The panel
+
+* **Tuning:** 12 semitones either way, turned smoothly, not in steps.
+* **Waveform:** saw or square.
+* **Cutoff frequency:** where the resonance peaks, 300 Hz to 2.5 kHz in equal ratios with env mod at 0.
+* **Resonance:** the diode ladder's feedback, from none to 0.95 of its most (Surge's k of 15.2 of 16); it also slows the accent's capacitor.
+* **Env mod:** how far the filter envelope sweeps the cutoff, up to 4.5 octaves at 10; turning it up lowers the base by up to an octave, so the sweep reaches both higher and lower, as the 303's two knobs meet.
+* **Decay:** the filter envelope's fall, 0.2 to 2 s in equal ratios, as a fall of 60 dB.
+* **Accent:** what an accented note gains: up to 7 dB louder, and the accent sweep.
+
+A note of velocity 0.85 or more, MIDI 108 and up, is accented. The flow's description says how to set the patch: mono, with glide, glide by time 0.06 s, and glide always off, so a note slides only from a key still held, and a note after a gap starts at its own pitch.
+
+### 6.2. How it is made
+
+* The oscillator is a wavetable oscillator of two frames read by instant step, running free: a rising saw, and the square the 303's transistor shaper makes of it, high with its top sloping from 1 to 0.6 for half the cycle and flat at -0.8 for the rest, so its even harmonics stand about 24 dB below its first.
+* The filter is the diode ladder's 24 dB response (docs/modules/filters/diode-ladder.md). Its cutoff is summed in octaves, analog.py's `octaves`, from 444.4 Hz: the ladder's resonance peaks at 0.675 of its cutoff, so the cutoff knob's 300 Hz is where the peak is heard. Into the sum go the knob, env mod's dip, the filter envelope by a gain env mod opens, and the accent sweep.
+* The filter envelope is a one-shot envelope per voice, attack 3 ms, an exponential decay to nothing, so it falls through its decay whatever the gate does. A legato move is not a new note, so a slid note does not start it again, as on the 303.
+* The accent is a function of the note's velocity, `if(x >= 0.85, 1, 0)`, times the accent knob by a gain: the accent amount, 0 to 1. It adds up to 7 dB to the VCA's dB. It shuts a gain carrying the decay knob's time above 0.2 s, so an accented note's envelope falls in 0.2 s. It opens a gain carrying the filter envelope into the accent capacitor, a one-pole low pass for all voices, so it charges across notes; its time constant is 5 ms at resonance 0 and 105 ms at 10, in a straight line, as a pot in series with a resistor adds. The capacitor goes into the cutoff's sum by a gain the resonance raises from 1 to 3, up to 3 octaves a unit, so one accent climbs about as far at any resonance and a slow capacitor stacks.
+* The VCA is a gain, its amplitude an envelope of 2 ms attack and a fixed exponential decay of 3 s, released in 10 ms when the gate closes; 7 dB of gain bring the flow to the level of the others.
+* The note's velocity reaches the accent function by a straight connection, not a modulation: a modulation from the note into the flow is not saved in the flow file.
+
+### 6.3. Measured
+
+At its defaults (saw, every knob at 5 but the tuning), C3 for 1.5 s at velocity 0.8: -22.2 LUFS integrated, true peak -6.8 dBTP; the ladder's cutoff 917 Hz at rest, the peak heard near 612 Hz, and 4.3 kHz at the envelope's top. At velocity 1, accented, the same note peaks at -3.3 dB from C1 to C4. With every knob at 10, unaccented notes peak at -6.2 dBTP, and accented ones at +1.0 dBTP.
+
+The ladder's response, a sine through it against the same sine bypassing it, nominal cutoff 1000 Hz: at resonance 0, -3 dB at 110 Hz, -8.8 at 220, -16.1 at 440, -26.7 at 880, its four poles spread as a diode ladder's are; at the resonance knob's 10, the passband 7.5 dB down and the peak 13.3 dB up at 675 Hz.
+
+The accent sweep, the capacitor's part of the cutoff in octaves, at accent 10, sixteenths at 120 a minute, each note's highest: at resonance 10, one accent 1.60; two in a row 1.60 then 2.27; four in a row 1.60, 2.27, 2.49, 2.56. At resonance 5, 1.63, 1.95, 1.99, 1.99. At resonance 0, 2.18 each, with no stacking.
+
+Tuning -7.5 plays C3 at 84.76 Hz. The square's harmonics from its first: 2nd -24 dB, 3rd -9.5, 4th -30, 5th -14; through the filter at decay 10 the 2nd reads -23.8 dB and the 3rd -8.8. The decay knob at 10 sets the envelope's decay to 2 s; an accent sets it to 0.2 s. Played overlapping, C2 then G2 slides in one voice, the pitch reaching G2 60 ms after the second key, the filter envelope not started again; a note after a gap starts at its own pitch.
+
+### 6.4. Not yet heard, and open
+
+* Not heard by Rory.
+* Chosen, not measured from a 303: the cutoff's range (from the brief's 300 Hz to 2.5 kHz, read as where the resonance peaks), env mod's 4.5 octaves and its 1-octave dip, the decay's 0.2 to 2 s taken as falls of 60 dB, the accent's 7 dB, the capacitor's 5 to 105 ms and its depth from 1 to 3 times, the VCA's 3 s, the resonance's top at 0.95 of the ladder's, and the square's shape.
+* An accent is a flat gain on the VCA; the 303's accent shapes the VCA with the filter envelope, a louder start that falls with it.
+* Accents push the peak past the others' headroom: with accent and resonance at 10 a note peaks above 0 dBTP.
+* The diode ladder at resonance 0 rolls off gently from about a tenth of its cutoff, so a low cutoff leaves the sound dark but never down to the first harmonic alone.
+* The square's table is named "sine", the new oscillator's table name, as the flow cannot yet name a table it draws.
+* Not made: the sequencer, its step time, and its slide and accent per step; the slide is the patch's glide and the accent the velocity. The cutoff does not follow the keys, and the oscillator does not drift.

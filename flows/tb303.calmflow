@@ -1,0 +1,1603 @@
+{
+  "calmsynth": 6,
+  "name": "TB-303",
+  "voices": 16,
+  "glide": {
+    "by": "time",
+    "time": 0.1,
+    "rate": 24.0
+  },
+  "modules": [
+    {
+      "kind": "output",
+      "name": "master",
+      "voicing": "global",
+      "settings": {},
+      "rests": {}
+    },
+    {
+      "kind": "note",
+      "name": "note",
+      "voicing": "per_voice",
+      "settings": {
+        "bend range": 2.0,
+        "mod wheel at start": 0.0,
+        "order counts": "held keys",
+        "random seed": "by time",
+        "seed": 0.0
+      },
+      "rests": {}
+    },
+    {
+      "kind": "summed voices",
+      "name": "voice sum",
+      "voicing": "per_voice",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.25,
+        "dB": 0.0
+      }
+    },
+    {
+      "kind": "flow",
+      "name": "TB-303",
+      "voicing": "global",
+      "settings": {
+        "description": "A Roland TB-303 Bass Line: one oscillator, saw or square, into the four-pole diode ladder, its cutoff swept by a decaying envelope, and accents that make a note louder, snap its envelope short, and push the cutoff up through a capacitor that charges higher the more accents follow one another. The knobs are the 303's, in its order: tuning, waveform, cutoff frequency, resonance, env mod, decay, accent. It played one note at a time and slid between notes played overlapping: set the patch mono, with glide, glide by time 0.06, and glide always off, so a note slides only from a key still held and a note after a gap starts at its own pitch. A note of velocity 0.85 or more, MIDI 108 and up, is accented.",
+        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\tb303.calmflow",
+        "version": 1,
+        "voicing": "as its modules"
+      },
+      "rests": {}
+    },
+    {
+      "kind": "wavetable oscillator",
+      "name": "tb vco",
+      "voicing": "per_voice",
+      "settings": {
+        "blend law": "even",
+        "detune curve": 1.5,
+        "detune law": "by the detune curve",
+        "interpolation": "instant step",
+        "key tracking": 1.0,
+        "quality": "eighth octave steps",
+        "random phase": 0.0,
+        "random seed": "by time",
+        "rebuild time": 3.0,
+        "remap points": 2,
+        "retrigger": "free running",
+        "seed": 0.0,
+        "spectral warp mode": "none",
+        "spread law": "by place",
+        "spread mode": "sides",
+        "sync": "off",
+        "table": {
+          "name": "sine",
+          "table": 0
+        },
+        "unison": 1,
+        "warp mode": "none"
+      },
+      "rests": {
+        "blend": 0.800000011920929,
+        "copy FM depth": 0.25,
+        "detune": 0.20000000298023224,
+        "frame": 0.0,
+        "frame spread": 0.0,
+        "frequency": 2.0,
+        "phase": 0.0,
+        "pitch": 0.0,
+        "remap point 1 halfway": 0.5,
+        "remap point 1 length": 1.0,
+        "remap point 1 start": 0.0,
+        "remap point 2 halfway": 0.5,
+        "remap point 2 length": 0.0,
+        "remap point 2 start": 1.0,
+        "spectral warp": 0.0,
+        "spread": 1.0,
+        "sweep": 0.5,
+        "sync": 0.0,
+        "sync window": 0.5,
+        "warp": 0.0,
+        "warp phase": 0.0,
+        "warp spread": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "control",
+      "name": "tb tuning control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Tuning",
+        "description": "From -12 to 12 semitones, turned smoothly: at {value}, the notes {value} semitones from where they are written.",
+        "distribution": "uniform",
+        "highest": 12.0,
+        "label": "Tuning",
+        "lowest": -12.0,
+        "pinned": false,
+        "random highest": 12.0,
+        "random lowest": -12.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "semitones"
+      },
+      "rests": {
+        "value": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb tuning control value to tb vco pitch",
+      "voicing": "follow",
+      "settings": {
+        "highest": 12.0,
+        "lowest": -12.0
+      },
+      "rests": {
+        "maximum": 12.0,
+        "minimum": -12.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "control",
+      "name": "tb waveform control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Waveform",
+        "description": "Saw, bright and buzzing, every harmonic; or square, hollower, made from the saw by a transistor, its top sloped so it keeps a little of the even harmonics.",
+        "label": "Waveform",
+        "options": "saw, square",
+        "pinned": false,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "choice",
+        "weights": ""
+      },
+      "rests": {
+        "choice": 1.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb waveform control choice to tb vco frame",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb accented",
+      "voicing": "follow",
+      "settings": {
+        "formula": "if(x >= 0.85, 1, 0)",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "control",
+      "name": "tb accent control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Accent",
+        "description": "From 0 to 10: what an accented note, velocity 0.85 or more, adds: it is louder, at {value} by {0.7 * value} dB, its filter envelope falls in the shortest decay, and the cutoff is pushed up through a capacitor, at {value} about {0.2 * value} octaves for one accent, higher the more accents follow one another as the resonance slows the capacitor: at resonance 10, four in a row climb half as far again as one.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Accent",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "gain",
+      "name": "tb accent amount",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb accent control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb accent control value to tb accent control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb accent control law out to tb accent amount amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "envelope",
+      "name": "tb meg",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "one-shot",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.003000000026077032,
+        "attack halfway": 0.5,
+        "decay": 0.20000000298023224,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.05000000074505806,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "control",
+      "name": "tb decay control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Decay",
+        "description": "From 0 to 10: how long the filter envelope takes to fall, from 0.2 to 2.0 seconds as a fall of 60 dB. At {value}, {0.2 * 10.0 ^ (value / 10)} seconds. An accented note always falls in 0.2.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Decay",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "constant",
+      "name": "tb decay longer",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "spread": 0.0,
+        "value": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb decay control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.2 * 10.0 ^ x - 0.2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb decay control value to tb decay control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb decay control law out to tb decay longer value",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.7999999523162842,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.7999999523162842,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "gain",
+      "name": "tb decay unaccented",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb accented out to tb decay unaccented amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb decay unaccented audio to tb meg decay",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "diode ladder",
+      "name": "tb vcf",
+      "voicing": "follow",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "24 dB"
+      },
+      "rests": {
+        "cutoff": 444.3999938964844,
+        "resonance": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb cutoff octaves",
+      "voicing": "follow",
+      "settings": {
+        "formula": "2 ^ x",
+        "memory": "off",
+        "range": "any"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb cutoff octaves out to tb vcf cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 2.0,
+        "lowest": 0.5
+      },
+      "rests": {
+        "maximum": 2.0,
+        "minimum": 0.5
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "control",
+      "name": "tb cutoff control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Cutoff frequency",
+        "description": "From 0 to 10, where the resonance peaks, 300 Hz to 2500 Hz in equal ratios with env mod at 0; env mod lowers it a little. At {value}, {300 * 8.333333333333334 ^ (value / 10) * 2 ^ (0 - 0.1 * env_mod)} Hz before the envelope opens it.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Cutoff frequency",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb cutoff control value to tb cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 3.0588936805725098,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "control",
+      "name": "tb resonance control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Resonance",
+        "description": "From 0 to 10: a peak at the cutoff that rings as the envelope sweeps it, never quite whistling on its own; it also slows the accent's capacitor, so accents in a row climb further. At {value}, the ladder's feedback at {1.52 * value}, of the ladder's most, 16.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Resonance",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb resonance control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.95 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb resonance control value to tb resonance control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb resonance control law out to tb vcf resonance",
+      "voicing": "follow",
+      "settings": {
+        "highest": 0.949999988079071,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 0.949999988079071,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "control",
+      "name": "tb env mod control",
+      "voicing": "follow",
+      "settings": {
+        "category": "Env mod",
+        "description": "From 0 to 10: how far the envelope sweeps the cutoff, up to 4.5 octaves at 10; turning it up lowers where the sweep starts, by 1 octave at 10, as the 303's two knobs meet. At {value}, {0.45 * value} octaves up from {0.1 * value} down.",
+        "distribution": "uniform",
+        "highest": 10.0,
+        "label": "Env mod",
+        "lowest": 0.0,
+        "pinned": false,
+        "random highest": 10.0,
+        "random lowest": 0.0,
+        "randomized": true,
+        "shown by": "",
+        "shown on": "",
+        "type": "number",
+        "unit": "none"
+      },
+      "rests": {
+        "value": 5.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb env mod control value to tb cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": -1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "gain",
+      "name": "tb env depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb env mod control law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb env mod control value to tb env mod control law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb env mod control law out to tb env depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb env depth audio to tb cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 4.5,
+        "minimum": -4.5
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "gain",
+      "name": "tb accent sweep in",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb accent amount audio to tb accent sweep in amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": -1.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "filter",
+      "name": "tb accent capacitor",
+      "voicing": "global",
+      "settings": {
+        "key tracking": 0.0,
+        "response": "low pass 6 dB"
+      },
+      "rests": {
+        "Q": 0.7071067690849304,
+        "cutoff": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb capacitor law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 / (6.283185307179586 * (0.005 + 0.1 * x))",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb resonance control value to tb capacitor law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb capacitor law out to tb accent capacitor cutoff",
+      "voicing": "follow",
+      "settings": {
+        "highest": 31.83098793029785,
+        "lowest": 1.515761375427246
+      },
+      "rests": {
+        "maximum": 31.83098793029785,
+        "minimum": 1.515761375427246
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "gain",
+      "name": "tb accent sweep depth",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 0.0,
+        "dB": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "function",
+      "name": "tb sweep depth law",
+      "voicing": "follow",
+      "settings": {
+        "formula": "1 + 2 * x",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb resonance control value to tb sweep depth law x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 10.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb sweep depth law out to tb accent sweep depth amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 3.0,
+        "lowest": 1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": 1.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb accent sweep depth audio to tb cutoff octaves x",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 3.0,
+        "minimum": -3.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "envelope",
+      "name": "tb amp env",
+      "voicing": "per_voice",
+      "settings": {
+        "decay shape": "exponential",
+        "mode": "gated",
+        "release shape": "exponential",
+        "retrigger": "every note",
+        "retrigger on glide": false
+      },
+      "rests": {
+        "attack": 0.0020000000949949026,
+        "attack halfway": 0.5,
+        "decay": 3.0,
+        "decay halfway": 0.5,
+        "gate": 1.0,
+        "hold": 0.0,
+        "release": 0.009999999776482582,
+        "release halfway": 0.5,
+        "sustain": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "gain",
+      "name": "tb vca",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": 7.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb amp env level to tb vca amplitude",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 1.0,
+        "minimum": 0.0
+      },
+      "flow": "TB-303"
+    },
+    {
+      "kind": "modulation",
+      "name": "tb accent amount audio to tb vca dB",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": -1.0
+      },
+      "rests": {
+        "maximum": 7.0,
+        "minimum": -7.0
+      },
+      "flow": "TB-303"
+    }
+  ],
+  "connections": [
+    {
+      "from": [
+        "voice sum",
+        "audio"
+      ],
+      "to": [
+        "master",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb tuning control",
+        "value"
+      ],
+      "to": [
+        "tb tuning control value to tb vco pitch",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb tuning control value to tb vco pitch",
+        "modulation"
+      ],
+      "to": [
+        "tb vco",
+        "pitch"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb waveform control",
+        "choice"
+      ],
+      "to": [
+        "tb waveform control choice to tb vco frame",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb waveform control choice to tb vco frame",
+        "modulation"
+      ],
+      "to": [
+        "tb vco",
+        "frame"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "velocity"
+      ],
+      "to": [
+        "tb accented",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accented",
+        "out"
+      ],
+      "to": [
+        "tb accent amount",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent control",
+        "value"
+      ],
+      "to": [
+        "tb accent control value to tb accent control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent control value to tb accent control law x",
+        "modulation"
+      ],
+      "to": [
+        "tb accent control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent control law",
+        "out"
+      ],
+      "to": [
+        "tb accent control law out to tb accent amount amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent control law out to tb accent amount amplitude",
+        "modulation"
+      ],
+      "to": [
+        "tb accent amount",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb decay control",
+        "value"
+      ],
+      "to": [
+        "tb decay control value to tb decay control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb decay control value to tb decay control law x",
+        "modulation"
+      ],
+      "to": [
+        "tb decay control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb decay control law",
+        "out"
+      ],
+      "to": [
+        "tb decay control law out to tb decay longer value",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb decay control law out to tb decay longer value",
+        "modulation"
+      ],
+      "to": [
+        "tb decay longer",
+        "value"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb decay longer",
+        "out"
+      ],
+      "to": [
+        "tb decay unaccented",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accented",
+        "out"
+      ],
+      "to": [
+        "tb accented out to tb decay unaccented amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accented out to tb decay unaccented amplitude",
+        "modulation"
+      ],
+      "to": [
+        "tb decay unaccented",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb decay unaccented",
+        "audio"
+      ],
+      "to": [
+        "tb decay unaccented audio to tb meg decay",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb decay unaccented audio to tb meg decay",
+        "modulation"
+      ],
+      "to": [
+        "tb meg",
+        "decay"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb vco",
+        "audio"
+      ],
+      "to": [
+        "tb vcf",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb cutoff octaves",
+        "out"
+      ],
+      "to": [
+        "tb cutoff octaves out to tb vcf cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb cutoff octaves out to tb vcf cutoff",
+        "modulation"
+      ],
+      "to": [
+        "tb vcf",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "tb cutoff control",
+        "value"
+      ],
+      "to": [
+        "tb cutoff control value to tb cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb cutoff control value to tb cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "tb cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control",
+        "value"
+      ],
+      "to": [
+        "tb resonance control value to tb resonance control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control value to tb resonance control law x",
+        "modulation"
+      ],
+      "to": [
+        "tb resonance control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control law",
+        "out"
+      ],
+      "to": [
+        "tb resonance control law out to tb vcf resonance",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control law out to tb vcf resonance",
+        "modulation"
+      ],
+      "to": [
+        "tb vcf",
+        "resonance"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env mod control",
+        "value"
+      ],
+      "to": [
+        "tb env mod control value to tb cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env mod control value to tb cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "tb cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb meg",
+        "level"
+      ],
+      "to": [
+        "tb env depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env mod control",
+        "value"
+      ],
+      "to": [
+        "tb env mod control value to tb env mod control law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env mod control value to tb env mod control law x",
+        "modulation"
+      ],
+      "to": [
+        "tb env mod control law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env mod control law",
+        "out"
+      ],
+      "to": [
+        "tb env mod control law out to tb env depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env mod control law out to tb env depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "tb env depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env depth",
+        "audio"
+      ],
+      "to": [
+        "tb env depth audio to tb cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb env depth audio to tb cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "tb cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb meg",
+        "level"
+      ],
+      "to": [
+        "tb accent sweep in",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent amount",
+        "audio"
+      ],
+      "to": [
+        "tb accent amount audio to tb accent sweep in amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent amount audio to tb accent sweep in amplitude",
+        "modulation"
+      ],
+      "to": [
+        "tb accent sweep in",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "tb accent sweep in",
+        "audio"
+      ],
+      "to": [
+        "tb accent capacitor",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control",
+        "value"
+      ],
+      "to": [
+        "tb resonance control value to tb capacitor law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control value to tb capacitor law x",
+        "modulation"
+      ],
+      "to": [
+        "tb capacitor law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb capacitor law",
+        "out"
+      ],
+      "to": [
+        "tb capacitor law out to tb accent capacitor cutoff",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb capacitor law out to tb accent capacitor cutoff",
+        "modulation"
+      ],
+      "to": [
+        "tb accent capacitor",
+        "cutoff"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent capacitor",
+        "audio"
+      ],
+      "to": [
+        "tb accent sweep depth",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control",
+        "value"
+      ],
+      "to": [
+        "tb resonance control value to tb sweep depth law x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb resonance control value to tb sweep depth law x",
+        "modulation"
+      ],
+      "to": [
+        "tb sweep depth law",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb sweep depth law",
+        "out"
+      ],
+      "to": [
+        "tb sweep depth law out to tb accent sweep depth amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb sweep depth law out to tb accent sweep depth amplitude",
+        "modulation"
+      ],
+      "to": [
+        "tb accent sweep depth",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent sweep depth",
+        "audio"
+      ],
+      "to": [
+        "tb accent sweep depth audio to tb cutoff octaves x",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent sweep depth audio to tb cutoff octaves x",
+        "modulation"
+      ],
+      "to": [
+        "tb cutoff octaves",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb vcf",
+        "audio"
+      ],
+      "to": [
+        "tb vca",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb amp env",
+        "level"
+      ],
+      "to": [
+        "tb amp env level to tb vca amplitude",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb amp env level to tb vca amplitude",
+        "modulation"
+      ],
+      "to": [
+        "tb vca",
+        "amplitude"
+      ],
+      "delayed": false,
+      "combines": "multiplies"
+    },
+    {
+      "from": [
+        "tb accent amount",
+        "audio"
+      ],
+      "to": [
+        "tb accent amount audio to tb vca dB",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb accent amount audio to tb vca dB",
+        "modulation"
+      ],
+      "to": [
+        "tb vca",
+        "dB"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "tb vca",
+        "audio"
+      ],
+      "to": [
+        "voice sum",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    }
+  ],
+  "tables": [
+    {
+      "data": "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"
+    }
+  ]
+}
